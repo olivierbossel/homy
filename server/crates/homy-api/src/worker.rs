@@ -1,7 +1,7 @@
 //! Background job handlers.
 
 use crate::state::AppState;
-use homy_core::{documents, inbox};
+use homy_core::{accounts, documents, inbox};
 use homy_jobs::{Job, Worker};
 use uuid::Uuid;
 
@@ -25,6 +25,19 @@ pub fn worker(state: &AppState) -> Worker {
                     let _ = documents::mark_failed(&s.db, id).await;
                 }
                 result.map_err(|e| e.to_string())
+            }
+        })
+        .handler(accounts::CATEGORIZE_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let hid = job.household_id.ok_or("job has no household")?;
+                    accounts::categorize(&s.db, &s.config.ai, hid)
+                        .await
+                        .map(|n| tracing::info!(household = %hid, categorized = n, "transactions categorized"))
+                        .map_err(|e| e.to_string())
+                }
             }
         })
         .handler(inbox::PROCESS_JOB, {

@@ -4,6 +4,56 @@
  */
 
 export interface paths {
+    "/api/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_accounts"];
+        put?: never;
+        post: operations["create_account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_account"];
+        put?: never;
+        post?: never;
+        /** Delete an account and all its transactions. */
+        delete: operations["delete_account"];
+        options?: never;
+        head?: never;
+        patch: operations["update_account"];
+        trace?: never;
+    };
+    "/api/accounts/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a bank statement (camt.053, OFX or CSV; detected automatically). */
+        post: operations["import_statement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai/settings": {
         parameters: {
             query?: never;
@@ -84,6 +134,71 @@ export interface paths {
         /** Create an account. The first account creates a household; later ones need an invite. */
         post: operations["register"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_categories"];
+        put?: never;
+        post: operations["create_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a category; its transactions become uncategorised and its rules are removed. */
+        delete: operations["delete_category"];
+        options?: never;
+        head?: never;
+        patch: operations["update_category"];
+        trace?: never;
+    };
+    "/api/category-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_rules"];
+        put?: never;
+        post: operations["create_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/category-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_rule"];
         options?: never;
         head?: never;
         patch?: never;
@@ -602,12 +717,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_transactions"];
+        put?: never;
+        post: operations["create_transaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/categorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue AI categorisation of uncategorised transactions. */
+        post: operations["categorize_transactions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_transaction"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_transaction"];
+        options?: never;
+        head?: never;
+        patch: operations["update_transaction"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AcceptInviteInput: {
             code: string;
+        };
+        Account: {
+            archived: boolean;
+            /**
+             * Format: int64
+             * @description Opening balance plus every transaction.
+             */
+            balance_minor: number;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            iban: string;
+            /** Format: uuid */
+            id: string;
+            institution: string;
+            /** @description `checking`, `savings`, `credit_card`, `cash`, `investment` or `loan`. */
+            kind: string;
+            /** Format: date */
+            last_booked_on?: string | null;
+            name: string;
+            /** Format: int64 */
+            opening_balance_minor: number;
+            /** Format: date */
+            opening_date?: string | null;
+            /** Format: int64 */
+            transaction_count: number;
+            /** Format: date-time */
+            updated_at: string;
         };
         /** @description What a household has chosen (null = server default) and what is in effect. */
         AiSettings: {
@@ -643,6 +835,26 @@ export interface components {
         AuthSession: {
             token: string;
             user: components["schemas"]["User"];
+        };
+        Category: {
+            color: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Stable key of a default category, for translation; `null` once renamed. */
+            key?: string | null;
+            /** @description `expense`, `income` or `transfer`. */
+            kind: string;
+            name: string;
+        };
+        CategoryRule: {
+            /** Format: uuid */
+            category_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Lower-case text matched anywhere in the payee or description. */
+            pattern: string;
         };
         CreateHouseholdInput: {
             name: string;
@@ -759,6 +971,26 @@ export interface components {
             id: string;
             name: string;
             role: components["schemas"]["Role"];
+        };
+        ImportResult: {
+            /** @description Whether AI categorisation was queued for the rest. */
+            ai_queued: boolean;
+            /**
+             * Format: int64
+             * @description Categorised by rules during the import.
+             */
+            categorized: number;
+            /** Format: int64 */
+            duplicates: number;
+            /** @description `camt053`, `ofx` or `csv`. */
+            format: string;
+            /** Format: int64 */
+            imported: number;
+            /**
+             * Format: int64
+             * @description Transactions paired as transfers.
+             */
+            transfers: number;
         };
         InboxCounts: {
             /** Format: int64 */
@@ -893,6 +1125,24 @@ export interface components {
             payee?: string;
             reference?: string;
         };
+        NewAccount: {
+            /** @description Defaults to the household currency. */
+            currency?: string | null;
+            iban?: string;
+            institution?: string;
+            kind?: string | null;
+            name: string;
+            /** Format: int64 */
+            opening_balance_minor?: number;
+            /** Format: date */
+            opening_date?: string | null;
+        };
+        NewCategory: {
+            color?: string;
+            /** @description `expense` (default), `income` or `transfer`. */
+            kind?: string | null;
+            name: string;
+        };
         NewFolder: {
             name: string;
             /** Format: uuid */
@@ -913,6 +1163,11 @@ export interface components {
             notes?: string;
             payee: string;
             reference?: string;
+        };
+        NewRule: {
+            /** Format: uuid */
+            category_id: string;
+            pattern: string;
         };
         NewSubscription: {
             /** Format: int64 */
@@ -940,6 +1195,19 @@ export interface components {
             notice_days?: number | null;
             status?: string | null;
             url?: string;
+        };
+        NewTransaction: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: uuid */
+            category_id?: string | null;
+            description?: string;
+            notes?: string;
+            payee?: string | null;
         };
         PayInvoice: {
             /**
@@ -983,6 +1251,21 @@ export interface components {
          * @enum {string}
          */
         Role: "member" | "admin" | "owner";
+        RuleCreated: {
+            /**
+             * Format: int64
+             * @description Uncategorised transactions the rule categorised right away.
+             */
+            applied: number;
+            rule: components["schemas"]["CategoryRule"];
+        };
+        StatementForm: {
+            /**
+             * Format: binary
+             * @description A camt.053 XML, OFX or CSV statement.
+             */
+            file: string;
+        };
         Subscription: {
             /** Format: int64 */
             amount_minor: number;
@@ -1063,6 +1346,57 @@ export interface components {
             count: number;
             tag: string;
         };
+        Transaction: {
+            /** Format: uuid */
+            account_id: string;
+            /**
+             * Format: int64
+             * @description Negative for money going out.
+             */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** @description `rule`, `ai` or `user`. */
+            categorized_by?: string | null;
+            /** Format: uuid */
+            category_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            notes: string;
+            payee: string;
+            /**
+             * Format: uuid
+             * @description Shared by both sides of a transfer between own accounts.
+             */
+            transfer_id?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TransactionPage: {
+            items: components["schemas"]["Transaction"][];
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description Transactions without a category in the whole household (transfers excluded).
+             */
+            uncategorized: number;
+        };
+        UpdateAccount: {
+            archived?: boolean | null;
+            iban?: string | null;
+            institution?: string | null;
+            kind?: string | null;
+            name?: string | null;
+            /** Format: int64 */
+            opening_balance_minor?: number | null;
+            /** Format: date */
+            opening_date?: string | null;
+        };
         /** @description Replace the household's settings. `api_key`: absent keeps the stored key, `""` clears it. */
         UpdateAiSettings: {
             api_key?: string | null;
@@ -1070,6 +1404,11 @@ export interface components {
             model?: string | null;
             ollama_url?: string | null;
             provider?: null | components["schemas"]["ProviderKind"];
+        };
+        UpdateCategory: {
+            color?: string | null;
+            kind?: string | null;
+            name?: string | null;
         };
         /** @description Partial update; `null` clears `folder_id` / `doc_date`. */
         UpdateDocument: {
@@ -1131,6 +1470,24 @@ export interface components {
             status?: string | null;
             url?: string | null;
         };
+        UpdateTransaction: {
+            /** Format: int64 */
+            amount_minor?: number | null;
+            /** Format: date */
+            booked_on?: string | null;
+            /**
+             * Format: uuid
+             * @description `null` clears the category.
+             */
+            category_id?: string | null;
+            notes?: string | null;
+            payee?: string | null;
+            /**
+             * @description With a category: also create a rule from the payee and apply it to uncategorised
+             *     transactions.
+             */
+            remember?: boolean;
+        };
         /** @description Multipart upload form. */
         UploadForm: {
             /** Format: binary */
@@ -1159,6 +1516,138 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"][];
+                };
+            };
+        };
+    };
+    create_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAccount"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+        };
+    };
+    get_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+        };
+    };
+    delete_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAccount"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+        };
+    };
+    import_statement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["StatementForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
     get_settings: {
         parameters: {
             query?: never;
@@ -1280,6 +1769,153 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuthSession"];
                 };
+            };
+        };
+    };
+    list_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+        };
+    };
+    create_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCategory"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+        };
+    };
+    delete_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategory"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+        };
+    };
+    list_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRule"][];
+                };
+            };
+        };
+    };
+    create_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRule"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleCreated"];
+                };
+            };
+        };
+    };
+    delete_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2330,6 +2966,141 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_transactions: {
+        parameters: {
+            query?: {
+                account_id?: string;
+                category_id?: string;
+                /** @description Only transactions without a category (transfers excluded). */
+                uncategorized?: boolean;
+                /** @description Search payee, description and notes. */
+                q?: string;
+                from?: string;
+                to?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionPage"];
+                };
+            };
+        };
+    };
+    create_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTransaction"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"];
+                };
+            };
+        };
+    };
+    categorize_transactions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"];
+                };
+            };
+        };
+    };
+    delete_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_transaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTransaction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"];
+                };
             };
         };
     };

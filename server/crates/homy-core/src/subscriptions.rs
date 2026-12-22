@@ -558,6 +558,7 @@ pub async fn summary(
 
 #[derive(FromRow)]
 struct BillRow {
+    src: String,
     payee: String,
     amount_minor: i64,
     currency: String,
@@ -592,33 +593,45 @@ pub async fn suggestions(
 ) -> Result<Vec<SubscriptionSuggestion>> {
     let since = today.checked_sub_months(Months::new(18)).unwrap_or(today);
     let bills = sqlx::query_as::<_, BillRow>(
-        "SELECT trim(i.payee) AS payee, i.amount_minor, i.currency,
-                coalesce(i.issue_date, i.due_date, i.created_at::date) AS day
-         FROM invoices i
-         WHERE i.household_id = $1 AND i.status <> 'cancelled'
-           AND coalesce(i.issue_date, i.due_date, i.created_at::date) >= $2
+        "WITH charges AS (
+           SELECT 'invoice' AS src, trim(payee) AS payee, amount_minor, currency,
+                  coalesce(issue_date, due_date, created_at::date) AS day
+           FROM invoices WHERE household_id = $1 AND status <> 'cancelled'
+           UNION ALL
+           SELECT 'transaction', trim(coalesce(nullif(payee, ''), description)), -amount_minor,
+                  currency, booked_on
+           FROM transactions
+           WHERE household_id = $1 AND amount_minor < 0 AND transfer_id IS NULL
+         )
+         SELECT c.src, c.payee, c.amount_minor, c.currency, c.day FROM charges c
+         WHERE c.day >= $2 AND c.payee <> ''
            AND NOT EXISTS (
              SELECT 1 FROM subscriptions s
              WHERE s.household_id = $1 AND s.status <> 'cancelled'
-               AND (lower(s.name) = lower(trim(i.payee))
-                    OR lower(trim(i.payee)) LIKE lower(s.name) || '%'
-                    OR similarity(s.name, i.payee) > 0.5))
-         ORDER BY lower(trim(i.payee)), i.currency, day",
+               AND (lower(s.name) = lower(c.payee)
+                    OR lower(c.payee) LIKE lower(s.name) || '%'
+                    OR similarity(s.name, c.payee) > 0.5))
+         ORDER BY lower(c.payee), c.currency, c.src, c.day",
     )
     .bind(household_id)
     .bind(since)
     .fetch_all(db)
     .await?;
 
-    let mut groups: BTreeMap<(String, String), Vec<BillRow>> = BTreeMap::new();
+    // Bills and their bank payments are analysed separately so their dates don't interleave.
+    let mut groups: BTreeMap<(String, String, String), Vec<BillRow>> = BTreeMap::new();
     for b in bills {
         groups
-            .entry((b.payee.to_lowercase(), b.currency.clone()))
+            .entry((b.payee.to_lowercase(), b.currency.clone(), b.src.clone()))
             .or_default()
             .push(b);
     }
     let mut out = Vec::new();
-    for ((_, currency), bills) in groups {
+    let mut seen = std::collections::HashSet::new();
+    for ((key, currency, _), bills) in groups {
+        if seen.contains(&(key.clone(), currency.clone())) {
+            continue;
+        }
         if bills.len() < 2 {
             continue;
         }
@@ -636,6 +649,7 @@ pub async fn suggestions(
             continue;
         }
         let last = bills.last().expect("non-empty");
+        seen.insert((key, currency.clone()));
         out.push(SubscriptionSuggestion {
             name: last.payee.clone(),
             amount_minor: mid,

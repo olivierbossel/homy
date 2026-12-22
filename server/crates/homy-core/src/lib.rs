@@ -1,5 +1,6 @@
 //! Domain types, services and the shared error model.
 
+pub mod accounts;
 pub mod ai;
 pub mod auth;
 pub mod documents;
@@ -10,6 +11,7 @@ pub mod inbox;
 pub mod invoices;
 pub mod money;
 pub mod qrbill;
+pub mod statements;
 pub mod subscriptions;
 
 pub use error::{Error, Result};

@@ -124,7 +124,7 @@ fn check_amount(a: i64) -> Result<()> {
     Ok(())
 }
 
-fn clean_iban(i: &str) -> String {
+pub(crate) fn clean_iban(i: &str) -> String {
     let compact: String = i
         .chars()
         .filter(|c| !c.is_whitespace())

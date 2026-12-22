@@ -1,0 +1,1027 @@
+import {
+  type Account,
+  type AccountKind,
+  accountKinds,
+  type Category,
+  categoryName,
+  currencyDigits,
+  formatDate,
+  formatMoney,
+  isoDay,
+  parseMoney,
+  type Transaction,
+  useAccounts,
+  useCategories,
+  useCategorize,
+  useCreateAccount,
+  useCreateTransaction,
+  useCurrentHousehold,
+  useDeleteAccount,
+  useDeleteTransaction,
+  useImportStatement,
+  useTransactions,
+  useUpdateAccount,
+  useUpdateTransaction,
+} from "@homy/core";
+import {
+  ArrowLeftRight,
+  FileUp,
+  Landmark,
+  Loader2,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/errors";
+import { tileStyle } from "@/lib/modules";
+import { cn } from "@/lib/utils";
+
+const NONE = "__none__";
+
+const toMajor = (minor: number, currency: string) =>
+  (minor / 10 ** currencyDigits(currency)).toFixed(currencyDigits(currency));
+
+/** Signed amount: money in gets a "+", money out stays plain (no red: spending is normal). */
+function signedMoney(minor: number, currency: string, locale: string) {
+  const s = formatMoney(Math.abs(minor), currency, locale);
+  return minor > 0 ? `+ ${s}` : `− ${s}`;
+}
+
+export function AccountsPage() {
+  const { t, i18n } = useTranslation();
+  const accounts = useAccounts();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Account | "new" | null>(null);
+  const [importing, setImporting] = useState(false);
+  const main = useCurrentHousehold()?.currency ?? "CHF";
+  const list = accounts.data ?? [];
+  const active = list.filter((a) => !a.archived);
+  const totals = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const a of active) m.set(a.currency, (m.get(a.currency) ?? 0) + a.balance_minor);
+    return [...m.entries()].sort(([a], [b]) =>
+      a === main ? -1 : b === main ? 1 : a.localeCompare(b),
+    );
+  }, [active, main]);
+
+  return (
+    <div className="grid gap-4">
+      <header className="flex items-end justify-between gap-3 px-2 pt-4 pb-2 lg:pt-10">
+        <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.accounts")}</h1>
+        <div className="flex shrink-0 gap-2">
+          {list.length > 0 && (
+            <Button
+              variant="outline"
+              className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+              aria-label={t("accounts.import")}
+              onClick={() => setImporting(true)}
+            >
+              <FileUp />
+              <span className="max-sm:sr-only">{t("accounts.import")}</span>
+            </Button>
+          )}
+          <Button
+            className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+            aria-label={t("accounts.new")}
+            onClick={() => setEditing("new")}
+          >
+            <Plus />
+            <span className="max-sm:sr-only">{t("accounts.new")}</span>
+          </Button>
+        </div>
+      </header>
+
+      {accounts.isLoading ? (
+        <Skeleton className="h-36 rounded-3xl" />
+      ) : list.length === 0 ? (
+        <section className="panel grid justify-items-center gap-4 px-6 py-14 text-center">
+          <span className="tile size-12 [&_svg]:size-5" style={tileStyle("accounts")}>
+            <Landmark strokeWidth={1.75} />
+          </span>
+          <p className="max-w-md text-muted-foreground">{t("accounts.empty")}</p>
+          <Button className="h-11 rounded-full px-5" onClick={() => setEditing("new")}>
+            <Plus />
+            {t("accounts.new")}
+          </Button>
+        </section>
+      ) : (
+        <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:grid lg:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] lg:overflow-visible">
+          <AccountCard
+            active={selected === null}
+            onSelect={() => setSelected(null)}
+            title={t("accounts.allAccounts")}
+            subtitle={t("accounts.total")}
+            amounts={totals}
+          />
+          {list.map((a) => (
+            <AccountCard
+              key={a.id}
+              active={selected === a.id}
+              onSelect={() => setSelected(a.id)}
+              onEdit={() => setEditing(a)}
+              title={a.name}
+              subtitle={[t(`accounts.kinds.${a.kind}`), a.institution].filter(Boolean).join(" · ")}
+              amounts={[[a.currency, a.balance_minor]]}
+              muted={a.archived}
+              lastDate={a.last_booked_on ? formatDate(a.last_booked_on, i18n.language) : undefined}
+            />
+          ))}
+        </div>
+      )}
+
+      {list.length > 0 && <Transactions accountId={selected} accounts={list} />}
+
+      <AccountSheet
+        account={editing === "new" ? null : editing}
+        open={editing !== null}
+        currency={main}
+        onClose={() => setEditing(null)}
+        onDeleted={(id) => selected === id && setSelected(null)}
+      />
+      <ImportDialog
+        open={importing}
+        onOpenChange={setImporting}
+        accounts={active}
+        defaultAccount={selected ?? (active.length === 1 ? (active[0]?.id ?? null) : null)}
+      />
+    </div>
+  );
+}
+
+function AccountCard({
+  title,
+  subtitle,
+  amounts,
+  active,
+  muted,
+  lastDate,
+  onSelect,
+  onEdit,
+}: {
+  title: string;
+  subtitle: string;
+  amounts: [string, number][];
+  active: boolean;
+  muted?: boolean;
+  lastDate?: string;
+  onSelect: () => void;
+  onEdit?: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <div
+      className={cn(
+        "panel relative min-w-60 shrink-0 snap-start p-5 transition-shadow",
+        active ? "ring-2 ring-foreground" : "hover:ring-1 hover:ring-border",
+        muted && "opacity-60",
+      )}
+    >
+      <button
+        type="button"
+        onClick={onSelect}
+        className="block w-full text-left"
+        aria-pressed={active}
+      >
+        <span className="block truncate pr-8 font-medium">{title}</span>
+        <span className="block truncate text-sm text-muted-foreground">{subtitle || " "}</span>
+        <span className="numeral mt-4 block text-2xl tabular-nums">
+          {amounts.length === 0
+            ? "—"
+            : formatMoney(amounts[0]?.[1] ?? 0, amounts[0]?.[0], i18n.language)}
+        </span>
+        {amounts.slice(1).map(([c, v]) => (
+          <span key={c} className="numeral block text-sm tabular-nums text-muted-foreground">
+            + {formatMoney(v, c, i18n.language)}
+          </span>
+        ))}
+        {lastDate && (
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {t("accounts.lastActivity", { date: lastDate })}
+          </span>
+        )}
+      </button>
+      {onEdit && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute top-3 right-3 size-9 rounded-full text-muted-foreground"
+          aria-label={`${t("accounts.save")}: ${title}`}
+          onClick={onEdit}
+        >
+          <MoreHorizontal />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ transactions
+
+function Transactions({ accountId, accounts }: { accountId: string | null; accounts: Account[] }) {
+  const { t, i18n } = useTranslation();
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const [onlyUncategorized, setOnlyUncategorized] = useState(false);
+  const [limit, setLimit] = useState(100);
+  const [open, setOpen] = useState<Transaction | "new" | null>(null);
+  const [sorting, setSorting] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(q.trim()), 250);
+    return () => clearTimeout(id);
+  }, [q]);
+  const txs = useTransactions(
+    { account_id: accountId ?? undefined, q: search, uncategorized: onlyUncategorized, limit },
+    sorting,
+  );
+  const categories = useCategories().data ?? [];
+  const categorize = useCategorize();
+  const items = txs.data?.items ?? [];
+  const pending = txs.data?.uncategorized ?? 0;
+  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
+
+  useEffect(() => {
+    if (sorting && pending === 0) setSorting(false);
+  }, [sorting, pending]);
+  useEffect(() => {
+    if (!sorting) return;
+    const id = setTimeout(() => setSorting(false), 60_000);
+    return () => clearTimeout(id);
+  }, [sorting]);
+
+  const groups = useMemo(() => {
+    const g: { day: string; items: Transaction[] }[] = [];
+    for (const tx of items) {
+      const last = g[g.length - 1];
+      if (last?.day === tx.booked_on) last.items.push(tx);
+      else g.push({ day: tx.booked_on, items: [tx] });
+    }
+    return g;
+  }, [items]);
+
+  return (
+    <section className="panel overflow-hidden">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 p-4 sm:p-5">
+        <h2 className="mr-auto font-medium">{t("accounts.transactions")}</h2>
+        {pending > 0 && (
+          <Button
+            variant={onlyUncategorized ? "default" : "outline"}
+            className="h-10 rounded-full px-4"
+            aria-pressed={onlyUncategorized}
+            onClick={() => setOnlyUncategorized((v) => !v)}
+          >
+            {t("accounts.uncategorized", { count: pending })}
+          </Button>
+        )}
+        {pending > 0 && (
+          <Button
+            variant="outline"
+            className="h-10 rounded-full px-4"
+            disabled={sorting || categorize.isPending}
+            onClick={() =>
+              categorize.mutate(undefined, {
+                onSuccess: () => {
+                  setSorting(true);
+                  toast(t("accounts.aiQueued"));
+                },
+                onError: (e) => toast.error(errorMessage(e, t)),
+              })
+            }
+          >
+            {sorting ? <Loader2 className="animate-spin" /> : <Sparkles />}
+            {t("accounts.sortWithAi")}
+          </Button>
+        )}
+        <Button className="h-10 rounded-full px-4" variant="outline" onClick={() => setOpen("new")}>
+          <Plus />
+          <span className="max-sm:sr-only">{t("accounts.addTransaction")}</span>
+        </Button>
+        <div className="relative w-full">
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t("accounts.search")}
+            aria-label={t("accounts.search")}
+            className="h-11 rounded-full bg-background/60 pl-10"
+          />
+        </div>
+      </div>
+
+      {txs.isLoading ? (
+        <div className="grid gap-3 p-5">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-12 rounded-2xl" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <p className="px-6 py-14 text-center text-muted-foreground">
+          {search || onlyUncategorized ? t("accounts.noMatches") : t("accounts.noTransactions")}
+        </p>
+      ) : (
+        <div>
+          {groups.map((g) => (
+            <div key={g.day}>
+              <p className="px-4 pt-4 pb-1.5 text-xs font-medium text-muted-foreground sm:px-5">
+                {formatDate(g.day, i18n.language)}
+              </p>
+              <ul>
+                {g.items.map((tx) => (
+                  <TransactionRow
+                    key={tx.id}
+                    tx={tx}
+                    categories={categories}
+                    account={accountId ? null : accountName(tx.account_id)}
+                    onOpen={() => setOpen(tx)}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
+          {(txs.data?.total ?? 0) > items.length && (
+            <div className="p-4 text-center">
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                onClick={() => setLimit((l) => l + 100)}
+              >
+                {t("accounts.loadMore")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <TransactionSheet
+        tx={open === "new" ? null : open}
+        isNew={open === "new"}
+        accounts={accounts}
+        defaultAccount={accountId}
+        categories={categories}
+        onClose={() => setOpen(null)}
+      />
+    </section>
+  );
+}
+
+function CategorySelect({
+  value,
+  categories,
+  onChange,
+  className,
+  id,
+  compact,
+}: {
+  value: string | null;
+  categories: Category[];
+  onChange: (id: string | null) => void;
+  className?: string;
+  id?: string;
+  compact?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const groups = (["expense", "income", "transfer"] as const).map((k) => ({
+    kind: k,
+    items: categories
+      .filter((c) => c.kind === k)
+      .sort((a, b) => categoryName(a, t).localeCompare(categoryName(b, t), i18n.language)),
+  }));
+  return (
+    <Select value={value ?? NONE} onValueChange={(v) => onChange(v === NONE ? null : v)}>
+      <SelectTrigger
+        id={id}
+        className={cn(
+          compact &&
+            "h-8 max-w-44 rounded-full border-transparent bg-secondary px-3 text-xs shadow-none data-[placeholder]:text-muted-foreground",
+          compact && !value && "bg-warning/15 text-warning-foreground",
+          className,
+        )}
+        aria-label={t("accounts.category")}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NONE}>{t("accounts.uncategorizedLabel")}</SelectItem>
+        {groups.map(
+          (g) =>
+            g.items.length > 0 && (
+              <SelectGroup key={g.kind}>
+                <SelectLabel>{t(`categories.groups.${g.kind}`)}</SelectLabel>
+                {g.items.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {categoryName(c, t)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ),
+        )}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function TransactionRow({
+  tx,
+  categories,
+  account,
+  onOpen,
+}: {
+  tx: Transaction;
+  categories: Category[];
+  account: string | null;
+  onOpen: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const update = useUpdateTransaction();
+  return (
+    <li className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent/40 sm:px-5">
+      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+        <span className="flex items-center gap-1.5 truncate font-medium">
+          {tx.transfer_id && (
+            <ArrowLeftRight
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-label={t("accounts.transfer")}
+            />
+          )}
+          <span className="truncate">{tx.payee || tx.description}</span>
+        </span>
+        {account && <span className="block truncate text-xs text-muted-foreground">{account}</span>}
+      </button>
+      <CategorySelect
+        compact
+        value={tx.category_id ?? null}
+        categories={categories}
+        className="max-sm:hidden"
+        onChange={(category_id) =>
+          update.mutate(
+            { id: tx.id, category_id },
+            { onError: (e) => toast.error(errorMessage(e, t)) },
+          )
+        }
+      />
+      <span
+        className={cn(
+          "numeral w-28 shrink-0 text-right tabular-nums",
+          tx.amount_minor > 0 && "text-foreground",
+          tx.amount_minor < 0 && "text-foreground/85",
+        )}
+      >
+        {signedMoney(tx.amount_minor, tx.currency, i18n.language)}
+      </span>
+    </li>
+  );
+}
+
+function TransactionSheet({
+  tx,
+  isNew,
+  accounts,
+  defaultAccount,
+  categories,
+  onClose,
+}: {
+  tx: Transaction | null;
+  isNew: boolean;
+  accounts: Account[];
+  defaultAccount: string | null;
+  categories: Category[];
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const ids = useId();
+  const create = useCreateTransaction();
+  const update = useUpdateTransaction();
+  const del = useDeleteTransaction();
+  const [f, setF] = useState({
+    account: "",
+    date: "",
+    amount: "",
+    payee: "",
+    category: null as string | null,
+    notes: "",
+    remember: false,
+  });
+  useEffect(() => {
+    if (!tx && !isNew) return;
+    const currency = tx?.currency ?? accounts[0]?.currency ?? "CHF";
+    setF({
+      account: tx?.account_id ?? defaultAccount ?? accounts[0]?.id ?? "",
+      date: tx?.booked_on ?? isoDay(),
+      amount: tx ? toMajor(tx.amount_minor, currency) : "",
+      payee: tx?.payee ?? "",
+      category: tx?.category_id ?? null,
+      notes: tx?.notes ?? "",
+      remember: false,
+    });
+  }, [tx, isNew, accounts, defaultAccount]);
+
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const account = accounts.find((a) => a.id === f.account);
+  const changedCategory = tx && f.category !== (tx.category_id ?? null);
+
+  const submit = () => {
+    const currency = account?.currency ?? "CHF";
+    const negative = f.amount.trim().startsWith("-") || f.amount.trim().startsWith("−");
+    const minor = parseMoney(f.amount.replace(/^[-−]/, ""), currency);
+    if (minor === null) {
+      toast.error(t("validation.required"));
+      return;
+    }
+    const amount_minor = negative ? -minor : minor;
+    if (tx) {
+      update.mutate(
+        {
+          id: tx.id,
+          booked_on: f.date,
+          amount_minor,
+          payee: f.payee,
+          notes: f.notes,
+          ...(changedCategory
+            ? { category_id: f.category, remember: f.remember && !!f.category }
+            : {}),
+        },
+        { onSuccess: onClose, onError },
+      );
+    } else {
+      if (!f.account || !f.payee.trim()) {
+        toast.error(t("validation.required"));
+        return;
+      }
+      create.mutate(
+        {
+          account_id: f.account,
+          booked_on: f.date,
+          amount_minor,
+          payee: f.payee,
+          category_id: f.category,
+          notes: f.notes,
+        },
+        { onSuccess: onClose, onError },
+      );
+    }
+  };
+
+  return (
+    <Sheet open={!!tx || isNew} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        <SheetHeader className="px-6 pt-6">
+          <SheetTitle className="pr-8 text-xl font-medium">
+            {tx ? tx.payee || tx.description : t("accounts.addTransaction")}
+          </SheetTitle>
+          {tx && (
+            <SheetDescription className="text-foreground">
+              <span className="numeral text-3xl tabular-nums">
+                {signedMoney(tx.amount_minor, tx.currency, i18n.language)}
+              </span>
+              <span className="mt-1 block text-sm text-muted-foreground">
+                {formatDate(tx.booked_on, i18n.language)} ·{" "}
+                {accounts.find((a) => a.id === tx.account_id)?.name}
+              </span>
+            </SheetDescription>
+          )}
+        </SheetHeader>
+        <form
+          className="grid gap-4 px-6 pt-2 pb-8"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          {tx?.description && (
+            <div className="rounded-2xl bg-secondary/70 p-3">
+              <p className="text-xs text-muted-foreground">{t("accounts.description")}</p>
+              <p className="mt-0.5 font-mono text-xs break-words">{tx.description}</p>
+            </div>
+          )}
+          {tx?.transfer_id && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <ArrowLeftRight className="size-4" /> {t("accounts.transfer")}
+            </p>
+          )}
+          {isNew && (
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-acc`}>{t("nav.accounts")}</Label>
+              <Select value={f.account} onValueChange={(v) => setF({ ...f, account: v })}>
+                <SelectTrigger id={`${ids}-acc`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-payee`}>{t("accounts.payee")}</Label>
+            <Input
+              id={`${ids}-payee`}
+              value={f.payee}
+              onChange={(e) => setF({ ...f, payee: e.target.value })}
+              className="h-11 rounded-xl"
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-cat`}>{t("accounts.category")}</Label>
+            <CategorySelect
+              id={`${ids}-cat`}
+              value={f.category}
+              categories={categories}
+              className="w-full"
+              onChange={(category) => setF({ ...f, category })}
+            />
+            {tx?.categorized_by && !changedCategory && (
+              <p className="text-xs text-muted-foreground">
+                {t(`accounts.by.${tx.categorized_by}`)}
+              </p>
+            )}
+            {changedCategory && f.category && (f.payee || tx?.payee) && (
+              <Label className="mt-1 flex items-center gap-2 text-sm font-normal">
+                <Checkbox
+                  checked={f.remember}
+                  onCheckedChange={(v) => setF({ ...f, remember: v === true })}
+                />
+                {t("accounts.remember", { payee: f.payee || tx?.payee })}
+              </Label>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-date`}>{t("accounts.date")}</Label>
+              <Input
+                id={`${ids}-date`}
+                type="date"
+                value={f.date}
+                onChange={(e) => setF({ ...f, date: e.target.value })}
+                className="h-11 rounded-xl"
+              />
+            </div>
+            <div className="grid content-start gap-2">
+              <Label htmlFor={`${ids}-amount`}>{t("accounts.amount")}</Label>
+              <Input
+                id={`${ids}-amount`}
+                inputMode="decimal"
+                value={f.amount}
+                placeholder="-0.00"
+                onChange={(e) => setF({ ...f, amount: e.target.value })}
+                className="h-11 rounded-xl"
+              />
+            </div>
+          </div>
+          <p className="-mt-2 text-xs text-muted-foreground">{t("accounts.amountHint")}</p>
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-notes`}>{t("accounts.notes")}</Label>
+            <Textarea
+              id={`${ids}-notes`}
+              value={f.notes}
+              onChange={(e) => setF({ ...f, notes: e.target.value })}
+              className="min-h-16 rounded-xl"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              className="h-11 rounded-full px-6"
+              disabled={create.isPending || update.isPending}
+            >
+              {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
+              {t("accounts.save")}
+            </Button>
+            {tx && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="ml-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+                onClick={() => del.mutate(tx.id, { onSuccess: onClose, onError })}
+              >
+                <Trash2 />
+                {t("invoices.delete")}
+              </Button>
+            )}
+          </div>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ------------------------------------------------------------------ accounts
+
+function AccountSheet({
+  account,
+  open,
+  currency,
+  onClose,
+  onDeleted,
+}: {
+  account: Account | null;
+  open: boolean;
+  currency: string;
+  onClose: () => void;
+  onDeleted: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const create = useCreateAccount();
+  const update = useUpdateAccount();
+  const del = useDeleteAccount();
+  const [confirm, setConfirm] = useState(false);
+  const [f, setF] = useState({
+    name: "",
+    kind: "checking" as AccountKind,
+    institution: "",
+    iban: "",
+    currency,
+    opening: "",
+  });
+  useEffect(() => {
+    if (!open) return;
+    const c = account?.currency ?? currency;
+    setF({
+      name: account?.name ?? "",
+      kind: (account?.kind as AccountKind) ?? "checking",
+      institution: account?.institution ?? "",
+      iban: account?.iban ?? "",
+      currency: c,
+      opening: account ? toMajor(account.opening_balance_minor, c) : "",
+    });
+  }, [account, open, currency]);
+
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const submit = () => {
+    if (!f.name.trim()) {
+      toast.error(t("validation.required"));
+      return;
+    }
+    const negative = f.opening.trim().startsWith("-");
+    const opening = parseMoney(f.opening.replace(/^-/, ""), f.currency) ?? 0;
+    const body = {
+      name: f.name,
+      kind: f.kind,
+      institution: f.institution,
+      iban: f.iban,
+      opening_balance_minor: negative ? -opening : opening,
+    };
+    if (account) update.mutate({ id: account.id, ...body }, { onSuccess: onClose, onError });
+    else create.mutate({ ...body, currency: f.currency }, { onSuccess: onClose, onError });
+  };
+  const field = (key: keyof typeof f, label: string, props: React.ComponentProps<"input"> = {}) => (
+    <div className="grid content-start gap-2">
+      <Label htmlFor={`${ids}-${key}`}>{label}</Label>
+      <Input
+        id={`${ids}-${key}`}
+        value={f[key]}
+        onChange={(e) => setF({ ...f, [key]: e.target.value })}
+        className="h-11 rounded-xl"
+        {...props}
+      />
+    </div>
+  );
+
+  return (
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        <SheetHeader className="px-6 pt-6">
+          <SheetTitle className="pr-8 text-xl font-medium">
+            {account ? account.name : t("accounts.new")}
+          </SheetTitle>
+          <SheetDescription className="sr-only">{t("accounts.new")}</SheetDescription>
+        </SheetHeader>
+        <form
+          className="grid grid-cols-2 gap-4 px-6 pt-2 pb-8"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <div className="col-span-2">
+            {field("name", t("accounts.name"), { autoFocus: !account })}
+          </div>
+          <div className="grid content-start gap-2">
+            <Label htmlFor={`${ids}-kind`}>{t("accounts.kind")}</Label>
+            <Select value={f.kind} onValueChange={(v) => setF({ ...f, kind: v as AccountKind })}>
+              <SelectTrigger id={`${ids}-kind`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {accountKinds.map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {t(`accounts.kinds.${k}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {field("institution", t("accounts.institution"))}
+          <div className="col-span-2">
+            {field("iban", t("accounts.iban"), { className: "h-11 rounded-xl font-mono text-sm" })}
+          </div>
+          {field("opening", t("accounts.opening"), { inputMode: "decimal", placeholder: "0.00" })}
+          {field("currency", t("accounts.currency"), {
+            maxLength: 3,
+            disabled: !!account,
+            className: "h-11 rounded-xl uppercase",
+          })}
+          <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
+            {t("accounts.openingHint")}
+          </p>
+          <div className="col-span-2 flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              className="h-11 rounded-full px-6"
+              disabled={create.isPending || update.isPending}
+            >
+              {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
+              {account ? t("accounts.save") : t("accounts.create")}
+            </Button>
+            {account && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-full px-5"
+                onClick={() =>
+                  update.mutate(
+                    { id: account.id, archived: !account.archived },
+                    { onSuccess: onClose, onError },
+                  )
+                }
+              >
+                {account.archived ? t("accounts.unarchive") : t("accounts.archive")}
+              </Button>
+            )}
+            {account && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="ml-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+                onClick={() => setConfirm(true)}
+              >
+                <Trash2 />
+                <span className="max-sm:sr-only">{t("accounts.delete")}</span>
+              </Button>
+            )}
+          </div>
+        </form>
+        <Dialog open={confirm} onOpenChange={setConfirm}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t("accounts.delete")}</DialogTitle>
+              <DialogDescription>
+                {t("accounts.deleteConfirm", {
+                  name: account?.name,
+                  count: account?.transaction_count ?? 0,
+                })}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" className="rounded-full" onClick={() => setConfirm(false)}>
+                {t("docs.cancel")}
+              </Button>
+              <Button
+                variant="destructive"
+                className="rounded-full"
+                onClick={() =>
+                  account &&
+                  del.mutate(account.id, {
+                    onSuccess: () => {
+                      setConfirm(false);
+                      onDeleted(account.id);
+                      onClose();
+                    },
+                    onError,
+                  })
+                }
+              >
+                {t("accounts.delete")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ImportDialog({
+  open,
+  onOpenChange,
+  accounts,
+  defaultAccount,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  accounts: Account[];
+  defaultAccount: string | null;
+}) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importer = useImportStatement();
+  const [account, setAccount] = useState<string>("");
+  useEffect(() => {
+    if (open) setAccount(defaultAccount ?? accounts[0]?.id ?? "");
+  }, [open, defaultAccount, accounts]);
+
+  const onFile = (file: File | undefined) => {
+    if (!file || !account) return;
+    importer.mutate(
+      { accountId: account, file, filename: file.name },
+      {
+        onSuccess: (r) => {
+          toast.success(
+            t("accounts.imported", { imported: r.imported, duplicates: r.duplicates }),
+            {
+              description: r.ai_queued ? t("accounts.importedAi") : undefined,
+            },
+          );
+          onOpenChange(false);
+        },
+        onError: (e) => toast.error(errorMessage(e, t)),
+      },
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("accounts.import")}</DialogTitle>
+          <DialogDescription>{t("accounts.importHint")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-2">
+          <Label htmlFor={`${ids}-acc`}>{t("nav.accounts")}</Label>
+          <Select value={account} onValueChange={setAccount}>
+            <SelectTrigger id={`${ids}-acc`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {accounts.map((a) => (
+                <SelectItem key={a.id} value={a.id}>
+                  {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".csv,.xml,.ofx,.qfx,.txt,text/csv,application/xml,text/xml"
+          className="hidden"
+          onChange={(e) => {
+            onFile(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        <DialogFooter>
+          <Button
+            className="h-11 rounded-full px-5"
+            disabled={!account || importer.isPending}
+            onClick={() => fileRef.current?.click()}
+          >
+            {importer.isPending ? <Loader2 className="animate-spin" /> : <FileUp />}
+            {t("accounts.import")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
