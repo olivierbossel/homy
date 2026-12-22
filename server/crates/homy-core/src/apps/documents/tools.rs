@@ -33,7 +33,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let i: QueryInput = parse(input)?;
             let page = documents::list(
                 ctx.db,
-                ctx.household_id,
+                &ctx.viewer,
                 documents::DocumentQuery {
                     q: Some(i.query),
                     limit: Some(i.limit.unwrap_or(8).clamp(1, 20)),
@@ -44,6 +44,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             .await?;
             Ok(json!({"documents": page.items.iter().map(|d| json!({
                 "id": d.id, "title": d.title, "kind": d.kind, "date": d.doc_date, "tags": d.tags,
+                "private": d.owner_id.is_some(),
             })).collect::<Vec<_>>()}))
         }
         other => Err(Error::validation(format!("unknown tool: {other}"))),

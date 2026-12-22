@@ -71,7 +71,7 @@ async fn list_inbox(
     a: Auth,
     Query(q): Query<InboxQuery>,
 ) -> Result<Json<InboxPage>> {
-    Ok(Json(inbox::list(&s.db, a.household_id, q).await?))
+    Ok(Json(inbox::list(&s.db, &a.viewer(), q).await?))
 }
 
 #[utoipa::path(get, path = "/inbox/{id}", tag = "inbox", responses((status = 200, body = InboxItem)))]
@@ -80,7 +80,7 @@ async fn get_item(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<InboxItem>> {
-    Ok(Json(inbox::get(&s.db, a.household_id, id).await?))
+    Ok(Json(inbox::get(&s.db, &a.viewer(), id).await?))
 }
 
 /// Delete an item (its file stays when a filed document uses it).
@@ -90,14 +90,14 @@ async fn delete_item(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    inbox::delete(&s.db, &s.storage, a.household_id, id).await?;
+    inbox::delete(&s.db, &s.storage, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(get, path = "/inbox/{id}/file", tag = "inbox",
     responses((status = 200, description = "File bytes", content_type = "application/octet-stream")))]
 async fn item_file(State(s): State<AppState>, a: Auth, Path(id): Path<Uuid>) -> Result<Response> {
-    let f = inbox::file_content(&s.db, &s.storage, a.household_id, id).await?;
+    let f = inbox::file_content(&s.db, &s.storage, &a.viewer(), id).await?;
     Ok(super::apps::documents::file_response(f, false))
 }
 
@@ -110,9 +110,7 @@ async fn file_item(
     Path(id): Path<Uuid>,
     Json(req): Json<FileRequest>,
 ) -> Result<Json<InboxItem>> {
-    Ok(Json(
-        inbox::file(&s.db, a.household_id, Some(a.user_id), id, req).await?,
-    ))
+    Ok(Json(inbox::file(&s.db, &a.viewer(), id, req).await?))
 }
 
 #[utoipa::path(post, path = "/inbox/{id}/dismiss", tag = "inbox",
@@ -122,7 +120,7 @@ async fn dismiss_item(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<InboxItem>> {
-    Ok(Json(inbox::dismiss(&s.db, a.household_id, id).await?))
+    Ok(Json(inbox::dismiss(&s.db, &a.viewer(), id).await?))
 }
 
 #[utoipa::path(post, path = "/inbox/{id}/retry", tag = "inbox",
@@ -132,5 +130,5 @@ async fn retry_item(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<InboxItem>> {
-    Ok(Json(inbox::retry(&s.db, a.household_id, id).await?))
+    Ok(Json(inbox::retry(&s.db, &a.viewer(), id).await?))
 }

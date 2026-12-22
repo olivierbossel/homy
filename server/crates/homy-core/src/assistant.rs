@@ -78,6 +78,8 @@ pub struct ToolCtx<'a> {
     pub apps: AppSet,
     /// The assistant may create and change things for this member.
     pub can_write: bool,
+    /// Whose private items the member can see.
+    pub viewer: crate::spaces::Viewer,
 }
 
 impl<'a> ToolCtx<'a> {
@@ -91,6 +93,7 @@ impl<'a> ToolCtx<'a> {
             tz,
             apps: a.apps,
             can_write: a.policy.assistant_can_write,
+            viewer: crate::spaces::Viewer::of(a),
         }
     }
 }
@@ -173,7 +176,7 @@ pub(crate) async fn household_currency(db: &PgPool, household_id: Uuid) -> Resul
 async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
     let inbox = inbox::list(
         ctx.db,
-        ctx.household_id,
+        &ctx.viewer,
         inbox::InboxQuery {
             status: Some("open".into()),
             limit: Some(1),

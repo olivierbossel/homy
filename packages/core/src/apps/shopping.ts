@@ -86,16 +86,14 @@ function useShoppingMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) 
 }
 
 export function useCreateShoppingList() {
-  return useShoppingMutation(async (api, name: string) =>
-    unwrap(await api.POST("/api/shopping/lists", { body: { name } })),
+  return useShoppingMutation(async (api, body: Schemas["NewList"]) =>
+    unwrap(await api.POST("/api/shopping/lists", { body })),
   );
 }
 
 export function useRenameShoppingList() {
-  return useShoppingMutation(async (api, { id, name }: { id: string; name: string }) =>
-    unwrap(
-      await api.PATCH("/api/shopping/lists/{id}", { params: { path: { id } }, body: { name } }),
-    ),
+  return useShoppingMutation(async (api, { id, ...body }: { id: string } & Schemas["UpdateList"]) =>
+    unwrap(await api.PATCH("/api/shopping/lists/{id}", { params: { path: { id } }, body })),
   );
 }
 

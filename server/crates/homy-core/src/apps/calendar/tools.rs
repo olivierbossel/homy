@@ -36,7 +36,8 @@ pub fn tools() -> Vec<ToolSpec> {
                     "end_date": {"type": "string", "description": "YYYY-MM-DD, for events over several days"},
                     "location": {"type": "string"},
                     "notes": {"type": "string"},
-                    "repeat": {"type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"]}
+                    "repeat": {"type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"]},
+                    "private": {"type": "boolean", "description": "Only in the member's own calendar instead of the family's (default false)"}
                 }),
                 &["title", "date"],
             ),
@@ -58,6 +59,9 @@ fn occurrence_json(o: &calendar::Occurrence, tz: Tz) -> Value {
         "date": o.date,
         "time": time.unwrap_or_else(|| "all day".into()),
     });
+    if o.owner_id.is_some() {
+        v["private"] = json!(true);
+    }
     if o.end_date != o.date {
         v["end_date"] = json!(o.end_date);
     }
@@ -94,17 +98,20 @@ struct EventInput {
     #[serde(default)]
     notes: String,
     repeat: Option<String>,
+    #[serde(default)]
+    private: bool,
 }
 
 async fn range(ctx: &ToolCtx<'_>, from: NaiveDate, to: NaiveDate) -> Result<Vec<Value>> {
     let items = calendar::range(
         ctx.db,
-        ctx.household_id,
+        &ctx.viewer,
         ctx.apps,
         calendar::RangeQuery {
             from,
             to,
             tz: Some(ctx.tz.name().into()),
+            space: None,
         },
     )
     .await?;
@@ -164,8 +171,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             };
             let ev = calendar::create(
                 ctx.db,
-                ctx.household_id,
-                Some(ctx.user_id),
+                &ctx.viewer,
                 calendar::NewEvent {
                     title: i.title,
                     starts_at,
@@ -175,6 +181,11 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     location: i.location,
                     notes: i.notes,
                     rrule,
+                    space: Some(if i.private {
+                        crate::spaces::Space::Mine
+                    } else {
+                        crate::spaces::Space::Family
+                    }),
                 },
             )
             .await?;

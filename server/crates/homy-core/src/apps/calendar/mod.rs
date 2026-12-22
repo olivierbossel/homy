@@ -6,6 +6,7 @@ pub mod tools;
 use crate::apps::{AppId, AppSet};
 use crate::error::{Error, Result};
 use crate::invoices::double_option;
+use crate::spaces::{self, Scope, Space, SpaceFilter, Viewer};
 use crate::{auth, new_id, subscriptions};
 use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
@@ -41,6 +42,8 @@ pub struct Event {
     pub exdates: Vec<DateTime<Utc>>,
     /// `homy` or `ics`.
     pub source: String,
+    /// The member whose own calendar holds it; `None` for the Family calendar.
+    pub owner_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -60,6 +63,8 @@ pub struct NewEvent {
     #[serde(default)]
     pub notes: String,
     pub rrule: Option<String>,
+    /// Defaults to the Family calendar.
+    pub space: Option<Space>,
 }
 
 /// Partial update; `rrule: null` makes the event non-recurring.
@@ -75,6 +80,8 @@ pub struct UpdateEvent {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub rrule: Option<Option<String>>,
+    /// Move it to the member's own calendar or to the Family's.
+    pub space: Option<Space>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -92,6 +99,9 @@ pub struct RangeQuery {
     pub to: NaiveDate,
     /// The client's IANA time zone (default UTC).
     pub tz: Option<String>,
+    /// `all` (default), `mine` or `family`. Bills, renewals and birthdays belong to the Family.
+    #[param(inline)]
+    pub space: Option<SpaceFilter>,
 }
 
 /// One item on the calendar: an event occurrence or a money date.
@@ -117,6 +127,8 @@ pub struct Occurrence {
     pub currency: Option<String>,
     /// For birthdays: the age reached that day, when the birth year is known.
     pub age: Option<i32>,
+    /// For events in a member's own calendar, that member.
+    pub owner_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -230,14 +242,16 @@ fn check_rrule(rule: Option<String>, start: DateTime<Utc>, tz: Tz) -> Result<Opt
 // ---------------------------------------------------------------- CRUD
 
 const COLUMNS: &str = "id, uid, title, starts_at, ends_at, all_day, tz, location, notes, rrule, \
-                       exdates, source, created_at, updated_at";
+                       exdates, source, owner_id, created_at, updated_at";
 
-pub async fn get(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Event> {
+pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Event> {
     sqlx::query_as::<_, Event>(&format!(
-        "SELECT {COLUMNS} FROM events WHERE id = $1 AND household_id = $2"
+        "SELECT {COLUMNS} FROM events WHERE id = $1 AND household_id = $2 AND {}",
+        Viewer::sql("owner_id", 3)
     ))
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| Error::not_found("event"))
@@ -272,12 +286,8 @@ fn resolve(f: Fields) -> Result<Fields> {
     })
 }
 
-pub async fn create(
-    db: &PgPool,
-    household_id: Uuid,
-    user_id: Option<Uuid>,
-    input: NewEvent,
-) -> Result<Event> {
+pub async fn create(db: &PgPool, v: &Viewer, input: NewEvent) -> Result<Event> {
+    let (household_id, user_id) = (v.household_id, v.user_id);
     let tz = parse_tz(input.tz.as_deref().unwrap_or("UTC"))?;
     let f = resolve(Fields {
         title: input.title,
@@ -290,8 +300,8 @@ pub async fn create(
     let id = new_id();
     sqlx::query_as::<_, Event>(&format!(
         "INSERT INTO events (id, household_id, uid, title, starts_at, ends_at, all_day, tz,
-                             location, notes, rrule, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                             location, notes, rrule, created_by, owner_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          RETURNING {COLUMNS}"
     ))
     .bind(id)
@@ -306,18 +316,18 @@ pub async fn create(
     .bind(input.notes.trim())
     .bind(&f.rrule)
     .bind(user_id)
+    .bind(v.owner_for(input.space.unwrap_or_default()))
     .fetch_one(db)
     .await
     .map_err(Into::into)
 }
 
-pub async fn update(
-    db: &PgPool,
-    household_id: Uuid,
-    id: Uuid,
-    input: UpdateEvent,
-) -> Result<Event> {
-    let cur = get(db, household_id, id).await?;
+pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Result<Event> {
+    let household_id = v.household_id;
+    let cur = get(db, v, id).await?;
+    if let Some(space) = input.space {
+        spaces::move_owner(db, v, "events", id, space).await?;
+    }
     let tz = parse_tz(input.tz.as_deref().unwrap_or(&cur.tz))?;
     let moved = input.starts_at.is_some_and(|s| s != cur.starts_at);
     let f = resolve(Fields {
@@ -356,10 +366,11 @@ pub async fn update(
     .map_err(Into::into)
 }
 
-pub async fn delete(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    spaces::visible_owner(db, v, "events", id).await?;
     let r = sqlx::query("DELETE FROM events WHERE id = $1 AND household_id = $2")
         .bind(id)
-        .bind(household_id)
+        .bind(v.household_id)
         .execute(db)
         .await?;
     if r.rows_affected() == 0 {
@@ -369,13 +380,9 @@ pub async fn delete(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
 }
 
 /// Skip one occurrence of a recurring event.
-pub async fn skip(
-    db: &PgPool,
-    household_id: Uuid,
-    id: Uuid,
-    input: SkipOccurrence,
-) -> Result<Event> {
-    let ev = get(db, household_id, id).await?;
+pub async fn skip(db: &PgPool, v: &Viewer, id: Uuid, input: SkipOccurrence) -> Result<Event> {
+    let household_id = v.household_id;
+    let ev = get(db, v, id).await?;
     if ev.rrule.is_none() {
         return Err(Error::validation(
             "only recurring events have occurrences to skip",
@@ -464,6 +471,7 @@ fn money_item(
         amount_minor: Some(amount_minor),
         currency: Some(currency),
         age: None,
+        owner_id: None,
     }
 }
 
@@ -606,10 +614,12 @@ async fn subscription_dates(
 /// Everything on the calendar between two days (inclusive) in the client's time zone.
 pub async fn range(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     apps: AppSet,
     q: RangeQuery,
 ) -> Result<Vec<Occurrence>> {
+    let household_id = v.household_id;
+    let scope = v.scope(q.space);
     let tz = parse_tz(q.tz.as_deref().unwrap_or("UTC"))?;
     if q.to < q.from {
         return Err(Error::validation("`to` is before `from`"));
@@ -622,11 +632,14 @@ pub async fn range(
     let events = sqlx::query_as::<_, Event>(&format!(
         "SELECT {COLUMNS} FROM events
          WHERE household_id = $1 AND starts_at < $3
-           AND (rrule IS NOT NULL OR ends_at > $2 OR starts_at >= $2)"
+           AND (rrule IS NOT NULL OR ends_at > $2 OR starts_at >= $2) AND {}",
+        Scope::sql("owner_id", 4)
     ))
     .bind(household_id)
     .bind(wstart - chrono::Duration::days(1))
     .bind(wend + chrono::Duration::days(1))
+    .bind(scope.family)
+    .bind(&scope.owners)
     .fetch_all(db)
     .await?;
 
@@ -668,10 +681,14 @@ pub async fn range(
                 amount_minor: None,
                 currency: None,
                 age: None,
+                owner_id: ev.owner_id,
             });
         }
     }
-    out.extend(linked_items(db, household_id, apps, q.from, q.to, tz).await?);
+    // Bills, renewals and birthdays are the Family's.
+    if scope.family {
+        out.extend(linked_items(db, household_id, apps, q.from, q.to, tz).await?);
+    }
     out.sort_by(|a, b| {
         (a.date, !a.all_day, a.starts_at, &a.title).cmp(&(
             b.date,
@@ -688,11 +705,13 @@ pub async fn range(
 /// Import events from an ICS file, updating those whose UID already exists.
 pub async fn import_ics(
     db: &PgPool,
-    household_id: Uuid,
-    user_id: Option<Uuid>,
+    v: &Viewer,
     bytes: &[u8],
     tz: &str,
+    space: Space,
 ) -> Result<IcsImportResult> {
+    let (household_id, user_id) = (v.household_id, v.user_id);
+    let owner = v.owner_for(space);
     let tz = parse_tz(tz)?;
     let text = String::from_utf8_lossy(bytes);
     let events = ics::parse(&text, tz).map_err(Error::validation)?;
@@ -717,8 +736,8 @@ pub async fn import_ics(
         };
         let (inserted,): (bool,) = sqlx::query_as(
             "INSERT INTO events (id, household_id, uid, title, starts_at, ends_at, all_day, tz,
-                                 location, notes, rrule, exdates, source, created_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ics', $13)
+                                 location, notes, rrule, exdates, source, created_by, owner_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ics', $13, $14)
              ON CONFLICT (household_id, uid) DO UPDATE SET
                 title = EXCLUDED.title, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
                 all_day = EXCLUDED.all_day, tz = EXCLUDED.tz, location = EXCLUDED.location,
@@ -738,6 +757,7 @@ pub async fn import_ics(
         .bind(&rrule)
         .bind(&e.exdates)
         .bind(user_id)
+        .bind(owner)
         .fetch_one(&mut *tx)
         .await?;
         if inserted {
@@ -750,21 +770,20 @@ pub async fn import_ics(
     Ok(res)
 }
 
-/// The household calendar as ICS: every event plus money dates from a month ago to a year ahead.
-pub async fn export_ics(
-    db: &PgPool,
-    household_id: Uuid,
-    apps: AppSet,
-    today: NaiveDate,
-) -> Result<String> {
+/// A member's calendar as ICS: their events and the Family's, plus money dates from a month ago
+/// to a year ahead.
+pub async fn export_ics(db: &PgPool, v: &Viewer, apps: AppSet, today: NaiveDate) -> Result<String> {
+    let household_id = v.household_id;
     let (name,): (String,) = sqlx::query_as("SELECT name FROM households WHERE id = $1")
         .bind(household_id)
         .fetch_one(db)
         .await?;
     let events = sqlx::query_as::<_, Event>(&format!(
-        "SELECT {COLUMNS} FROM events WHERE household_id = $1 ORDER BY starts_at"
+        "SELECT {COLUMNS} FROM events WHERE household_id = $1 AND {} ORDER BY starts_at",
+        Viewer::sql("owner_id", 2)
     ))
     .bind(household_id)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     let mut out: Vec<ics::OutEvent> = events
@@ -814,49 +833,52 @@ pub async fn export_ics(
 
 // ---------------------------------------------------------------- feed
 
-pub async fn feed_status(db: &PgPool, household_id: Uuid) -> Result<FeedStatus> {
-    let row: Option<(DateTime<Utc>,)> =
-        sqlx::query_as("SELECT created_at FROM calendar_feeds WHERE household_id = $1")
-            .bind(household_id)
-            .fetch_optional(db)
-            .await?;
+pub async fn feed_status(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<FeedStatus> {
+    let row: Option<(DateTime<Utc>,)> = sqlx::query_as(
+        "SELECT created_at FROM calendar_feeds WHERE household_id = $1 AND user_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
     Ok(FeedStatus {
         active: row.is_some(),
         created_at: row.map(|r| r.0),
     })
 }
 
-/// Create the feed token, replacing any previous one.
-pub async fn rotate_feed(db: &PgPool, household_id: Uuid) -> Result<FeedToken> {
+/// Create the member's feed token, replacing any previous one.
+pub async fn rotate_feed(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<FeedToken> {
     let (token, hash) = auth::generate_token("hcal_");
     let (created_at,): (DateTime<Utc>,) = sqlx::query_as(
-        "INSERT INTO calendar_feeds (household_id, token_hash) VALUES ($1, $2)
-         ON CONFLICT (household_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = now()
+        "INSERT INTO calendar_feeds (household_id, user_id, token_hash) VALUES ($1, $2, $3)
+         ON CONFLICT (household_id, user_id)
+         DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = now()
          RETURNING created_at",
     )
     .bind(household_id)
+    .bind(user_id)
     .bind(hash)
     .fetch_one(db)
     .await?;
     Ok(FeedToken { token, created_at })
 }
 
-pub async fn revoke_feed(db: &PgPool, household_id: Uuid) -> Result<()> {
-    sqlx::query("DELETE FROM calendar_feeds WHERE household_id = $1")
+pub async fn revoke_feed(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<()> {
+    sqlx::query("DELETE FROM calendar_feeds WHERE household_id = $1 AND user_id = $2")
         .bind(household_id)
+        .bind(user_id)
         .execute(db)
         .await?;
     Ok(())
 }
 
-/// The household a feed token belongs to.
-pub async fn feed_household(db: &PgPool, token: &str) -> Result<Uuid> {
-    let row: Option<(Uuid,)> =
-        sqlx::query_as("SELECT household_id FROM calendar_feeds WHERE token_hash = $1")
-            .bind(auth::hash_token(token))
-            .fetch_optional(db)
-            .await?;
-    row.map(|r| r.0)
+/// The household and member a feed token belongs to.
+pub async fn feed_owner(db: &PgPool, token: &str) -> Result<(Uuid, Uuid)> {
+    sqlx::query_as("SELECT household_id, user_id FROM calendar_feeds WHERE token_hash = $1")
+        .bind(auth::hash_token(token))
+        .fetch_optional(db)
+        .await?
         .ok_or_else(|| Error::not_found("calendar feed"))
 }
 

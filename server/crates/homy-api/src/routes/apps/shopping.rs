@@ -47,7 +47,7 @@ async fn list_shopping_lists(
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .unwrap_or("Groceries");
-    Ok(Json(shopping::lists(&s.db, a.household_id, name).await?))
+    Ok(Json(shopping::lists(&s.db, &a.viewer(), name).await?))
 }
 
 #[utoipa::path(post, path = "/shopping/lists", tag = "shopping", request_body = NewList,
@@ -57,7 +57,7 @@ async fn create_shopping_list(
     a: Auth,
     Json(input): Json<NewList>,
 ) -> Result<(StatusCode, Json<ShoppingList>)> {
-    let l = shopping::create_list(&s.db, a.household_id, input).await?;
+    let l = shopping::create_list(&s.db, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(l)))
 }
 
@@ -70,7 +70,7 @@ async fn update_shopping_list(
     Json(input): Json<UpdateList>,
 ) -> Result<Json<ShoppingList>> {
     Ok(Json(
-        shopping::update_list(&s.db, a.household_id, id, input).await?,
+        shopping::update_list(&s.db, &a.viewer(), id, input).await?,
     ))
 }
 
@@ -81,7 +81,7 @@ async fn delete_shopping_list(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    shopping::delete_list(&s.db, a.household_id, id).await?;
+    shopping::delete_list(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -93,7 +93,7 @@ async fn list_shopping_items(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<ShoppingItem>>> {
-    Ok(Json(shopping::items(&s.db, a.household_id, id).await?))
+    Ok(Json(shopping::items(&s.db, &a.viewer(), id).await?))
 }
 
 /// Add items from free text such as `lait, 2 kg pommes, oeufs x6`.
@@ -105,9 +105,7 @@ async fn add_shopping_items(
     Path(id): Path<Uuid>,
     Json(input): Json<AddItems>,
 ) -> Result<Json<AddResult>> {
-    Ok(Json(
-        shopping::add(&s.db, a.household_id, Some(a.user_id), id, input).await?,
-    ))
+    Ok(Json(shopping::add(&s.db, &a.viewer(), id, input).await?))
 }
 
 /// Remove checked items and remember them as bought.
@@ -118,7 +116,7 @@ async fn clear_shopping_list(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ClearResult>> {
-    Ok(Json(shopping::clear(&s.db, a.household_id, id).await?))
+    Ok(Json(shopping::clear(&s.db, &a.viewer(), id).await?))
 }
 
 /// Often bought items that are not on the list.
@@ -129,9 +127,7 @@ async fn shopping_suggestions(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Staple>>> {
-    Ok(Json(
-        shopping::suggestions(&s.db, a.household_id, id).await?,
-    ))
+    Ok(Json(shopping::suggestions(&s.db, &a.viewer(), id).await?))
 }
 
 #[utoipa::path(patch, path = "/shopping/items/{id}", tag = "shopping", request_body = UpdateItem,
@@ -143,7 +139,7 @@ async fn update_shopping_item(
     Json(input): Json<UpdateItem>,
 ) -> Result<Json<ShoppingItem>> {
     Ok(Json(
-        shopping::update_item(&s.db, a.household_id, id, input).await?,
+        shopping::update_item(&s.db, &a.viewer(), id, input).await?,
     ))
 }
 
@@ -154,6 +150,6 @@ async fn delete_shopping_item(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    shopping::delete_item(&s.db, a.household_id, id).await?;
+    shopping::delete_item(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

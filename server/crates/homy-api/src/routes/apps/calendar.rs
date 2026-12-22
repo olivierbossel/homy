@@ -12,6 +12,7 @@ use homy_core::{
         self, Event, FeedStatus, FeedToken, IcsImportResult, NewEvent, Occurrence, RangeQuery,
         SkipOccurrence, UpdateEvent,
     },
+    spaces::Space,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -43,9 +44,7 @@ async fn list_events(
     a: Auth,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Vec<Occurrence>>> {
-    Ok(Json(
-        calendar::range(&s.db, a.household_id, a.apps, q).await?,
-    ))
+    Ok(Json(calendar::range(&s.db, &a.viewer(), a.apps, q).await?))
 }
 
 #[utoipa::path(post, path = "/events", tag = "calendar", request_body = NewEvent,
@@ -55,7 +54,7 @@ async fn create_event(
     a: Auth,
     Json(input): Json<NewEvent>,
 ) -> Result<(StatusCode, Json<Event>)> {
-    let e = calendar::create(&s.db, a.household_id, Some(a.user_id), input).await?;
+    let e = calendar::create(&s.db, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(e)))
 }
 
@@ -66,7 +65,7 @@ async fn get_event(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Event>> {
-    Ok(Json(calendar::get(&s.db, a.household_id, id).await?))
+    Ok(Json(calendar::get(&s.db, &a.viewer(), id).await?))
 }
 
 #[utoipa::path(patch, path = "/events/{id}", tag = "calendar", request_body = UpdateEvent,
@@ -77,9 +76,7 @@ async fn update_event(
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateEvent>,
 ) -> Result<Json<Event>> {
-    Ok(Json(
-        calendar::update(&s.db, a.household_id, id, input).await?,
-    ))
+    Ok(Json(calendar::update(&s.db, &a.viewer(), id, input).await?))
 }
 
 #[utoipa::path(delete, path = "/events/{id}", tag = "calendar",
@@ -89,7 +86,7 @@ async fn delete_event(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    calendar::delete(&s.db, a.household_id, id).await?;
+    calendar::delete(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -102,9 +99,7 @@ async fn skip_event_occurrence(
     Path(id): Path<Uuid>,
     Json(input): Json<SkipOccurrence>,
 ) -> Result<Json<Event>> {
-    Ok(Json(
-        calendar::skip(&s.db, a.household_id, id, input).await?,
-    ))
+    Ok(Json(calendar::skip(&s.db, &a.viewer(), id, input).await?))
 }
 
 #[derive(ToSchema)]
@@ -129,27 +124,31 @@ async fn import_events(
     let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
     let tz = up.field("tz").unwrap_or_else(|| "UTC".into());
     Ok(Json(
-        calendar::import_ics(&s.db, a.household_id, Some(a.user_id), &up.bytes, &tz).await?,
+        calendar::import_ics(&s.db, &a.viewer(), &up.bytes, &tz, Space::Family).await?,
     ))
 }
 
 #[utoipa::path(get, path = "/calendar/feed", tag = "calendar",
     responses((status = 200, body = FeedStatus)))]
 async fn calendar_feed_status(State(s): State<AppState>, a: Auth) -> Result<Json<FeedStatus>> {
-    Ok(Json(calendar::feed_status(&s.db, a.household_id).await?))
+    Ok(Json(
+        calendar::feed_status(&s.db, a.household_id, a.user_id).await?,
+    ))
 }
 
 /// Create a new private feed link (the previous one stops working).
 #[utoipa::path(post, path = "/calendar/feed", tag = "calendar",
     responses((status = 200, body = FeedToken)))]
 async fn rotate_calendar_feed(State(s): State<AppState>, a: Auth) -> Result<Json<FeedToken>> {
-    Ok(Json(calendar::rotate_feed(&s.db, a.household_id).await?))
+    Ok(Json(
+        calendar::rotate_feed(&s.db, a.household_id, a.user_id).await?,
+    ))
 }
 
 #[utoipa::path(delete, path = "/calendar/feed", tag = "calendar",
     responses((status = 204)))]
 async fn revoke_calendar_feed(State(s): State<AppState>, a: Auth) -> Result<StatusCode> {
-    calendar::revoke_feed(&s.db, a.household_id).await?;
+    calendar::revoke_feed(&s.db, a.household_id, a.user_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -159,17 +158,19 @@ struct FeedQuery {
     token: String,
 }
 
-/// The household calendar as ICS, for subscribing from other calendar apps. No session needed.
+/// A member's calendar (theirs and the Family's) as ICS, for subscribing from other calendar apps. No session needed.
 #[utoipa::path(get, path = "/calendar/feed.ics", tag = "calendar", params(FeedQuery),
     responses((status = 200, content_type = "text/calendar", body = String), (status = 404)))]
 async fn calendar_feed_ics(
     State(s): State<AppState>,
     Query(q): Query<FeedQuery>,
 ) -> Result<impl IntoResponse> {
-    let hid = calendar::feed_household(&s.db, &q.token).await?;
-    let apps = homy_core::apps::enabled(&s.db, hid).await?;
-    apps.require(homy_core::apps::AppId::Calendar)?;
-    let body = calendar::export_ics(&s.db, hid, apps, Utc::now().date_naive()).await?;
+    let (hid, user_id) = calendar::feed_owner(&s.db, &q.token).await?;
+    // The member's own calendar plus the Family's, with the apps they can use.
+    let member = homy_core::members::context(&s.db, hid, user_id).await?;
+    member.apps.require(homy_core::apps::AppId::Calendar)?;
+    let viewer = homy_core::spaces::Viewer::of(&member);
+    let body = calendar::export_ics(&s.db, &viewer, member.apps, Utc::now().date_naive()).await?;
     Ok((
         [
             (header::CONTENT_TYPE, "text/calendar; charset=utf-8"),

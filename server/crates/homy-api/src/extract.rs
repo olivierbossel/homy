@@ -66,3 +66,10 @@ impl<S: Send + Sync> FromRequestParts<S> for UserAgent {
         ))
     }
 }
+
+impl Auth {
+    /// Whose private items this request may see.
+    pub fn viewer(&self) -> homy_core::spaces::Viewer {
+        homy_core::spaces::Viewer::of(&self.0)
+    }
+}

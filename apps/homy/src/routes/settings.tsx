@@ -8,8 +8,10 @@ import {
   useCreateApiToken,
   useCreateInvite,
   useCurrentHousehold,
+  usedShare,
   useEnabledApps,
   useHouseholdQuotas,
+  useHouseholdStorage,
   useMe,
   useMembers,
   useRemoveMember,
@@ -43,7 +45,7 @@ import { AiSettingsPanel } from "./settings-ai";
 import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
 import { ChannelSettings } from "./settings-channels";
-import { MemberSheet } from "./settings-member";
+import { MemberSheet, Meter } from "./settings-member";
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -358,7 +360,42 @@ function QuotaSettings() {
         {field("default_quota_bytes", t("members.defaultQuota"))}
         {field("shared_quota_bytes", t("members.sharedQuota"))}
       </div>
+      <StorageOverview />
     </Section>
+  );
+}
+
+/** How full each space is: Family first, then each member. Sizes only. */
+function StorageOverview() {
+  const { t, i18n } = useTranslation();
+  const spaces = useHouseholdStorage().data;
+  if (!spaces) return null;
+  const lng = i18n.language;
+  return (
+    <div className="mt-8 grid gap-4">
+      <div>
+        <h3 className="text-sm font-medium">{t("spaces.storage")}</h3>
+        <p className="text-xs text-muted-foreground">{t("spaces.storageHint")}</p>
+      </div>
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {spaces.map((s) => (
+          <li key={s.user_id ?? "family"}>
+            <p className="text-sm">{s.user_id ? s.name : t("account.familyStorage")}</p>
+            <Meter
+              text={
+                s.quota_bytes != null
+                  ? t("members.used", {
+                      used: formatBytes(s.used_bytes, lng),
+                      limit: formatBytes(s.quota_bytes, lng),
+                    })
+                  : t("members.usedNoLimit", { used: formatBytes(s.used_bytes, lng) })
+              }
+              share={usedShare(s.used_bytes, s.quota_bytes)}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

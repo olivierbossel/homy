@@ -800,7 +800,12 @@ pub async fn describe_when_done(
 ) -> Result<String> {
     let start = std::time::Instant::now();
     loop {
-        let item = inbox::get(db, household_id, watch.item_id).await?;
+        let item = inbox::get(
+            db,
+            &crate::spaces::Viewer::system(household_id),
+            watch.item_id,
+        )
+        .await?;
         if item.status != "processing" || start.elapsed() >= timeout {
             return Ok(describe(&item, watch.lang));
         }
@@ -904,6 +909,7 @@ mod tests {
             error: None,
             filed_as: None,
             filed_id: None,
+            owner_id: None,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         };

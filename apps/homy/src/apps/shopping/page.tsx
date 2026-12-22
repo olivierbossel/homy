@@ -2,9 +2,11 @@ import {
   AISLES,
   type Aisle,
   type ShoppingItem,
+  type Space,
   useAddShoppingItems,
   useClearShoppingList,
   useCreateShoppingList,
+  useDefaultSpace,
   useDeleteShoppingItem,
   useDeleteShoppingList,
   useRenameShoppingList,
@@ -17,6 +19,7 @@ import { Check, Loader2, MoreHorizontal, Pencil, Plus, ShoppingBasket, Trash2 } 
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { PrivateMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,7 +49,8 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
-type ListDialog = { mode: "new" } | { mode: "rename"; id: string; name: string } | null;
+type ListDialog =
+  { mode: "new" } | { mode: "rename"; id: string; name: string; space: Space } | null;
 
 export function ShoppingPage() {
   const { t } = useTranslation();
@@ -114,6 +118,7 @@ export function ShoppingPage() {
               )}
             >
               {l.name}
+              <PrivateMark ownerId={l.owner_id} className="text-current opacity-70" />
               {l.open_count > 0 && <span className="tabular-nums opacity-70">{l.open_count}</span>}
             </button>
           ))}
@@ -129,7 +134,9 @@ export function ShoppingPage() {
               <span className="tile size-9 [&_svg]:size-4" style={tileStyle("shopping")}>
                 <ShoppingBasket strokeWidth={1.75} />
               </span>
-              <h2 className="min-w-0 flex-1 truncate text-lg font-medium">{current.name}</h2>
+              <h2 className="min-w-0 truncate text-lg font-medium">{current.name}</h2>
+              <PrivateMark ownerId={current.owner_id} />
+              <span className="flex-1" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -144,7 +151,12 @@ export function ShoppingPage() {
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
                     onSelect={() =>
-                      setListDialog({ mode: "rename", id: current.id, name: current.name })
+                      setListDialog({
+                        mode: "rename",
+                        id: current.id,
+                        name: current.name,
+                        space: current.owner_id ? "mine" : "family",
+                      })
                     }
                   >
                     <Pencil />
@@ -526,23 +538,33 @@ function ListNameDialog({
   const ids = useId();
   const create = useCreateShoppingList();
   const rename = useRenameShoppingList();
+  const defaultSpace = useDefaultSpace();
   const [name, setName] = useState("");
+  const [space, setSpace] = useState<Space>(defaultSpace);
   useEffect(() => {
-    if (state) setName(state.mode === "rename" ? state.name : "");
-  }, [state]);
+    if (!state) return;
+    setName(state.mode === "rename" ? state.name : "");
+    setSpace(state.mode === "rename" ? state.space : defaultSpace);
+  }, [state, defaultSpace]);
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const submit = () => {
     if (!state || !name.trim()) return;
     if (state.mode === "rename")
-      rename.mutate({ id: state.id, name }, { onSuccess: onClose, onError });
+      rename.mutate(
+        { id: state.id, name, ...(space !== state.space && { space }) },
+        { onSuccess: onClose, onError },
+      );
     else
-      create.mutate(name, {
-        onSuccess: (l) => {
-          onCreated(l.id);
-          onClose();
+      create.mutate(
+        { name, space },
+        {
+          onSuccess: (l) => {
+            onCreated(l.id);
+            onClose();
+          },
+          onError,
         },
-        onError,
-      });
+      );
   };
   return (
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
@@ -570,6 +592,7 @@ function ListNameDialog({
               className="h-11 rounded-xl"
             />
           </div>
+          <SpacePicker value={space} onChange={setSpace} />
           <DialogFooter>
             <Button type="button" variant="ghost" className="rounded-full" onClick={onClose}>
               {t("shopping.cancel")}

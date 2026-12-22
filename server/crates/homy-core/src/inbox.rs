@@ -9,6 +9,7 @@ use crate::invoices::{self, NewInvoice};
 use crate::money;
 use crate::new_id;
 use crate::qrbill::{self, QrBill};
+use crate::spaces::{self, Space, Viewer};
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
 use homy_ai::{Attachment, ExtractRequest};
@@ -95,6 +96,8 @@ pub struct InboxItem {
     /// What the item became: `document` or `invoice`.
     pub filed_as: Option<String>,
     pub filed_id: Option<Uuid>,
+    /// Who sent it; the inbox is personal (a supervisor also sees a child's items).
+    pub owner_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -140,6 +143,9 @@ pub struct FileRequest {
     pub doc_date: Option<NaiveDate>,
     pub tags: Option<Vec<String>>,
     pub folder_id: Option<Uuid>,
+    /// Where a document goes: the sender's own space or the Family's (defaults to the sender's
+    /// preference). Bills always go to the Family.
+    pub space: Option<Space>,
     /// Invoice fields (target `invoice`).
     pub payee: Option<String>,
     pub amount_minor: Option<i64>,
@@ -151,7 +157,7 @@ pub struct FileRequest {
 
 const SELECT: &str = "SELECT i.id, i.status, i.source, i.note, f.filename, f.mime, f.size_bytes, \
      i.extraction, i.confidence, i.suggested_kind, i.error, i.filed_as, i.filed_id, \
-     i.created_at, i.updated_at FROM inbox_items i JOIN files f ON f.id = i.file_id";
+     i.owner_id, i.created_at, i.updated_at FROM inbox_items i JOIN files f ON f.id = i.file_id";
 
 pub async fn receive(
     db: &PgPool,
@@ -168,6 +174,7 @@ pub async fn receive(
         storage,
         household_id,
         Some(user_id),
+        Some(user_id),
         &input.filename,
         input.mime.as_deref(),
         input.bytes,
@@ -176,8 +183,8 @@ pub async fn receive(
     let id = new_id();
     let mut tx = db.begin().await?;
     sqlx::query(
-        "INSERT INTO inbox_items (id, household_id, file_id, source, note, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO inbox_items (id, household_id, file_id, source, note, created_by, owner_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $6)",
     )
     .bind(id)
     .bind(household_id)
@@ -193,19 +200,23 @@ pub async fn receive(
     )
     .await?;
     tx.commit().await?;
-    get(db, household_id, id).await
+    get(db, &Viewer::system(household_id), id).await
 }
 
-pub async fn get(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<InboxItem> {
-    sqlx::query_as::<_, InboxItem>(&format!("{SELECT} WHERE i.id = $1 AND i.household_id = $2"))
-        .bind(id)
-        .bind(household_id)
-        .fetch_optional(db)
-        .await?
-        .ok_or_else(|| Error::not_found("inbox item"))
+pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<InboxItem> {
+    sqlx::query_as::<_, InboxItem>(&format!(
+        "{SELECT} WHERE i.id = $1 AND i.household_id = $2 AND {}",
+        Viewer::sql("i.owner_id", 3)
+    ))
+    .bind(id)
+    .bind(v.household_id)
+    .bind(v.bind())
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| Error::not_found("inbox item"))
 }
 
-pub async fn list(db: &PgPool, household_id: Uuid, q: InboxQuery) -> Result<InboxPage> {
+pub async fn list(db: &PgPool, v: &Viewer, q: InboxQuery) -> Result<InboxPage> {
     let statuses: Vec<String> = match q.status.as_deref().unwrap_or("open") {
         "open" => vec!["processing".into(), "review".into(), "failed".into()],
         "all" => vec![
@@ -218,18 +229,23 @@ pub async fn list(db: &PgPool, household_id: Uuid, q: InboxQuery) -> Result<Inbo
         s => vec![s.to_string()],
     };
     let items = sqlx::query_as::<_, InboxItem>(&format!(
-        "{SELECT} WHERE i.household_id = $1 AND i.status = ANY($2)
-         ORDER BY i.created_at DESC LIMIT $3"
+        "{SELECT} WHERE i.household_id = $1 AND i.status = ANY($2) AND {}
+         ORDER BY i.created_at DESC LIMIT $3",
+        Viewer::sql("i.owner_id", 4)
     ))
-    .bind(household_id)
+    .bind(v.household_id)
     .bind(&statuses)
     .bind(q.limit.unwrap_or(100).clamp(1, 500))
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let rows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT status, count(*) FROM inbox_items WHERE household_id = $1 GROUP BY status",
-    )
-    .bind(household_id)
+    let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
+        "SELECT status, count(*) FROM inbox_items i WHERE household_id = $1 AND {}
+         GROUP BY status",
+        Viewer::sql("i.owner_id", 2)
+    ))
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     let mut counts = InboxCounts::default();
@@ -249,17 +265,17 @@ pub async fn list(db: &PgPool, household_id: Uuid, q: InboxQuery) -> Result<Inbo
 pub async fn file_content(
     db: &PgPool,
     storage: &Storage,
-    household_id: Uuid,
+    v: &Viewer,
     id: Uuid,
 ) -> Result<FileContent> {
+    spaces::visible_owner(db, v, "inbox_items", id).await?;
     let (file_id,): (Uuid,) =
         sqlx::query_as("SELECT file_id FROM inbox_items WHERE id = $1 AND household_id = $2")
             .bind(id)
-            .bind(household_id)
-            .fetch_optional(db)
-            .await?
-            .ok_or_else(|| Error::not_found("inbox item"))?;
-    files::content(db, storage, household_id, file_id).await
+            .bind(v.household_id)
+            .fetch_one(db)
+            .await?;
+    files::content(db, storage, v.household_id, file_id).await
 }
 
 fn extraction_schema() -> Value {
@@ -479,8 +495,7 @@ pub async fn process(
     if let Some(target) = target {
         file(
             db,
-            household_id,
-            None,
+            &Viewer::system(household_id),
             id,
             FileRequest {
                 target: target.into(),
@@ -497,24 +512,19 @@ pub async fn mark_failed(db: &PgPool, id: Uuid, error: &str) -> Result<()> {
 }
 
 /// File an item into a module. Fields left out default to the extraction.
-pub async fn file(
-    db: &PgPool,
-    household_id: Uuid,
-    user_id: Option<Uuid>,
-    id: Uuid,
-    req: FileRequest,
-) -> Result<InboxItem> {
-    let row: Option<(Uuid, String, Option<Json<Extraction>>, String)> = sqlx::query_as(
+pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result<InboxItem> {
+    let (household_id, user_id) = (v.household_id, v.user_id);
+    let sender = spaces::visible_owner(db, v, "inbox_items", id).await?;
+    let row: (Uuid, String, Option<Json<Extraction>>, String) = sqlx::query_as(
         "SELECT i.file_id, i.status, i.extraction, f.filename
          FROM inbox_items i JOIN files f ON f.id = i.file_id
          WHERE i.id = $1 AND i.household_id = $2",
     )
     .bind(id)
     .bind(household_id)
-    .fetch_optional(db)
+    .fetch_one(db)
     .await?;
-    let (file_id, status, extraction, filename) =
-        row.ok_or_else(|| Error::not_found("inbox item"))?;
+    let (file_id, status, extraction, filename) = row;
     if status == "filed" {
         return Err(Error::Conflict("this item is already filed".into()));
     }
@@ -557,16 +567,25 @@ pub async fn file(
         .unwrap_or_else(|| documents::title_from_filename(&filename));
     let tags = normalize_tags(req.tags.clone().unwrap_or_else(|| x.tags.clone()));
     let date = req.doc_date.or_else(|| x.date());
-    if let Some(folder) = req.folder_id {
-        let ok: Option<(Uuid,)> =
-            sqlx::query_as("SELECT id FROM folders WHERE id = $1 AND household_id = $2")
-                .bind(folder)
-                .bind(household_id)
-                .fetch_optional(db)
-                .await?;
-        if ok.is_none() {
-            return Err(Error::validation("folder does not exist"));
+    // Bills are household-wide; a document goes where asked, else where the sender prefers.
+    let space = if as_invoice {
+        Space::Family
+    } else {
+        match req.space {
+            Some(s) => s,
+            None => spaces::default_space(db, sender.or(user_id)).await?,
         }
+    };
+    let owner = match space {
+        Space::Family => None,
+        Space::Mine => sender.or(user_id),
+    };
+    if let Some(folder) = req.folder_id
+        && spaces::visible_owner(db, v, "folders", folder)
+            .await
+            .is_err()
+    {
+        return Err(Error::validation("folder does not exist"));
     }
     let notes = x.summary.trim().to_string();
 
@@ -627,8 +646,8 @@ pub async fn file(
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, doc_date, notes,
-                                tags, content_text, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                                tags, content_text, created_by, owner_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(doc_id)
     .bind(household_id)
@@ -640,9 +659,16 @@ pub async fn file(
     .bind(&notes)
     .bind(&tags)
     .bind(&x.text)
-    .bind(user_id)
+    .bind(user_id.or(sender))
+    .bind(owner)
     .execute(&mut *tx)
     .await?;
+    // The file follows the document into its space.
+    sqlx::query("UPDATE files SET owner_id = $2 WHERE id = $1")
+        .bind(file_id)
+        .bind(owner)
+        .execute(&mut *tx)
+        .await?;
     let (filed_as, filed_id) = match invoice {
         Some((currency, mut inv)) => {
             inv.document_id = Some(doc_id);
@@ -668,20 +694,21 @@ pub async fn file(
     )
     .await?;
     tx.commit().await?;
-    get(db, household_id, id).await
+    get(db, v, id).await
 }
 
-pub async fn dismiss(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<InboxItem> {
-    let item = get(db, household_id, id).await?;
+pub async fn dismiss(db: &PgPool, v: &Viewer, id: Uuid) -> Result<InboxItem> {
+    let item = get(db, v, id).await?;
     if item.status == "filed" {
         return Err(Error::Conflict("this item is already filed".into()));
     }
     set_status(db, id, "dismissed", None).await?;
-    get(db, household_id, id).await
+    get(db, v, id).await
 }
 
-pub async fn retry(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<InboxItem> {
-    let item = get(db, household_id, id).await?;
+pub async fn retry(db: &PgPool, v: &Viewer, id: Uuid) -> Result<InboxItem> {
+    let household_id = v.household_id;
+    let item = get(db, v, id).await?;
     if item.status == "filed" {
         return Err(Error::Conflict("this item is already filed".into()));
     }
@@ -696,16 +723,17 @@ pub async fn retry(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<InboxIte
     )
     .await?;
     tx.commit().await?;
-    get(db, household_id, id).await
+    get(db, v, id).await
 }
 
 /// Delete an item; the file stays if a filed document uses it.
-pub async fn delete(db: &PgPool, storage: &Storage, household_id: Uuid, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, storage: &Storage, v: &Viewer, id: Uuid) -> Result<()> {
+    spaces::visible_owner(db, v, "inbox_items", id).await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "DELETE FROM inbox_items WHERE id = $1 AND household_id = $2 RETURNING file_id",
     )
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
     .fetch_optional(db)
     .await?;
     let (file_id,) = row.ok_or_else(|| Error::not_found("inbox item"))?;

@@ -43,7 +43,7 @@ async fn pick_list(
     ctx: &ToolCtx<'_>,
     name: Option<&str>,
 ) -> Result<(shopping::ShoppingList, Vec<shopping::ShoppingList>)> {
-    let lists = shopping::lists(ctx.db, ctx.household_id, "Groceries").await?;
+    let lists = shopping::lists(ctx.db, &ctx.viewer, "Groceries").await?;
     let wanted = name
         .map(|n| n.trim().to_lowercase())
         .filter(|n| !n.is_empty());
@@ -78,7 +78,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
         "shopping_list" => {
             let i: ListInput = parse(input)?;
             let (list, all) = pick_list(ctx, i.list.as_deref()).await?;
-            let items = shopping::items(ctx.db, ctx.household_id, list.id).await?;
+            let items = shopping::items(ctx.db, &ctx.viewer, list.id).await?;
             Ok(json!({
                 "list": list.name,
                 "to_buy": items.iter().filter(|i| !i.checked).map(|i| json!({"name": i.name, "quantity": i.quantity, "aisle": i.aisle})).collect::<Vec<_>>(),
@@ -91,8 +91,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let (list, _) = pick_list(ctx, i.list.as_deref()).await?;
             let r = shopping::add(
                 ctx.db,
-                ctx.household_id,
-                Some(ctx.user_id),
+                &ctx.viewer,
                 list.id,
                 shopping::AddItems { text: i.text },
             )
@@ -109,5 +108,5 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
 
 /// Items left to buy, for the assistant's overview.
 pub async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
-    Ok(json!(shopping::open_count(ctx.db, ctx.household_id).await?))
+    Ok(json!(shopping::open_count(ctx.db, &ctx.viewer).await?))
 }

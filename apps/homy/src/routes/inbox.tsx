@@ -7,6 +7,8 @@ import {
   formatMoney,
   type InboxItem,
   inboxTitle,
+  type Space,
+  useDefaultSpace,
   useDeleteInboxItem,
   useDismissInboxItem,
   useFileInboxItem,
@@ -31,6 +33,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { FilePreview } from "@/components/file-preview";
+import { SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -285,6 +288,8 @@ function Review({
   const del = useDeleteInboxItem();
   const x = item.extraction;
   const m = extractionMoney(x);
+  const defaultSpace = useDefaultSpace();
+  const [space, setSpace] = useState<Space>(defaultSpace);
 
   const [form, setForm] = useState({
     title: "",
@@ -316,6 +321,7 @@ function Review({
         kind: target === "invoice" ? "invoice" : form.kind,
         doc_date: form.date || null,
         tags: form.tags.split(","),
+        ...(target === "document" && { space }),
         ...(target === "invoice" && {
           payee: m.payee,
           amount_minor: Math.round(m.amount * 10 ** currencyDigits(m.currency || "CHF")),
@@ -462,6 +468,7 @@ function Review({
                 className="h-11 rounded-xl"
               />
             </div>
+            <SpacePicker value={space} onChange={setSpace} />
             {canBill && (
               <p className="text-xs text-muted-foreground">
                 {x?.qr_bill ? `${t("invoices.fromQr")} · ` : ""}

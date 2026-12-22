@@ -43,6 +43,8 @@ struct UploadForm {
     /// Comma-separated tags.
     tags: Option<String>,
     kind: Option<String>,
+    /// `mine` or `family` (default: the member's preference).
+    space: Option<String>,
 }
 
 /// Upload a file as a new document. Indexing runs in the background.
@@ -69,11 +71,18 @@ async fn upload_document(
                     .map_err(|_| Error::validation("invalid folder_id"))
             })
             .transpose()?,
+        space: up
+            .field("space")
+            .map(|v| {
+                serde_json::from_value(serde_json::Value::String(v))
+                    .map_err(|_| Error::validation("space must be mine or family"))
+            })
+            .transpose()?,
         filename: up.filename,
         mime: up.mime,
         bytes: up.bytes,
     };
-    let doc = documents::upload(&s.db, &s.storage, a.household_id, a.user_id, input).await?;
+    let doc = documents::upload(&s.db, &s.storage, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(doc)))
 }
 
@@ -86,7 +95,7 @@ async fn list_documents(
     Query(q): Query<DocumentQuery>,
 ) -> Result<Json<DocumentPage>> {
     Ok(Json(
-        documents::list(&s.db, a.household_id, q, &s.config.ai).await?,
+        documents::list(&s.db, &a.viewer(), q, &s.config.ai).await?,
     ))
 }
 
@@ -97,9 +106,7 @@ async fn get_document(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<DocumentDetail>> {
-    Ok(Json(
-        documents::get_detail(&s.db, a.household_id, id).await?,
-    ))
+    Ok(Json(documents::get_detail(&s.db, &a.viewer(), id).await?))
 }
 
 #[utoipa::path(patch, path = "/documents/{id}", tag = "documents", request_body = UpdateDocument,
@@ -111,7 +118,7 @@ async fn update_document(
     Json(input): Json<UpdateDocument>,
 ) -> Result<Json<Document>> {
     Ok(Json(
-        documents::update(&s.db, a.household_id, id, input).await?,
+        documents::update(&s.db, &a.viewer(), id, input).await?,
     ))
 }
 
@@ -121,7 +128,7 @@ async fn delete_document(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    documents::delete(&s.db, &s.storage, a.household_id, id).await?;
+    documents::delete(&s.db, &s.storage, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -141,7 +148,7 @@ async fn download_file(
     Path(id): Path<Uuid>,
     Query(p): Query<DownloadParams>,
 ) -> Result<Response> {
-    let f = documents::file(&s.db, &s.storage, a.household_id, id).await?;
+    let f = documents::file(&s.db, &s.storage, &a.viewer(), id).await?;
     Ok(file_response(f, p.download.unwrap_or(false)))
 }
 
@@ -188,12 +195,12 @@ pub(crate) fn file_response(f: homy_core::files::FileContent, attachment: bool) 
 /// Tags in use, most used first.
 #[utoipa::path(get, path = "/tags", tag = "documents", responses((status = 200, body = Vec<TagCount>)))]
 async fn list_tags(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<TagCount>>> {
-    Ok(Json(documents::tags(&s.db, a.household_id).await?))
+    Ok(Json(documents::tags(&s.db, &a.viewer()).await?))
 }
 
 #[utoipa::path(get, path = "/folders", tag = "documents", responses((status = 200, body = Vec<Folder>)))]
 async fn list_folders(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Folder>>> {
-    Ok(Json(documents::list_folders(&s.db, a.household_id).await?))
+    Ok(Json(documents::list_folders(&s.db, &a.viewer()).await?))
 }
 
 #[utoipa::path(post, path = "/folders", tag = "documents", request_body = NewFolder,
@@ -203,7 +210,7 @@ async fn create_folder(
     a: Auth,
     Json(input): Json<NewFolder>,
 ) -> Result<(StatusCode, Json<Folder>)> {
-    let f = documents::create_folder(&s.db, a.household_id, input).await?;
+    let f = documents::create_folder(&s.db, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(f)))
 }
 
@@ -216,7 +223,7 @@ async fn update_folder(
     Json(input): Json<UpdateFolder>,
 ) -> Result<Json<Folder>> {
     Ok(Json(
-        documents::update_folder(&s.db, a.household_id, id, input).await?,
+        documents::update_folder(&s.db, &a.viewer(), id, input).await?,
     ))
 }
 
@@ -227,6 +234,6 @@ async fn delete_folder(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    documents::delete_folder(&s.db, a.household_id, id).await?;
+    documents::delete_folder(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

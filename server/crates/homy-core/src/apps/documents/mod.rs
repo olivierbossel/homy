@@ -6,6 +6,7 @@ use crate::ai::{self, AiDefaults};
 use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
 use crate::new_id;
+use crate::spaces::{self, Scope, Space, SpaceFilter, Viewer};
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
 use homy_ai::{Attachment, ExtractRequest};
@@ -54,6 +55,8 @@ pub struct Document {
     pub filename: String,
     pub mime: String,
     pub size_bytes: i64,
+    /// The member whose own space holds it; `None` for the Family space.
+    pub owner_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -80,6 +83,9 @@ pub struct DocumentQuery {
     pub folder_id: Option<Uuid>,
     pub tag: Option<String>,
     pub kind: Option<String>,
+    /// `all` (default), `mine` or `family`.
+    #[param(inline)]
+    pub space: Option<SpaceFilter>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -93,6 +99,8 @@ pub struct NewDocument {
     pub folder_id: Option<Uuid>,
     pub tags: Vec<String>,
     pub kind: Option<String>,
+    /// Defaults to the member's preference.
+    pub space: Option<Space>,
 }
 
 /// Deserialize a field that distinguishes "absent" (outer `None`) from `null` (`Some(None)`).
@@ -117,6 +125,8 @@ pub struct UpdateDocument {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub folder_id: Option<Option<Uuid>>,
+    /// Move it to the member's own space or to the Family's.
+    pub space: Option<Space>,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -124,13 +134,17 @@ pub struct Folder {
     pub id: Uuid,
     pub parent_id: Option<Uuid>,
     pub name: String,
+    /// Documents in it that the member can see.
     pub document_count: i64,
+    pub owner_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct NewFolder {
     pub name: String,
     pub parent_id: Option<Uuid>,
+    /// Defaults to the Family space.
+    pub space: Option<Space>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -148,7 +162,7 @@ pub struct TagCount {
 }
 
 const SELECT: &str = "SELECT d.id, d.folder_id, d.title, d.kind, d.doc_date, d.notes, d.tags, \
-     d.status, f.filename, f.mime, f.size_bytes, d.created_at, d.updated_at \
+     d.status, f.filename, f.mime, f.size_bytes, d.owner_id, d.created_at, d.updated_at \
      FROM documents d JOIN files f ON f.id = d.file_id";
 
 /// Trim, lowercase, dedupe; at most 20 tags of 40 characters.
@@ -188,17 +202,11 @@ pub(crate) fn title_from_filename(filename: &str) -> String {
     if t.is_empty() { "Untitled".into() } else { t }
 }
 
-async fn check_folder(db: &PgPool, household_id: Uuid, folder_id: Option<Uuid>) -> Result<()> {
-    if let Some(id) = folder_id {
-        let ok: Option<(Uuid,)> =
-            sqlx::query_as("SELECT id FROM folders WHERE id = $1 AND household_id = $2")
-                .bind(id)
-                .bind(household_id)
-                .fetch_optional(db)
-                .await?;
-        if ok.is_none() {
-            return Err(Error::validation("folder does not exist"));
-        }
+async fn check_folder(db: &PgPool, v: &Viewer, folder_id: Option<Uuid>) -> Result<()> {
+    if let Some(id) = folder_id
+        && spaces::visible_owner(db, v, "folders", id).await.is_err()
+    {
+        return Err(Error::validation("folder does not exist"));
     }
     Ok(())
 }
@@ -207,19 +215,25 @@ async fn check_folder(db: &PgPool, household_id: Uuid, folder_id: Option<Uuid>) 
 pub async fn upload(
     db: &PgPool,
     storage: &Storage,
-    household_id: Uuid,
-    user_id: Uuid,
+    v: &Viewer,
     input: NewDocument,
 ) -> Result<Document> {
+    let (household_id, user_id) = (v.household_id, v.user_id);
     let filename = files::clean_filename(&input.filename);
     let kind = input.kind.unwrap_or_else(|| "other".into());
     check_kind(&kind)?;
-    check_folder(db, household_id, input.folder_id).await?;
+    check_folder(db, v, input.folder_id).await?;
+    let space = match input.space {
+        Some(s) => s,
+        None => spaces::default_space(db, user_id).await?,
+    };
+    let owner = v.owner_for(space);
     let file_id = files::store(
         db,
         storage,
         household_id,
-        Some(user_id),
+        user_id,
+        owner,
         &filename,
         input.mime.as_deref(),
         input.bytes,
@@ -233,8 +247,9 @@ pub async fn upload(
     let doc_id = new_id();
     let mut tx = db.begin().await?;
     sqlx::query(
-        "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, tags, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, tags, created_by,
+                                owner_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(doc_id)
     .bind(household_id)
@@ -244,6 +259,7 @@ pub async fn upload(
     .bind(&kind)
     .bind(normalize_tags(input.tags))
     .bind(user_id)
+    .bind(owner)
     .execute(&mut *tx)
     .await?;
     homy_jobs::enqueue(
@@ -252,20 +268,24 @@ pub async fn upload(
     )
     .await?;
     tx.commit().await?;
-    get_document(db, household_id, doc_id).await
+    get_document(db, v, doc_id).await
 }
 
-pub async fn get_document(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Document> {
-    sqlx::query_as::<_, Document>(&format!("{SELECT} WHERE d.id = $1 AND d.household_id = $2"))
-        .bind(id)
-        .bind(household_id)
-        .fetch_optional(db)
-        .await?
-        .ok_or_else(|| Error::not_found("document"))
+pub async fn get_document(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Document> {
+    sqlx::query_as::<_, Document>(&format!(
+        "{SELECT} WHERE d.id = $1 AND d.household_id = $2 AND {}",
+        Viewer::sql("d.owner_id", 3)
+    ))
+    .bind(id)
+    .bind(v.household_id)
+    .bind(v.bind())
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| Error::not_found("document"))
 }
 
-pub async fn get_detail(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<DocumentDetail> {
-    let document = get_document(db, household_id, id).await?;
+pub async fn get_detail(db: &PgPool, v: &Viewer, id: Uuid) -> Result<DocumentDetail> {
+    let document = get_document(db, v, id).await?;
     let (content_text,): (String,) =
         sqlx::query_as("SELECT left(content_text, 20000) FROM documents WHERE id = $1")
             .bind(id)
@@ -277,18 +297,17 @@ pub async fn get_detail(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Doc
     })
 }
 
-pub async fn update(
-    db: &PgPool,
-    household_id: Uuid,
-    id: Uuid,
-    input: UpdateDocument,
-) -> Result<Document> {
-    get_document(db, household_id, id).await?;
+pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateDocument) -> Result<Document> {
+    let household_id = v.household_id;
+    get_document(db, v, id).await?;
     if let Some(k) = &input.kind {
         check_kind(k)?;
     }
     if let Some(Some(f)) = input.folder_id {
-        check_folder(db, household_id, Some(f)).await?;
+        check_folder(db, v, Some(f)).await?;
+    }
+    if let Some(space) = input.space {
+        spaces::move_owner(db, v, "documents", id, space).await?;
     }
     let title = match input.title.map(|t| t.trim().to_string()) {
         Some(t) if t.is_empty() => return Err(Error::validation("title is required")),
@@ -316,36 +335,32 @@ pub async fn update(
     .bind(input.folder_id.flatten())
     .execute(db)
     .await?;
-    get_document(db, household_id, id).await
+    get_document(db, v, id).await
 }
 
 /// Delete a document, then its file row and blob when nothing else uses them.
-pub async fn delete(db: &PgPool, storage: &Storage, household_id: Uuid, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, storage: &Storage, v: &Viewer, id: Uuid) -> Result<()> {
+    spaces::visible_owner(db, v, "documents", id).await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "DELETE FROM documents WHERE id = $1 AND household_id = $2 RETURNING file_id",
     )
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
     .fetch_optional(db)
     .await?;
     let (file_id,) = row.ok_or_else(|| Error::not_found("document"))?;
     files::release(db, storage, file_id).await
 }
 
-pub async fn file(
-    db: &PgPool,
-    storage: &Storage,
-    household_id: Uuid,
-    id: Uuid,
-) -> Result<FileContent> {
-    let row: Option<(Uuid,)> =
+pub async fn file(db: &PgPool, storage: &Storage, v: &Viewer, id: Uuid) -> Result<FileContent> {
+    spaces::visible_owner(db, v, "documents", id).await?;
+    let (file_id,): (Uuid,) =
         sqlx::query_as("SELECT file_id FROM documents WHERE id = $1 AND household_id = $2")
             .bind(id)
-            .bind(household_id)
-            .fetch_optional(db)
+            .bind(v.household_id)
+            .fetch_one(db)
             .await?;
-    let (file_id,) = row.ok_or_else(|| Error::not_found("document"))?;
-    files::content(db, storage, household_id, file_id).await
+    files::content(db, storage, v.household_id, file_id).await
 }
 
 /// `bail 2024` → `bail:* & 2024:*` (safe: only letters and digits survive).
@@ -359,10 +374,17 @@ fn prefix_tsquery(q: &str) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" & "))
 }
 
-const FILTERS: &str = "d.household_id = $1
-    AND ($2::uuid IS NULL OR d.folder_id = $2)
-    AND ($3::text IS NULL OR $3 = ANY(d.tags))
-    AND ($4::text IS NULL OR d.kind = $4)";
+/// Household, folder, tag and kind ($1–$4), and the scope at `$n` and `$n+1`.
+fn filters(n: usize) -> String {
+    format!(
+        "d.household_id = $1
+         AND ($2::uuid IS NULL OR d.folder_id = $2)
+         AND ($3::text IS NULL OR $3 = ANY(d.tags))
+         AND ($4::text IS NULL OR d.kind = $4)
+         AND {}",
+        Scope::sql("d.owner_id", n)
+    )
+}
 
 /// Reciprocal rank fusion of several ranked id lists.
 pub fn rrf(lists: &[Vec<Uuid>], k: f64) -> Vec<Uuid> {
@@ -383,10 +405,12 @@ pub fn rrf(lists: &[Vec<Uuid>], k: f64) -> Vec<Uuid> {
 
 pub async fn list(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     query: DocumentQuery,
     defaults: &AiDefaults,
 ) -> Result<DocumentPage> {
+    let household_id = v.household_id;
+    let scope = v.scope(query.space);
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let offset = query.offset.unwrap_or(0).max(0);
     let tag = query
@@ -401,9 +425,10 @@ pub async fn list(
 
     let Some(q) = q else {
         let items = sqlx::query_as::<_, Document>(&format!(
-            "{SELECT} WHERE {FILTERS}
+            "{SELECT} WHERE {}
              ORDER BY coalesce(d.doc_date, d.created_at::date) DESC, d.created_at DESC
-             LIMIT $5 OFFSET $6"
+             LIMIT $5 OFFSET $6",
+            filters(7)
         ))
         .bind(household_id)
         .bind(query.folder_id)
@@ -411,29 +436,36 @@ pub async fn list(
         .bind(&kind)
         .bind(limit)
         .bind(offset)
+        .bind(scope.family)
+        .bind(&scope.owners)
         .fetch_all(db)
         .await?;
-        let (total,): (i64,) =
-            sqlx::query_as(&format!("SELECT count(*) FROM documents d WHERE {FILTERS}"))
-                .bind(household_id)
-                .bind(query.folder_id)
-                .bind(&tag)
-                .bind(&kind)
-                .fetch_one(db)
-                .await?;
+        let (total,): (i64,) = sqlx::query_as(&format!(
+            "SELECT count(*) FROM documents d WHERE {}",
+            filters(5)
+        ))
+        .bind(household_id)
+        .bind(query.folder_id)
+        .bind(&tag)
+        .bind(&kind)
+        .bind(scope.family)
+        .bind(&scope.owners)
+        .fetch_one(db)
+        .await?;
         return Ok(DocumentPage { items, total });
     };
 
     let tsq = prefix_tsquery(&q);
     let text: Vec<(Uuid,)> = sqlx::query_as(&format!(
         "SELECT d.id FROM documents d
-         WHERE {FILTERS} AND (
+         WHERE {} AND (
             ($6::text IS NOT NULL AND d.search @@ to_tsquery('simple', $6))
             OR d.title % $5 OR d.title ILIKE '%' || $5 || '%'
          )
          ORDER BY coalesce(ts_rank(d.search, to_tsquery('simple', coalesce($6, ''))), 0)
                   + similarity(d.title, $5) DESC
-         LIMIT 50"
+         LIMIT 50",
+        filters(7)
     ))
     .bind(household_id)
     .bind(query.folder_id)
@@ -441,6 +473,8 @@ pub async fn list(
     .bind(&kind)
     .bind(&q)
     .bind(&tsq)
+    .bind(scope.family)
+    .bind(&scope.owners)
     .fetch_all(db)
     .await?;
     let mut lists = vec![text.into_iter().map(|(id,)| id).collect::<Vec<_>>()];
@@ -451,8 +485,9 @@ pub async fn list(
                 let vector = pgvector::Vector::from(v.swap_remove(0));
                 let near: Vec<(Uuid,)> = sqlx::query_as(&format!(
                     "SELECT d.id FROM documents d
-                     WHERE {FILTERS} AND d.embedding IS NOT NULL AND d.embed_model = $5
-                     ORDER BY d.embedding <=> $6 LIMIT 50"
+                     WHERE {} AND d.embedding IS NOT NULL AND d.embed_model = $5
+                     ORDER BY d.embedding <=> $6 LIMIT 50",
+                    filters(7)
                 ))
                 .bind(household_id)
                 .bind(query.folder_id)
@@ -460,6 +495,8 @@ pub async fn list(
                 .bind(&kind)
                 .bind(embedder.model())
                 .bind(vector)
+                .bind(scope.family)
+                .bind(&scope.owners)
                 .fetch_all(db)
                 .await?;
                 lists.push(near.into_iter().map(|(id,)| id).collect());
@@ -488,40 +525,48 @@ pub async fn list(
     Ok(DocumentPage { items, total })
 }
 
-pub async fn tags(db: &PgPool, household_id: Uuid) -> Result<Vec<TagCount>> {
-    Ok(sqlx::query_as(
-        "SELECT t AS tag, count(*) AS count FROM documents, unnest(tags) t
-         WHERE household_id = $1 GROUP BY t ORDER BY count(*) DESC, t LIMIT 200",
-    )
-    .bind(household_id)
+pub async fn tags(db: &PgPool, v: &Viewer) -> Result<Vec<TagCount>> {
+    Ok(sqlx::query_as(&format!(
+        "SELECT t AS tag, count(*) AS count FROM documents d, unnest(d.tags) t
+         WHERE d.household_id = $1 AND {} GROUP BY t ORDER BY count(*) DESC, t LIMIT 200",
+        Viewer::sql("d.owner_id", 2)
+    ))
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_all(db)
     .await?)
 }
 
 // ---------- folders ----------
 
-pub async fn list_folders(db: &PgPool, household_id: Uuid) -> Result<Vec<Folder>> {
-    Ok(sqlx::query_as(
-        "SELECT f.id, f.parent_id, f.name,
-                (SELECT count(*) FROM documents d WHERE d.folder_id = f.id) AS document_count
-         FROM folders f WHERE f.household_id = $1 ORDER BY lower(f.name)",
+fn folder_select(cond: &str) -> String {
+    format!(
+        "SELECT f.id, f.parent_id, f.name, f.owner_id,
+                (SELECT count(*) FROM documents d WHERE d.folder_id = f.id AND {}) AS document_count
+         FROM folders f WHERE f.household_id = $1 AND {} AND {cond}",
+        Viewer::sql("d.owner_id", 2),
+        Viewer::sql("f.owner_id", 2)
     )
-    .bind(household_id)
-    .fetch_all(db)
-    .await?)
 }
 
-async fn get_folder(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Folder> {
-    sqlx::query_as(
-        "SELECT f.id, f.parent_id, f.name,
-                (SELECT count(*) FROM documents d WHERE d.folder_id = f.id) AS document_count
-         FROM folders f WHERE f.id = $1 AND f.household_id = $2",
+pub async fn list_folders(db: &PgPool, v: &Viewer) -> Result<Vec<Folder>> {
+    Ok(
+        sqlx::query_as(&format!("{} ORDER BY lower(f.name)", folder_select("TRUE")))
+            .bind(v.household_id)
+            .bind(v.bind())
+            .fetch_all(db)
+            .await?,
     )
-    .bind(id)
-    .bind(household_id)
-    .fetch_optional(db)
-    .await?
-    .ok_or_else(|| Error::not_found("folder"))
+}
+
+async fn get_folder(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Folder> {
+    sqlx::query_as(&folder_select("f.id = $3"))
+        .bind(v.household_id)
+        .bind(v.bind())
+        .bind(id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| Error::not_found("folder"))
 }
 
 fn folder_name(name: &str) -> Result<String> {
@@ -532,32 +577,37 @@ fn folder_name(name: &str) -> Result<String> {
     Ok(n.to_string())
 }
 
-pub async fn create_folder(db: &PgPool, household_id: Uuid, input: NewFolder) -> Result<Folder> {
+pub async fn create_folder(db: &PgPool, v: &Viewer, input: NewFolder) -> Result<Folder> {
     let name = folder_name(&input.name)?;
     if let Some(p) = input.parent_id {
-        get_folder(db, household_id, p).await?;
+        get_folder(db, v, p).await?;
     }
     let id = new_id();
-    sqlx::query("INSERT INTO folders (id, household_id, parent_id, name) VALUES ($1, $2, $3, $4)")
-        .bind(id)
-        .bind(household_id)
-        .bind(input.parent_id)
-        .bind(name)
-        .execute(db)
-        .await?;
-    get_folder(db, household_id, id).await
+    sqlx::query(
+        "INSERT INTO folders (id, household_id, parent_id, name, owner_id)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(id)
+    .bind(v.household_id)
+    .bind(input.parent_id)
+    .bind(name)
+    .bind(v.owner_for(input.space.unwrap_or_default()))
+    .execute(db)
+    .await?;
+    get_folder(db, v, id).await
 }
 
 pub async fn update_folder(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     id: Uuid,
     input: UpdateFolder,
 ) -> Result<Folder> {
-    get_folder(db, household_id, id).await?;
+    let household_id = v.household_id;
+    get_folder(db, v, id).await?;
     let name = input.name.as_deref().map(folder_name).transpose()?;
     if let Some(Some(parent)) = input.parent_id {
-        get_folder(db, household_id, parent).await?;
+        get_folder(db, v, parent).await?;
         // The new parent must not be the folder itself or one of its descendants.
         let (cycle,): (bool,) = sqlx::query_as(
             "WITH RECURSIVE sub AS (
@@ -585,12 +635,12 @@ pub async fn update_folder(
     .bind(input.parent_id.flatten())
     .execute(db)
     .await?;
-    get_folder(db, household_id, id).await
+    get_folder(db, v, id).await
 }
 
 /// Delete a folder; its documents and sub-folders move to its parent.
-pub async fn delete_folder(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
-    let folder = get_folder(db, household_id, id).await?;
+pub async fn delete_folder(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    let folder = get_folder(db, v, id).await?;
     let mut tx = db.begin().await?;
     sqlx::query("UPDATE documents SET folder_id = $2 WHERE folder_id = $1")
         .bind(id)

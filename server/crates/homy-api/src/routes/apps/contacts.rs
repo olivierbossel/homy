@@ -102,7 +102,7 @@ async fn contact_activity(
 ) -> Result<Json<ContactActivity>> {
     let today = p.today.unwrap_or_else(|| Utc::now().date_naive());
     Ok(Json(
-        contacts::activity(&s.db, a.household_id, a.apps, id, today).await?,
+        contacts::activity(&s.db, &a.viewer(), a.apps, id, today).await?,
     ))
 }
 

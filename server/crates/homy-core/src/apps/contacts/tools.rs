@@ -61,7 +61,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let i: IdInput = parse(input)?;
             let id = parse_id(&i.id)?;
             let c = contacts::get(ctx.db, ctx.household_id, id).await?;
-            let a = contacts::activity(ctx.db, ctx.household_id, ctx.apps, id, ctx.today()).await?;
+            let a = contacts::activity(ctx.db, &ctx.viewer, ctx.apps, id, ctx.today()).await?;
             Ok(json!({
                 "contact": {
                     "name": c.name, "kind": c.kind, "organization": c.organization,

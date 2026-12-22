@@ -4,7 +4,10 @@ import {
   documentKinds,
   formatBytes,
   formatDate,
+  type Space,
+  type SpaceFilter,
   useCreateFolder,
+  useDefaultSpace,
   useDeleteDocument,
   useDeleteFolder,
   useDocument,
@@ -32,6 +35,7 @@ import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { canPreview, FilePreview } from "@/components/file-preview";
+import { PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -90,6 +94,9 @@ export function DocumentsPage() {
   const [q, setQ] = useState("");
   const [folderId, setFolderId] = useState<string | undefined>();
   const [tag, setTag] = useState<string | undefined>();
+  const [space, setSpace] = useState<SpaceFilter>("all");
+  const defaultSpace = useDefaultSpace();
+  const target: Space = space === "all" ? defaultSpace : space;
   const [openId, setOpenId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [folderDialog, setFolderDialog] = useState<{ id?: string; name: string } | null>(null);
@@ -97,7 +104,7 @@ export function DocumentsPage() {
   const dragDepth = useRef(0);
 
   const search = useDebounced(q.trim(), 250);
-  const docs = useDocuments({ q: search, folder_id: folderId, tag });
+  const docs = useDocuments({ q: search, folder_id: folderId, tag, space });
   const folders = useFolders().data ?? [];
   const tags = useTags().data ?? [];
   const upload = useUploadDocument();
@@ -128,13 +135,18 @@ export function DocumentsPage() {
           filename: file.name,
           folder_id: folderId,
           tags: tag ? [tag] : undefined,
+          space: target,
         });
         ok++;
       } catch (err) {
         toast.error(`${file.name}: ${errorMessage(err, t)}`);
       }
     }
-    if (ok) toast.success(t("docs.uploaded", { count: ok }), { id: toastId });
+    if (ok)
+      toast.success(t("docs.uploaded", { count: ok }), {
+        id: toastId,
+        description: `${t("spaces.saveTo")} ${t(`spaces.${target}`)}`,
+      });
     else toast.dismiss(toastId);
   };
 
@@ -151,7 +163,7 @@ export function DocumentsPage() {
   };
 
   const items = docs.data?.items ?? [];
-  const filtered = !!(search || folderId || tag);
+  const filtered = !!(search || folderId || tag || space !== "all");
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: page-wide drop target; the Upload button is the accessible path
@@ -189,16 +201,19 @@ export function DocumentsPage() {
       </header>
 
       <div className="panel grid gap-4 p-4 sm:p-5">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t("docs.search")}
-            aria-label={t("docs.search")}
-            className="h-11 rounded-full pl-10"
-          />
+        <div className="flex flex-wrap items-center gap-3">
+          <SpaceFilterTabs value={space} onChange={setSpace} />
+          <div className="relative min-w-56 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("docs.search")}
+              aria-label={t("docs.search")}
+              className="h-11 rounded-full pl-10"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -342,6 +357,7 @@ export function DocumentsPage() {
       <FolderDialog
         state={folderDialog}
         parentId={folderId}
+        space={currentFolder ? undefined : target}
         onClose={() => setFolderDialog(null)}
         onCreated={(id) => setFolderId(id)}
       />
@@ -404,6 +420,7 @@ function DocumentRow({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="truncate font-medium">{doc.title}</span>
+            <PrivateMark ownerId={doc.owner_id} />
             {doc.status === "pending" && (
               <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                 <Loader2 className="size-3 animate-spin" />
@@ -468,6 +485,7 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
     folder_id: "",
     tags: "",
     notes: "",
+    space: "family" as Space,
   });
 
   const d = doc.data;
@@ -480,6 +498,7 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
       folder_id: d.folder_id ?? "",
       tags: d.tags.join(", "),
       notes: d.notes,
+      space: d.owner_id ? "mine" : "family",
     });
   }, [d]);
 
@@ -519,6 +538,7 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
                     folder_id: form.folder_id || null,
                     tags: form.tags.split(","),
                     notes: form.notes,
+                    ...(form.space !== (d.owner_id ? "mine" : "family") && { space: form.space }),
                   },
                   {
                     onSuccess: () => toast.success(t("settings.saved")),
@@ -536,6 +556,11 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
                   className="h-11 rounded-xl"
                 />
               </div>
+              <SpacePicker
+                className="sm:col-span-2"
+                value={form.space}
+                onChange={(space) => setForm({ ...form, space })}
+              />
               <div className="grid gap-2">
                 <Label htmlFor={`${ids}-kind`}>{t("docs.kind")}</Label>
                 <Select
@@ -680,11 +705,14 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
 function FolderDialog({
   state,
   parentId,
+  space,
   onClose,
   onCreated,
 }: {
   state: { id?: string; name: string } | null;
   parentId?: string;
+  /** Space of a new top-level folder; a subfolder follows its parent. */
+  space?: Space;
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
@@ -707,7 +735,7 @@ function FolderDialog({
               rename.mutate({ id: state.id, name }, { ...done, onSuccess: onClose });
             } else {
               create.mutate(
-                { name, parent_id: parentId ?? null },
+                { name, parent_id: parentId ?? null, space: space ?? null },
                 {
                   ...done,
                   onSuccess: (f) => {

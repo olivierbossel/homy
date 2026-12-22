@@ -422,6 +422,9 @@ pub struct MemberUsage {
     pub storage_used_bytes: i64,
     /// The quota that applies (their own, else the household default); `None` means no limit.
     pub storage_quota_bytes: Option<i64>,
+    /// The shared Family space, which every member fills.
+    pub family_used_bytes: i64,
+    pub family_quota_bytes: Option<i64>,
     pub ai_enabled: bool,
     pub messages_used: i64,
     pub messages_limit: Option<i32>,
@@ -431,18 +434,9 @@ pub struct MemberUsage {
     pub output_tokens: i64,
 }
 
-/// Bytes a member stores (each stored blob counted once).
+/// Bytes in a member's own space (each stored blob counted once).
 pub async fn storage_used(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<i64> {
-    Ok(sqlx::query_scalar(
-        "SELECT COALESCE(SUM(size_bytes), 0)::BIGINT FROM (
-             SELECT DISTINCT ON (storage_key) size_bytes FROM files
-             WHERE household_id = $1 AND created_by = $2
-         ) f",
-    )
-    .bind(household_id)
-    .bind(user_id)
-    .fetch_one(db)
-    .await?)
+    crate::files::space_used(db, household_id, Some(user_id)).await
 }
 
 /// Usage of one member. Members read their own; the owner reads anyone's (totals only).
@@ -473,6 +467,8 @@ pub async fn usage(db: &PgPool, ctx: &AuthContext, user_id: Uuid) -> Result<Memb
         month,
         storage_used_bytes: storage_used(db, ctx.household_id, user_id).await?,
         storage_quota_bytes: policy.storage_quota_bytes.or(household.default_quota_bytes),
+        family_used_bytes: crate::files::space_used(db, ctx.household_id, None).await?,
+        family_quota_bytes: household.shared_quota_bytes,
         ai_enabled: policy.ai_enabled,
         messages_used: calls("chat"),
         messages_limit: policy.ai_monthly_messages,
@@ -481,6 +477,45 @@ pub async fn usage(db: &PgPool, ctx: &AuthContext, user_id: Uuid) -> Result<Memb
         input_tokens: rows.iter().map(|r| r.2).sum(),
         output_tokens: rows.iter().map(|r| r.3).sum(),
     })
+}
+
+/// How full one space is.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SpaceStorage {
+    /// The member, or `None` for the Family space.
+    pub user_id: Option<Uuid>,
+    pub name: String,
+    pub used_bytes: i64,
+    /// `None` means no limit.
+    pub quota_bytes: Option<i64>,
+}
+
+/// Storage of every space in the household: sizes only, never content. Owner only.
+pub async fn storage_overview(db: &PgPool, ctx: &AuthContext) -> Result<Vec<SpaceStorage>> {
+    ctx.require(Role::Owner)?;
+    let household = quotas(db, ctx.household_id).await?;
+    let mut out = vec![SpaceStorage {
+        user_id: None,
+        name: String::new(),
+        used_bytes: crate::files::space_used(db, ctx.household_id, None).await?,
+        quota_bytes: household.shared_quota_bytes,
+    }];
+    let members: Vec<(Uuid, String, Option<i64>)> = sqlx::query_as(
+        "SELECT u.id, u.name, m.storage_quota_bytes FROM household_members m
+         JOIN users u ON u.id = m.user_id WHERE m.household_id = $1 ORDER BY m.joined_at",
+    )
+    .bind(ctx.household_id)
+    .fetch_all(db)
+    .await?;
+    for (user_id, name, quota) in members {
+        out.push(SpaceStorage {
+            user_id: Some(user_id),
+            name,
+            used_bytes: storage_used(db, ctx.household_id, user_id).await?,
+            quota_bytes: quota.or(household.default_quota_bytes),
+        });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

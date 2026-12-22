@@ -55,12 +55,102 @@ pub fn guess_mime(filename: &str, given: Option<&str>) -> String {
     .into()
 }
 
-/// Store the bytes (once per household) and insert a `files` row. Returns the file id.
+/// Bytes as a short size for messages: 1.5 GB.
+pub fn human_size(bytes: i64) -> String {
+    let units = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = bytes as f64;
+    let mut i = 0;
+    while v >= 1024.0 && i < units.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 || v >= 10.0 {
+        format!("{v:.0} {}", units[i])
+    } else {
+        format!("{v:.1} {}", units[i])
+    }
+}
+
+/// Bytes stored in a space (`None` = Family), each blob counted once.
+pub async fn space_used(db: &PgPool, household_id: Uuid, owner: Option<Uuid>) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(SUM(size_bytes), 0)::BIGINT FROM (
+             SELECT DISTINCT ON (storage_key) size_bytes FROM files
+             WHERE household_id = $1 AND owner_id IS NOT DISTINCT FROM $2
+         ) f",
+    )
+    .bind(household_id)
+    .bind(owner)
+    .fetch_one(db)
+    .await?)
+}
+
+/// The quota of a space: the member's own, else the household default; the Family quota for
+/// `None`. `None` means no limit.
+pub async fn space_quota(
+    db: &PgPool,
+    household_id: Uuid,
+    owner: Option<Uuid>,
+) -> Result<Option<i64>> {
+    let q = crate::members::quotas(db, household_id).await?;
+    Ok(match owner {
+        None => q.shared_quota_bytes,
+        Some(u) => crate::members::policy_of(db, household_id, u)
+            .await?
+            .storage_quota_bytes
+            .or(q.default_quota_bytes),
+    })
+}
+
+/// Refuse a new blob of `size` bytes that would take a space over its quota. Content already in
+/// the space is not counted twice.
+async fn check_quota(
+    db: &PgPool,
+    household_id: Uuid,
+    owner: Option<Uuid>,
+    key: &str,
+    size: i64,
+) -> Result<()> {
+    let Some(limit) = space_quota(db, household_id, owner).await? else {
+        return Ok(());
+    };
+    let already: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM files WHERE household_id = $1 AND storage_key = $2
+           AND owner_id IS NOT DISTINCT FROM $3 LIMIT 1",
+    )
+    .bind(household_id)
+    .bind(key)
+    .bind(owner)
+    .fetch_optional(db)
+    .await?;
+    if already.is_some() {
+        return Ok(());
+    }
+    let used = space_used(db, household_id, owner).await?;
+    if used + size > limit {
+        let what = if owner.is_some() {
+            "Your storage"
+        } else {
+            "The Family space"
+        };
+        return Err(Error::Conflict(format!(
+            "{what} is full: {} of {} used. The household owner can raise the limit.",
+            human_size(used),
+            human_size(limit)
+        )));
+    }
+    Ok(())
+}
+
+/// Store the bytes (once per household) and insert a `files` row in `owner`'s space (`None` =
+/// Family), within the space's quota. Returns the file id.
+#[allow(clippy::too_many_arguments)]
 pub async fn store(
     db: &PgPool,
     storage: &Storage,
     household_id: Uuid,
     user_id: Option<Uuid>,
+    owner: Option<Uuid>,
     filename: &str,
     mime: Option<&str>,
     bytes: Bytes,
@@ -72,6 +162,7 @@ pub async fn store(
     let mime = guess_mime(&filename, mime);
     let sha = format!("{:x}", Sha256::digest(&bytes));
     let key = format!("households/{household_id}/{sha}");
+    check_quota(db, household_id, owner, &key, bytes.len() as i64).await?;
     let exists: Option<(Uuid,)> =
         sqlx::query_as("SELECT id FROM files WHERE household_id = $1 AND storage_key = $2 LIMIT 1")
             .bind(household_id)
@@ -86,8 +177,8 @@ pub async fn store(
     }
     let id = new_id();
     sqlx::query(
-        "INSERT INTO files (id, household_id, storage_key, sha256, filename, mime, size_bytes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO files (id, household_id, storage_key, sha256, filename, mime, size_bytes, created_by, owner_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(id)
     .bind(household_id)
@@ -97,6 +188,7 @@ pub async fn store(
     .bind(&mime)
     .bind(bytes.len() as i64)
     .bind(user_id)
+    .bind(owner)
     .execute(db)
     .await?;
     Ok(id)

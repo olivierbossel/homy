@@ -299,7 +299,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The household calendar as ICS, for subscribing from other calendar apps. No session needed. */
+        /** A member's calendar (theirs and the Family's) as ICS, for subscribing from other calendar apps. No session needed. */
         get: operations["calendar_feed_ics"];
         put?: never;
         post?: never;
@@ -868,6 +868,23 @@ export interface paths {
         get: operations["household_quotas"];
         /** Set the default member quota and the Family space quota (`null` = no limit). Owner only. */
         put: operations["set_household_quotas"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/current/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Storage per space (Family and each member): sizes only. Owner only. */
+        get: operations["household_storage"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1659,6 +1676,11 @@ export interface components {
             kind: string;
             mime: string;
             notes: string;
+            /**
+             * Format: uuid
+             * @description The member whose own space holds it; `None` for the Family space.
+             */
+            owner_id?: string | null;
             /** Format: int64 */
             size_bytes: number;
             /** @description `pending`, `indexed` or `failed`. */
@@ -1707,6 +1729,11 @@ export interface components {
             id: string;
             location: string;
             notes: string;
+            /**
+             * Format: uuid
+             * @description The member whose own calendar holds it; `None` for the Family calendar.
+             */
+            owner_id?: string | null;
             /** @description RFC 5545 RRULE value (without `RRULE:`), e.g. `FREQ=WEEKLY;BYDAY=FR`. */
             rrule?: string | null;
             /** @description `homy` or `ics`. */
@@ -1762,17 +1789,23 @@ export interface components {
             /** @description Invoice fields (target `invoice`). */
             payee?: string | null;
             reference?: string | null;
+            space?: null | components["schemas"]["Space"];
             tags?: string[] | null;
             /** @description `document` or `invoice` (an invoice also files a document of kind `invoice`). */
             target: string;
             title?: string | null;
         };
         Folder: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Documents in it that the member can see.
+             */
             document_count: number;
             /** Format: uuid */
             id: string;
             name: string;
+            /** Format: uuid */
+            owner_id?: string | null;
             /** Format: uuid */
             parent_id?: string | null;
         };
@@ -1880,6 +1913,11 @@ export interface components {
             id: string;
             mime: string;
             note: string;
+            /**
+             * Format: uuid
+             * @description Who sent it; the inbox is personal (a supervisor also sees a child's items).
+             */
+            owner_id?: string | null;
             /** Format: int64 */
             size_bytes: number;
             /** @description `app`, `agent` or `email`. */
@@ -2051,6 +2089,13 @@ export interface components {
         MemberUsage: {
             ai_enabled: boolean;
             /** Format: int64 */
+            family_quota_bytes?: number | null;
+            /**
+             * Format: int64
+             * @description The shared Family space, which every member fills.
+             */
+            family_used_bytes: number;
+            /** Format: int64 */
             input_tokens: number;
             /** Format: int32 */
             messages_limit?: number | null;
@@ -2137,6 +2182,7 @@ export interface components {
             location?: string;
             notes?: string;
             rrule?: string | null;
+            space?: null | components["schemas"]["Space"];
             /** Format: date-time */
             starts_at: string;
             title: string;
@@ -2147,6 +2193,7 @@ export interface components {
             name: string;
             /** Format: uuid */
             parent_id?: string | null;
+            space?: null | components["schemas"]["Space"];
         };
         NewInvoice: {
             /** Format: int64 */
@@ -2174,6 +2221,7 @@ export interface components {
         };
         NewList: {
             name: string;
+            space?: null | components["schemas"]["Space"];
         };
         NewRule: {
             /** Format: uuid */
@@ -2248,6 +2296,11 @@ export interface components {
             /** @description `event`, `invoice`, `renewal`, `cancel_by` or `birthday`. */
             kind: string;
             location: string;
+            /**
+             * Format: uuid
+             * @description For events in a member's own calendar, that member.
+             */
+            owner_id?: string | null;
             recurring: boolean;
             /**
              * Format: uuid
@@ -2378,6 +2431,11 @@ export interface components {
              * @description Unchecked items.
              */
             open_count: number;
+            /**
+             * Format: uuid
+             * @description The member whose own list it is; `None` for a Family list.
+             */
+            owner_id?: string | null;
             /** Format: int32 */
             position: number;
         };
@@ -2387,6 +2445,27 @@ export interface components {
              * @description Start of the occurrence to skip, as returned by the range query.
              */
             starts_at: string;
+        };
+        /**
+         * @description Where an item lives.
+         * @enum {string}
+         */
+        Space: "mine" | "family";
+        /** @description How full one space is. */
+        SpaceStorage: {
+            name: string;
+            /**
+             * Format: int64
+             * @description `None` means no limit.
+             */
+            quota_bytes?: number | null;
+            /** Format: int64 */
+            used_bytes: number;
+            /**
+             * Format: uuid
+             * @description The member, or `None` for the Family space.
+             */
+            user_id?: string | null;
         };
         Staple: {
             /** Format: date-time */
@@ -2588,6 +2667,7 @@ export interface components {
             folder_id?: string | null;
             kind?: string | null;
             notes?: string | null;
+            space?: null | components["schemas"]["Space"];
             tags?: string[] | null;
             title?: string | null;
         };
@@ -2599,6 +2679,7 @@ export interface components {
             location?: string | null;
             notes?: string | null;
             rrule?: string | null;
+            space?: null | components["schemas"]["Space"];
             /** Format: date-time */
             starts_at?: string | null;
             title?: string | null;
@@ -2642,6 +2723,7 @@ export interface components {
             name?: string | null;
             /** Format: int32 */
             position?: number | null;
+            space?: null | components["schemas"]["Space"];
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
@@ -2705,6 +2787,8 @@ export interface components {
             /** Format: uuid */
             folder_id?: string | null;
             kind?: string | null;
+            /** @description `mine` or `family` (default: the member's preference). */
+            space?: string | null;
             /** @description Comma-separated tags. */
             tags?: string | null;
             title?: string | null;
@@ -3804,6 +3888,8 @@ export interface operations {
                 folder_id?: string;
                 tag?: string;
                 kind?: string;
+                /** @description `all` (default), `mine` or `family`. */
+                space?: "all" | "mine" | "family";
                 limit?: number;
                 offset?: number;
             };
@@ -3945,6 +4031,8 @@ export interface operations {
                 to: string;
                 /** @description The client's IANA time zone (default UTC). */
                 tz?: string;
+                /** @description `all` (default), `mine` or `family`. Bills, renewals and birthdays belong to the Family. */
+                space?: "all" | "mine" | "family";
             };
             header?: never;
             path?: never;
@@ -4506,6 +4594,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    household_storage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceStorage"][];
+                };
             };
         };
     };

@@ -9,9 +9,12 @@ import {
   type Repeat,
   repeatOf,
   rruleOf,
+  type Space,
+  type SpaceFilter,
   useCalendar,
   useCalendarFeed,
   useCreateEvent,
+  useDefaultSpace,
   useDeleteEvent,
   useEvent,
   useImportIcs,
@@ -31,6 +34,7 @@ import {
   Copy,
   Link2,
   Loader2,
+  Lock,
   MapPin,
   Plus,
   Receipt,
@@ -42,6 +46,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -128,13 +133,14 @@ export function CalendarPage() {
   const [selected, setSelected] = useState(today);
   const [open, setOpen] = useState<Open>(null);
   const [feedOpen, setFeedOpen] = useState(false);
+  const [space, setSpace] = useState<SpaceFilter>("all");
   const fileRef = useRef<HTMLInputElement>(null);
   const importIcs = useImportIcs();
 
   const grid = useMemo(() => monthGrid(selected), [selected]);
   const from = grid[0] ?? today;
   const to = grid[41] ?? today;
-  const range = useCalendar(from, to);
+  const range = useCalendar(from, to, space);
   const month = selected.slice(0, 7);
 
   const byDay = useMemo(() => {
@@ -219,6 +225,25 @@ export function CalendarPage() {
           </Button>
         </div>
       </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SpaceFilterTabs value={space} onChange={setSpace} />
+        {space === "all" && (
+          <p className="flex items-center gap-4 px-2 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-event-ink" aria-hidden />
+              {t("spaces.legendFamily")}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                className="size-2.5 rounded-full ring-[1.5px] ring-event-ink ring-inset"
+                aria-hidden
+              />
+              {t("spaces.legendMine")}
+            </span>
+          </p>
+        )}
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
         <section className="panel p-3 sm:p-5">
@@ -347,11 +372,13 @@ function DayCell({
               key={o.id}
               className={cn(
                 "size-1.5 rounded-full",
-                o.kind === "event"
-                  ? "bg-event-ink"
-                  : o.kind === "cancel_by"
-                    ? "bg-warning"
-                    : "bg-muted-foreground",
+                o.kind === "event" && o.owner_id
+                  ? "ring-1 ring-event-ink ring-inset"
+                  : o.kind === "event"
+                    ? "bg-event-ink"
+                    : o.kind === "cancel_by"
+                      ? "bg-warning"
+                      : "bg-muted-foreground",
               )}
             />
           ))}
@@ -363,10 +390,15 @@ function DayCell({
             key={o.id}
             className={cn(
               "flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
-              o.kind === "event" ? "bg-event text-foreground" : "text-muted-foreground",
+              o.kind !== "event"
+                ? "text-muted-foreground"
+                : o.owner_id
+                  ? "text-foreground ring-1 ring-event-ink/40 ring-inset"
+                  : "bg-event text-foreground",
             )}
           >
             {kindIcon(o.kind)}
+            {o.owner_id && <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden />}
             {o.kind === "event" && !o.all_day && (
               <span className="shrink-0 tabular-nums text-muted-foreground">
                 {timeOf(o.starts_at, i18n.language)}
@@ -405,6 +437,7 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex items-center gap-1.5 truncate font-medium">
           <span className="truncate">{o.title}</span>
+          <PrivateMark ownerId={o.owner_id} />
           {o.recurring && o.kind === "event" && (
             <RepeatIcon
               className="size-3.5 shrink-0 text-muted-foreground"
@@ -507,9 +540,10 @@ type Form = {
   repeat: Repeat | "custom";
   location: string;
   notes: string;
+  space: Space;
 };
 
-function formFrom(ev: Partial<CalendarEvent>): Form {
+function formFrom(ev: Partial<CalendarEvent>, defaultSpace: Space): Form {
   // A new event only carries the selected day in `starts_at`.
   if (!ev.id) {
     const day = ev.starts_at ?? isoDay();
@@ -523,6 +557,7 @@ function formFrom(ev: Partial<CalendarEvent>): Form {
       repeat: "none",
       location: "",
       notes: "",
+      space: defaultSpace,
     };
   }
   const s = localParts(ev.starts_at ?? "");
@@ -540,6 +575,7 @@ function formFrom(ev: Partial<CalendarEvent>): Form {
     repeat: repeatOf(ev.rrule),
     location: ev.location ?? "",
     notes: ev.notes ?? "",
+    space: ev.owner_id ? "mine" : "family",
   };
 }
 
@@ -554,13 +590,14 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   const del = useDeleteEvent();
   const skip = useSkipOccurrence();
   const [confirm, setConfirm] = useState(false);
-  const [f, setF] = useState<Form>(() => formFrom({}));
+  const defaultSpace = useDefaultSpace();
+  const [f, setF] = useState<Form>(() => formFrom({}, defaultSpace));
 
   useEffect(() => {
     if (!open) return;
-    if (!id) setF(formFrom(open.event ?? {}));
-    else if (existing) setF(formFrom(existing));
-  }, [open, id, existing]);
+    if (!id) setF(formFrom(open.event ?? {}, defaultSpace));
+    else if (existing) setF(formFrom(existing, defaultSpace));
+  }, [open, id, existing, defaultSpace]);
 
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const busy = create.isPending || update.isPending;
@@ -597,10 +634,19 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
     const rrule = f.repeat === "custom" ? undefined : rruleOf(f.repeat);
     if (existing)
       update.mutate(
-        { id: existing.id, ...body, ...(rrule === undefined ? {} : { rrule }) },
+        {
+          id: existing.id,
+          ...body,
+          ...(rrule === undefined ? {} : { rrule }),
+          ...(f.space !== (existing.owner_id ? "mine" : "family") && { space: f.space }),
+        },
         { onSuccess: onClose, onError },
       );
-    else create.mutate({ ...body, rrule: rrule ?? null }, { onSuccess: onClose, onError });
+    else
+      create.mutate(
+        { ...body, rrule: rrule ?? null, space: f.space },
+        { onSuccess: onClose, onError },
+      );
   };
 
   const setStart = (e: { target: { value: string } }) => {
@@ -739,6 +785,11 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
                 )}
               </div>
               <div className="col-span-2">{input("location", t("calendar.location"))}</div>
+              <SpacePicker
+                className="col-span-2"
+                value={f.space}
+                onChange={(space) => setF({ ...f, space })}
+              />
               <div className="col-span-2 grid gap-2">
                 <Label htmlFor={`${ids}-notes`}>{t("calendar.notes")}</Label>
                 <Textarea

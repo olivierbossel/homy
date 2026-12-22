@@ -11,6 +11,7 @@ pub mod households;
 pub mod inbox;
 pub mod members;
 pub mod money;
+pub mod spaces;
 
 pub use apps::accounts::statements;
 pub use apps::calendar::ics;

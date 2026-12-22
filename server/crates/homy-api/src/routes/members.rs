@@ -7,7 +7,9 @@ use axum::{
 };
 use homy_core::{
     Result,
-    members::{self, HouseholdQuotas, MemberPolicy, MemberUsage, Preferences, UpdatePolicy},
+    members::{
+        self, HouseholdQuotas, MemberPolicy, MemberUsage, Preferences, SpaceStorage, UpdatePolicy,
+    },
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -19,6 +21,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(my_usage))
         .routes(routes!(my_preferences, update_my_preferences))
         .routes(routes!(household_quotas, set_household_quotas))
+        .routes(routes!(household_storage))
 }
 
 /// A member's policy. The owner reads anyone's; a member their own.
@@ -97,4 +100,11 @@ async fn set_household_quotas(
     Json(input): Json<HouseholdQuotas>,
 ) -> Result<Json<HouseholdQuotas>> {
     Ok(Json(members::set_quotas(&s.db, &a, input).await?))
+}
+
+/// Storage per space (Family and each member): sizes only. Owner only.
+#[utoipa::path(get, path = "/households/current/storage", tag = "members",
+    responses((status = 200, body = Vec<SpaceStorage>)))]
+async fn household_storage(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<SpaceStorage>>> {
+    Ok(Json(members::storage_overview(&s.db, &a).await?))
 }

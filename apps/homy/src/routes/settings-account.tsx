@@ -125,6 +125,21 @@ export function AccountSettings() {
               </SelectContent>
             </Select>
           </Field>
+          <Field label={t("account.defaultSpace")}>
+            <Select
+              value={prefs?.default_space === "mine" ? "mine" : "family"}
+              onValueChange={(v) => save({ default_space: v })}
+            >
+              <SelectTrigger className="h-11 rounded-xl">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="family">{t("spaces.family")}</SelectItem>
+                <SelectItem value="mine">{t("spaces.mine")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">{t("account.defaultSpaceHint")}</p>
+          </Field>
         </div>
       </Section>
       <MyUsage />
@@ -148,26 +163,32 @@ function MyUsage() {
   if (!u) return null;
   const lng = i18n.language;
   const n = (x: number) => new Intl.NumberFormat(lng).format(x);
+  const bytes = (used: number, limit: number | null | undefined) =>
+    limit != null
+      ? t("members.used", { used: formatBytes(used, lng), limit: formatBytes(limit, lng) })
+      : t("members.usedNoLimit", { used: formatBytes(used, lng) });
   const count = (used: number, limit: number | null | undefined) =>
     limit != null
       ? t("members.count", { used: n(used), limit: n(limit) })
       : t("members.countNoLimit", { used: n(used) });
   return (
     <Section title={t("account.usage")} hint={owner ? undefined : t("account.usageHint")}>
-      <dl className="grid gap-6 sm:grid-cols-3">
+      <dl className="grid gap-6 sm:grid-cols-2">
         <div>
           <dt className="text-sm font-medium">{t("account.storage")}</dt>
           <dd>
             <Meter
-              text={
-                u.storage_quota_bytes != null
-                  ? t("members.used", {
-                      used: formatBytes(u.storage_used_bytes, lng),
-                      limit: formatBytes(u.storage_quota_bytes, lng),
-                    })
-                  : t("members.usedNoLimit", { used: formatBytes(u.storage_used_bytes, lng) })
-              }
+              text={bytes(u.storage_used_bytes, u.storage_quota_bytes)}
               share={usedShare(u.storage_used_bytes, u.storage_quota_bytes)}
+            />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm font-medium">{t("account.familyStorage")}</dt>
+          <dd>
+            <Meter
+              text={bytes(u.family_used_bytes, u.family_quota_bytes)}
+              share={usedShare(u.family_used_bytes, u.family_quota_bytes)}
             />
           </dd>
         </div>

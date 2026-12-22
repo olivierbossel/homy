@@ -1,6 +1,7 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi, useSession } from "../provider";
+import type { Space, SpaceFilter } from "../spaces";
 
 export type Document = Schemas["Document"];
 export type DocumentDetail = Schemas["DocumentDetail"];
@@ -11,6 +12,7 @@ export interface DocumentFilters {
   folder_id?: string;
   tag?: string;
   kind?: string;
+  space?: SpaceFilter;
   limit?: number;
   offset?: number;
 }
@@ -99,6 +101,7 @@ export interface UploadInput {
   folder_id?: string;
   tags?: string[];
   kind?: DocumentKind;
+  space?: Space;
 }
 
 export function useUploadDocument() {
@@ -113,6 +116,7 @@ export function useUploadDocument() {
       if (input.folder_id) form.append("folder_id", input.folder_id);
       if (input.tags?.length) form.append("tags", input.tags.join(","));
       if (input.kind) form.append("kind", input.kind);
+      if (input.space) form.append("space", input.space);
       return unwrap(
         await api.POST("/api/documents", {
           // biome-ignore lint/suspicious/noExplicitAny: multipart body is sent as FormData

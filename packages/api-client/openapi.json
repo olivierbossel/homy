@@ -749,7 +749,7 @@
         "tags": [
           "calendar"
         ],
-        "summary": "The household calendar as ICS, for subscribing from other calendar apps. No session needed.",
+        "summary": "A member's calendar (theirs and the Family's) as ICS, for subscribing from other calendar apps. No session needed.",
         "operationId": "calendar_feed_ics",
         "parameters": [
           {
@@ -1452,6 +1452,21 @@
             }
           },
           {
+            "name": "space",
+            "in": "query",
+            "description": "`all` (default), `mine` or `family`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Filter of list endpoints: everything visible, my own space, or the Family space.",
+              "enum": [
+                "all",
+                "mine",
+                "family"
+              ]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -1677,6 +1692,21 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "`all` (default), `mine` or `family`. Bills, renewals and birthdays belong to the Family.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Filter of list endpoints: everything visible, my own space, or the Family space.",
+              "enum": [
+                "all",
+                "mine",
+                "family"
+              ]
             }
           }
         ],
@@ -2403,6 +2433,30 @@
           },
           "403": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/current/storage": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Storage per space (Family and each member): sizes only. Owner only.",
+        "operationId": "household_storage",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpaceStorage"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -4849,6 +4903,14 @@
           "notes": {
             "type": "string"
           },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member whose own space holds it; `None` for the Family space."
+          },
           "size_bytes": {
             "type": "integer",
             "format": "int64"
@@ -5011,6 +5073,14 @@
           },
           "notes": {
             "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member whose own calendar holds it; `None` for the Family calendar."
           },
           "rrule": {
             "type": [
@@ -5183,6 +5253,17 @@
               "null"
             ]
           },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Where a document goes: the sender's own space or the Family's (defaults to the sender's\npreference). Bills always go to the Family."
+              }
+            ]
+          },
           "tags": {
             "type": [
               "array",
@@ -5214,7 +5295,8 @@
         "properties": {
           "document_count": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Documents in it that the member can see."
           },
           "id": {
             "type": "string",
@@ -5222,6 +5304,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "parent_id": {
             "type": [
@@ -5520,6 +5609,14 @@
           },
           "note": {
             "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who sent it; the inbox is personal (a supervisor also sees a child's items)."
           },
           "size_bytes": {
             "type": "integer",
@@ -6047,6 +6144,7 @@
           "user_id",
           "month",
           "storage_used_bytes",
+          "family_used_bytes",
           "ai_enabled",
           "messages_used",
           "scans_used",
@@ -6056,6 +6154,18 @@
         "properties": {
           "ai_enabled": {
             "type": "boolean"
+          },
+          "family_quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "family_used_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The shared Family space, which every member fills."
           },
           "input_tokens": {
             "type": "integer",
@@ -6304,6 +6414,17 @@
               "null"
             ]
           },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to the Family calendar."
+              }
+            ]
+          },
           "starts_at": {
             "type": "string",
             "format": "date-time"
@@ -6335,6 +6456,17 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to the Family space."
+              }
+            ]
           }
         }
       },
@@ -6425,6 +6557,17 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to the Family."
+              }
+            ]
           }
         }
       },
@@ -6625,6 +6768,14 @@
           },
           "location": {
             "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For events in a member's own calendar, that member."
           },
           "recurring": {
             "type": "boolean"
@@ -6971,6 +7122,14 @@
             "format": "int64",
             "description": "Unchecked items."
           },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member whose own list it is; `None` for a Family list."
+          },
           "position": {
             "type": "integer",
             "format": "int32"
@@ -6987,6 +7146,47 @@
             "type": "string",
             "format": "date-time",
             "description": "Start of the occurrence to skip, as returned by the range query."
+          }
+        }
+      },
+      "Space": {
+        "type": "string",
+        "description": "Where an item lives.",
+        "enum": [
+          "mine",
+          "family"
+        ]
+      },
+      "SpaceStorage": {
+        "type": "object",
+        "description": "How full one space is.",
+        "required": [
+          "name",
+          "used_bytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`None` means no limit."
+          },
+          "used_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member, or `None` for the Family space."
           }
         }
       },
@@ -7622,6 +7822,17 @@
               "null"
             ]
           },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it to the member's own space or to the Family's."
+              }
+            ]
+          },
           "tags": {
             "type": [
               "array",
@@ -7672,6 +7883,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it to the member's own calendar or to the Family's."
+              }
             ]
           },
           "starts_at": {
@@ -7846,6 +8068,17 @@
               "null"
             ],
             "format": "int32"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it to the member's own lists or to the Family's."
+              }
+            ]
           }
         }
       },
@@ -8074,6 +8307,13 @@
               "string",
               "null"
             ]
+          },
+          "space": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`mine` or `family` (default: the member's preference)."
           },
           "tags": {
             "type": [

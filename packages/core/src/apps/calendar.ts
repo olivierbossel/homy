@@ -2,6 +2,7 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { localTimeZone } from "../format";
 import { useApi, useSession } from "../provider";
+import type { SpaceFilter } from "../spaces";
 import { useAppEnabled } from "./index";
 
 export type CalendarEvent = Schemas["Event"];
@@ -29,16 +30,16 @@ export const calendarKeys = {
 };
 
 /** Calendar items between two days (inclusive, `YYYY-MM-DD`) in the device's time zone. */
-export function useCalendar(from: string, to: string) {
+export function useCalendar(from: string, to: string, space: SpaceFilter = "all") {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const tz = localTimeZone();
   const on = useAppEnabled("calendar");
   return useQuery({
-    queryKey: [...calendarKeys.all(hid), "range", from, to, tz],
+    queryKey: [...calendarKeys.all(hid), "range", from, to, tz, space],
     enabled: on,
     queryFn: async () =>
-      unwrap(await api.GET("/api/events", { params: { query: { from, to, tz } } })),
+      unwrap(await api.GET("/api/events", { params: { query: { from, to, tz, space } } })),
     placeholderData: keepPreviousData,
   });
 }

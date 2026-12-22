@@ -8,4 +8,5 @@ export const keys = {
   policy: (hid: string | null, userId: string) => ["households", hid, "policy", userId] as const,
   usage: (hid: string | null, userId: string) => ["households", hid, "usage", userId] as const,
   quotas: (hid: string | null) => ["households", hid, "quotas"] as const,
+  storage: (hid: string | null) => ["households", hid, "storage"] as const,
 };

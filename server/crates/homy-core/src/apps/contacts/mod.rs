@@ -9,6 +9,7 @@ use crate::error::{Error, Result};
 use crate::ics::local_to_utc;
 use crate::invoices::double_option;
 use crate::new_id;
+use crate::spaces::Viewer;
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
@@ -318,12 +319,12 @@ pub async fn delete(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
 /// What mentions a contact, in the apps that are on (bills, subscriptions, documents, events).
 pub async fn activity(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     apps: AppSet,
     id: Uuid,
     today: NaiveDate,
 ) -> Result<ContactActivity> {
-    let mut a = all_activity(db, household_id, id, today).await?;
+    let mut a = all_activity(db, v, id, today).await?;
     if !apps.contains(AppId::Invoices) {
         a.invoices.clear();
         a.paid_last_year.clear();
@@ -342,10 +343,11 @@ pub async fn activity(
 
 async fn all_activity(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     id: Uuid,
     today: NaiveDate,
 ) -> Result<ContactActivity> {
+    let household_id = v.household_id;
     let c = get(db, household_id, id).await?;
     let terms: Vec<String> = [c.name.as_str(), c.organization.as_str()]
         .into_iter()
@@ -394,27 +396,31 @@ async fn all_activity(
     .bind(ACTIVITY_LIMIT)
     .fetch_all(db)
     .await?;
-    let documents = sqlx::query_as::<_, LinkedDocument>(
+    let documents = sqlx::query_as::<_, LinkedDocument>(&format!(
         "SELECT id, title, doc_date, created_at FROM documents
-         WHERE household_id = $1
+         WHERE household_id = $1 AND {}
            AND (title ILIKE ANY($2) OR left(content_text, 2000) ILIKE ANY($2))
          ORDER BY coalesce(doc_date, created_at::date) DESC LIMIT $3",
-    )
+        Viewer::sql("owner_id", 4)
+    ))
     .bind(household_id)
     .bind(&terms)
     .bind(ACTIVITY_LIMIT)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let events = sqlx::query_as::<_, LinkedEvent>(
+    let events = sqlx::query_as::<_, LinkedEvent>(&format!(
         "SELECT id, title, starts_at, all_day, rrule IS NOT NULL AS recurring FROM events
-         WHERE household_id = $1 AND (title ILIKE ANY($2) OR location ILIKE ANY($2))
+         WHERE household_id = $1 AND {} AND (title ILIKE ANY($2) OR location ILIKE ANY($2))
            AND (ends_at >= $3 OR rrule IS NOT NULL)
          ORDER BY starts_at LIMIT $4",
-    )
+        Viewer::sql("owner_id", 5)
+    ))
     .bind(household_id)
     .bind(&terms)
     .bind(local_to_utc(today.and_time(NaiveTime::MIN), chrono_tz::UTC))
     .bind(ACTIVITY_LIMIT)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     Ok(ContactActivity {
@@ -474,6 +480,7 @@ pub async fn birthday_items(
                 amount_minor: None,
                 currency: None,
                 age: (b.year() != NO_YEAR).then(|| year - b.year()),
+                owner_id: None,
             });
         }
     }
