@@ -220,3 +220,37 @@ test("Today shows photos taken on this day in earlier years", async ({ browser }
   await expect(page).toHaveURL(/\/photos$/);
   await expect(page.getByRole("dialog").getByText("birthday.jpg")).toBeVisible();
 });
+
+test("thumbnails still load after switching spaces", async ({ browser }) => {
+  const { owner } = await household();
+  for (const [name, space] of [
+    ["mine.png", "mine"],
+    ["ours-1.png", "family"],
+    ["ours-2.png", "family"],
+  ]) {
+    const r = await upload(
+      "/api/photos",
+      owner.token,
+      { name, type: "image/png", bytes: png(120, 80) },
+      { space },
+    );
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+  }
+  const page = await signedIn(browser, owner);
+  await page.goto("/photos");
+  const loaded = () =>
+    page
+      .getByRole("button", { name: /^Added / })
+      .locator("img")
+      .evaluateAll((imgs) =>
+        imgs.map(
+          (i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0,
+        ),
+      );
+  await expect.poll(loaded, { timeout: 15_000 }).toEqual([true, true, true]);
+  await page.getByRole("tab", { name: "Mine" }).click();
+  await expect.poll(loaded).toEqual([true]);
+  // Back to All: the family photos come back from the cache and must still show.
+  await page.getByRole("tab", { name: "All" }).click();
+  await expect.poll(loaded).toEqual([true, true, true]);
+});
