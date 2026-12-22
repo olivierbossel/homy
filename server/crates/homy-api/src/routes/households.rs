@@ -51,6 +51,8 @@ struct Me {
     preferences: Preferences,
     /// Whether I may create a household on this installation.
     can_create_households: bool,
+    /// Whether I administer the installation.
+    is_admin: bool,
 }
 
 /// The current user, their households, and the household this request is bound to.
@@ -74,6 +76,7 @@ async fn me(State(s): State<AppState>, a: SignedIn) -> Result<Json<Me>> {
             .unwrap_or_default(),
         preferences: members::preferences(&s.db, a.user_id).await?,
         can_create_households: homy_core::instance::can_create(&s.db, a.user_id).await?,
+        is_admin: homy_core::instance::is_admin(&s.db, a.user_id).await?,
     }))
 }
 

@@ -3353,6 +3353,177 @@
         }
       }
     },
+    "/api/instance/households": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Every household, with its owner and size.",
+        "operationId": "instance_households",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HouseholdSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance/households/{id}": {
+      "delete": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Delete a household and everything in it.",
+        "operationId": "delete_instance_household",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/settings": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "instance_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "update_instance_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInstanceSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance/users": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "instance_users",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance/users/{id}": {
+      "patch": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Grant or take away admin rights. The installation keeps at least one admin.",
+        "operationId": "update_instance_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/invites/accept": {
       "post": {
         "tags": [
@@ -6971,11 +7142,21 @@
         "required": [
           "status",
           "version",
-          "database"
+          "database",
+          "signup",
+          "first_run"
         ],
         "properties": {
           "database": {
             "type": "string"
+          },
+          "first_run": {
+            "type": "boolean",
+            "description": "No account exists yet: the first one to register sets the server up."
+          },
+          "signup": {
+            "$ref": "#/components/schemas/Signup",
+            "description": "Whether anyone can create an account, or only with an invite code."
           },
           "status": {
             "type": "string"
@@ -7030,6 +7211,13 @@
           }
         }
       },
+      "HouseholdCreation": {
+        "type": "string",
+        "enum": [
+          "anyone",
+          "admins"
+        ]
+      },
       "HouseholdQuotas": {
         "type": "object",
         "properties": {
@@ -7048,6 +7236,55 @@
             ],
             "format": "int64",
             "description": "Quota of the shared Family space; `None` means no limit."
+          }
+        }
+      },
+      "HouseholdSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "members",
+          "storage_bytes",
+          "apps",
+          "created_at"
+        ],
+        "properties": {
+          "apps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of apps turned on."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "storage_bytes": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -7302,6 +7539,21 @@
             "items": {
               "$ref": "#/components/schemas/InboxItem"
             }
+          }
+        }
+      },
+      "InstanceSettings": {
+        "type": "object",
+        "required": [
+          "signup",
+          "household_creation"
+        ],
+        "properties": {
+          "household_creation": {
+            "$ref": "#/components/schemas/HouseholdCreation"
+          },
+          "signup": {
+            "$ref": "#/components/schemas/Signup"
           }
         }
       },
@@ -7694,7 +7946,8 @@
           "households",
           "supervised",
           "preferences",
-          "can_create_households"
+          "can_create_households",
+          "is_admin"
         ],
         "properties": {
           "can_create_households": {
@@ -7714,6 +7967,10 @@
             "items": {
               "$ref": "#/components/schemas/Household"
             }
+          },
+          "is_admin": {
+            "type": "boolean",
+            "description": "Whether I administer the installation."
           },
           "policy": {
             "oneOf": [
@@ -9239,6 +9496,13 @@
           }
         }
       },
+      "Signup": {
+        "type": "string",
+        "enum": [
+          "open",
+          "invite_only"
+        ]
+      },
       "SkipOccurrence": {
         "type": "object",
         "required": [
@@ -10116,6 +10380,31 @@
           }
         }
       },
+      "UpdateInstanceSettings": {
+        "type": "object",
+        "properties": {
+          "household_creation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HouseholdCreation"
+              }
+            ]
+          },
+          "signup": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Signup"
+              }
+            ]
+          }
+        }
+      },
       "UpdateInvoice": {
         "type": "object",
         "description": "Partial update; `null` clears dates and the document link.",
@@ -10477,6 +10766,17 @@
           }
         }
       },
+      "UpdateUserInput": {
+        "type": "object",
+        "required": [
+          "is_admin"
+        ],
+        "properties": {
+          "is_admin": {
+            "type": "boolean"
+          }
+        }
+      },
       "UploadForm": {
         "type": "object",
         "description": "Multipart upload form.",
@@ -10542,6 +10842,40 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "UserSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "households",
+          "is_admin",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": "string"
+          },
+          "households": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_admin": {
+            "type": "boolean"
           },
           "name": {
             "type": "string"

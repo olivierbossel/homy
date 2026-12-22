@@ -19,9 +19,14 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open **http://<your-server>:8787**. The first person to register creates the household and
-becomes its owner. Other family members join with an invite link from **Settings → Members**.
-Open registration stays off unless `HOMY_ALLOW_SIGNUP=true`.
+Open **http://<your-server>:8787**. The first person to register creates the household, becomes
+its owner and administers the installation. Other family members join with an invite link from
+**Settings → Members**. Open registration stays off unless `HOMY_ALLOW_SIGNUP=true`.
+
+One installation can host several households, each with its own apps, members, files and chat bot.
+People create or join one from the household switcher. Admins manage the installation from
+**Installation** in the user menu: they see every household and user (sizes and counts, never what's
+inside), choose who can sign up and who can create households, and can delete a household.
 
 To use a prebuilt image instead of building on the server, set `HOMY_IMAGE` in `.env`, for
 example `ghcr.io/<owner>/homy:1.0`. The image is published by `.github/workflows/docker.yml` on
@@ -116,7 +121,8 @@ before the upgrade, with the previous version.
 | `HOMY_DATA_DIR` | `/data` | Local files and runtime data. |
 | `HOMY_WEB_DIR` | `/app/web` | Built web app; unset to serve the API only. |
 | `HOMY_ALLOWED_ORIGINS` | the app origins | Extra origins allowed to call the API (CORS). |
-| `HOMY_ALLOW_SIGNUP` | `false` | Allow registration without an invite. |
+| `HOMY_ALLOW_SIGNUP` | `false` | Allow registration without an invite, until an admin sets it in **Installation**. |
+| `HOMY_ADMIN_EMAILS` | none | Comma-separated emails made installation admins when they register or sign in. |
 | `HOMY_MAX_UPLOAD_MB` | `50` | Largest upload. |
 | `HOMY_AI_PROVIDER` | `claude` | `claude`, `ollama` or `off` (households can override). |
 | `HOMY_AI_MODEL` | provider default | Model name. |

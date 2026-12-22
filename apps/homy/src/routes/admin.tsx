@@ -1,0 +1,327 @@
+import {
+  formatBytes,
+  formatDate,
+  type Schemas,
+  useDeleteInstanceHousehold,
+  useInstanceHouseholds,
+  useInstanceSettings,
+  useInstanceUsers,
+  useMe,
+  useSetUserAdmin,
+  useUpdateInstanceSettings,
+} from "@homy/core";
+import { Navigate } from "@tanstack/react-router";
+import { Loader2, Trash2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { errorMessage } from "@/lib/errors";
+
+/** The installation admin area: households, users and settings. Admins only. */
+export function AdminPage() {
+  const { t } = useTranslation();
+  const me = useMe();
+  if (me.data && !me.data.is_admin) return <Navigate to="/" />;
+  return (
+    <div className="grid gap-4">
+      <div className="px-2 pt-4 pb-2 lg:pt-10">
+        <h1 className="text-4xl font-light tracking-tight">{t("admin.title")}</h1>
+        <p className="mt-2 max-w-prose text-sm text-muted-foreground">{t("admin.hint")}</p>
+      </div>
+      <Tabs defaultValue="households" className="min-w-0 gap-4">
+        <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
+          {(["households", "users", "settings"] as const).map((k) => (
+            <TabsTrigger key={k} value={k} className="shrink-0">
+              {t(`admin.${k}`)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="households">
+          <Households />
+        </TabsContent>
+        <TabsContent value="users">
+          <Users />
+        </TabsContent>
+        <TabsContent value="settings">
+          <InstanceSettingsPanel />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function Panel({ children }: { children: ReactNode }) {
+  return <section className="panel max-w-5xl overflow-x-auto p-2 sm:p-4">{children}</section>;
+}
+
+const th = "px-3 py-2 text-left text-xs font-medium text-muted-foreground whitespace-nowrap";
+const td = "px-3 py-3 align-middle";
+
+function Loading() {
+  return (
+    <div className="grid gap-2 p-2">
+      <Skeleton className="h-10" />
+      <Skeleton className="h-10" />
+    </div>
+  );
+}
+
+function Households() {
+  const { t, i18n } = useTranslation();
+  const households = useInstanceHouseholds();
+  const [deleting, setDeleting] = useState<Schemas["HouseholdSummary"] | null>(null);
+  return (
+    <Panel>
+      {!households.data ? (
+        <Loading />
+      ) : (
+        <table className="w-full text-sm">
+          <caption className="sr-only">{t("admin.households")}</caption>
+          <thead>
+            <tr className="border-b border-border">
+              <th className={th}>{t("admin.name")}</th>
+              <th className={th}>{t("admin.owner")}</th>
+              <th className={`${th} text-right`}>{t("admin.members")}</th>
+              <th className={`${th} text-right`}>{t("admin.storage")}</th>
+              <th className={`${th} text-right`}>{t("admin.apps")}</th>
+              <th className={th}>{t("admin.created")}</th>
+              <th className={th}>
+                <span className="sr-only">{t("admin.delete")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {households.data.map((h) => (
+              <tr key={h.id}>
+                <td className={`${td} font-medium`}>{h.name}</td>
+                <td className={td}>
+                  {h.owner_name ? (
+                    <>
+                      <span className="block">{h.owner_name}</span>
+                      <span className="block text-xs text-muted-foreground">{h.owner_email}</span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">{t("admin.noOwner")}</span>
+                  )}
+                </td>
+                <td className={`${td} text-right tabular-nums`}>{h.members}</td>
+                <td className={`${td} text-right tabular-nums whitespace-nowrap`}>
+                  {formatBytes(h.storage_bytes, i18n.language)}
+                </td>
+                <td className={`${td} text-right tabular-nums`}>{h.apps}</td>
+                <td className={`${td} whitespace-nowrap text-muted-foreground`}>
+                  {formatDate(h.created_at, i18n.language)}
+                </td>
+                <td className={`${td} text-right`}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="rounded-full text-muted-foreground hover:text-destructive"
+                    aria-label={`${t("admin.delete")} ${h.name}`}
+                    onClick={() => setDeleting(h)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {deleting && <DeleteHouseholdDialog household={deleting} onClose={() => setDeleting(null)} />}
+    </Panel>
+  );
+}
+
+function DeleteHouseholdDialog({
+  household,
+  onClose,
+}: {
+  household: Schemas["HouseholdSummary"];
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const remove = useDeleteInstanceHousehold();
+  const [typed, setTyped] = useState("");
+  const matches = typed.trim() === household.name.trim();
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!matches) return;
+            remove.mutateAsync(household.id).then(
+              () => {
+                toast.success(t("admin.deleted", { name: household.name }));
+                onClose();
+              },
+              (err) => toast.error(errorMessage(err, t)),
+            );
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("admin.deleteTitle", { name: household.name })}</DialogTitle>
+            <DialogDescription>
+              {t("admin.deleteHint", { count: household.members })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor="admin-delete-confirm">
+              {t("admin.deleteConfirm", { name: household.name })}
+            </Label>
+            <Input
+              id="admin-delete-confirm"
+              value={typed}
+              autoComplete="off"
+              onChange={(e) => setTyped(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("admin.cancel")}
+            </Button>
+            <Button type="submit" variant="destructive" disabled={!matches || remove.isPending}>
+              {remove.isPending && <Loader2 className="animate-spin" />}
+              {t("admin.deleteAction")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Users() {
+  const { t, i18n } = useTranslation();
+  const users = useInstanceUsers();
+  const me = useMe().data;
+  const setAdmin = useSetUserAdmin();
+  return (
+    <Panel>
+      {!users.data ? (
+        <Loading />
+      ) : (
+        <table className="w-full text-sm">
+          <caption className="sr-only">{t("admin.users")}</caption>
+          <thead>
+            <tr className="border-b border-border">
+              <th className={th}>{t("admin.name")}</th>
+              <th className={th}>{t("admin.email")}</th>
+              <th className={`${th} text-right`}>{t("admin.memberOf")}</th>
+              <th className={th}>{t("admin.created")}</th>
+              <th className={th}>{t("admin.admin")}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {users.data.map((u) => (
+              <tr key={u.id}>
+                <td className={`${td} font-medium`}>
+                  {u.name}
+                  {u.id === me?.user.id && (
+                    <Badge variant="secondary" className="ml-2">
+                      {t("admin.you")}
+                    </Badge>
+                  )}
+                </td>
+                <td className={`${td} text-muted-foreground`}>{u.email}</td>
+                <td className={`${td} text-right tabular-nums`}>{u.households}</td>
+                <td className={`${td} whitespace-nowrap text-muted-foreground`}>
+                  {formatDate(u.created_at, i18n.language)}
+                </td>
+                <td className={td}>
+                  <Switch
+                    checked={u.is_admin}
+                    aria-label={t("admin.adminOf", { name: u.name })}
+                    disabled={setAdmin.isPending}
+                    onCheckedChange={(isAdmin) =>
+                      setAdmin.mutate(
+                        { id: u.id, isAdmin },
+                        { onError: (err) => toast.error(errorMessage(err, t)) },
+                      )
+                    }
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  );
+}
+
+function InstanceSettingsPanel() {
+  const { t } = useTranslation();
+  const settings = useInstanceSettings().data;
+  const update = useUpdateInstanceSettings();
+  const save = (body: Schemas["UpdateInstanceSettings"]) =>
+    update.mutate(body, {
+      onSuccess: () => toast.success(t("admin.saved")),
+      onError: (err) => toast.error(errorMessage(err, t)),
+    });
+  if (!settings)
+    return (
+      <section className="panel max-w-3xl p-6 sm:p-8">
+        <Loading />
+      </section>
+    );
+  return (
+    <section className="panel grid max-w-3xl gap-6 p-6 sm:grid-cols-2 sm:p-8">
+      <div className="grid gap-2">
+        <Label htmlFor="signup">{t("admin.signup")}</Label>
+        <Select
+          value={settings.signup}
+          onValueChange={(v) => save({ signup: v as Schemas["Signup"] })}
+        >
+          <SelectTrigger id="signup" className="h-11 w-full rounded-xl">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="open">{t("admin.signupOpen")}</SelectItem>
+            <SelectItem value="invite_only">{t("admin.signupInvite")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="creation">{t("admin.creation")}</Label>
+        <Select
+          value={settings.household_creation}
+          onValueChange={(v) => save({ household_creation: v as Schemas["HouseholdCreation"] })}
+        >
+          <SelectTrigger id="creation" className="h-11 w-full rounded-xl">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="anyone">{t("admin.creationAnyone")}</SelectItem>
+            <SelectItem value="admins">{t("admin.creationAdmins")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </section>
+  );
+}

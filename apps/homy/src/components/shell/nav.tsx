@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   Plus,
+  ServerCog,
   Settings,
   Sparkles,
 } from "lucide-react";
@@ -186,6 +187,13 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
             <Settings /> {t("nav.settings")}
           </Link>
         </DropdownMenuItem>
+        {me.is_admin && (
+          <DropdownMenuItem asChild>
+            <Link to="/admin">
+              <ServerCog /> {t("admin.entry")}
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => logout.mutate()}>
           <LogOut /> {t("auth.signOut")}
         </DropdownMenuItem>

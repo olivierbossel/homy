@@ -10,6 +10,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// Allow registration without an invite once a first user exists.
     pub allow_signup: bool,
+    /// Emails made installation admins when they register or sign in (`HOMY_ADMIN_EMAILS`).
+    pub admin_emails: Vec<String>,
     /// Server-wide AI defaults (households may override them).
     pub ai: AiDefaults,
     /// Where uploaded files are stored.
@@ -55,6 +57,12 @@ impl Config {
             .unwrap_or_else(|| "./data".into())
             .into();
         let allow_signup = matches!(get("HOMY_ALLOW_SIGNUP").as_deref(), Some("true" | "1"));
+        let admin_emails = get("HOMY_ADMIN_EMAILS")
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
         let mut ai = AiDefaults::default();
         if let Some(p) = get("HOMY_AI_PROVIDER") {
             ai.provider = ProviderKind::parse(&p)
@@ -95,6 +103,7 @@ impl Config {
             allowed_origins,
             data_dir,
             allow_signup,
+            admin_emails,
             ai,
             storage,
             max_upload_bytes: max_upload_mb * 1024 * 1024,

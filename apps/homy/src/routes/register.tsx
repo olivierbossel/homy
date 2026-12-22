@@ -1,4 +1,10 @@
-import { type RegisterForm, registerSchema, useRegister } from "@homy/core";
+import {
+  type RegisterForm,
+  registerSchema,
+  useRegister,
+  useServerHealth,
+  useSession,
+} from "@homy/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -23,6 +29,11 @@ export function RegisterPage() {
     invite_code: "",
   });
   const [issues, setIssues] = useState<Partial<Record<Field, string>>>({});
+  const server = useSession((s) => s.serverUrl);
+  const health = useServerHealth(server).data;
+  const firstRun = health?.first_run ?? false;
+  // Invite only: no household of one's own, the code is required.
+  const inviteOnly = !firstRun && health?.signup === "invite_only";
 
   const field = (name: Field, label: string, type = "text", autoComplete?: string) => (
     <div className="grid gap-2">
@@ -49,18 +60,32 @@ export function RegisterPage() {
       );
       return;
     }
+    if (inviteOnly && !parsed.data.invite_code) {
+      setIssues({ invite_code: t("validation.required") });
+      return;
+    }
     setIssues({});
     register.mutate(parsed.data, { onSuccess: () => navigate({ to: "/" }) });
   };
 
   return (
-    <AuthLayout title={t("auth.registerTitle")} hint={t("auth.registerFirstHint")}>
+    <AuthLayout
+      title={t("auth.registerTitle")}
+      hint={
+        firstRun
+          ? t("auth.registerFirstHint")
+          : inviteOnly
+            ? t("auth.registerInviteHint")
+            : t("auth.registerHint")
+      }
+    >
       <form onSubmit={onSubmit} className="grid gap-4" noValidate>
         {field("name", t("auth.name"), "text", "name")}
         {field("email", t("auth.email"), "email", "email")}
         {field("password", t("auth.password"), "password", "new-password")}
-        {field("household_name", t("auth.householdName"))}
-        {field("invite_code", t("auth.inviteCode"))}
+        {!inviteOnly && field("household_name", t("auth.householdName"))}
+        {!firstRun &&
+          field("invite_code", inviteOnly ? t("auth.inviteCodeRequired") : t("auth.inviteCode"))}
         {register.isError && <FieldError message={errorMessage(register.error, t)} />}
         <Button
           type="submit"

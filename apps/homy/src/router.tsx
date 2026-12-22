@@ -12,11 +12,13 @@ import {
   createRouter,
   Navigate,
   Outlet,
+  useRouterState,
 } from "@tanstack/react-router";
 import { allApps } from "@/apps";
 import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
 import { AppShell } from "@/components/shell/app-shell";
+import { AdminPage } from "@/routes/admin";
 import { ConnectPage } from "@/routes/connect";
 import { InboxPage } from "@/routes/inbox";
 import { LoginPage } from "@/routes/login";
@@ -44,12 +46,22 @@ function Shell() {
   const household = useCurrentHousehold();
   // A household I'm no longer in is forgotten, and the server opens another one.
   const { stale } = useHouseholdSync();
+  const path = useRouterState({ select: (s) => s.location.pathname });
   if (stale) return null;
   // A member who can't open the household any more (a guest past their last day).
   if (me.error instanceof ApiError && me.error.status === 403) {
     return <AccessEnded message={me.error.message} />;
   }
-  if (me.data && !me.data.current_household_id) return <NoHouseholdPage />;
+  if (me.data && !me.data.current_household_id) {
+    // An admin in no household can still run the installation.
+    return path === "/admin" && me.data.is_admin ? (
+      <main className="mx-auto max-w-5xl p-4 sm:p-8">
+        <AdminPage />
+      </main>
+    ) : (
+      <NoHouseholdPage />
+    );
+  }
   const page =
     household && !household.apps_setup_done && household.role === "owner" ? (
       <SetupAppsPage />
@@ -86,6 +98,7 @@ const routeTree = root.addChildren([
   app.addChildren([
     createRoute({ getParentRoute: () => app, path: "/", component: TodayPage }),
     createRoute({ getParentRoute: () => app, path: "/settings", component: SettingsPage }),
+    createRoute({ getParentRoute: () => app, path: "/admin", component: AdminPage }),
     createRoute({ getParentRoute: () => app, path: "/inbox", component: InboxRoute }),
     // App routes always exist; a turned-off app says so instead of its page.
     ...allApps.map((m) =>

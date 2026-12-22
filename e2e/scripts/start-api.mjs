@@ -139,6 +139,7 @@ const child = spawn(
       HOMY_DATA_DIR: join(root, "e2e", ".data"),
       HOMY_ALLOWED_ORIGINS: process.env.E2E_APP_URL ?? "http://localhost:7420",
       HOMY_ALLOW_SIGNUP: "true",
+      HOMY_ADMIN_EMAILS: "admin@e2e.test",
       HOMY_AI_PROVIDER: "off",
       HOMY_TELEGRAM_API: `http://127.0.0.1:${telegramPort}`,
       RUST_LOG: "warn",

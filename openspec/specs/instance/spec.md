@@ -1,0 +1,46 @@
+# instance Specification
+
+## Purpose
+TBD - created by archiving change instance-admin. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Installation admins
+The first account of an installation SHALL administer it. Accounts listed in `HOMY_ADMIN_EMAILS`
+SHALL become admins when they register or sign in. Admins SHALL be able to grant and take away admin
+rights, and the installation SHALL keep at least one admin.
+
+#### Scenario: First account
+- **WHEN** the first person registers on a fresh installation
+- **THEN** `GET /api/me` says `is_admin: true`
+
+#### Scenario: Last admin
+- **WHEN** the only admin takes away their own admin rights
+- **THEN** the response is 400
+
+#### Scenario: Not an admin
+- **WHEN** a user who is not an admin calls any `/api/instance` route
+- **THEN** the response is 403, and the app shows no "Installation" entry
+
+### Requirement: Installation settings
+Admins SHALL choose who can create an account (anyone, or only with an invite code) and who can
+create a household (anyone signed in, or only admins). Until set, signup SHALL follow
+`HOMY_ALLOW_SIGNUP`. `GET /api/health` SHALL say whether signup is open and whether no account
+exists yet.
+
+#### Scenario: Invite only
+- **WHEN** signup is invite only and someone registers without a code
+- **THEN** the response is 403, and the register screen asks for an invite code instead of a household name
+
+#### Scenario: Only admins create households
+- **WHEN** household creation is limited to admins and a member calls `POST /api/households`
+- **THEN** the response is 403 and the switcher offers only "Join with a code…"
+
+### Requirement: Installation overview
+Admins SHALL see every household with its owner, number of members, storage used, number of apps
+and creation date, and every user with their number of households, never a household's content.
+Admins SHALL be able to delete a household after typing its name.
+
+#### Scenario: Delete from the admin area
+- **WHEN** an admin deletes a household from the admin area
+- **THEN** it disappears from the list and its members no longer have it

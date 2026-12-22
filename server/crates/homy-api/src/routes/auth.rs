@@ -1,5 +1,5 @@
 use crate::{
-    extract::{Auth, UserAgent},
+    extract::{Auth, SignedIn, UserAgent},
     state::AppState,
 };
 use axum::{
@@ -9,7 +9,7 @@ use axum::{
 };
 use homy_core::{
     Error, Result,
-    auth::{self, ApiToken, AuthSession, AuthVia, CreatedApiToken, RegisterInput},
+    auth::{self, ApiToken, AuthSession, CreatedApiToken, RegisterInput},
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -34,6 +34,13 @@ async fn register(
     Json(input): Json<RegisterInput>,
 ) -> Result<(StatusCode, Json<AuthSession>)> {
     let session = auth::register(&s.db, input, s.config.allow_signup, ua).await?;
+    homy_core::instance::promote_listed(
+        &s.db,
+        session.user.id,
+        &session.user.email,
+        &s.config.admin_emails,
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(session)))
 }
 
@@ -50,20 +57,25 @@ async fn login(
     UserAgent(ua): UserAgent,
     Json(input): Json<LoginInput>,
 ) -> Result<Json<AuthSession>> {
-    Ok(Json(
-        auth::login(&s.db, &input.email, &input.password, ua).await?,
-    ))
+    let session = auth::login(&s.db, &input.email, &input.password, ua).await?;
+    homy_core::instance::promote_listed(
+        &s.db,
+        session.user.id,
+        &session.user.email,
+        &s.config.admin_emails,
+    )
+    .await?;
+    Ok(Json(session))
 }
 
 /// Revoke the current session.
 #[utoipa::path(post, path = "/auth/logout", tag = "auth", responses((status = 204)))]
-async fn logout(State(s): State<AppState>, a: Auth) -> Result<StatusCode> {
-    match a.via {
-        AuthVia::Session(id) => auth::logout(&s.db, id).await?,
-        AuthVia::ApiToken(_) | AuthVia::Internal => {
-            return Err(Error::validation("API tokens are revoked via /tokens"));
-        }
-    }
+async fn logout(State(s): State<AppState>, a: SignedIn) -> Result<StatusCode> {
+    // Works in no household too.
+    let id = a
+        .session_id
+        .ok_or_else(|| Error::validation("API tokens are revoked via /tokens"))?;
+    auth::logout(&s.db, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

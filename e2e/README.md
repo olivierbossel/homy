@@ -17,3 +17,6 @@ pnpm e2e -- --project=mobile
   `signedIn()`.
 - Cover the member side too: private versus Family, a child profile, an app turned off.
 - Tests tagged `@mobile` also run on a phone viewport.
+- `tests/admin.spec.ts` changes installation-wide settings, so it runs in its own `admin` project
+  after every other test, one test at a time, and puts the settings back. `admin()` signs in as
+  `admin@e2e.test` (`HOMY_ADMIN_EMAILS`); `global-setup.ts` reopens signup before each run.

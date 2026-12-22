@@ -7,5 +7,6 @@ pub mod digests;
 pub mod health;
 pub mod households;
 pub mod inbox;
+pub mod instance;
 pub mod members;
 pub mod upload;

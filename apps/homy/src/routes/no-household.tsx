@@ -1,5 +1,6 @@
 import { useLogout, useMe } from "@homy/core";
-import { Home, KeyRound, LogOut, Plus } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Home, KeyRound, LogOut, Plus, ServerCog } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CreateHouseholdDialog, JoinHouseholdDialog } from "@/components/household-dialogs";
@@ -44,13 +45,22 @@ export function NoHouseholdPage() {
             <KeyRound /> {t("households.joinTitle")}
           </Button>
         </div>
-        <Button
-          variant="ghost"
-          className="mx-auto rounded-full text-muted-foreground"
-          onClick={() => logout.mutate()}
-        >
-          <LogOut /> {t("auth.signOut")}
-        </Button>
+        <div className="flex flex-wrap justify-center gap-1">
+          {me?.is_admin && (
+            <Button variant="ghost" className="rounded-full text-muted-foreground" asChild>
+              <Link to="/admin">
+                <ServerCog /> {t("admin.entry")}
+              </Link>
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            className="rounded-full text-muted-foreground"
+            onClick={() => logout.mutate()}
+          >
+            <LogOut /> {t("auth.signOut")}
+          </Button>
+        </div>
       </div>
       {dialog === "new" && <CreateHouseholdDialog onClose={() => setDialog(null)} />}
       {dialog === "join" && <JoinHouseholdDialog onClose={() => setDialog(null)} />}

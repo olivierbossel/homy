@@ -8,6 +8,8 @@ export const TELEGRAM_URL = `http://127.0.0.1:${process.env.E2E_TELEGRAM_PORT ??
 
 export default defineConfig({
   testDir: "tests",
+  // Puts the installation settings back to open signup, in case a run stopped mid-way.
+  globalSetup: "./global-setup.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -18,8 +20,21 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, grep: /@mobile/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"] }, testIgnore: /admin\.spec/ },
+    {
+      name: "mobile",
+      use: { ...devices["Pixel 7"] },
+      grep: /@mobile/,
+      testIgnore: /admin\.spec/,
+    },
+    // Installation settings are global: change them only once every other test is done.
+    {
+      name: "admin",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /admin\.spec/,
+      dependencies: ["desktop", "mobile"],
+      fullyParallel: false,
+    },
   ],
   webServer: [
     {

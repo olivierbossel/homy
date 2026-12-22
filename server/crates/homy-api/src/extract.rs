@@ -55,6 +55,8 @@ fn household_header(parts: &Parts) -> Result<Option<Uuid>, Error> {
 /// A signed-in user, whether or not they are in a household yet (creating or joining one).
 pub struct SignedIn {
     pub user_id: Uuid,
+    /// The session, when signed in with one (not an API token).
+    pub session_id: Option<Uuid>,
     token: String,
     household: Option<Uuid>,
 }
@@ -66,18 +68,32 @@ impl FromRequestParts<AppState> for SignedIn {
         let token =
             bearer(parts).ok_or_else(|| Error::Unauthorized("missing bearer token".into()))?;
         let household = household_header(parts)?;
-        let user_id = if token.starts_with(homy_core::auth::SESSION_PREFIX) {
-            homy_core::auth::session_user(&state.db, &token).await?.1
+        let (session_id, user_id) = if token.starts_with(homy_core::auth::SESSION_PREFIX) {
+            let (session, user) = homy_core::auth::session_user(&state.db, &token).await?;
+            (Some(session), user)
         } else {
-            homy_core::auth::authenticate(&state.db, &token, household)
-                .await?
-                .user_id
+            let ctx = homy_core::auth::authenticate(&state.db, &token, household).await?;
+            (None, ctx.user_id)
         };
         Ok(SignedIn {
             user_id,
+            session_id,
             token,
             household,
         })
+    }
+}
+
+/// An admin of the installation, in a household or not.
+pub struct AdminAuth(pub SignedIn);
+
+impl FromRequestParts<AppState> for AdminAuth {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Error> {
+        let user = SignedIn::from_request_parts(parts, state).await?;
+        homy_core::instance::require_admin(&state.db, user.user_id).await?;
+        Ok(AdminAuth(user))
     }
 }
 

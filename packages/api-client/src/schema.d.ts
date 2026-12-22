@@ -1181,6 +1181,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instance/households": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every household, with its owner and size. */
+        get: operations["instance_households"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/households/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a household and everything in it. */
+        delete: operations["delete_instance_household"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["instance_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_instance_settings"];
+        trace?: never;
+    };
+    "/api/instance/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["instance_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Grant or take away admin rights. The installation keeps at least one admin. */
+        patch: operations["update_instance_user"];
+        trace?: never;
+    };
     "/api/invites/accept": {
         parameters: {
             query?: never;
@@ -2363,6 +2446,10 @@ export interface components {
         };
         Health: {
             database: string;
+            /** @description No account exists yet: the first one to register sets the server up. */
+            first_run: boolean;
+            /** @description Whether anyone can create an account, or only with an invite code. */
+            signup: components["schemas"]["Signup"];
             status: string;
             version: string;
         };
@@ -2382,6 +2469,8 @@ export interface components {
             name: string;
             role: components["schemas"]["Role"];
         };
+        /** @enum {string} */
+        HouseholdCreation: "anyone" | "admins";
         HouseholdQuotas: {
             /**
              * Format: int64
@@ -2393,6 +2482,24 @@ export interface components {
              * @description Quota of the shared Family space; `None` means no limit.
              */
             shared_quota_bytes?: number | null;
+        };
+        HouseholdSummary: {
+            /**
+             * Format: int64
+             * @description Number of apps turned on.
+             */
+            apps: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            members: number;
+            name: string;
+            owner_email?: string | null;
+            owner_name?: string | null;
+            /** Format: int64 */
+            storage_bytes: number;
         };
         IcsForm: {
             /**
@@ -2483,6 +2590,10 @@ export interface components {
         InboxPage: {
             counts: components["schemas"]["InboxCounts"];
             items: components["schemas"]["InboxItem"][];
+        };
+        InstanceSettings: {
+            household_creation: components["schemas"]["HouseholdCreation"];
+            signup: components["schemas"]["Signup"];
         };
         Invite: {
             /** Format: date */
@@ -2614,6 +2725,8 @@ export interface components {
              */
             current_household_id?: string | null;
             households: components["schemas"]["Household"][];
+            /** @description Whether I administer the installation. */
+            is_admin: boolean;
             policy?: null | components["schemas"]["MemberPolicy"];
             preferences: components["schemas"]["Preferences"];
             role?: null | components["schemas"]["Role"];
@@ -3152,6 +3265,8 @@ export interface components {
             /** Format: int32 */
             position: number;
         };
+        /** @enum {string} */
+        Signup: "open" | "invite_only";
         SkipOccurrence: {
             /**
              * Format: date-time
@@ -3422,6 +3537,10 @@ export interface components {
             currency?: string | null;
             name?: string | null;
         };
+        UpdateInstanceSettings: {
+            household_creation?: null | components["schemas"]["HouseholdCreation"];
+            signup?: null | components["schemas"]["Signup"];
+        };
         /** @description Partial update; `null` clears dates and the document link. */
         UpdateInvoice: {
             /** Format: int64 */
@@ -3517,6 +3636,9 @@ export interface components {
              */
             remember?: boolean;
         };
+        UpdateUserInput: {
+            is_admin: boolean;
+        };
         /** @description Multipart upload form. */
         UploadForm: {
             /** Format: binary */
@@ -3536,6 +3658,17 @@ export interface components {
             email: string;
             /** Format: uuid */
             id: string;
+            name: string;
+        };
+        UserSummary: {
+            /** Format: date-time */
+            created_at: string;
+            email: string;
+            /** Format: int64 */
+            households: number;
+            /** Format: uuid */
+            id: string;
+            is_admin: boolean;
             name: string;
         };
         VcardForm: {
@@ -6031,6 +6164,148 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InboxItem"];
                 };
+            };
+        };
+    };
+    instance_households: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdSummary"][];
+                };
+            };
+        };
+    };
+    delete_instance_household: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instance_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_instance_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInstanceSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettings"];
+                };
+            };
+        };
+    };
+    instance_users: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSummary"][];
+                };
+            };
+        };
+    };
+    update_instance_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSummary"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

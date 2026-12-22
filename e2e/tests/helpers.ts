@@ -189,3 +189,27 @@ export async function linkTelegram(owner: Member, member: Member): Promise<strin
     .toBe(1);
   return chatId;
 }
+
+export const ADMIN_EMAIL = "admin@e2e.test";
+
+/**
+ * The installation admin (`HOMY_ADMIN_EMAILS` in `scripts/start-api.mjs`): signs in, or registers
+ * the account on a fresh database. Returns a session token.
+ */
+export async function admin(): Promise<string> {
+  const login = await api("POST", "/api/auth/login", undefined, {
+    email: ADMIN_EMAIL,
+    password: PASSWORD,
+  });
+  if (login.status === 200) return login.json.token;
+  const reg = await api("POST", "/api/auth/register", undefined, {
+    email: ADMIN_EMAIL,
+    name: "Ida Admin",
+    password: PASSWORD,
+    household_name: "Admin home",
+  });
+  expect(reg.status, JSON.stringify(reg.json)).toBe(201);
+  // Skip the app picker.
+  await api("PUT", "/api/households/current/apps", reg.json.token, { enabled: ["documents"] });
+  return reg.json.token;
+}

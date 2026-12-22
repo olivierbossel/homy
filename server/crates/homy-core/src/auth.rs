@@ -142,7 +142,13 @@ pub async fn register(
         .fetch_one(&mut *tx)
         .await?;
 
-    if input.invite_code.is_none() && user_count > 0 && !allow_signup {
+    let signup = crate::instance::settings_in(&mut tx, allow_signup)
+        .await?
+        .signup;
+    if input.invite_code.is_none()
+        && user_count > 0
+        && signup == crate::instance::Signup::InviteOnly
+    {
         return Err(Error::Forbidden("registration requires an invite".into()));
     }
 
@@ -161,6 +167,13 @@ pub async fn register(
         Error::Conflict(_) => Error::Conflict("an account with this email already exists".into()),
         other => other,
     })?;
+    // The first account administers the installation.
+    if user_count == 0 {
+        sqlx::query("UPDATE users SET is_admin = true WHERE id = $1")
+            .bind(user.id)
+            .execute(&mut *tx)
+            .await?;
+    }
 
     let _household_id = match &input.invite_code {
         Some(code) => crate::households::redeem_invite(&mut tx, user.id, code).await?,
