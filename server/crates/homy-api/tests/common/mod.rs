@@ -7,17 +7,57 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use tower::ServiceExt;
 
-pub fn test_app(db: PgPool) -> Router {
-    let config = Config::from_lookup(|k| match k {
+pub fn test_config(extra: &[(&str, &str)]) -> Config {
+    let extra: Vec<(String, String)> = extra
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    Config::from_lookup(move |k| match k {
         "DATABASE_URL" => Some("postgres://unused".into()),
         "HOMY_DATA_DIR" => Some(std::env::temp_dir().join("homy-test").display().to_string()),
-        _ => None,
+        _ => extra
+            .iter()
+            .find(|(key, _)| key == k)
+            .map(|(_, v)| v.clone()),
     })
-    .unwrap();
-    app(AppState {
+    .unwrap()
+}
+
+pub fn test_app(db: PgPool) -> Router {
+    app(state(db, test_config(&[])))
+}
+
+/// App plus its state (shared storage) so tests can run the job worker.
+pub fn test_app_with_state(db: PgPool, extra: &[(&str, &str)]) -> (Router, AppState) {
+    let s = state(db, test_config(extra));
+    (app(s.clone()), s)
+}
+
+/// Send a raw request; returns status, content-type and body bytes.
+pub async fn send_raw(app: &Router, req: Request<Body>) -> (u16, String, Vec<u8>) {
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status().as_u16();
+    let ct = resp
+        .headers()
+        .get("content-type")
+        .map(|v| v.to_str().unwrap().to_string())
+        .unwrap_or_default();
+    let bytes = resp
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec();
+    (status, ct, bytes)
+}
+
+pub fn state(db: PgPool, config: Config) -> AppState {
+    AppState {
         db,
         config: Arc::new(config),
-    })
+        storage: homy_storage::Storage::memory(),
+    }
 }
 
 pub struct TestResponse {

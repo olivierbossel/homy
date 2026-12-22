@@ -14,6 +14,7 @@ import { ModulePlaceholder } from "@/routes/module-placeholder";
 import { RegisterPage } from "@/routes/register";
 import { SettingsPage } from "@/routes/settings";
 import { TodayPage } from "@/routes/today";
+import { DocumentsPage } from "./routes/documents";
 
 /** Requires a server and a session; otherwise routes to /connect or /login. */
 function Protected() {
@@ -35,6 +36,11 @@ function Public() {
   return <Outlet />;
 }
 
+/** Built module screens; anything else shows the placeholder. */
+const pages: Record<string, () => React.JSX.Element> = {
+  documents: DocumentsPage,
+};
+
 const root = createRootRoute({ component: Outlet });
 const app = createRoute({ getParentRoute: () => root, id: "app", component: Protected });
 const pub = createRoute({ getParentRoute: () => root, id: "public", component: Public });
@@ -49,7 +55,7 @@ const routeTree = root.addChildren([
         createRoute({
           getParentRoute: () => app,
           path: m.path,
-          component: () => <ModulePlaceholder id={m.id} />,
+          component: pages[m.id] ?? (() => <ModulePlaceholder id={m.id} />),
         }),
       ),
   ]),

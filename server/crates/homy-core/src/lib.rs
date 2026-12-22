@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod auth;
+pub mod documents;
 pub mod error;
 pub mod households;
 

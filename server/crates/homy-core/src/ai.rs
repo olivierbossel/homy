@@ -253,15 +253,29 @@ pub async fn provider(
     build(&resolve(&load(db, household_id).await?, d))
 }
 
-/// The household's embedder (Ollama), unless AI is off.
+/// The household's embedder. Embeddings run on Ollama, so they exist only when the household
+/// uses Ollama; otherwise search is text-only.
 pub async fn embedder(
     db: &PgPool,
     household_id: Uuid,
     d: &AiDefaults,
 ) -> Result<Option<Arc<dyn Embedder>>> {
     let r = resolve(&load(db, household_id).await?, d).effective;
-    Ok((r.provider != ProviderKind::Off)
+    Ok((r.provider == ProviderKind::Ollama)
         .then(|| Arc::new(OllamaEmbedder::new(r.ollama_url, r.embed_model)) as Arc<dyn Embedder>))
+}
+
+/// The household's provider if AI is set up, `None` when it is off or incomplete.
+pub async fn provider_if_ready(
+    db: &PgPool,
+    household_id: Uuid,
+    d: &AiDefaults,
+) -> Result<Option<Arc<dyn AiProvider>>> {
+    let r = resolve(&load(db, household_id).await?, d);
+    if !r.effective.ready {
+        return Ok(None);
+    }
+    build(&r).map(Some)
 }
 
 /// Run a tiny completion against the household's provider.

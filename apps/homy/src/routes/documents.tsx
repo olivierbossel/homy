@@ -1,0 +1,774 @@
+import {
+  type Document,
+  type DocumentKind,
+  documentKinds,
+  formatBytes,
+  formatDate,
+  useCreateFolder,
+  useDeleteDocument,
+  useDeleteFolder,
+  useDocument,
+  useDocumentFile,
+  useDocuments,
+  useFolders,
+  useTags,
+  useUpdateDocument,
+  useUpdateFolder,
+  useUploadDocument,
+} from "@homy/core";
+import {
+  Download,
+  File as FileIcon,
+  FileText,
+  FolderPlus,
+  ImageIcon,
+  Loader2,
+  MoreHorizontal,
+  Search,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/errors";
+import { tileStyle } from "@/lib/modules";
+import { cn } from "@/lib/utils";
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return v;
+}
+
+function useObjectUrl(blob: Blob | undefined): string | undefined {
+  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : undefined), [blob]);
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url);
+    },
+    [url],
+  );
+  return url;
+}
+
+function fileIcon(mime: string) {
+  if (mime.startsWith("image/")) return ImageIcon;
+  if (mime === "application/pdf" || mime.startsWith("text/")) return FileText;
+  return FileIcon;
+}
+
+export function DocumentsPage() {
+  const { t, i18n } = useTranslation();
+  const [q, setQ] = useState("");
+  const [folderId, setFolderId] = useState<string | undefined>();
+  const [tag, setTag] = useState<string | undefined>();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [folderDialog, setFolderDialog] = useState<{ id?: string; name: string } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+
+  const search = useDebounced(q.trim(), 250);
+  const docs = useDocuments({ q: search, folder_id: folderId, tag });
+  const folders = useFolders().data ?? [];
+  const tags = useTags().data ?? [];
+  const upload = useUploadDocument();
+  const deleteFolder = useDeleteFolder();
+
+  const currentFolder = folders.find((f) => f.id === folderId);
+  const childFolders = folders.filter((f) => (f.parent_id ?? undefined) === folderId);
+  const breadcrumb = useMemo(() => {
+    const path = [];
+    let f = currentFolder;
+    while (f) {
+      path.unshift(f);
+      const parent = f.parent_id;
+      f = folders.find((x) => x.id === parent);
+    }
+    return path;
+  }, [currentFolder, folders]);
+
+  const uploadFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files);
+    if (!list.length) return;
+    const toastId = toast.loading(t("docs.uploading", { count: list.length }));
+    let ok = 0;
+    for (const file of list) {
+      try {
+        await upload.mutateAsync({
+          file,
+          filename: file.name,
+          folder_id: folderId,
+          tags: tag ? [tag] : undefined,
+        });
+        ok++;
+      } catch (err) {
+        toast.error(`${file.name}: ${errorMessage(err, t)}`);
+      }
+    }
+    if (ok) toast.success(t("docs.uploaded", { count: ok }), { id: toastId });
+    else toast.dismiss(toastId);
+  };
+
+  const onDrag = (e: DragEvent, kind: "enter" | "leave" | "over" | "drop") => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    if (kind === "enter") dragDepth.current++;
+    if (kind === "leave") dragDepth.current--;
+    if (kind === "drop") {
+      dragDepth.current = 0;
+      void uploadFiles(e.dataTransfer.files);
+    }
+    setDragging(dragDepth.current > 0);
+  };
+
+  const items = docs.data?.items ?? [];
+  const filtered = !!(search || folderId || tag);
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: page-wide drop target; the Upload button is the accessible path
+    <div
+      className="relative grid gap-4"
+      onDragEnter={(e) => onDrag(e, "enter")}
+      onDragLeave={(e) => onDrag(e, "leave")}
+      onDragOver={(e) => onDrag(e, "over")}
+      onDrop={(e) => onDrag(e, "drop")}
+    >
+      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+        <div>
+          <h1 className="text-4xl font-light tracking-tight">{t("nav.documents")}</h1>
+          {docs.data && (
+            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              {t("docs.count", { count: docs.data.total })}
+            </p>
+          )}
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(e) => {
+            if (e.target.files) void uploadFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <Button className="h-11 rounded-full px-5" onClick={() => inputRef.current?.click()}>
+          {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+          {t("docs.upload")}
+        </Button>
+      </header>
+
+      <div className="panel grid gap-4 p-4 sm:p-5">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t("docs.search")}
+            aria-label={t("docs.search")}
+            className="h-11 rounded-full pl-10"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip active={!folderId} onClick={() => setFolderId(undefined)}>
+            {t("docs.all")}
+          </Chip>
+          {breadcrumb.map((f) => (
+            <Chip key={f.id} active={f.id === folderId} onClick={() => setFolderId(f.id)}>
+              {f.name}
+            </Chip>
+          ))}
+          {currentFolder && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-9 rounded-full"
+                  aria-label={currentFolder.name}
+                >
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem
+                  onSelect={() =>
+                    setFolderDialog({ id: currentFolder.id, name: currentFolder.name })
+                  }
+                >
+                  {t("docs.rename")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() =>
+                    deleteFolder.mutate(currentFolder.id, {
+                      onSuccess: () => {
+                        setFolderId(currentFolder.parent_id ?? undefined);
+                        toast.success(t("docs.deleteFolderHint"));
+                      },
+                      onError: (err) => toast.error(errorMessage(err, t)),
+                    })
+                  }
+                >
+                  {t("docs.deleteFolder")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {childFolders.length > 0 && <span className="mx-1 h-5 w-px bg-border" aria-hidden />}
+          {childFolders.map((f) => (
+            <Chip key={f.id} onClick={() => setFolderId(f.id)} muted>
+              {f.name}
+              <span className="tabular-nums text-muted-foreground">{f.document_count}</span>
+            </Chip>
+          ))}
+          <Button
+            variant="ghost"
+            className="h-9 rounded-full px-3 text-muted-foreground"
+            onClick={() => setFolderDialog({ name: "" })}
+          >
+            <FolderPlus />
+            {t("docs.newFolder")}
+          </Button>
+        </div>
+
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {tags.slice(0, 12).map((tc) => (
+              <button
+                key={tc.tag}
+                type="button"
+                onClick={() => setTag(tag === tc.tag ? undefined : tc.tag)}
+                aria-pressed={tag === tc.tag}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs transition-colors",
+                  tag === tc.tag
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-secondary-foreground hover:bg-accent",
+                )}
+              >
+                #{tc.tag}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <section className="panel overflow-hidden" aria-busy={docs.isFetching}>
+        {docs.isLoading ? (
+          <div className="grid gap-3 p-5">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-14 rounded-2xl" />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          filtered ? (
+            <p className="px-6 py-14 text-center text-muted-foreground">{t("docs.noResults")}</p>
+          ) : (
+            <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
+              <span className="tile size-14" style={tileStyle("documents")}>
+                <FileText className="size-6" strokeWidth={1.5} />
+              </span>
+              <div>
+                <p className="text-lg font-medium">{t("docs.emptyTitle")}</p>
+                <p className="mx-auto mt-1 max-w-sm text-muted-foreground">{t("docs.emptyBody")}</p>
+              </div>
+              <Button
+                variant="outline"
+                className="h-11 rounded-full px-5"
+                onClick={() => inputRef.current?.click()}
+              >
+                <Upload />
+                {t("docs.upload")}
+              </Button>
+            </div>
+          )
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {items.map((d) => (
+              <DocumentRow
+                key={d.id}
+                doc={d}
+                locale={i18n.language}
+                onOpen={() => setOpenId(d.id)}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {dragging && (
+        <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-[1.75rem] border-2 border-dashed border-primary/40 bg-background/70 backdrop-blur-sm">
+          <p className="flex items-center gap-2 text-lg font-medium">
+            <Upload className="size-5" />
+            {t("docs.dropHere")}
+          </p>
+        </div>
+      )}
+
+      <DocumentSheet id={openId} onClose={() => setOpenId(null)} />
+      <FolderDialog
+        state={folderDialog}
+        parentId={folderId}
+        onClose={() => setFolderDialog(null)}
+        onCreated={(id) => setFolderId(id)}
+      />
+    </div>
+  );
+}
+
+function Chip({
+  active,
+  muted,
+  onClick,
+  children,
+}: {
+  active?: boolean;
+  muted?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm transition-colors",
+        active
+          ? "bg-primary text-primary-foreground"
+          : muted
+            ? "bg-transparent ring-1 ring-border hover:bg-accent"
+            : "bg-secondary hover:bg-accent",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function DocumentRow({
+  doc,
+  locale,
+  onOpen,
+}: {
+  doc: Document;
+  locale: string;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const Icon = fileIcon(doc.mime);
+  const date = doc.doc_date ?? doc.created_at;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 focus-visible:outline-none sm:px-5"
+      >
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
+          <Icon className="size-5" strokeWidth={1.5} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="truncate font-medium">{doc.title}</span>
+            {doc.status === "pending" && (
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                <Loader2 className="size-3 animate-spin" />
+                {t("docs.reading")}
+              </span>
+            )}
+          </span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+            <span>{t(`kinds.${doc.kind}`)}</span>
+            <span aria-hidden>·</span>
+            <span className="tabular-nums">{formatDate(date, locale)}</span>
+            <span aria-hidden className="hidden sm:inline">
+              ·
+            </span>
+            <span className="hidden tabular-nums sm:inline">
+              {formatBytes(doc.size_bytes, locale)}
+            </span>
+          </span>
+        </span>
+        {doc.tags.length > 0 && (
+          <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">
+            {doc.tags.slice(0, 3).map((tg) => (
+              <Badge key={tg} variant="secondary" className="rounded-full font-normal">
+                #{tg}
+              </Badge>
+            ))}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
+
+function Preview({ id, mime, text }: { id: string; mime: string; text: string }) {
+  const { t } = useTranslation();
+  const previewable = mime.startsWith("image/") || mime === "application/pdf";
+  const file = useDocumentFile(id, previewable);
+  const url = useObjectUrl(file.data);
+  if (!previewable) {
+    return text ? (
+      <pre className="max-h-80 overflow-auto rounded-2xl bg-secondary p-4 text-xs whitespace-pre-wrap">
+        {text}
+      </pre>
+    ) : (
+      <p className="rounded-2xl bg-secondary p-6 text-center text-sm text-muted-foreground">
+        {t("docs.noPreview")}
+      </p>
+    );
+  }
+  if (!url) return <Skeleton className="h-80 rounded-2xl" />;
+  return mime === "application/pdf" ? (
+    <iframe
+      src={url}
+      title={t("docs.title")}
+      className="h-[28rem] w-full rounded-2xl bg-secondary"
+    />
+  ) : (
+    <img
+      src={url}
+      alt=""
+      className="max-h-[28rem] w-full rounded-2xl bg-secondary object-contain"
+    />
+  );
+}
+
+function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const ids = useId();
+  const doc = useDocument(id);
+  const folders = useFolders().data ?? [];
+  const update = useUpdateDocument();
+  const del = useDeleteDocument();
+  const file = useDocumentFile(id, false);
+  const [confirm, setConfirm] = useState(false);
+  const [form, setForm] = useState({
+    title: "",
+    kind: "other" as DocumentKind,
+    doc_date: "",
+    folder_id: "",
+    tags: "",
+    notes: "",
+  });
+
+  const d = doc.data;
+  useEffect(() => {
+    if (!d) return;
+    setForm({
+      title: d.title,
+      kind: d.kind as DocumentKind,
+      doc_date: d.doc_date ?? "",
+      folder_id: d.folder_id ?? "",
+      tags: d.tags.join(", "),
+      notes: d.notes,
+    });
+  }, [d]);
+
+  const download = async () => {
+    if (!d) return;
+    const r = file.data ? { data: file.data } : await file.refetch();
+    if (!r.data) return;
+    const url = URL.createObjectURL(r.data);
+    const a = Object.assign(document.createElement("a"), { href: url, download: d.filename });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  return (
+    <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+        <SheetHeader className="px-6 pt-6">
+          <SheetTitle className="pr-8 text-xl font-medium">{d?.title ?? "…"}</SheetTitle>
+          <SheetDescription>
+            {d ? `${d.filename} · ${formatBytes(d.size_bytes, i18n.language)}` : ""}
+          </SheetDescription>
+        </SheetHeader>
+        {d && (
+          <div className="grid gap-6 px-6 pb-8">
+            <Preview id={d.id} mime={d.mime} text={d.content_text} />
+
+            <form
+              className="grid gap-4 sm:grid-cols-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                update.mutate(
+                  {
+                    id: d.id,
+                    title: form.title,
+                    kind: form.kind,
+                    doc_date: form.doc_date || null,
+                    folder_id: form.folder_id || null,
+                    tags: form.tags.split(","),
+                    notes: form.notes,
+                  },
+                  {
+                    onSuccess: () => toast.success(t("settings.saved")),
+                    onError: (err) => toast.error(errorMessage(err, t)),
+                  },
+                );
+              }}
+            >
+              <div className="grid gap-2 sm:col-span-2">
+                <Label htmlFor={`${ids}-title`}>{t("docs.title")}</Label>
+                <Input
+                  id={`${ids}-title`}
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  className="h-11 rounded-xl"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor={`${ids}-kind`}>{t("docs.kind")}</Label>
+                <Select
+                  value={form.kind}
+                  onValueChange={(v) => setForm({ ...form, kind: v as DocumentKind })}
+                >
+                  <SelectTrigger id={`${ids}-kind`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {documentKinds.map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {t(`kinds.${k}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor={`${ids}-date`}>{t("docs.date")}</Label>
+                <Input
+                  id={`${ids}-date`}
+                  type="date"
+                  value={form.doc_date}
+                  onChange={(e) => setForm({ ...form, doc_date: e.target.value })}
+                  className="h-11 rounded-xl"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor={`${ids}-folder`}>{t("docs.folder")}</Label>
+                <Select
+                  value={form.folder_id || "none"}
+                  onValueChange={(v) => setForm({ ...form, folder_id: v === "none" ? "" : v })}
+                >
+                  <SelectTrigger id={`${ids}-folder`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{t("docs.noFolder")}</SelectItem>
+                    {folders.map((f) => (
+                      <SelectItem key={f.id} value={f.id}>
+                        {f.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor={`${ids}-tags`}>{t("docs.tags")}</Label>
+                <Input
+                  id={`${ids}-tags`}
+                  value={form.tags}
+                  placeholder={t("docs.tagsHint")}
+                  onChange={(e) => setForm({ ...form, tags: e.target.value })}
+                  className="h-11 rounded-xl"
+                />
+              </div>
+              <div className="grid gap-2 sm:col-span-2">
+                <Label htmlFor={`${ids}-notes`}>{t("docs.notes")}</Label>
+                <Textarea
+                  id={`${ids}-notes`}
+                  value={form.notes}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  className="min-h-20 rounded-xl"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <Button
+                  type="submit"
+                  className="h-11 rounded-full px-6"
+                  disabled={update.isPending}
+                >
+                  {update.isPending && <Loader2 className="animate-spin" />}
+                  {t("settings.save")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 rounded-full px-5"
+                  onClick={download}
+                >
+                  <Download />
+                  {t("docs.download")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="ml-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+                  onClick={() => setConfirm(true)}
+                >
+                  <Trash2 />
+                  {t("docs.delete")}
+                </Button>
+              </div>
+            </form>
+
+            {d.mime !== "text/plain" && (
+              <details className="group rounded-2xl bg-secondary/60 p-4">
+                <summary className="cursor-pointer text-sm font-medium">{t("docs.text")}</summary>
+                <p className="mt-3 max-h-64 overflow-auto text-sm whitespace-pre-wrap text-muted-foreground">
+                  {d.status === "pending" ? t("docs.reading") : d.content_text || t("docs.noText")}
+                </p>
+              </details>
+            )}
+          </div>
+        )}
+        <Dialog open={confirm} onOpenChange={setConfirm}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t("docs.delete")}</DialogTitle>
+              <DialogDescription>{t("docs.deleteConfirm", { title: d?.title })}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" className="rounded-full" onClick={() => setConfirm(false)}>
+                {t("docs.cancel")}
+              </Button>
+              <Button
+                variant="destructive"
+                className="rounded-full"
+                disabled={del.isPending}
+                onClick={() =>
+                  d &&
+                  del.mutate(d.id, {
+                    onSuccess: () => {
+                      setConfirm(false);
+                      onClose();
+                    },
+                    onError: (err) => toast.error(errorMessage(err, t)),
+                  })
+                }
+              >
+                {t("docs.delete")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function FolderDialog({
+  state,
+  parentId,
+  onClose,
+  onCreated,
+}: {
+  state: { id?: string; name: string } | null;
+  parentId?: string;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const create = useCreateFolder();
+  const rename = useUpdateFolder();
+  const [name, setName] = useState("");
+  useEffect(() => setName(state?.name ?? ""), [state]);
+  const pending = create.isPending || rename.isPending;
+  return (
+    <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const done = { onError: (err: unknown) => toast.error(errorMessage(err, t)) };
+            if (state?.id) {
+              rename.mutate({ id: state.id, name }, { ...done, onSuccess: onClose });
+            } else {
+              create.mutate(
+                { name, parent_id: parentId ?? null },
+                {
+                  ...done,
+                  onSuccess: (f) => {
+                    onCreated(f.id);
+                    onClose();
+                  },
+                },
+              );
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{state?.id ? t("docs.rename") : t("docs.newFolder")}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor={id}>{t("docs.folderName")}</Label>
+            <Input
+              id={id}
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" className="rounded-full" onClick={onClose}>
+              {t("docs.cancel")}
+            </Button>
+            <Button type="submit" className="rounded-full" disabled={!name.trim() || pending}>
+              {state?.id ? t("docs.rename") : t("docs.create")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

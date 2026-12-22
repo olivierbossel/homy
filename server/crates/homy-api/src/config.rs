@@ -1,4 +1,5 @@
 use homy_core::ai::{AiDefaults, ProviderKind};
+use homy_storage::StorageConfig;
 use std::{net::SocketAddr, path::PathBuf};
 
 #[derive(Debug, Clone)]
@@ -11,6 +12,10 @@ pub struct Config {
     pub allow_signup: bool,
     /// Server-wide AI defaults (households may override them).
     pub ai: AiDefaults,
+    /// Where uploaded files are stored.
+    pub storage: StorageConfig,
+    /// Largest accepted upload, in bytes.
+    pub max_upload_bytes: usize,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -42,7 +47,7 @@ impl Config {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect();
-        let data_dir = get("HOMY_DATA_DIR")
+        let data_dir: PathBuf = get("HOMY_DATA_DIR")
             .unwrap_or_else(|| "./data".into())
             .into();
         let allow_signup = matches!(get("HOMY_ALLOW_SIGNUP").as_deref(), Some("true" | "1"));
@@ -64,6 +69,22 @@ impl Config {
         if let Some(m) = non_empty("HOMY_EMBED_MODEL") {
             ai.embed_model = m;
         }
+        let storage = match non_empty("HOMY_S3_BUCKET") {
+            Some(bucket) => StorageConfig::S3 {
+                bucket,
+                region: non_empty("HOMY_S3_REGION"),
+                endpoint: non_empty("HOMY_S3_ENDPOINT"),
+                access_key_id: non_empty("HOMY_S3_ACCESS_KEY_ID"),
+                secret_access_key: non_empty("HOMY_S3_SECRET_ACCESS_KEY"),
+            },
+            None => StorageConfig::Local(PathBuf::from(&data_dir).join("files")),
+        };
+        let max_upload_mb: usize = match non_empty("HOMY_MAX_UPLOAD_MB") {
+            Some(v) => v
+                .parse()
+                .map_err(|_| ConfigError::Invalid("HOMY_MAX_UPLOAD_MB", v.clone()))?,
+            None => 50,
+        };
         Ok(Self {
             database_url,
             bind,
@@ -71,6 +92,8 @@ impl Config {
             data_dir,
             allow_signup,
             ai,
+            storage,
+            max_upload_bytes: max_upload_mb * 1024 * 1024,
         })
     }
 }

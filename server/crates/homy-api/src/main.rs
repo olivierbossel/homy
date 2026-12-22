@@ -28,16 +28,14 @@ async fn main() -> anyhow::Result<()> {
     homy_db::migrate(&db).await?;
     std::fs::create_dir_all(&config.data_dir)?;
 
-    // Background jobs; modules register their handlers here as they land.
-    let _worker = homy_jobs::Worker::builder(db.clone())
-        .build()
-        .spawn(4, std::time::Duration::from_secs(2));
-
+    let storage = homy_storage::Storage::open(&config.storage)?;
     let bind = config.bind;
     let state = AppState {
         db,
         config: Arc::new(config),
+        storage,
     };
+    let _worker = homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2));
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");
     axum::serve(listener, app(state))

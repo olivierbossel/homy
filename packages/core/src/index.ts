@@ -3,6 +3,7 @@ export { ApiError } from "@homy/api-client";
 export * from "./format";
 export * from "./hooks/ai";
 export * from "./hooks/auth";
+export * from "./hooks/documents";
 export * from "./hooks/households";
 export { keys } from "./hooks/keys";
 export * from "./i18n";

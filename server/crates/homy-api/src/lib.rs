@@ -4,6 +4,7 @@ pub mod config;
 pub mod extract;
 pub mod routes;
 pub mod state;
+pub mod worker;
 
 use axum::{Json, Router, http::HeaderValue, routing::get};
 use homy_core::Error;
@@ -45,6 +46,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::health::health))
         .merge(routes::auth::router())
         .merge(routes::ai::router())
+        .merge(routes::documents::router())
         .merge(routes::households::router())
 }
 
