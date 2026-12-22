@@ -5083,6 +5083,139 @@
         }
       }
     },
+    "/api/storage/imports": {
+      "get": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Folders of the household's storages indexed in place (owner).",
+        "operationId": "list_storage_imports",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Import"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/storage/imports/{id}": {
+      "delete": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Stop indexing the folder: its items leave Homy, its files stay on the storage.",
+        "operationId": "delete_storage_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Change whether deleting an imported item deletes its file on the storage.",
+        "operationId": "update_storage_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Import"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/storage/imports/{id}/scan": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Scan the folder again now.",
+        "operationId": "scan_storage_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Import"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/storage/keys/export": {
       "post": {
         "tags": [
@@ -5318,6 +5451,57 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/storage/locations/{id}/imports": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Index a folder of a storage as photos or documents, without copying its files.",
+        "operationId": "create_storage_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Import"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
           }
         }
       }
@@ -7846,6 +8030,88 @@
           }
         }
       },
+      "Import": {
+        "type": "object",
+        "required": [
+          "id",
+          "location_id",
+          "location_name",
+          "path",
+          "target",
+          "delete_files",
+          "status",
+          "files",
+          "bytes",
+          "created_at"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delete_files": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location_name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member whose space the items go to; `null` for Family."
+          },
+          "owner_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "From the storage's top, like `photo/2019`; empty for the whole storage."
+          },
+          "scanned_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued`, `scanning`, `ok` or `unreachable`."
+          },
+          "target": {
+            "type": "string",
+            "description": "`photos` or `documents`."
+          }
+        }
+      },
       "ImportResult": {
         "type": "object",
         "required": [
@@ -7884,6 +8150,14 @@
             "description": "Transactions paired as transfers."
           }
         }
+      },
+      "ImportTarget": {
+        "type": "string",
+        "description": "What an imported folder holds.",
+        "enum": [
+          "photos",
+          "documents"
+        ]
       },
       "InboxCounts": {
         "type": "object",
@@ -9378,6 +9652,34 @@
                 "description": "Defaults to the Family space."
               }
             ]
+          }
+        }
+      },
+      "NewImport": {
+        "type": "object",
+        "required": [
+          "path",
+          "target"
+        ],
+        "properties": {
+          "delete_files": {
+            "type": "boolean",
+            "description": "Deleting an item in Homy also deletes its file on the storage."
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A member's space; Family when unset."
+          },
+          "path": {
+            "type": "string",
+            "description": "A folder of the storage, from its top: `photo/2019`."
+          },
+          "target": {
+            "$ref": "#/components/schemas/ImportTarget"
           }
         }
       },
@@ -11465,6 +11767,17 @@
           "name": {
             "type": [
               "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UpdateImport": {
+        "type": "object",
+        "properties": {
+          "delete_files": {
+            "type": [
+              "boolean",
               "null"
             ]
           }

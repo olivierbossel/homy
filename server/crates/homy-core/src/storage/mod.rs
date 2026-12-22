@@ -5,6 +5,7 @@
 //! route changes. The database stays the source of truth.
 
 pub mod crypt;
+pub mod import;
 pub mod layout;
 pub mod locations;
 pub mod place;
@@ -25,12 +26,16 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
+/// A storage as opened, with the settings version it was opened with.
+type Opened = (DateTime<Utc>, Storage);
+
 struct Inner {
     server: Storage,
     key: ServerKey,
     data_dir: PathBuf,
     roots: Vec<PathBuf>,
-    open: Mutex<HashMap<Uuid, (DateTime<Utc>, Storage)>>,
+    /// Opened storages by (location, at its top rather than in its Homy folder).
+    open: Mutex<HashMap<(Uuid, bool), Opened>>,
 }
 
 /// The Homy server's own storage plus the households' connected storages, opened on demand.
@@ -92,15 +97,39 @@ impl Stores {
 
     /// A connected storage, opened once and reopened after its settings change.
     pub async fn location(&self, db: &PgPool, id: Uuid) -> Result<Storage> {
+        self.open(db, id, false).await
+    }
+
+    /// A connected storage from its top, above its Homy folder: where imported folders are.
+    pub async fn location_top(&self, db: &PgPool, id: Uuid) -> Result<Storage> {
+        self.open(db, id, true).await
+    }
+
+    /// The storage and the key to use on it: keys starting with `/` (imported files) are from
+    /// the storage's top, others from its Homy folder.
+    pub async fn for_key<'k>(
+        &self,
+        db: &PgPool,
+        id: Uuid,
+        key: &'k str,
+    ) -> Result<(Storage, &'k str)> {
+        match key.strip_prefix('/') {
+            Some(rest) => Ok((self.location_top(db, id).await?, rest)),
+            None => Ok((self.location(db, id).await?, key)),
+        }
+    }
+
+    async fn open(&self, db: &PgPool, id: Uuid, top: bool) -> Result<Storage> {
         let row = locations::load(db, id).await?;
-        if let Some((at, s)) = self.0.open.lock().expect("lock").get(&id)
+        if let Some((at, s)) = self.0.open.lock().expect("lock").get(&(id, top))
             && *at == row.updated_at
         {
             return Ok(s.clone());
         }
         let settings = row.settings(self.key())?;
         let backend = settings.backend(id, self.data_dir())?;
-        let storage = match Storage::open_at(&backend, &row.root) {
+        let root = if top { "" } else { row.root.as_str() };
+        let storage = match Storage::open_at(&backend, root) {
             Ok(s) => s,
             Err(e) => {
                 locations::mark_unreachable(db, id, &e.to_string()).await;
@@ -111,12 +140,14 @@ impl Stores {
             .open
             .lock()
             .expect("lock")
-            .insert(id, (row.updated_at, storage.clone()));
+            .insert((id, top), (row.updated_at, storage.clone()));
         Ok(storage)
     }
 
     pub(crate) fn forget(&self, id: Uuid) {
-        self.0.open.lock().expect("lock").remove(&id);
+        let mut open = self.0.open.lock().expect("lock");
+        open.remove(&(id, false));
+        open.remove(&(id, true));
     }
 }
 

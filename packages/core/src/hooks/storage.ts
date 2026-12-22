@@ -140,3 +140,76 @@ export function useExportStorageKey() {
       unwrap(await api.POST("/api/storage/keys/export", { body })),
   });
 }
+
+export type StorageImport = Schemas["Import"];
+export type NewStorageImport = Schemas["NewImport"];
+
+/** Folders of the household's storages indexed in place. Polls while one is being scanned. */
+export function useStorageImports(enabled = true) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: keys.storageImports(hid),
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/api/storage/imports")),
+    refetchInterval: (q) =>
+      q.state.data?.some((i) => i.status === "queued" || i.status === "scanning") ? 2000 : false,
+  });
+}
+
+function useInvalidateImports() {
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return () => {
+    void qc.invalidateQueries({ queryKey: keys.storageImports(hid) });
+    void qc.invalidateQueries({ queryKey: keys.storages(hid) });
+  };
+}
+
+/** Import a folder of a storage as photos or documents (files stay where they are). */
+export function useCreateStorageImport() {
+  const api = useApi();
+  const invalidate = useInvalidateImports();
+  return useMutation({
+    mutationFn: async ({ locationId, ...body }: { locationId: string } & NewStorageImport) =>
+      unwrap(
+        await api.POST("/api/storage/locations/{id}/imports", {
+          params: { path: { id: locationId } },
+          body,
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateStorageImport() {
+  const api = useApi();
+  const invalidate = useInvalidateImports();
+  return useMutation({
+    mutationFn: async ({ id, ...body }: { id: string } & Schemas["UpdateImport"]) =>
+      unwrap(await api.PATCH("/api/storage/imports/{id}", { params: { path: { id } }, body })),
+    onSuccess: invalidate,
+  });
+}
+
+/** Stop importing a folder: its items leave Homy, its files stay on the storage. */
+export function useDeleteStorageImport() {
+  const api = useApi();
+  const invalidate = useInvalidateImports();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      unwrap(await api.DELETE("/api/storage/imports/{id}", { params: { path: { id } } }));
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useScanStorageImport() {
+  const api = useApi();
+  const invalidate = useInvalidateImports();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST("/api/storage/imports/{id}/scan", { params: { path: { id } } })),
+    onSuccess: invalidate,
+  });
+}

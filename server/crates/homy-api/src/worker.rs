@@ -82,6 +82,19 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(homy_core::storage::import::SCAN_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "import_id")?;
+                    homy_core::storage::import::scan(&s.db, &s.storage, id)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .handler(place::DELETE_JOB, {
             let s = state.clone();
             move |job: Job| {

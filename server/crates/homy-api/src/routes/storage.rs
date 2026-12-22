@@ -12,7 +12,9 @@ use homy_core::{
     households::Role,
     storage::{
         ExportKey, ExportedKey, Location, MoveStatus, NewLocation, Route, SetPrivateEncryption,
-        SetRoutes, StorageOverview, UpdateLocation, locations,
+        SetRoutes, StorageOverview, UpdateLocation,
+        import::{self, Import, NewImport, UpdateImport},
+        locations,
     },
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -30,6 +32,68 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(move_storage_files))
         .routes(routes!(set_private_encryption))
         .routes(routes!(export_storage_key))
+        .routes(routes!(list_storage_imports))
+        .routes(routes!(create_storage_import))
+        .routes(routes!(update_storage_import, delete_storage_import))
+        .routes(routes!(scan_storage_import))
+}
+
+/// Folders of the household's storages indexed in place (owner).
+#[utoipa::path(get, path = "/storage/imports", tag = "storage",
+    responses((status = 200, body = Vec<Import>), (status = 403)))]
+async fn list_storage_imports(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Import>>> {
+    Ok(Json(import::list(&s.db, &a).await?))
+}
+
+/// Index a folder of a storage as photos or documents, without copying its files.
+#[utoipa::path(post, path = "/storage/locations/{id}/imports", tag = "storage",
+    request_body = NewImport,
+    responses((status = 201, body = Import), (status = 400), (status = 403), (status = 409)))]
+async fn create_storage_import(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<NewImport>,
+) -> Result<(StatusCode, Json<Import>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(import::create(&s.db, &a, id, input).await?),
+    ))
+}
+
+/// Change whether deleting an imported item deletes its file on the storage.
+#[utoipa::path(patch, path = "/storage/imports/{id}", tag = "storage", request_body = UpdateImport,
+    responses((status = 200, body = Import), (status = 404)))]
+async fn update_storage_import(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateImport>,
+) -> Result<Json<Import>> {
+    Ok(Json(import::update(&s.db, &a, id, input).await?))
+}
+
+/// Stop indexing the folder: its items leave Homy, its files stay on the storage.
+#[utoipa::path(delete, path = "/storage/imports/{id}", tag = "storage",
+    responses((status = 204), (status = 404)))]
+async fn delete_storage_import(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    import::delete(&s.db, &s.storage, &a, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Scan the folder again now.
+#[utoipa::path(post, path = "/storage/imports/{id}/scan", tag = "storage",
+    responses((status = 200, body = Import), (status = 404)))]
+async fn scan_storage_import(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Import>> {
+    Ok(Json(import::rescan(&s.db, &a, id).await?))
 }
 
 /// Encrypt members' private files, wherever they are stored (or stop).
@@ -168,6 +232,9 @@ pub fn schedule(state: AppState) -> tokio::task::JoinHandle<()> {
             tick.tick().await;
             if let Err(e) = locations::refresh_all(&state.db, &state.storage).await {
                 tracing::warn!("storage checks: {e}");
+            }
+            if let Err(e) = import::rescan_due(&state.db).await {
+                tracing::warn!("import rescans: {e}");
             }
         }
     })

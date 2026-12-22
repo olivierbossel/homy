@@ -302,17 +302,23 @@ pub async fn content(
 /// Delete a `files` row nothing references any more, and its stored copy: on the Homy server
 /// when no other row uses the same bytes, on a connected storage through a job.
 pub async fn release(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<()> {
-    let key: Option<(String, Option<Uuid>)> = sqlx::query_as(
+    let key: Option<(String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
         "DELETE FROM files f WHERE f.id = $1
            AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM photos p
                            WHERE f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id))
-         RETURNING f.storage_key, f.location_id",
+         RETURNING f.storage_key, f.location_id, f.import_id",
     )
     .bind(file_id)
     .fetch_optional(db)
     .await?;
+    if let Some((key, Some(location), Some(import))) = &key {
+        // An imported file: stays on its storage unless the import says otherwise, and a rescan
+        // must not bring it back.
+        return crate::storage::import::forget_file(db, *import, *location, key).await;
+    }
+    let key = key.map(|(k, l, _)| (k, l));
     if let Some((key, Some(location))) = &key {
         return place::queue_delete(db, *location, key).await;
     }

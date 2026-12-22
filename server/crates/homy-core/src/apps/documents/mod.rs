@@ -738,10 +738,11 @@ pub async fn index(
         file_id: Uuid,
         content_text: String,
         created_by: Option<Uuid>,
+        imported: bool,
     }
     let row: Option<IndexRow> = sqlx::query_as(
         "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags, d.file_id,
-                d.content_text, d.created_by
+                d.content_text, d.created_by, f.import_id IS NOT NULL AS imported
          FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id = $1",
     )
     .bind(document_id)
@@ -757,6 +758,7 @@ pub async fn index(
         file_id,
         content_text: existing_text,
         created_by,
+        imported,
     }) = row
     else {
         return Ok(()); // deleted meanwhile
@@ -782,7 +784,9 @@ pub async fn index(
     let mut new_kind = None;
 
     // Reading counts as a scan for the member who added the document, within their limit.
+    // Imported folders can hold thousands of files: they aren't read by the AI on their own.
     let provider = match ai::provider_if_ready(db, household_id, defaults).await? {
+        Some(_) if imported => None,
         Some(p)
             if ai::blocked(db, household_id, created_by, ai::UsageKind::Scan)
                 .await?

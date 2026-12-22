@@ -420,11 +420,34 @@ mod tests {
         s.check().await.unwrap();
     }
 
+    /// A storage opened at its top (as imported folders are read) sees what is under a sub-folder.
+    async fn top_sees(rooted: &Storage, top: &Storage, root: &str) {
+        rooted
+            .put("Imported/x y.jpg", Bytes::from_static(b"top"))
+            .await
+            .unwrap();
+        let listed: Vec<String> = top
+            .list(&format!("{root}/Imported"))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|e| e.path)
+            .collect();
+        assert_eq!(listed, [format!("{root}/Imported/x y.jpg")]);
+        let path = format!("{root}/Imported/x y.jpg");
+        assert_eq!(top.get(&path).await.unwrap(), "top");
+        assert!(top.stat(&path).await.unwrap().is_some_and(|m| m.size == 3));
+        top.delete(&path).await.unwrap();
+        assert!(rooted.stat("Imported/x y.jpg").await.unwrap().is_none());
+    }
+
     #[tokio::test]
     async fn folder_and_memory() {
         let dir = std::env::temp_dir().join(format!("homy-storage-{}", std::process::id()));
-        let s = Storage::open_at(&Backend::Folder { path: dir.clone() }, "Homy").unwrap();
+        let b = Backend::Folder { path: dir.clone() };
+        let s = Storage::open_at(&b, "Homy").unwrap();
         conformance(&s).await;
+        top_sees(&s, &Storage::open_at(&b, "").unwrap(), "Homy").await;
         let _ = std::fs::remove_dir_all(dir);
         conformance(&Storage::memory()).await;
     }
@@ -437,61 +460,53 @@ mod tests {
     async fn live_backends() {
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         if let Some(url) = env("HOMY_TEST_S3") {
-            let s = Storage::open_at(
-                &Backend::S3 {
-                    bucket: "homy".into(),
-                    region: None,
-                    endpoint: Some(url),
-                    access_key_id: Some("minioadmin".into()),
-                    secret_access_key: Some("minioadmin".into()),
-                },
-                "conformance",
-            )
-            .unwrap();
+            let b = Backend::S3 {
+                bucket: "homy".into(),
+                region: None,
+                endpoint: Some(url),
+                access_key_id: Some("minioadmin".into()),
+                secret_access_key: Some("minioadmin".into()),
+            };
+            let s = Storage::open_at(&b, "conformance").unwrap();
             conformance(&s).await;
+            top_sees(&s, &Storage::open_at(&b, "").unwrap(), "conformance").await;
         }
         if let Some(url) = env("HOMY_TEST_WEBDAV") {
-            let s = Storage::open_at(
-                &Backend::Webdav {
-                    url,
-                    username: Some("homy".into()),
-                    password: Some("homy".into()),
-                },
-                "conformance",
-            )
-            .unwrap();
+            let b = Backend::Webdav {
+                url,
+                username: Some("homy".into()),
+                password: Some("homy".into()),
+            };
+            let s = Storage::open_at(&b, "conformance").unwrap();
             conformance(&s).await;
+            top_sees(&s, &Storage::open_at(&b, "").unwrap(), "conformance").await;
         }
         if let Some(addr) = env("HOMY_TEST_SFTP") {
             let (host, port) = addr.split_once(':').unwrap();
-            let s = Storage::open_at(
-                &Backend::Sftp {
-                    host: host.into(),
-                    port: port.parse().unwrap(),
-                    user: "homy".into(),
-                    password: Some("homy".into()),
-                    key_path: None,
-                },
-                "upload/conformance",
-            )
-            .unwrap();
+            let b = Backend::Sftp {
+                host: host.into(),
+                port: port.parse().unwrap(),
+                user: "homy".into(),
+                password: Some("homy".into()),
+                key_path: None,
+            };
+            let s = Storage::open_at(&b, "upload/conformance").unwrap();
             conformance(&s).await;
+            top_sees(&s, &Storage::open_at(&b, "").unwrap(), "upload/conformance").await;
         }
         if let Some(addr) = env("HOMY_TEST_SMB") {
             let (host, port) = addr.split_once(':').unwrap();
-            let s = Storage::open_at(
-                &Backend::Smb {
-                    host: host.into(),
-                    port: port.parse().unwrap(),
-                    share: "homy".into(),
-                    domain: None,
-                    user: "homy".into(),
-                    password: "homy".into(),
-                },
-                "conformance",
-            )
-            .unwrap();
+            let b = Backend::Smb {
+                host: host.into(),
+                port: port.parse().unwrap(),
+                share: "homy".into(),
+                domain: None,
+                user: "homy".into(),
+                password: "homy".into(),
+            };
+            let s = Storage::open_at(&b, "conformance").unwrap();
             conformance(&s).await;
+            top_sees(&s, &Storage::open_at(&b, "").unwrap(), "conformance").await;
         }
     }
 }

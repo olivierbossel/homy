@@ -102,6 +102,24 @@ inbox, thumbnails, and everything else.
   age -d -i homy-key.txt photo.jpg.age > photo.jpg
   ```
 
+### Existing folders
+
+A NAS often holds years of photos and scans already. In **Settings → Storage → Imported folders**,
+an owner imports a folder of a connected storage (`photo/2019`) into Photos or Documents, in the
+Family space or a member's.
+
+- Files are indexed where they are: nothing is copied, moved, renamed or encrypted. Homy reads
+  them for thumbnails, dates and text; documents keep their sub-folders as folders.
+- Homy scans the folder every hour, or on "Scan now": new files are added, changed files are
+  processed again, and files gone from the storage leave Homy. A folder that suddenly looks empty
+  (an unmounted share) is left as it was.
+- Deleting an imported photo or document in Homy only hides it, unless the import is set to also
+  delete files on the storage. Removing an import takes its items out of Homy; the files stay.
+- Imported documents aren't read by the AI on their own, so a large archive doesn't use up the
+  household's AI budget. Their text (PDFs, plain text) is still searchable.
+- Hidden files and NAS system folders (`@eaDir`, `#recycle`, `.DS_Store`) are skipped, and so is
+  the storage's own Homy folder.
+
 In **Installation → Settings**, an admin chooses who may connect storages (household owners,
 only admins, or no one), and whether storages may be on private networks. Turn private networks
 off on a server you share with people you don't know, so a household can't use a "storage" to

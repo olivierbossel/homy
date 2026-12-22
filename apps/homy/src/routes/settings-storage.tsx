@@ -62,6 +62,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { Section } from "./settings";
+import { StorageImports } from "./settings-storage-imports";
 
 const KIND_ICONS: Record<StorageKind, typeof Cloud> = {
   s3: Cloud,
@@ -127,6 +128,7 @@ export function StorageSettings() {
           failed={data.moves.failed}
         />
       )}
+      {data && data.locations.length > 0 && <StorageImports locations={data.locations} />}
       {editing && data && (
         <LocationDialog
           location={editing === "new" ? null : editing}

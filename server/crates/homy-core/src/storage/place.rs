@@ -88,7 +88,8 @@ async fn relayout(db: &PgPool, household_id: Uuid, files: Vec<Uuid>) -> Result<(
     .await?;
     let stored: Vec<Uuid> = sqlx::query_scalar(
         "SELECT f.id FROM files f JOIN households h ON h.id = f.household_id
-             WHERE f.id = ANY($1) AND (f.location_id IS NOT NULL OR f.identity_id IS NOT NULL
+             WHERE f.id = ANY($1) AND f.import_id IS NULL
+               AND (f.location_id IS NOT NULL OR f.identity_id IS NOT NULL
                                        OR (h.encrypt_private AND f.owner_id IS NOT NULL))",
     )
     .bind(&files)
@@ -177,7 +178,7 @@ async fn read_raw(
             e => Error::internal(e),
         });
     };
-    let storage = stores.location(db, id).await?;
+    let (storage, key) = stores.for_key(db, id, key).await?;
     match storage.get(key).await {
         Ok(b) => Ok(b),
         Err(e) => {
@@ -201,12 +202,15 @@ struct FileRow {
     identity_id: Option<Uuid>,
     /// Created within the grace period.
     young: bool,
+    /// Indexed in place from a storage: never moved.
+    imported: bool,
 }
 
 async fn file_row(db: &PgPool, id: Uuid) -> Result<Option<FileRow>> {
     Ok(sqlx::query_as(
         "SELECT household_id, location_id, storage_key, sha256, filename, owner_id, identity_id,
-                created_at > now() - make_interval(mins => $2) AS young
+                created_at > now() - make_interval(mins => $2) AS young,
+                import_id IS NOT NULL AS imported
          FROM files WHERE id = $1",
     )
     .bind(id)
@@ -271,6 +275,9 @@ async fn place_locked(db: &PgPool, stores: &Stores, file_id: Uuid) -> Result<()>
     let Some(f) = file_row(db, file_id).await? else {
         return Ok(()); // deleted meanwhile
     };
+    if f.imported {
+        return Ok(()); // stays where the household keeps it
+    }
     let placement = match layout::placement(db, file_id, f.young).await? {
         Some(p) => p,
         // The item that uses it may not be saved, or processed, yet.
@@ -546,12 +553,12 @@ pub async fn delete(db: &PgPool, stores: &Stores, location: Uuid, key: &str) -> 
     if used {
         return Ok(());
     }
-    let storage = match stores.location(db, location).await {
+    let (storage, rel) = match stores.for_key(db, location, key).await {
         Ok(s) => s,
         Err(Error::NotFound(_)) => return Ok(()), // the storage is gone
         Err(e) => return Err(e),
     };
-    storage.delete(key).await.map_err(Error::internal)?;
+    storage.delete(rel).await.map_err(Error::internal)?;
     sqlx::query(
         "DELETE FROM storage_paths WHERE location_id = $1 AND path_key = $2
            AND NOT EXISTS (SELECT 1 FROM files f WHERE f.id = storage_paths.file_id AND f.location_id = $1)",

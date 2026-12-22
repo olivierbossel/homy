@@ -1811,6 +1811,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Folders of the household's storages indexed in place (owner). */
+        get: operations["list_storage_imports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop indexing the folder: its items leave Homy, its files stay on the storage. */
+        delete: operations["delete_storage_import"];
+        options?: never;
+        head?: never;
+        /** Change whether deleting an imported item deletes its file on the storage. */
+        patch: operations["update_storage_import"];
+        trace?: never;
+    };
+    "/api/storage/imports/{id}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan the folder again now. */
+        post: operations["scan_storage_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage/keys/export": {
         parameters: {
             query?: never;
@@ -1908,6 +1960,23 @@ export interface paths {
         put?: never;
         /** Stop sending data to a storage and move its files where their routes now point. */
         post: operations["empty_storage_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/locations/{id}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Index a folder of a storage as photos or documents, without copying its files. */
+        post: operations["create_storage_import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2764,6 +2833,35 @@ export interface components {
             /** Format: int32 */
             updated: number;
         };
+        Import: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            delete_files: boolean;
+            /** Format: int64 */
+            files: number;
+            /** Format: uuid */
+            id: string;
+            last_error?: string | null;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            /**
+             * Format: uuid
+             * @description The member whose space the items go to; `null` for Family.
+             */
+            owner_id?: string | null;
+            owner_name?: string | null;
+            /** @description From the storage's top, like `photo/2019`; empty for the whole storage. */
+            path: string;
+            /** Format: date-time */
+            scanned_at?: string | null;
+            /** @description `queued`, `scanning`, `ok` or `unreachable`. */
+            status: string;
+            /** @description `photos` or `documents`. */
+            target: string;
+        };
         ImportResult: {
             /** @description Whether AI categorisation was queued for the rest. */
             ai_queued: boolean;
@@ -2784,6 +2882,11 @@ export interface components {
              */
             transfers: number;
         };
+        /**
+         * @description What an imported folder holds.
+         * @enum {string}
+         */
+        ImportTarget: "photos" | "documents";
         InboxCounts: {
             /** Format: int64 */
             dismissed: number;
@@ -3266,6 +3369,18 @@ export interface components {
             /** Format: uuid */
             parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
+        };
+        NewImport: {
+            /** @description Deleting an item in Homy also deletes its file on the storage. */
+            delete_files?: boolean;
+            /**
+             * Format: uuid
+             * @description A member's space; Family when unset.
+             */
+            owner_id?: string | null;
+            /** @description A folder of the storage, from its top: `photo/2019`. */
+            path: string;
+            target: components["schemas"]["ImportTarget"];
         };
         NewInvoice: {
             /** Format: int64 */
@@ -3962,6 +4077,9 @@ export interface components {
             /** @description ISO 4217 code, e.g. CHF. */
             currency?: string | null;
             name?: string | null;
+        };
+        UpdateImport: {
+            delete_files?: boolean | null;
         };
         UpdateInstanceSettings: {
             external_storage?: null | components["schemas"]["ExternalStorage"];
@@ -7850,6 +7968,114 @@ export interface operations {
             };
         };
     };
+    list_storage_imports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_storage_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_storage_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateImport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scan_storage_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     export_storage_key: {
         parameters: {
             query?: never;
@@ -8048,6 +8274,49 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MoveStatus"];
                 };
+            };
+        };
+    };
+    create_storage_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewImport"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

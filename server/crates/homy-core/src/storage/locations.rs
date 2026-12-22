@@ -444,8 +444,9 @@ struct ListRow {
 
 const LIST: &str = "SELECT l.id, l.name, l.kind, l.config, l.secret, l.root, l.encrypted, l.status, l.last_error,
         l.checked_at, l.created_at,
-        (SELECT count(*) FROM files f WHERE f.location_id = l.id) AS files,
-        (SELECT coalesce(sum(size_bytes), 0)::BIGINT FROM files f WHERE f.location_id = l.id) AS bytes,
+        (SELECT count(*) FROM files f WHERE f.location_id = l.id AND f.import_id IS NULL) AS files,
+        (SELECT coalesce(sum(size_bytes), 0)::BIGINT FROM files f
+          WHERE f.location_id = l.id AND f.import_id IS NULL) AS bytes,
         ARRAY(SELECT r.target FROM storage_routes r WHERE r.location_id = l.id ORDER BY r.target) AS routes
     FROM storage_locations l";
 
@@ -577,7 +578,7 @@ pub async fn set_private_encryption(
         .execute(db)
         .await?;
     let files: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM files WHERE household_id = $1
+        "SELECT id FROM files WHERE household_id = $1 AND import_id IS NULL
            AND (owner_id IS NOT NULL OR identity_id IS NOT NULL)",
     )
     .bind(ctx.household_id)
@@ -809,10 +810,12 @@ pub async fn update(
     if let Some(r) = &root
         && *r != row.root
     {
-        let (files,): (i64,) = sqlx::query_as("SELECT count(*) FROM files WHERE location_id = $1")
-            .bind(id)
-            .fetch_one(db)
-            .await?;
+        let (files,): (i64,) = sqlx::query_as(
+            "SELECT count(*) FROM files WHERE location_id = $1 AND import_id IS NULL",
+        )
+        .bind(id)
+        .fetch_one(db)
+        .await?;
         if files > 0 {
             return Err(Error::Conflict(
                 "files are stored under this folder: move them off the storage before changing it"
@@ -870,10 +873,11 @@ pub async fn update(
     stores.forget(id);
     if input.encrypted.is_some() {
         // Files already there are encrypted or decrypted to match.
-        let files: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM files WHERE location_id = $1")
-            .bind(id)
-            .fetch_all(db)
-            .await?;
+        let files: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM files WHERE location_id = $1 AND import_id IS NULL")
+                .bind(id)
+                .fetch_all(db)
+                .await?;
         place::queue(db, ctx.household_id, &files, Duration::ZERO).await?;
     }
     get(db, stores, ctx.household_id, id).await
@@ -889,6 +893,16 @@ pub async fn delete(db: &PgPool, stores: &Stores, ctx: &AuthContext, id: Uuid) -
         .bind(id)
         .execute(&mut *tx)
         .await?;
+    let (imports,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM storage_imports WHERE location_id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if imports > 0 {
+        return Err(Error::Conflict(
+            "folders of this storage are imported: remove the imports first".into(),
+        ));
+    }
     let (files,): (i64,) = sqlx::query_as("SELECT count(*) FROM files WHERE location_id = $1")
         .bind(id)
         .fetch_one(&mut *tx)
@@ -929,10 +943,11 @@ pub async fn empty(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<MoveStatu
         .bind(id)
         .execute(db)
         .await?;
-    let files: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM files WHERE location_id = $1")
-        .bind(id)
-        .fetch_all(db)
-        .await?;
+    let files: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM files WHERE location_id = $1 AND import_id IS NULL")
+            .bind(id)
+            .fetch_all(db)
+            .await?;
     place::queue(db, ctx.household_id, &files, Duration::ZERO).await?;
     moves(db, ctx.household_id).await
 }
@@ -1088,10 +1103,11 @@ pub async fn set_routes(db: &PgPool, ctx: &AuthContext, input: SetRoutes) -> Res
 
 /// Queue every file of the household to go where its route points.
 pub async fn move_all(db: &PgPool, household_id: Uuid) -> Result<MoveStatus> {
-    let files: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM files WHERE household_id = $1")
-        .bind(household_id)
-        .fetch_all(db)
-        .await?;
+    let files: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM files WHERE household_id = $1 AND import_id IS NULL")
+            .bind(household_id)
+            .fetch_all(db)
+            .await?;
     place::queue(db, household_id, &files, Duration::ZERO).await?;
     moves(db, household_id).await
 }
