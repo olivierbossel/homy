@@ -6,6 +6,8 @@ pub struct Config {
     pub bind: SocketAddr,
     pub allowed_origins: Vec<String>,
     pub data_dir: PathBuf,
+    /// Allow registration without an invite once a first user exists.
+    pub allow_signup: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -40,11 +42,13 @@ impl Config {
         let data_dir = get("HOMY_DATA_DIR")
             .unwrap_or_else(|| "./data".into())
             .into();
+        let allow_signup = matches!(get("HOMY_ALLOW_SIGNUP").as_deref(), Some("true" | "1"));
         Ok(Self {
             database_url,
             bind,
             allowed_origins,
             data_dir,
+            allow_signup,
         })
     }
 }

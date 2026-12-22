@@ -4,6 +4,11 @@ use tracing_subscriber::{EnvFilter, fmt};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // `homy-server openapi` prints the OpenAPI document (used to generate the TS client).
+    if std::env::args().nth(1).as_deref() == Some("openapi") {
+        println!("{}", serde_json::to_string_pretty(&homy_api::openapi())?);
+        return Ok(());
+    }
     let _ = dotenvy::dotenv();
     fmt()
         .with_env_filter(

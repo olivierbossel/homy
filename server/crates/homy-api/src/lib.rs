@@ -1,39 +1,71 @@
 //! Homy HTTP API.
 
 pub mod config;
+pub mod extract;
 pub mod routes;
 pub mod state;
 
 use axum::{Json, Router, http::HeaderValue, routing::get};
 use homy_core::Error;
 use state::AppState;
+use std::sync::Arc;
 use tower_http::{
     cors::{AllowHeaders, AllowMethods, CorsLayer},
     trace::TraceLayer,
 };
-use utoipa::OpenApi;
+use utoipa::{
+    Modify, OpenApi,
+    openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
+};
+use utoipa_axum::{router::OpenApiRouter, routes};
 
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Homy API", description = "Self-hosted household platform"),
-    paths(routes::health::health),
-    components(schemas(homy_core::error::ErrorBody, homy_core::error::ErrorDetail))
+    components(schemas(homy_core::error::ErrorBody, homy_core::error::ErrorDetail)),
+    modifiers(&BearerAuth),
+    security(("bearer" = []))
 )]
-pub struct ApiDoc;
+struct ApiDoc;
 
+struct BearerAuth;
+impl Modify for BearerAuth {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let components = openapi.components.get_or_insert_with(Default::default);
+        components.add_security_scheme(
+            "bearer",
+            SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
+        );
+    }
+}
+
+/// All API routes, relative to `/api`.
+fn api_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(routes::health::health))
+        .merge(routes::auth::router())
+        .merge(routes::households::router())
+}
+
+fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .nest("/api", api_routes())
+        .split_for_parts()
+}
+
+/// The OpenAPI document (also used by `homy-server openapi` to generate the TS client).
 pub fn openapi() -> utoipa::openapi::OpenApi {
-    ApiDoc::openapi()
+    build().1
 }
 
 async fn not_found() -> Error {
     Error::NotFound("route not found".into())
 }
 
-async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
-    Json(openapi())
-}
-
 pub fn app(state: AppState) -> Router {
+    let (router, doc) = build();
+    let doc = Arc::new(doc);
+
     let origins: Vec<HeaderValue> = state
         .config
         .allowed_origins
@@ -46,13 +78,11 @@ pub fn app(state: AppState) -> Router {
         .allow_headers(AllowHeaders::mirror_request())
         .allow_credentials(true);
 
-    let api = Router::new()
-        .route("/health", get(routes::health::health))
-        .route("/openapi.json", get(openapi_json))
-        .fallback(not_found);
-
-    Router::new()
-        .nest("/api", api)
+    router
+        .route(
+            "/api/openapi.json",
+            get(move || async move { Json(doc.as_ref().clone()) }),
+        )
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())
         .layer(cors)

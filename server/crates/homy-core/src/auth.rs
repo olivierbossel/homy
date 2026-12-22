@@ -1,0 +1,416 @@
+//! Accounts, sessions, API tokens and request authentication.
+
+use crate::{Error, Result, households::Role, new_id};
+use argon2::{
+    Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
+    password_hash::{SaltString, rand_core::OsRng},
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Duration, Utc};
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, PgPool};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+pub const SESSION_PREFIX: &str = "hs_";
+pub const API_TOKEN_PREFIX: &str = "hk_";
+const SESSION_DAYS: i64 = 30;
+const MIN_PASSWORD: usize = 10;
+
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+pub struct User {
+    pub id: Uuid,
+    pub email: String,
+    pub name: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Who is making a request, and for which household.
+#[derive(Debug, Clone)]
+pub struct AuthContext {
+    pub user_id: Uuid,
+    pub household_id: Uuid,
+    pub role: Role,
+    pub via: AuthVia,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthVia {
+    Session(Uuid),
+    ApiToken(Uuid),
+}
+
+impl AuthContext {
+    pub fn require(&self, min: Role) -> Result<()> {
+        if self.role >= min {
+            Ok(())
+        } else {
+            Err(Error::Forbidden(
+                format!("requires {min:?} role").to_lowercase(),
+            ))
+        }
+    }
+}
+
+pub fn hash_password(password: &str) -> Result<String> {
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|h| h.to_string())
+        .map_err(Error::internal)
+}
+
+pub fn verify_password(password: &str, hash: &str) -> bool {
+    PasswordHash::new(hash)
+        .map(|h| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &h)
+                .is_ok()
+        })
+        .unwrap_or(false)
+}
+
+/// Returns `(plaintext, sha256)`. Only the hash is stored.
+pub fn generate_token(prefix: &str) -> (String, Vec<u8>) {
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    let token = format!("{prefix}{}", URL_SAFE_NO_PAD.encode(bytes));
+    let hash = hash_token(&token);
+    (token, hash)
+}
+
+pub fn hash_token(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RegisterInput {
+    pub email: String,
+    pub name: String,
+    pub password: String,
+    /// Name of the household to create. Ignored when `invite_code` is given.
+    pub household_name: Option<String>,
+    pub invite_code: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AuthSession {
+    pub token: String,
+    pub user: User,
+}
+
+fn validate_registration(input: &RegisterInput) -> Result<()> {
+    let email = input.email.trim();
+    if !email.contains('@') || email.len() < 3 {
+        return Err(Error::validation("invalid email"));
+    }
+    if input.name.trim().is_empty() {
+        return Err(Error::validation("name is required"));
+    }
+    if input.password.chars().count() < MIN_PASSWORD {
+        return Err(Error::validation(format!(
+            "password must be at least {MIN_PASSWORD} characters"
+        )));
+    }
+    Ok(())
+}
+
+pub async fn register(
+    db: &PgPool,
+    input: RegisterInput,
+    allow_signup: bool,
+    user_agent: Option<String>,
+) -> Result<AuthSession> {
+    validate_registration(&input)?;
+    let mut tx = db.begin().await?;
+    // Serialize first-user registration.
+    sqlx::query("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    let user_count: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(&mut *tx)
+        .await?;
+
+    if input.invite_code.is_none() && user_count > 0 && !allow_signup {
+        return Err(Error::Forbidden("registration requires an invite".into()));
+    }
+
+    let password_hash = hash_password(&input.password)?;
+    let user: User = sqlx::query_as(
+        "INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4)
+         RETURNING id, email, name, created_at",
+    )
+    .bind(new_id())
+    .bind(input.email.trim())
+    .bind(input.name.trim())
+    .bind(password_hash)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| match Error::from(e) {
+        Error::Conflict(_) => Error::Conflict("an account with this email already exists".into()),
+        other => other,
+    })?;
+
+    let _household_id = match &input.invite_code {
+        Some(code) => crate::households::redeem_invite(&mut tx, user.id, code).await?,
+        None => {
+            let name = input
+                .household_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Home");
+            crate::households::create_in_tx(&mut tx, user.id, name).await?
+        }
+    };
+
+    let token = create_session(&mut tx, user.id, user_agent).await?;
+    tx.commit().await?;
+    Ok(AuthSession { token, user })
+}
+
+async fn create_session(
+    tx: &mut sqlx::PgConnection,
+    user_id: Uuid,
+    user_agent: Option<String>,
+) -> Result<String> {
+    let (token, hash) = generate_token(SESSION_PREFIX);
+    sqlx::query(
+        "INSERT INTO sessions (id, user_id, token_hash, user_agent, expires_at)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(new_id())
+    .bind(user_id)
+    .bind(hash)
+    .bind(user_agent)
+    .bind(Utc::now() + Duration::days(SESSION_DAYS))
+    .execute(tx)
+    .await?;
+    Ok(token)
+}
+
+pub async fn login(
+    db: &PgPool,
+    email: &str,
+    password: &str,
+    user_agent: Option<String>,
+) -> Result<AuthSession> {
+    #[derive(FromRow)]
+    struct Row {
+        id: Uuid,
+        email: String,
+        name: String,
+        created_at: DateTime<Utc>,
+        password_hash: String,
+    }
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT id, email, name, created_at, password_hash FROM users WHERE lower(email) = lower($1)",
+    )
+    .bind(email.trim())
+    .fetch_optional(db)
+    .await?;
+    let invalid = || Error::Unauthorized("invalid email or password".into());
+    let row = row.ok_or_else(invalid)?;
+    if !verify_password(password, &row.password_hash) {
+        return Err(invalid());
+    }
+    let mut conn = db.acquire().await?;
+    let token = create_session(&mut conn, row.id, user_agent).await?;
+    Ok(AuthSession {
+        token,
+        user: User {
+            id: row.id,
+            email: row.email,
+            name: row.name,
+            created_at: row.created_at,
+        },
+    })
+}
+
+pub async fn logout(db: &PgPool, session_id: Uuid) -> Result<()> {
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1")
+        .bind(session_id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Resolve a bearer token (+ optional requested household) into an [`AuthContext`].
+pub async fn authenticate(
+    db: &PgPool,
+    token: &str,
+    requested_household: Option<Uuid>,
+) -> Result<AuthContext> {
+    let unauthorized = || Error::Unauthorized("invalid or expired token".into());
+    let hash = hash_token(token);
+
+    if token.starts_with(API_TOKEN_PREFIX) {
+        let row: Option<(Uuid, Uuid, Uuid, Role)> = sqlx::query_as(
+            "UPDATE api_tokens t SET last_used_at = now()
+             FROM household_members m
+             WHERE t.token_hash = $1 AND t.revoked_at IS NULL
+               AND m.household_id = t.household_id AND m.user_id = t.user_id
+             RETURNING t.id, t.user_id, t.household_id, m.role",
+        )
+        .bind(&hash)
+        .fetch_optional(db)
+        .await?;
+        let (id, user_id, household_id, role) = row.ok_or_else(unauthorized)?;
+        return Ok(AuthContext {
+            user_id,
+            household_id,
+            role,
+            via: AuthVia::ApiToken(id),
+        });
+    }
+
+    if !token.starts_with(SESSION_PREFIX) {
+        return Err(unauthorized());
+    }
+    let row: Option<(Uuid, Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT id, user_id, expires_at FROM sessions
+         WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()",
+    )
+    .bind(&hash)
+    .fetch_optional(db)
+    .await?;
+    let (session_id, user_id, expires_at) = row.ok_or_else(unauthorized)?;
+
+    if expires_at - Utc::now() < Duration::days(SESSION_DAYS / 2) {
+        sqlx::query("UPDATE sessions SET expires_at = $2 WHERE id = $1")
+            .bind(session_id)
+            .bind(Utc::now() + Duration::days(SESSION_DAYS))
+            .execute(db)
+            .await?;
+    }
+
+    let membership: Option<(Uuid, Role)> = match requested_household {
+        Some(hid) => {
+            let m = sqlx::query_as(
+                "SELECT household_id, role FROM household_members WHERE user_id = $1 AND household_id = $2",
+            )
+            .bind(user_id)
+            .bind(hid)
+            .fetch_optional(db)
+            .await?;
+            if m.is_none() {
+                return Err(Error::Forbidden("not a member of this household".into()));
+            }
+            m
+        }
+        None => {
+            sqlx::query_as(
+                "SELECT household_id, role FROM household_members WHERE user_id = $1
+                 ORDER BY joined_at LIMIT 1",
+            )
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?
+        }
+    };
+    let (household_id, role) = membership
+        .ok_or_else(|| Error::Forbidden("you are not a member of any household".into()))?;
+    Ok(AuthContext {
+        user_id,
+        household_id,
+        role,
+        via: AuthVia::Session(session_id),
+    })
+}
+
+// ---------- API tokens ----------
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct ApiToken {
+    pub id: Uuid,
+    pub name: String,
+    /// First characters of the token, to recognise it.
+    pub prefix: String,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CreatedApiToken {
+    #[serde(flatten)]
+    pub token: ApiToken,
+    /// The secret. Shown only once.
+    pub secret: String,
+}
+
+pub async fn create_api_token(
+    db: &PgPool,
+    ctx: &AuthContext,
+    name: &str,
+) -> Result<CreatedApiToken> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Error::validation("name is required"));
+    }
+    let (secret, hash) = generate_token(API_TOKEN_PREFIX);
+    let prefix: String = secret.chars().take(10).collect();
+    let token: ApiToken = sqlx::query_as(
+        "INSERT INTO api_tokens (id, user_id, household_id, name, prefix, token_hash)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, name, prefix, last_used_at, created_at",
+    )
+    .bind(new_id())
+    .bind(ctx.user_id)
+    .bind(ctx.household_id)
+    .bind(name)
+    .bind(prefix)
+    .bind(hash)
+    .fetch_one(db)
+    .await?;
+    Ok(CreatedApiToken { token, secret })
+}
+
+pub async fn list_api_tokens(db: &PgPool, ctx: &AuthContext) -> Result<Vec<ApiToken>> {
+    Ok(sqlx::query_as(
+        "SELECT id, name, prefix, last_used_at, created_at FROM api_tokens
+         WHERE user_id = $1 AND household_id = $2 AND revoked_at IS NULL ORDER BY created_at DESC",
+    )
+    .bind(ctx.user_id)
+    .bind(ctx.household_id)
+    .fetch_all(db)
+    .await?)
+}
+
+pub async fn revoke_api_token(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
+    let r = sqlx::query(
+        "UPDATE api_tokens SET revoked_at = now()
+         WHERE id = $1 AND user_id = $2 AND household_id = $3 AND revoked_at IS NULL",
+    )
+    .bind(id)
+    .bind(ctx.user_id)
+    .bind(ctx.household_id)
+    .execute(db)
+    .await?;
+    if r.rows_affected() == 0 {
+        return Err(Error::not_found("token"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn password_roundtrip() {
+        let h = hash_password("correct horse battery").unwrap();
+        assert!(verify_password("correct horse battery", &h));
+        assert!(!verify_password("wrong", &h));
+        assert!(!verify_password("x", "not-a-hash"));
+    }
+
+    #[test]
+    fn tokens_are_prefixed_and_hashed() {
+        let (t, h) = generate_token(SESSION_PREFIX);
+        assert!(t.starts_with("hs_"));
+        assert_eq!(h, hash_token(&t));
+        assert_ne!(generate_token(SESSION_PREFIX).0, t);
+    }
+}

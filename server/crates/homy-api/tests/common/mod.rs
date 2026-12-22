@@ -49,3 +49,22 @@ pub async fn send(
     let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     TestResponse { status, json }
 }
+
+/// Register a user and return their session token.
+pub async fn register(app: &Router, email: &str, invite: Option<&str>) -> TestResponse {
+    let mut body = serde_json::json!({
+        "email": email, "name": email.split('@').next().unwrap(), "password": "correct horse battery",
+        "household_name": "Test home"
+    });
+    if let Some(code) = invite {
+        body["invite_code"] = code.into();
+    }
+    send(app, "POST", "/api/auth/register", None, Some(body)).await
+}
+
+/// Register the first user of a fresh database; returns their token.
+pub async fn owner(app: &Router) -> String {
+    let r = register(app, "owner@example.com", None).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    r.json["token"].as_str().unwrap().to_string()
+}

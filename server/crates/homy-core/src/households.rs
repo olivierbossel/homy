@@ -1,0 +1,279 @@
+//! Households, membership, roles and invitations.
+
+use crate::{Error, Result, auth::AuthContext, new_id};
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection, PgPool};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// Ordered from least to most privileged.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, sqlx::Type, ToSchema,
+)]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Member,
+    Admin,
+    Owner,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct Household {
+    pub id: Uuid,
+    pub name: String,
+    pub currency: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct Member {
+    pub user_id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub role: Role,
+    pub joined_at: DateTime<Utc>,
+}
+
+pub(crate) async fn create_in_tx(tx: &mut PgConnection, owner: Uuid, name: &str) -> Result<Uuid> {
+    let id = new_id();
+    sqlx::query("INSERT INTO households (id, name) VALUES ($1, $2)")
+        .bind(id)
+        .bind(name)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO household_members (household_id, user_id, role) VALUES ($1, $2, 'owner')",
+    )
+    .bind(id)
+    .bind(owner)
+    .execute(&mut *tx)
+    .await?;
+    Ok(id)
+}
+
+pub async fn create(db: &PgPool, user_id: Uuid, name: &str) -> Result<Household> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Error::validation("name is required"));
+    }
+    let mut tx = db.begin().await?;
+    let id = create_in_tx(&mut tx, user_id, name).await?;
+    tx.commit().await?;
+    get_for_user(db, user_id, id).await
+}
+
+pub async fn list_for_user(db: &PgPool, user_id: Uuid) -> Result<Vec<Household>> {
+    Ok(sqlx::query_as(
+        "SELECT h.id, h.name, h.currency, m.role FROM households h
+         JOIN household_members m ON m.household_id = h.id
+         WHERE m.user_id = $1 ORDER BY m.joined_at",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?)
+}
+
+pub async fn get_for_user(db: &PgPool, user_id: Uuid, id: Uuid) -> Result<Household> {
+    sqlx::query_as(
+        "SELECT h.id, h.name, h.currency, m.role FROM households h
+         JOIN household_members m ON m.household_id = h.id
+         WHERE m.user_id = $1 AND h.id = $2",
+    )
+    .bind(user_id)
+    .bind(id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| Error::not_found("household"))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateHousehold {
+    pub name: Option<String>,
+    /// ISO 4217 code, e.g. CHF.
+    pub currency: Option<String>,
+}
+
+pub async fn update(db: &PgPool, ctx: &AuthContext, input: UpdateHousehold) -> Result<Household> {
+    ctx.require(Role::Admin)?;
+    if let Some(name) = &input.name
+        && name.trim().is_empty()
+    {
+        return Err(Error::validation("name cannot be empty"));
+    }
+    let currency = input.currency.map(|c| c.trim().to_uppercase());
+    if let Some(c) = &currency
+        && (c.len() != 3 || !c.chars().all(|ch| ch.is_ascii_alphabetic()))
+    {
+        return Err(Error::validation("currency must be a 3-letter ISO code"));
+    }
+    sqlx::query(
+        "UPDATE households SET name = COALESCE($2, name), currency = COALESCE($3, currency) WHERE id = $1",
+    )
+    .bind(ctx.household_id)
+    .bind(input.name.map(|n| n.trim().to_string()))
+    .bind(currency)
+    .execute(db)
+    .await?;
+    get_for_user(db, ctx.user_id, ctx.household_id).await
+}
+
+// ---------- Members ----------
+
+pub async fn list_members(db: &PgPool, ctx: &AuthContext) -> Result<Vec<Member>> {
+    Ok(sqlx::query_as(
+        "SELECT u.id AS user_id, u.name, u.email, m.role, m.joined_at FROM household_members m
+         JOIN users u ON u.id = m.user_id WHERE m.household_id = $1 ORDER BY m.joined_at",
+    )
+    .bind(ctx.household_id)
+    .fetch_all(db)
+    .await?)
+}
+
+async fn owner_count(tx: &mut PgConnection, household_id: Uuid) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM household_members WHERE household_id = $1 AND role = 'owner'",
+    )
+    .bind(household_id)
+    .fetch_one(tx)
+    .await?)
+}
+
+async fn member_role(tx: &mut PgConnection, household_id: Uuid, user_id: Uuid) -> Result<Role> {
+    sqlx::query_scalar(
+        "SELECT role FROM household_members WHERE household_id = $1 AND user_id = $2 FOR UPDATE",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .fetch_optional(tx)
+    .await?
+    .ok_or_else(|| Error::not_found("member"))
+}
+
+pub async fn remove_member(db: &PgPool, ctx: &AuthContext, user_id: Uuid) -> Result<()> {
+    if user_id != ctx.user_id {
+        ctx.require(Role::Admin)?;
+    }
+    let mut tx = db.begin().await?;
+    let role = member_role(&mut tx, ctx.household_id, user_id).await?;
+    if role == Role::Owner && ctx.role != Role::Owner && user_id != ctx.user_id {
+        return Err(Error::Forbidden("only owners can remove owners".into()));
+    }
+    if role == Role::Owner && owner_count(&mut tx, ctx.household_id).await? <= 1 {
+        return Err(Error::validation("cannot remove the last owner"));
+    }
+    sqlx::query("DELETE FROM household_members WHERE household_id = $1 AND user_id = $2")
+        .bind(ctx.household_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn set_role(db: &PgPool, ctx: &AuthContext, user_id: Uuid, role: Role) -> Result<()> {
+    ctx.require(Role::Owner)?;
+    let mut tx = db.begin().await?;
+    let current = member_role(&mut tx, ctx.household_id, user_id).await?;
+    if current == Role::Owner
+        && role != Role::Owner
+        && owner_count(&mut tx, ctx.household_id).await? <= 1
+    {
+        return Err(Error::validation("cannot demote the last owner"));
+    }
+    sqlx::query("UPDATE household_members SET role = $3 WHERE household_id = $1 AND user_id = $2")
+        .bind(ctx.household_id)
+        .bind(user_id)
+        .bind(role)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+// ---------- Invites ----------
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateInvite {
+    pub role: Role,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Invite {
+    pub code: String,
+    pub role: Role,
+    pub expires_at: DateTime<Utc>,
+}
+
+pub async fn create_invite(db: &PgPool, ctx: &AuthContext, input: CreateInvite) -> Result<Invite> {
+    ctx.require(Role::Admin)?;
+    if input.role == Role::Owner {
+        return Err(Error::validation("invites can grant admin or member only"));
+    }
+    let (code, hash) = crate::auth::generate_token("hi_");
+    let expires_at = Utc::now() + Duration::days(7);
+    sqlx::query(
+        "INSERT INTO invites (id, household_id, role, code_hash, created_by, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(new_id())
+    .bind(ctx.household_id)
+    .bind(input.role)
+    .bind(hash)
+    .bind(ctx.user_id)
+    .bind(expires_at)
+    .execute(db)
+    .await?;
+    Ok(Invite {
+        code,
+        role: input.role,
+        expires_at,
+    })
+}
+
+/// Mark the invite used and add `user_id` to its household. Returns the household id.
+pub(crate) async fn redeem_invite(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    code: &str,
+) -> Result<Uuid> {
+    let row: Option<(Uuid, Uuid, Role)> = sqlx::query_as(
+        "UPDATE invites SET used_by = $2, used_at = now()
+         WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now()
+         RETURNING id, household_id, role",
+    )
+    .bind(crate::auth::hash_token(code.trim()))
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (_, household_id, role) =
+        row.ok_or_else(|| Error::validation("invite is invalid, expired or already used"))?;
+    sqlx::query(
+        "INSERT INTO household_members (household_id, user_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .bind(role)
+    .execute(&mut *tx)
+    .await?;
+    Ok(household_id)
+}
+
+pub async fn accept_invite(db: &PgPool, user_id: Uuid, code: &str) -> Result<Household> {
+    let mut tx = db.begin().await?;
+    let id = redeem_invite(&mut tx, user_id, code).await?;
+    tx.commit().await?;
+    get_for_user(db, user_id, id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Role;
+
+    #[test]
+    fn role_order() {
+        assert!(Role::Owner > Role::Admin && Role::Admin > Role::Member);
+    }
+}

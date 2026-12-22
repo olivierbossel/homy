@@ -11,7 +11,7 @@ pub struct Health {
 }
 
 /// Server and database health.
-#[utoipa::path(get, path = "/api/health", tag = "system",
+#[utoipa::path(get, path = "/health", tag = "system",
     responses((status = 200, body = Health), (status = 503, body = Health)))]
 pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {
     let db_ok = sqlx::query("SELECT 1").execute(&state.db).await.is_ok();

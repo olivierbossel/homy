@@ -14,3 +14,7 @@ tracing.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 chrono.workspace = true
+argon2 = { version = "0.5", features = ["std"] }
+sha2 = "0.10"
+rand = "0.8"
+base64 = "0.22"

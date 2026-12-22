@@ -1,6 +1,8 @@
 //! Domain types, services and the shared error model.
 
+pub mod auth;
 pub mod error;
+pub mod households;
 
 pub use error::{Error, Result};
 
