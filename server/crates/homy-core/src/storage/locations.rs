@@ -289,6 +289,8 @@ pub struct Location {
     pub secrets: Vec<String>,
     /// The folder on the storage that Homy writes under.
     pub root: String,
+    /// Files on it are encrypted (age), and named `….age`.
+    pub encrypted: bool,
     pub status: LocationStatus,
     pub last_error: Option<String>,
     pub checked_at: Option<DateTime<Utc>>,
@@ -306,6 +308,9 @@ pub struct NewLocation {
     /// Default `Homy`. Use `/` for the top of the storage.
     #[serde(default)]
     pub root: Option<String>,
+    /// Encrypt the files Homy puts there.
+    #[serde(default)]
+    pub encrypted: bool,
     pub settings: LocationSettings,
 }
 
@@ -313,6 +318,8 @@ pub struct NewLocation {
 pub struct UpdateLocation {
     pub name: Option<String>,
     pub root: Option<String>,
+    /// Turning it on or off re-encrypts or decrypts the files already there.
+    pub encrypted: Option<bool>,
     /// Secrets left out keep their stored value.
     pub settings: Option<LocationSettings>,
 }
@@ -352,6 +359,30 @@ pub struct StorageOverview {
     pub locations: Vec<Location>,
     pub routes: Vec<Route>,
     pub moves: MoveStatus,
+    /// Members' private files are encrypted, wherever they are stored.
+    pub encrypt_private: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetPrivateEncryption {
+    pub enabled: bool,
+}
+
+/// Which key to export: a storage's, or the household's key for private spaces.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ExportKey {
+    /// The storage; leave out for the private-spaces key.
+    pub location_id: Option<Uuid>,
+    /// The owner's password, again.
+    pub password: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ExportedKey {
+    /// The age secret key (`AGE-SECRET-KEY-1…`). Keep it safe: it opens every file it encrypted.
+    pub key: String,
+    /// Its public half (`age1…`).
+    pub recipient: String,
 }
 
 #[derive(FromRow)]
@@ -401,6 +432,7 @@ struct ListRow {
     config: Value,
     secret: Option<Vec<u8>>,
     root: String,
+    encrypted: bool,
     status: LocationStatus,
     last_error: Option<String>,
     checked_at: Option<DateTime<Utc>>,
@@ -410,7 +442,7 @@ struct ListRow {
     created_at: DateTime<Utc>,
 }
 
-const LIST: &str = "SELECT l.id, l.name, l.kind, l.config, l.secret, l.root, l.status, l.last_error,
+const LIST: &str = "SELECT l.id, l.name, l.kind, l.config, l.secret, l.root, l.encrypted, l.status, l.last_error,
         l.checked_at, l.created_at,
         (SELECT count(*) FROM files f WHERE f.location_id = l.id) AS files,
         (SELECT coalesce(sum(size_bytes), 0)::BIGINT FROM files f WHERE f.location_id = l.id) AS bytes,
@@ -436,6 +468,7 @@ fn to_location(r: ListRow, key: &crate::secret::ServerKey) -> Location {
         config,
         secrets,
         root: r.root,
+        encrypted: r.encrypted,
         status: r.status,
         last_error: r.last_error,
         checked_at: r.checked_at,
@@ -524,6 +557,78 @@ pub async fn overview(db: &PgPool, stores: &Stores, ctx: &AuthContext) -> Result
         locations: list(db, stores, ctx.household_id).await?,
         routes: routes(db, ctx.household_id).await?,
         moves: moves(db, ctx.household_id).await?,
+        encrypt_private: sqlx::query_scalar("SELECT encrypt_private FROM households WHERE id = $1")
+            .bind(ctx.household_id)
+            .fetch_one(db)
+            .await?,
+    })
+}
+
+/// Encrypt (or stop encrypting) members' private files; the files already stored follow.
+pub async fn set_private_encryption(
+    db: &PgPool,
+    ctx: &AuthContext,
+    input: SetPrivateEncryption,
+) -> Result<MoveStatus> {
+    ctx.require(Role::Owner)?;
+    sqlx::query("UPDATE households SET encrypt_private = $2 WHERE id = $1")
+        .bind(ctx.household_id)
+        .bind(input.enabled)
+        .execute(db)
+        .await?;
+    let files: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM files WHERE household_id = $1
+           AND (owner_id IS NOT NULL OR identity_id IS NOT NULL)",
+    )
+    .bind(ctx.household_id)
+    .fetch_all(db)
+    .await?;
+    place::queue(db, ctx.household_id, &files, Duration::ZERO).await?;
+    moves(db, ctx.household_id).await
+}
+
+/// A key, for decrypting files without Homy. Asks for the owner's password again.
+pub async fn export_key(
+    db: &PgPool,
+    stores: &Stores,
+    ctx: &AuthContext,
+    input: ExportKey,
+) -> Result<ExportedKey> {
+    ctx.require(Role::Owner)?;
+    let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(ctx.user_id)
+        .fetch_one(db)
+        .await?;
+    if !crate::auth::verify_password(&input.password, &hash) {
+        return Err(Error::Forbidden("the password is not right".into()));
+    }
+    let identity: Option<Uuid> = match input.location_id {
+        Some(l) => sqlx::query_scalar(
+            "SELECT identity_id FROM storage_locations WHERE id = $1 AND household_id = $2",
+        )
+        .bind(l)
+        .bind(ctx.household_id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| Error::not_found("storage"))?,
+        None => {
+            sqlx::query_scalar("SELECT private_identity_id FROM households WHERE id = $1")
+                .bind(ctx.household_id)
+                .fetch_one(db)
+                .await?
+        }
+    };
+    let Some(identity) = identity else {
+        return Err(Error::NotFound("nothing has been encrypted yet".into()));
+    };
+    let recipient: String =
+        sqlx::query_scalar("SELECT recipient FROM storage_identities WHERE id = $1")
+            .bind(identity)
+            .fetch_one(db)
+            .await?;
+    Ok(ExportedKey {
+        key: super::crypt::secret(db, stores, identity).await?,
+        recipient,
     })
 }
 
@@ -673,8 +778,8 @@ pub async fn create(
     });
     sqlx::query(
         "INSERT INTO storage_locations
-             (id, household_id, name, kind, config, secret, root, status, checked_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'ok', now())",
+             (id, household_id, name, kind, config, secret, root, encrypted, status, checked_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ok', now())",
     )
     .bind(id)
     .bind(ctx.household_id)
@@ -683,6 +788,7 @@ pub async fn create(
     .bind(&public)
     .bind(sealed)
     .bind(&root)
+    .bind(input.encrypted)
     .execute(db)
     .await?;
     get(db, stores, ctx.household_id, id).await
@@ -742,6 +848,7 @@ pub async fn update(
     sqlx::query(
         "UPDATE storage_locations SET
              name = coalesce($3, name),
+             encrypted = coalesce($8, encrypted),
              root = coalesce($4, root),
              config = coalesce($5, config),
              secret = CASE WHEN $6 THEN $7 ELSE secret END,
@@ -757,9 +864,18 @@ pub async fn update(
     .bind(public)
     .bind(sealed.is_some())
     .bind(sealed.flatten())
+    .bind(input.encrypted)
     .execute(db)
     .await?;
     stores.forget(id);
+    if input.encrypted.is_some() {
+        // Files already there are encrypted or decrypted to match.
+        let files: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM files WHERE location_id = $1")
+            .bind(id)
+            .fetch_all(db)
+            .await?;
+        place::queue(db, ctx.household_id, &files, Duration::ZERO).await?;
+    }
     get(db, stores, ctx.household_id, id).await
 }
 

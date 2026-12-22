@@ -428,6 +428,27 @@ export const fr: Messages = {
     connect: "Connecter",
     save: "Enregistrer",
     connected: "« {{name}} » est connecté",
+    encrypt: "Chiffrer les fichiers sur ce stockage",
+    encryptHint:
+      "Les fichiers sont chiffrés (age) et nommés « ….age ». Homy les affiche et les cherche toujours. Sans Homy, ouvrez-les avec la clé exportée.",
+    encrypted: "Chiffré",
+    privateTitle: "Espaces privés",
+    privateHint:
+      "Chiffrer ce que les membres gardent dans leur propre espace, où qu’il soit stocké, y compris sur le serveur Homy.",
+    privateSwitch: "Chiffrer les fichiers privés des membres",
+    privateOn: "Les fichiers privés sont chiffrés",
+    privateOff: "Les fichiers privés ne sont plus chiffrés",
+    exportKey: "Exporter la clé",
+    exportTitle: "Exporter la clé de « {{name}} »",
+    exportHint:
+      "Toute personne qui a cette clé peut ouvrir les fichiers qu’elle a chiffrés. Saisissez votre mot de passe pour l’afficher.",
+    exportPassword: "Votre mot de passe",
+    exportShow: "Afficher la clé",
+    exportUse:
+      "Enregistrez-la sous homy-key.txt en lieu sûr. Pour ouvrir un fichier sans Homy : age -d -i homy-key.txt photo.jpg.age > photo.jpg",
+    privateKeyName: "espaces privés",
+    lostKey:
+      "Sauvegardez aussi la clé du serveur (HOMY_SECRET_KEY) : Homy en a besoin pour lire les fichiers chiffrés.",
     cancel: "Annuler",
   },
   guest: {

@@ -4968,6 +4968,43 @@
         }
       }
     },
+    "/api/storage/keys/export": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Export an encryption key, to open files without Homy (`age -d -i key.txt file.age`).",
+        "operationId": "export_storage_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportedKey"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/storage/locations": {
       "post": {
         "tags": [
@@ -5177,6 +5214,37 @@
         ],
         "summary": "Move every file to where its route points.",
         "operationId": "move_storage_files",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/private-encryption": {
+      "put": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Encrypt members' private files, wherever they are stored (or stop).",
+        "operationId": "set_private_encryption",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPrivateEncryption"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "",
@@ -7210,6 +7278,44 @@
           }
         }
       },
+      "ExportKey": {
+        "type": "object",
+        "description": "Which key to export: a storage's, or the household's key for private spaces.",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "location_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The storage; leave out for the private-spaces key."
+          },
+          "password": {
+            "type": "string",
+            "description": "The owner's password, again."
+          }
+        }
+      },
+      "ExportedKey": {
+        "type": "object",
+        "required": [
+          "key",
+          "recipient"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The age secret key (`AGE-SECRET-KEY-1…`). Keep it safe: it opens every file it encrypted."
+          },
+          "recipient": {
+            "type": "string",
+            "description": "Its public half (`age1…`)."
+          }
+        }
+      },
       "ExternalStorage": {
         "type": "string",
         "enum": [
@@ -8233,6 +8339,7 @@
           "config",
           "secrets",
           "root",
+          "encrypted",
           "status",
           "files",
           "bytes",
@@ -8258,6 +8365,10 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "encrypted": {
+            "type": "boolean",
+            "description": "Files on it are encrypted (age), and named `….age`."
           },
           "files": {
             "type": "integer",
@@ -9254,6 +9365,10 @@
           "settings"
         ],
         "properties": {
+          "encrypted": {
+            "type": "boolean",
+            "description": "Encrypt the files Homy puts there."
+          },
           "name": {
             "type": "string"
           },
@@ -10040,6 +10155,17 @@
           }
         }
       },
+      "SetPrivateEncryption": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "SetRoutes": {
         "type": "object",
         "required": [
@@ -10251,12 +10377,17 @@
           "folder_roots",
           "locations",
           "routes",
-          "moves"
+          "moves",
+          "encrypt_private"
         ],
         "properties": {
           "allowed": {
             "type": "boolean",
             "description": "Whether this member may connect storages here."
+          },
+          "encrypt_private": {
+            "type": "boolean",
+            "description": "Members' private files are encrypted, wherever they are stored."
           },
           "folder_roots": {
             "type": "array",
@@ -11262,6 +11393,13 @@
       "UpdateLocation": {
         "type": "object",
         "properties": {
+          "encrypted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Turning it on or off re-encrypts or decrypts the files already there."
+          },
           "name": {
             "type": [
               "string",

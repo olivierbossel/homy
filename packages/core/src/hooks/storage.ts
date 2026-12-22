@@ -120,3 +120,23 @@ export function useMoveStorageFiles() {
     onSuccess: invalidate,
   });
 }
+
+/** Encrypt members' private files wherever they are stored (or stop). */
+export function useSetPrivateEncryption() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (enabled: boolean) =>
+      unwrap(await api.PUT("/api/storage/private-encryption", { body: { enabled } })),
+    onSuccess: invalidate,
+  });
+}
+
+/** An encryption key, to open files without Homy. Needs the owner's password. */
+export function useExportStorageKey() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async (body: Schemas["ExportKey"]) =>
+      unwrap(await api.POST("/api/storage/keys/export", { body })),
+  });
+}

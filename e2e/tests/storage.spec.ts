@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { admin, api, household, png, signedIn } from "./helpers";
+import { admin, api, household, PASSWORD, png, signedIn } from "./helpers";
 
 /** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
 const ROOTS = fileURLToPath(new URL("../.data/storages", import.meta.url));
@@ -105,4 +105,64 @@ test("members don't manage storage", async ({ browser }) => {
   await expect(page.getByRole("tab", { name: "Members" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Storage" })).toHaveCount(0);
   expect((await api("GET", "/api/storage", members[0].token)).status).toBe(403);
+});
+
+test("an encrypted storage keeps only .age files, and the key can be exported", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  await api("PATCH", `/api/instance/users/${owner.id}`, await admin(), { is_admin: true });
+  const dir = join(ROOTS, `vault-${Date.now().toString(36)}`);
+  mkdirSync(dir, { recursive: true });
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/settings?tab=storage");
+  await page.getByRole("button", { name: "Add storage" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add storage" });
+  await dialog.getByRole("button", { name: "Server folder" }).click();
+  await dialog.getByLabel("Name").fill("Vault");
+  await dialog.getByLabel("Folder", { exact: true }).fill(dir);
+  await dialog.getByLabel("Encrypt files on this storage").click();
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText("“Vault” is connected")).toBeVisible();
+  await expect(page.getByText("Encrypted", { exact: true })).toBeVisible();
+  await page.getByLabel("Everything else").click();
+  await page.getByRole("option", { name: "Vault" }).click();
+  await expect(page.getByText("New files go to Vault.")).toBeVisible();
+
+  await page.goto("/photos");
+  await page.locator('input[type=file][accept*="image/jpeg"]').setInputFiles({
+    name: "secret.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png(200, 100)),
+  });
+  await expect(page.getByText("1 photo added")).toBeVisible();
+  const now = new Date();
+  const file = join(
+    dir,
+    "Homy/Photos/Family",
+    String(now.getUTCFullYear()),
+    String(now.getUTCMonth() + 1).padStart(2, "0"),
+    "secret.png.age",
+  );
+  await expect.poll(() => existsSync(file), { timeout: 30_000 }).toBe(true);
+  expect(readFileSync(file).subarray(0, 21).toString()).toBe("age-encryption.org/v1");
+  await page.reload();
+  await page.getByRole("button", { name: /^Added / }).click();
+  await expect(page.getByRole("dialog").getByText("200 × 100")).toBeVisible();
+  await expect(page.getByRole("dialog").locator("img")).toBeVisible();
+
+  // The key, after the password.
+  await page.goto("/settings?tab=storage");
+  await page.getByRole("button", { name: "Export key" }).click();
+  const exp = page.getByRole("dialog", { name: "Export the key of “Vault”" });
+  await exp.getByLabel("Your password").fill(PASSWORD);
+  await exp.getByRole("button", { name: "Show the key" }).click();
+  await expect(exp.getByRole("textbox", { name: "Export key" })).toHaveValue(/^AGE-SECRET-KEY-1/);
+
+  // Private spaces can be encrypted too.
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Encrypt members' private files").click();
+  await expect(page.getByText("Private files are encrypted")).toBeVisible();
+  expect((await api("GET", "/api/storage", owner.token)).json.encrypt_private).toBe(true);
 });

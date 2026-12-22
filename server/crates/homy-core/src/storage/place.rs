@@ -1,9 +1,10 @@
 //! Moving files to where they belong: the storage their route points to, under their readable
 //! path. Each move copies, checks the copy's size, switches the database, then deletes the old
-//! copy, so a file is readable throughout and an interrupted move just runs again.
+//! copy, so a file is readable throughout and an interrupted move just runs again. The same move
+//! encrypts or decrypts a file when the key it should have changes (see [`super::crypt`]).
 
 use super::layout::{self, Placement};
-use super::{Stores, locations, unreachable};
+use super::{Stores, crypt, locations, unreachable};
 use crate::{Error, Result};
 use bytes::Bytes;
 use homy_storage::{Storage, StorageError};
@@ -22,10 +23,13 @@ const PLACE_ATTEMPTS: i32 = 200;
 /// How long a file may wait for the item that uses it before it is filed under `Other/`.
 const ORPHAN_GRACE_MINUTES: i64 = 10;
 
-/// Whether the household has connected storages at all; nothing to place otherwise.
+/// Whether files of the household may need to move: it has connected storages, encrypts
+/// private spaces, or has encrypted files. Nothing to place otherwise.
 async fn has_locations(db: &PgPool, household_id: Uuid) -> Result<bool> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM storage_locations WHERE household_id = $1)",
+        "SELECT EXISTS (SELECT 1 FROM storage_locations WHERE household_id = $1)
+             OR EXISTS (SELECT 1 FROM households WHERE id = $1 AND encrypt_private)
+             OR EXISTS (SELECT 1 FROM files WHERE household_id = $1 AND identity_id IS NOT NULL)",
     )
     .bind(household_id)
     .fetch_one(db)
@@ -66,8 +70,10 @@ pub async fn queue(db: &PgPool, household_id: Uuid, files: &[Uuid], delay: Durat
     Ok(())
 }
 
-/// After an item was renamed or moved: files on a storage move to their new path; files still
-/// waiting to be placed go now. Files on the Homy server stay until the owner moves them.
+/// After an item was renamed or moved: files on a storage move to their new path, and files whose
+/// key may change (encrypted ones, private ones when private spaces are encrypted) are
+/// re-encrypted; files still waiting to be placed go now. Other files on the Homy server stay
+/// until the owner moves them.
 async fn relayout(db: &PgPool, household_id: Uuid, files: Vec<Uuid>) -> Result<()> {
     if files.is_empty() {
         return Ok(());
@@ -80,11 +86,14 @@ async fn relayout(db: &PgPool, household_id: Uuid, files: Vec<Uuid>) -> Result<(
     .bind(files.iter().map(Uuid::to_string).collect::<Vec<_>>())
     .execute(db)
     .await?;
-    let stored: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM files WHERE id = ANY($1) AND location_id IS NOT NULL")
-            .bind(&files)
-            .fetch_all(db)
-            .await?;
+    let stored: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT f.id FROM files f JOIN households h ON h.id = f.household_id
+             WHERE f.id = ANY($1) AND (f.location_id IS NOT NULL OR f.identity_id IS NOT NULL
+                                       OR (h.encrypt_private AND f.owner_id IS NOT NULL))",
+    )
+    .bind(&files)
+    .fetch_all(db)
+    .await?;
     queue(db, household_id, &stored, Duration::ZERO).await
 }
 
@@ -141,8 +150,22 @@ async fn location_name(db: &PgPool, id: Uuid) -> String {
         .unwrap_or_else(|| "storage".into())
 }
 
-/// Read a stored file wherever it is. An unreachable storage answers 503.
+/// Read a stored file wherever it is, decrypted. An unreachable storage answers 503.
 pub async fn read(
+    db: &PgPool,
+    stores: &Stores,
+    location: Option<Uuid>,
+    key: &str,
+    identity: Option<Uuid>,
+) -> Result<Bytes> {
+    let raw = read_raw(db, stores, location, key).await?;
+    match identity {
+        Some(i) => crypt::decrypt(db, stores, i, raw).await,
+        None => Ok(raw),
+    }
+}
+
+async fn read_raw(
     db: &PgPool,
     stores: &Stores,
     location: Option<Uuid>,
@@ -174,14 +197,15 @@ struct FileRow {
     storage_key: String,
     sha256: String,
     filename: String,
-    size_bytes: i64,
+    owner_id: Option<Uuid>,
+    identity_id: Option<Uuid>,
     /// Created within the grace period.
     young: bool,
 }
 
 async fn file_row(db: &PgPool, id: Uuid) -> Result<Option<FileRow>> {
     Ok(sqlx::query_as(
-        "SELECT household_id, location_id, storage_key, sha256, filename, size_bytes,
+        "SELECT household_id, location_id, storage_key, sha256, filename, owner_id, identity_id,
                 created_at > now() - make_interval(mins => $2) AS young
          FROM files WHERE id = $1",
     )
@@ -191,9 +215,13 @@ async fn file_row(db: &PgPool, id: Uuid) -> Result<Option<FileRow>> {
     .await?)
 }
 
-/// The server key of content: shared by every file of the household with the same bytes.
-fn server_key(household_id: Uuid, sha: &str) -> String {
-    format!("households/{household_id}/{sha}")
+/// The server key of content: shared by every file of the household with the same bytes (and
+/// the same key, when encrypted).
+pub(crate) fn server_key(household_id: Uuid, sha: &str, identity: Option<Uuid>) -> String {
+    match identity {
+        None => format!("households/{household_id}/{sha}"),
+        Some(i) => format!("households/{household_id}/{sha}.{i}{}", crypt::SUFFIX),
+    }
 }
 
 /// Holds a per-file advisory lock on its own connection until dropped.
@@ -250,24 +278,33 @@ async fn place_locked(db: &PgPool, stores: &Stores, file_id: Uuid) -> Result<()>
         None => layout::other(&f.filename),
     };
     let dest = locations::destination(db, f.household_id, placement.target).await?;
+    let want = crypt::wanted(db, stores, f.household_id, dest, f.owner_id).await?;
     match dest {
-        None => to_server(db, stores, &f, file_id).await,
-        Some(l) => to_location(db, stores, &f, file_id, l, &placement).await,
+        None => to_server(db, stores, &f, file_id, want).await,
+        Some(l) => to_location(db, stores, &f, file_id, l, &placement, want).await,
     }
 }
 
-async fn copy(db: &PgPool, stores: &Stores, f: &FileRow, to: &Storage, key: &str) -> Result<()> {
-    let bytes = read(db, stores, f.location_id, &f.storage_key).await?;
-    to.put(key, bytes).await.map_err(Error::internal)?;
-    let size = to
-        .stat(key)
-        .await
-        .map_err(Error::internal)?
-        .map(|m| m.size as i64);
-    if size != Some(f.size_bytes) {
+/// Copy the file to `key` on `to`, encrypted with `want` if set, and check the copy's size.
+async fn copy(
+    db: &PgPool,
+    stores: &Stores,
+    f: &FileRow,
+    to: &Storage,
+    key: &str,
+    want: Option<Uuid>,
+) -> Result<()> {
+    let plain = read(db, stores, f.location_id, &f.storage_key, f.identity_id).await?;
+    let data = match want {
+        Some(i) => crypt::encrypt(db, i, &plain).await?,
+        None => plain,
+    };
+    let expected = data.len() as u64;
+    to.put(key, data).await.map_err(Error::internal)?;
+    let size = to.stat(key).await.map_err(Error::internal)?.map(|m| m.size);
+    if size != Some(expected) {
         return Err(Error::internal(format!(
-            "copy of {key} has {size:?} bytes, expected {}",
-            f.size_bytes
+            "copy of {key} has {size:?} bytes, expected {expected}"
         )));
     }
     Ok(())
@@ -295,11 +332,17 @@ async fn drop_old(db: &PgPool, stores: &Stores, location: Option<Uuid>, key: &st
     }
 }
 
-async fn to_server(db: &PgPool, stores: &Stores, f: &FileRow, file_id: Uuid) -> Result<()> {
-    let Some(from) = f.location_id else {
-        return Ok(()); // already there
-    };
-    let key = server_key(f.household_id, &f.sha256);
+async fn to_server(
+    db: &PgPool,
+    stores: &Stores,
+    f: &FileRow,
+    file_id: Uuid,
+    want: Option<Uuid>,
+) -> Result<()> {
+    if f.location_id.is_none() && f.identity_id == want {
+        return Ok(()); // already there, as it should be
+    }
+    let key = server_key(f.household_id, &f.sha256, want);
     let present: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM files WHERE location_id IS NULL AND storage_key = $1)",
     )
@@ -307,30 +350,35 @@ async fn to_server(db: &PgPool, stores: &Stores, f: &FileRow, file_id: Uuid) -> 
     .fetch_one(db)
     .await?;
     if !present {
-        copy(db, stores, f, stores.server(), &key).await?;
+        copy(db, stores, f, stores.server(), &key, want).await?;
     }
     let mut tx = db.begin().await?;
-    sqlx::query("UPDATE files SET location_id = NULL, storage_key = $2 WHERE id = $1")
-        .bind(file_id)
-        .bind(&key)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE files SET location_id = NULL, storage_key = $2, identity_id = $3 WHERE id = $1",
+    )
+    .bind(file_id)
+    .bind(&key)
+    .bind(want)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM storage_paths WHERE file_id = $1")
         .bind(file_id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    drop_old(db, stores, Some(from), &f.storage_key).await
+    drop_old(db, stores, f.location_id, &f.storage_key).await
 }
 
-/// Claim a free path for the file on the location: `wanted`, else `wanted (2)` and so on.
-/// Paths that exist on the storage without being Homy's are skipped, never overwritten.
+/// Claim a free path for the file on the location: `wanted`, else `wanted (2)` and so on, with
+/// `.age` after it when `encrypted`. Paths that exist on the storage without being Homy's are
+/// skipped, never overwritten.
 async fn claim(
     db: &PgPool,
     storage: &Storage,
     location: Uuid,
     file_id: Uuid,
     wanted: &str,
+    encrypted: bool,
 ) -> Result<String> {
     let release = |key: String| async move {
         sqlx::query(
@@ -343,7 +391,10 @@ async fn claim(
         .await
     };
     for n in 1..1000 {
-        let path = layout::with_suffix(wanted, n);
+        let mut path = layout::with_suffix(wanted, n);
+        if encrypted {
+            path.push_str(crypt::SUFFIX);
+        }
         let key = layout::path_key(&path);
         // `inserted` is false when the claim already existed: ours from an earlier attempt, or
         // another file's.
@@ -385,16 +436,26 @@ async fn to_location(
     file_id: Uuid,
     dest: Uuid,
     placement: &Placement,
+    want: Option<Uuid>,
 ) -> Result<()> {
-    if f.location_id == Some(dest) && layout::same_place(&f.storage_key, &placement.path) {
+    let same_key = f.identity_id == want;
+    let plain_path = match f.identity_id {
+        Some(_) => f
+            .storage_key
+            .strip_suffix(crypt::SUFFIX)
+            .unwrap_or(&f.storage_key),
+        None => f.storage_key.as_str(),
+    };
+    if f.location_id == Some(dest) && same_key && layout::same_place(plain_path, &placement.path) {
         return Ok(());
     }
     let storage = stores.location(db, dest).await?;
-    let path = claim(db, &storage, dest, file_id, &placement.path).await?;
-    let moved = if f.location_id == Some(dest) {
+    let path = claim(db, &storage, dest, file_id, &placement.path, want.is_some()).await?;
+    let in_place = f.location_id == Some(dest) && same_key;
+    let moved = if in_place {
         rename(&storage, f, &path).await
     } else {
-        copy(db, stores, f, &storage, &path).await
+        copy(db, stores, f, &storage, &path, want).await
     };
     if let Err(e) = moved {
         sqlx::query("DELETE FROM storage_paths WHERE location_id = $1 AND path_key = $2")
@@ -408,12 +469,15 @@ async fn to_location(
         return Err(e);
     }
     let mut tx = db.begin().await?;
-    sqlx::query("UPDATE files SET location_id = $2, storage_key = $3 WHERE id = $1")
-        .bind(file_id)
-        .bind(dest)
-        .bind(&path)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE files SET location_id = $2, storage_key = $3, identity_id = $4 WHERE id = $1",
+    )
+    .bind(file_id)
+    .bind(dest)
+    .bind(&path)
+    .bind(want)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "DELETE FROM storage_paths WHERE file_id = $1 AND NOT (location_id = $2 AND path_key = $3)",
     )
@@ -423,25 +487,29 @@ async fn to_location(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    if f.location_id == Some(dest) {
-        return Ok(()); // renamed in place
+    if in_place {
+        return Ok(()); // renamed
     }
     drop_old(db, stores, f.location_id, &f.storage_key).await
 }
 
 /// Rename a file within its storage, checking the result.
 async fn rename(storage: &Storage, f: &FileRow, to: &str) -> Result<()> {
+    let before = storage
+        .stat(&f.storage_key)
+        .await
+        .map_err(Error::internal)?
+        .map(|m| m.size);
     match storage.rename(&f.storage_key, to).await {
         // An earlier attempt renamed it but didn't get to record it.
         Ok(()) | Err(StorageError::NotFound) => {}
         Err(e) => return Err(Error::internal(e)),
     }
     match storage.stat(to).await.map_err(Error::internal)? {
-        Some(m) if m.size as i64 == f.size_bytes => Ok(()),
+        Some(m) if before.is_none_or(|b| b == m.size) => Ok(()),
         other => Err(Error::internal(format!(
-            "renamed {to} has {:?} bytes, expected {}",
+            "renamed {to} has {:?} bytes, expected {before:?}",
             other.map(|m| m.size),
-            f.size_bytes
         ))),
     }
 }

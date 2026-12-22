@@ -11,7 +11,9 @@ import {
   useCurrentHousehold,
   useDeleteStorage,
   useEmptyStorage,
+  useExportStorageKey,
   useMoveStorageFiles,
+  useSetPrivateEncryption,
   useSetStorageRoutes,
   useStorage,
   useTestStorage,
@@ -24,7 +26,9 @@ import {
   FolderTree,
   Globe,
   HardDrive,
+  KeyRound,
   Loader2,
+  Lock,
   Pencil,
   Plus,
   RefreshCw,
@@ -54,6 +58,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { Section } from "./settings";
@@ -113,6 +118,7 @@ export function StorageSettings() {
           </div>
         )}
       </Section>
+      {data && <PrivateSpaces on={data.encrypt_private} />}
       {data && data.locations.length > 0 && (
         <Routes
           locations={data.locations}
@@ -178,6 +184,11 @@ function LocationCard({ location: l, onEdit }: { location: StorageLocation; onEd
             {down && <AlertTriangle aria-hidden />}
             {t(down ? "storage.unreachable" : "storage.ok")}
           </Badge>
+          {l.encrypted && (
+            <Badge variant="outline" className="rounded-full">
+              <Lock aria-hidden /> {t("storage.encrypted")}
+            </Badge>
+          )}
         </div>
         <p className="truncate text-sm text-muted-foreground">{describe(l)}</p>
         <p className="text-sm text-muted-foreground">
@@ -195,6 +206,24 @@ function LocationCard({ location: l, onEdit }: { location: StorageLocation; onEd
         {down && l.last_error && <p className="text-sm text-destructive">{l.last_error}</p>}
       </div>
       <div className="flex gap-1">
+        {l.encrypted && (
+          <ExportKey
+            locationId={l.id}
+            name={l.name}
+            trigger={(open) => (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                aria-label={t("storage.exportKey")}
+                title={t("storage.exportKey")}
+                onClick={open}
+              >
+                <KeyRound />
+              </Button>
+            )}
+          />
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -453,6 +482,7 @@ function LocationDialog({
   const [kind, setKind] = useState<StorageKind>((location?.kind as StorageKind) ?? "smb");
   const [name, setName] = useState(location?.name ?? "");
   const [root, setRoot] = useState(location ? location.root || "/" : "Homy");
+  const [encrypted, setEncrypted] = useState(location?.encrypted ?? false);
   const [fields, setFields] = useState<Fields>(() => initialFields(location));
   const create = useCreateStorage();
   const update = useUpdateStorage();
@@ -487,6 +517,7 @@ function LocationDialog({
   const body = (): NewStorageLocation => ({
     name: name.trim() || t(`storage.kind_${kind}`),
     root,
+    encrypted,
     settings: toSettings(kind, fields),
   });
 
@@ -498,7 +529,15 @@ function LocationDialog({
     };
     const onError = (err: unknown) => toast.error(errorMessage(err, t));
     if (location) {
-      update.mutate({ id: location.id, ...body() }, { onSuccess: done, onError });
+      update.mutate(
+        {
+          id: location.id,
+          ...body(),
+          // Re-encrypting runs over every file: send it only when it changes.
+          encrypted: encrypted === location.encrypted ? undefined : encrypted,
+        },
+        { onSuccess: done, onError },
+      );
     } else {
       create.mutate(body(), { onSuccess: done, onError });
     }
@@ -628,6 +667,13 @@ function LocationDialog({
             />
             <p className="text-xs text-muted-foreground">{t("storage.rootHint")}</p>
           </div>
+          <div className="flex items-start justify-between gap-4 rounded-2xl bg-secondary p-4">
+            <div className="grid gap-1">
+              <Label htmlFor="storage-encrypt">{t("storage.encrypt")}</Label>
+              <p className="text-xs text-muted-foreground">{t("storage.encryptHint")}</p>
+            </div>
+            <Switch id="storage-encrypt" checked={encrypted} onCheckedChange={setEncrypted} />
+          </div>
           <DialogFooter className="gap-2">
             <Button
               type="button"
@@ -652,5 +698,122 @@ function LocationDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function PrivateSpaces({ on }: { on: boolean }) {
+  const { t } = useTranslation();
+  const set = useSetPrivateEncryption();
+  return (
+    <Section title={t("storage.privateTitle")} hint={t("storage.privateHint")}>
+      <div className="grid gap-4">
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="encrypt-private">{t("storage.privateSwitch")}</Label>
+          <Switch
+            id="encrypt-private"
+            checked={on}
+            disabled={set.isPending}
+            onCheckedChange={(v) =>
+              set.mutate(v, {
+                onSuccess: () => toast.success(t(v ? "storage.privateOn" : "storage.privateOff")),
+                onError: (err) => toast.error(errorMessage(err, t)),
+              })
+            }
+          />
+        </div>
+        {on && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="flex-1 text-sm text-muted-foreground">{t("storage.lostKey")}</p>
+            <ExportKey
+              name={t("storage.privateKeyName")}
+              trigger={(open) => (
+                <Button variant="outline" size="sm" className="rounded-full" onClick={open}>
+                  <KeyRound /> {t("storage.exportKey")}
+                </Button>
+              )}
+            />
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+/** Asks for the password again, then shows an age key and how to use it. */
+function ExportKey({
+  locationId,
+  name,
+  trigger,
+}: {
+  locationId?: string;
+  name: string;
+  trigger: (open: () => void) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const exportKey = useExportStorageKey();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const key = exportKey.data?.key;
+  const close = (o: boolean) => {
+    setOpen(o);
+    if (!o) {
+      setPassword("");
+      exportKey.reset();
+    }
+  };
+  return (
+    <>
+      {trigger(() => setOpen(true))}
+      <Dialog open={open} onOpenChange={close}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("storage.exportTitle", { name })}</DialogTitle>
+            <DialogDescription>{t("storage.exportHint")}</DialogDescription>
+          </DialogHeader>
+          {key ? (
+            <div className="grid gap-3">
+              <Textarea
+                readOnly
+                aria-label={t("storage.exportKey")}
+                value={key}
+                rows={2}
+                className="rounded-xl font-mono text-xs"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <p className="text-sm text-muted-foreground">{t("storage.exportUse")}</p>
+            </div>
+          ) : (
+            <form
+              className="grid gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                exportKey.mutate(
+                  { location_id: locationId ?? null, password },
+                  { onError: (err) => toast.error(errorMessage(err, t)) },
+                );
+              }}
+            >
+              <div className="grid gap-2">
+                <Label htmlFor="export-password">{t("storage.exportPassword")}</Label>
+                <Input
+                  id="export-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-11 rounded-xl"
+                />
+              </div>
+              <DialogFooter>
+                <Button type="submit" disabled={!password || exportKey.isPending}>
+                  {exportKey.isPending && <Loader2 className="animate-spin" />}
+                  {t("storage.exportShow")}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

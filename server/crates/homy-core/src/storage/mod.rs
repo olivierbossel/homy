@@ -4,13 +4,14 @@
 //! path (`Photos/Family/2026/12/IMG_1234.jpg`), and moves it again when it is renamed or its
 //! route changes. The database stays the source of truth.
 
+pub mod crypt;
 pub mod layout;
 pub mod locations;
 pub mod place;
 
 pub use locations::{
-    Location, LocationSettings, MoveStatus, NewLocation, Route, SetRoutes, StorageOverview, Target,
-    UpdateLocation,
+    ExportKey, ExportedKey, Location, LocationSettings, MoveStatus, NewLocation, Route,
+    SetPrivateEncryption, SetRoutes, StorageOverview, Target, UpdateLocation,
 };
 pub use place::{DELETE_JOB, PLACE_JOB};
 

@@ -75,14 +75,16 @@ pub fn with_suffix(path: &str, n: u32) -> String {
     format!("{dir}{stem} ({n}){ext}")
 }
 
-/// Whether `current` is `wanted`, maybe with a ` (n)` suffix, ignoring case.
+/// Whether `current` is `wanted`, maybe with a ` (n)` suffix.
 pub fn same_place(current: &str, wanted: &str) -> bool {
-    let (c, w) = (current.to_lowercase(), wanted.to_lowercase());
-    if c == w {
+    if current == wanted {
         return true;
     }
-    let (wstem, wext) = split_ext(&w);
-    let Some(rest) = c.strip_prefix(wstem).and_then(|r| r.strip_suffix(wext)) else {
+    let (wstem, wext) = split_ext(wanted);
+    let Some(rest) = current
+        .strip_prefix(wstem)
+        .and_then(|r| r.strip_suffix(wext))
+    else {
         return false;
     };
     rest.strip_prefix(" (")
@@ -260,8 +262,9 @@ mod tests {
         assert_eq!(with_suffix("Photos/a.jpg", 1), "Photos/a.jpg");
         assert_eq!(with_suffix("Photos/a.jpg", 2), "Photos/a (2).jpg");
         assert_eq!(with_suffix("Other/README", 3), "Other/README (3)");
-        assert!(same_place("Photos/A (2).JPG", "Photos/a.jpg"));
-        assert!(same_place("Photos/a.jpg", "photos/A.jpg"));
+        assert!(same_place("Photos/a (2).jpg", "Photos/a.jpg"));
+        // A rename that only changes case still renames.
+        assert!(!same_place("Photos/a.jpg", "Photos/A.jpg"));
         assert!(!same_place("Photos/a (x).jpg", "Photos/a.jpg"));
         assert!(!same_place("Photos/b.jpg", "Photos/a.jpg"));
     }

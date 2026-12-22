@@ -212,7 +212,9 @@ async fn put(
     let filename = clean_filename(filename);
     let mime = guess_mime(&filename, mime);
     let sha = format!("{:x}", Sha256::digest(&bytes));
-    let key = format!("households/{household_id}/{sha}");
+    // A private file in a household that encrypts private spaces is never stored in the clear.
+    let identity = crate::storage::crypt::wanted(db, storage, household_id, None, owner).await?;
+    let key = place::server_key(household_id, &sha, identity);
     if quota {
         check_quota(db, household_id, owner, &key, bytes.len() as i64).await?;
     }
@@ -225,16 +227,21 @@ async fn put(
     .fetch_optional(db)
     .await?;
     if exists.is_none() {
+        let data = match identity {
+            Some(i) => crate::storage::crypt::encrypt(db, i, &bytes).await?,
+            None => bytes.clone(),
+        };
         storage
             .server()
-            .put(&key, bytes.clone())
+            .put(&key, data)
             .await
             .map_err(Error::internal)?;
     }
     let id = new_id();
     sqlx::query(
-        "INSERT INTO files (id, household_id, storage_key, sha256, filename, mime, size_bytes, created_by, owner_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "INSERT INTO files (id, household_id, storage_key, sha256, filename, mime, size_bytes,
+                            created_by, owner_id, identity_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(id)
     .bind(household_id)
@@ -245,6 +252,7 @@ async fn put(
     .bind(bytes.len() as i64)
     .bind(user_id)
     .bind(owner)
+    .bind(identity)
     .execute(db)
     .await?;
     // Written to the Homy server first; then moved to the storage its route points to.
@@ -259,20 +267,35 @@ pub async fn content(
     household_id: Uuid,
     file_id: Uuid,
 ) -> Result<FileContent> {
-    let row: Option<(Option<Uuid>, String, String, String)> = sqlx::query_as(
-        "SELECT location_id, storage_key, mime, filename FROM files
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        location_id: Option<Uuid>,
+        storage_key: String,
+        identity_id: Option<Uuid>,
+        mime: String,
+        filename: String,
+    }
+    let row: Row = sqlx::query_as(
+        "SELECT location_id, storage_key, identity_id, mime, filename FROM files
          WHERE id = $1 AND household_id = $2",
     )
     .bind(file_id)
     .bind(household_id)
     .fetch_optional(db)
+    .await?
+    .ok_or_else(|| Error::not_found("file"))?;
+    let bytes = place::read(
+        db,
+        storage,
+        row.location_id,
+        &row.storage_key,
+        row.identity_id,
+    )
     .await?;
-    let (location, key, mime, filename) = row.ok_or_else(|| Error::not_found("file"))?;
-    let bytes = place::read(db, storage, location, &key).await?;
     Ok(FileContent {
         bytes,
-        mime,
-        filename,
+        mime: row.mime,
+        filename: row.filename,
     })
 }
 

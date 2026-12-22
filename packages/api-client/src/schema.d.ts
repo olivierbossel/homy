@@ -1757,6 +1757,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage/keys/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export an encryption key, to open files without Homy (`age -d -i key.txt file.age`). */
+        post: operations["export_storage_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage/locations": {
         parameters: {
             query?: never;
@@ -1854,6 +1871,23 @@ export interface paths {
         put?: never;
         /** Move every file to where its route points. */
         post: operations["move_storage_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/private-encryption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Encrypt members' private files, wherever they are stored (or stop). */
+        put: operations["set_private_encryption"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2519,6 +2553,22 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description Which key to export: a storage's, or the household's key for private spaces. */
+        ExportKey: {
+            /**
+             * Format: uuid
+             * @description The storage; leave out for the private-spaces key.
+             */
+            location_id?: string | null;
+            /** @description The owner's password, again. */
+            password: string;
+        };
+        ExportedKey: {
+            /** @description The age secret key (`AGE-SECRET-KEY-1…`). Keep it safe: it opens every file it encrypted. */
+            key: string;
+            /** @description Its public half (`age1…`). */
+            recipient: string;
+        };
         /** @enum {string} */
         ExternalStorage: "off" | "admins" | "owners";
         /** @description What the model read from the file. */
@@ -2868,6 +2918,8 @@ export interface components {
             config: Record<string, never>;
             /** Format: date-time */
             created_at: string;
+            /** @description Files on it are encrypted (age), and named `….age`. */
+            encrypted: boolean;
             /**
              * Format: int64
              * @description Files Homy keeps there, and their size.
@@ -3185,6 +3237,8 @@ export interface components {
             space?: null | components["schemas"]["Space"];
         };
         NewLocation: {
+            /** @description Encrypt the files Homy puts there. */
+            encrypted?: boolean;
             name: string;
             /** @description Default `Homy`. Use `/` for the top of the storage. */
             root?: string | null;
@@ -3474,6 +3528,9 @@ export interface components {
             /** Format: int32 */
             weekday?: number | null;
         };
+        SetPrivateEncryption: {
+            enabled: boolean;
+        };
         SetRoutes: {
             /** @description Also move the files already stored to their new storage. */
             move_existing?: boolean;
@@ -3565,6 +3622,8 @@ export interface components {
         StorageOverview: {
             /** @description Whether this member may connect storages here. */
             allowed: boolean;
+            /** @description Members' private files are encrypted, wherever they are stored. */
+            encrypt_private: boolean;
             /** @description Folders on the server an installation admin may connect (empty for others). */
             folder_roots: string[];
             locations: components["schemas"]["Location"][];
@@ -3843,6 +3902,8 @@ export interface components {
             space?: null | components["schemas"]["Space"];
         };
         UpdateLocation: {
+            /** @description Turning it on or off re-encrypts or decrypts the files already there. */
+            encrypted?: boolean | null;
             name?: string | null;
             root?: string | null;
             settings?: null | components["schemas"]["LocationSettings"];
@@ -7603,6 +7664,41 @@ export interface operations {
             };
         };
     };
+    export_storage_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportKey"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportedKey"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     create_storage_location: {
         parameters: {
             query?: never;
@@ -7777,6 +7873,29 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveStatus"];
+                };
+            };
+        };
+    };
+    set_private_encryption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPrivateEncryption"];
+            };
+        };
         responses: {
             200: {
                 headers: {

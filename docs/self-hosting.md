@@ -87,6 +87,21 @@ inbox, thumbnails, and everything else.
   without it, the storages' passwords must be entered again.
 - Removing a household leaves the files on its own storages where they are.
 
+### Encryption
+
+- **A whole storage:** turn on "Encrypt files on this storage". Files are stored in the
+  [age](https://age-encryption.org) format and named `….age`. Folder and file names stay
+  readable. Turning it on or off later re-encrypts or decrypts the files already there.
+- **Members' private spaces:** turn on "Encrypt members' private files". Everything members keep
+  in their own space is then encrypted wherever it is stored, the Homy server included. New
+  private files are never written in the clear.
+- Homy holds the keys (sealed with the server key), so photos, search, OCR and the assistant keep
+  working. To open files without Homy, export a key (it asks for your password again):
+
+  ```bash
+  age -d -i homy-key.txt photo.jpg.age > photo.jpg
+  ```
+
 In **Installation → Settings**, an admin chooses who may connect storages (household owners,
 only admins, or no one), and whether storages may be on private networks. Turn private networks
 off on a server you share with people you don't know, so a household can't use a "storage" to

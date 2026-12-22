@@ -413,6 +413,26 @@ export const en = {
     connect: "Connect",
     save: "Save",
     connected: "“{{name}}” is connected",
+    encrypt: "Encrypt files on this storage",
+    encryptHint:
+      "Files are stored encrypted (age) and named “….age”. Homy still shows and searches them. Without Homy, open them with the exported key.",
+    encrypted: "Encrypted",
+    privateTitle: "Private spaces",
+    privateHint:
+      "Encrypt what members keep in their own space, wherever it is stored, including on the Homy server.",
+    privateSwitch: "Encrypt members' private files",
+    privateOn: "Private files are encrypted",
+    privateOff: "Private files are no longer encrypted",
+    exportKey: "Export key",
+    exportTitle: "Export the key of “{{name}}”",
+    exportHint:
+      "Anyone with this key can open the files it encrypted. Enter your password to show it.",
+    exportPassword: "Your password",
+    exportShow: "Show the key",
+    exportUse:
+      "Save it as homy-key.txt somewhere safe. To open a file without Homy: age -d -i homy-key.txt photo.jpg.age > photo.jpg",
+    privateKeyName: "private spaces",
+    lostKey: "Back up the server key (HOMY_SECRET_KEY) too: Homy needs it to read encrypted files.",
     cancel: "Cancel",
   },
   guest: {

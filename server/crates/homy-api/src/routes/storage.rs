@@ -11,8 +11,8 @@ use homy_core::{
     Result,
     households::Role,
     storage::{
-        Location, MoveStatus, NewLocation, Route, SetRoutes, StorageOverview, UpdateLocation,
-        locations,
+        ExportKey, ExportedKey, Location, MoveStatus, NewLocation, Route, SetPrivateEncryption,
+        SetRoutes, StorageOverview, UpdateLocation, locations,
     },
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -28,6 +28,34 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(empty_storage_location))
         .routes(routes!(set_storage_routes))
         .routes(routes!(move_storage_files))
+        .routes(routes!(set_private_encryption))
+        .routes(routes!(export_storage_key))
+}
+
+/// Encrypt members' private files, wherever they are stored (or stop).
+#[utoipa::path(put, path = "/storage/private-encryption", tag = "storage",
+    request_body = SetPrivateEncryption, responses((status = 200, body = MoveStatus)))]
+async fn set_private_encryption(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<SetPrivateEncryption>,
+) -> Result<Json<MoveStatus>> {
+    Ok(Json(
+        locations::set_private_encryption(&s.db, &a, input).await?,
+    ))
+}
+
+/// Export an encryption key, to open files without Homy (`age -d -i key.txt file.age`).
+#[utoipa::path(post, path = "/storage/keys/export", tag = "storage", request_body = ExportKey,
+    responses((status = 200, body = ExportedKey), (status = 403), (status = 404)))]
+async fn export_storage_key(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<ExportKey>,
+) -> Result<Json<ExportedKey>> {
+    Ok(Json(
+        locations::export_key(&s.db, &s.storage, &a, input).await?,
+    ))
 }
 
 /// The household's storages, where each kind of data goes, and moves in progress (owner).
