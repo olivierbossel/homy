@@ -1,8 +1,8 @@
 import zlib from "node:zlib";
 import { type Browser, expect, type Page } from "@playwright/test";
-import { API_URL } from "../playwright.config";
+import { API_URL, TELEGRAM_URL } from "../playwright.config";
 
-export { API_URL };
+export { API_URL, TELEGRAM_URL };
 
 export const PASSWORD = "correct horse battery";
 
@@ -143,4 +143,49 @@ export function png(width = 64, height = 48, rgb: [number, number, number] = [22
       chunk("IEND", Buffer.alloc(0)),
     ]),
   );
+}
+
+/** Messages the household's bot sent to a Telegram chat (through the e2e fake). */
+export async function telegramSent(chatId: string): Promise<{ text: string }[]> {
+  return (await fetch(`${TELEGRAM_URL}/e2e/sent?chat_id=${chatId}`)).json();
+}
+
+/**
+ * Connect the household's Telegram bot (the e2e fake) and link `member`'s chat the way a member
+ * does: a link code, sent to the bot as `/start <code>`. Returns the chat id.
+ */
+export async function linkTelegram(owner: Member, member: Member): Promise<string> {
+  const token = `${Date.now()}:E2E${Math.random().toString(36).slice(2).padEnd(24, "x")}`;
+  const bot = await api("PUT", "/api/channels/telegram", owner.token, { token });
+  expect(bot.status, JSON.stringify(bot.json)).toBe(200);
+  const code = await api("POST", "/api/channels/link-codes", member.token, {
+    channel: "telegram",
+    lang: "en",
+    tz: "Europe/Zurich",
+  });
+  expect(code.status, JSON.stringify(code.json)).toBe(201);
+  const chatId = String(100000 + Math.floor(Math.random() * 900000));
+  await fetch(`${TELEGRAM_URL}/e2e/updates`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      token,
+      update: {
+        update_id: 1,
+        message: {
+          message_id: 1,
+          chat: { id: Number(chatId), type: "private" },
+          from: { id: Number(chatId), first_name: member.name },
+          text: `/start ${code.json.code}`,
+        },
+      },
+    }),
+  });
+  // The bot picks it up on its next poll (bots start within ~10 s).
+  await expect
+    .poll(async () => (await api("GET", "/api/channels/links", member.token)).json.length, {
+      timeout: 30_000,
+    })
+    .toBe(1);
+  return chatId;
 }

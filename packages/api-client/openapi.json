@@ -3594,6 +3594,110 @@
         }
       }
     },
+    "/api/me/digest": {
+      "get": {
+        "tags": [
+          "digests"
+        ],
+        "summary": "My digest in this household.",
+        "operationId": "my_digest",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "digests"
+        ],
+        "summary": "Turn my digest on (needs a linked chat) or off, and choose when it comes.",
+        "operationId": "set_my_digest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDigest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/me/digest/preview": {
+      "get": {
+        "tags": [
+          "digests"
+        ],
+        "summary": "What my digest would say today.",
+        "operationId": "preview_my_digest",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/digest/send": {
+      "post": {
+        "tags": [
+          "digests"
+        ],
+        "summary": "Send today's digest to my linked chats now.",
+        "operationId": "send_my_digest",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestSent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/me/preferences": {
       "get": {
         "tags": [
@@ -6211,6 +6315,67 @@
           }
         }
       },
+      "DigestPreview": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The message, or `None` when there is nothing to tell (no digest would be sent)."
+          }
+        }
+      },
+      "DigestSent": {
+        "type": "object",
+        "required": [
+          "sent"
+        ],
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chats it went to."
+          }
+        }
+      },
+      "DigestSettings": {
+        "type": "object",
+        "description": "A member's digest in the current household.",
+        "required": [
+          "every",
+          "hour",
+          "weekday",
+          "linked_chats",
+          "channels_allowed"
+        ],
+        "properties": {
+          "channels_allowed": {
+            "type": "boolean",
+            "description": "The owner allows this member's chat channels."
+          },
+          "every": {
+            "type": "string",
+            "description": "`off`, `daily` or `weekly`."
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Local hour it is sent at, 0–23."
+          },
+          "linked_chats": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chats the member linked in this household; digests need one."
+          },
+          "weekday": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Day of a weekly digest, ISO (1 = Monday … 7 = Sunday)."
+          }
+        }
+      },
       "Document": {
         "type": "object",
         "required": [
@@ -8818,6 +8983,32 @@
           "amount_minor": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "SetDigest": {
+        "type": "object",
+        "required": [
+          "every"
+        ],
+        "properties": {
+          "every": {
+            "type": "string",
+            "description": "`off`, `daily` or `weekly`."
+          },
+          "hour": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "weekday": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },

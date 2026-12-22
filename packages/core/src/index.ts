@@ -16,6 +16,7 @@ export * from "./hooks/ai";
 export * from "./hooks/assistant";
 export * from "./hooks/auth";
 export * from "./hooks/channels";
+export * from "./hooks/digests";
 export * from "./hooks/households";
 export * from "./hooks/inbox";
 export { keys } from "./hooks/keys";

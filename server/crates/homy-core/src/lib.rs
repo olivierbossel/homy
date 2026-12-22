@@ -6,6 +6,7 @@ pub mod apps;
 pub mod assistant;
 pub mod auth;
 pub mod channels;
+pub mod digests;
 pub mod error;
 pub mod files;
 pub mod heif;

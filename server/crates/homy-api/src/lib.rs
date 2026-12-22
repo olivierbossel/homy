@@ -56,6 +56,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::apps::router())
         .merge(routes::households::router())
         .merge(routes::members::router())
+        .merge(routes::digests::router())
         .merge(routes::assistant::router())
         .merge(routes::channels::router())
 }

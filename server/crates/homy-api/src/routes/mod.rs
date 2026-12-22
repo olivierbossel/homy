@@ -3,6 +3,7 @@ pub mod apps;
 pub mod assistant;
 pub mod auth;
 pub mod channels;
+pub mod digests;
 pub mod health;
 pub mod households;
 pub mod inbox;

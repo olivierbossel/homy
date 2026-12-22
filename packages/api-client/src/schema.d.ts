@@ -1261,6 +1261,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My digest in this household. */
+        get: operations["my_digest"];
+        /** Turn my digest on (needs a linked chat) or off, and choose when it comes. */
+        put: operations["set_my_digest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/digest/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What my digest would say today. */
+        get: operations["preview_my_digest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/digest/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send today's digest to my linked chats now. */
+        post: operations["send_my_digest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/preferences": {
         parameters: {
             query?: never;
@@ -2085,6 +2137,39 @@ export interface components {
         Decision: {
             /** @description `true` approves (and pays the reward), `false` rejects. */
             approve: boolean;
+        };
+        DigestPreview: {
+            /** @description The message, or `None` when there is nothing to tell (no digest would be sent). */
+            text?: string | null;
+        };
+        DigestSent: {
+            /**
+             * Format: int64
+             * @description Chats it went to.
+             */
+            sent: number;
+        };
+        /** @description A member's digest in the current household. */
+        DigestSettings: {
+            /** @description The owner allows this member's chat channels. */
+            channels_allowed: boolean;
+            /** @description `off`, `daily` or `weekly`. */
+            every: string;
+            /**
+             * Format: int32
+             * @description Local hour it is sent at, 0–23.
+             */
+            hour: number;
+            /**
+             * Format: int64
+             * @description Chats the member linked in this household; digests need one.
+             */
+            linked_chats: number;
+            /**
+             * Format: int32
+             * @description Day of a weekly digest, ISO (1 = Monday … 7 = Sunday).
+             */
+            weekday: number;
         };
         Document: {
             /** @description Waiting for a guardian to share it with the Family. */
@@ -2974,6 +3059,14 @@ export interface components {
         SetBudget: {
             /** Format: int64 */
             amount_minor: number;
+        };
+        SetDigest: {
+            /** @description `off`, `daily` or `weekly`. */
+            every: string;
+            /** Format: int32 */
+            hour?: number | null;
+            /** Format: int32 */
+            weekday?: number | null;
         };
         ShoppingItem: {
             /**
@@ -6016,6 +6109,110 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Me"];
                 };
+            };
+        };
+    };
+    my_digest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestSettings"];
+                };
+            };
+        };
+    };
+    set_my_digest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDigest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    preview_my_digest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestPreview"];
+                };
+            };
+        };
+    };
+    send_my_digest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestSent"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

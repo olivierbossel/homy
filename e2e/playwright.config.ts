@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 /** The app (Vite) and a dedicated API with its own database; see README.md. */
 export const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:7420";
 export const API_URL = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8790"}`;
+/** The fake Telegram Bot API that `scripts/start-api.mjs` runs next to the API. */
+export const TELEGRAM_URL = `http://127.0.0.1:${process.env.E2E_TELEGRAM_PORT ?? "8791"}`;
 
 export default defineConfig({
   testDir: "tests",

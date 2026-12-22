@@ -285,6 +285,26 @@ export const fr: Messages = {
     defaultSpaceHint:
       "Fichiers, événements et listes. Vous pouvez choisir un autre espace à chaque fois.",
   },
+  digest: {
+    title: "Résumé",
+    hint: "Un court message dans Telegram ou WhatsApp avec votre journée ou votre semaine : rendez-vous, factures, tâches et ce qui vous attend.",
+    every: "L’envoyer",
+    off: "Jamais",
+    daily: "Chaque jour",
+    weekly: "Chaque semaine",
+    hour: "À",
+    weekday: "Le",
+    preview: "Le résumé d’aujourd’hui dirait",
+    previewEmpty: "Rien à signaler aujourd’hui : aucun résumé ne serait envoyé.",
+    sendNow: "M’en envoyer un maintenant",
+    sent_one: "Envoyé dans votre chat",
+    sent_other: "Envoyé dans {{count}} chats",
+    needsChat:
+      "Les résumés arrivent dans Telegram ou WhatsApp. Reliez d’abord un chat dans Réglages → Canaux.",
+    channelsOff:
+      "Les apps de chat sont désactivées pour vous. Le propriétaire du foyer peut les activer.",
+    saved: "Résumé enregistré",
+  },
   spaces: {
     all: "Tout",
     mine: "Moi",

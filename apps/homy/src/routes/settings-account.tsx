@@ -1,17 +1,24 @@
 import {
+  DIGEST_EVERY,
+  type DigestEvery,
   formatBytes,
   type Language,
   languages,
   localTimeZone,
+  useDigest,
+  useDigestPreview,
   usedShare,
   useMe,
   useMyUsage,
   usePreferences,
+  useSendDigest,
+  useSetDigest,
   useUpdatePreferences,
 } from "@homy/core";
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -23,6 +30,7 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { saveLanguage } from "@/lib/language";
 import { type ThemeMode, useTheme } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 import { Section } from "./settings";
 import { Meter } from "./settings-member";
 
@@ -142,7 +150,168 @@ export function AccountSettings() {
           </Field>
         </div>
       </Section>
+      <Digest />
       <MyUsage />
+    </div>
+  );
+}
+
+const HOURS = [...Array(24).keys()];
+
+/** Weekday names, ISO order (1 = Monday). */
+function weekdays(locale: string): string[] {
+  return Array.from({ length: 7 }, (_, i) =>
+    new Date(2024, 0, 1 + i).toLocaleDateString(locale, { weekday: "long" }),
+  );
+}
+
+function Digest() {
+  const { t, i18n } = useTranslation();
+  const digest = useDigest();
+  const preview = useDigestPreview();
+  const set = useSetDigest();
+  const sendNow = useSendDigest();
+  const d = digest.data;
+  const days = useMemo(() => weekdays(i18n.language), [i18n.language]);
+  if (!d) return null;
+  const canUse = d.channels_allowed && d.linked_chats > 0;
+  const save = (body: { every: string; hour?: number; weekday?: number }) =>
+    set.mutate(body, {
+      onSuccess: () => toast.success(t("digest.saved")),
+      onError: (e) => toast.error(errorMessage(e, t)),
+    });
+
+  return (
+    <Section title={t("digest.title")} hint={t("digest.hint")}>
+      <div className="grid gap-6">
+        {!canUse && (
+          <p className="rounded-2xl bg-secondary px-4 py-3 text-sm text-muted-foreground">
+            {d.channels_allowed ? t("digest.needsChat") : t("digest.channelsOff")}
+          </p>
+        )}
+        <div className="grid gap-6 sm:grid-cols-3">
+          <Field label={t("digest.every")}>
+            <Select
+              value={d.every}
+              disabled={!canUse && d.every === "off"}
+              onValueChange={(v) => save({ every: v })}
+            >
+              <SelectTrigger className="h-11 rounded-xl" aria-label={t("digest.every")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DIGEST_EVERY.map((e: DigestEvery) => (
+                  <SelectItem key={e} value={e}>
+                    {t(`digest.${e}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          {d.every !== "off" && (
+            <Field label={t("digest.hour")}>
+              <Select
+                value={String(d.hour)}
+                onValueChange={(v) => save({ every: d.every, hour: Number(v) })}
+              >
+                <SelectTrigger className="h-11 rounded-xl" aria-label={t("digest.hour")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {HOURS.map((h) => (
+                    <SelectItem key={h} value={String(h)}>
+                      {`${String(h).padStart(2, "0")}:00`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          {d.every === "weekly" && (
+            <Field label={t("digest.weekday")}>
+              <Select
+                value={String(d.weekday)}
+                onValueChange={(v) => save({ every: d.every, weekday: Number(v) })}
+              >
+                <SelectTrigger className="h-11 rounded-xl" aria-label={t("digest.weekday")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {days.map((name, i) => (
+                    <SelectItem key={name} value={String(i + 1)}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        </div>
+        <div className="grid gap-2">
+          <Label>{t("digest.preview")}</Label>
+          {preview.data?.text ? (
+            <DigestText text={preview.data.text} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {preview.isPending ? "…" : t("digest.previewEmpty")}
+            </p>
+          )}
+        </div>
+        {canUse && preview.data?.text && (
+          <Button
+            variant="outline"
+            className="h-11 w-fit rounded-full px-5"
+            disabled={sendNow.isPending}
+            onClick={() =>
+              sendNow.mutate(undefined, {
+                onSuccess: (r) => toast.success(t("digest.sent", { count: r.sent })),
+                onError: (e) => toast.error(errorMessage(e, t)),
+              })
+            }
+          >
+            {t("digest.sendNow")}
+          </Button>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+/** The digest as the chat shows it: `**bold**` lines and `- ` lists. */
+function DigestText({ text }: { text: string }) {
+  const bold = (line: string) =>
+    line.split(/(\*\*[^*]+\*\*)/).map((part, i) =>
+      part.startsWith("**") && part.endsWith("**") ? (
+        // biome-ignore lint/suspicious/noArrayIndexKey: parts of one line never move
+        <strong key={i} className="font-medium">
+          {part.slice(2, -2)}
+        </strong>
+      ) : (
+        part
+      ),
+    );
+  const lines = text.split("\n");
+  return (
+    <div
+      className="grid gap-1 rounded-2xl bg-secondary px-4 py-3 text-sm"
+      data-testid="digest-preview"
+    >
+      {lines.map((line, i) =>
+        line === "" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines of one message never move
+          <span key={i} className="h-1.5" />
+        ) : line.startsWith("- ") ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines of one message never move
+          <p key={i} className="pl-3 before:-ml-3 before:mr-1.5 before:content-['·']">
+            {bold(line.slice(2))}
+          </p>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines of one message never move
+          <p key={i} className={cn(i === lines.length - 1 && "text-muted-foreground")}>
+            {bold(line)}
+          </p>
+        ),
+      )}
     </div>
   );
 }
