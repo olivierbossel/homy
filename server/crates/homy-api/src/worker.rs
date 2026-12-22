@@ -1,7 +1,7 @@
 //! Background job handlers.
 
 use crate::state::AppState;
-use homy_core::documents;
+use homy_core::{documents, inbox};
 use homy_jobs::{Job, Worker};
 use uuid::Uuid;
 
@@ -25,6 +25,22 @@ pub fn worker(state: &AppState) -> Worker {
                     let _ = documents::mark_failed(&s.db, id).await;
                 }
                 result.map_err(|e| e.to_string())
+            }
+        })
+        .handler(inbox::PROCESS_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "item_id")?;
+                    let result = inbox::process(&s.db, &s.storage, &s.config.ai, id).await;
+                    if let Err(e) = &result
+                        && job.attempts >= job.max_attempts
+                    {
+                        let _ = inbox::mark_failed(&s.db, id, &e.to_string()).await;
+                    }
+                    result.map_err(|e| e.to_string())
+                }
             }
         })
         .build()

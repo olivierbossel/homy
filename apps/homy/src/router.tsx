@@ -15,6 +15,7 @@ import { RegisterPage } from "@/routes/register";
 import { SettingsPage } from "@/routes/settings";
 import { TodayPage } from "@/routes/today";
 import { DocumentsPage } from "./routes/documents";
+import { InboxPage } from "./routes/inbox";
 
 /** Requires a server and a session; otherwise routes to /connect or /login. */
 function Protected() {
@@ -39,6 +40,7 @@ function Public() {
 /** Built module screens; anything else shows the placeholder. */
 const pages: Record<string, () => React.JSX.Element> = {
   documents: DocumentsPage,
+  inbox: InboxPage,
 };
 
 const root = createRootRoute({ component: Outlet });

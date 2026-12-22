@@ -1,0 +1,534 @@
+//! Universal inbox: every incoming file is read, classified and filed (or reviewed).
+
+use crate::ai::{self, AiDefaults};
+use crate::documents::{self, KINDS, normalize_tags, pdf_text, truncate};
+use crate::error::{Error, Result};
+use crate::files::{self, FileContent};
+use crate::new_id;
+use bytes::Bytes;
+use chrono::{DateTime, NaiveDate, Utc};
+use homy_ai::{Attachment, ExtractRequest};
+use homy_storage::Storage;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::types::Json;
+use sqlx::{FromRow, PgPool};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// Job kind that reads and classifies an inbox item.
+pub const PROCESS_JOB: &str = "inbox.process";
+/// Confidence at or above which a non-money item is filed without review.
+pub const AUTO_FILE_CONFIDENCE: f32 = 0.9;
+/// Kinds that need the money modules (always reviewed until they can be routed).
+pub const MONEY_KINDS: &[&str] = &["invoice", "receipt"];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct Money {
+    #[serde(default)]
+    pub payee: String,
+    /// Amount in major units (e.g. 84.50); 0 when unknown.
+    #[serde(default)]
+    pub amount: f64,
+    #[serde(default)]
+    pub currency: String,
+    /// YYYY-MM-DD or empty.
+    #[serde(default)]
+    pub due_date: String,
+    #[serde(default)]
+    pub reference: String,
+    #[serde(default)]
+    pub iban: String,
+}
+
+/// What the model read from the file.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct Extraction {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub title: String,
+    /// Document date, YYYY-MM-DD or empty.
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub confidence: f32,
+    #[serde(default)]
+    pub money: Money,
+}
+
+impl Extraction {
+    pub fn date(&self) -> Option<NaiveDate> {
+        NaiveDate::parse_from_str(self.date.trim(), "%Y-%m-%d").ok()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+pub struct InboxItem {
+    pub id: Uuid,
+    /// `processing`, `review`, `filed`, `dismissed` or `failed`.
+    pub status: String,
+    /// `app`, `agent` or `email`.
+    pub source: String,
+    pub note: String,
+    pub filename: String,
+    pub mime: String,
+    pub size_bytes: i64,
+    #[schema(value_type = Option<Extraction>)]
+    pub extraction: Option<Json<Extraction>>,
+    pub confidence: Option<f32>,
+    pub suggested_kind: Option<String>,
+    pub error: Option<String>,
+    /// What the item became, e.g. `document`.
+    pub filed_as: Option<String>,
+    pub filed_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub struct InboxCounts {
+    pub processing: i64,
+    pub review: i64,
+    pub filed: i64,
+    pub dismissed: i64,
+    pub failed: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct InboxPage {
+    pub items: Vec<InboxItem>,
+    pub counts: InboxCounts,
+}
+
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct InboxQuery {
+    /// A status, or `open` (processing, review and failed; the default) or `all`.
+    pub status: Option<String>,
+    pub limit: Option<i64>,
+}
+
+pub struct Incoming {
+    pub filename: String,
+    pub mime: Option<String>,
+    pub bytes: Bytes,
+    pub source: String,
+    pub note: String,
+}
+
+/// Where to file an item. Fields default to what was extracted.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct FileRequest {
+    /// Only `document` for now; money targets arrive with their modules.
+    pub target: String,
+    pub title: Option<String>,
+    pub kind: Option<String>,
+    pub doc_date: Option<NaiveDate>,
+    pub tags: Option<Vec<String>>,
+    pub folder_id: Option<Uuid>,
+}
+
+const SELECT: &str = "SELECT i.id, i.status, i.source, i.note, f.filename, f.mime, f.size_bytes, \
+     i.extraction, i.confidence, i.suggested_kind, i.error, i.filed_as, i.filed_id, \
+     i.created_at, i.updated_at FROM inbox_items i JOIN files f ON f.id = i.file_id";
+
+pub async fn receive(
+    db: &PgPool,
+    storage: &Storage,
+    household_id: Uuid,
+    user_id: Uuid,
+    input: Incoming,
+) -> Result<InboxItem> {
+    if !["app", "agent", "email"].contains(&input.source.as_str()) {
+        return Err(Error::validation("source must be app, agent or email"));
+    }
+    let file_id = files::store(
+        db,
+        storage,
+        household_id,
+        Some(user_id),
+        &input.filename,
+        input.mime.as_deref(),
+        input.bytes,
+    )
+    .await?;
+    let id = new_id();
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO inbox_items (id, household_id, file_id, source, note, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(household_id)
+    .bind(file_id)
+    .bind(&input.source)
+    .bind(input.note.trim())
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    homy_jobs::enqueue(
+        &mut *tx,
+        homy_jobs::NewJob::new(PROCESS_JOB, json!({ "item_id": id })).household(household_id),
+    )
+    .await?;
+    tx.commit().await?;
+    get(db, household_id, id).await
+}
+
+pub async fn get(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<InboxItem> {
+    sqlx::query_as::<_, InboxItem>(&format!("{SELECT} WHERE i.id = $1 AND i.household_id = $2"))
+        .bind(id)
+        .bind(household_id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| Error::not_found("inbox item"))
+}
+
+pub async fn list(db: &PgPool, household_id: Uuid, q: InboxQuery) -> Result<InboxPage> {
+    let statuses: Vec<String> = match q.status.as_deref().unwrap_or("open") {
+        "open" => vec!["processing".into(), "review".into(), "failed".into()],
+        "all" => vec![
+            "processing".into(),
+            "review".into(),
+            "failed".into(),
+            "filed".into(),
+            "dismissed".into(),
+        ],
+        s => vec![s.to_string()],
+    };
+    let items = sqlx::query_as::<_, InboxItem>(&format!(
+        "{SELECT} WHERE i.household_id = $1 AND i.status = ANY($2)
+         ORDER BY i.created_at DESC LIMIT $3"
+    ))
+    .bind(household_id)
+    .bind(&statuses)
+    .bind(q.limit.unwrap_or(100).clamp(1, 500))
+    .fetch_all(db)
+    .await?;
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT status, count(*) FROM inbox_items WHERE household_id = $1 GROUP BY status",
+    )
+    .bind(household_id)
+    .fetch_all(db)
+    .await?;
+    let mut counts = InboxCounts::default();
+    for (s, n) in rows {
+        match s.as_str() {
+            "processing" => counts.processing = n,
+            "review" => counts.review = n,
+            "filed" => counts.filed = n,
+            "dismissed" => counts.dismissed = n,
+            "failed" => counts.failed = n,
+            _ => {}
+        }
+    }
+    Ok(InboxPage { items, counts })
+}
+
+pub async fn file_content(
+    db: &PgPool,
+    storage: &Storage,
+    household_id: Uuid,
+    id: Uuid,
+) -> Result<FileContent> {
+    let (file_id,): (Uuid,) =
+        sqlx::query_as("SELECT file_id FROM inbox_items WHERE id = $1 AND household_id = $2")
+            .bind(id)
+            .bind(household_id)
+            .fetch_optional(db)
+            .await?
+            .ok_or_else(|| Error::not_found("inbox item"))?;
+    files::content(db, storage, household_id, file_id).await
+}
+
+fn extraction_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "kind": { "type": "string", "enum": KINDS },
+            "title": { "type": "string", "description": "Short specific title in the document's language, e.g. \"Swisscom – December 2026\"" },
+            "date": { "type": "string", "description": "Document date YYYY-MM-DD, or empty" },
+            "tags": { "type": "array", "items": { "type": "string" }, "description": "1-5 lowercase tags" },
+            "summary": { "type": "string", "description": "One sentence: what this is and what (if anything) the household must do" },
+            "text": { "type": "string", "description": "Full transcription of the text" },
+            "confidence": { "type": "number", "description": "0-1: how sure you are of kind and key fields" },
+            "money": {
+                "type": "object",
+                "description": "For invoices, bills and receipts; otherwise empty strings and 0",
+                "properties": {
+                    "payee": { "type": "string" },
+                    "amount": { "type": "number", "description": "Total to pay or paid, major units" },
+                    "currency": { "type": "string", "description": "ISO 4217, e.g. CHF" },
+                    "due_date": { "type": "string", "description": "YYYY-MM-DD or empty" },
+                    "reference": { "type": "string", "description": "Payment reference (QR/ESR/SCOR) or invoice number" },
+                    "iban": { "type": "string" }
+                },
+                "required": ["payee", "amount", "currency", "due_date", "reference", "iban"],
+                "additionalProperties": false
+            }
+        },
+        "required": ["kind", "title", "date", "tags", "summary", "text", "confidence", "money"],
+        "additionalProperties": false
+    })
+}
+
+const SYSTEM: &str = "You sort a family's incoming paperwork (Switzerland/France, often French, \
+    German or English). Classify the file, transcribe it and pull out what the household needs: \
+    who it is from, dates and, for bills and receipts, the amount, currency, due date, payment \
+    reference and IBAN. Be honest in `confidence`: below 0.6 when the image is blurry or the kind \
+    is unclear.";
+
+async fn set_status(db: &PgPool, id: Uuid, status: &str, error: Option<&str>) -> Result<()> {
+    sqlx::query("UPDATE inbox_items SET status = $2, error = $3 WHERE id = $1")
+        .bind(id)
+        .bind(status)
+        .bind(error)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Read and classify an item; file it automatically when confident. Returns `Err` for retryable
+/// provider failures (the job retries).
+pub async fn process(
+    db: &PgPool,
+    storage: &Storage,
+    defaults: &AiDefaults,
+    id: Uuid,
+) -> Result<()> {
+    let row: Option<(Uuid, Uuid, String)> =
+        sqlx::query_as("SELECT household_id, file_id, status FROM inbox_items WHERE id = $1")
+            .bind(id)
+            .fetch_optional(db)
+            .await?;
+    let Some((household_id, file_id, status)) = row else {
+        return Ok(());
+    };
+    if status != "processing" {
+        return Ok(());
+    }
+    let Some(provider) = ai::provider_if_ready(db, household_id, defaults).await? else {
+        return set_status(db, id, "review", None).await;
+    };
+    let f = files::content(db, storage, household_id, file_id).await?;
+
+    let mut attachments = Vec::new();
+    let mut instructions = format!("File name: {}\n", f.filename);
+    if f.mime == "application/pdf" {
+        let text = pdf_text(f.bytes.clone()).await;
+        if text.trim().chars().count() >= 50 {
+            instructions.push_str(&format!(
+                "The PDF's text layer follows; copy it into `text`.\n\n{}",
+                truncate(text.trim(), 30_000)
+            ));
+        } else {
+            attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
+        }
+    } else if f.mime.starts_with("image/") && f.mime != "image/heic" {
+        attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
+    } else if f.mime.starts_with("text/") {
+        instructions.push_str(truncate(&String::from_utf8_lossy(&f.bytes), 30_000));
+    } else {
+        return set_status(
+            db,
+            id,
+            "review",
+            Some("This file type can't be read automatically."),
+        )
+        .await;
+    }
+
+    let request = ExtractRequest {
+        system: SYSTEM.into(),
+        instructions,
+        schema: extraction_schema(),
+        attachments,
+    };
+    let mut x: Extraction = match provider.extract(&request).await {
+        Ok(v) => serde_json::from_value(v)
+            .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?,
+        Err(homy_ai::AiError::Unsupported(m)) => {
+            return set_status(db, id, "review", Some(&m)).await;
+        }
+        Err(e) => return Err(ai::ai_error(e)),
+    };
+    if !KINDS.contains(&x.kind.as_str()) {
+        x.kind = "other".into();
+    }
+    x.tags = normalize_tags(std::mem::take(&mut x.tags).into_iter().take(5));
+    x.confidence = x.confidence.clamp(0.0, 1.0);
+    x.money.currency = x.money.currency.trim().to_uppercase();
+
+    sqlx::query(
+        "UPDATE inbox_items SET status = 'review', error = NULL, extraction = $2,
+                confidence = $3, suggested_kind = $4
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(Json(&x))
+    .bind(x.confidence)
+    .bind(&x.kind)
+    .execute(db)
+    .await?;
+
+    if x.confidence >= AUTO_FILE_CONFIDENCE && !MONEY_KINDS.contains(&x.kind.as_str()) {
+        file(
+            db,
+            household_id,
+            None,
+            id,
+            FileRequest {
+                target: "document".into(),
+                ..FileRequest::default()
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn mark_failed(db: &PgPool, id: Uuid, error: &str) -> Result<()> {
+    set_status(db, id, "failed", Some(error)).await
+}
+
+/// File an item into a module. Fields left out default to the extraction.
+pub async fn file(
+    db: &PgPool,
+    household_id: Uuid,
+    user_id: Option<Uuid>,
+    id: Uuid,
+    req: FileRequest,
+) -> Result<InboxItem> {
+    let row: Option<(Uuid, String, Option<Json<Extraction>>, String)> = sqlx::query_as(
+        "SELECT i.file_id, i.status, i.extraction, f.filename
+         FROM inbox_items i JOIN files f ON f.id = i.file_id
+         WHERE i.id = $1 AND i.household_id = $2",
+    )
+    .bind(id)
+    .bind(household_id)
+    .fetch_optional(db)
+    .await?;
+    let (file_id, status, extraction, filename) =
+        row.ok_or_else(|| Error::not_found("inbox item"))?;
+    if status == "filed" {
+        return Err(Error::Conflict("this item is already filed".into()));
+    }
+    let x = extraction.map(|j| j.0).unwrap_or_default();
+    match req.target.as_str() {
+        "document" => {}
+        other => return Err(Error::validation(format!("cannot file as {other}"))),
+    }
+    let kind = req
+        .kind
+        .or_else(|| Some(x.kind.clone()).filter(|k| !k.is_empty()))
+        .unwrap_or_else(|| "other".into());
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(Error::validation(format!("unknown kind {kind}")));
+    }
+    let title = req
+        .title
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .or_else(|| Some(x.title.trim().to_string()).filter(|t| !t.is_empty()))
+        .unwrap_or_else(|| documents::title_from_filename(&filename));
+    let tags = normalize_tags(req.tags.unwrap_or_else(|| x.tags.clone()));
+    let date = req.doc_date.or_else(|| x.date());
+    if let Some(folder) = req.folder_id {
+        let ok: Option<(Uuid,)> =
+            sqlx::query_as("SELECT id FROM folders WHERE id = $1 AND household_id = $2")
+                .bind(folder)
+                .bind(household_id)
+                .fetch_optional(db)
+                .await?;
+        if ok.is_none() {
+            return Err(Error::validation("folder does not exist"));
+        }
+    }
+    let notes = x.summary.trim().to_string();
+
+    let doc_id = new_id();
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, doc_date, notes,
+                                tags, content_text, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    )
+    .bind(doc_id)
+    .bind(household_id)
+    .bind(file_id)
+    .bind(req.folder_id)
+    .bind(&title)
+    .bind(&kind)
+    .bind(date)
+    .bind(&notes)
+    .bind(&tags)
+    .bind(&x.text)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE inbox_items SET status = 'filed', filed_as = 'document', filed_id = $2, error = NULL
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(doc_id)
+    .execute(&mut *tx)
+    .await?;
+    // Index for the text layer and embeddings; metadata is already set so no AI call is needed.
+    homy_jobs::enqueue(
+        &mut *tx,
+        homy_jobs::NewJob::new(documents::INDEX_JOB, json!({ "document_id": doc_id }))
+            .household(household_id),
+    )
+    .await?;
+    tx.commit().await?;
+    get(db, household_id, id).await
+}
+
+pub async fn dismiss(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<InboxItem> {
+    let item = get(db, household_id, id).await?;
+    if item.status == "filed" {
+        return Err(Error::Conflict("this item is already filed".into()));
+    }
+    set_status(db, id, "dismissed", None).await?;
+    get(db, household_id, id).await
+}
+
+pub async fn retry(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<InboxItem> {
+    let item = get(db, household_id, id).await?;
+    if item.status == "filed" {
+        return Err(Error::Conflict("this item is already filed".into()));
+    }
+    let mut tx = db.begin().await?;
+    sqlx::query("UPDATE inbox_items SET status = 'processing', error = NULL WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    homy_jobs::enqueue(
+        &mut *tx,
+        homy_jobs::NewJob::new(PROCESS_JOB, json!({ "item_id": id })).household(household_id),
+    )
+    .await?;
+    tx.commit().await?;
+    get(db, household_id, id).await
+}
+
+/// Delete an item; the file stays if a filed document uses it.
+pub async fn delete(db: &PgPool, storage: &Storage, household_id: Uuid, id: Uuid) -> Result<()> {
+    let row: Option<(Uuid,)> = sqlx::query_as(
+        "DELETE FROM inbox_items WHERE id = $1 AND household_id = $2 RETURNING file_id",
+    )
+    .bind(id)
+    .bind(household_id)
+    .fetch_optional(db)
+    .await?;
+    let (file_id,) = row.ok_or_else(|| Error::not_found("inbox item"))?;
+    files::release(db, storage, file_id).await
+}

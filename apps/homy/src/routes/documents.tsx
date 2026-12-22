@@ -31,6 +31,7 @@ import {
 import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { canPreview, FilePreview } from "@/components/file-preview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -76,17 +77,6 @@ function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(id);
   }, [value, ms]);
   return v;
-}
-
-function useObjectUrl(blob: Blob | undefined): string | undefined {
-  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : undefined), [blob]);
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url],
-  );
-  return url;
 }
 
 function fileIcon(mime: string) {
@@ -448,35 +438,18 @@ function DocumentRow({
 }
 
 function Preview({ id, mime, text }: { id: string; mime: string; text: string }) {
-  const { t } = useTranslation();
-  const previewable = mime.startsWith("image/") || mime === "application/pdf";
+  const previewable = canPreview(mime);
   const file = useDocumentFile(id, previewable);
-  const url = useObjectUrl(file.data);
   if (!previewable) {
     return text ? (
       <pre className="max-h-80 overflow-auto rounded-2xl bg-secondary p-4 text-xs whitespace-pre-wrap">
         {text}
       </pre>
     ) : (
-      <p className="rounded-2xl bg-secondary p-6 text-center text-sm text-muted-foreground">
-        {t("docs.noPreview")}
-      </p>
+      <FilePreview blob={undefined} mime={mime} />
     );
   }
-  if (!url) return <Skeleton className="h-80 rounded-2xl" />;
-  return mime === "application/pdf" ? (
-    <iframe
-      src={url}
-      title={t("docs.title")}
-      className="h-[28rem] w-full rounded-2xl bg-secondary"
-    />
-  ) : (
-    <img
-      src={url}
-      alt=""
-      className="max-h-[28rem] w-full rounded-2xl bg-secondary object-contain"
-    />
-  );
+  return <FilePreview blob={file.data} mime={mime} />;
 }
 
 function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void }) {

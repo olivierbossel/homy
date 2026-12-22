@@ -4,7 +4,9 @@ pub mod ai;
 pub mod auth;
 pub mod documents;
 pub mod error;
+pub mod files;
 pub mod households;
+pub mod inbox;
 
 pub use error::{Error, Result};
 

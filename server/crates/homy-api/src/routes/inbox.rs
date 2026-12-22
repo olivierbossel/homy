@@ -1,0 +1,136 @@
+use crate::{extract::Auth, state::AppState};
+use axum::{
+    Json,
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
+    http::StatusCode,
+    response::Response,
+};
+use homy_core::{
+    Result,
+    auth::AuthVia,
+    inbox::{self, FileRequest, InboxItem, InboxPage, InboxQuery, Incoming},
+};
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
+
+pub fn router() -> OpenApiRouter<AppState> {
+    let upload = OpenApiRouter::new()
+        .routes(routes!(receive))
+        .layer(DefaultBodyLimit::disable());
+    OpenApiRouter::new()
+        .merge(upload)
+        .routes(routes!(list))
+        .routes(routes!(get_item, delete_item))
+        .routes(routes!(item_file))
+        .routes(routes!(file_item))
+        .routes(routes!(dismiss_item))
+        .routes(routes!(retry_item))
+}
+
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct InboxForm {
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+    /// `app`, `agent` or `email`; defaults to `agent` for API tokens, `app` otherwise.
+    source: Option<String>,
+    /// Free text sent with the file (e.g. the chat message).
+    note: Option<String>,
+}
+
+/// Send a file to the inbox; it is read and classified in the background.
+#[utoipa::path(post, path = "/inbox", tag = "inbox",
+    request_body(content = InboxForm, content_type = "multipart/form-data"),
+    responses((status = 201, body = InboxItem)))]
+async fn receive(
+    State(s): State<AppState>,
+    a: Auth,
+    form: Multipart,
+) -> Result<(StatusCode, Json<InboxItem>)> {
+    let up = super::upload::read(form, s.config.max_upload_bytes).await?;
+    let default_source = match a.via {
+        AuthVia::ApiToken(_) => "agent",
+        AuthVia::Session(_) => "app",
+    };
+    let input = Incoming {
+        source: up.field("source").unwrap_or_else(|| default_source.into()),
+        note: up.field("note").unwrap_or_default(),
+        filename: up.filename,
+        mime: up.mime,
+        bytes: up.bytes,
+    };
+    let item = inbox::receive(&s.db, &s.storage, a.household_id, a.user_id, input).await?;
+    Ok((StatusCode::CREATED, Json(item)))
+}
+
+#[utoipa::path(get, path = "/inbox", tag = "inbox", params(InboxQuery),
+    responses((status = 200, body = InboxPage)))]
+async fn list(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(q): Query<InboxQuery>,
+) -> Result<Json<InboxPage>> {
+    Ok(Json(inbox::list(&s.db, a.household_id, q).await?))
+}
+
+#[utoipa::path(get, path = "/inbox/{id}", tag = "inbox", responses((status = 200, body = InboxItem)))]
+async fn get_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<InboxItem>> {
+    Ok(Json(inbox::get(&s.db, a.household_id, id).await?))
+}
+
+/// Delete an item (its file stays when a filed document uses it).
+#[utoipa::path(delete, path = "/inbox/{id}", tag = "inbox", responses((status = 204)))]
+async fn delete_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    inbox::delete(&s.db, &s.storage, a.household_id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(get, path = "/inbox/{id}/file", tag = "inbox",
+    responses((status = 200, description = "File bytes", content_type = "application/octet-stream")))]
+async fn item_file(State(s): State<AppState>, a: Auth, Path(id): Path<Uuid>) -> Result<Response> {
+    let f = inbox::file_content(&s.db, &s.storage, a.household_id, id).await?;
+    Ok(super::documents::file_response(f, false))
+}
+
+/// File the item (as a document for now). Omitted fields use what was extracted.
+#[utoipa::path(post, path = "/inbox/{id}/file", tag = "inbox", request_body = FileRequest,
+    responses((status = 200, body = InboxItem)))]
+async fn file_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(req): Json<FileRequest>,
+) -> Result<Json<InboxItem>> {
+    Ok(Json(
+        inbox::file(&s.db, a.household_id, Some(a.user_id), id, req).await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/inbox/{id}/dismiss", tag = "inbox",
+    responses((status = 200, body = InboxItem)))]
+async fn dismiss_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<InboxItem>> {
+    Ok(Json(inbox::dismiss(&s.db, a.household_id, id).await?))
+}
+
+#[utoipa::path(post, path = "/inbox/{id}/retry", tag = "inbox",
+    responses((status = 200, body = InboxItem)))]
+async fn retry_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<InboxItem>> {
+    Ok(Json(inbox::retry(&s.db, a.household_id, id).await?))
+}

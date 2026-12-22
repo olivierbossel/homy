@@ -5,7 +5,6 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use bytes::BytesMut;
 use homy_core::{
     Error, Result,
     documents::{
@@ -46,13 +45,6 @@ struct UploadForm {
     kind: Option<String>,
 }
 
-async fn text(field: axum::extract::multipart::Field<'_>) -> Result<String> {
-    field
-        .text()
-        .await
-        .map_err(|e| Error::validation(format!("invalid form: {e}")))
-}
-
 /// Upload a file as a new document. Indexing runs in the background.
 #[utoipa::path(post, path = "/documents", tag = "documents",
     request_body(content = UploadForm, content_type = "multipart/form-data"),
@@ -60,55 +52,27 @@ async fn text(field: axum::extract::multipart::Field<'_>) -> Result<String> {
 async fn upload_document(
     State(s): State<AppState>,
     a: Auth,
-    mut form: Multipart,
+    form: Multipart,
 ) -> Result<(StatusCode, Json<Document>)> {
-    let max = s.config.max_upload_bytes;
-    let mut input = NewDocument::default();
-    let mut got_file = false;
-    while let Some(mut field) = form
-        .next_field()
-        .await
-        .map_err(|e| Error::validation(format!("invalid form: {e}")))?
-    {
-        match field.name().unwrap_or_default() {
-            "file" => {
-                input.filename = field.file_name().unwrap_or("file").to_string();
-                input.mime = field.content_type().map(str::to_string);
-                let mut buf = BytesMut::new();
-                while let Some(chunk) = field
-                    .chunk()
-                    .await
-                    .map_err(|e| Error::validation(format!("upload interrupted: {e}")))?
-                {
-                    if buf.len() + chunk.len() > max {
-                        return Err(Error::validation(format!(
-                            "file is larger than {} MB",
-                            max / 1024 / 1024
-                        )));
-                    }
-                    buf.extend_from_slice(&chunk);
-                }
-                input.bytes = buf.freeze();
-                got_file = true;
-            }
-            "title" => input.title = Some(text(field).await?),
-            "kind" => input.kind = Some(text(field).await?).filter(|k| !k.is_empty()),
-            "tags" => input.tags = text(field).await?.split(',').map(str::to_string).collect(),
-            "folder_id" => {
-                let v = text(field).await?;
-                if !v.is_empty() {
-                    input.folder_id = Some(
-                        v.parse()
-                            .map_err(|_| Error::validation("invalid folder_id"))?,
-                    );
-                }
-            }
-            _ => {}
-        }
-    }
-    if !got_file {
-        return Err(Error::validation("missing file"));
-    }
+    let up = super::upload::read(form, s.config.max_upload_bytes).await?;
+    let input = NewDocument {
+        title: up.field("title"),
+        kind: up.field("kind"),
+        tags: up
+            .field("tags")
+            .map(|t| t.split(',').map(str::to_string).collect())
+            .unwrap_or_default(),
+        folder_id: up
+            .field("folder_id")
+            .map(|v| {
+                v.parse()
+                    .map_err(|_| Error::validation("invalid folder_id"))
+            })
+            .transpose()?,
+        filename: up.filename,
+        mime: up.mime,
+        bytes: up.bytes,
+    };
     let doc = documents::upload(&s.db, &s.storage, a.household_id, a.user_id, input).await?;
     Ok((StatusCode::CREATED, Json(doc)))
 }
@@ -178,16 +142,17 @@ async fn download_file(
     Query(p): Query<DownloadParams>,
 ) -> Result<Response> {
     let f = documents::file(&s.db, &s.storage, a.household_id, id).await?;
-    let disposition = if p.download.unwrap_or(false) {
-        "attachment"
-    } else {
-        "inline"
-    };
+    Ok(file_response(f, p.download.unwrap_or(false)))
+}
+
+/// Serve stored bytes with their type and an RFC 6266 filename.
+pub(crate) fn file_response(f: homy_core::files::FileContent, attachment: bool) -> Response {
+    let disposition = if attachment { "attachment" } else { "inline" };
     let ascii: String = f
         .filename
         .chars()
         .map(|c| {
-            if c.is_ascii_graphic() && c != '"' && c != '\\' || c == ' ' {
+            if (c.is_ascii_graphic() && c != '"' && c != '\\') || c == ' ' {
                 c
             } else {
                 '_'
@@ -205,7 +170,7 @@ async fn download_file(
             }
         })
         .collect();
-    Ok((
+    (
         [
             (header::CONTENT_TYPE, f.mime),
             (
@@ -217,7 +182,7 @@ async fn download_file(
         ],
         f.bytes,
     )
-        .into_response())
+        .into_response()
 }
 
 /// Tags in use, most used first.

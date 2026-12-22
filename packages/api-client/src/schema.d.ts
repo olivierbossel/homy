@@ -270,6 +270,89 @@ export interface paths {
         patch: operations["update_member"];
         trace?: never;
     };
+    "/api/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        /** Send a file to the inbox; it is read and classified in the background. */
+        post: operations["receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_item"];
+        put?: never;
+        post?: never;
+        /** Delete an item (its file stays when a filed document uses it). */
+        delete: operations["delete_item"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismiss_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["item_file"];
+        put?: never;
+        /** File the item (as a document for now). Omitted fields use what was extracted. */
+        post: operations["file_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retry_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invites/accept": {
         parameters: {
             query?: never;
@@ -455,6 +538,31 @@ export interface components {
             code: string;
             message: string;
         };
+        /** @description What the model read from the file. */
+        Extraction: {
+            /** Format: float */
+            confidence?: number;
+            /** @description Document date, YYYY-MM-DD or empty. */
+            date?: string;
+            kind?: string;
+            money?: components["schemas"]["Money"];
+            summary?: string;
+            tags?: string[];
+            text?: string;
+            title?: string;
+        };
+        /** @description Where to file an item. Fields default to what was extracted. */
+        FileRequest: {
+            /** Format: date */
+            doc_date?: string | null;
+            /** Format: uuid */
+            folder_id?: string | null;
+            kind?: string | null;
+            tags?: string[] | null;
+            /** @description Only `document` for now; money targets arrive with their modules. */
+            target: string;
+            title?: string | null;
+        };
         Folder: {
             /** Format: int64 */
             document_count: number;
@@ -475,6 +583,56 @@ export interface components {
             id: string;
             name: string;
             role: components["schemas"]["Role"];
+        };
+        InboxCounts: {
+            /** Format: int64 */
+            dismissed: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            filed: number;
+            /** Format: int64 */
+            processing: number;
+            /** Format: int64 */
+            review: number;
+        };
+        InboxForm: {
+            /** Format: binary */
+            file: string;
+            /** @description Free text sent with the file (e.g. the chat message). */
+            note?: string | null;
+            /** @description `app`, `agent` or `email`; defaults to `agent` for API tokens, `app` otherwise. */
+            source?: string | null;
+        };
+        InboxItem: {
+            /** Format: float */
+            confidence?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            error?: string | null;
+            extraction?: null | components["schemas"]["Extraction"];
+            /** @description What the item became, e.g. `document`. */
+            filed_as?: string | null;
+            /** Format: uuid */
+            filed_id?: string | null;
+            filename: string;
+            /** Format: uuid */
+            id: string;
+            mime: string;
+            note: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** @description `app`, `agent` or `email`. */
+            source: string;
+            /** @description `processing`, `review`, `filed`, `dismissed` or `failed`. */
+            status: string;
+            suggested_kind?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        InboxPage: {
+            counts: components["schemas"]["InboxCounts"];
+            items: components["schemas"]["InboxItem"][];
         };
         Invite: {
             code: string;
@@ -501,6 +659,19 @@ export interface components {
             role: components["schemas"]["Role"];
             /** Format: uuid */
             user_id: string;
+        };
+        Money: {
+            /**
+             * Format: double
+             * @description Amount in major units (e.g. 84.50); 0 when unknown.
+             */
+            amount?: number;
+            currency?: string;
+            /** @description YYYY-MM-DD or empty. */
+            due_date?: string;
+            iban?: string;
+            payee?: string;
+            reference?: string;
         };
         NewFolder: {
             name: string;
@@ -1091,6 +1262,181 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                /** @description A status, or `open` (processing, review and failed; the default) or `all`. */
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxPage"];
+                };
+            };
+        };
+    };
+    receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["InboxForm"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+        };
+    };
+    get_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+        };
+    };
+    delete_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dismiss_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+        };
+    };
+    item_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+        };
+    };
+    file_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+        };
+    };
+    retry_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
             };
         };
     };

@@ -2,6 +2,7 @@
 
 use crate::ai::{self, AiDefaults};
 use crate::error::{Error, Result};
+use crate::files::{self, FileContent};
 use crate::new_id;
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -9,7 +10,6 @@ use homy_ai::{Attachment, ExtractRequest};
 use homy_storage::Storage;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgPool};
 use std::collections::HashMap;
 use utoipa::ToSchema;
@@ -145,12 +145,6 @@ pub struct TagCount {
     pub count: i64,
 }
 
-pub struct FileContent {
-    pub bytes: Bytes,
-    pub mime: String,
-    pub filename: String,
-}
-
 const SELECT: &str = "SELECT d.id, d.folder_id, d.title, d.kind, d.doc_date, d.notes, d.tags, \
      d.status, f.filename, f.mime, f.size_bytes, d.created_at, d.updated_at \
      FROM documents d JOIN files f ON f.id = d.file_id";
@@ -182,38 +176,7 @@ fn check_kind(kind: &str) -> Result<()> {
     }
 }
 
-/// The MIME type to store, guessing from the extension when the client sent none.
-pub fn guess_mime(filename: &str, given: Option<&str>) -> String {
-    if let Some(m) = given
-        .map(str::trim)
-        .filter(|m| !m.is_empty() && *m != "application/octet-stream")
-    {
-        return m.to_ascii_lowercase();
-    }
-    let ext = filename
-        .rsplit('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    match ext.as_str() {
-        "pdf" => "application/pdf",
-        "jpg" | "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "heic" => "image/heic",
-        "txt" | "md" => "text/plain",
-        "csv" => "text/csv",
-        "json" => "application/json",
-        "doc" => "application/msword",
-        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        _ => "application/octet-stream",
-    }
-    .into()
-}
-
-fn title_from_filename(filename: &str) -> String {
+pub(crate) fn title_from_filename(filename: &str) -> String {
     let stem = match filename.rsplit_once('.') {
         Some((s, _)) if !s.is_empty() => s,
         _ => filename,
@@ -246,64 +209,27 @@ pub async fn upload(
     user_id: Uuid,
     input: NewDocument,
 ) -> Result<Document> {
-    if input.bytes.is_empty() {
-        return Err(Error::validation("file is empty"));
-    }
-    let filename = {
-        let f = input
-            .filename
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or("")
-            .trim();
-        if f.is_empty() {
-            "file".to_string()
-        } else {
-            f.to_string()
-        }
-    };
+    let filename = files::clean_filename(&input.filename);
     let kind = input.kind.unwrap_or_else(|| "other".into());
     check_kind(&kind)?;
     check_folder(db, household_id, input.folder_id).await?;
-    let mime = guess_mime(&filename, input.mime.as_deref());
-    let sha = format!("{:x}", Sha256::digest(&input.bytes));
-    let key = format!("households/{household_id}/{sha}");
-
-    let exists: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM files WHERE household_id = $1 AND storage_key = $2 LIMIT 1")
-            .bind(household_id)
-            .bind(&key)
-            .fetch_optional(db)
-            .await?;
-    if exists.is_none() {
-        storage
-            .put(&key, input.bytes.clone())
-            .await
-            .map_err(Error::internal)?;
-    }
-
+    let file_id = files::store(
+        db,
+        storage,
+        household_id,
+        Some(user_id),
+        &filename,
+        input.mime.as_deref(),
+        input.bytes,
+    )
+    .await?;
     let title = input
         .title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| title_from_filename(&filename));
-    let file_id = new_id();
     let doc_id = new_id();
     let mut tx = db.begin().await?;
-    sqlx::query(
-        "INSERT INTO files (id, household_id, storage_key, sha256, filename, mime, size_bytes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-    )
-    .bind(file_id)
-    .bind(household_id)
-    .bind(&key)
-    .bind(&sha)
-    .bind(&filename)
-    .bind(&mime)
-    .bind(input.bytes.len() as i64)
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
     sqlx::query(
         "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, tags, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
@@ -391,36 +317,17 @@ pub async fn update(
     get_document(db, household_id, id).await
 }
 
-/// Delete a document, its file row and, when no other file uses it, the blob.
+/// Delete a document, then its file row and blob when nothing else uses them.
 pub async fn delete(db: &PgPool, storage: &Storage, household_id: Uuid, id: Uuid) -> Result<()> {
-    let mut tx = db.begin().await?;
-    let row: Option<(Uuid, String)> = sqlx::query_as(
-        "DELETE FROM documents d USING files f
-         WHERE d.id = $1 AND d.household_id = $2 AND f.id = d.file_id
-         RETURNING f.id, f.storage_key",
+    let row: Option<(Uuid,)> = sqlx::query_as(
+        "DELETE FROM documents WHERE id = $1 AND household_id = $2 RETURNING file_id",
     )
     .bind(id)
     .bind(household_id)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(db)
     .await?;
-    let Some((file_id, key)) = row else {
-        return Err(Error::not_found("document"));
-    };
-    sqlx::query("DELETE FROM files WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM documents WHERE file_id = $1)")
-        .bind(file_id)
-        .execute(&mut *tx)
-        .await?;
-    let (others,): (i64,) = sqlx::query_as("SELECT count(*) FROM files WHERE storage_key = $1")
-        .bind(&key)
-        .fetch_one(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    if others == 0
-        && let Err(e) = storage.delete(&key).await
-    {
-        tracing::warn!("could not delete blob {key}: {e}");
-    }
-    Ok(())
+    let (file_id,) = row.ok_or_else(|| Error::not_found("document"))?;
+    files::release(db, storage, file_id).await
 }
 
 pub async fn file(
@@ -429,24 +336,14 @@ pub async fn file(
     household_id: Uuid,
     id: Uuid,
 ) -> Result<FileContent> {
-    let row: Option<(String, String, String)> = sqlx::query_as(
-        "SELECT f.storage_key, f.mime, f.filename FROM documents d JOIN files f ON f.id = d.file_id
-         WHERE d.id = $1 AND d.household_id = $2",
-    )
-    .bind(id)
-    .bind(household_id)
-    .fetch_optional(db)
-    .await?;
-    let (key, mime, filename) = row.ok_or_else(|| Error::not_found("document"))?;
-    let bytes = storage.get(&key).await.map_err(|e| match e {
-        homy_storage::StorageError::NotFound => Error::not_found("file"),
-        e => Error::internal(e),
-    })?;
-    Ok(FileContent {
-        bytes,
-        mime,
-        filename,
-    })
+    let row: Option<(Uuid,)> =
+        sqlx::query_as("SELECT file_id FROM documents WHERE id = $1 AND household_id = $2")
+            .bind(id)
+            .bind(household_id)
+            .fetch_optional(db)
+            .await?;
+    let (file_id,) = row.ok_or_else(|| Error::not_found("document"))?;
+    files::content(db, storage, household_id, file_id).await
 }
 
 /// `bail 2024` → `bail:* & 2024:*` (safe: only letters and digits survive).
@@ -746,14 +643,14 @@ const SYSTEM: &str = "You file household paperwork. Read the document and descri
     family's archive: a short specific title (e.g. \"Lease – Rue du Lac 12\"), a few tags, the \
     document date and its kind. Use the document's own language for the title.";
 
-fn truncate(s: &str, max: usize) -> &str {
+pub(crate) fn truncate(s: &str, max: usize) -> &str {
     match s.char_indices().nth(max) {
         Some((i, _)) => &s[..i],
         None => s,
     }
 }
 
-async fn pdf_text(bytes: Bytes) -> String {
+pub(crate) async fn pdf_text(bytes: Bytes) -> String {
     tokio::task::spawn_blocking(move || pdf_extract::extract_text_from_mem(&bytes).ok())
         .await
         .ok()
@@ -777,9 +674,11 @@ pub async fn index(
         doc_date: Option<NaiveDate>,
         tags: Vec<String>,
         storage_key: String,
+        content_text: String,
     }
     let row: Option<IndexRow> = sqlx::query_as(
-        "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags, f.storage_key
+        "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags, f.storage_key,
+                d.content_text
          FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id = $1",
     )
     .bind(document_id)
@@ -793,6 +692,7 @@ pub async fn index(
         doc_date,
         tags,
         storage_key: key,
+        content_text: existing_text,
     }) = row
     else {
         return Ok(()); // deleted meanwhile
@@ -804,7 +704,8 @@ pub async fn index(
     } else if mime.starts_with("text/") || mime == "application/json" {
         String::from_utf8_lossy(&bytes).into_owned()
     } else {
-        String::new()
+        // Images: keep a transcription made earlier (e.g. by the inbox).
+        existing_text
     };
     text = truncate(text.trim(), MAX_TEXT).to_string();
 
@@ -943,12 +844,8 @@ mod tests {
             title_from_filename("lease_2024-final.pdf"),
             "lease 2024 final"
         );
-        assert_eq!(guess_mime("a.PDF", None), "application/pdf");
-        assert_eq!(guess_mime("a.bin", Some("image/png")), "image/png");
-        assert_eq!(
-            guess_mime("x", Some("application/octet-stream")),
-            "application/octet-stream"
-        );
+        assert_eq!(files::guess_mime("a.PDF", None), "application/pdf");
+        assert_eq!(files::guess_mime("a.bin", Some("image/png")), "image/png");
     }
 
     #[test]
