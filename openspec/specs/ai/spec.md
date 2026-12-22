@@ -5,31 +5,6 @@ TBD - created by archiving change ai-core. Update Purpose after archive.
 
 ## Requirements
 
-### Requirement: AI provider settings per household
-Each household SHALL choose its AI provider: Claude, Ollama, or off. It SHALL also choose a model,
-and an API key or Ollama URL. When the household leaves a setting empty, the server SHALL use its
-environment default.
-
-#### Scenario: Admin configures Claude
-- **WHEN** an admin saves provider `claude`, a model and an API key
-- **THEN** later AI calls for that household use Claude with that model and key
-
-#### Scenario: API key is write-only
-- **WHEN** any member reads the AI settings
-- **THEN** the response says whether a key is set, but never contains the key itself
-
-#### Scenario: Members cannot change AI settings
-- **WHEN** a member without the admin role updates the AI settings
-- **THEN** the request is rejected with 403
-
-### Requirement: Provider connectivity test
-Admins SHALL be able to test the configured provider with a short request. The result SHALL
-report success, the provider, the model and the latency, or the error.
-
-#### Scenario: AI disabled
-- **WHEN** the provider is off and an admin runs the test
-- **THEN** the response reports that AI is not configured
-
 ### Requirement: Structured extraction contract
 Each provider SHALL return JSON that matches a caller-supplied JSON schema. It SHALL work from
 text instructions and image attachments, and Claude SHALL also accept PDF attachments. Refusals,
@@ -63,3 +38,58 @@ note.
 #### Scenario: Message limit reached
 - **WHEN** a member with a limit of 1 message sends a second message in the same month
 - **THEN** the server answers 409 saying the monthly assistant limit is reached
+
+### Requirement: AI providers per household
+A household SHALL register any number of AI providers: Claude, OpenAI, Ollama, or a server that
+speaks OpenAI's API. Each SHALL have a name, a model, and as needed an embedding model, a URL and an
+API key. Claude and OpenAI SHALL require a key; an OpenAI-compatible server SHALL require its URL.
+API keys SHALL be stored sealed with the server key and never returned. Only admins SHALL add,
+change, test or remove providers.
+
+#### Scenario: Admin adds Claude
+- **WHEN** an admin adds a Claude provider with a key
+- **THEN** it is listed with `has_api_key` true, and the key appears nowhere in any response
+
+#### Scenario: Key kept or cleared
+- **WHEN** an admin saves the provider without a key
+- **THEN** the stored key is kept; saving an empty key clears it
+
+#### Scenario: Members read only
+- **WHEN** a member adds, changes, tests or removes a provider, or changes a capability
+- **THEN** the request is rejected with 403
+
+#### Scenario: Keys from before sealing
+- **WHEN** the server starts with keys stored before they were sealed
+- **THEN** it seals them, and they keep working
+
+### Requirement: AI choice per capability
+Each AI capability SHALL be set separately to the server default, one of the household's providers,
+a model downloaded to the server, or off: the assistant and reading (`chat`), document search
+(`embeddings`), photo search, things and animals, photo descriptions, documents among photos, and
+faces. Each capability SHALL accept only the sources it can use; faces SHALL accept only local
+models or off. Chat and embeddings SHALL default to the server default; photo analysis SHALL be off
+until an admin chooses. A capability whose provider is removed SHALL go back to its default.
+
+#### Scenario: Faces stay on the server
+- **WHEN** an admin sets faces to a provider
+- **THEN** the request is rejected with 400
+
+#### Scenario: Embeddings need an embedding model
+- **WHEN** an admin sets document search to Claude, or to a compatible server without an embedding model
+- **THEN** the request is rejected with 400
+
+#### Scenario: Removing a provider
+- **WHEN** an admin removes the provider the assistant uses
+- **THEN** the assistant goes back to the server default
+
+### Requirement: AI connectivity tests
+Admins SHALL be able to test a provider, and what a capability uses now, with a short request (or a
+run of the local model). The result SHALL report success, what answered, the latency, or the error.
+
+#### Scenario: Capability off
+- **WHEN** an admin tests a capability that is off
+- **THEN** the result is not ok and names "Off"
+
+#### Scenario: Provider unreachable
+- **WHEN** an admin tests a provider nobody answers at
+- **THEN** the result is not ok and carries the provider error
