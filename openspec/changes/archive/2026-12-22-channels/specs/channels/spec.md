@@ -1,0 +1,42 @@
+## ADDED Requirements
+
+### Requirement: Link a chat to a member
+A member SHALL link a Telegram or WhatsApp chat to their account with a one-time code from the
+app. Messages from chats that are not linked SHALL only get linking instructions.
+
+#### Scenario: Link with a code
+- **WHEN** a member creates a code and sends `/start <code>` to the household's Telegram bot
+- **THEN** the chat is linked to that member and the bot confirms
+
+#### Scenario: Unknown chat
+- **WHEN** a chat that is not linked sends a message
+- **THEN** the bot replies with how to link and the message is not processed
+
+#### Scenario: Expired or reused code
+- **WHEN** a code is older than 15 minutes or was already used
+- **THEN** linking fails with a message to create a new code
+
+### Requirement: Talk to the assistant from a chat
+Text from a linked chat SHALL go to the assistant as that member, and the answer SHALL be sent
+back. `/new` SHALL start a fresh conversation.
+
+#### Scenario: Ask from Telegram
+- **WHEN** a linked member writes "add milk to the list"
+- **THEN** the assistant runs and its final answer is sent to the chat
+
+### Requirement: Send files to the inbox from a chat
+Photos and documents from a linked chat SHALL be stored in the member's inbox, and the chat SHALL
+receive what Homy read once processing ends.
+
+#### Scenario: Photo of a bill
+- **WHEN** a linked member sends a photo
+- **THEN** an inbox item is created with the source `agent`, and the reply names the kind, payee,
+  amount and due date that were extracted
+
+### Requirement: WhatsApp webhook security
+The WhatsApp webhook SHALL answer Meta's verification challenge only with the right verify token
+and SHALL reject events whose signature does not match the app secret.
+
+#### Scenario: Forged event
+- **WHEN** a POST arrives with a wrong `X-Hub-Signature-256`
+- **THEN** the server answers 401 and processes nothing

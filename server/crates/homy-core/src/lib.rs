@@ -6,6 +6,7 @@ pub mod assistant;
 pub mod auth;
 pub mod budget;
 pub mod calendar;
+pub mod channels;
 pub mod contacts;
 pub mod documents;
 pub mod error;

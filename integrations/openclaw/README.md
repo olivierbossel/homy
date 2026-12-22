@@ -1,5 +1,9 @@
 # Homy for OpenClaw (Telegram, WhatsApp, …)
 
+> Homy has **built-in** Telegram and WhatsApp channels (see `docs/channels.md`): you don't need
+> OpenClaw for that. This skill is for people who already run an OpenClaw agent and want it to
+> reach Homy too.
+
 This folder lets an [OpenClaw](https://docs.openclaw.ai) agent use your Homy. Family members can
 then talk to Homy from the chat apps they already use:
 

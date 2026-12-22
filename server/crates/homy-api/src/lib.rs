@@ -57,6 +57,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::shopping::router())
         .merge(routes::households::router())
         .merge(routes::assistant::router())
+        .merge(routes::channels::router())
 }
 
 fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
@@ -94,6 +95,10 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/openapi.json",
             get(move || async move { Json(doc.as_ref().clone()) }),
+        )
+        .route(
+            "/api/channels/whatsapp/{household}/webhook",
+            get(routes::channels::whatsapp_verify).post(routes::channels::whatsapp_event),
         )
         .route(
             "/mcp",

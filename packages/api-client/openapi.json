@@ -944,6 +944,190 @@
         }
       }
     },
+    "/api/channels": {
+      "get": {
+        "tags": [
+          "channels"
+        ],
+        "summary": "Which channels are connected. The WhatsApp verify token is only shown to admins.",
+        "operationId": "channel_status",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/channels/link-codes": {
+      "post": {
+        "tags": [
+          "channels"
+        ],
+        "summary": "A one-time code (15 minutes) to link a chat to the member.",
+        "operationId": "create_link_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLinkCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCode"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/channels/links": {
+      "get": {
+        "tags": [
+          "channels"
+        ],
+        "summary": "The member's linked chats.",
+        "operationId": "list_channel_links",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelLink"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/channels/links/{id}": {
+      "delete": {
+        "tags": [
+          "channels"
+        ],
+        "operationId": "delete_channel_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/channels/telegram": {
+      "put": {
+        "tags": [
+          "channels"
+        ],
+        "summary": "Connect a Telegram bot (admins). The token is checked with Telegram.",
+        "operationId": "set_telegram",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramSetup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "channels"
+        ],
+        "operationId": "remove_telegram",
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/channels/whatsapp": {
+      "put": {
+        "tags": [
+          "channels"
+        ],
+        "summary": "Connect a WhatsApp Business number (admins).",
+        "operationId": "set_whatsapp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatsappSetup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "channels"
+        ],
+        "operationId": "remove_whatsapp",
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/contacts": {
       "get": {
         "tags": [
@@ -4002,6 +4186,53 @@
           }
         }
       },
+      "ChannelLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "channel",
+          "display_name",
+          "created_at"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ChannelStatus": {
+        "type": "object",
+        "required": [
+          "telegram",
+          "whatsapp"
+        ],
+        "properties": {
+          "telegram": {
+            "$ref": "#/components/schemas/TelegramStatus"
+          },
+          "whatsapp": {
+            "$ref": "#/components/schemas/WhatsappStatus"
+          }
+        }
+      },
       "ClearResult": {
         "type": "object",
         "required": [
@@ -5122,6 +5353,33 @@
           }
         }
       },
+      "LinkCode": {
+        "type": "object",
+        "required": [
+          "code",
+          "channel",
+          "expires_at"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Telegram deep link that sends the code when opened."
+          }
+        }
+      },
       "LinkedDocument": {
         "type": "object",
         "required": [
@@ -5610,6 +5868,32 @@
           },
           "reference": {
             "type": "string"
+          }
+        }
+      },
+      "NewLinkCode": {
+        "type": "object",
+        "required": [
+          "channel"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "`telegram` or `whatsapp`."
+          },
+          "lang": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Language of the replies in the chat (`en`, `fr`)."
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member's IANA time zone."
           }
         }
       },
@@ -6367,6 +6651,36 @@
           },
           "tag": {
             "type": "string"
+          }
+        }
+      },
+      "TelegramSetup": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Bot token from @BotFather."
+          }
+        }
+      },
+      "TelegramStatus": {
+        "type": "object",
+        "required": [
+          "configured"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bot's @username, without the @."
           }
         }
       },
@@ -7188,6 +7502,54 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "WhatsappSetup": {
+        "type": "object",
+        "required": [
+          "phone_number_id",
+          "access_token",
+          "app_secret"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "app_secret": {
+            "type": "string"
+          },
+          "phone_number_id": {
+            "type": "string"
+          }
+        }
+      },
+      "WhatsappStatus": {
+        "type": "object",
+        "required": [
+          "configured",
+          "webhook_path"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "phone_number_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verify_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paste into Meta's webhook settings (admins only)."
+          },
+          "webhook_path": {
+            "type": "string",
+            "description": "Path of the webhook on this server, to append to its public address."
           }
         }
       }

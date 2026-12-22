@@ -357,6 +357,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which channels are connected. The WhatsApp verify token is only shown to admins. */
+        get: operations["channel_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channels/link-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A one-time code (15 minutes) to link a chat to the member. */
+        post: operations["create_link_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channels/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's linked chats. */
+        get: operations["list_channel_links"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channels/links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_channel_link"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channels/telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Connect a Telegram bot (admins). The token is checked with Telegram. */
+        put: operations["set_telegram"];
+        post?: never;
+        delete: operations["remove_telegram"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channels/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Connect a WhatsApp Business number (admins). */
+        put: operations["set_whatsapp"];
+        post?: never;
+        delete: operations["remove_whatsapp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts": {
         parameters: {
             query?: never;
@@ -1336,6 +1437,20 @@ export interface components {
             /** @description Lower-case text matched anywhere in the payee or description. */
             pattern: string;
         };
+        ChannelLink: {
+            channel: string;
+            /** Format: date-time */
+            created_at: string;
+            display_name: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_seen_at?: string | null;
+        };
+        ChannelStatus: {
+            telegram: components["schemas"]["TelegramStatus"];
+            whatsapp: components["schemas"]["WhatsappStatus"];
+        };
         ClearResult: {
             /** Format: int64 */
             cleared: number;
@@ -1678,6 +1793,14 @@ export interface components {
             /** Format: int64 */
             overdue: number;
         };
+        LinkCode: {
+            channel: string;
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Telegram deep link that sends the code when opened. */
+            url?: string | null;
+        };
         LinkedDocument: {
             /** Format: date-time */
             created_at: string;
@@ -1830,6 +1953,14 @@ export interface components {
             notes?: string;
             payee: string;
             reference?: string;
+        };
+        NewLinkCode: {
+            /** @description `telegram` or `whatsapp`. */
+            channel: string;
+            /** @description Language of the replies in the chat (`en`, `fr`). */
+            lang?: string | null;
+            /** @description The member's IANA time zone. */
+            tz?: string | null;
         };
         NewList: {
             name: string;
@@ -2121,6 +2252,15 @@ export interface components {
             count: number;
             tag: string;
         };
+        TelegramSetup: {
+            /** @description Bot token from @BotFather. */
+            token: string;
+        };
+        TelegramStatus: {
+            configured: boolean;
+            /** @description The bot's @username, without the @. */
+            username?: string | null;
+        };
         ToolCallView: {
             id: string;
             input: Record<string, never>;
@@ -2345,6 +2485,19 @@ export interface components {
             created: number;
             /** Format: int32 */
             updated: number;
+        };
+        WhatsappSetup: {
+            access_token: string;
+            app_secret: string;
+            phone_number_id: string;
+        };
+        WhatsappStatus: {
+            configured: boolean;
+            phone_number_id?: string | null;
+            /** @description Paste into Meta's webhook settings (admins only). */
+            verify_token?: string | null;
+            /** @description Path of the webhook on this server, to append to its public address. */
+            webhook_path: string;
         };
     };
     responses: never;
@@ -3030,6 +3183,166 @@ export interface operations {
             path: {
                 id: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    channel_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatus"];
+                };
+            };
+        };
+    };
+    create_link_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLinkCode"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCode"];
+                };
+            };
+        };
+    };
+    list_channel_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelLink"][];
+                };
+            };
+        };
+    };
+    delete_channel_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelegramSetup"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatus"];
+                };
+            };
+        };
+    };
+    remove_telegram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_whatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatsappSetup"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatus"];
+                };
+            };
+        };
+    };
+    remove_whatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

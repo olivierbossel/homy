@@ -39,6 +39,7 @@ import { saveLanguage } from "@/lib/language";
 import { type ThemeMode, useTheme } from "@/lib/theme";
 import { AiSettingsPanel } from "./settings-ai";
 import { CategorySettings } from "./settings-categories";
+import { ChannelSettings } from "./settings-channels";
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -50,19 +51,30 @@ export function SettingsPage() {
       </h1>
       <Tabs defaultValue={tab ?? "household"} className="min-w-0 gap-4">
         <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
-          {(["household", "members", "categories", "tokens", "ai", "preferences"] as const).map(
-            (k) => (
-              <TabsTrigger key={k} value={k} className="shrink-0">
-                {t(`settings.${k}`)}
-              </TabsTrigger>
-            ),
-          )}
+          {(
+            [
+              "household",
+              "members",
+              "channels",
+              "categories",
+              "tokens",
+              "ai",
+              "preferences",
+            ] as const
+          ).map((k) => (
+            <TabsTrigger key={k} value={k} className="shrink-0">
+              {t(`settings.${k}`)}
+            </TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="household">
           <HouseholdSettings />
         </TabsContent>
         <TabsContent value="members">
           <MembersSettings />
+        </TabsContent>
+        <TabsContent value="channels">
+          <ChannelSettings />
         </TabsContent>
         <TabsContent value="categories">
           <CategorySettings />
@@ -162,7 +174,7 @@ function HouseholdSettings() {
   );
 }
 
-function CopyField({ value }: { value: string }) {
+export function CopyField({ value }: { value: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (

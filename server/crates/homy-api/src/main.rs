@@ -36,6 +36,7 @@ async fn main() -> anyhow::Result<()> {
         storage,
     };
     let _worker = homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2));
+    let _bots = homy_api::routes::channels::supervise(state.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");
     axum::serve(listener, app(state))
