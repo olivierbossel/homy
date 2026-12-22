@@ -1,0 +1,24 @@
+# deps / builds
+node_modules/
+dist/
+target/
+*.tsbuildinfo
+.vite/
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# runtime data
+/data/
+*.log
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# tauri
+apps/homy/src-tauri/gen/schemas/

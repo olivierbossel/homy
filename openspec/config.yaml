@@ -1,0 +1,25 @@
+schema: spec-driven
+
+context: |
+  Homy is a self-hostable household platform (documents, inbox/scan, invoices,
+  subscriptions, accounts & budget, calendar, contacts, shopping, AI assistant).
+  Stack:
+  - Server: Rust (edition 2024) cargo workspace in server/, Axum, sqlx (Postgres + pgvector),
+    utoipa for OpenAPI. Crates: homy-api (HTTP), homy-core (domain), homy-db (migrations/repos),
+    homy-ai (AiProvider/Embedder traits; Claude default, Ollama optional), homy-jobs (Postgres
+    SKIP LOCKED queue), homy-storage (object_store), homy-mcp (MCP server for agents).
+  - App: Tauri 2 + React 19 + Vite + Tailwind v4 in apps/homy (desktop + iOS/Android).
+    TanStack Router/Query. UI follows impeccable.style (PRODUCT.md / DESIGN.md).
+  - packages/api-client: TS types generated from the server OpenAPI. Never hand-write API types.
+  - Agents: OpenClaw (Telegram/WhatsApp) via MCP + inbox upload endpoint.
+  Conventions:
+  - Everything is scoped to a household_id; every query filters by it.
+  - Money: integer minor units (amount_minor BIGINT) + ISO currency code. Default currency CHF.
+  - IDs: UUID v7. Timestamps: timestamptz, UTC.
+  - Conventional commits, one commit per openspec change.
+
+rules:
+  proposal:
+    - Keep proposals short (under 300 words) and include Non-goals.
+  tasks:
+    - Group tasks by server / app / tests.

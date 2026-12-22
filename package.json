@@ -1,0 +1,22 @@
+{
+  "name": "homy",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.14.0",
+  "scripts": {
+    "dev": "pnpm --filter @homy/app dev",
+    "tauri": "pnpm --filter @homy/app tauri",
+    "build": "pnpm -r build",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "gen:api": "pnpm --filter @homy/api-client gen",
+    "server": "cargo run --manifest-path server/Cargo.toml -p homy-api",
+    "server:test": "cargo test --manifest-path server/Cargo.toml",
+    "server:lint": "cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11"
+  }
+}
