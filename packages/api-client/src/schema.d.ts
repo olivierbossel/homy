@@ -1538,6 +1538,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * File photos in an album, the folder they get on connected storages; a pattern such as
+         *     `%year/%month` sorts them into sub-albums by date. Without an album they leave theirs.
+         */
+        post: operations["file_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/months": {
         parameters: {
             query?: never;
@@ -2265,8 +2285,13 @@ export interface components {
         };
         Album: {
             /**
+             * Format: int64
+             * @description Sub-albums the member can see.
+             */
+            album_count: number;
+            /**
              * Format: uuid
-             * @description The newest photo, shown as the cover.
+             * @description The newest photo in it or in its sub-albums, shown as the cover.
              */
             cover_id?: string | null;
             /** Format: date-time */
@@ -2276,7 +2301,15 @@ export interface components {
             name: string;
             /** Format: uuid */
             owner_id?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: uuid
+             * @description The album it is in; `None` at the top.
+             */
+            parent_id?: string | null;
+            /**
+             * Format: int64
+             * @description Photos directly in it that the member can see.
+             */
             photo_count: number;
         };
         AlbumPhotos: {
@@ -2725,6 +2758,20 @@ export interface components {
          * @enum {string}
          */
         FileKind: "photo" | "document" | "inbox";
+        /** @description File photos in an album: it becomes their home, which is their folder on connected storages. */
+        FilePhotos: {
+            /**
+             * Format: uuid
+             * @description The album; `null` takes them out of their album, back to the timeline only.
+             */
+            album_id?: string | null;
+            /**
+             * @description Sort them into sub-albums by date: `%year`, `%month` (01–12), `%month_name`, `%day`,
+             *     with `/` between levels, such as `%year/%month`.
+             */
+            pattern?: string | null;
+            photo_ids: string[];
+        };
         /** @description Where to file an item. Fields default to what was extracted. */
         FileRequest: {
             /** Format: int64 */
@@ -2746,6 +2793,13 @@ export interface components {
             /** @description `document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`. */
             target: string;
             title?: string | null;
+        };
+        Filed: {
+            /**
+             * Format: int64
+             * @description How many photos were filed (photos the member can't see are skipped).
+             */
+            filed: number;
         };
         Folder: {
             /**
@@ -3304,6 +3358,11 @@ export interface components {
         };
         NewAlbum: {
             name: string;
+            /**
+             * Format: uuid
+             * @description The album to create it in; at the top when unset.
+             */
+            parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
         };
         NewCategory: {
@@ -3537,6 +3596,11 @@ export interface components {
             filename: string;
             /** Format: int32 */
             height?: number | null;
+            /**
+             * Format: uuid
+             * @description The album it is filed in: its folder on connected storages.
+             */
+            home_album_id?: string | null;
             /** Format: uuid */
             id: string;
             mime: string;
@@ -4013,6 +4077,11 @@ export interface components {
         };
         UpdateAlbum: {
             name?: string | null;
+            /**
+             * Format: uuid
+             * @description Move it into another album, or to the top with `null`.
+             */
+            parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
         };
         UpdateCategory: {
@@ -7350,6 +7419,8 @@ export interface operations {
             query?: {
                 space?: "all" | "mine" | "family";
                 album_id?: string;
+                /** @description With `album_id`, the photos of its sub-albums too. */
+                nested?: boolean;
                 /** @description `YYYY-MM`: only photos of that month. */
                 month?: string;
                 limit?: number;
@@ -7390,6 +7461,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Photo"];
+                };
+            };
+        };
+    };
+    file_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilePhotos"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Filed"];
                 };
             };
         };

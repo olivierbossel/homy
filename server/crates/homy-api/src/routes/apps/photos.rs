@@ -11,8 +11,8 @@ use homy_core::{
     Error, Result,
     files::FileContent,
     photos::{
-        self, Album, AlbumPhotos, MonthCount, NewAlbum, NewPhoto, Photo, PhotoPage, PhotoQuery,
-        UpdateAlbum, UpdatePhoto,
+        self, Album, AlbumPhotos, FilePhotos, Filed, MonthCount, NewAlbum, NewPhoto, Photo,
+        PhotoPage, PhotoQuery, UpdateAlbum, UpdatePhoto,
     },
     spaces::SpaceFilter,
 };
@@ -34,6 +34,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(photo_file))
         .routes(routes!(photo_thumbnail))
         .routes(routes!(photos_on_this_day))
+        .routes(routes!(file_photos))
         .routes(routes!(list_albums, create_album))
         .routes(routes!(update_album, delete_album))
         .routes(routes!(add_album_photos))
@@ -209,6 +210,18 @@ fn photo_response(f: FileContent, download: bool, fixed: bool) -> Response {
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     r
+}
+
+/// File photos in an album, the folder they get on connected storages; a pattern such as
+/// `%year/%month` sorts them into sub-albums by date. Without an album they leave theirs.
+#[utoipa::path(post, path = "/photos/file", tag = "photos", request_body = FilePhotos,
+    responses((status = 200, body = Filed)))]
+async fn file_photos(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<FilePhotos>,
+) -> Result<Json<Filed>> {
+    Ok(Json(photos::file_photos(&s.db, &a.viewer(), input).await?))
 }
 
 #[utoipa::path(get, path = "/albums", tag = "photos", responses((status = 200, body = Vec<Album>)))]

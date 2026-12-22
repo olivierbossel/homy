@@ -31,6 +31,8 @@ export function isPhotoFile(file: { type: string; name: string }): boolean {
 export interface PhotoFilters {
   space?: SpaceFilter;
   album_id?: string;
+  /** With `album_id`, the photos of its sub-albums too. */
+  nested?: boolean;
   month?: string;
   limit?: number;
 }
@@ -195,6 +197,68 @@ export function useRemoveFromAlbum() {
       }),
     ),
   );
+}
+
+/** File photos in an album (their folder on storages), by date with a pattern; `null` takes them out. */
+export function useFilePhotos() {
+  return usePhotoMutation(async (api, body: Schemas["FilePhotos"]) =>
+    unwrap(await api.POST("/api/photos/file", { body })),
+  );
+}
+
+/** Albums at the top: those without a parent, or whose parent the member can't see. */
+export function topAlbums(albums: Album[]): Album[] {
+  const ids = new Set(albums.map((a) => a.id));
+  return albums.filter((a) => !a.parent_id || !ids.has(a.parent_id));
+}
+
+/** The sub-albums of an album the member can see. */
+export function subAlbums(albums: Album[], parentId: string): Album[] {
+  return albums.filter((a) => a.parent_id === parentId);
+}
+
+/** The albums from the top down to `id` (empty when unknown). */
+export function albumTrail(albums: Album[], id: string | null | undefined): Album[] {
+  const byId = new Map(albums.map((a) => [a.id, a]));
+  const trail: Album[] = [];
+  let next = id ? byId.get(id) : undefined;
+  while (next && trail.length < 32) {
+    trail.unshift(next);
+    next = next.parent_id ? byId.get(next.parent_id) : undefined;
+  }
+  return trail;
+}
+
+/** Every album with its path (`Trips › 2026`), in tree order, for pickers. */
+export function albumOptions(albums: Album[]): { album: Album; path: string; depth: number }[] {
+  const out: { album: Album; path: string; depth: number }[] = [];
+  const walk = (list: Album[], prefix: string, depth: number) => {
+    for (const a of list) {
+      const path = prefix ? `${prefix} › ${a.name}` : a.name;
+      out.push({ album: a, path, depth });
+      if (depth < 32) walk(subAlbums(albums, a.id), path, depth + 1);
+    }
+  };
+  walk(topAlbums(albums), "", 0);
+  return out;
+}
+
+/** Ready-made filing patterns. */
+export const ALBUM_PATTERNS = ["%year", "%year/%month", "%year/%month_name", "%year/%month/%day"];
+
+/** The sub-album names a pattern gives for a date (matches the server): `%year/%month` → 2026, 12. */
+export function patternNames(pattern: string, date: Date, lang: string): string[] {
+  const month = date.toLocaleDateString(lang === "fr" ? "fr" : "en", { month: "long" });
+  const values: Record<string, string> = {
+    "%month_name": month.charAt(0).toUpperCase() + month.slice(1),
+    "%month": String(date.getMonth() + 1).padStart(2, "0"),
+    "%year": String(date.getFullYear()),
+    "%day": String(date.getDate()).padStart(2, "0"),
+  };
+  return pattern
+    .split("/")
+    .map((level) => level.replace(/%month_name|%month|%year|%day/g, (t) => values[t] ?? t).trim())
+    .filter(Boolean);
 }
 
 /** `YYYY-MM` of when a photo was taken (or added), in local time. */

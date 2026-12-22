@@ -1,24 +1,27 @@
 import {
   type Album,
+  albumOptions,
+  albumTrail,
   isPhotoFile,
   PHOTO_ACCEPT,
   type Photo,
   photoMonth,
   type Space,
   type SpaceFilter,
+  subAlbums,
+  topAlbums,
   useAddToAlbum,
   useAlbums,
-  useCreateAlbum,
   useDefaultSpace,
   useDeleteAlbum,
   useDeletePhoto,
   useDownloadPhoto,
+  useFilePhotos,
   useMovePhoto,
   useOwnership,
   usePhotoImage,
   usePhotos,
   useRemoveFromAlbum,
-  useUpdateAlbum,
   useUploadPhoto,
 } from "@homy/core";
 import { cn } from "cn";
@@ -28,6 +31,7 @@ import {
   ChevronRight,
   Clock,
   Download,
+  FolderInput,
   FolderPlus,
   Images,
   Loader2,
@@ -37,11 +41,11 @@ import {
   Upload,
   Users,
 } from "lucide-react";
-import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
-import { PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
+import { PrivateMark, SpaceFilterTabs } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -57,14 +61,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
-
-type AlbumDialog = { mode: "new" } | { mode: "rename"; album: Album } | null;
+import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./albums";
 
 function monthLabel(month: string, locale: string): string {
   const [y, m] = month.split("-").map(Number);
@@ -81,7 +82,8 @@ export function PhotosPage() {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [albumDialog, setAlbumDialog] = useState<AlbumDialog>(null);
+  const [albumDialog, setAlbumDialog] = useState<AlbumDialogState>(null);
+  const [filing, setFiling] = useState<string[] | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
@@ -93,6 +95,7 @@ export function PhotosPage() {
   const albums = useAlbums().data ?? [];
   const upload = useUploadPhoto();
   const addToAlbum = useAddToAlbum();
+  const filePhotos = useFilePhotos();
   const del = useDeletePhoto();
   const items = photos.data?.items ?? [];
   // A link asks for a photo: open it in the lightbox once the timeline has it.
@@ -105,6 +108,8 @@ export function PhotosPage() {
     setLinkDone(linked.id);
   }, [linked, linkDone, photos.data]);
   const album = albums.find((a) => a.id === albumId);
+  const trail = albumTrail(albums, albumId);
+  const children = albumId ? subAlbums(albums, albumId) : [];
 
   const byMonth = useMemo(() => {
     const map = new Map<string, Photo[]>();
@@ -135,7 +140,9 @@ export function PhotosPage() {
         toast.error(`${file.name}: ${errorMessage(err, t)}`);
       }
     }
-    if (album && added.length) await addToAlbum.mutateAsync({ id: album.id, photo_ids: added });
+    // Added in an album: filed there, so they get its folder on storages.
+    if (album && added.length)
+      await filePhotos.mutateAsync({ photo_ids: added, album_id: album.id });
     if (added.length)
       toast.success(t("photos.uploaded", { count: added.length }), {
         id: toastId,
@@ -190,8 +197,34 @@ export function PhotosPage() {
     >
       <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <div className="min-w-0">
+          {trail.length > 1 && (
+            <nav
+              aria-label={t("photos.albumPath")}
+              className="mb-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground"
+            >
+              <button
+                type="button"
+                className="rounded hover:text-foreground"
+                onClick={() => setAlbumId(undefined)}
+              >
+                {t("photos.timeline")}
+              </button>
+              {trail.slice(0, -1).map((a) => (
+                <span key={a.id} className="flex items-center gap-1">
+                  <ChevronRight className="size-3.5" aria-hidden />
+                  <button
+                    type="button"
+                    className="rounded hover:text-foreground"
+                    onClick={() => setAlbumId(a.id)}
+                  >
+                    {a.name}
+                  </button>
+                </span>
+              ))}
+            </nav>
+          )}
           <h1 className="text-4xl font-light tracking-tight">{album?.name ?? t("nav.photos")}</h1>
-          {photos.data && (
+          {photos.data && (photos.data.total > 0 || children.length === 0) && (
             <p className="mt-1 text-sm text-muted-foreground tabular-nums">
               {t("photos.count", { count: photos.data.total })}
             </p>
@@ -238,11 +271,13 @@ export function PhotosPage() {
           <Chip active={!albumId} onClick={() => setAlbumId(undefined)}>
             {t("photos.timeline")}
           </Chip>
-          {albums.map((a) => (
-            <Chip key={a.id} active={a.id === albumId} onClick={() => setAlbumId(a.id)}>
+          {topAlbums(albums).map((a) => (
+            <Chip key={a.id} active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
               {a.name}
               <PrivateMark ownerId={a.owner_id} className="text-current opacity-70" />
-              <span className="tabular-nums opacity-60">{a.photo_count}</span>
+              {(a.photo_count > 0 || a.album_count === 0) && (
+                <span className="tabular-nums opacity-60">{a.photo_count}</span>
+              )}
             </Chip>
           ))}
           {album && (
@@ -258,23 +293,42 @@ export function PhotosPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                <DropdownMenuItem onSelect={() => setAlbumDialog({ mode: "rename", album })}>
-                  {t("photos.renameAlbum")}
+                <DropdownMenuItem onSelect={() => setAlbumDialog({ mode: "edit", album })}>
+                  {t("photos.editAlbum")}
                 </DropdownMenuItem>
-                <DeleteAlbumItem album={album} onDeleted={() => setAlbumId(undefined)} />
+                <DropdownMenuItem
+                  onSelect={() => setAlbumDialog({ mode: "new", parentId: album.id })}
+                >
+                  {t("photos.newSubAlbum")}
+                </DropdownMenuItem>
+                <DeleteAlbumItem
+                  album={album}
+                  onDeleted={() => setAlbumId(album.parent_id ?? undefined)}
+                />
               </DropdownMenuContent>
             </DropdownMenu>
           )}
           <Button
             variant="ghost"
             className="h-9 rounded-full px-3 text-muted-foreground"
-            onClick={() => setAlbumDialog({ mode: "new" })}
+            onClick={() => setAlbumDialog({ mode: "new", parentId: null })}
           >
             <FolderPlus />
             {t("photos.newAlbum")}
           </Button>
         </nav>
       </div>
+
+      {children.length > 0 && (
+        <section
+          aria-label={t("photos.subAlbums")}
+          className="grid grid-cols-2 gap-3 px-1 sm:grid-cols-3 lg:grid-cols-5"
+        >
+          {children.map((a) => (
+            <AlbumTile key={a.id} album={a} onOpen={() => setAlbumId(a.id)} />
+          ))}
+        </section>
+      )}
 
       {photos.isLoading ? (
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
@@ -284,31 +338,35 @@ export function PhotosPage() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <section className="panel">
-          {filtered ? (
-            <p className="px-6 py-14 text-center text-muted-foreground">{t("photos.noResults")}</p>
-          ) : (
-            <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-              <span className="tile size-14" style={tileStyle("photos")}>
-                <Images className="size-6" strokeWidth={1.5} />
-              </span>
-              <div>
-                <p className="text-lg font-medium">{t("photos.emptyTitle")}</p>
-                <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
-                  {t("photos.emptyBody")}
-                </p>
+        children.length > 0 ? null : (
+          <section className="panel">
+            {filtered ? (
+              <p className="px-6 py-14 text-center text-muted-foreground">
+                {t("photos.noResults")}
+              </p>
+            ) : (
+              <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
+                <span className="tile size-14" style={tileStyle("photos")}>
+                  <Images className="size-6" strokeWidth={1.5} />
+                </span>
+                <div>
+                  <p className="text-lg font-medium">{t("photos.emptyTitle")}</p>
+                  <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
+                    {t("photos.emptyBody")}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-full px-5"
+                  onClick={() => inputRef.current?.click()}
+                >
+                  <Upload />
+                  {t("photos.upload")}
+                </Button>
               </div>
-              <Button
-                variant="outline"
-                className="h-11 rounded-full px-5"
-                onClick={() => inputRef.current?.click()}
-              >
-                <Upload />
-                {t("photos.upload")}
-              </Button>
-            </div>
-          )}
-        </section>
+            )}
+          </section>
+        )
       ) : (
         <div className="grid gap-6 pb-24">
           {byMonth.map(([month, list]) => (
@@ -350,8 +408,8 @@ export function PhotosPage() {
                     {t("photos.addToAlbum")}
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="center">
-                  {albums.map((a) => (
+                <DropdownMenuContent align="center" className="max-h-80">
+                  {albumOptions(albums).map(({ album: a, path }) => (
                     <DropdownMenuItem
                       key={a.id}
                       onSelect={() =>
@@ -367,12 +425,20 @@ export function PhotosPage() {
                         )
                       }
                     >
-                      {a.name}
+                      {path}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            <Button
+              variant="ghost"
+              className="h-9 rounded-full px-3"
+              onClick={() => setFiling([...selected])}
+            >
+              <FolderInput />
+              {t("photos.moveToAlbum")}
+            </Button>
             <Button
               variant="ghost"
               className="h-9 rounded-full px-3 text-destructive"
@@ -398,14 +464,23 @@ export function PhotosPage() {
         photos={items}
         index={openIndex}
         album={album}
+        albums={albums}
         onIndex={setOpenIndex}
         onClose={() => setOpenIndex(null)}
       />
-      <AlbumNameDialog
+      <AlbumDialog
         state={albumDialog}
+        albums={albums}
         defaultSpace={target}
         onClose={() => setAlbumDialog(null)}
         onCreated={setAlbumId}
+      />
+      <FileDialog
+        photoIds={filing}
+        albums={albums}
+        initialAlbum={albumId ?? null}
+        onClose={() => setFiling(null)}
+        onDone={() => setSelecting(false)}
       />
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent className="sm:max-w-sm">
@@ -539,12 +614,14 @@ function Lightbox({
   photos,
   index,
   album,
+  albums,
   onIndex,
   onClose,
 }: {
   photos: Photo[];
   index: number | null;
   album?: Album;
+  albums: Album[];
   onIndex: (i: number) => void;
   onClose: () => void;
 }) {
@@ -644,6 +721,11 @@ function Lightbox({
                     ? t("spaces.awaiting")
                     : t("spaces.private")}
                 {photo.width && photo.height ? ` · ${photo.width} × ${photo.height}` : ""}
+                {photo.home_album_id && albumTrail(albums, photo.home_album_id).length > 0
+                  ? ` · ${albumTrail(albums, photo.home_album_id)
+                      .map((a) => a.name)
+                      .join(" › ")}`
+                  : ""}
               </p>
             </div>
             {!photo.awaiting_approval && (
@@ -726,93 +808,5 @@ function DeleteAlbumItem({ album, onDeleted }: { album: Album; onDeleted: () => 
     >
       {t("photos.deleteAlbum")}
     </DropdownMenuItem>
-  );
-}
-
-function AlbumNameDialog({
-  state,
-  defaultSpace,
-  onClose,
-  onCreated,
-}: {
-  state: AlbumDialog;
-  defaultSpace: Space;
-  onClose: () => void;
-  onCreated: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  const ids = useId();
-  const create = useCreateAlbum();
-  const update = useUpdateAlbum();
-  const [name, setName] = useState("");
-  const [space, setSpace] = useState<Space>(defaultSpace);
-  useEffect(() => {
-    if (!state) return;
-    setName(state.mode === "rename" ? state.album.name : "");
-    setSpace(state.mode === "rename" ? (state.album.owner_id ? "mine" : "family") : defaultSpace);
-  }, [state, defaultSpace]);
-  const onError = (e: unknown) => toast.error(errorMessage(e, t));
-  const submit = () => {
-    if (!state || !name.trim()) return;
-    if (state.mode === "rename") {
-      const was: Space = state.album.owner_id ? "mine" : "family";
-      update.mutate(
-        { id: state.album.id, name, ...(space !== was && { space }) },
-        { onSuccess: onClose, onError },
-      );
-    } else
-      create.mutate(
-        { name, space },
-        {
-          onSuccess: (a) => {
-            onCreated(a.id);
-            onClose();
-          },
-          onError,
-        },
-      );
-  };
-  return (
-    <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>
-            {state?.mode === "rename" ? t("photos.renameAlbum") : t("photos.newAlbum")}
-          </DialogTitle>
-          <DialogDescription className="sr-only">{t("photos.albumName")}</DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <div className="grid gap-2">
-            <Label htmlFor={`${ids}-name`}>{t("photos.albumName")}</Label>
-            <Input
-              id={`${ids}-name`}
-              value={name}
-              autoFocus
-              onChange={(e) => setName(e.target.value)}
-              className="h-11 rounded-xl"
-            />
-          </div>
-          <SpacePicker value={space} onChange={setSpace} />
-          <DialogFooter>
-            <Button type="button" variant="ghost" className="rounded-full" onClick={onClose}>
-              {t("photos.cancel")}
-            </Button>
-            <Button
-              type="submit"
-              className="rounded-full px-6"
-              disabled={create.isPending || update.isPending || !name.trim()}
-            >
-              {state?.mode === "rename" ? t("photos.save") : t("photos.create")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

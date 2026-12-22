@@ -1,7 +1,10 @@
 //! Photos: a timeline of the household's photos (Family and each member's own), thumbnails made in
-//! the background with the date read from EXIF, and albums.
+//! the background with the date read from EXIF, and albums (see [`albums`]).
 
+mod albums;
 pub mod tools;
+
+pub use albums::*;
 
 use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
@@ -50,6 +53,8 @@ pub struct Photo {
     pub mime: String,
     pub size_bytes: i64,
     pub created_at: DateTime<Utc>,
+    /// The album it is filed in: its folder on connected storages.
+    pub home_album_id: Option<Uuid>,
 }
 
 impl Photo {
@@ -60,7 +65,7 @@ impl Photo {
 }
 
 const SELECT: &str = "SELECT p.id, p.owner_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, p.status, p.taken_at, p.width, p.height, \
-     f.filename, f.mime, f.size_bytes, p.created_at FROM photos p JOIN files f ON f.id = p.file_id";
+     f.filename, f.mime, f.size_bytes, p.created_at, p.home_album_id FROM photos p JOIN files f ON f.id = p.file_id";
 
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -68,6 +73,8 @@ pub struct PhotoQuery {
     #[param(inline)]
     pub space: Option<SpaceFilter>,
     pub album_id: Option<Uuid>,
+    /// With `album_id`, the photos of its sub-albums too.
+    pub nested: Option<bool>,
     /// `YYYY-MM`: only photos of that month.
     pub month: Option<String>,
     pub limit: Option<i64>,
@@ -87,17 +94,6 @@ pub struct MonthCount {
     pub count: i64,
 }
 
-#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
-pub struct Album {
-    pub id: Uuid,
-    pub owner_id: Option<Uuid>,
-    pub name: String,
-    pub photo_count: i64,
-    /// The newest photo, shown as the cover.
-    pub cover_id: Option<Uuid>,
-    pub created_at: DateTime<Utc>,
-}
-
 pub struct NewPhoto {
     pub filename: String,
     pub mime: Option<String>,
@@ -108,24 +104,6 @@ pub struct NewPhoto {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdatePhoto {
     pub space: Option<Space>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct NewAlbum {
-    pub name: String,
-    /// Defaults to the Family.
-    pub space: Option<Space>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct UpdateAlbum {
-    pub name: Option<String>,
-    pub space: Option<Space>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct AlbumPhotos {
-    pub photo_ids: Vec<Uuid>,
 }
 
 fn is_image(mime: &str) -> bool {
@@ -225,20 +203,24 @@ pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
     let filters = format!(
         "p.household_id = $1 AND {}
            AND ($4::uuid IS NULL OR EXISTS (
-                SELECT 1 FROM album_photos ap WHERE ap.album_id = $4 AND ap.photo_id = p.id))
+                SELECT 1 FROM album_photos ap WHERE ap.photo_id = p.id
+                  AND (ap.album_id = $4 OR ($6 AND ap.album_id IN ({})))))
            AND ($5::text IS NULL
                 OR to_char(coalesce(p.taken_at, p.created_at), 'YYYY-MM') = $5)",
-        Scope::sql("p.owner_id", 2)
+        Scope::sql("p.owner_id", 2),
+        albums::subtree(4)
     );
+    let nested = q.nested.unwrap_or(false);
     let items = sqlx::query_as::<_, Photo>(&format!(
         "{SELECT} WHERE {filters}
-         ORDER BY coalesce(p.taken_at, p.created_at) DESC, p.id DESC LIMIT $6 OFFSET $7"
+         ORDER BY coalesce(p.taken_at, p.created_at) DESC, p.id DESC LIMIT $7 OFFSET $8"
     ))
     .bind(v.household_id)
     .bind(family)
     .bind(&owners)
     .bind(q.album_id)
     .bind(&q.month)
+    .bind(nested)
     .bind(q.limit.unwrap_or(120).clamp(1, 500))
     .bind(q.offset.unwrap_or(0).max(0))
     .fetch_all(db)
@@ -249,6 +231,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
         .bind(&owners)
         .bind(q.album_id)
         .bind(&q.month)
+        .bind(nested)
         .fetch_one(db)
         .await?;
     Ok(PhotoPage { items, total })
@@ -560,7 +543,8 @@ pub async fn make_thumbnail(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
     .bind(preview)
     .execute(db)
     .await?;
-    // Its date is known now: on to its storage, with the thumbnails.
+    // Its date is known now: into its sub-album, and on to its storage with the thumbnails.
+    albums::apply_pattern(db, id).await?;
     crate::storage::place::relayout_item(db, household_id, "photos", id).await
 }
 
@@ -569,133 +553,8 @@ pub async fn mark_failed(db: &PgPool, id: Uuid) -> Result<()> {
         .bind(id)
         .execute(db)
         .await?;
-    Ok(())
-}
-
-// ---------------------------------------------------------------- albums
-
-/// Albums with the count and cover of the photos the viewer can see (`$n` binds the viewer).
-fn album_select(n: usize) -> String {
-    let visible = Viewer::sql("p.owner_id", n);
-    format!(
-        "SELECT a.id, a.owner_id, a.name, a.created_at,
-           (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
-             WHERE ap.album_id = a.id AND {visible}) AS photo_count,
-           (SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
-             WHERE ap.album_id = a.id AND {visible}
-             ORDER BY coalesce(p.taken_at, p.created_at) DESC LIMIT 1) AS cover_id
-         FROM albums a"
-    )
-}
-
-/// Albums the member can see: the Family's first, then by name.
-pub async fn albums(db: &PgPool, v: &Viewer) -> Result<Vec<Album>> {
-    Ok(sqlx::query_as(&format!(
-        "{} WHERE a.household_id = $1 AND {}
-         ORDER BY a.owner_id IS NOT NULL, lower(a.name)",
-        album_select(2),
-        Viewer::sql("a.owner_id", 2)
-    ))
-    .bind(v.household_id)
-    .bind(v.bind())
-    .fetch_all(db)
-    .await?)
-}
-
-pub async fn album(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Album> {
-    sqlx::query_as(&format!(
-        "{} WHERE a.id = $1 AND a.household_id = $2 AND {}",
-        album_select(3),
-        Viewer::sql("a.owner_id", 3)
-    ))
-    .bind(id)
-    .bind(v.household_id)
-    .bind(v.bind())
-    .fetch_optional(db)
-    .await?
-    .ok_or_else(|| Error::not_found("album"))
-}
-
-fn album_name(name: &str) -> Result<String> {
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 80 {
-        return Err(Error::validation(
-            "an album needs a name of up to 80 characters",
-        ));
-    }
-    Ok(name.to_string())
-}
-
-pub async fn create_album(db: &PgPool, v: &Viewer, input: NewAlbum) -> Result<Album> {
-    let name = album_name(&input.name)?;
-    let id = new_id();
-    sqlx::query(
-        "INSERT INTO albums (id, household_id, owner_id, name, created_by)
-         VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(id)
-    .bind(v.household_id)
-    .bind(v.owner_for(input.space.unwrap_or_default()))
-    .bind(&name)
-    .bind(v.user_id)
-    .execute(db)
-    .await?;
-    album(db, v, id).await
-}
-
-pub async fn update_album(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateAlbum) -> Result<Album> {
-    spaces::visible_owner(db, v, "albums", id).await?;
-    if let Some(name) = &input.name {
-        sqlx::query("UPDATE albums SET name = $2 WHERE id = $1")
-            .bind(id)
-            .bind(album_name(name)?)
-            .execute(db)
-            .await?;
-    }
-    if let Some(space) = input.space {
-        spaces::move_owner(db, v, "albums", id, space).await?;
-    }
-    album(db, v, id).await
-}
-
-/// Delete an album; its photos stay in the timeline.
-pub async fn delete_album(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
-    spaces::visible_owner(db, v, "albums", id).await?;
-    sqlx::query("DELETE FROM albums WHERE id = $1")
-        .bind(id)
-        .execute(db)
-        .await?;
-    Ok(())
-}
-
-/// Add photos the member can see to an album (already there is fine).
-pub async fn add_to_album(db: &PgPool, v: &Viewer, id: Uuid, input: AlbumPhotos) -> Result<Album> {
-    spaces::visible_owner(db, v, "albums", id).await?;
-    let added = sqlx::query(&format!(
-        "INSERT INTO album_photos (album_id, photo_id)
-         SELECT $1, p.id FROM photos p
-          WHERE p.id = ANY($2) AND p.household_id = $3 AND {}
-         ON CONFLICT DO NOTHING",
-        Viewer::sql("p.owner_id", 4)
-    ))
-    .bind(id)
-    .bind(&input.photo_ids)
-    .bind(v.household_id)
-    .bind(v.bind())
-    .execute(db)
-    .await?;
-    tracing::debug!(album = %id, added = added.rows_affected(), "photos added");
-    album(db, v, id).await
-}
-
-pub async fn remove_from_album(db: &PgPool, v: &Viewer, id: Uuid, photo_id: Uuid) -> Result<Album> {
-    spaces::visible_owner(db, v, "albums", id).await?;
-    sqlx::query("DELETE FROM album_photos WHERE album_id = $1 AND photo_id = $2")
-        .bind(id)
-        .bind(photo_id)
-        .execute(db)
-        .await?;
-    album(db, v, id).await
+    // Filed by the date it was added, as no other is known.
+    albums::apply_pattern(db, id).await
 }
 
 #[cfg(test)]

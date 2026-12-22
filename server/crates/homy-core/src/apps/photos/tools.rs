@@ -48,7 +48,13 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 let months = photos::months(ctx.db, &ctx.viewer, None).await?;
                 return Ok(json!({
                     "months": months.iter().take(24).map(|m| json!({"month": m.month, "photos": m.count})).collect::<Vec<_>>(),
-                    "albums": albums.iter().map(|a| json!({"name": a.name, "photos": a.photo_count, "private": a.owner_id.is_some()})).collect::<Vec<_>>(),
+                    "albums": albums.iter().map(|a| json!({
+                        "name": a.name,
+                        "in": a.parent_id.and_then(|p| albums.iter().find(|x| x.id == p)).map(|p| &p.name),
+                        "photos": a.photo_count,
+                        "sub_albums": a.album_count,
+                        "private": a.owner_id.is_some(),
+                    })).collect::<Vec<_>>(),
                 }));
             }
             let page = photos::list(
@@ -57,6 +63,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 PhotoQuery {
                     month: i.month,
                     album_id: album.map(|a| a.id),
+                    nested: Some(true),
                     limit: Some(30),
                     ..Default::default()
                 },

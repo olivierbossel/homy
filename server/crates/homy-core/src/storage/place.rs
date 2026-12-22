@@ -111,6 +111,42 @@ pub async fn relayout_documents(db: &PgPool, household_id: Uuid) -> Result<()> {
     relayout(db, household_id, files).await
 }
 
+/// Queue the photos filed in an album or its sub-albums (after the album was renamed, moved or
+/// deleted): their folder on a storage follows the album's path.
+pub async fn relayout_album(db: &PgPool, household_id: Uuid, album: Uuid) -> Result<()> {
+    if !has_locations(db, household_id).await? {
+        return Ok(());
+    }
+    let files: Vec<Uuid> = sqlx::query_scalar(
+        "WITH RECURSIVE sub AS (
+             SELECT id, 0 AS depth FROM albums WHERE id = $1 AND household_id = $2
+             UNION ALL
+             SELECT a.id, sub.depth + 1 FROM albums a JOIN sub ON a.parent_id = sub.id
+             WHERE sub.depth < 32
+         )
+         SELECT file_id FROM photos WHERE home_album_id IN (SELECT id FROM sub)",
+    )
+    .bind(album)
+    .bind(household_id)
+    .fetch_all(db)
+    .await?;
+    relayout(db, household_id, files).await
+}
+
+/// Queue the original files of these photos (after they were filed in another album).
+pub async fn relayout_photos(db: &PgPool, household_id: Uuid, photos: &[Uuid]) -> Result<()> {
+    if photos.is_empty() || !has_locations(db, household_id).await? {
+        return Ok(());
+    }
+    let files: Vec<Uuid> =
+        sqlx::query_scalar("SELECT file_id FROM photos WHERE id = ANY($1) AND household_id = $2")
+            .bind(photos)
+            .bind(household_id)
+            .fetch_all(db)
+            .await?;
+    relayout(db, household_id, files).await
+}
+
 /// Queue the files behind an item (`photos`, `documents` or `inbox_items`) after it moved or
 /// was renamed.
 pub async fn relayout_item(db: &PgPool, household_id: Uuid, table: &str, id: Uuid) -> Result<()> {

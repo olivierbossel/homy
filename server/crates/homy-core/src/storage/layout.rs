@@ -1,6 +1,7 @@
 //! Readable paths for files on connected storages: what a member would name them by hand.
 //!
-//! - `<space>/Photos/<year>/<month>/<file name>`
+//! - `<space>/Photos/<album>/<sub-album…>/<file name>` for a photo filed in an album
+//! - `<space>/Photos/<year>/<month>/<file name>` for other photos
 //! - `<space>/Documents/<folders…>/<title>.<ext>`
 //! - `<space>/Inbox/<file name>`
 //! - `.homy/thumbs/<photo id>[-preview].<ext>` for thumbnails and previews
@@ -12,6 +13,7 @@ use super::Target;
 use crate::Result;
 use chrono::{DateTime, Datelike, Utc};
 use sqlx::PgPool;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Characters SMB and Windows refuse in names.
@@ -132,6 +134,53 @@ pub fn member_folder(name: &str) -> String {
     }
 }
 
+/// An album as the layout needs it: its parent, name and owner.
+pub type AlbumNode = (Option<Uuid>, String, Option<Uuid>);
+
+/// A photo's folders below `Photos`: the albums from the top down to its home album, if every
+/// one of them is in the Family space or the photo owner's own, so a storage never shows another
+/// member's album names. `None` when the photo goes by date.
+pub fn album_dirs(
+    albums: &HashMap<Uuid, AlbumNode>,
+    home: Option<Uuid>,
+    owner: Option<Uuid>,
+) -> Option<Vec<String>> {
+    let mut names = Vec::new();
+    let mut next = home;
+    while let Some(id) = next {
+        let (parent, name, album_owner) = albums.get(&id)?;
+        if album_owner.is_some() && *album_owner != owner {
+            return None;
+        }
+        names.push(clean_name(name));
+        next = *parent;
+        if names.len() > 32 {
+            return None;
+        }
+    }
+    names.reverse();
+    (!names.is_empty()).then_some(names)
+}
+
+/// The albums from `album` up to the top.
+async fn album_chain(db: &PgPool, album: Uuid) -> Result<HashMap<Uuid, AlbumNode>> {
+    let rows: Vec<(Uuid, Option<Uuid>, String, Option<Uuid>)> = sqlx::query_as(
+        "WITH RECURSIVE up AS (
+             SELECT id, parent_id, name, owner_id, 0 AS depth FROM albums WHERE id = $1
+             UNION ALL
+             SELECT a.id, a.parent_id, a.name, a.owner_id, up.depth + 1
+             FROM albums a JOIN up ON a.id = up.parent_id WHERE up.depth < 32
+         ) SELECT id, parent_id, name, owner_id FROM up",
+    )
+    .bind(album)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, p, n, o)| (id, (p, n, o)))
+        .collect())
+}
+
 async fn space(db: &PgPool, owner: Option<Uuid>) -> Result<String> {
     Ok(match owner {
         None => SHARED.into(),
@@ -157,24 +206,32 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
         return Ok(None);
     };
 
-    let photo: Option<(Option<Uuid>, DateTime<Utc>, bool)> = sqlx::query_as(
-        "SELECT owner_id, coalesce(taken_at, created_at), status = 'pending'
+    // Owner, date, still settling, home album.
+    type PhotoRow = (Option<Uuid>, DateTime<Utc>, bool, Option<Uuid>);
+    let photo: Option<PhotoRow> = sqlx::query_as(
+        "SELECT owner_id, coalesce(taken_at, created_at),
+                status = 'pending' OR home_pattern IS NOT NULL, home_album_id
          FROM photos WHERE file_id = $1 LIMIT 1",
     )
     .bind(file_id)
     .fetch_optional(db)
     .await?;
-    if let Some((owner, at, pending)) = photo {
+    if let Some((owner, at, pending, home)) = photo {
         if settle && pending {
             return Ok(None);
         }
+        let albums = match home {
+            Some(a) => album_chain(db, a).await?,
+            None => HashMap::new(),
+        };
+        let dirs = album_dirs(&albums, home, owner)
+            .unwrap_or_else(|| vec![at.year().to_string(), format!("{:02}", at.month())]);
         return Ok(Some(Placement {
             target: Target::Photos,
             path: format!(
-                "{}/Photos/{}/{:02}/{}",
+                "{}/Photos/{}/{}",
                 space(db, owner).await?,
-                at.year(),
-                at.month(),
+                dirs.join("/"),
                 clean_name(&filename)
             ),
         }));
@@ -263,6 +320,28 @@ mod tests {
         assert_eq!(member_folder("Ana Keller"), "Ana Keller");
         assert_eq!(member_folder("Shared"), "Shared (member)");
         assert_eq!(other("a.pdf").path, "shared/Other/a.pdf");
+    }
+
+    #[test]
+    fn photos_follow_their_album() {
+        let (me, other) = (Uuid::now_v7(), Uuid::now_v7());
+        let (trips, y, secret) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let albums = HashMap::from([
+            (trips, (None, "Trips".to_string(), None)),
+            (y, (Some(trips), "2026/12".to_string(), Some(me))),
+            (secret, (Some(trips), "Secret".to_string(), Some(other))),
+        ]);
+        assert_eq!(album_dirs(&albums, None, None), None);
+        assert_eq!(album_dirs(&albums, Some(trips), None).unwrap(), ["Trips"]);
+        // My private sub-album holds my photos, never the Family's.
+        assert_eq!(
+            album_dirs(&albums, Some(y), Some(me)).unwrap(),
+            ["Trips", "2026_12"]
+        );
+        assert_eq!(album_dirs(&albums, Some(y), None), None);
+        assert_eq!(album_dirs(&albums, Some(secret), Some(me)), None);
+        // A missing album: by date.
+        assert_eq!(album_dirs(&albums, Some(Uuid::now_v7()), None), None);
     }
 
     #[test]

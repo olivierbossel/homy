@@ -4184,6 +4184,15 @@
             }
           },
           {
+            "name": "nested",
+            "in": "query",
+            "description": "With `album_id`, the photos of its sub-albums too.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "month",
             "in": "query",
             "description": "`YYYY-MM`: only photos of that month.",
@@ -4247,6 +4256,37 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/file": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "File photos in an album, the folder they get on connected storages; a pattern such as\n`%year/%month` sorts them into sub-albums by date. Without an album they leave theirs.",
+        "operationId": "file_photos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilePhotos"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Filed"
                 }
               }
             }
@@ -6397,16 +6437,22 @@
           "id",
           "name",
           "photo_count",
+          "album_count",
           "created_at"
         ],
         "properties": {
+          "album_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sub-albums the member can see."
+          },
           "cover_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid",
-            "description": "The newest photo, shown as the cover."
+            "description": "The newest photo in it or in its sub-albums, shown as the cover."
           },
           "created_at": {
             "type": "string",
@@ -6426,9 +6472,18 @@
             ],
             "format": "uuid"
           },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The album it is in; `None` at the top."
+          },
           "photo_count": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Photos directly in it that the member can see."
           }
         }
       },
@@ -7706,6 +7761,37 @@
           "inbox"
         ]
       },
+      "FilePhotos": {
+        "type": "object",
+        "description": "File photos in an album: it becomes their home, which is their folder on connected storages.",
+        "required": [
+          "photo_ids"
+        ],
+        "properties": {
+          "album_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The album; `null` takes them out of their album, back to the timeline only."
+          },
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sort them into sub-albums by date: `%year`, `%month` (01–12), `%month_name`, `%day`,\nwith `/` between levels, such as `%year/%month`."
+          },
+          "photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "FileRequest": {
         "type": "object",
         "description": "Where to file an item. Fields default to what was extracted.",
@@ -7801,6 +7887,19 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Filed": {
+        "type": "object",
+        "required": [
+          "filed"
+        ],
+        "properties": {
+          "filed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many photos were filed (photos the member can't see are skipped)."
           }
         }
       },
@@ -9420,6 +9519,14 @@
           "name": {
             "type": "string"
           },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The album to create it in; at the top when unset."
+          },
           "space": {
             "oneOf": [
               {
@@ -9427,7 +9534,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the Family."
+                "description": "Defaults to the parent album's space, or the Family's at the top."
               }
             ]
           }
@@ -10120,6 +10227,14 @@
               "null"
             ],
             "format": "int32"
+          },
+          "home_album_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The album it is filed in: its folder on connected storages."
           },
           "id": {
             "type": "string",
@@ -11468,6 +11583,14 @@
               "string",
               "null"
             ]
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Move it into another album, or to the top with `null`."
           },
           "space": {
             "oneOf": [

@@ -1,6 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { api, household, png, signedIn, upload } from "./helpers";
+import { admin, api, household, png, signedIn, upload } from "./helpers";
+
+/** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
+const ROOTS = fileURLToPath(new URL("../.data/storages", import.meta.url));
 
 const fixture = (path: string) => readFileSync(new URL(path, import.meta.url));
 /** A 96×64 HEIC, as an iPhone makes them. */
@@ -253,4 +258,91 @@ test("thumbnails still load after switching spaces", async ({ browser }) => {
   // Back to All: the family photos come back from the cache and must still show.
   await page.getByRole("tab", { name: "All" }).click();
   await expect.poll(loaded).toEqual([true, true, true]);
+});
+
+test("nest albums and file photos into them by date", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const [ana] = members;
+  // Photos go to a folder storage, so the album folders can be checked.
+  const adminToken = await admin();
+  await api("PATCH", `/api/instance/users/${owner.id}`, adminToken, { is_admin: true });
+  const dir = join(ROOTS, `albums-${Date.now().toString(36)}`);
+  mkdirSync(dir, { recursive: true });
+  const nas = await api("POST", "/api/storage/locations", owner.token, {
+    name: "NAS",
+    settings: { kind: "folder", path: dir },
+  });
+  expect(nas.status, JSON.stringify(nas.json)).toBe(201);
+  const routed = await api("PUT", "/api/storage/routes", owner.token, {
+    routes: [{ target: "photos", location_id: nas.json.id }],
+    move_existing: false,
+  });
+  expect(routed.status).toBe(200);
+  const sent = await upload(
+    "/api/photos",
+    owner.token,
+    { name: "tram.jpg", type: "image/jpeg", bytes: jpegTakenAt("2025:05:12 10:00:00") },
+    { space: "family" },
+  );
+  expect(sent.status).toBe(201);
+  // Ana's private album never shows to others.
+  await api("POST", "/api/albums", ana.token, { name: "Ana's secret", space: "mine" });
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/photos");
+  await expect(page.getByRole("button", { name: /^Taken / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ana's secret/ })).toHaveCount(0);
+
+  // Trips, then Lisbon inside it.
+  await page.getByRole("button", { name: "New album" }).click();
+  await page.getByLabel("Album name").fill("Trips");
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+  await page.getByRole("button", { name: "Trips", exact: true }).last().click();
+  await page.getByRole("menuitem", { name: "New sub-album" }).click();
+  const dialog = page.getByRole("dialog", { name: "New sub-album" });
+  await expect(dialog.getByLabel("In album")).toHaveText("Trips");
+  await dialog.getByLabel("Album name").fill("Lisbon");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("heading", { name: "Lisbon" })).toBeVisible();
+  const path = page.getByRole("navigation", { name: "Album path" });
+  await path.getByRole("button", { name: "Trips" }).click();
+  await expect(page.getByRole("region", { name: "Sub-albums" }).getByText("Lisbon")).toBeVisible();
+
+  // The photo, filed into Trips by year and month.
+  await page.getByRole("button", { name: "All photos" }).first().click();
+  await page.getByRole("button", { name: "Select" }).click();
+  await page.getByRole("button", { name: /^Taken / }).click();
+  await page.getByRole("button", { name: "Move to album" }).click();
+  const move = page.getByRole("dialog", { name: "Move 1 photo" });
+  await move.getByLabel("Album", { exact: true }).click();
+  await page.getByRole("option", { name: "Trips", exact: true }).click();
+  await move.getByLabel("Sort into sub-albums by date").click();
+  await page.getByRole("option", { name: "By year, then month", exact: true }).click();
+  await expect(move.getByText(/^Goes to: Trips › \d{4} › \d{2}$/)).toBeVisible();
+  await move.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByText("1 photo moved")).toBeVisible();
+
+  // Trips › 2025 › 05 holds it, in the app and on the storage.
+  await page
+    .getByRole("button", { name: /^Trips/ })
+    .first()
+    .click();
+  const subs = page.getByRole("region", { name: "Sub-albums" });
+  await subs.getByRole("button", { name: /^2025/ }).click();
+  await subs.getByRole("button", { name: /^05/ }).click();
+  await expect(page.getByRole("heading", { name: "05" })).toBeVisible();
+  await expect(page.getByText("1 photo", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Taken / }).click();
+  await expect(page.getByRole("dialog").getByText(/Trips › 2025 › 05/)).toBeVisible();
+  await expect
+    .poll(() => existsSync(join(dir, "Homy/shared/Photos/Trips/2025/05/tram.jpg")), {
+      timeout: 30_000,
+    })
+    .toBe(true);
+
+  // Ana sees her own album.
+  const anaPage = await signedIn(browser, ana);
+  await anaPage.goto("/photos");
+  await expect(anaPage.getByRole("button", { name: /Ana's secret/ })).toBeVisible();
 });

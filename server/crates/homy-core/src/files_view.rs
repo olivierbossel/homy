@@ -5,7 +5,8 @@
 //! the Family space, their own space and the spaces of the children they supervise, in the apps
 //! the household has turned on.
 //!
-//! - `<space>/Photos/<year>/<month>/<file name>`
+//! - `<space>/Photos/<album>/<sub-album…>/<file name>`, or by date:
+//!   `<space>/Photos/<year>/<month>/<file name>`
 //! - `<space>/Documents/<folders…>/<title>.<ext>`
 //! - `<space>/Inbox/<file name>` (items not filed yet)
 //!
@@ -13,7 +14,9 @@
 
 use crate::apps::{AppId, AppSet};
 use crate::spaces::Viewer;
-use crate::storage::layout::{SHARED, clean_name, member_folder, with_suffix};
+use crate::storage::layout::{
+    AlbumNode, SHARED, album_dirs, clean_name, member_folder, with_suffix,
+};
 use crate::{Error, Result};
 use chrono::{DateTime, Datelike, Utc};
 use serde::Serialize;
@@ -121,6 +124,7 @@ struct Row {
     at: DateTime<Utc>,
     title: Option<String>,
     folder_id: Option<Uuid>,
+    album_id: Option<Uuid>,
 }
 
 const FILE_COLS: &str = "f.id AS file_id, f.filename, f.mime, f.size_bytes, \
@@ -136,7 +140,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     let photos: Vec<Row> = if apps.contains(AppId::Photos) {
         sqlx::query_as(&format!(
             "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, coalesce(x.taken_at, x.created_at) AS at,
-                    NULL::text AS title, NULL::uuid AS folder_id
+                    NULL::text AS title, NULL::uuid AS folder_id, x.home_album_id AS album_id
              FROM photos x JOIN files f ON f.id = x.file_id
              LEFT JOIN storage_locations l ON l.id = f.location_id
              WHERE x.household_id = $1 AND {visible}
@@ -152,7 +156,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     let documents: Vec<Row> = if apps.contains(AppId::Documents) {
         sqlx::query_as(&format!(
             "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, x.created_at AS at,
-                    x.title, x.folder_id
+                    x.title, x.folder_id, NULL::uuid AS album_id
              FROM documents x JOIN files f ON f.id = x.file_id
              LEFT JOIN storage_locations l ON l.id = f.location_id
              WHERE x.household_id = $1 AND {visible}
@@ -167,7 +171,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     };
     let inbox: Vec<Row> = sqlx::query_as(&format!(
         "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, x.created_at AS at,
-                NULL::text AS title, NULL::uuid AS folder_id
+                NULL::text AS title, NULL::uuid AS folder_id, NULL::uuid AS album_id
          FROM inbox_items x JOIN files f ON f.id = x.file_id
          LEFT JOIN storage_locations l ON l.id = f.location_id
          WHERE x.household_id = $1 AND {visible}
@@ -194,13 +198,18 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
         HashMap::new()
     };
 
+    let albums = if photos.iter().any(|p| p.album_id.is_some()) {
+        album_nodes(db, viewer.household_id).await?
+    } else {
+        HashMap::new()
+    };
+
     for r in photos {
-        let dir = vec![
-            space(r.owner_id),
-            "Photos".into(),
-            r.at.year().to_string(),
-            format!("{:02}", r.at.month()),
-        ];
+        let mut dir = vec![space(r.owner_id), "Photos".into()];
+        dir.extend(
+            album_dirs(&albums, r.album_id, r.owner_id)
+                .unwrap_or_else(|| vec![r.at.year().to_string(), format!("{:02}", r.at.month())]),
+        );
         let name = clean_name(&r.filename);
         out.push((dir, name, r, FileKind::Photo));
     }
@@ -287,6 +296,18 @@ async fn folder_names(
             .fetch_all(db)
             .await?;
     Ok(rows.into_iter().map(|(id, p, n)| (id, (p, n))).collect())
+}
+
+async fn album_nodes(db: &PgPool, household: Uuid) -> Result<HashMap<Uuid, AlbumNode>> {
+    let rows: Vec<(Uuid, Option<Uuid>, String, Option<Uuid>)> =
+        sqlx::query_as("SELECT id, parent_id, name, owner_id FROM albums WHERE household_id = $1")
+            .bind(household)
+            .fetch_all(db)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, p, n, o)| (id, (p, n, o)))
+        .collect())
 }
 
 /// Folder names from the top down to `folder`.
@@ -392,8 +413,8 @@ pub fn tree(entries: &[Entry], path: &[String]) -> Result<Tree> {
             storages: a.storages,
         })
         .collect();
-    // Spaces: shared first, then members by name; apps in app order; years and months newest
-    // first; other folders by name.
+    // Spaces: shared first, then members by name; apps in app order; in Photos, years and months
+    // newest first, then albums by name; other folders by name.
     if path.is_empty() {
         folders.sort_by_key(|f| (f.name != SHARED, f.name.to_lowercase()));
     } else if path.len() == 1 {
@@ -403,8 +424,14 @@ pub fn tree(entries: &[Entry], path: &[String]) -> Result<Tree> {
                 .position(|x| *x == n)
         };
         folders.sort_by_key(|f| rank(&f.name));
-    } else if path[1] == "Photos" && (path.len() == 2 || path.len() == 3) {
-        folders.reverse();
+    } else if path[1] == "Photos" {
+        let number = |f: &TreeFolder| f.name.parse::<u32>().ok();
+        folders.sort_by(|a, b| match (number(a), number(b)) {
+            (Some(x), Some(y)) => y.cmp(&x),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+        });
     } else {
         folders.sort_by_key(|f| f.name.to_lowercase());
     }

@@ -78,10 +78,12 @@ inbox, thumbnails, and everything else.
 
 - New files are saved on the Homy server first, then moved to their storage in readable folders,
   one per person and `shared` for the Family space: `Homy/shared/Photos/2026/12/IMG_1234.jpg`,
+  `Homy/shared/Photos/Trips/Lisbon/IMG_1300.jpg` for a photo filed in an album,
   `Homy/Ana Keller/Documents/Taxes/2025 return.pdf`. A NAS that
   is asleep or offline only delays the move. While a storage can't be reached, its files can't
   be opened, and Homy checks it again every 10 minutes.
-- Renaming a document or moving it to another folder or space renames the file on the storage.
+- Renaming a document or moving it to another folder or space renames the file on the storage;
+  so does renaming, moving or deleting a photo album.
 - Homy never overwrites a file it didn't write: a name already taken gets " (2)".
 - The storage's credentials are encrypted with the server key, `HOMY_SECRET_KEY`. If you don't
   set it, Homy creates one in `$HOMY_DATA_DIR/secret.key` on first start. **Back it up:**
