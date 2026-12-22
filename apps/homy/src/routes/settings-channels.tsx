@@ -220,7 +220,7 @@ function LinkMine({ channel, bot }: { channel: ChannelKind; bot?: string }) {
   const create = useCreateLinkCode();
   const links = useChannelLinks(!!code);
   const remove = useDeleteChannelLink();
-  const allowed = useMe().data?.policy.channels_allowed;
+  const allowed = useMe().data?.policy?.channels_allowed;
   const mine = (links.data ?? []).filter((l) => l.channel === channel);
   const count = mine.length;
 

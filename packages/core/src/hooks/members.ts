@@ -12,7 +12,7 @@ export type Approval = Schemas["Approval"];
 
 /** A guest sees the Family calendar and lists only: no Inbox, no files. */
 export function useIsGuest(): boolean {
-  return useMe().data?.policy.profile === "guest";
+  return useMe().data?.policy?.profile === "guest";
 }
 
 /** Uploads children asked to share with the Family; empty for members who supervise no one. */

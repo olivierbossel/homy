@@ -50,7 +50,7 @@ export function SpacePicker({
   className?: string;
 }) {
   const { t } = useTranslation();
-  const child = useMe().data?.policy.profile === "child";
+  const child = useMe().data?.policy?.profile === "child";
   const hint =
     value === "family"
       ? t("spaces.familyHint")
