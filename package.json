@@ -10,6 +10,8 @@
     "ios:build": "pnpm --filter @homy/app tauri ios build",
     "android:dev": "pnpm --filter @homy/app tauri android dev",
     "android:build": "pnpm --filter @homy/app tauri android build",
+    "test:ios-plugin": "swift test --package-path apps/homy/src-tauri/plugins/homy-photos/ios/Core",
+    "test:android-plugin": "cd apps/homy/src-tauri/gen/android && ./gradlew :tauri-plugin-homy-photos:testDebugUnitTest",
     "build": "pnpm -r build",
     "lint": "biome check .",
     "format": "biome format --write .",

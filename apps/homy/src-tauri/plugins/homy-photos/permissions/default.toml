@@ -1,0 +1,11 @@
+[default]
+description = "Everything Phone backup needs: read the photo library, back it up, free up space."
+permissions = [
+  "allow-info",
+  "allow-status",
+  "allow-permission",
+  "allow-folders",
+  "allow-configure",
+  "allow-sync",
+  "allow-free",
+]

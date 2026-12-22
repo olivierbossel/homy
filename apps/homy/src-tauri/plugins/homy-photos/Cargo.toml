@@ -1,0 +1,12 @@
+[package]
+name = "tauri-plugin-homy-photos"
+version = "0.1.0"
+description = "Phone photo backup for Homy: PhotoKit on iOS, MediaStore on Android"
+edition = "2024"
+links = "tauri-plugin-homy-photos"
+
+[dependencies]
+tauri = { version = "2" }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

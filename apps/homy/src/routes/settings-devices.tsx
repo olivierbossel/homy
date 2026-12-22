@@ -5,6 +5,7 @@ import {
   formatDate,
   useDeleteDevice,
   useDevices,
+  usePhoneAdapter,
 } from "@homy/core";
 import { Loader2, Smartphone, Tablet } from "lucide-react";
 import { useState } from "react";
@@ -22,9 +23,20 @@ import {
 } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/errors";
 import { Section } from "./settings";
+import { ThisPhone } from "./settings-phone";
 
 /** The member's phones that back up photos, with how each one stands. */
 export function DeviceSettings() {
+  const phone = usePhoneAdapter();
+  return (
+    <div className="grid gap-4">
+      {phone && <ThisPhone />}
+      <DeviceList />
+    </div>
+  );
+}
+
+function DeviceList() {
   const { t } = useTranslation();
   const devices = useDevices();
   const [forget, setForget] = useState<Device | null>(null);

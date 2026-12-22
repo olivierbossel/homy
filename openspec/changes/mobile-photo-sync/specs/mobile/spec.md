@@ -1,0 +1,53 @@
+## ADDED Requirements
+
+### Requirement: Phone backup
+The iOS, iPadOS and Android apps SHALL back up the phone's photos and videos to Homy by
+themselves once a member turns Phone backup on: the albums or folders the member enabled, by the
+rules stored on Homy, sending only what Homy doesn't have (by SHA-256) through resumable uploads,
+and resuming interrupted uploads. They SHALL back up when the app opens, when new photos arrive,
+and in the background as the system allows, on Wi-Fi only and while charging only when the member
+asks. "Back up now" SHALL send on any network. The server address, session and device SHALL be
+kept in the Keychain or encrypted preferences, and signing out SHALL stop backup on the phone.
+
+#### Scenario: First backup
+- **WHEN** a member allows access and turns Phone backup on
+- **THEN** the phone registers as a device, the whole library goes to the timeline in the chosen
+  space, and the screen shows progress until it is up to date
+
+#### Scenario: Interrupted upload
+- **WHEN** the connection drops in the middle of a video
+- **THEN** the next run asks Homy where the upload stands and sends the rest
+
+#### Scenario: Background on Wi-Fi only
+- **WHEN** a new photo is taken while the phone is on mobile data with Wi-Fi only on
+- **THEN** it waits until the phone is on Wi-Fi (or the member taps Back up now)
+
+#### Scenario: Turn off and on again
+- **WHEN** a member turns backup off and on again on the same phone
+- **THEN** the same device is used and nothing already sent is sent again
+
+#### Scenario: Sign out
+- **WHEN** a member signs out on the phone
+- **THEN** the phone stops backing up and forgets their session
+
+### Requirement: Phone backup settings
+On a phone, Settings → Phone backup SHALL show whether Homy may read the photos, turn backup on or
+off, show progress and failures, and let the member choose Wi-Fi only, charging only, videos,
+smart sorting (screenshots to a private Screenshots album) and, on iOS, which version of edited
+photos to send. For each album or folder of the phone it SHALL show a switch and, when on, the Homy
+album (or the timeline), a date pattern and the space, with an example of where photos go.
+
+#### Scenario: An album to Trips by year
+- **WHEN** a member turns on the phone's "Lisbon" album, sends it to "Trips" sorted by year in the
+  Family space and backs up
+- **THEN** a Lisbon photo taken in 2024 is in "Trips › 2024", visible to the family
+
+### Requirement: Free up phone space
+On a phone, the member SHALL be able to remove photos from the phone that are safely stored in
+Homy, choosing any age or only those older than a month or a year, after confirming in the app; the
+system SHALL confirm again. Only the photos the system removed SHALL be forgotten, and every photo
+SHALL stay in Homy.
+
+#### Scenario: Free up everything backed up
+- **WHEN** a member frees up space for "Any time" and confirms
+- **THEN** the backed-up photos leave the phone, the screen says how many, and Homy still has them

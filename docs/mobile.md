@@ -1,0 +1,79 @@
+# Homy on phones
+
+The Homy app runs on iPhone, iPad and Android from the same code as the desktop app (Tauri 2).
+On phones it adds **Phone backup**: the phone backs up the albums the member chooses to Homy, by
+itself, and can free up space once photos are safe.
+
+## Build
+
+You need Rust with the mobile targets, Node and pnpm, plus:
+
+- **iOS and iPadOS:** Xcode (26 or later), and an Apple developer team for builds on a device.
+  `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`.
+- **Android:** Android Studio (its JDK is enough: set `JAVA_HOME` to
+  `/Applications/Android Studio.app/Contents/jbr/Contents/Home` on a Mac), the SDK, and NDK 27
+  (`NDK_HOME`). `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+
+```sh
+pnpm ios:dev                 # run on a simulator or a connected iPhone/iPad
+pnpm android:dev             # run on an emulator or a connected phone
+pnpm ios:build               # release builds
+pnpm android:build
+```
+
+The app asks for the Homy server's address the first time. A server on the home network can use
+plain `http://192.168.x.y:8787`.
+
+## Phone backup
+
+The native side lives in `apps/homy/src-tauri/plugins/homy-photos`:
+
+- `ios/`: Swift, with PhotoKit. Folders are the phone's albums and smart albums (Recents is the
+  whole library). Backups run when the app opens, when new photos arrive while it is open, and in
+  the background through `BGProcessingTask` (iOS decides when; with "Only while charging", it waits
+  for power). Live Photos send their still, then their video. Edited photos follow the device
+  setting (as edited, as taken, or both). iCloud originals are downloaded when needed.
+- `android/`: Kotlin, with MediaStore. Folders are MediaStore buckets (Camera, Screenshots,
+  WhatsApp Images…). WorkManager runs a backup every hour and when new media arrive, on Wi-Fi only
+  (an unmetered network) and while charging when the member asks. Photos keep their location
+  (`ACCESS_MEDIA_LOCATION`). Freeing up space needs Android 11 or later.
+
+Both send through Homy's resumable uploads in 8 MB chunks, so a dropped connection resumes where it
+stopped, and ask Homy first what it already has (by SHA-256), so nothing is sent twice. The server
+address, session and device are kept in the Keychain (iOS) or encrypted preferences (Android),
+never in the web view. Signing out stops backup on the phone.
+
+The app talks to the plugin through the `PhoneBackupAdapter` of `packages/core`
+(`apps/homy/src/platform/phone-backup.ts`); e2e tests swap in a fake phone
+(`e2e/tests/phone.ts`) that speaks the same protocol.
+
+### Tests
+
+```sh
+pnpm test:ios-plugin         # XCTest: what to send, chunks, SHA-256 (runs on a Mac)
+pnpm test:android-plugin     # JUnit: the same rules on Android (after one `pnpm android:build`)
+pnpm e2e -- phone-backup     # the Phone backup screen with the fake phone
+```
+
+### Checklist on real devices
+
+Run it on an iPhone, an iPad and an Android phone before a release.
+
+1. **First backup.** Settings → Phone backup → Allow access → Turn on. Keep the app open and the
+   phone charging. The count goes up to the number of photos in Recents/Camera; Photos in Homy
+   shows them with their dates and places.
+2. **Rules.** Turn on another album, send it to a Homy album sorted by year, in the Family space.
+   Back up now: its photos land in `Album › year`, visible to the family.
+3. **Background.** Take a photo, lock the phone and leave it charging on Wi-Fi. Within the hour
+   (Android) or when iOS allows (often overnight), it appears in Homy without opening the app.
+4. **Wi-Fi only.** On mobile data with Wi-Fi only on, nothing is sent in the background; Back up
+   now still sends.
+5. **Live Photo and video.** A Live Photo plays its motion in Homy; a 4K HEVC video plays in the
+   browser.
+6. **Edited photo (iOS).** Edit a photo after it was backed up: with "As edited", the edit is sent.
+7. **Duplicates.** A photo already uploaded by hand isn't sent again; a second phone with the same
+   photos finds them backed up.
+8. **Smart sorting.** A screenshot goes to the private Screenshots album.
+9. **Free up space.** Free up "Any time": the system asks to confirm; the photos leave the phone
+   and stay in Homy. Photos deleted in Homy are never freed from the phone.
+10. **Sign out.** Signing out stops backup; signing in as another member starts their own.

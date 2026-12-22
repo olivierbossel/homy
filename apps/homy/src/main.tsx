@@ -1,4 +1,4 @@
-import { HomyProvider, initI18n } from "@homy/core";
+import { HomyProvider, initI18n, PhoneBackupProvider, usePhoneBackupSession } from "@homy/core";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { initialLanguage, saveLanguage } from "@/lib/language";
 import { initTheme } from "@/lib/theme";
+import { detectPhone } from "@/platform/phone-backup";
 import { webStorage } from "@/platform/storage";
 import { router } from "@/router";
 import "./index.css";
@@ -22,17 +23,29 @@ const defaultServer =
   import.meta.env.VITE_HOMY_SERVER ??
   (import.meta.env.DEV ? "http://localhost:8787" : inTauri ? undefined : window.location.origin);
 
+/** Keeps the phone's backup in step with signing in and out. */
+function PhoneSession() {
+  usePhoneBackupSession();
+  return null;
+}
+
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("missing #root");
-createRoot(rootEl).render(
-  <StrictMode>
-    <I18nextProvider i18n={i18n}>
-      <HomyProvider storage={webStorage} defaultServerUrl={defaultServer}>
-        <TooltipProvider>
-          <RouterProvider router={router} />
-          <Toaster position="top-center" />
-        </TooltipProvider>
-      </HomyProvider>
-    </I18nextProvider>
-  </StrictMode>,
+const root = createRoot(rootEl);
+void detectPhone().then((phone) =>
+  root.render(
+    <StrictMode>
+      <I18nextProvider i18n={i18n}>
+        <HomyProvider storage={webStorage} defaultServerUrl={defaultServer}>
+          <PhoneBackupProvider adapter={phone}>
+            <PhoneSession />
+            <TooltipProvider>
+              <RouterProvider router={router} />
+              <Toaster position="top-center" />
+            </TooltipProvider>
+          </PhoneBackupProvider>
+        </HomyProvider>
+      </I18nextProvider>
+    </StrictMode>,
+  ),
 );

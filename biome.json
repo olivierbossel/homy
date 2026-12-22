@@ -16,6 +16,7 @@
       "!openspec",
       "!server",
       "!**/src-tauri/gen",
+      "!**/src-tauri/plugins/*/permissions/schemas",
       "!**/*.md"
     ]
   },

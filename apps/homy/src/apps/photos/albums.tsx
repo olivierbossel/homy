@@ -40,7 +40,7 @@ import { errorMessage } from "@/lib/errors";
 const NONE = "none";
 
 /** The i18n key of each ready-made pattern. */
-const PATTERN_KEYS: Record<string, string> = {
+export const PATTERN_KEYS: Record<string, string> = {
   "%year": "patternYear",
   "%year/%month": "patternMonth",
   "%year/%month_name": "patternMonthName",
@@ -48,7 +48,7 @@ const PATTERN_KEYS: Record<string, string> = {
 };
 
 /** Pick an album by its path, or none. */
-function AlbumSelect({
+export function AlbumSelect({
   id,
   albums,
   value,
