@@ -562,6 +562,90 @@
         }
       }
     },
+    "/api/calendar/feed": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "calendar_feed_status",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Create a new private feed link (the previous one stops working).",
+        "operationId": "rotate_calendar_feed",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedToken"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "revoke_calendar_feed",
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/feed.ics": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The household calendar as ICS, for subscribing from other calendar apps. No session needed.",
+        "operationId": "calendar_feed_ics",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/categories": {
       "get": {
         "tags": [
@@ -980,6 +1064,254 @@
             "description": "File bytes",
             "content": {
               "application/octet-stream": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Calendar items (event occurrences, bills due, renewals) between two days.",
+        "operationId": "list_events",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day (inclusive), in `tz`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day (inclusive), in `tz`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "description": "The client's IANA time zone (default UTC).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Occurrence"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "create_event",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/import": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Import an .ics file; events with a known UID are updated.",
+        "operationId": "import_events",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/IcsForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IcsImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{id}": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "get_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "delete_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "update_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{id}/skip": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Skip one occurrence of a recurring event.",
+        "operationId": "skip_event_occurrence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipOccurrence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
             }
           }
         }
@@ -3116,6 +3448,85 @@
           }
         }
       },
+      "Event": {
+        "type": "object",
+        "required": [
+          "id",
+          "uid",
+          "title",
+          "starts_at",
+          "ends_at",
+          "all_day",
+          "tz",
+          "location",
+          "notes",
+          "exdates",
+          "source",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "all_day": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Exclusive end (for all-day events, the midnight after the last day)."
+          },
+          "exdates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Start times of skipped occurrences."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "rrule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 5545 RRULE value (without `RRULE:`), e.g. `FREQ=WEEKLY;BYDAY=FR`."
+          },
+          "source": {
+            "type": "string",
+            "description": "`homy` or `ics`."
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tz": {
+            "type": "string",
+            "description": "IANA time zone of the event's wall-clock times."
+          },
+          "uid": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Extraction": {
         "type": "object",
         "description": "What the model read from the file.",
@@ -3152,6 +3563,41 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "FeedStatus": {
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "FeedToken": {
+        "type": "object",
+        "required": [
+          "token",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string",
+            "description": "Shown once; append to `/api/calendar/feed.ics?token=`."
           }
         }
       },
@@ -3310,6 +3756,45 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "IcsForm": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "An iCalendar (.ics) file."
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA time zone for floating times (default UTC)."
+          }
+        }
+      },
+      "IcsImportResult": {
+        "type": "object",
+        "required": [
+          "created",
+          "updated"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -3862,6 +4347,52 @@
           }
         }
       },
+      "NewEvent": {
+        "type": "object",
+        "required": [
+          "title",
+          "starts_at"
+        ],
+        "properties": {
+          "all_day": {
+            "type": "boolean"
+          },
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Defaults to `starts_at` (+1 day for all-day events)."
+          },
+          "location": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "rrule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA time zone; defaults to UTC."
+          }
+        }
+      },
       "NewFolder": {
         "type": "object",
         "required": [
@@ -4065,6 +4596,81 @@
           }
         }
       },
+      "Occurrence": {
+        "type": "object",
+        "description": "One item on the calendar: an event occurrence or a money date.",
+        "required": [
+          "id",
+          "kind",
+          "ref_id",
+          "title",
+          "starts_at",
+          "ends_at",
+          "all_day",
+          "date",
+          "end_date",
+          "location",
+          "recurring"
+        ],
+        "properties": {
+          "all_day": {
+            "type": "boolean"
+          },
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "First day it covers, in the requested time zone (the event's own for all-day events)."
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day it covers (inclusive)."
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable per occurrence."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`event`, `invoice`, `renewal` or `cancel_by`."
+          },
+          "location": {
+            "type": "string"
+          },
+          "recurring": {
+            "type": "boolean"
+          },
+          "ref_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The event, invoice or subscription it comes from."
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PayInvoice": {
         "type": "object",
         "properties": {
@@ -4211,6 +4817,19 @@
           "amount_minor": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "SkipOccurrence": {
+        "type": "object",
+        "required": [
+          "starts_at"
+        ],
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the occurrence to skip, as returned by the range query."
           }
         }
       },
@@ -4687,6 +5306,62 @@
             }
           },
           "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UpdateEvent": {
+        "type": "object",
+        "description": "Partial update; `rrule: null` makes the event non-recurring.",
+        "properties": {
+          "all_day": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rrule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tz": {
             "type": [
               "string",
               "null"

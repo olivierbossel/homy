@@ -1,0 +1,35 @@
+## ADDED Requirements
+
+### Requirement: Events and recurrence
+Members SHALL create, edit and delete events with a time zone, an optional all-day flag, and an
+optional RFC 5545 recurrence rule. The server SHALL expand recurring events within a requested
+range, keep their local time across DST changes, and honour skipped occurrences.
+
+#### Scenario: Weekly across DST
+- **WHEN** an event recurs weekly on Fridays at 17:00 Europe/Zurich from 2026-10-16
+- **THEN** the occurrences on 2026-10-23 and 2026-10-30 both start at 17:00 local time
+
+#### Scenario: Skip one occurrence
+- **WHEN** a member skips the 2026-10-23 occurrence
+- **THEN** the range no longer contains it, and the other occurrences remain
+
+### Requirement: Money dates on the calendar
+The calendar range SHALL include open invoice due dates and active subscription renewals and
+cancel-by deadlines as all-day items linked to their records.
+
+#### Scenario: Bill due
+- **WHEN** an open invoice from Swisscom is due on 2026-12-31
+- **THEN** the range containing that day has an `invoice` item on 2026-12-31 that references it
+
+### Requirement: ICS import and private feed
+The server SHALL import ICS files, upserting events by UID. It SHALL publish a private ICS feed
+reachable with a secret token, which members can rotate or revoke.
+
+#### Scenario: Re-import updates
+- **WHEN** the same ICS file is imported twice, the second time with a changed SUMMARY
+- **THEN** the event count is unchanged and the title is updated
+
+#### Scenario: Feed access
+- **WHEN** the feed URL is fetched with the current token
+- **THEN** it returns `text/calendar` with the household's events
+- **AND** after rotation, the old token returns 404

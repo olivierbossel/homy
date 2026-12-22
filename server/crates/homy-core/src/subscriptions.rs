@@ -29,7 +29,12 @@ fn periods_per_year(interval: &str) -> i128 {
 
 /// The `k`-th billing date after the anchor (k = 0 is the anchor itself).
 /// Month-based steps are always computed from the anchor so month-end dates don't drift.
-fn occurrence(anchor: NaiveDate, interval: &str, count: u32, k: u32) -> Option<NaiveDate> {
+pub(crate) fn occurrence(
+    anchor: NaiveDate,
+    interval: &str,
+    count: u32,
+    k: u32,
+) -> Option<NaiveDate> {
     match interval {
         "week" => anchor.checked_add_days(Days::new(7 * u64::from(count) * u64::from(k))),
         _ => {
@@ -44,7 +49,12 @@ fn occurrence(anchor: NaiveDate, interval: &str, count: u32, k: u32) -> Option<N
 }
 
 /// Index of the first occurrence on or after `day`.
-fn first_index_on_or_after(anchor: NaiveDate, interval: &str, count: u32, day: NaiveDate) -> u32 {
+pub(crate) fn first_index_on_or_after(
+    anchor: NaiveDate,
+    interval: &str,
+    count: u32,
+    day: NaiveDate,
+) -> u32 {
     if day <= anchor {
         return 0;
     }

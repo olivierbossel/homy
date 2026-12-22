@@ -205,6 +205,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calendar/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["calendar_feed_status"];
+        put?: never;
+        /** Create a new private feed link (the previous one stops working). */
+        post: operations["rotate_calendar_feed"];
+        delete: operations["revoke_calendar_feed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/feed.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household calendar as ICS, for subscribing from other calendar apps. No session needed. */
+        get: operations["calendar_feed_ics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -315,6 +349,73 @@ export interface paths {
         get: operations["download_file"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar items (event occurrences, bills due, renewals) between two days. */
+        get: operations["list_events"];
+        put?: never;
+        post: operations["create_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import an .ics file; events with a known UID are updated. */
+        post: operations["import_events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_event"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_event"];
+        options?: never;
+        head?: never;
+        patch: operations["update_event"];
+        trace?: never;
+    };
+    "/api/events/{id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Skip one occurrence of a recurring event. */
+        post: operations["skip_event_occurrence"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1036,6 +1137,34 @@ export interface components {
             code: string;
             message: string;
         };
+        Event: {
+            all_day: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Exclusive end (for all-day events, the midnight after the last day).
+             */
+            ends_at: string;
+            /** @description Start times of skipped occurrences. */
+            exdates: string[];
+            /** Format: uuid */
+            id: string;
+            location: string;
+            notes: string;
+            /** @description RFC 5545 RRULE value (without `RRULE:`), e.g. `FREQ=WEEKLY;BYDAY=FR`. */
+            rrule?: string | null;
+            /** @description `homy` or `ics`. */
+            source: string;
+            /** Format: date-time */
+            starts_at: string;
+            title: string;
+            /** @description IANA time zone of the event's wall-clock times. */
+            tz: string;
+            uid: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         /** @description What the model read from the file. */
         Extraction: {
             /** Format: float */
@@ -1050,6 +1179,17 @@ export interface components {
             tags?: string[];
             text?: string;
             title?: string;
+        };
+        FeedStatus: {
+            active: boolean;
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        FeedToken: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Shown once; append to `/api/calendar/feed.ics?token=`. */
+            token: string;
         };
         /** @description Where to file an item. Fields default to what was extracted. */
         FileRequest: {
@@ -1092,6 +1232,21 @@ export interface components {
             id: string;
             name: string;
             role: components["schemas"]["Role"];
+        };
+        IcsForm: {
+            /**
+             * Format: binary
+             * @description An iCalendar (.ics) file.
+             */
+            file: string;
+            /** @description IANA time zone for floating times (default UTC). */
+            tz?: string | null;
+        };
+        IcsImportResult: {
+            /** Format: int32 */
+            created: number;
+            /** Format: int32 */
+            updated: number;
         };
         ImportResult: {
             /** @description Whether AI categorisation was queued for the rest. */
@@ -1272,6 +1427,22 @@ export interface components {
             kind?: string | null;
             name: string;
         };
+        NewEvent: {
+            all_day?: boolean;
+            /**
+             * Format: date-time
+             * @description Defaults to `starts_at` (+1 day for all-day events).
+             */
+            ends_at?: string | null;
+            location?: string;
+            notes?: string;
+            rrule?: string | null;
+            /** Format: date-time */
+            starts_at: string;
+            title: string;
+            /** @description IANA time zone; defaults to UTC. */
+            tz?: string | null;
+        };
         NewFolder: {
             name: string;
             /** Format: uuid */
@@ -1338,6 +1509,39 @@ export interface components {
             notes?: string;
             payee?: string | null;
         };
+        /** @description One item on the calendar: an event occurrence or a money date. */
+        Occurrence: {
+            all_day: boolean;
+            /** Format: int64 */
+            amount_minor?: number | null;
+            currency?: string | null;
+            /**
+             * Format: date
+             * @description First day it covers, in the requested time zone (the event's own for all-day events).
+             */
+            date: string;
+            /**
+             * Format: date
+             * @description Last day it covers (inclusive).
+             */
+            end_date: string;
+            /** Format: date-time */
+            ends_at: string;
+            /** @description Stable per occurrence. */
+            id: string;
+            /** @description `event`, `invoice`, `renewal` or `cancel_by`. */
+            kind: string;
+            location: string;
+            recurring: boolean;
+            /**
+             * Format: uuid
+             * @description The event, invoice or subscription it comes from.
+             */
+            ref_id: string;
+            /** Format: date-time */
+            starts_at: string;
+            title: string;
+        };
         PayInvoice: {
             /**
              * Format: date
@@ -1391,6 +1595,13 @@ export interface components {
         SetBudget: {
             /** Format: int64 */
             amount_minor: number;
+        };
+        SkipOccurrence: {
+            /**
+             * Format: date-time
+             * @description Start of the occurrence to skip, as returned by the range query.
+             */
+            starts_at: string;
         };
         StatementForm: {
             /**
@@ -1553,6 +1764,19 @@ export interface components {
             notes?: string | null;
             tags?: string[] | null;
             title?: string | null;
+        };
+        /** @description Partial update; `rrule: null` makes the event non-recurring. */
+        UpdateEvent: {
+            all_day?: boolean | null;
+            /** Format: date-time */
+            ends_at?: string | null;
+            location?: string | null;
+            notes?: string | null;
+            rrule?: string | null;
+            /** Format: date-time */
+            starts_at?: string | null;
+            title?: string | null;
+            tz?: string | null;
         };
         UpdateFolder: {
             name?: string | null;
@@ -2025,6 +2249,88 @@ export interface operations {
             };
         };
     };
+    calendar_feed_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedStatus"];
+                };
+            };
+        };
+    };
+    rotate_calendar_feed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedToken"];
+                };
+            };
+        };
+    };
+    revoke_calendar_feed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    calendar_feed_ics: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_categories: {
         parameters: {
             query?: never;
@@ -2308,6 +2614,168 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": unknown;
+                };
+            };
+        };
+    };
+    list_events: {
+        parameters: {
+            query: {
+                /** @description First day (inclusive), in `tz`. */
+                from: string;
+                /** @description Last day (inclusive), in `tz`. */
+                to: string;
+                /** @description The client's IANA time zone (default UTC). */
+                tz?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Occurrence"][];
+                };
+            };
+        };
+    };
+    create_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEvent"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+        };
+    };
+    import_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["IcsForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IcsImportResult"];
+                };
+            };
+        };
+    };
+    get_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+        };
+    };
+    delete_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEvent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+        };
+    };
+    skip_event_occurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipOccurrence"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
                 };
             };
         };

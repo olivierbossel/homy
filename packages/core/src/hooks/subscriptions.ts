@@ -55,7 +55,10 @@ function useSubMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => Pr
   const hid = useSession((s) => s.householdId);
   return useMutation({
     mutationFn: (arg: T) => fn(api, arg),
-    onSuccess: () => qc.invalidateQueries({ queryKey: subKeys.all(hid) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: subKeys.all(hid) });
+      qc.invalidateQueries({ queryKey: ["calendar", hid] });
+    },
   });
 }
 

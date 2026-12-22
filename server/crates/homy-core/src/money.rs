@@ -56,6 +56,23 @@ pub fn from_major(amount: f64, currency: &str) -> i64 {
     (amount * 10f64.powi(currency_digits(currency) as i32)).round() as i64
 }
 
+/// `CHF 12.50`-style text for places without locale formatting (ICS titles).
+pub fn format_plain(amount_minor: i64, currency: &str) -> String {
+    let digits = currency_digits(currency);
+    if digits == 0 {
+        return format!("{currency} {amount_minor}");
+    }
+    let div = 10i64.pow(digits);
+    let sign = if amount_minor < 0 { "-" } else { "" };
+    let a = amount_minor.unsigned_abs();
+    format!(
+        "{currency} {sign}{}.{:0width$}",
+        a / div as u64,
+        a % div as u64,
+        width = digits as usize
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

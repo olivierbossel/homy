@@ -3,8 +3,10 @@ import {
   extractionMoney,
   formatMoney,
   inboxTitle,
+  isoDay,
   monthKey,
   useBudget,
+  useCalendar,
   useCurrentHousehold,
   useInbox,
   useInvoiceSummary,
@@ -19,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { Meter } from "@/routes/budget";
+import { OccurrenceRow } from "@/routes/calendar";
 import { dueLabel } from "@/routes/invoices";
 
 function greetingKey(d = new Date()) {
@@ -71,7 +74,7 @@ export function TodayPage() {
           <ReviewList />
         </Panel>
         <Panel id="calendar" icon={<CalendarDays />} title={t("today.agenda")} to="/calendar">
-          <Empty text={t("today.agendaEmpty")} />
+          <Agenda />
         </Panel>
         <Panel id="budget" icon={<PiggyBank />} title={t("budget.thisMonth")} to="/budget">
           <BudgetGlance />
@@ -268,5 +271,26 @@ function ReviewList() {
         </li>
       )}
     </ul>
+  );
+}
+
+function Agenda() {
+  const { t } = useTranslation();
+  const today = isoDay();
+  const cal = useCalendar(today, today);
+  if (cal.isLoading) return <Skeleton className="h-20 rounded-2xl" />;
+  const items = cal.data ?? [];
+  if (items.length === 0) return <Empty text={t("today.agendaEmpty")} />;
+  return (
+    <Link to="/calendar" className="-mx-3 grid gap-0.5 rounded-2xl transition hover:bg-accent/50">
+      {items.slice(0, 5).map((o) => (
+        <OccurrenceRow key={o.id} o={o} />
+      ))}
+      {items.length > 5 && (
+        <span className="px-3 pb-2 text-sm text-muted-foreground">
+          {t("calendar.more", { count: items.length - 5 })}
+        </span>
+      )}
+    </Link>
   );
 }

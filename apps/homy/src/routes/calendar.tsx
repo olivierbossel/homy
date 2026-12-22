@@ -1,0 +1,927 @@
+import {
+  type CalendarEvent,
+  feedUrl,
+  formatDate,
+  formatMoney,
+  isoDay,
+  type Occurrence,
+  REPEATS,
+  type Repeat,
+  repeatOf,
+  rruleOf,
+  useCalendar,
+  useCalendarFeed,
+  useCreateEvent,
+  useDeleteEvent,
+  useEvent,
+  useImportIcs,
+  useRevokeFeed,
+  useRotateFeed,
+  useSession,
+  useSkipOccurrence,
+  useUpdateEvent,
+} from "@homy/core";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  AlertTriangle,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Link2,
+  Loader2,
+  MapPin,
+  Plus,
+  Receipt,
+  Repeat as RepeatIcon,
+  SkipForward,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/errors";
+import { tileStyle } from "@/lib/modules";
+import { cn } from "@/lib/utils";
+
+// ---------------------------------------------------------------- date helpers (local days)
+
+function parseDay(day: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1);
+}
+
+function addDays(day: string, n: number): string {
+  const d = parseDay(day);
+  d.setDate(d.getDate() + n);
+  return isoDay(d);
+}
+
+/** The 42 days (6 weeks, Monday first) shown for the month containing `day`. */
+function monthGrid(day: string): string[] {
+  const first = parseDay(`${day.slice(0, 7)}-01`);
+  const offset = (first.getDay() + 6) % 7;
+  const start = isoDay(new Date(first.getFullYear(), first.getMonth(), 1 - offset));
+  return Array.from({ length: 42 }, (_, i) => addDays(start, i));
+}
+
+function shiftMonthDay(day: string, n: number): string {
+  const d = parseDay(day);
+  return isoDay(new Date(d.getFullYear(), d.getMonth() + n, 1));
+}
+
+function timeOf(iso: string, locale: string): string {
+  return new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+}
+
+function localParts(iso: string): { date: string; time: string } {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return { date: isoDay(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
+}
+
+/** Days an item covers, clamped to the visible grid. */
+function coveredDays(o: Occurrence): string[] {
+  const out: string[] = [];
+  for (let d = o.date; d <= o.end_date && out.length < 42; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+// ---------------------------------------------------------------- page
+
+type Open = { event: Partial<CalendarEvent> | null; occurrence?: Occurrence } | null;
+
+export function CalendarPage() {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const today = isoDay();
+  const [selected, setSelected] = useState(today);
+  const [open, setOpen] = useState<Open>(null);
+  const [feedOpen, setFeedOpen] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importIcs = useImportIcs();
+
+  const grid = useMemo(() => monthGrid(selected), [selected]);
+  const from = grid[0] ?? today;
+  const to = grid[41] ?? today;
+  const range = useCalendar(from, to);
+  const month = selected.slice(0, 7);
+
+  const byDay = useMemo(() => {
+    const map = new Map<string, Occurrence[]>();
+    for (const o of range.data ?? []) {
+      for (const d of coveredDays(o)) {
+        const list = map.get(d) ?? [];
+        list.push(o);
+        map.set(d, list);
+      }
+    }
+    return map;
+  }, [range.data]);
+
+  const openItem = (o: Occurrence) => {
+    if (o.kind === "invoice") navigate({ to: "/invoices" });
+    else if (o.kind !== "event") navigate({ to: "/subscriptions" });
+    else setOpen({ event: { id: o.ref_id }, occurrence: o });
+  };
+
+  const onImport = (file: File) =>
+    importIcs.mutate(
+      { file, filename: file.name },
+      {
+        onSuccess: (r) => toast.success(t("calendar.importDone", r)),
+        onError: (e) => toast.error(errorMessage(e, t)),
+      },
+    );
+
+  const monthLabel = parseDay(selected).toLocaleDateString(i18n.language, {
+    month: "long",
+    year: "numeric",
+  });
+  const weekdays = grid
+    .slice(0, 7)
+    .map((d) => parseDay(d).toLocaleDateString(i18n.language, { weekday: "short" }));
+
+  return (
+    <div className="grid gap-4">
+      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+        <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.calendar")}</h1>
+        <div className="flex shrink-0 gap-2">
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".ics,text/calendar"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onImport(f);
+              e.target.value = "";
+            }}
+          />
+          <Button
+            variant="outline"
+            className="h-11 rounded-full max-md:w-11 max-md:px-0 md:px-5"
+            onClick={() => fileRef.current?.click()}
+            disabled={importIcs.isPending}
+            aria-label={t("calendar.import")}
+          >
+            {importIcs.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+            <span className="max-md:sr-only">{t("calendar.import")}</span>
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 rounded-full max-md:w-11 max-md:px-0 md:px-5"
+            onClick={() => setFeedOpen(true)}
+            aria-label={t("calendar.subscribe")}
+          >
+            <Link2 />
+            <span className="max-md:sr-only">{t("calendar.subscribe")}</span>
+          </Button>
+          <Button
+            className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+            onClick={() => setOpen({ event: { starts_at: selected } })}
+            aria-label={t("calendar.new")}
+          >
+            <Plus />
+            <span className="max-sm:sr-only">{t("calendar.new")}</span>
+          </Button>
+        </div>
+      </header>
+
+      <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+        <section className="panel p-3 sm:p-5">
+          <div className="mb-3 flex items-center gap-2 px-2">
+            <span className="tile size-9 [&_svg]:size-4" style={tileStyle("calendar")}>
+              <CalendarDays strokeWidth={1.75} />
+            </span>
+            <h2 className="flex-1 text-lg font-medium first-letter:uppercase">{monthLabel}</h2>
+            {month !== today.slice(0, 7) && (
+              <Button
+                variant="ghost"
+                className="h-9 rounded-full px-3"
+                onClick={() => setSelected(today)}
+              >
+                {t("calendar.today")}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-full"
+              onClick={() => setSelected(shiftMonthDay(selected, -1))}
+              aria-label={t("calendar.prev")}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-full"
+              onClick={() => setSelected(shiftMonthDay(selected, 1))}
+              aria-label={t("calendar.next")}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
+          <div className="grid grid-cols-7 text-center text-xs text-muted-foreground">
+            {weekdays.map((w) => (
+              <div key={w} className="pb-2 first-letter:uppercase">
+                {w}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-px overflow-hidden rounded-2xl bg-border ring-1 ring-border">
+            {grid.map((d) => (
+              <DayCell
+                key={d}
+                day={d}
+                inMonth={d.startsWith(month)}
+                isToday={d === today}
+                isSelected={d === selected}
+                items={byDay.get(d) ?? []}
+                onSelect={() => setSelected(d)}
+              />
+            ))}
+          </div>
+        </section>
+
+        <DayAgenda
+          day={selected}
+          items={byDay.get(selected) ?? []}
+          loading={range.isLoading}
+          onOpen={openItem}
+          onAdd={() => setOpen({ event: { starts_at: selected } })}
+        />
+      </div>
+
+      <EventSheet open={open} onClose={() => setOpen(null)} />
+      <FeedDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
+    </div>
+  );
+}
+
+function kindIcon(kind: string) {
+  if (kind === "invoice") return <Receipt className="size-3.5 shrink-0" />;
+  if (kind === "renewal") return <RepeatIcon className="size-3.5 shrink-0" />;
+  if (kind === "cancel_by")
+    return <AlertTriangle className="size-3.5 shrink-0 text-warning-foreground" />;
+  return null;
+}
+
+function DayCell({
+  day,
+  inMonth,
+  isToday,
+  isSelected,
+  items,
+  onSelect,
+}: {
+  day: string;
+  inMonth: boolean;
+  isToday: boolean;
+  isSelected: boolean;
+  items: Occurrence[];
+  onSelect: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const shown = items.slice(0, 3);
+  const label = parseDay(day).toLocaleDateString(i18n.language, { dateStyle: "full" });
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-label={label}
+      aria-pressed={isSelected}
+      className={cn(
+        "flex min-h-16 flex-col items-stretch gap-1 bg-card p-1.5 text-left transition hover:bg-accent sm:min-h-28",
+        !inMonth && "bg-muted/40 text-muted-foreground",
+        isSelected && "ring-2 ring-foreground/60 ring-inset",
+      )}
+    >
+      <span
+        className={cn(
+          "grid size-7 place-items-center self-start rounded-full text-sm tabular-nums",
+          isToday && "bg-primary font-medium text-primary-foreground",
+        )}
+      >
+        {Number(day.slice(8))}
+      </span>
+      {/* Phones: one dot per item. */}
+      {items.length > 0 && (
+        <span className="flex flex-wrap gap-0.5 px-1 sm:hidden" aria-hidden>
+          {items.slice(0, 4).map((o) => (
+            <span
+              key={o.id}
+              className={cn(
+                "size-1.5 rounded-full",
+                o.kind === "event"
+                  ? "bg-event-ink"
+                  : o.kind === "cancel_by"
+                    ? "bg-warning"
+                    : "bg-muted-foreground",
+              )}
+            />
+          ))}
+        </span>
+      )}
+      <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
+        {shown.map((o) => (
+          <span
+            key={o.id}
+            className={cn(
+              "flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
+              o.kind === "event" ? "bg-event text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {kindIcon(o.kind)}
+            {o.kind === "event" && !o.all_day && (
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {timeOf(o.starts_at, i18n.language)}
+              </span>
+            )}
+            <span className="truncate">{o.title}</span>
+          </span>
+        ))}
+        {items.length > 3 && (
+          <span className="px-1.5 text-xs text-muted-foreground">
+            {t("calendar.more", { count: items.length - 3 })}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => void }) {
+  const { t, i18n } = useTranslation();
+  const when = o.all_day
+    ? t("calendar.allDay")
+    : `${timeOf(o.starts_at, i18n.language)} – ${timeOf(o.ends_at, i18n.language)}`;
+  const body = (
+    <>
+      <span className="w-28 shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground">
+        {o.kind === "event" ? (
+          when
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            {kindIcon(o.kind)}
+            <span className="sr-only">{t(`calendar.kinds.${o.kind}`)}</span>
+          </span>
+        )}
+      </span>
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="flex items-center gap-1.5 truncate font-medium">
+          <span className="truncate">{o.title}</span>
+          {o.recurring && o.kind === "event" && (
+            <RepeatIcon
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-label={t("calendar.repeat")}
+            />
+          )}
+        </span>
+        {o.kind !== "event" ? (
+          <span
+            className={cn(
+              "text-sm text-muted-foreground",
+              o.kind === "cancel_by" && "text-warning-foreground",
+            )}
+          >
+            {t(`calendar.kinds.${o.kind}`)}
+          </span>
+        ) : (
+          o.location && (
+            <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
+              <MapPin className="size-3.5 shrink-0" />
+              {o.location}
+            </span>
+          )
+        )}
+      </span>
+      {o.amount_minor != null && o.currency && (
+        <span className="numeral shrink-0 tabular-nums">
+          {formatMoney(o.amount_minor, o.currency, i18n.language)}
+        </span>
+      )}
+    </>
+  );
+  const cls = "flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left";
+  return onOpen ? (
+    <button type="button" onClick={onOpen} className={cn(cls, "transition hover:bg-accent")}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+function DayAgenda({
+  day,
+  items,
+  loading,
+  onOpen,
+  onAdd,
+}: {
+  day: string;
+  items: Occurrence[];
+  loading: boolean;
+  onOpen: (o: Occurrence) => void;
+  onAdd: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <section className="panel flex flex-col p-4 sm:p-6 lg:self-start">
+      <h2 className="mb-3 px-3 text-lg font-medium first-letter:uppercase">
+        {parseDay(day).toLocaleDateString(i18n.language, {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+        })}
+      </h2>
+      {loading ? (
+        <Skeleton className="h-24 rounded-2xl" />
+      ) : items.length === 0 ? (
+        <div className="grid gap-4 px-3 pb-2">
+          <p className="text-sm text-muted-foreground">{t("calendar.empty")}</p>
+          <Button variant="outline" className="h-10 w-fit rounded-full px-4" onClick={onAdd}>
+            <Plus />
+            {t("calendar.new")}
+          </Button>
+        </div>
+      ) : (
+        <ul className="grid gap-1">
+          {items.map((o) => (
+            <li key={o.id}>
+              <OccurrenceRow o={o} onOpen={() => onOpen(o)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- event sheet
+
+type Form = {
+  title: string;
+  allDay: boolean;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+  repeat: Repeat | "custom";
+  location: string;
+  notes: string;
+};
+
+function formFrom(ev: Partial<CalendarEvent>): Form {
+  // A new event only carries the selected day in `starts_at`.
+  if (!ev.id) {
+    const day = ev.starts_at ?? isoDay();
+    return {
+      title: "",
+      allDay: false,
+      startDate: day,
+      startTime: "09:00",
+      endDate: day,
+      endTime: "10:00",
+      repeat: "none",
+      location: "",
+      notes: "",
+    };
+  }
+  const s = localParts(ev.starts_at ?? "");
+  const endIso = ev.all_day
+    ? new Date(new Date(ev.ends_at ?? "").getTime() - 1).toISOString()
+    : (ev.ends_at ?? "");
+  const e = localParts(endIso);
+  return {
+    title: ev.title ?? "",
+    allDay: !!ev.all_day,
+    startDate: s.date,
+    startTime: ev.all_day ? "09:00" : s.time,
+    endDate: e.date,
+    endTime: ev.all_day ? "10:00" : e.time,
+    repeat: repeatOf(ev.rrule),
+    location: ev.location ?? "",
+    notes: ev.notes ?? "",
+  };
+}
+
+function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const ids = useId();
+  const id = open?.event?.id ?? null;
+  const loaded = useEvent(id);
+  const existing = id ? loaded.data : undefined;
+  const create = useCreateEvent();
+  const update = useUpdateEvent();
+  const del = useDeleteEvent();
+  const skip = useSkipOccurrence();
+  const [confirm, setConfirm] = useState(false);
+  const [f, setF] = useState<Form>(() => formFrom({}));
+
+  useEffect(() => {
+    if (!open) return;
+    if (!id) setF(formFrom(open.event ?? {}));
+    else if (existing) setF(formFrom(existing));
+  }, [open, id, existing]);
+
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const busy = create.isPending || update.isPending;
+
+  const submit = () => {
+    if (!f.title.trim()) {
+      toast.error(t("validation.required"));
+      return;
+    }
+    const starts = f.allDay
+      ? new Date(`${f.startDate}T00:00`)
+      : new Date(`${f.startDate}T${f.startTime || "00:00"}`);
+    const ends = f.allDay
+      ? new Date(`${addDays(f.endDate || f.startDate, 1)}T00:00`)
+      : new Date(`${f.endDate || f.startDate}T${f.endTime || f.startTime}`);
+    if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) {
+      toast.error(t("validation.required"));
+      return;
+    }
+    if (ends < starts) {
+      toast.error(t("calendar.endBeforeStart"));
+      return;
+    }
+    const body = {
+      title: f.title,
+      starts_at: starts.toISOString(),
+      ends_at: ends.toISOString(),
+      all_day: f.allDay,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      location: f.location,
+      notes: f.notes,
+    };
+    // Keep an imported rule untouched unless the user picks a preset.
+    const rrule = f.repeat === "custom" ? undefined : rruleOf(f.repeat);
+    if (existing)
+      update.mutate(
+        { id: existing.id, ...body, ...(rrule === undefined ? {} : { rrule }) },
+        { onSuccess: onClose, onError },
+      );
+    else create.mutate({ ...body, rrule: rrule ?? null }, { onSuccess: onClose, onError });
+  };
+
+  const setStart = (e: { target: { value: string } }) => {
+    const v = e.target.value;
+    // biome-ignore lint/complexity/useMathMinMax: comparing ISO date strings
+    setF({ ...f, startDate: v, endDate: f.endDate < v ? v : f.endDate });
+  };
+
+  const input = (key: keyof Form, label: string, props: React.ComponentProps<"input"> = {}) => (
+    <div className="grid content-start gap-2">
+      <Label htmlFor={`${ids}-${key}`}>{label}</Label>
+      <Input
+        id={`${ids}-${key}`}
+        value={String(f[key])}
+        onChange={(e) => setF({ ...f, [key]: e.target.value })}
+        className="h-11 rounded-xl"
+        {...props}
+      />
+    </div>
+  );
+
+  const occ = open?.occurrence;
+  const recurring = !!existing?.rrule;
+
+  return (
+    <Sheet open={!!open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        <SheetHeader className="px-6 pt-6">
+          <SheetTitle className="pr-8 text-xl font-medium">
+            {id ? (existing?.title ?? "…") : t("calendar.new")}
+          </SheetTitle>
+          {occ && (
+            <SheetDescription>
+              {formatDate(occ.date, i18n.language)}
+              {!occ.all_day && ` · ${timeOf(occ.starts_at, i18n.language)}`}
+            </SheetDescription>
+          )}
+        </SheetHeader>
+
+        {id && !existing ? (
+          <div className="px-6 pb-8">
+            <Skeleton className="h-64 rounded-2xl" />
+          </div>
+        ) : (
+          <div className="grid gap-6 px-6 pb-8">
+            {recurring && occ && (
+              <Button
+                variant="outline"
+                className="h-11 w-fit rounded-full px-5"
+                disabled={skip.isPending}
+                onClick={() =>
+                  existing &&
+                  skip.mutate(
+                    { id: existing.id, startsAt: occ.starts_at },
+                    {
+                      onSuccess: () => {
+                        toast.success(t("calendar.skipped"));
+                        onClose();
+                      },
+                      onError,
+                    },
+                  )
+                }
+              >
+                <SkipForward />
+                {t("calendar.skip")}
+              </Button>
+            )}
+
+            <form
+              className="grid grid-cols-2 gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+            >
+              <div className="col-span-2">
+                {input("title", t("calendar.title"), { autoFocus: !id })}
+              </div>
+              <div className="col-span-2 flex items-center gap-2">
+                <Checkbox
+                  id={`${ids}-allday`}
+                  checked={f.allDay}
+                  onCheckedChange={(c) => setF({ ...f, allDay: c === true })}
+                />
+                <Label htmlFor={`${ids}-allday`}>{t("calendar.allDay")}</Label>
+              </div>
+              {f.allDay ? (
+                <>
+                  {input("startDate", t("calendar.date"), { type: "date", onChange: setStart })}
+                  {input("endDate", t("calendar.endDate"), { type: "date", min: f.startDate })}
+                </>
+              ) : (
+                <>
+                  <DateTime
+                    id={`${ids}-start`}
+                    label={t("calendar.starts")}
+                    date={f.startDate}
+                    time={f.startTime}
+                    onDate={(v) => setStart({ target: { value: v } })}
+                    onTime={(v) => setF({ ...f, startTime: v })}
+                  />
+                  <DateTime
+                    id={`${ids}-end`}
+                    label={t("calendar.ends")}
+                    date={f.endDate}
+                    min={f.startDate}
+                    time={f.endTime}
+                    onDate={(v) => setF({ ...f, endDate: v })}
+                    onTime={(v) => setF({ ...f, endTime: v })}
+                  />
+                </>
+              )}
+              <div className="col-span-2 grid content-start gap-2">
+                <Label htmlFor={`${ids}-repeat`}>{t("calendar.repeat")}</Label>
+                <Select
+                  value={f.repeat}
+                  onValueChange={(v) => setF({ ...f, repeat: v as Form["repeat"] })}
+                >
+                  <SelectTrigger id={`${ids}-repeat`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {REPEATS.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {t(`calendar.repeats.${r}`)}
+                      </SelectItem>
+                    ))}
+                    {f.repeat === "custom" && (
+                      <SelectItem value="custom">{t("calendar.repeats.custom")}</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+                {recurring && (
+                  <p className="text-xs text-muted-foreground">{t("calendar.seriesHint")}</p>
+                )}
+              </div>
+              <div className="col-span-2">{input("location", t("calendar.location"))}</div>
+              <div className="col-span-2 grid gap-2">
+                <Label htmlFor={`${ids}-notes`}>{t("calendar.notes")}</Label>
+                <Textarea
+                  id={`${ids}-notes`}
+                  value={f.notes}
+                  onChange={(e) => setF({ ...f, notes: e.target.value })}
+                  className="min-h-16 rounded-xl"
+                />
+              </div>
+              <div className="col-span-2 flex flex-wrap gap-2">
+                <Button type="submit" className="h-11 rounded-full px-6" disabled={busy}>
+                  {busy && <Loader2 className="animate-spin" />}
+                  {id ? t("calendar.save") : t("calendar.create")}
+                </Button>
+                {existing && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-11 rounded-full px-5 text-destructive hover:text-destructive"
+                    onClick={() => setConfirm(true)}
+                  >
+                    <Trash2 />
+                    {recurring ? t("calendar.deleteSeries") : t("calendar.delete")}
+                  </Button>
+                )}
+              </div>
+            </form>
+          </div>
+        )}
+
+        <Dialog open={confirm} onOpenChange={setConfirm}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                {t("calendar.deleteConfirm", { title: existing?.title ?? "" })}
+              </DialogTitle>
+              {recurring && <DialogDescription>{t("calendar.deleteSeriesHint")}</DialogDescription>}
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" className="rounded-full" onClick={() => setConfirm(false)}>
+                {t("calendar.cancel")}
+              </Button>
+              <Button
+                variant="destructive"
+                className="rounded-full"
+                disabled={del.isPending}
+                onClick={() =>
+                  existing &&
+                  del.mutate(existing.id, {
+                    onSuccess: () => {
+                      setConfirm(false);
+                      onClose();
+                    },
+                    onError,
+                  })
+                }
+              >
+                {t("calendar.delete")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DateTime({
+  id,
+  label,
+  date,
+  time,
+  min,
+  onDate,
+  onTime,
+}: {
+  id: string;
+  label: string;
+  date: string;
+  time: string;
+  min?: string;
+  onDate: (v: string) => void;
+  onTime: (v: string) => void;
+}) {
+  return (
+    <div className="col-span-2 grid gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <div className="grid grid-cols-[1fr_8rem] gap-2">
+        <Input
+          id={id}
+          type="date"
+          value={date}
+          min={min}
+          onChange={(e) => onDate(e.target.value)}
+          className="h-11 rounded-xl"
+        />
+        <Input
+          type="time"
+          value={time}
+          aria-label={label}
+          onChange={(e) => onTime(e.target.value)}
+          className="h-11 rounded-xl"
+        />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- feed
+
+function FeedDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const server = useSession((s) => s.serverUrl) ?? "";
+  const status = useCalendarFeed();
+  const rotate = useRotateFeed();
+  const revoke = useRevokeFeed();
+  const [url, setUrl] = useState<string | null>(null);
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+
+  useEffect(() => {
+    if (!open) setUrl(null);
+  }, [open]);
+
+  const copy = async () => {
+    if (!url) return;
+    await navigator.clipboard.writeText(url);
+    toast.success(t("calendar.feed.copied"));
+  };
+  const active = status.data?.active;
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t("calendar.feed.title")}</DialogTitle>
+          <DialogDescription>{t("calendar.feed.description")}</DialogDescription>
+        </DialogHeader>
+        {url ? (
+          <div className="grid gap-2">
+            <div className="flex gap-2">
+              <Input
+                readOnly
+                value={url}
+                className="h-11 rounded-xl font-mono text-xs"
+                onFocus={(e) => e.target.select()}
+              />
+              <Button className="h-11 shrink-0 rounded-full px-4" onClick={copy}>
+                <Copy />
+                {t("calendar.feed.copy")}
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">{t("calendar.feed.once")}</p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {active && status.data?.created_at
+              ? t("calendar.feed.active", {
+                  date: formatDate(status.data.created_at, i18n.language),
+                })
+              : t("calendar.feed.inactive")}
+          </p>
+        )}
+        <DialogFooter>
+          {active && (
+            <Button
+              variant="ghost"
+              className="rounded-full text-destructive hover:text-destructive"
+              disabled={revoke.isPending}
+              onClick={() => revoke.mutate(undefined, { onSuccess: () => setUrl(null), onError })}
+            >
+              {t("calendar.feed.revoke")}
+            </Button>
+          )}
+          <Button
+            className="rounded-full"
+            variant={url ? "outline" : "default"}
+            disabled={rotate.isPending}
+            onClick={() =>
+              rotate.mutate(undefined, {
+                onSuccess: (r) => setUrl(feedUrl(server, r.token)),
+                onError,
+              })
+            }
+          >
+            {rotate.isPending && <Loader2 className="animate-spin" />}
+            {active ? t("calendar.feed.rotate") : t("calendar.feed.create")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -42,7 +42,10 @@ function useInvoiceMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) =
   const hid = useSession((s) => s.householdId);
   return useMutation({
     mutationFn: (arg: T) => fn(api, arg),
-    onSuccess: () => qc.invalidateQueries({ queryKey: invoiceKeys.all(hid) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: invoiceKeys.all(hid) });
+      qc.invalidateQueries({ queryKey: ["calendar", hid] });
+    },
   });
 }
 
