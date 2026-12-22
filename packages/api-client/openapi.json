@@ -2402,7 +2402,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "A folder, like `Photos/Family/2026`; empty for the top.",
+            "description": "A folder, like `shared/Photos/2026`; empty for the top.",
             "required": false,
             "schema": {
               "type": [
@@ -2440,7 +2440,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "A folder, like `Photos/Family/2026`; empty for the top.",
+            "description": "A folder, like `shared/Photos/2026`; empty for the top.",
             "required": false,
             "schema": {
               "type": [

@@ -5962,7 +5962,7 @@ export interface operations {
     files_tree: {
         parameters: {
             query?: {
-                /** @description A folder, like `Photos/Family/2026`; empty for the top. */
+                /** @description A folder, like `shared/Photos/2026`; empty for the top. */
                 path?: string | null;
             };
             header?: never;
@@ -5990,7 +5990,7 @@ export interface operations {
     files_zip: {
         parameters: {
             query?: {
-                /** @description A folder, like `Photos/Family/2026`; empty for the top. */
+                /** @description A folder, like `shared/Photos/2026`; empty for the top. */
                 path?: string | null;
             };
             header?: never;
