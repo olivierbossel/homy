@@ -13,7 +13,6 @@ import {
   useInbox,
   useInboxFile,
   useRetryInboxItem,
-  useSendToInbox,
 } from "@homy/core";
 import {
   Bot,
@@ -52,6 +51,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useSendFiles } from "@/lib/send-files";
 import { cn } from "@/lib/utils";
 
 function useIsDesktop() {
@@ -69,7 +69,6 @@ function useIsDesktop() {
 export function InboxPage() {
   const { t } = useTranslation();
   const inbox = useInbox("open");
-  const send = useSendToInbox();
   const desktop = useIsDesktop();
   const [selected, setSelected] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -82,22 +81,7 @@ export function InboxPage() {
     if (desktop && !current && items.length) setSelected(items[0]?.id ?? null);
   }, [desktop, current, items]);
 
-  const sendFiles = async (files: FileList | null) => {
-    const list = Array.from(files ?? []);
-    if (!list.length) return;
-    const id = toast.loading(t("inbox.sending"));
-    let ok = 0;
-    for (const file of list) {
-      try {
-        await send.mutateAsync({ file, filename: file.name });
-        ok++;
-      } catch (err) {
-        toast.error(`${file.name}: ${errorMessage(err, t)}`);
-      }
-    }
-    if (ok) toast.success(t("inbox.sent", { count: ok }), { id });
-    else toast.dismiss(id);
-  };
+  const { sendFiles, pending } = useSendFiles();
 
   const waiting = (inbox.data?.counts.review ?? 0) + (inbox.data?.counts.processing ?? 0);
 
@@ -146,7 +130,7 @@ export function InboxPage() {
             {t("inbox.scan")}
           </Button>
           <Button className="h-11 rounded-full px-5" onClick={() => fileRef.current?.click()}>
-            {send.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+            {pending ? <Loader2 className="animate-spin" /> : <Upload />}
             {t("inbox.upload")}
           </Button>
         </div>

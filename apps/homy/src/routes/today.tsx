@@ -56,7 +56,7 @@ export function TodayPage() {
   }).format(new Date());
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <section className="px-2 pt-4 pb-6 lg:pt-10">
         <p className="text-sm text-muted-foreground first-letter:uppercase">{date}</p>
         {me.isPending ? (
@@ -78,7 +78,7 @@ export function TodayPage() {
         </div>
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
         <Panel id="invoices" icon={<Receipt />} title={t("today.toPay")} to="/invoices" primary>
           <PayList />
         </Panel>
@@ -139,7 +139,7 @@ function Panel({
 
 function Empty({ text, action }: { text: string; action?: { label: string; to: string } }) {
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <p className="max-w-prose text-sm text-muted-foreground">{text}</p>
       {action && (
         <Link
@@ -167,7 +167,7 @@ function PayList() {
     a === currency ? -1 : b === currency ? 1 : a.localeCompare(b),
   );
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div>
         <p className="numeral text-5xl tabular-nums">
           {main && formatMoney(main[1], main[0], i18n.language)}
@@ -184,7 +184,7 @@ function PayList() {
           {s.due_soon > 0 && <span>{t("invoices.dueSoon", { count: s.due_soon })}</span>}
         </p>
       </div>
-      <ul className="-mx-2 grid">
+      <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]">
         {s.next.map((inv) => {
           const due = dueLabel(inv, t, i18n.language);
           return (
@@ -223,7 +223,7 @@ function BudgetGlance() {
   const money = (v: number) => formatMoney(v, b.currency, i18n.language);
   if (b.spent_minor === 0 && b.planned_minor === 0) return <Empty text={t("budget.empty")} />;
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <p className="text-sm">
         {b.planned_minor > 0
           ? t("budget.todayLine", {
@@ -250,7 +250,7 @@ function ReviewList() {
   if (inbox.isLoading) return <Skeleton className="h-16 rounded-2xl" />;
   if (!items.length) return <Empty text={t("today.reviewEmpty")} />;
   return (
-    <ul className="-mx-2 grid">
+    <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]">
       {items.slice(0, 4).map((item) => (
         <li key={item.id}>
           <Link
@@ -294,7 +294,10 @@ function Agenda() {
   const items = cal.data ?? [];
   if (items.length === 0) return <Empty text={t("today.agendaEmpty")} />;
   return (
-    <Link to="/calendar" className="-mx-3 grid gap-0.5 rounded-2xl transition hover:bg-accent/50">
+    <Link
+      to="/calendar"
+      className="-mx-3 grid grid-cols-[minmax(0,1fr)] gap-0.5 rounded-2xl transition hover:bg-accent/50"
+    >
       {items.slice(0, 5).map((o) => (
         <OccurrenceRow key={o.id} o={o} />
       ))}

@@ -81,7 +81,7 @@ export function SubscriptionsPage() {
   const items = list.data ?? [];
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.subscriptions")}</h1>
         <Button
@@ -135,7 +135,7 @@ export function SubscriptionsPage() {
       </section>
 
       <Tabs value={status} onValueChange={(v) => setStatus(v as SubscriptionStatus)}>
-        <TabsList className="h-11 rounded-full bg-secondary p-1 ring-1 ring-border">
+        <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
           <TabsTrigger value="current">{t("subs.current")}</TabsTrigger>
           <TabsTrigger value="cancelled">{t("subs.cancelledTab")}</TabsTrigger>
           <TabsTrigger value="all">{t("subs.all")}</TabsTrigger>
@@ -249,7 +249,7 @@ function Suggestions({
         <h2 className="font-medium">{t("subs.suggestions")}</h2>
       </header>
       <p className="mb-3 text-sm text-muted-foreground">{t("subs.suggestionsHint")}</p>
-      <ul className="-mx-2 grid">
+      <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]">
         {items.map((s) => (
           <li
             key={`${s.name}-${s.currency}`}

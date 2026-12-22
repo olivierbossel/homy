@@ -235,6 +235,7 @@ export const fr: Messages = {
     delete: "Supprimer",
     filedToast: "Classé dans Documents",
     open: "Ouvrir",
+    openInbox: "Ouvrir la boîte",
     pickOne: "Choisissez un élément pour le vérifier.",
     amount: "Montant",
     payee: "De",

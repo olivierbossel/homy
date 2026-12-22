@@ -1,7 +1,7 @@
 import { useCurrentHousehold, useLogout, useMe, useSwitchHousehold } from "@homy/core";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Check, ChevronsUpDown, LogOut, Menu, Settings, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { Camera, Check, ChevronsUpDown, LogOut, Menu, Settings, Sparkles } from "lucide-react";
+import { Fragment, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Logo } from "@/components/logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { modules, tileStyle } from "@/lib/modules";
-import { usePalette } from "@/lib/palette";
+import { useAssistant } from "@/lib/palette";
+import { useSendFiles } from "@/lib/send-files";
 
 export function initials(name: string) {
   return name
@@ -148,12 +149,45 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
 }
 
 const dockItem =
-  "grid size-12 place-items-center rounded-full text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring";
+  "grid size-11 shrink-0 place-items-center sm:size-12 rounded-full text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring";
+
+/** Camera (or photo/PDF picker) straight into the inbox. */
+function ScanButton() {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLInputElement>(null);
+  const { sendFiles } = useSendFiles({ linkToInbox: true });
+  return (
+    <>
+      <input
+        ref={ref}
+        type="file"
+        multiple
+        accept="image/*,application/pdf"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          void sendFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground shadow-sm transition-transform focus-visible:outline-2 focus-visible:outline-ring active:scale-95 sm:size-12"
+        aria-label={t("inbox.scan")}
+        onClick={() => ref.current?.click()}
+      >
+        <Camera className="size-5" strokeWidth={1.75} />
+      </button>
+    </>
+  );
+}
 
 /** Mobile: floating dock with the most used modules, Ask, and a sheet with everything else. */
 export function Dock() {
   const { t } = useTranslation();
-  const setPalette = usePalette((s) => s.setOpen);
+  const ask = useAssistant((s) => s.ask);
   const [more, setMore] = useState(false);
   const active = useActiveModule();
   const activeInDock = modules[active]?.dock ?? false;
@@ -164,26 +198,28 @@ export function Dock() {
     >
       {modules
         .filter((m) => m.dock)
-        .map((m) => (
-          <Link
-            key={m.id}
-            to={m.path}
-            aria-label={t(`nav.${m.id}`)}
-            className={dockItem}
-            activeProps={{
-              className: "bg-primary text-primary-foreground",
-              "aria-current": "page",
-            }}
-            activeOptions={{ exact: m.path === "/" }}
-          >
-            <m.icon className="size-5" strokeWidth={1.75} />
-          </Link>
+        .map((m, i) => (
+          <Fragment key={m.id}>
+            {i === 3 && <ScanButton />}
+            <Link
+              to={m.path}
+              aria-label={t(`nav.${m.id}`)}
+              className={dockItem}
+              activeProps={{
+                className: "bg-primary text-primary-foreground",
+                "aria-current": "page",
+              }}
+              activeOptions={{ exact: m.path === "/" }}
+            >
+              <m.icon className="size-5" strokeWidth={1.75} />
+            </Link>
+          </Fragment>
         ))}
       <button
         type="button"
         className={dockItem}
         aria-label={t("nav.assistant")}
-        onClick={() => setPalette(true)}
+        onClick={() => ask()}
       >
         <Sparkles className="size-5 text-brand" strokeWidth={1.75} />
       </button>

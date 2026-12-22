@@ -232,6 +232,7 @@ export const en = {
     delete: "Delete",
     filedToast: "Filed in Documents",
     open: "Open",
+    openInbox: "Open inbox",
     pickOne: "Pick an item to review it.",
     amount: "Amount",
     payee: "From",

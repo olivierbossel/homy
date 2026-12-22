@@ -239,3 +239,12 @@
       opacity 160ms ease-out;
   }
 }
+
+/* Phones: 16px form fields so iOS doesn't zoom on focus (utilities set 14px). */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px; /* unlayered, so it beats the text-sm utility */
+  }
+}

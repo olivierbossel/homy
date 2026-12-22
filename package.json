@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "pnpm --filter @homy/app dev",
     "tauri": "pnpm --filter @homy/app tauri",
+    "ios:dev": "pnpm --filter @homy/app tauri ios dev",
+    "ios:build": "pnpm --filter @homy/app tauri ios build",
+    "android:dev": "pnpm --filter @homy/app tauri android dev",
+    "android:build": "pnpm --filter @homy/app tauri android build",
     "build": "pnpm -r build",
     "lint": "biome check .",
     "format": "biome format --write .",
