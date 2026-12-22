@@ -55,6 +55,7 @@ fn occurrence_json(o: &calendar::Occurrence, tz: Tz) -> Value {
     });
     let mut v = json!({
         "kind": o.kind,
+        "ref_id": o.ref_id,
         "title": o.title,
         "date": o.date,
         "time": time.unwrap_or_else(|| "all day".into()),

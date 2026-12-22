@@ -33,7 +33,6 @@ export function useApps(): AppManifest[] {
   return useMemo(() => allApps.filter((a) => enabled.includes(a.id)), [enabled]);
 }
 
-/** The navigation: core modules, then the apps that are on. */
 /** Today and the Inbox; guests have no Inbox. */
 export function useCoreModules(): ModuleDef[] {
   const guest = useIsGuest();
@@ -43,6 +42,7 @@ export function useCoreModules(): ModuleDef[] {
   );
 }
 
+/** The navigation: core modules, then the apps that are on. */
 export function useModules(): ModuleDef[] {
   const apps = useApps();
   const core = useCoreModules();

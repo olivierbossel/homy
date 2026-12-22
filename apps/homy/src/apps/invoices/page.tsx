@@ -11,6 +11,7 @@ import {
   useCurrentHousehold,
   useDeleteInvoice,
   useDocumentFile,
+  useInvoice,
   useInvoiceSummary,
   useInvoices,
   usePayInvoice,
@@ -57,6 +58,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 
 /** "Due in 3 days" / "Overdue · 2 days ago" / "Paid 3 Dec 2026". */
@@ -88,6 +90,12 @@ export function InvoicesPage() {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<Invoice | "new" | null>(null);
+  // A link asks for a bill: open it once loaded.
+  const linked = useOpenParam("/invoices");
+  const linkedBill = useInvoice(linked?.id ?? null).data;
+  useEffect(() => {
+    if (linkedBill) setOpen(linkedBill);
+  }, [linkedBill]);
   useEffect(() => {
     const id = setTimeout(() => setSearch(q.trim()), 250);
     return () => clearTimeout(id);

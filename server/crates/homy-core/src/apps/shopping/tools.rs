@@ -81,6 +81,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let items = shopping::items(ctx.db, &ctx.viewer, list.id).await?;
             Ok(json!({
                 "list": list.name,
+                "list_id": list.id,
                 "to_buy": items.iter().filter(|i| !i.checked).map(|i| json!({"name": i.name, "quantity": i.quantity, "aisle": i.aisle})).collect::<Vec<_>>(),
                 "in_basket": items.iter().filter(|i| i.checked).count(),
                 "other_lists": all.iter().filter(|l| l.id != list.id).map(|l| json!({"name": l.name, "to_buy": l.open_count})).collect::<Vec<_>>(),
@@ -98,6 +99,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             .await?;
             Ok(json!({
                 "list": list.name,
+                "list_id": list.id,
                 "added": r.added.iter().map(|i| if i.quantity.is_empty() { i.name.clone() } else { format!("{} ({})", i.name, i.quantity) }).collect::<Vec<_>>(),
                 "already_on_list": r.skipped,
             }))

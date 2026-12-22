@@ -265,6 +265,85 @@ pub struct ToolResultView {
     pub name: String,
     pub content: String,
     pub is_error: bool,
+    /// The items this result found or changed, for the app to link to.
+    pub links: Vec<ItemLink>,
+}
+
+/// An item a tool found or changed: a bill, event, document, photo, contact or shopping list.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct ItemLink {
+    /// `bill`, `event`, `document`, `photo`, `contact` or `list`.
+    pub kind: String,
+    pub id: Uuid,
+    pub label: String,
+    /// The day to show, for events.
+    pub date: Option<NaiveDate>,
+}
+
+/// Links shown under one tool result.
+const MAX_LINKS: usize = 6;
+
+/// The items in a tool's result, read back from what the model was given.
+pub fn item_links(tool: &str, content: &str) -> Vec<ItemLink> {
+    let Ok(v) = serde_json::from_str::<Value>(content) else {
+        return vec![];
+    };
+    let one = |kind: &str, o: &Value, id: &str, label: &str, date: Option<&str>| {
+        Some(ItemLink {
+            kind: kind.into(),
+            id: o.get(id)?.as_str()?.parse().ok()?,
+            label: o.get(label)?.as_str()?.to_string(),
+            date: date.and_then(|d| o.get(d)?.as_str()?.parse().ok()),
+        })
+    };
+    let many = |kind: &str, list: &Value, id: &str, label: &str, date: Option<&str>| {
+        list.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|o| one(kind, o, id, label, date))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut links: Vec<ItemLink> = match tool {
+        "add_bill" => one("bill", &v["created"], "id", "payee", None)
+            .into_iter()
+            .collect(),
+        "mark_bill_paid" => one("bill", &v["paid"], "id", "payee", None)
+            .into_iter()
+            .collect(),
+        "list_bills" => many("bill", &v["bills"], "id", "payee", None),
+        "add_event" => one("event", &v["created"], "id", "title", Some("date"))
+            .into_iter()
+            .collect(),
+        "calendar" => v["items"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|o| match o["kind"].as_str()? {
+                        "event" => one("event", o, "ref_id", "title", Some("date")),
+                        "invoice" => one("bill", o, "ref_id", "title", None),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        "search_documents" => many("document", &v["documents"], "id", "title", None),
+        "find_photos" => many("photo", &v["photos"], "id", "taken", None),
+        "search_contacts" => many("contact", &v["contacts"], "id", "name", None),
+        "contact_details" => one("contact", &v["contact"], "id", "name", None)
+            .into_iter()
+            .collect(),
+        "shopping_list" | "add_shopping_items" => one("list", &v, "list_id", "list", None)
+            .into_iter()
+            .collect(),
+        _ => vec![],
+    };
+    // The same bill or event can come back once per occurrence.
+    let mut seen = std::collections::HashSet::new();
+    links.retain(|l| seen.insert(l.id));
+    links.truncate(MAX_LINKS);
+    links
 }
 
 /// A message as shown in the app.
@@ -350,6 +429,11 @@ fn view(id: Uuid, created_at: DateTime<Utc>, m: &ChatMessage) -> AssistantMessag
                     name: r.name.clone(),
                     content: r.content.clone(),
                     is_error: r.is_error,
+                    links: if r.is_error {
+                        vec![]
+                    } else {
+                        item_links(&r.name, &r.content)
+                    },
                 })
                 .collect(),
         ),
@@ -635,6 +719,38 @@ async fn touch(db: &PgPool, conversation_id: Uuid) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_come_from_tool_results() {
+        let bill = Uuid::now_v7();
+        let ev = Uuid::now_v7();
+        let created = json!({"created": {"id": bill, "payee": "Swisscom"}}).to_string();
+        assert_eq!(
+            item_links("add_bill", &created),
+            vec![ItemLink {
+                kind: "bill".into(),
+                id: bill,
+                label: "Swisscom".into(),
+                date: None
+            }]
+        );
+        // Calendar: events and bills are linked, each once; renewals are not.
+        let items = json!({"items": [
+            {"kind": "event", "ref_id": ev, "title": "Dentist", "date": "2026-12-23"},
+            {"kind": "event", "ref_id": ev, "title": "Dentist", "date": "2026-12-30"},
+            {"kind": "invoice", "ref_id": bill, "title": "Swisscom", "date": "2026-12-24"},
+            {"kind": "renewal", "ref_id": Uuid::now_v7(), "title": "Netflix", "date": "2026-12-24"},
+        ]})
+        .to_string();
+        let links = item_links("calendar", &items);
+        assert_eq!(links.len(), 2);
+        assert_eq!(links[0].kind, "event");
+        assert_eq!(links[0].date, NaiveDate::from_ymd_opt(2026, 12, 23));
+        assert_eq!(links[1].kind, "bill");
+        // Not JSON (an error, or a cut result) and unknown tools give nothing.
+        assert!(item_links("add_bill", "Error: not found").is_empty());
+        assert!(item_links("budget", &created).is_empty());
+    }
 
     #[test]
     fn tool_names_are_unique_and_schemas_are_objects() {

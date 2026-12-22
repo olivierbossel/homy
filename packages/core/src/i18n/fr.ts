@@ -99,6 +99,7 @@ export const fr: Messages = {
       next: "Qu'y a-t-il à l'agenda ce week-end ?",
     },
     thinking: "Je regarde…",
+    links: "Ouvrir ce que Homy a trouvé",
     notConfigured: "Homy a besoin d'un fournisseur d'IA pour répondre.",
     openSettings: "Configurer l'IA",
     delete: "Supprimer la conversation",

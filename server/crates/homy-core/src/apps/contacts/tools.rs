@@ -64,7 +64,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let a = contacts::activity(ctx.db, &ctx.viewer, ctx.apps, id, ctx.today()).await?;
             Ok(json!({
                 "contact": {
-                    "name": c.name, "kind": c.kind, "organization": c.organization,
+                    "id": c.id, "name": c.name, "kind": c.kind, "organization": c.organization,
                     "emails": c.emails, "phones": c.phones, "address": c.address,
                     "birthday": c.birthday, "notes": c.notes, "tags": c.tags,
                 },

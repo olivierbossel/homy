@@ -72,6 +72,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -98,6 +99,11 @@ export function DocumentsPage() {
   const defaultSpace = useDefaultSpace();
   const target: Space = space === "all" ? defaultSpace : space;
   const [openId, setOpenId] = useState<string | null>(null);
+  // A link (the assistant, a contact) asks for a document.
+  const linked = useOpenParam("/documents");
+  useEffect(() => {
+    if (linked) setOpenId(linked.id);
+  }, [linked]);
   const [dragging, setDragging] = useState(false);
   const [folderDialog, setFolderDialog] = useState<{ id?: string; name: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);

@@ -90,6 +90,10 @@ async fn chat_runs_tools_and_keeps_conversations_private(db: PgPool) {
 
     let lists = send(&app, "GET", "/api/shopping/lists", Some(&t), None).await;
     assert_eq!(lists.json[0]["open_count"], 2);
+    // The tool's chip links to the list it changed.
+    let link = &msgs[2]["results"][0]["links"][0];
+    assert_eq!(link["kind"], "list");
+    assert_eq!(link["id"], lists.json[0]["id"]);
 
     // Continue the conversation: history is replayed.
     let r = send(

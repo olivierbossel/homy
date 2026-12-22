@@ -94,6 +94,7 @@ export const en = {
       next: "What's on the calendar this weekend?",
     },
     thinking: "Looking it up…",
+    links: "Open what Homy found",
     notConfigured: "Homy needs an AI provider before it can answer.",
     openSettings: "Set up AI",
     delete: "Delete conversation",

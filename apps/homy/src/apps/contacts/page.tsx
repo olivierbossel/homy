@@ -14,7 +14,7 @@ import {
   useImportVcard,
   useUpdateContact,
 } from "@homy/core";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
   Building2,
@@ -68,13 +68,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 
 type Open = { id: string | null; edit: boolean } | null;
 
 export function ContactsPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [favorites, setFavorites] = useState(false);
   const [open, setOpen] = useState<Open>(null);
@@ -84,16 +84,11 @@ export function ContactsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const items = list.data ?? [];
 
-  // `?open=<id>` from the calendar or elsewhere opens that contact.
-  const linked = useRouterState({
-    select: (s) => (s.location.search as { open?: string }).open ?? null,
-  });
+  // `?open=<id>` from the calendar, the assistant or elsewhere opens that contact.
+  const linked = useOpenParam("/contacts");
   useEffect(() => {
-    if (linked) {
-      setOpen({ id: linked, edit: false });
-      navigate({ to: "/contacts", replace: true });
-    }
-  }, [linked, navigate]);
+    if (linked) setOpen({ id: linked.id, edit: false });
+  }, [linked]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Contact[]>();

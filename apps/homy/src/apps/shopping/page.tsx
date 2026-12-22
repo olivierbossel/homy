@@ -47,6 +47,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 
 type ListDialog =
@@ -56,6 +57,10 @@ export function ShoppingPage() {
   const { t } = useTranslation();
   const lists = useShoppingLists(t("shopping.defaultList"));
   const [listId, setListId] = useState<string | null>(null);
+  const linked = useOpenParam("/shopping");
+  useEffect(() => {
+    if (linked) setListId(linked.id);
+  }, [linked]);
   const [listDialog, setListDialog] = useState<ListDialog>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editing, setEditing] = useState<ShoppingItem | null>(null);

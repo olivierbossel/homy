@@ -77,6 +77,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 
 // ---------------------------------------------------------------- date helpers (local days)
@@ -132,6 +133,13 @@ export function CalendarPage() {
   const today = isoDay();
   const [selected, setSelected] = useState(today);
   const [open, setOpen] = useState<Open>(null);
+  // A link asks for an event: go to its day and open it.
+  const linked = useOpenParam("/calendar");
+  useEffect(() => {
+    if (!linked) return;
+    if (linked.date) setSelected(linked.date);
+    setOpen({ event: { id: linked.id } });
+  }, [linked]);
   const [feedOpen, setFeedOpen] = useState(false);
   const [space, setSpace] = useState<SpaceFilter>("all");
   const fileRef = useRef<HTMLInputElement>(null);

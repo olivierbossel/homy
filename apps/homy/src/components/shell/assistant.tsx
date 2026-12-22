@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type AppId,
   type AssistantMessage,
   formatDate,
   useConversation,
@@ -11,6 +12,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowUp, History, MessageSquarePlus, Sparkles, Trash2, Wrench } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApps } from "@/apps";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -20,6 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
 
 const SUGGESTIONS = ["week", "shopping", "spent", "next"] as const;
@@ -72,7 +75,81 @@ function Prose({ text }: { text: string }) {
   return <div className="grid gap-2 leading-relaxed">{blocks}</div>;
 }
 
-function Bubble({ m }: { m: AssistantMessage }) {
+type ItemLink = AssistantMessage["results"][number]["links"][number];
+
+/** The app that shows each kind of item. */
+const LINK_APP: Record<string, AppId> = {
+  bill: "invoices",
+  event: "calendar",
+  document: "documents",
+  photo: "photos",
+  contact: "contacts",
+  list: "shopping",
+};
+
+/** For each exchange, the items its tools found, keyed by the exchange's last answer. */
+function linksByAnswer(messages: AssistantMessage[]): Map<string, ItemLink[]> {
+  const out = new Map<string, ItemLink[]>();
+  let turn: ItemLink[] = [];
+  let last: string | null = null;
+  const flush = () => {
+    if (last && turn.length) {
+      const seen = new Set<string>();
+      out.set(
+        last,
+        turn.filter((l) => !seen.has(l.id) && seen.add(l.id)),
+      );
+    }
+    turn = [];
+    last = null;
+  };
+  for (const m of messages) {
+    if (m.role === "user") flush();
+    for (const r of m.results) turn.push(...r.links);
+    if (m.role === "assistant") last = m.id;
+  }
+  flush();
+  return out;
+}
+
+/** Chips that open what the assistant found or changed, in apps this member has. */
+function LinkChips({ links }: { links: ItemLink[] }) {
+  const { t } = useTranslation();
+  const apps = useApps();
+  const navigate = useNavigate();
+  const close = useAssistant((s) => s.setOpen);
+  const shown = links.flatMap((l) => {
+    const app = apps.find((a) => a.id === LINK_APP[l.kind]);
+    return app ? [{ l, app }] : [];
+  });
+  if (!shown.length) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5" aria-label={t("assistant.links")}>
+      {shown.map(({ l, app }) => (
+        <li key={`${l.kind}-${l.id}`}>
+          <button
+            type="button"
+            onClick={() => {
+              close(false);
+              void navigate({
+                to: app.path,
+                search: (l.date ? { open: l.id, date: l.date } : { open: l.id }) as never,
+              });
+            }}
+            className="inline-flex max-w-56 items-center gap-1.5 rounded-full bg-secondary py-1 pr-3 pl-1 text-xs ring-1 ring-border transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span className="tile size-5 shrink-0 [&_svg]:size-3" style={tileStyle(app.id)}>
+              <app.icon />
+            </span>
+            <span className="truncate">{l.label}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Bubble({ m, links }: { m: AssistantMessage; links: ItemLink[] }) {
   const { t } = useTranslation();
   if (m.role === "tool") return null;
   if (m.role === "user")
@@ -92,6 +169,7 @@ function Bubble({ m }: { m: AssistantMessage }) {
         </p>
       )}
       {m.text && <Prose text={m.text} />}
+      <LinkChips links={links} />
     </div>
   );
 }
@@ -197,6 +275,7 @@ export function AssistantSheet() {
 
   const messages = conversationId ? (conversation.data?.messages ?? []) : [];
   const count = messages.length;
+  const links = linksByAnswer(messages);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when messages change
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
@@ -280,7 +359,7 @@ export function AssistantSheet() {
           ) : (
             <div className="flex flex-col gap-5 px-5 py-6" aria-live="polite">
               {messages.map((m) => (
-                <Bubble key={m.id} m={m} />
+                <Bubble key={m.id} m={m} links={links.get(m.id) ?? []} />
               ))}
               {pending && (
                 <>

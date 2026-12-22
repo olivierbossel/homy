@@ -60,6 +60,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 
 type AlbumDialog = { mode: "new" } | { mode: "rename"; album: Album } | null;
 
@@ -92,6 +93,15 @@ export function PhotosPage() {
   const addToAlbum = useAddToAlbum();
   const del = useDeletePhoto();
   const items = photos.data?.items ?? [];
+  // A link asks for a photo: open it in the lightbox once the timeline has it.
+  const linked = useOpenParam("/photos");
+  const [linkDone, setLinkDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!linked || linkDone === linked.id || !photos.data) return;
+    const i = photos.data.items.findIndex((p) => p.id === linked.id);
+    if (i >= 0) setOpenIndex(i);
+    setLinkDone(linked.id);
+  }, [linked, linkDone, photos.data]);
   const album = albums.find((a) => a.id === albumId);
 
   const byMonth = useMemo(() => {

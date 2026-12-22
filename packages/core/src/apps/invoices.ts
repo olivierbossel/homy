@@ -25,6 +25,18 @@ export function useInvoices(status: InvoiceStatus = "open", q = "") {
   });
 }
 
+/** One bill, e.g. to open it from a link. */
+export function useInvoice(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...invoiceKeys.all(hid), "one", id],
+    enabled: !!id,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/invoices/{id}", { params: { path: { id: id ?? "" } } })),
+  });
+}
+
 /** Open totals, overdue / due-soon counts and the next bills, relative to the local day. */
 export function useInvoiceSummary() {
   const api = useApi();
