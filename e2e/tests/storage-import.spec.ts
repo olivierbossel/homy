@@ -47,7 +47,7 @@ test("import a photo folder already on a storage, rescan it, then remove the imp
   // The photos show in Photos, read from where they are; nothing was copied.
   await page.goto("/photos");
   await expect(page.getByRole("button", { name: /^Added / })).toHaveCount(2, { timeout: 30_000 });
-  expect(existsSync(join(dir, "Homy/Photos"))).toBe(false);
+  expect(existsSync(join(dir, "Homy/shared/Photos"))).toBe(false);
 
   // A photo added on the NAS shows up after a scan.
   writeFileSync(join(dir, "photo/2019/forest.png"), png(120, 80));

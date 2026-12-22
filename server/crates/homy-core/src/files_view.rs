@@ -5,13 +5,15 @@
 //! the Family space, their own space and the spaces of the children they supervise, in the apps
 //! the household has turned on.
 //!
-//! - `Photos/<space>/<year>/<month>/<file name>`
-//! - `Documents/<space>/<folders…>/<title>.<ext>`
-//! - `Inbox/<space>/<file name>` (items not filed yet)
+//! - `<space>/Photos/<year>/<month>/<file name>`
+//! - `<space>/Documents/<folders…>/<title>.<ext>`
+//! - `<space>/Inbox/<file name>` (items not filed yet)
+//!
+//! `<space>` is `shared` for the Family space, or the member's name.
 
 use crate::apps::{AppId, AppSet};
 use crate::spaces::Viewer;
-use crate::storage::layout::{clean_name, with_suffix};
+use crate::storage::layout::{SHARED, clean_name, member_folder, with_suffix};
 use crate::{Error, Result};
 use chrono::{DateTime, Datelike, Utc};
 use serde::Serialize;
@@ -182,7 +184,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     }
     let spaces = space_names(db, &owners).await?;
     let space = |o: Option<Uuid>| match o {
-        None => "Family".to_string(),
+        None => SHARED.to_string(),
         Some(u) => spaces.get(&u).cloned().unwrap_or_else(|| "Member".into()),
     };
 
@@ -194,8 +196,8 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
 
     for r in photos {
         let dir = vec![
-            "Photos".into(),
             space(r.owner_id),
+            "Photos".into(),
             r.at.year().to_string(),
             format!("{:02}", r.at.month()),
         ];
@@ -203,13 +205,13 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
         out.push((dir, name, r, FileKind::Photo));
     }
     for r in documents {
-        let mut dir = vec!["Documents".to_string(), space(r.owner_id)];
+        let mut dir = vec![space(r.owner_id), "Documents".to_string()];
         dir.extend(chain(&folders, r.folder_id));
         let name = titled(r.title.as_deref().unwrap_or(&r.filename), &r.filename);
         out.push((dir, name, r, FileKind::Document));
     }
     for r in inbox {
-        let dir = vec!["Inbox".to_string(), space(r.owner_id)];
+        let dir = vec![space(r.owner_id), "Inbox".to_string()];
         let name = clean_name(&r.filename);
         out.push((dir, name, r, FileKind::Inbox));
     }
@@ -254,10 +256,10 @@ async fn space_names(db: &PgPool, owners: &HashSet<Uuid>) -> Result<HashMap<Uuid
             .bind(&ids)
             .fetch_all(db)
             .await?;
-    let mut used: HashSet<String> = HashSet::from(["family".to_string()]);
+    let mut used: HashSet<String> = HashSet::from([SHARED.to_string()]);
     let mut out = HashMap::new();
     for (id, name) in rows {
-        let base = clean_name(&name);
+        let base = member_folder(&name);
         let mut n = 1;
         let name = loop {
             let c = if n == 1 {
@@ -390,19 +392,19 @@ pub fn tree(entries: &[Entry], path: &[String]) -> Result<Tree> {
             storages: a.storages,
         })
         .collect();
-    // Top level in app order; years and months newest first; other folders by name.
+    // Spaces: shared first, then members by name; apps in app order; years and months newest
+    // first; other folders by name.
     if path.is_empty() {
+        folders.sort_by_key(|f| (f.name != SHARED, f.name.to_lowercase()));
+    } else if path.len() == 1 {
         let rank = |n: &str| {
             ["Photos", "Documents", "Inbox"]
                 .iter()
                 .position(|x| *x == n)
         };
         folders.sort_by_key(|f| rank(&f.name));
-    } else if path[0] == "Photos" && (path.len() == 2 || path.len() == 3) {
+    } else if path[1] == "Photos" && (path.len() == 2 || path.len() == 3) {
         folders.reverse();
-    } else if path.len() == 1 {
-        // Spaces: Family first, then members by name.
-        folders.sort_by_key(|f| (f.name != "Family", f.name.to_lowercase()));
     } else {
         folders.sort_by_key(|f| f.name.to_lowercase());
     }
@@ -435,8 +437,8 @@ mod tests {
     #[test]
     fn paths_are_split_safely() {
         assert_eq!(
-            split_path("/Photos/Family/").unwrap(),
-            vec!["Photos", "Family"]
+            split_path("/shared/Photos/").unwrap(),
+            vec!["shared", "Photos"]
         );
         assert!(split_path("").unwrap().is_empty());
         assert!(split_path("Photos/../x").is_err());
@@ -446,11 +448,11 @@ mod tests {
     #[test]
     fn tree_groups_folders_and_files() {
         let all = vec![
-            e("Photos/Family/2025/01/a.jpg", 10, true),
-            e("Photos/Family/2026/02/b.jpg", 20, true),
-            e("Photos/Family/2026/02/c.jpg", 5, false),
-            e("Documents/Family/Taxes/d.pdf", 7, false),
-            e("Documents/Family/e.pdf", 1, false),
+            e("shared/Photos/2025/01/a.jpg", 10, true),
+            e("shared/Photos/2026/02/b.jpg", 20, true),
+            e("shared/Photos/2026/02/c.jpg", 5, false),
+            e("Ana/Documents/Taxes/d.pdf", 7, false),
+            e("Ana/Documents/e.pdf", 1, false),
         ];
         let root = tree(&all, &[]).unwrap();
         assert_eq!(root.total_files, 5);
@@ -459,9 +461,9 @@ mod tests {
                 .iter()
                 .map(|f| f.name.as_str())
                 .collect::<Vec<_>>(),
-            vec!["Photos", "Documents"]
+            vec!["shared", "Ana"]
         );
-        let years = tree(&all, &split_path("Photos/Family").unwrap()).unwrap();
+        let years = tree(&all, &split_path("shared/Photos").unwrap()).unwrap();
         assert_eq!(
             years
                 .folders
@@ -473,10 +475,10 @@ mod tests {
         assert!(years.folders[1].encrypted);
         assert!(!years.folders[0].encrypted);
         assert_eq!(years.folders[0].bytes, 25);
-        let docs = tree(&all, &split_path("Documents/Family").unwrap()).unwrap();
+        let docs = tree(&all, &split_path("Ana/Documents").unwrap()).unwrap();
         assert_eq!(docs.folders.len(), 1);
         assert_eq!(docs.files.len(), 1);
-        assert_eq!(docs.files[0].path, "Documents/Family/e.pdf");
-        assert!(tree(&all, &split_path("Photos/Nobody").unwrap()).is_err());
+        assert_eq!(docs.files[0].path, "Ana/Documents/e.pdf");
+        assert!(tree(&all, &split_path("Nobody/Photos").unwrap()).is_err());
     }
 }

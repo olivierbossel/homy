@@ -101,15 +101,15 @@ async fn files_move_to_a_storage_under_readable_paths(db: PgPool) {
         .clone();
     assert_eq!(docs_route["location_id"], nas.as_str());
 
-    // A new upload lands under Documents/Family on the storage.
+    // A new upload lands under shared/Documents on the storage.
     let doc = upload(&app, &t, "lease.txt", "the lease").await;
     let id = doc["id"].as_str().unwrap().to_string();
     drain(&state, 20).await;
-    let lease = dir.join("Homy/Documents/Family/lease.txt");
+    let lease = dir.join("Homy/shared/Documents/lease.txt");
     assert_eq!(std::fs::read_to_string(&lease).unwrap(), "the lease");
     assert_eq!(download(&app, &t, &id).await, (200, b"the lease".to_vec()));
     // The file that was already there stays on the server until asked.
-    assert!(!dir.join("Homy/Documents/Family/notes.txt").exists());
+    assert!(!dir.join("Homy/shared/Documents/notes.txt").exists());
 
     // Renaming and filing move the file too.
     let folder = send(
@@ -131,7 +131,7 @@ async fn files_move_to_a_storage_under_readable_paths(db: PgPool) {
     assert_eq!(r.status, 200, "{:?}", r.json);
     drain(&state, 20).await;
     assert!(!lease.exists());
-    let moved = dir.join("Homy/Documents/Family/Home/Lease_ 2026.txt");
+    let moved = dir.join("Homy/shared/Documents/Home/Lease_ 2026.txt");
     assert_eq!(std::fs::read_to_string(&moved).unwrap(), "the lease");
     let r = send(
         &app,
@@ -144,14 +144,14 @@ async fn files_move_to_a_storage_under_readable_paths(db: PgPool) {
     assert_eq!(r.status, 200);
     drain(&state, 20).await;
     assert!(
-        dir.join("Homy/Documents/Family/House/Lease_ 2026.txt")
+        dir.join("Homy/shared/Documents/House/Lease_ 2026.txt")
             .exists()
     );
 
     // Two documents with the same title get " (2)".
     let twin = upload(&app, &t, "notes.txt", "other notes").await;
     drain(&state, 20).await;
-    assert!(dir.join("Homy/Documents/Family/notes.txt").exists());
+    assert!(dir.join("Homy/shared/Documents/notes.txt").exists());
 
     // Moving existing files brings the old one over too, beside its twin.
     let moves = send(&app, "POST", "/api/storage/moves", Some(&t), None).await;
@@ -159,7 +159,7 @@ async fn files_move_to_a_storage_under_readable_paths(db: PgPool) {
     assert!(moves.json["pending"].as_i64().unwrap() >= 1);
     drain(&state, 50).await;
     assert_eq!(
-        std::fs::read_to_string(dir.join("Homy/Documents/Family/notes (2).txt")).unwrap(),
+        std::fs::read_to_string(dir.join("Homy/shared/Documents/notes (2).txt")).unwrap(),
         "old notes"
     );
     let before_id = before["id"].as_str().unwrap();
@@ -210,7 +210,7 @@ async fn files_move_to_a_storage_under_readable_paths(db: PgPool) {
     let nas = add_folder_storage(&app, &t, &dir).await;
     route(&app, &t, "default", Some(&nas), true).await;
     drain(&state, 50).await;
-    let gone = dir.join("Homy/Documents/Family/notes.txt");
+    let gone = dir.join("Homy/shared/Documents/notes.txt");
     assert!(gone.exists());
     let twin_id = twin["id"].as_str().unwrap();
     let r = send(
@@ -238,7 +238,7 @@ async fn an_unreachable_storage_answers_503_and_recovers(db: PgPool) {
     let doc = upload(&app, &t, "lease.txt", "the lease").await;
     let id = doc["id"].as_str().unwrap().to_string();
     drain(&state, 20).await;
-    assert!(dir.join("Homy/Documents/Family/lease.txt").exists());
+    assert!(dir.join("Homy/shared/Documents/lease.txt").exists());
 
     // The NAS goes away: here, its folder becomes a plain file.
     let blocker = dir.join("blocker");
@@ -305,7 +305,7 @@ async fn an_unreachable_storage_answers_503_and_recovers(db: PgPool) {
     .await;
     assert_eq!(r.json["status"], "ok", "{:?}", r.json);
     drain(&state, 20).await;
-    assert!(dir.join("Homy/Documents/Family/later.txt").exists());
+    assert!(dir.join("Homy/shared/Documents/later.txt").exists());
     assert_eq!(download(&app, &t, &id).await.0, 200);
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -55,46 +55,44 @@ test("browse the household's files as folders and download one as a ZIP", async 
   await page.getByRole("link", { name: "Files" }).first().click();
   await expect(page.getByRole("heading", { name: "Files" })).toBeVisible();
   const list = page.getByTestId("files-list");
-  await expect(list.getByRole("button", { name: /^Photos/ })).toBeVisible();
+  // Spaces first (the owner doesn't see Ana's private one), then apps.
+  await expect(list.getByRole("button", { name: /^shared/ })).toBeVisible();
+  await expect(list.getByRole("button", { name: /^Ana/ })).toHaveCount(0);
+  await list.getByRole("button", { name: /^shared/ }).click();
   await expect(list.getByRole("button", { name: /^Documents/ })).toBeVisible();
 
   // Down to the month the photo was added.
   await list.getByRole("button", { name: /^Photos/ }).click();
-  await list.getByRole("button", { name: /^Family/ }).click();
   await list.getByRole("button", { name: new RegExp(`^${year}`) }).click();
   await list.getByRole("button", { name: new RegExp(`^${month}`) }).click();
-  await expect(page).toHaveURL(/path=Photos/);
+  await expect(page).toHaveURL(/path=shared%2FPhotos|path=shared\/Photos/);
   await list.getByRole("button", { name: /garden\.png/ }).click();
   const dialog = page.getByRole("dialog", { name: "garden.png" });
   await expect(dialog.getByText(/Homy server/)).toBeVisible();
   await expect(dialog.locator("img")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Back up through the breadcrumb, then the whole Family photo folder as a ZIP.
+  // Back up through the breadcrumb, then the whole shared photo folder as a ZIP.
   await page
     .getByRole("navigation", { name: "Folder" })
-    .getByRole("button", { name: "Family" })
+    .getByRole("button", { name: "Photos" })
     .click();
   await expect(list.getByRole("button", { name: new RegExp(`^${year}`) })).toBeVisible();
   const [zip] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download folder" }).click(),
   ]);
-  expect(zip.suggestedFilename()).toBe("Family.zip");
+  expect(zip.suggestedFilename()).toBe("Photos.zip");
   const bytes = readFileSync((await zip.path()) as string);
-  expect(zipNames(bytes)).toEqual([`Family/${year}/${month}/garden.png`]);
-
-  // The owner doesn't see Ana's private space.
-  await page.goto("/files?path=Documents");
-  await expect(list.getByRole("button", { name: /^Family/ })).toBeVisible();
-  await expect(list.getByRole("button", { name: /^Ana/ })).toHaveCount(0);
+  expect(zipNames(bytes)).toEqual([`Photos/${year}/${month}/garden.png`]);
 
   // Ana sees the Family space and her own, and downloads everything she can see.
   const anaPage = await signedIn(browser, ana);
-  await anaPage.goto("/files?path=Documents");
+  await anaPage.goto("/files");
   const anaList = anaPage.getByTestId("files-list");
-  await expect(anaList.getByRole("button", { name: /^Family/ })).toBeVisible();
+  await expect(anaList.getByRole("button", { name: /^shared/ })).toBeVisible();
   await anaList.getByRole("button", { name: /^Ana/ }).click();
+  await anaList.getByRole("button", { name: /^Documents/ }).click();
   await expect(anaList.getByRole("button", { name: /diary\.txt/ })).toBeVisible();
   await anaPage.goto("/files");
   const [all] = await Promise.all([
@@ -103,9 +101,9 @@ test("browse the household's files as folders and download one as a ZIP", async 
   ]);
   expect(all.suggestedFilename()).toBe("Homy.zip");
   expect(zipNames(readFileSync((await all.path()) as string))).toEqual([
-    "Documents/Ana/diary.txt",
-    "Documents/Family/lease.txt",
-    `Photos/Family/${year}/${month}/garden.png`,
+    "Ana/Documents/diary.txt",
+    "shared/Documents/lease.txt",
+    `shared/Photos/${year}/${month}/garden.png`,
   ]);
 });
 

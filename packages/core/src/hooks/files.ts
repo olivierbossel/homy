@@ -36,7 +36,7 @@ export function useFilesDownload() {
   };
 }
 
-/** `"Photos/Family"` → `["Photos", "Family"]`. */
+/** `"shared/Photos"` → `["shared", "Photos"]`. */
 export function splitFilesPath(path: string): string[] {
   return path.split("/").filter(Boolean);
 }

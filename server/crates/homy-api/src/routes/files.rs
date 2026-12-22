@@ -33,7 +33,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 #[derive(Deserialize, IntoParams)]
 struct PathParams {
-    /// A folder, like `Photos/Family/2026`; empty for the top.
+    /// A folder, like `shared/Photos/2026`; empty for the top.
     path: Option<String>,
 }
 

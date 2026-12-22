@@ -1,12 +1,12 @@
 //! Readable paths for files on connected storages: what a member would name them by hand.
 //!
-//! - `Photos/<space>/<year>/<month>/<file name>`
-//! - `Documents/<space>/<folders…>/<title>.<ext>`
-//! - `Inbox/<space>/<file name>`
+//! - `<space>/Photos/<year>/<month>/<file name>`
+//! - `<space>/Documents/<folders…>/<title>.<ext>`
+//! - `<space>/Inbox/<file name>`
 //! - `.homy/thumbs/<photo id>[-preview].<ext>` for thumbnails and previews
-//! - `Other/<file name>` for anything else
+//! - `shared/Other/<file name>` for anything else
 //!
-//! `<space>` is `Family` or the member's name.
+//! `<space>` is `shared` for the Family space, or the member's name.
 
 use super::Target;
 use crate::Result;
@@ -119,15 +119,28 @@ pub struct Placement {
     pub path: String,
 }
 
+/// The folder of the Family space.
+pub const SHARED: &str = "shared";
+
+/// A member's folder name: their name, never the Family space's.
+pub fn member_folder(name: &str) -> String {
+    let name = clean_name(name);
+    if name.eq_ignore_ascii_case(SHARED) {
+        format!("{name} (member)")
+    } else {
+        name
+    }
+}
+
 async fn space(db: &PgPool, owner: Option<Uuid>) -> Result<String> {
     Ok(match owner {
-        None => "Family".into(),
+        None => SHARED.into(),
         Some(u) => {
             let name: Option<String> = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
                 .bind(u)
                 .fetch_optional(db)
                 .await?;
-            clean_name(&name.unwrap_or_else(|| "Member".into()))
+            member_folder(&name.unwrap_or_else(|| "Member".into()))
         }
     })
 }
@@ -158,7 +171,7 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
         return Ok(Some(Placement {
             target: Target::Photos,
             path: format!(
-                "Photos/{}/{}/{:02}/{}",
+                "{}/Photos/{}/{:02}/{}",
                 space(db, owner).await?,
                 at.year(),
                 at.month(),
@@ -202,7 +215,7 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
         if settle && pending {
             return Ok(None);
         }
-        let mut path = format!("Documents/{}", space(db, owner).await?);
+        let mut path = format!("{}/Documents", space(db, owner).await?);
         for f in folders.iter().flat_map(|f| f.split('\u{1f}')) {
             path.push('/');
             path.push_str(&clean_name(f));
@@ -224,7 +237,7 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
         return Ok(Some(Placement {
             target: Target::Inbox,
             path: format!(
-                "Inbox/{}/{}",
+                "{}/Inbox/{}",
                 space(db, owner).await?,
                 clean_name(&filename)
             ),
@@ -237,13 +250,20 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
 pub fn other(filename: &str) -> Placement {
     Placement {
         target: Target::Default,
-        path: format!("Other/{}", clean_name(filename)),
+        path: format!("{SHARED}/Other/{}", clean_name(filename)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn members_never_take_the_shared_folder() {
+        assert_eq!(member_folder("Ana Keller"), "Ana Keller");
+        assert_eq!(member_folder("Shared"), "Shared (member)");
+        assert_eq!(other("a.pdf").path, "shared/Other/a.pdf");
+    }
 
     #[test]
     fn names_are_cleaned() {

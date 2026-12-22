@@ -1,7 +1,7 @@
 //! Where a household's files live. Every file is written to the Homy server first; a household
 //! owner can connect storages (S3, WebDAV, SFTP, SMB, a folder on the server) and route each kind
 //! of data to one. A `storage.place` job then moves each file to its storage under a readable
-//! path (`Photos/Family/2026/12/IMG_1234.jpg`), and moves it again when it is renamed or its
+//! path (`shared/Photos/2026/12/IMG_1234.jpg`), and moves it again when it is renamed or its
 //! route changes. The database stays the source of truth.
 
 pub mod crypt;

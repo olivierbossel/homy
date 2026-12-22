@@ -136,20 +136,15 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     // The owner sees Family, not Ana's private space.
     let root = send(&app, "GET", "/api/files/tree", Some(&t), None).await;
     assert_eq!(root.status, 200, "{:?}", root.json);
-    assert_eq!(names(&root.json, "folders"), vec!["Documents", "Inbox"]);
-    let docs = send(
-        &app,
-        "GET",
-        "/api/files/tree?path=Documents",
-        Some(&t),
-        None,
-    )
-    .await;
-    assert_eq!(names(&docs.json, "folders"), vec!["Family"]);
+    assert_eq!(names(&root.json, "folders"), vec!["shared", "owner"]);
+    let shared = send(&app, "GET", "/api/files/tree?path=shared", Some(&t), None).await;
+    assert_eq!(names(&shared.json, "folders"), vec!["Documents"]);
+    let mine = send(&app, "GET", "/api/files/tree?path=owner", Some(&t), None).await;
+    assert_eq!(names(&mine.json, "folders"), vec!["Inbox"]);
     let fam = send(
         &app,
         "GET",
-        "/api/files/tree?path=Documents/Family",
+        "/api/files/tree?path=shared/Documents",
         Some(&t),
         None,
     )
@@ -162,7 +157,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     let taxes = send(
         &app,
         "GET",
-        "/api/files/tree?path=Documents/Family/Taxes",
+        "/api/files/tree?path=shared/Documents/Taxes",
         Some(&t),
         None,
     )
@@ -170,19 +165,12 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     assert_eq!(names(&taxes.json, "files"), vec!["Tax 2026.txt"]);
 
     // Ana sees Family and her own space.
-    let docs = send(
-        &app,
-        "GET",
-        "/api/files/tree?path=Documents",
-        Some(&ana),
-        None,
-    )
-    .await;
-    assert_eq!(names(&docs.json, "folders"), vec!["Family", "ana"]);
+    let root = send(&app, "GET", "/api/files/tree", Some(&ana), None).await;
+    assert_eq!(names(&root.json, "folders"), vec!["shared", "ana"]);
     let r = send(
         &app,
         "GET",
-        "/api/files/tree?path=Documents/ana",
+        "/api/files/tree?path=ana/Documents",
         Some(&t),
         None,
     )
@@ -191,7 +179,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     let r = send(
         &app,
         "GET",
-        "/api/files/tree?path=Documents/../x",
+        "/api/files/tree?path=shared/../x",
         Some(&t),
         None,
     )
@@ -205,7 +193,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     let diary = send(
         &app,
         "GET",
-        "/api/files/tree?path=Documents/ana",
+        "/api/files/tree?path=ana/Documents",
         Some(&ana),
         None,
     )
@@ -215,17 +203,20 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     assert_eq!(s, 404);
 
     // A folder as a ZIP, its names starting at the folder.
-    let (s, headers, body) = get_raw(&app, &t, "/api/files/zip?path=Documents/Family").await;
+    let (s, headers, body) = get_raw(&app, &t, "/api/files/zip?path=shared/Documents").await;
     assert_eq!(s, 200, "{}", String::from_utf8_lossy(&body));
     assert_eq!(headers, "application/zip");
     assert_eq!(
         zip_entries(&body),
         vec![
             (
-                "Family/Taxes/Tax 2026.txt".to_string(),
+                "Documents/Taxes/Tax 2026.txt".to_string(),
                 b"family report".to_vec()
             ),
-            ("Family/report.txt".to_string(), b"second report".to_vec()),
+            (
+                "Documents/report.txt".to_string(),
+                b"second report".to_vec()
+            ),
         ]
     );
     // Everything: Ana's diary is in hers, not in the owner's.
@@ -234,17 +225,20 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     assert_eq!(
         all,
         vec![
-            "Documents/Family/Taxes/Tax 2026.txt",
-            "Documents/Family/report.txt",
-            "Inbox/owner/scan.txt",
+            "owner/Inbox/scan.txt",
+            "shared/Documents/Taxes/Tax 2026.txt",
+            "shared/Documents/report.txt",
         ]
     );
-    let (_, _, body) = get_raw(&app, &ana, "/api/files/zip?path=Documents/ana").await;
+    let (_, _, body) = get_raw(&app, &ana, "/api/files/zip?path=ana").await;
     assert_eq!(
         zip_entries(&body),
-        vec![("ana/diary.txt".to_string(), b"dear diary".to_vec())]
+        vec![(
+            "ana/Documents/diary.txt".to_string(),
+            b"dear diary".to_vec()
+        )]
     );
-    let (s, _, _) = get_raw(&app, &t, "/api/files/zip?path=Photos").await;
+    let (s, _, _) = get_raw(&app, &t, "/api/files/zip?path=shared/Photos").await;
     assert_eq!(s, 404);
 
     // A turned-off app leaves the tree.
@@ -258,7 +252,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     let root = send(&app, "GET", "/api/files/tree", Some(&t), None).await;
-    assert_eq!(names(&root.json, "folders"), vec!["Inbox"]);
+    assert_eq!(names(&root.json, "folders"), vec!["owner"]);
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
@@ -285,21 +279,17 @@ async fn zip_decrypts_encrypted_files(db: PgPool) {
     .await;
     drain(&state, 50).await;
 
-    let docs = send(
-        &app,
-        "GET",
-        "/api/files/tree?path=Documents",
-        Some(&t),
-        None,
-    )
-    .await;
-    let space = docs.json["folders"][0].clone();
+    let root = send(&app, "GET", "/api/files/tree", Some(&t), None).await;
+    let space = root.json["folders"][0].clone();
     assert_eq!(space["encrypted"], true);
     let path = space["path"].as_str().unwrap();
     let (s, _, body) = get_raw(&app, &t, &format!("/api/files/zip?path={path}")).await;
     assert_eq!(s, 200);
     assert_eq!(
         zip_entries(&body),
-        vec![("owner/secret.txt".to_string(), b"top secret".to_vec())]
+        vec![(
+            "owner/Documents/secret.txt".to_string(),
+            b"top secret".to_vec()
+        )]
     );
 }

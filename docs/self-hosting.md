@@ -76,8 +76,9 @@ Synology, QNAP, Samba), WebDAV (Nextcloud, most NAS), SFTP, or any S3-compatible
 it up in **Settings → Storage** and pick where each kind of data goes: photos, documents, the
 inbox, thumbnails, and everything else.
 
-- New files are saved on the Homy server first, then moved to their storage in readable folders:
-  `Photos/Family/2026/12/IMG_1234.jpg`, `Documents/Ana Keller/Taxes/2025 return.pdf`. A NAS that
+- New files are saved on the Homy server first, then moved to their storage in readable folders,
+  one per person and `shared` for the Family space: `Homy/shared/Photos/2026/12/IMG_1234.jpg`,
+  `Homy/Ana Keller/Documents/Taxes/2025 return.pdf`. A NAS that
   is asleep or offline only delays the move. While a storage can't be reached, its files can't
   be opened, and Homy checks it again every 10 minutes.
 - Renaming a document or moving it to another folder or space renames the file on the storage.

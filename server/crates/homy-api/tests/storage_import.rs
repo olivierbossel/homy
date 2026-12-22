@@ -90,7 +90,7 @@ async fn photo_folders_are_indexed_in_place(db: PgPool) {
         "POST",
         &format!("/api/storage/locations/{nas}/imports"),
         Some(&t),
-        Some(json!({"path": "Homy/Photos", "target": "photos"})),
+        Some(json!({"path": "Homy/shared", "target": "photos"})),
     )
     .await;
     assert_eq!(r.status, 400, "{:?}", r.json);
@@ -134,7 +134,7 @@ async fn photo_folders_are_indexed_in_place(db: PgPool) {
     )
     .await;
     assert_eq!((s, body == a), (200, true));
-    assert!(!dir.join("Homy/Photos").exists());
+    assert!(!dir.join("Homy/shared/Photos").exists());
     // The storage's own count is Homy's files only.
     let o = send(&app, "GET", "/api/storage", Some(&t), None).await;
     assert_eq!(o.json["locations"][0]["files"], 0);
@@ -289,7 +289,7 @@ async fn document_folders_keep_their_structure(db: PgPool) {
     let tree = send(
         &app,
         "GET",
-        "/api/files/tree?path=Documents/ana/scans/Taxes",
+        "/api/files/tree?path=ana/Documents/scans/Taxes",
         Some(&ana_token),
         None,
     )

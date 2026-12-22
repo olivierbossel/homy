@@ -74,7 +74,7 @@ async fn an_encrypted_storage_keeps_only_age_files(db: PgPool) {
 
     let id = upload(&app, &t, "lease.txt", "the secret lease", "family").await;
     drain(&state, 20).await;
-    let file = dir.join("Homy/Documents/Family/lease.txt.age");
+    let file = dir.join("Homy/shared/Documents/lease.txt.age");
     let stored = std::fs::read(&file).unwrap();
     assert!(stored.starts_with(b"age-encryption.org/v1"));
     assert!(!String::from_utf8_lossy(&stored).contains("secret lease"));
@@ -122,7 +122,7 @@ async fn an_encrypted_storage_keeps_only_age_files(db: PgPool) {
         v.sort();
         v
     };
-    let folder = dir.join("Homy/Documents/Family");
+    let folder = dir.join("Homy/shared/Documents");
     assert_eq!(names(&folder), ["Lease.txt.age"]);
     let renamed = folder.join("Lease.txt.age");
 
@@ -140,7 +140,7 @@ async fn an_encrypted_storage_keeps_only_age_files(db: PgPool) {
     assert!(!renamed.exists());
     assert_eq!(names(&folder), ["Lease.txt"]);
     assert_eq!(
-        std::fs::read_to_string(dir.join("Homy/Documents/Family/Lease.txt")).unwrap(),
+        std::fs::read_to_string(dir.join("Homy/shared/Documents/Lease.txt")).unwrap(),
         "the secret lease"
     );
     assert_eq!(download(&app, &t, &id).await, b"the secret lease");
