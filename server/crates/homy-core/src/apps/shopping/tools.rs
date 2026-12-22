@@ -7,6 +7,9 @@ use homy_ai::ToolSpec;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+/// Tools that create or change data (left out for read-only members).
+pub const WRITES: &[&str] = &["add_shopping_items"];
+
 pub fn tools() -> Vec<ToolSpec> {
     vec![
         spec(

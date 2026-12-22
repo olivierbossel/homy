@@ -2242,6 +2242,171 @@
         }
       }
     },
+    "/api/households/current/members/{user_id}/policy": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "A member's policy. The owner reads anyone's; a member their own.",
+        "operationId": "get_member_policy",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Change what a member may use. Owner only; switching to `child` applies the child defaults.",
+        "operationId": "update_member_policy",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/current/members/{user_id}/usage": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "A member's storage and AI use this month (totals only). Owner, or the member themself.",
+        "operationId": "member_usage",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberUsage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/current/quotas": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "operationId": "household_quotas",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdQuotas"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Set the default member quota and the Family space quota (`null` = no limit). Owner only.",
+        "operationId": "set_household_quotas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdQuotas"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdQuotas"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/inbox": {
       "get": {
         "tags": [
@@ -2823,6 +2988,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/preferences": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "operationId": "my_preferences",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Merge preferences; an empty string clears one.",
+        "operationId": "update_my_preferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/usage": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "My storage and AI use this month, with my limits.",
+        "operationId": "my_usage",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberUsage"
                 }
               }
             }
@@ -5024,6 +5259,7 @@
           "currency",
           "role",
           "apps",
+          "my_apps",
           "apps_setup_done"
         ],
         "properties": {
@@ -5032,7 +5268,7 @@
             "items": {
               "$ref": "#/components/schemas/AppId"
             },
-            "description": "Apps turned on, in navigation order."
+            "description": "Apps turned on for the household, in navigation order."
           },
           "apps_setup_done": {
             "type": "boolean",
@@ -5045,11 +5281,39 @@
             "type": "string",
             "format": "uuid"
           },
+          "my_apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppId"
+            },
+            "description": "The apps this member can use: the household's apps minus those the owner turned off for\nthem."
+          },
           "name": {
             "type": "string"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "HouseholdQuotas": {
+        "type": "object",
+        "properties": {
+          "default_quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Quota of members without their own; `None` means no limit."
+          },
+          "shared_quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Quota of the shared Family space; `None` means no limit."
           }
         }
       },
@@ -5646,7 +5910,10 @@
           "user",
           "households",
           "current_household_id",
-          "role"
+          "role",
+          "policy",
+          "supervised",
+          "preferences"
         ],
         "properties": {
           "current_household_id": {
@@ -5659,8 +5926,23 @@
               "$ref": "#/components/schemas/Household"
             }
           },
+          "policy": {
+            "$ref": "#/components/schemas/MemberPolicy",
+            "description": "What the owner lets me use in the current household."
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/Preferences"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "supervised": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Child members whose private items I supervise."
           },
           "user": {
             "$ref": "#/components/schemas/User"
@@ -5674,6 +5956,7 @@
           "name",
           "email",
           "role",
+          "profile",
           "joined_at"
         ],
         "properties": {
@@ -5687,8 +5970,138 @@
           "name": {
             "type": "string"
           },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "MemberPolicy": {
+        "type": "object",
+        "description": "What the owner lets a member use.",
+        "required": [
+          "profile",
+          "disabled_apps",
+          "ai_enabled",
+          "channels_allowed",
+          "assistant_can_write"
+        ],
+        "properties": {
+          "ai_enabled": {
+            "type": "boolean"
+          },
+          "ai_monthly_messages": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Assistant messages a month; `None` means no limit."
+          },
+          "ai_monthly_scans": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Documents read with AI a month; `None` means no limit."
+          },
+          "assistant_can_write": {
+            "type": "boolean",
+            "description": "The assistant may create and change things for this member."
+          },
+          "channels_allowed": {
+            "type": "boolean",
+            "description": "May link and use Telegram or WhatsApp."
+          },
+          "disabled_apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppId"
+            },
+            "description": "Apps turned off for this member, on top of the household's apps."
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "storage_quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Their own storage quota; `None` means the household default."
+          }
+        }
+      },
+      "MemberUsage": {
+        "type": "object",
+        "description": "A member's use of storage and AI this month, with their limits.",
+        "required": [
+          "user_id",
+          "month",
+          "storage_used_bytes",
+          "ai_enabled",
+          "messages_used",
+          "scans_used",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "properties": {
+          "ai_enabled": {
+            "type": "boolean"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "messages_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "messages_used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scans_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "scans_used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "storage_quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The quota that applies (their own, else the household default); `None` means no limit."
+          },
+          "storage_used_bytes": {
+            "type": "integer",
+            "format": "int64"
           },
           "user_id": {
             "type": "string",
@@ -6242,6 +6655,48 @@
             "description": "Defaults to today."
           }
         }
+      },
+      "Preferences": {
+        "type": "object",
+        "description": "A member's own settings; they follow them across devices and into chat.",
+        "properties": {
+          "default_space": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where new uploads go: `mine` or `family`."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`en` or `fr`."
+          },
+          "theme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`light`, `dark` or `system`."
+          },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA time zone, e.g. Europe/Zurich."
+          }
+        }
+      },
+      "Profile": {
+        "type": "string",
+        "description": "Adults manage themselves; children are supervised by the owner and admins.",
+        "enum": [
+          "adult",
+          "child"
+        ]
       },
       "ProviderKind": {
         "type": "string",
@@ -7402,6 +7857,71 @@
         "properties": {
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "UpdatePolicy": {
+        "type": "object",
+        "description": "A partial policy change. `null` clears a limit (no limit, or the household quota).",
+        "properties": {
+          "ai_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ai_monthly_messages": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "ai_monthly_scans": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "assistant_can_write": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "channels_allowed": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "disabled_apps": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AppId"
+            }
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Profile",
+                "description": "Switching to `child` first applies the child defaults, then the other fields given."
+              }
+            ]
+          },
+          "storage_quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },

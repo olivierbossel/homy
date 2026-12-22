@@ -1,5 +1,6 @@
 use crate::{
-    AiError, AiProvider, ChatMessage, ChatRequest, Embedder, ExtractRequest, Result, ToolCall,
+    AiError, AiProvider, ChatMessage, ChatReply, ChatRequest, Embedder, ExtractRequest, Extracted,
+    Result, ToolCall, Usage,
 };
 use async_trait::async_trait;
 use base64::Engine;
@@ -24,12 +25,16 @@ impl OllamaProvider {
         }
     }
 
-    /// POST `/api/chat`; returns the reply's `message` object.
-    async fn post(&self, body: Value) -> Result<Value> {
+    /// POST `/api/chat`; returns the reply's `message` object and the tokens used.
+    async fn post(&self, body: Value) -> Result<(Value, Usage)> {
         #[derive(Deserialize)]
         struct Resp {
             message: Value,
             done_reason: Option<String>,
+            #[serde(default)]
+            prompt_eval_count: i64,
+            #[serde(default)]
+            eval_count: i64,
         }
         let resp = self
             .http
@@ -50,14 +55,16 @@ impl OllamaProvider {
         if r.done_reason.as_deref() == Some("length") {
             return Err(AiError::Truncated);
         }
-        Ok(r.message)
+        let usage = Usage {
+            input_tokens: r.prompt_eval_count,
+            output_tokens: r.eval_count,
+        };
+        Ok((r.message, usage))
     }
 
-    async fn post_text(&self, body: Value) -> Result<String> {
-        Ok(self.post(body).await?["content"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string())
+    async fn post_text(&self, body: Value) -> Result<(String, Usage)> {
+        let (m, usage) = self.post(body).await?;
+        Ok((m["content"].as_str().unwrap_or_default().to_string(), usage))
     }
 }
 
@@ -109,9 +116,10 @@ impl AiProvider for OllamaProvider {
             ],
         }))
         .await
+        .map(|(t, _)| t)
     }
 
-    async fn extract(&self, req: &ExtractRequest) -> Result<Value> {
+    async fn extract(&self, req: &ExtractRequest) -> Result<Extracted> {
         let mut images = Vec::new();
         for a in &req.attachments {
             if !a.mime.starts_with("image/") {
@@ -122,7 +130,7 @@ impl AiProvider for OllamaProvider {
             }
             images.push(B64.encode(&a.bytes));
         }
-        let text = self
+        let (text, usage) = self
             .post_text(json!({
                 "model": self.model,
                 "stream": false,
@@ -133,10 +141,13 @@ impl AiProvider for OllamaProvider {
                 ],
             }))
             .await?;
-        crate::parse_json(&text)
+        Ok(Extracted {
+            value: crate::parse_json(&text)?,
+            usage,
+        })
     }
 
-    async fn chat(&self, req: &ChatRequest<'_>) -> Result<ChatMessage> {
+    async fn chat(&self, req: &ChatRequest<'_>) -> Result<ChatReply> {
         let tools: Vec<Value> = req
             .tools
             .iter()
@@ -151,7 +162,7 @@ impl AiProvider for OllamaProvider {
                 })
             })
             .collect();
-        let msg = self
+        let (msg, usage) = self
             .post(json!({
                 "model": self.model,
                 "stream": false,
@@ -185,14 +196,17 @@ impl AiProvider for OllamaProvider {
                     .collect()
             })
             .unwrap_or_default();
-        Ok(ChatMessage::Assistant {
-            text: msg["content"]
-                .as_str()
-                .unwrap_or_default()
-                .trim()
-                .to_string(),
-            tool_calls,
-            raw: None,
+        Ok(ChatReply {
+            message: ChatMessage::Assistant {
+                text: msg["content"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string(),
+                tool_calls,
+                raw: None,
+            },
+            usage,
         })
     }
 }

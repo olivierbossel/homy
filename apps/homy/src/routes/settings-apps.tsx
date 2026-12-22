@@ -3,7 +3,7 @@ import {
   type AppId,
   toggleApp,
   useCurrentHousehold,
-  useEnabledApps,
+  useHouseholdApps,
   useSetApps,
 } from "@homy/core";
 import { useState } from "react";
@@ -29,10 +29,16 @@ export function AppList({
   value,
   onChange,
   readOnly = false,
+  only,
+  forMember = false,
 }: {
   value: readonly AppId[];
   onChange: (next: AppId[]) => void;
   readOnly?: boolean;
+  /** Show only these apps (a member's list shows the household's apps). */
+  only?: readonly AppId[];
+  /** A member's list: turning an app off only affects them, so no "off for everyone" note. */
+  forMember?: boolean;
 }) {
   const { t } = useTranslation();
   const [note, setNote] = useState<Note | null>(null);
@@ -46,7 +52,7 @@ export function AppList({
     setNote(
       changed.length > 0
         ? { app: id, key: on ? "apps.alsoOn" : "apps.alsoOff", apps: changed }
-        : on
+        : on || forMember
           ? null
           : { app: id, key: "apps.keptNote" },
     );
@@ -55,46 +61,48 @@ export function AppList({
 
   return (
     <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]">
-      {allApps.map((m) => {
-        const on = value.includes(m.id);
-        const requires = APP_REQUIRES[m.id];
-        const label = `app-${m.id}`;
-        return (
-          <li key={m.id}>
-            <label
-              htmlFor={label}
-              className="flex items-center gap-4 rounded-2xl px-2 py-3 transition-colors has-[button:not(:disabled)]:cursor-pointer has-[button:not(:disabled)]:hover:bg-accent/50"
-            >
-              <span
-                className="tile size-10 shrink-0 transition-opacity data-[off]:opacity-45"
-                style={tileStyle(m.id)}
-                data-off={on ? undefined : ""}
+      {allApps
+        .filter((m) => !only || only.includes(m.id))
+        .map((m) => {
+          const on = value.includes(m.id);
+          const requires = APP_REQUIRES[m.id];
+          const label = `app-${m.id}`;
+          return (
+            <li key={m.id}>
+              <label
+                htmlFor={label}
+                className="flex items-center gap-4 rounded-2xl px-2 py-3 transition-colors has-[button:not(:disabled)]:cursor-pointer has-[button:not(:disabled)]:hover:bg-accent/50"
               >
-                <m.icon className="size-[1.125rem]" strokeWidth={1.75} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{t(`nav.${m.id}`)}</span>
-                <span className="block text-sm text-muted-foreground">
-                  {t(`apps.desc.${m.id}`)}
-                  {requires && <> · {t("apps.requires", { apps: names(requires) })}</>}
+                <span
+                  className="tile size-10 shrink-0 transition-opacity data-[off]:opacity-45"
+                  style={tileStyle(m.id)}
+                  data-off={on ? undefined : ""}
+                >
+                  <m.icon className="size-[1.125rem]" strokeWidth={1.75} />
                 </span>
-                {note?.app === m.id && (
-                  <span role="status" className="mt-1 block text-sm text-foreground">
-                    {t(note.key, { apps: names(note.apps ?? []), app: t(`nav.${m.id}`) })}
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{t(`nav.${m.id}`)}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {t(`apps.desc.${m.id}`)}
+                    {requires && <> · {t("apps.requires", { apps: names(requires) })}</>}
                   </span>
-                )}
-              </span>
-              <Switch
-                id={label}
-                className="data-[state=unchecked]:bg-foreground/30!"
-                checked={on}
-                disabled={readOnly}
-                onCheckedChange={(checked) => toggle(m.id, checked)}
-              />
-            </label>
-          </li>
-        );
-      })}
+                  {note?.app === m.id && (
+                    <span role="status" className="mt-1 block text-sm text-foreground">
+                      {t(note.key, { apps: names(note.apps ?? []), app: t(`nav.${m.id}`) })}
+                    </span>
+                  )}
+                </span>
+                <Switch
+                  id={label}
+                  className="data-[state=unchecked]:bg-foreground/30!"
+                  checked={on}
+                  disabled={readOnly}
+                  onCheckedChange={(checked) => toggle(m.id, checked)}
+                />
+              </label>
+            </li>
+          );
+        })}
     </ul>
   );
 }
@@ -103,7 +111,7 @@ export function AppList({
 export function AppSettings() {
   const { t } = useTranslation();
   const owner = useCurrentHousehold()?.role === "owner";
-  const enabled = useEnabledApps();
+  const enabled = useHouseholdApps();
   const save = useSetApps();
   // Shown until the household has been refetched, so the switches don't flicker back.
   const [pending, setPending] = useState<AppId[] | null>(null);

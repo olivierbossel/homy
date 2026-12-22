@@ -337,7 +337,7 @@ fn apply_qr(x: &mut Extraction, q: &QrBill, ai_read: bool) {
 async fn read_with_ai(
     provider: &dyn homy_ai::AiProvider,
     f: &FileContent,
-) -> Result<std::result::Result<Extraction, String>> {
+) -> Result<std::result::Result<(Extraction, homy_ai::Usage), String>> {
     let mut attachments = Vec::new();
     let mut instructions = format!("File name: {}\n", f.filename);
     if f.mime == "application/pdf" {
@@ -364,8 +364,8 @@ async fn read_with_ai(
         attachments,
     };
     match provider.extract(&request).await {
-        Ok(v) => {
-            let mut x: Extraction = serde_json::from_value(v)
+        Ok(out) => {
+            let mut x: Extraction = serde_json::from_value(out.value)
                 .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?;
             if !KINDS.contains(&x.kind.as_str()) {
                 x.kind = "other".into();
@@ -373,7 +373,7 @@ async fn read_with_ai(
             x.tags = normalize_tags(std::mem::take(&mut x.tags).into_iter().take(5));
             x.confidence = x.confidence.clamp(0.0, 1.0);
             x.money.currency = x.money.currency.trim().to_uppercase();
-            Ok(Ok(x))
+            Ok(Ok((x, out.usage)))
         }
         Err(homy_ai::AiError::Unsupported(m)) => Ok(Err(m)),
         Err(e) => Err(ai::ai_error(e)),
@@ -388,12 +388,13 @@ pub async fn process(
     defaults: &AiDefaults,
     id: Uuid,
 ) -> Result<()> {
-    let row: Option<(Uuid, Uuid, String)> =
-        sqlx::query_as("SELECT household_id, file_id, status FROM inbox_items WHERE id = $1")
-            .bind(id)
-            .fetch_optional(db)
-            .await?;
-    let Some((household_id, file_id, status)) = row else {
+    let row: Option<(Uuid, Uuid, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT household_id, file_id, status, created_by FROM inbox_items WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?;
+    let Some((household_id, file_id, status, uploader)) = row else {
         return Ok(());
     };
     if status != "processing" {
@@ -412,11 +413,21 @@ pub async fn process(
         None
     };
 
-    let provider = ai::provider_if_ready(db, household_id, defaults).await?;
+    let mut provider = ai::provider_if_ready(db, household_id, defaults).await?;
     let mut note: Option<String> = None;
+    // Reading counts as a scan for the uploader, within their monthly limit.
+    if provider.is_some()
+        && let Some(b) = ai::blocked(db, household_id, uploader, ai::UsageKind::Scan).await?
+    {
+        provider = None;
+        note = Some(b.message());
+    }
     let mut x = match &provider {
         Some(p) => match read_with_ai(p.as_ref(), &f).await {
-            Ok(Ok(x)) => Some(x),
+            Ok(Ok((x, usage))) => {
+                ai::record(db, household_id, uploader, ai::UsageKind::Scan, 1, usage).await?;
+                Some(x)
+            }
             Ok(Err(msg)) => {
                 note = Some(msg);
                 None

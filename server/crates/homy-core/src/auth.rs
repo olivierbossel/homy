@@ -1,5 +1,6 @@
 //! Accounts, sessions, API tokens and request authentication.
 
+use crate::members::{ACCESS_COLUMNS, AccessRow, MemberPolicy};
 use crate::{Error, Result, apps::AppSet, households::Role, new_id};
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
@@ -34,14 +35,20 @@ pub struct AuthContext {
     pub household_id: Uuid,
     pub role: Role,
     pub via: AuthVia,
-    /// The apps turned on for this household.
+    /// The apps this member can use: the household's apps minus the member's own.
     pub apps: AppSet,
+    /// What the owner lets this member use.
+    pub policy: MemberPolicy,
+    /// Child members whose private items this member supervises (owner and admins).
+    pub supervised: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthVia {
     Session(Uuid),
     ApiToken(Uuid),
+    /// A chat channel or a background job acting for the member.
+    Internal,
 }
 
 impl AuthContext {
@@ -249,24 +256,30 @@ pub async fn authenticate(
     let hash = hash_token(token);
 
     if token.starts_with(API_TOKEN_PREFIX) {
-        let row: Option<(Uuid, Uuid, Uuid, Role, Vec<String>)> = sqlx::query_as(
+        let row: Option<(Uuid, Uuid)> = sqlx::query_as(
             "UPDATE api_tokens t SET last_used_at = now()
-             FROM household_members m JOIN households h ON h.id = m.household_id
+             FROM household_members m
              WHERE t.token_hash = $1 AND t.revoked_at IS NULL
                AND m.household_id = t.household_id AND m.user_id = t.user_id
-             RETURNING t.id, t.user_id, t.household_id, m.role, h.disabled_apps",
+             RETURNING t.id, t.user_id",
         )
         .bind(&hash)
         .fetch_optional(db)
         .await?;
-        let (id, user_id, household_id, role, disabled) = row.ok_or_else(unauthorized)?;
-        return Ok(AuthContext {
-            user_id,
-            household_id,
-            role,
-            via: AuthVia::ApiToken(id),
-            apps: AppSet::from_disabled(&disabled),
-        });
+        let (id, user_id) = row.ok_or_else(unauthorized)?;
+        let access: AccessRow = sqlx::query_as(&format!(
+            "SELECT {ACCESS_COLUMNS} FROM api_tokens t
+             JOIN household_members m ON m.household_id = t.household_id AND m.user_id = t.user_id
+             JOIN households h ON h.id = m.household_id
+             WHERE t.id = $1"
+        ))
+        .bind(id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(unauthorized)?;
+        return access
+            .into_context(db, user_id, AuthVia::ApiToken(id))
+            .await;
     }
 
     if !token.starts_with(SESSION_PREFIX) {
@@ -289,42 +302,26 @@ pub async fn authenticate(
             .await?;
     }
 
-    let membership: Option<(Uuid, Role, Vec<String>)> = match requested_household {
-        Some(hid) => {
-            let m = sqlx::query_as(
-                "SELECT m.household_id, m.role, h.disabled_apps FROM household_members m
-                 JOIN households h ON h.id = m.household_id
-                 WHERE m.user_id = $1 AND m.household_id = $2",
-            )
-            .bind(user_id)
-            .bind(hid)
-            .fetch_optional(db)
-            .await?;
-            if m.is_none() {
-                return Err(Error::Forbidden("not a member of this household".into()));
-            }
-            m
-        }
-        None => {
-            sqlx::query_as(
-                "SELECT m.household_id, m.role, h.disabled_apps FROM household_members m
-                 JOIN households h ON h.id = m.household_id
-                 WHERE m.user_id = $1 ORDER BY m.joined_at LIMIT 1",
-            )
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?
-        }
-    };
-    let (household_id, role, disabled) = membership
-        .ok_or_else(|| Error::Forbidden("you are not a member of any household".into()))?;
-    Ok(AuthContext {
-        user_id,
-        household_id,
-        role,
-        via: AuthVia::Session(session_id),
-        apps: AppSet::from_disabled(&disabled),
-    })
+    let membership: Option<AccessRow> = sqlx::query_as(&format!(
+        "SELECT {ACCESS_COLUMNS} FROM household_members m
+         JOIN households h ON h.id = m.household_id
+         WHERE m.user_id = $1 AND ($2::uuid IS NULL OR m.household_id = $2)
+         ORDER BY m.joined_at LIMIT 1"
+    ))
+    .bind(user_id)
+    .bind(requested_household)
+    .fetch_optional(db)
+    .await?;
+    let access = membership.ok_or_else(|| {
+        Error::Forbidden(if requested_household.is_some() {
+            "not a member of this household".into()
+        } else {
+            "you are not a member of any household".into()
+        })
+    })?;
+    access
+        .into_context(db, user_id, AuthVia::Session(session_id))
+        .await
 }
 
 // ---------- API tokens ----------

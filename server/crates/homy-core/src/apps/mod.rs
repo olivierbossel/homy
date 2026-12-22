@@ -111,6 +111,18 @@ impl AppSet {
         set
     }
 
+    /// This set minus `disabled` (a member's own list), then minus apps whose requirements are
+    /// no longer on.
+    pub fn without<S: AsRef<str>>(self, disabled: &[S]) -> Self {
+        let mut set = AppSet(self.0 & AppSet::from_disabled(disabled).0);
+        for app in AppId::ALL {
+            if app.requires().iter().any(|r| !set.contains(*r)) {
+                set.0 &= !Self::bit(app);
+            }
+        }
+        set
+    }
+
     pub fn contains(self, app: AppId) -> bool {
         self.0 & Self::bit(app) != 0
     }
@@ -176,6 +188,22 @@ pub fn tools(app: AppId) -> Vec<ToolSpec> {
         AppId::Contacts => contacts::tools::tools(),
         AppId::Shopping => shopping::tools::tools(),
     }
+}
+
+/// Whether a tool creates or changes data.
+pub fn is_write(name: &str) -> bool {
+    [
+        invoices::tools::WRITES,
+        subscriptions::tools::WRITES,
+        budget::tools::WRITES,
+        accounts::tools::WRITES,
+        documents::tools::WRITES,
+        calendar::tools::WRITES,
+        contacts::tools::WRITES,
+        shopping::tools::WRITES,
+    ]
+    .iter()
+    .any(|w| w.contains(&name))
 }
 
 /// The app a tool belongs to.
@@ -256,6 +284,16 @@ pub async fn set(db: &PgPool, household_id: Uuid, apps: AppSet) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn member_set_drops_dependents() {
+        let s = AppSet::all().without(&["accounts", "invoices"]);
+        assert!(!s.contains(AppId::Accounts));
+        assert!(!s.contains(AppId::Budget));
+        assert!(!s.contains(AppId::Invoices));
+        assert!(s.contains(AppId::Calendar));
+        assert_eq!(AppSet::none().without::<&str>(&[]), AppSet::none());
+    }
 
     #[test]
     fn disabled_roundtrip_and_requirements() {

@@ -1,4 +1,4 @@
-//! Per-household AI settings and provider resolution.
+//! Per-household AI settings, provider resolution, and AI usage per member.
 
 use crate::error::{Error, Result};
 use homy_ai::{
@@ -320,6 +320,129 @@ pub fn ai_error(e: AiError) -> Error {
         }
         AiError::Provider(m) => Error::Unavailable(format!("AI provider error: {m}")),
     }
+}
+
+// ---------------------------------------------------------------- usage and limits
+
+/// What an AI call was for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsageKind {
+    /// One member message to the assistant (whatever the number of model turns).
+    Chat,
+    /// A document or inbox item read with AI.
+    Scan,
+    /// Bank transactions categorized for the household.
+    Categorize,
+}
+
+impl UsageKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            UsageKind::Chat => "chat",
+            UsageKind::Scan => "scan",
+            UsageKind::Categorize => "categorize",
+        }
+    }
+}
+
+/// Add calls and tokens to a member's usage this month. `None` is household-level work.
+pub async fn record(
+    db: &PgPool,
+    household_id: Uuid,
+    user_id: Option<Uuid>,
+    kind: UsageKind,
+    calls: i32,
+    usage: homy_ai::Usage,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO ai_usage (household_id, user_id, month, kind, calls, input_tokens, output_tokens)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (household_id, user_id, month, kind) DO UPDATE SET
+             calls = ai_usage.calls + EXCLUDED.calls,
+             input_tokens = ai_usage.input_tokens + EXCLUDED.input_tokens,
+             output_tokens = ai_usage.output_tokens + EXCLUDED.output_tokens",
+    )
+    .bind(household_id)
+    .bind(user_id.unwrap_or(Uuid::nil()))
+    .bind(crate::members::this_month())
+    .bind(kind.as_str())
+    .bind(calls)
+    .bind(usage.input_tokens)
+    .bind(usage.output_tokens)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Why AI cannot run for a member right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blocked {
+    /// The owner turned AI off for them.
+    Off,
+    /// This month's limit of assistant messages is reached.
+    Messages(i32),
+    /// This month's limit of documents read with AI is reached.
+    Scans(i32),
+}
+
+impl Blocked {
+    /// An English explanation that names the limit and who can change it.
+    pub fn message(self) -> String {
+        match self {
+            Blocked::Off => {
+                "The assistant is turned off for you. The household owner can turn it on in \
+                 Settings → Members."
+                    .into()
+            }
+            Blocked::Messages(n) => format!(
+                "You've reached this month's limit of {n} assistant messages. The household owner \
+                 can raise it in Settings → Members."
+            ),
+            Blocked::Scans(n) => format!(
+                "This month's limit of {n} documents read with AI is reached, so this one waits \
+                 in the inbox for you to file it. The household owner can raise the limit."
+            ),
+        }
+    }
+}
+
+/// Whether the member's policy lets them use AI for `kind` now. Household work is never blocked.
+pub async fn blocked(
+    db: &PgPool,
+    household_id: Uuid,
+    user_id: Option<Uuid>,
+    kind: UsageKind,
+) -> Result<Option<Blocked>> {
+    let Some(user_id) = user_id else {
+        return Ok(None);
+    };
+    let p = crate::members::policy_of(db, household_id, user_id).await?;
+    if !p.ai_enabled {
+        return Ok(Some(Blocked::Off));
+    }
+    let limit = match kind {
+        UsageKind::Chat => p.ai_monthly_messages.map(Blocked::Messages),
+        UsageKind::Scan => p.ai_monthly_scans.map(Blocked::Scans),
+        UsageKind::Categorize => None,
+    };
+    let Some(limit) = limit else {
+        return Ok(None);
+    };
+    let used: i32 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(calls), 0)::INT FROM ai_usage
+         WHERE household_id = $1 AND user_id = $2 AND month = $3 AND kind = $4",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .bind(crate::members::this_month())
+    .bind(kind.as_str())
+    .fetch_one(db)
+    .await?;
+    let max = match limit {
+        Blocked::Messages(n) | Blocked::Scans(n) => n,
+        Blocked::Off => 0,
+    };
+    Ok((used >= max).then_some(limit))
 }
 
 #[cfg(test)]

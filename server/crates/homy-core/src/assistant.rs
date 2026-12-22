@@ -4,7 +4,9 @@
 
 use crate::ai::{self, AiDefaults};
 use crate::apps::{self, AppId, AppSet};
+use crate::auth::AuthContext;
 use crate::error::{Error, Result};
+use crate::members::Profile;
 use crate::{calendar, inbox, money, new_id};
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
@@ -41,6 +43,28 @@ How to answer:
 - Write amounts with their currency (CHF 84.50) and dates in a natural way (Friday 25 December).
 - Mention what needs action first (overdue bills, deadlines).";
 
+/// Added for members whose assistant may only look things up.
+const READ_ONLY_PROMPT: &str = "\n\nThis member's assistant is read-only: you can look things up \
+but not add or change anything. When asked to, say so kindly and suggest asking a parent or the \
+household owner.";
+
+/// Added for members with a child profile.
+const CHILD_PROMPT: &str = "\n\nYou are talking with a child of the family. Use short, simple, \
+friendly sentences. Keep away from money matters, bank details and bills; suggest asking a parent \
+instead.";
+
+/// The system prompt for a member: constant for them, so the history stays cacheable.
+pub fn system_prompt(ctx: &AuthContext) -> String {
+    let mut s = SYSTEM_PROMPT.to_string();
+    if !ctx.policy.assistant_can_write {
+        s.push_str(READ_ONLY_PROMPT);
+    }
+    if ctx.policy.profile == Profile::Child {
+        s.push_str(CHILD_PROMPT);
+    }
+    s
+}
+
 // ---------------------------------------------------------------- context
 
 /// Who is asking, and when.
@@ -50,8 +74,25 @@ pub struct ToolCtx<'a> {
     pub household_id: Uuid,
     pub user_id: Uuid,
     pub tz: Tz,
-    /// The household's apps: only their tools exist.
+    /// The member's apps: only their tools exist.
     pub apps: AppSet,
+    /// The assistant may create and change things for this member.
+    pub can_write: bool,
+}
+
+impl<'a> ToolCtx<'a> {
+    /// The tool context of an authenticated member.
+    pub fn of(db: &'a PgPool, ai: &'a AiDefaults, a: &AuthContext, tz: Tz) -> Self {
+        ToolCtx {
+            db,
+            ai,
+            household_id: a.household_id,
+            user_id: a.user_id,
+            tz,
+            apps: a.apps,
+            can_write: a.policy.assistant_can_write,
+        }
+    }
 }
 
 impl ToolCtx<'_> {
@@ -74,8 +115,9 @@ pub(crate) fn obj(props: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": props, "required": required })
 }
 
-/// The tools offered for a household: the core `overview`, then those of each app that is on.
-pub fn tools(apps: AppSet) -> Vec<ToolSpec> {
+/// The tools offered to a member: the core `overview`, then those of each of their apps; without
+/// the tools that change data when `can_write` is false.
+pub fn tools(apps: AppSet, can_write: bool) -> Vec<ToolSpec> {
     let mut out = vec![spec(
         "overview",
         "What needs the household's attention now: inbox items to review and, for the apps that \
@@ -84,7 +126,11 @@ pub fn tools(apps: AppSet) -> Vec<ToolSpec> {
         obj(json!({}), &[]),
     )];
     for app in apps.iter() {
-        out.extend(apps::tools(app));
+        out.extend(
+            apps::tools(app)
+                .into_iter()
+                .filter(|t| can_write || !apps::is_write(&t.name)),
+        );
     }
     out
 }
@@ -152,6 +198,11 @@ async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
 pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> {
     if name == "overview" {
         return overview(ctx).await;
+    }
+    if !ctx.can_write && apps::is_write(name) {
+        return Err(Error::Forbidden(
+            "the assistant can only look things up for this member".into(),
+        ));
     }
     match apps::tool_owner(name).filter(|a| ctx.apps.contains(*a)) {
         Some(app) => apps::call_tool(app, ctx, name, input).await,
@@ -428,10 +479,10 @@ pub async fn delete_conversation(
 pub async fn send(
     db: &PgPool,
     defaults: &AiDefaults,
-    household_id: Uuid,
-    user_id: Uuid,
+    member: &AuthContext,
     input: SendMessage,
 ) -> Result<SendResult> {
+    let (household_id, user_id) = (member.household_id, member.user_id);
     let text = input.text.trim();
     if text.is_empty() {
         return Err(Error::validation("message is empty"));
@@ -448,6 +499,9 @@ pub async fn send(
                     .into(),
             )
         })?;
+    if let Some(b) = ai::blocked(db, household_id, Some(user_id), ai::UsageKind::Chat).await? {
+        return Err(Error::Conflict(b.message()));
+    }
 
     let conversation_id = match input.conversation_id {
         Some(id) => own_conversation(db, household_id, user_id, id).await?.id,
@@ -481,26 +535,24 @@ pub async fn send(
     added.push(append(db, conversation_id, &mut seq, &user).await?);
     history.push(user);
 
-    let ctx = ToolCtx {
-        db,
-        ai: defaults,
-        household_id,
-        user_id,
-        tz,
-        apps: apps::enabled(db, household_id).await?,
-    };
-    let specs = tools(ctx.apps);
+    let ctx = ToolCtx::of(db, defaults, member, tz);
+    let specs = tools(ctx.apps, ctx.can_write);
+    let system = system_prompt(member);
+    let mut usage = homy_ai::Usage::default();
     let mut finished = false;
     for _ in 0..MAX_TURNS {
         let reply = provider
             .chat(&ChatRequest {
-                system: SYSTEM_PROMPT,
+                system: &system,
                 messages: &history,
                 tools: &specs,
             })
             .await;
         let reply = match reply {
-            Ok(r) => r,
+            Ok(r) => {
+                usage += r.usage;
+                r.message
+            }
             Err(homy_ai::AiError::Refused(_)) => ChatMessage::Assistant {
                 text: "I can't help with that request.".into(),
                 tool_calls: vec![],
@@ -515,6 +567,15 @@ pub async fn send(
             },
             Err(e) => {
                 touch(db, conversation_id).await?;
+                ai::record(
+                    db,
+                    household_id,
+                    Some(user_id),
+                    ai::UsageKind::Chat,
+                    1,
+                    usage,
+                )
+                .await?;
                 return Err(ai::ai_error(e));
             }
         };
@@ -545,6 +606,15 @@ pub async fn send(
         added.push(append(db, conversation_id, &mut seq, &note).await?);
     }
     touch(db, conversation_id).await?;
+    ai::record(
+        db,
+        household_id,
+        Some(user_id),
+        ai::UsageKind::Chat,
+        1,
+        usage,
+    )
+    .await?;
     Ok(SendResult {
         conversation_id,
         messages: added,
@@ -565,10 +635,13 @@ mod tests {
 
     #[test]
     fn tool_names_are_unique_and_schemas_are_objects() {
-        let t = tools(AppSet::all());
+        let t = tools(AppSet::all(), true);
         assert_eq!(t.len(), 14);
-        let none = tools(AppSet::none());
+        let none = tools(AppSet::none(), true);
         assert_eq!(none.len(), 1);
+        let read_only = tools(AppSet::all(), false);
+        assert_eq!(read_only.len(), 10);
+        assert!(read_only.iter().all(|t| !apps::is_write(&t.name)));
         for app in AppId::ALL {
             assert!(
                 apps::tools(app)

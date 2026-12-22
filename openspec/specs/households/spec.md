@@ -55,3 +55,11 @@ apps and whether the owner has chosen them yet.
 - **WHEN** a new household is created
 - **THEN** every app is on, `apps_setup_done` is false, and the owner is shown a "Choose your apps"
   step; saving it sets `apps_setup_done` to true
+
+### Requirement: Household storage defaults
+A household SHALL have a default storage quota for members and a quota for its shared Family space,
+both optional (no limit) and set by the owner.
+
+#### Scenario: Owner sets the default quota
+- **WHEN** the owner sets the default member quota to 5 GB
+- **THEN** members without their own quota get 5 GB

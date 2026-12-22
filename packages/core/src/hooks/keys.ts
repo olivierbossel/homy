@@ -5,4 +5,7 @@ export const keys = {
   tokens: (hid: string | null) => ["tokens", hid] as const,
   health: (url: string | null) => ["health", url] as const,
   ai: (hid: string | null) => ["ai", hid] as const,
+  policy: (hid: string | null, userId: string) => ["households", hid, "policy", userId] as const,
+  usage: (hid: string | null, userId: string) => ["households", hid, "usage", userId] as const,
+  quotas: (hid: string | null) => ["households", hid, "quotas"] as const,
 };

@@ -823,6 +823,58 @@ export interface paths {
         patch: operations["update_member"];
         trace?: never;
     };
+    "/api/households/current/members/{user_id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A member's policy. The owner reads anyone's; a member their own. */
+        get: operations["get_member_policy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change what a member may use. Owner only; switching to `child` applies the child defaults. */
+        patch: operations["update_member_policy"];
+        trace?: never;
+    };
+    "/api/households/current/members/{user_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A member's storage and AI use this month (totals only). Owner, or the member themself. */
+        get: operations["member_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/current/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["household_quotas"];
+        /** Set the default member quota and the Family space quota (`null` = no limit). Owner only. */
+        put: operations["set_household_quotas"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox": {
         parameters: {
             query?: never;
@@ -1014,6 +1066,40 @@ export interface paths {
         };
         /** The current user, their households, and the household this request is bound to. */
         get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["my_preferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Merge preferences; an empty string clears one. */
+        patch: operations["update_my_preferences"];
+        trace?: never;
+    };
+    "/api/me/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My storage and AI use this month, with my limits. */
+        get: operations["my_usage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1696,15 +1782,32 @@ export interface components {
             version: string;
         };
         Household: {
-            /** @description Apps turned on, in navigation order. */
+            /** @description Apps turned on for the household, in navigation order. */
             apps: components["schemas"]["AppId"][];
             /** @description False until the owner has chosen the household's apps. */
             apps_setup_done: boolean;
             currency: string;
             /** Format: uuid */
             id: string;
+            /**
+             * @description The apps this member can use: the household's apps minus those the owner turned off for
+             *     them.
+             */
+            my_apps: components["schemas"]["AppId"][];
             name: string;
             role: components["schemas"]["Role"];
+        };
+        HouseholdQuotas: {
+            /**
+             * Format: int64
+             * @description Quota of members without their own; `None` means no limit.
+             */
+            default_quota_bytes?: number | null;
+            /**
+             * Format: int64
+             * @description Quota of the shared Family space; `None` means no limit.
+             */
+            shared_quota_bytes?: number | null;
         };
         IcsForm: {
             /**
@@ -1900,7 +2003,12 @@ export interface components {
             /** Format: uuid */
             current_household_id: string;
             households: components["schemas"]["Household"][];
+            /** @description What the owner lets me use in the current household. */
+            policy: components["schemas"]["MemberPolicy"];
+            preferences: components["schemas"]["Preferences"];
             role: components["schemas"]["Role"];
+            /** @description Child members whose private items I supervise. */
+            supervised: string[];
             user: components["schemas"]["User"];
         };
         Member: {
@@ -1908,7 +2016,61 @@ export interface components {
             /** Format: date-time */
             joined_at: string;
             name: string;
+            profile: components["schemas"]["Profile"];
             role: components["schemas"]["Role"];
+            /** Format: uuid */
+            user_id: string;
+        };
+        /** @description What the owner lets a member use. */
+        MemberPolicy: {
+            ai_enabled: boolean;
+            /**
+             * Format: int32
+             * @description Assistant messages a month; `None` means no limit.
+             */
+            ai_monthly_messages?: number | null;
+            /**
+             * Format: int32
+             * @description Documents read with AI a month; `None` means no limit.
+             */
+            ai_monthly_scans?: number | null;
+            /** @description The assistant may create and change things for this member. */
+            assistant_can_write: boolean;
+            /** @description May link and use Telegram or WhatsApp. */
+            channels_allowed: boolean;
+            /** @description Apps turned off for this member, on top of the household's apps. */
+            disabled_apps: components["schemas"]["AppId"][];
+            profile: components["schemas"]["Profile"];
+            /**
+             * Format: int64
+             * @description Their own storage quota; `None` means the household default.
+             */
+            storage_quota_bytes?: number | null;
+        };
+        /** @description A member's use of storage and AI this month, with their limits. */
+        MemberUsage: {
+            ai_enabled: boolean;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int32 */
+            messages_limit?: number | null;
+            /** Format: int64 */
+            messages_used: number;
+            /** Format: date */
+            month: string;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: int32 */
+            scans_limit?: number | null;
+            /** Format: int64 */
+            scans_used: number;
+            /**
+             * Format: int64
+             * @description The quota that applies (their own, else the household default); `None` means no limit.
+             */
+            storage_quota_bytes?: number | null;
+            /** Format: int64 */
+            storage_used_bytes: number;
             /** Format: uuid */
             user_id: string;
         };
@@ -2103,6 +2265,22 @@ export interface components {
              */
             paid_on?: string | null;
         };
+        /** @description A member's own settings; they follow them across devices and into chat. */
+        Preferences: {
+            /** @description Where new uploads go: `mine` or `family`. */
+            default_space?: string | null;
+            /** @description `en` or `fr`. */
+            language?: string | null;
+            /** @description `light`, `dark` or `system`. */
+            theme?: string | null;
+            /** @description IANA time zone, e.g. Europe/Zurich. */
+            time_zone?: string | null;
+        };
+        /**
+         * @description Adults manage themselves; children are supervised by the owner and admins.
+         * @enum {string}
+         */
+        Profile: "adult" | "child";
         /** @enum {string} */
         ProviderKind: "claude" | "ollama" | "off";
         QrBill: {
@@ -2467,6 +2645,20 @@ export interface components {
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
+        };
+        /** @description A partial policy change. `null` clears a limit (no limit, or the household quota). */
+        UpdatePolicy: {
+            ai_enabled?: boolean | null;
+            /** Format: int32 */
+            ai_monthly_messages?: number | null;
+            /** Format: int32 */
+            ai_monthly_scans?: number | null;
+            assistant_can_write?: boolean | null;
+            channels_allowed?: boolean | null;
+            disabled_apps?: components["schemas"]["AppId"][] | null;
+            profile?: null | components["schemas"]["Profile"];
+            /** Format: int64 */
+            storage_quota_bytes?: number | null;
         };
         /** @description Partial update; `null` clears `notice_days` and `ends_on`. */
         UpdateSubscription: {
@@ -4184,6 +4376,139 @@ export interface operations {
             };
         };
     };
+    get_member_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPolicy"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_member_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePolicy"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPolicy"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    member_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberUsage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    household_quotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdQuotas"];
+                };
+            };
+        };
+    };
+    set_household_quotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdQuotas"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdQuotas"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_inbox: {
         parameters: {
             query?: {
@@ -4579,6 +4904,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    my_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+        };
+    };
+    update_my_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preferences"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+        };
+    };
+    my_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberUsage"];
                 };
             };
         };

@@ -47,10 +47,16 @@ export function toggleApp(enabled: readonly AppId[], id: AppId, on: boolean): Ap
 const NONE: readonly AppId[] = [];
 
 /**
- * The apps turned on for the current household, or none until `/me` has loaded, so nothing of a
- * turned-off app is shown or fetched in the meantime.
+ * The apps the current member can use (the household's apps minus those the owner turned off for
+ * them), or none until `/me` has loaded, so nothing of a turned-off app is shown or fetched in the
+ * meantime.
  */
 export function useEnabledApps(): readonly AppId[] {
+  return useCurrentHousehold()?.my_apps ?? NONE;
+}
+
+/** The apps turned on for the whole household (Settings → Apps). */
+export function useHouseholdApps(): readonly AppId[] {
   return useCurrentHousehold()?.apps ?? NONE;
 }
 

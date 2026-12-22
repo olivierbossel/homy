@@ -14,6 +14,7 @@ import { InboxPage } from "@/routes/inbox";
 import { LoginPage } from "@/routes/login";
 import { RegisterPage } from "@/routes/register";
 import { SettingsPage } from "@/routes/settings";
+import { PreferencesSync } from "@/routes/settings-account";
 import { SetupAppsPage } from "@/routes/setup-apps";
 import { TodayPage } from "@/routes/today";
 
@@ -31,10 +32,18 @@ function Protected() {
 /** A new household's owner chooses its apps once before anything else. */
 function Shell() {
   const household = useCurrentHousehold();
-  if (household && !household.apps_setup_done && household.role === "owner") {
-    return <SetupAppsPage />;
-  }
-  return <AppShell />;
+  const page =
+    household && !household.apps_setup_done && household.role === "owner" ? (
+      <SetupAppsPage />
+    ) : (
+      <AppShell />
+    );
+  return (
+    <>
+      <PreferencesSync />
+      {page}
+    </>
+  );
 }
 
 /** Auth pages: bounce to the app when already signed in. */

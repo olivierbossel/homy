@@ -9,6 +9,7 @@ pub mod error;
 pub mod files;
 pub mod households;
 pub mod inbox;
+pub mod members;
 pub mod money;
 
 pub use apps::accounts::statements;

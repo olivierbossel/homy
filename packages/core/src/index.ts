@@ -17,6 +17,7 @@ export * from "./hooks/channels";
 export * from "./hooks/households";
 export * from "./hooks/inbox";
 export { keys } from "./hooks/keys";
+export * from "./hooks/members";
 export * from "./hooks/today";
 export * from "./i18n";
 export * from "./provider";

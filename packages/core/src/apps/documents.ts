@@ -197,15 +197,3 @@ export function useTags() {
     queryFn: async () => unwrap(await api.GET("/api/tags")),
   });
 }
-
-/** `1.2 MB`-style size. */
-export function formatBytes(n: number, locale?: string): string {
-  const units = ["B", "KB", "MB", "GB"];
-  let v = n;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: i === 0 ? 0 : 1 }).format(v)} ${units[i]}`;
-}

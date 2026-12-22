@@ -1111,9 +1111,18 @@ pub async fn categorize(db: &PgPool, defaults: &AiDefaults, household_id: Uuid) 
             schema: categorize_schema(),
             attachments: vec![],
         };
-        let answer: AiAnswer =
-            serde_json::from_value(provider.extract(&request).await.map_err(ai::ai_error)?)
-                .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?;
+        let out = provider.extract(&request).await.map_err(ai::ai_error)?;
+        ai::record(
+            db,
+            household_id,
+            None,
+            ai::UsageKind::Categorize,
+            1,
+            out.usage,
+        )
+        .await?;
+        let answer: AiAnswer = serde_json::from_value(out.value)
+            .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?;
         for item in answer.items {
             let Some(row) = item
                 .id

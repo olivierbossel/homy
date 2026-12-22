@@ -1,7 +1,7 @@
 import {
+  formatBytes,
   formatDate,
-  type Language,
-  languages,
+  GB,
   mcpUrl,
   type Schemas,
   useApiTokens,
@@ -9,15 +9,17 @@ import {
   useCreateInvite,
   useCurrentHousehold,
   useEnabledApps,
+  useHouseholdQuotas,
   useMe,
   useMembers,
   useRemoveMember,
   useRevokeApiToken,
   useSession,
+  useSetHouseholdQuotas,
   useUpdateHousehold,
 } from "@homy/core";
 import { useRouterState } from "@tanstack/react-router";
-import { Check, Copy, KeyRound, Loader2, UserPlus } from "lucide-react";
+import { Check, ChevronRight, Copy, KeyRound, Loader2, UserPlus } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -36,12 +38,12 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
-import { saveLanguage } from "@/lib/language";
-import { type ThemeMode, useTheme } from "@/lib/theme";
+import { AccountSettings } from "./settings-account";
 import { AiSettingsPanel } from "./settings-ai";
 import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
 import { ChannelSettings } from "./settings-channels";
+import { MemberSheet } from "./settings-member";
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -65,7 +67,7 @@ export function SettingsPage() {
               "categories",
               "tokens",
               "ai",
-              "preferences",
+              "account",
             ] as const
           )
             .filter((k) => k !== "categories" || categories)
@@ -96,8 +98,8 @@ export function SettingsPage() {
         <TabsContent value="ai">
           <AiSettingsPanel />
         </TabsContent>
-        <TabsContent value="preferences">
-          <Preferences />
+        <TabsContent value="account">
+          <AccountSettings />
         </TabsContent>
       </Tabs>
     </div>
@@ -215,40 +217,61 @@ function MembersSettings() {
   const remove = useRemoveMember();
   const invite = useCreateInvite();
   const [role, setRole] = useState<Schemas["Role"]>("member");
+  const [open, setOpen] = useState<Schemas["Member"] | null>(null);
   const canManage = me?.role !== "member";
+  const isOwner = me?.role === "owner";
 
   return (
     <div className="grid gap-4">
       <Section title={t("settings.members")}>
         <ul className="divide-y divide-border">
-          {members.data?.map((m) => (
-            <li key={m.user_id} className="flex items-center gap-3 py-3">
-              <Avatar className="size-9">
-                <AvatarFallback>{initials(m.name)}</AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{m.name}</p>
-                <p className="truncate text-sm text-muted-foreground">{m.email}</p>
-              </div>
-              <Badge variant="secondary" className="rounded-full">
-                {t(`roles.${m.role}`)}
-              </Badge>
-              {canManage && m.user_id !== me?.user.id && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="ml-4 rounded-full text-destructive hover:text-destructive"
-                  onClick={() =>
-                    remove.mutate(m.user_id, { onError: (e) => toast.error(errorMessage(e, t)) })
-                  }
-                >
-                  {t("settings.remove")}
-                </Button>
-              )}
-            </li>
-          ))}
+          {members.data?.map((m) => {
+            const manageable = isOwner && m.role !== "owner";
+            return (
+              <li key={m.user_id} className="flex items-center gap-3 py-3">
+                <Avatar className="size-9">
+                  <AvatarFallback>{initials(m.name)}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{m.name}</p>
+                  <p className="truncate text-sm text-muted-foreground">{m.email}</p>
+                </div>
+                {m.profile === "child" && (
+                  <Badge variant="outline" className="rounded-full">
+                    {t("members.child")}
+                  </Badge>
+                )}
+                <Badge variant="secondary" className="rounded-full">
+                  {t(`roles.${m.role}`)}
+                </Badge>
+                {manageable && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="ml-2 rounded-full"
+                    onClick={() => setOpen(m)}
+                  >
+                    {t("members.manage")} <ChevronRight />
+                  </Button>
+                )}
+                {canManage && m.user_id !== me?.user.id && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-full text-destructive hover:text-destructive"
+                    onClick={() =>
+                      remove.mutate(m.user_id, { onError: (e) => toast.error(errorMessage(e, t)) })
+                    }
+                  >
+                    {t("settings.remove")}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </Section>
+      {isOwner && <QuotaSettings />}
       {canManage && (
         <Section title={t("settings.invite")}>
           <div className="flex flex-wrap items-end gap-3">
@@ -284,7 +307,58 @@ function MembersSettings() {
           )}
         </Section>
       )}
+      <MemberSheet member={open} onClose={() => setOpen(null)} />
     </div>
+  );
+}
+
+const QUOTA_CHOICES = [1, 5, 10, 20, 50, 100] as const;
+
+/** Owner: the default quota per member and the Family space quota. */
+function QuotaSettings() {
+  const { t, i18n } = useTranslation();
+  const quotas = useHouseholdQuotas().data;
+  const set = useSetHouseholdQuotas();
+  if (!quotas) return null;
+  const value = (b: number | null | undefined) => (b == null ? "none" : String(b / GB));
+  const options = (b: number | null | undefined) =>
+    [...new Set([...QUOTA_CHOICES, ...(b != null ? [b / GB] : [])])].sort((a, z) => a - z);
+  const field = (key: "default_quota_bytes" | "shared_quota_bytes", label: string) => (
+    <div className="grid gap-2">
+      <Label>{label}</Label>
+      <Select
+        value={value(quotas[key])}
+        onValueChange={(v) =>
+          set.mutate(
+            { ...quotas, [key]: v === "none" ? null : Number(v) * GB },
+            {
+              onSuccess: () => toast.success(t("settings.saved")),
+              onError: (e) => toast.error(errorMessage(e, t)),
+            },
+          )
+        }
+      >
+        <SelectTrigger className="h-11 rounded-xl">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options(quotas[key]).map((g) => (
+            <SelectItem key={g} value={String(g)}>
+              {formatBytes(g * GB, i18n.language)}
+            </SelectItem>
+          ))}
+          <SelectItem value="none">{t("members.noLimit")}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+  return (
+    <Section title={t("members.quotas")} hint={t("members.quotasHint")}>
+      <div className="grid gap-6 sm:grid-cols-2">
+        {field("default_quota_bytes", t("members.defaultQuota"))}
+        {field("shared_quota_bytes", t("members.sharedQuota"))}
+      </div>
+    </Section>
   );
 }
 
@@ -357,52 +431,6 @@ function TokenSettings() {
           </li>
         ))}
       </ul>
-    </Section>
-  );
-}
-
-function Preferences() {
-  const { t, i18n } = useTranslation();
-  const { mode, setMode } = useTheme();
-  const labels: Record<Language, string> = { en: "English", fr: "Français" };
-  return (
-    <Section title={t("settings.preferences")}>
-      <div className="grid gap-6 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label>{t("settings.language")}</Label>
-          <Select
-            value={i18n.language}
-            onValueChange={(v) => {
-              void i18n.changeLanguage(v);
-              saveLanguage(v as Language);
-            }}
-          >
-            <SelectTrigger className="h-11 rounded-xl">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {languages.map((l) => (
-                <SelectItem key={l} value={l}>
-                  {labels[l]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label>{t("settings.theme")}</Label>
-          <Select value={mode} onValueChange={(v) => setMode(v as ThemeMode)}>
-            <SelectTrigger className="h-11 rounded-xl">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="light">{t("settings.themeLight")}</SelectItem>
-              <SelectItem value="dark">{t("settings.themeDark")}</SelectItem>
-              <SelectItem value="system">{t("settings.themeSystem")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
     </Section>
   );
 }

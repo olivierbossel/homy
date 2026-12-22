@@ -6,4 +6,5 @@ pub mod channels;
 pub mod health;
 pub mod households;
 pub mod inbox;
+pub mod members;
 pub mod upload;

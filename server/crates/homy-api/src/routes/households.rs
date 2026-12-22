@@ -9,6 +9,7 @@ use homy_core::{
     apps::{self, AppInfo},
     auth::User,
     households::{self, CreateInvite, Household, Invite, Member, Role, SetApps, UpdateHousehold},
+    members::{self, MemberPolicy, Preferences},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -34,6 +35,11 @@ struct Me {
     households: Vec<Household>,
     current_household_id: Uuid,
     role: Role,
+    /// What the owner lets me use in the current household.
+    policy: MemberPolicy,
+    /// Child members whose private items I supervise.
+    supervised: Vec<Uuid>,
+    preferences: Preferences,
 }
 
 /// The current user, their households, and the household this request is bound to.
@@ -49,6 +55,9 @@ async fn me(State(s): State<AppState>, a: Auth) -> Result<Json<Me>> {
         households,
         current_household_id: a.household_id,
         role: a.role,
+        policy: a.policy.clone(),
+        supervised: a.supervised.clone(),
+        preferences: members::preferences(&s.db, a.user_id).await?,
     }))
 }
 

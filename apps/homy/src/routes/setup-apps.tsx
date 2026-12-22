@@ -1,4 +1,4 @@
-import { type AppId, useEnabledApps, useSetApps } from "@homy/core";
+import { type AppId, useHouseholdApps, useSetApps } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import { AppList } from "./settings-apps";
 export function SetupAppsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const enabled = useEnabledApps();
+  const enabled = useHouseholdApps();
   const [apps, setApps] = useState<AppId[]>(() => [...enabled]);
   const save = useSetApps();
   return (

@@ -74,3 +74,20 @@ export function localTimeZone(): string {
     return "UTC";
   }
 }
+
+export const GB = 1024 ** 3;
+
+/** Bytes as a short size: 512 KB, 1.2 GB (Ko, Go in French). */
+export function formatBytes(bytes: number, locale = "en-CH"): string {
+  const units = locale.startsWith("fr")
+    ? ["o", "Ko", "Mo", "Go", "To"]
+    : ["B", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  const digits = i === 0 || v >= 10 ? 0 : 1;
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(v)} ${units[i]}`;
+}

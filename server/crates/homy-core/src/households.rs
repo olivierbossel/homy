@@ -26,8 +26,11 @@ pub struct Household {
     pub name: String,
     pub currency: String,
     pub role: Role,
-    /// Apps turned on, in navigation order.
+    /// Apps turned on for the household, in navigation order.
     pub apps: Vec<AppId>,
+    /// The apps this member can use: the household's apps minus those the owner turned off for
+    /// them.
+    pub my_apps: Vec<AppId>,
     /// False until the owner has chosen the household's apps.
     pub apps_setup_done: bool,
 }
@@ -39,24 +42,27 @@ struct HouseholdRow {
     currency: String,
     role: Role,
     disabled_apps: Vec<String>,
+    member_disabled: Vec<String>,
     apps_setup_done: bool,
 }
 
 impl From<HouseholdRow> for Household {
     fn from(r: HouseholdRow) -> Self {
+        let apps = AppSet::from_disabled(&r.disabled_apps);
         Household {
             id: r.id,
             name: r.name,
             currency: r.currency,
             role: r.role,
-            apps: AppSet::from_disabled(&r.disabled_apps).iter().collect(),
+            apps: apps.iter().collect(),
+            my_apps: apps.without(&r.member_disabled).iter().collect(),
             apps_setup_done: r.apps_setup_done,
         }
     }
 }
 
-const HOUSEHOLD_COLUMNS: &str =
-    "h.id, h.name, h.currency, m.role, h.disabled_apps, h.apps_setup_done";
+const HOUSEHOLD_COLUMNS: &str = "h.id, h.name, h.currency, m.role, h.disabled_apps, m.disabled_apps AS member_disabled, \
+     h.apps_setup_done";
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct Member {
@@ -64,6 +70,7 @@ pub struct Member {
     pub name: String,
     pub email: String,
     pub role: Role,
+    pub profile: crate::members::Profile,
     pub joined_at: DateTime<Utc>,
 }
 
@@ -169,7 +176,7 @@ pub async fn update(db: &PgPool, ctx: &AuthContext, input: UpdateHousehold) -> R
 
 pub async fn list_members(db: &PgPool, ctx: &AuthContext) -> Result<Vec<Member>> {
     Ok(sqlx::query_as(
-        "SELECT u.id AS user_id, u.name, u.email, m.role, m.joined_at FROM household_members m
+        "SELECT u.id AS user_id, u.name, u.email, m.role, m.profile, m.joined_at FROM household_members m
          JOIN users u ON u.id = m.user_id WHERE m.household_id = $1 ORDER BY m.joined_at",
     )
     .bind(ctx.household_id)
@@ -234,6 +241,19 @@ pub async fn set_role(db: &PgPool, ctx: &AuthContext, user_id: Uuid, role: Role)
         .bind(role)
         .execute(&mut *tx)
         .await?;
+    if role == Role::Owner {
+        // Owners have no limits.
+        sqlx::query(
+            "UPDATE household_members SET profile = 'adult', disabled_apps = '{}',
+                    storage_quota_bytes = NULL, ai_enabled = true, ai_monthly_messages = NULL,
+                    ai_monthly_scans = NULL, channels_allowed = true, assistant_can_write = true
+             WHERE household_id = $1 AND user_id = $2",
+        )
+        .bind(ctx.household_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    }
     tx.commit().await?;
     Ok(())
 }

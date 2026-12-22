@@ -1,6 +1,6 @@
 use crate::{
-    AiError, AiProvider, Attachment, ChatMessage, ChatRequest, ExtractRequest, RawContent, Result,
-    ToolCall,
+    AiError, AiProvider, Attachment, ChatMessage, ChatReply, ChatRequest, ExtractRequest,
+    Extracted, RawContent, Result, ToolCall, Usage,
 };
 use anthropic::types::beta::messages::{
     BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam, BetaImageBlockParam,
@@ -112,7 +112,7 @@ impl AiProvider for ClaudeProvider {
         Ok(self.send(params).await?.text())
     }
 
-    async fn extract(&self, req: &ExtractRequest) -> Result<Value> {
+    async fn extract(&self, req: &ExtractRequest) -> Result<Extracted> {
         let mut content = req
             .attachments
             .iter()
@@ -124,10 +124,14 @@ impl AiProvider for ClaudeProvider {
                 .effort(BetaEffortLevel::Medium)
                 .format(BetaJsonOutputFormat::new(req.schema.clone())),
         );
-        crate::parse_json(&self.send(params).await?.text())
+        let message = self.send(params).await?;
+        Ok(Extracted {
+            value: crate::parse_json(&message.text())?,
+            usage: usage_of(&message),
+        })
     }
 
-    async fn chat(&self, req: &ChatRequest<'_>) -> Result<ChatMessage> {
+    async fn chat(&self, req: &ChatRequest<'_>) -> Result<ChatReply> {
         let messages = to_claude_messages(req.messages)?;
         let mut params = MessageCreateParams::new(self.model.clone(), messages, 16000)
             .system(req.system)
@@ -147,7 +151,22 @@ impl AiProvider for ClaudeProvider {
             .get("content")
             .cloned()
             .unwrap_or(Value::Array(vec![]));
-        Ok(from_claude_content(content))
+        Ok(ChatReply {
+            message: from_claude_content(content),
+            usage: usage_of(&message),
+        })
+    }
+}
+
+/// Tokens reported in a reply's `usage` (cache reads and writes count as input).
+fn usage_of(message: &BetaMessage) -> Usage {
+    let v = serde_json::to_value(message).unwrap_or_default();
+    let n = |k: &str| v["usage"][k].as_i64().unwrap_or(0);
+    Usage {
+        input_tokens: n("input_tokens")
+            + n("cache_read_input_tokens")
+            + n("cache_creation_input_tokens"),
+        output_tokens: n("output_tokens"),
     }
 }
 
@@ -294,7 +313,7 @@ mod tests {
             })
             .await
             .unwrap();
-        assert_eq!(out["total"], 42.5);
+        assert_eq!(out.value["total"], 42.5);
 
         let req = api.last_request();
         let body = req.json();
@@ -358,7 +377,8 @@ mod tests {
                 tools: &tools,
             })
             .await
-            .unwrap();
+            .unwrap()
+            .message;
         let ChatMessage::Assistant {
             text,
             tool_calls,
@@ -399,7 +419,8 @@ mod tests {
                 tools: &tools,
             })
             .await
-            .unwrap();
+            .unwrap()
+            .message;
         assert!(matches!(m, ChatMessage::Assistant { ref text, .. } if text == "Added."));
         let body = api.last_request().json();
         let msgs = body["messages"].as_array().unwrap();

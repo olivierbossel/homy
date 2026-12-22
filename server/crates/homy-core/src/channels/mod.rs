@@ -271,6 +271,14 @@ pub async fn create_code(
     input: NewLinkCode,
 ) -> Result<LinkCode> {
     let channel = check_channel(input.channel.trim())?;
+    if !crate::members::policy_of(db, household_id, user_id)
+        .await?
+        .channels_allowed
+    {
+        return Err(Error::Forbidden(
+            "chat channels are turned off for you; the household owner can turn them on".into(),
+        ));
+    }
     let s = settings(db, household_id).await?;
     let configured = match channel {
         TELEGRAM => s.telegram_token.is_some(),
@@ -430,6 +438,24 @@ fn t(lang: &str, key: &str) -> &'static str {
         }
         "error" if fr => "Désolé, quelque chose n'a pas marché. Réessayez dans un instant.",
         "error" => "Sorry, something went wrong. Try again in a moment.",
+        "channels_off" if fr => {
+            "Le chat avec Homy est désactivé pour vous. Le propriétaire du foyer peut l'activer dans Réglages → Membres."
+        }
+        "channels_off" => {
+            "Chat with Homy is turned off for you. The household owner can turn it on in Settings → Members."
+        }
+        "ai_off" if fr => {
+            "L'assistant est désactivé pour vous. Les photos et PDF restent bienvenus, ils arrivent dans la boîte de réception."
+        }
+        "ai_off" => {
+            "The assistant is turned off for you. Photos and PDFs still work, they land in the inbox."
+        }
+        "limit" if fr => {
+            "Vous avez utilisé vos messages à l'assistant pour ce mois. Le propriétaire du foyer peut augmenter la limite dans Réglages → Membres."
+        }
+        "limit" => {
+            "You've used this month's assistant messages. The household owner can raise the limit in Settings → Members."
+        }
         "unsupported" if fr => "Je comprends le texte, les photos et les documents.",
         "unsupported" => "I understand text, photos and documents.",
         _ => "",
@@ -467,6 +493,15 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
         return Ok(reply(t("en", "not_linked")).with_fr_hint());
     };
     let lang = lang_of(Some(&link.lang));
+    let member = match crate::members::context(db, ctx.household_id, link.user_id).await {
+        Ok(m) => m,
+        // No longer a member of this household.
+        Err(Error::NotFound(_)) => return Ok(reply(t(lang, "not_linked"))),
+        Err(e) => return Err(e),
+    };
+    if !member.policy.channels_allowed {
+        return Ok(reply(t(lang, "channels_off")));
+    }
 
     match msg.content {
         Content::Text(text) => {
@@ -487,11 +522,22 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
             if link_code(text).is_some() {
                 return Ok(reply(t(lang, "linked")));
             }
+            match crate::ai::blocked(
+                db,
+                ctx.household_id,
+                Some(link.user_id),
+                crate::ai::UsageKind::Chat,
+            )
+            .await?
+            {
+                Some(crate::ai::Blocked::Off) => return Ok(reply(t(lang, "ai_off"))),
+                Some(_) => return Ok(reply(t(lang, "limit"))),
+                None => {}
+            }
             let sent = assistant::send(
                 db,
                 &ctx.ai,
-                ctx.household_id,
-                link.user_id,
+                &member,
                 SendMessage {
                     conversation_id: link.conversation_id,
                     text: text.to_string(),
@@ -630,6 +676,15 @@ async fn link_chat(ctx: &ChannelCtx, msg: &Inbound, code: &str) -> Result<Outcom
             watch: None,
         });
     };
+    if !crate::members::policy_of(&ctx.db, ctx.household_id, user_id)
+        .await?
+        .channels_allowed
+    {
+        return Ok(Outcome {
+            replies: vec![t(lang_of(Some(&lang)), "channels_off").into()],
+            watch: None,
+        });
+    }
     sqlx::query(
         "INSERT INTO channel_links (id, household_id, user_id, channel, external_id, display_name, lang, tz, last_seen_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())

@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+/// Tools that create or change data (left out for read-only members).
+pub const WRITES: &[&str] = &[];
+
 pub fn tools() -> Vec<ToolSpec> {
     vec![spec(
         "budget",

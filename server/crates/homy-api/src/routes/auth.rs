@@ -60,7 +60,7 @@ async fn login(
 async fn logout(State(s): State<AppState>, a: Auth) -> Result<StatusCode> {
     match a.via {
         AuthVia::Session(id) => auth::logout(&s.db, id).await?,
-        AuthVia::ApiToken(_) => {
+        AuthVia::ApiToken(_) | AuthVia::Internal => {
             return Err(Error::validation("API tokens are revoked via /tokens"));
         }
     }

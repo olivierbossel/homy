@@ -677,10 +677,11 @@ pub async fn index(
         tags: Vec<String>,
         storage_key: String,
         content_text: String,
+        created_by: Option<Uuid>,
     }
     let row: Option<IndexRow> = sqlx::query_as(
         "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags, f.storage_key,
-                d.content_text
+                d.content_text, d.created_by
          FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id = $1",
     )
     .bind(document_id)
@@ -695,6 +696,7 @@ pub async fn index(
         tags,
         storage_key: key,
         content_text: existing_text,
+        created_by,
     }) = row
     else {
         return Ok(()); // deleted meanwhile
@@ -717,7 +719,18 @@ pub async fn index(
     let mut new_date = None;
     let mut new_kind = None;
 
-    if let Some(provider) = ai::provider_if_ready(db, household_id, defaults).await? {
+    // Reading counts as a scan for the member who added the document, within their limit.
+    let provider = match ai::provider_if_ready(db, household_id, defaults).await? {
+        Some(p)
+            if ai::blocked(db, household_id, created_by, ai::UsageKind::Scan)
+                .await?
+                .is_none() =>
+        {
+            Some(p)
+        }
+        _ => None,
+    };
+    if let Some(provider) = provider {
         let readable = mime.starts_with("image/") || mime == "application/pdf";
         let needs_reading = readable && text.chars().count() < 50;
         let needs_meta = auto_title || tags.is_empty() || doc_date.is_none();
@@ -743,7 +756,19 @@ pub async fn index(
             None
         };
         if let Some(req) = req {
-            match provider.extract(&req).await {
+            let out = provider.extract(&req).await;
+            if let Ok(x) = &out {
+                ai::record(
+                    db,
+                    household_id,
+                    created_by,
+                    ai::UsageKind::Scan,
+                    1,
+                    x.usage,
+                )
+                .await?;
+            }
+            match out.map(|x| x.value) {
                 Ok(v) => match serde_json::from_value::<Suggestion>(v) {
                     Ok(s) => {
                         if needs_reading && !s.text.trim().is_empty() {

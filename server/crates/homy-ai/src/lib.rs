@@ -119,6 +119,35 @@ pub enum ChatMessage {
     },
 }
 
+/// Tokens a call used, as the provider reports them (0 when it does not).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+}
+
+impl std::ops::AddAssign for Usage {
+    fn add_assign(&mut self, o: Usage) {
+        self.input_tokens += o.input_tokens;
+        self.output_tokens += o.output_tokens;
+    }
+}
+
+/// A structured extraction and what it cost.
+#[derive(Debug, Clone)]
+pub struct Extracted {
+    pub value: Value,
+    pub usage: Usage,
+}
+
+/// One model turn and what it cost.
+#[derive(Debug, Clone)]
+pub struct ChatReply {
+    /// An `Assistant` message.
+    pub message: ChatMessage,
+    pub usage: Usage,
+}
+
 #[derive(Debug, Clone)]
 pub struct ChatRequest<'a> {
     /// Constant across turns (keeps the prompt cache and the history append-only).
@@ -135,10 +164,10 @@ pub trait AiProvider: Send + Sync {
     /// Plain text completion.
     async fn complete(&self, system: &str, prompt: &str) -> Result<String>;
     /// Structured extraction; returns a JSON value matching `req.schema`.
-    async fn extract(&self, req: &ExtractRequest) -> Result<Value>;
+    async fn extract(&self, req: &ExtractRequest) -> Result<Extracted>;
     /// One model turn of a conversation with tools; returns an `Assistant` message. When it has
     /// tool calls, the caller runs them and calls again with a `Tool` message appended.
-    async fn chat(&self, _req: &ChatRequest<'_>) -> Result<ChatMessage> {
+    async fn chat(&self, _req: &ChatRequest<'_>) -> Result<ChatReply> {
         Err(AiError::Unsupported("chat with tools".into()))
     }
 }
