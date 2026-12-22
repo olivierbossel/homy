@@ -110,7 +110,10 @@ async fn signup_and_household_creation_follow_the_settings(db: PgPool) {
     assert_eq!(r.status, 200, "{:?}", r.json);
     assert_eq!(
         r.json,
-        json!({"signup": "invite_only", "household_creation": "admins"})
+        json!({
+            "signup": "invite_only", "household_creation": "admins",
+            "external_storage": "owners", "storage_private_networks": true
+        })
     );
     let r = send(&app, "GET", "/api/health", None, None).await;
     assert_eq!(r.json["signup"], "invite_only");

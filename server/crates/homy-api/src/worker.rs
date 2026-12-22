@@ -1,7 +1,7 @@
 //! Background job handlers.
 
 use crate::state::AppState;
-use homy_core::{accounts, documents, inbox, photos};
+use homy_core::{accounts, documents, inbox, photos, storage::place};
 use homy_jobs::{Job, Worker};
 use uuid::Uuid;
 
@@ -67,6 +67,31 @@ pub fn worker(state: &AppState) -> Worker {
                         let _ = photos::mark_failed(&s.db, id).await;
                     }
                     result.map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(place::PLACE_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "file_id")?;
+                    place::place(&s.db, &s.storage, id)
+                        .await
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(place::DELETE_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let location = id_from(&job, "location_id")?;
+                    let key = job.payload["key"].as_str().ok_or("job payload is missing key")?;
+                    place::delete(&s.db, &s.storage, location, key)
+                        .await
+                        .map_err(|e| e.to_string())
                 }
             }
         })

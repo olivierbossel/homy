@@ -403,7 +403,7 @@ async fn the_owner_deletes_a_household_with_its_files(db: PgPool) {
             .fetch_one(&db)
             .await
             .unwrap();
-    assert!(state.storage.get(&key).await.is_ok());
+    assert!(state.storage.server().get(&key).await.is_ok());
 
     // A member who isn't owner can't; the name must match.
     let inv = send_in(
@@ -459,7 +459,7 @@ async fn the_owner_deletes_a_household_with_its_files(db: PgPool) {
     .await
     .unwrap();
     assert_eq!((files, events, members), (0, 0, 0));
-    assert!(state.storage.get(&key).await.is_err());
+    assert!(state.storage.server().get(&key).await.is_err());
 
     // The other household is untouched and opens by default; Ada has none left.
     let r = send(&app, "GET", "/api/me", Some(&t), None).await;

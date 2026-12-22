@@ -7,10 +7,10 @@ use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
 use crate::new_id;
 use crate::spaces::{self, Scope, Space, SpaceFilter, Viewer};
+use crate::storage::Stores;
 use bytes::Bytes;
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
-use homy_storage::Storage;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -141,7 +141,7 @@ fn check_month(m: &str) -> Result<()> {
 // ---------------------------------------------------------------- photos
 
 /// Store an uploaded image as a photo in the member's chosen space (their default when unset).
-pub async fn upload(db: &PgPool, storage: &Storage, v: &Viewer, input: NewPhoto) -> Result<Photo> {
+pub async fn upload(db: &PgPool, storage: &Stores, v: &Viewer, input: NewPhoto) -> Result<Photo> {
     let filename = files::clean_filename(&input.filename);
     let mime = files::guess_mime(&filename, input.mime.as_deref());
     if !is_image(&mime) {
@@ -314,7 +314,7 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePhoto) -> Re
     get(db, v, id).await
 }
 
-pub async fn delete(db: &PgPool, storage: &Storage, v: &Viewer, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
     spaces::visible_owner(db, v, "photos", id).await?;
     let row: Option<(Uuid, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
         "DELETE FROM photos WHERE id = $1 AND household_id = $2
@@ -347,7 +347,7 @@ pub enum Rendition {
 /// the view and the thumbnail are stand-ins that must not be cached.
 pub async fn content(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     v: &Viewer,
     id: Uuid,
     rendition: Rendition,
@@ -475,7 +475,7 @@ fn exif_date(e: &exif::Exif, tz: Tz) -> Option<DateTime<Utc>> {
 
 /// Make a photo's thumbnail and fill in its size and date. A file that is not a readable image
 /// marks the photo failed (no retry); storage errors are returned so the job retries.
-pub async fn make_thumbnail(db: &PgPool, storage: &Storage, id: Uuid) -> Result<()> {
+pub async fn make_thumbnail(db: &PgPool, storage: &Stores, id: Uuid) -> Result<()> {
     #[derive(FromRow)]
     struct Row {
         household_id: Uuid,
@@ -560,7 +560,8 @@ pub async fn make_thumbnail(db: &PgPool, storage: &Storage, id: Uuid) -> Result<
     .bind(preview)
     .execute(db)
     .await?;
-    Ok(())
+    // Its date is known now: on to its storage, with the thumbnails.
+    crate::storage::place::relayout_item(db, household_id, "photos", id).await
 }
 
 pub async fn mark_failed(db: &PgPool, id: Uuid) -> Result<()> {

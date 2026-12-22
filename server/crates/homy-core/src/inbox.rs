@@ -11,10 +11,10 @@ use crate::new_id;
 use crate::photos;
 use crate::qrbill::{self, QrBill};
 use crate::spaces::{self, Space, Viewer};
+use crate::storage::Stores;
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
 use homy_ai::{Attachment, ExtractRequest};
-use homy_storage::Storage;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::types::Json;
@@ -169,7 +169,7 @@ const SELECT: &str = "SELECT i.id, i.status, i.source, i.note, f.filename, f.mim
 
 pub async fn receive(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     household_id: Uuid,
     user_id: Uuid,
     input: Incoming,
@@ -272,7 +272,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InboxQuery) -> Result<InboxPage> {
 
 pub async fn file_content(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     v: &Viewer,
     id: Uuid,
 ) -> Result<FileContent> {
@@ -407,12 +407,7 @@ async fn read_with_ai(
 
 /// Read and classify an item; file it automatically when confident. Returns `Err` for retryable
 /// provider failures (the job retries).
-pub async fn process(
-    db: &PgPool,
-    storage: &Storage,
-    defaults: &AiDefaults,
-    id: Uuid,
-) -> Result<()> {
+pub async fn process(db: &PgPool, storage: &Stores, defaults: &AiDefaults, id: Uuid) -> Result<()> {
     let row: Option<(Uuid, Uuid, String, Option<Uuid>)> = sqlx::query_as(
         "SELECT household_id, file_id, status, created_by FROM inbox_items WHERE id = $1",
     )
@@ -816,7 +811,7 @@ pub async fn retry(db: &PgPool, v: &Viewer, id: Uuid) -> Result<InboxItem> {
 }
 
 /// Delete an item; the file stays if a filed document uses it.
-pub async fn delete(db: &PgPool, storage: &Storage, v: &Viewer, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
     spaces::visible_owner(db, v, "inbox_items", id).await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "DELETE FROM inbox_items WHERE id = $1 AND household_id = $2 RETURNING file_id",

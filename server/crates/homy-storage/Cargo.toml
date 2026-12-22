@@ -5,9 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-object_store = { version = "0.14.3", features = ["aws"] }
+opendal = { version = "0.60", features = ["services-s3", "services-webdav", "services-sftp", "services-fs", "services-memory"] }
 bytes = "1"
+smb2 = "0.44"
 thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

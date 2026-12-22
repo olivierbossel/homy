@@ -53,11 +53,34 @@ pub async fn send_raw(app: &Router, req: Request<Body>) -> (u16, String, Vec<u8>
 }
 
 pub fn state(db: PgPool, config: Config) -> AppState {
+    let storage = homy_core::Stores::new(
+        homy_storage::Storage::memory(),
+        homy_core::secret::ServerKey::from_bytes([42; 32]),
+        config.data_dir.clone(),
+        config.storage_roots.clone(),
+    );
     AppState {
         db,
         config: Arc::new(config),
-        storage: homy_storage::Storage::memory(),
+        storage,
     }
+}
+
+/// Run every queued job now, delayed ones included, until none is left (or `limit` runs).
+pub async fn drain(state: &AppState, limit: usize) -> usize {
+    let worker = homy_api::worker::worker(state);
+    let mut runs = 0;
+    while runs < limit {
+        sqlx::query("UPDATE jobs SET run_at = now() WHERE status = 'queued'")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        if !worker.run_once().await.unwrap() {
+            break;
+        }
+        runs += 1;
+    }
+    runs
 }
 
 pub struct TestResponse {

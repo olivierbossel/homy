@@ -7,10 +7,10 @@ use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
 use crate::new_id;
 use crate::spaces::{self, Scope, Space, SpaceFilter, Viewer};
+use crate::storage::Stores;
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
 use homy_ai::{Attachment, ExtractRequest};
-use homy_storage::Storage;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
@@ -217,7 +217,7 @@ async fn check_folder(db: &PgPool, v: &Viewer, folder_id: Option<Uuid>) -> Resul
 /// Store a file and create its document; enqueues indexing.
 pub async fn upload(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     v: &Viewer,
     input: NewDocument,
 ) -> Result<Document> {
@@ -317,6 +317,7 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateDocument) ->
         Some(t) if t.is_empty() => return Err(Error::validation("title is required")),
         t => t,
     };
+    let moved = title.is_some() || input.folder_id.is_some();
     sqlx::query(
         "UPDATE documents SET
             title = coalesce($3, title),
@@ -339,11 +340,14 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateDocument) ->
     .bind(input.folder_id.flatten())
     .execute(db)
     .await?;
+    if moved {
+        crate::storage::place::relayout_item(db, household_id, "documents", id).await?;
+    }
     get_document(db, v, id).await
 }
 
 /// Delete a document, then its file row and blob when nothing else uses them.
-pub async fn delete(db: &PgPool, storage: &Storage, v: &Viewer, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
     spaces::visible_owner(db, v, "documents", id).await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "DELETE FROM documents WHERE id = $1 AND household_id = $2 RETURNING file_id",
@@ -356,7 +360,7 @@ pub async fn delete(db: &PgPool, storage: &Storage, v: &Viewer, id: Uuid) -> Res
     files::release(db, storage, file_id).await
 }
 
-pub async fn file(db: &PgPool, storage: &Storage, v: &Viewer, id: Uuid) -> Result<FileContent> {
+pub async fn file(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<FileContent> {
     spaces::visible_owner(db, v, "documents", id).await?;
     let (file_id,): (Uuid,) =
         sqlx::query_as("SELECT file_id FROM documents WHERE id = $1 AND household_id = $2")
@@ -639,6 +643,7 @@ pub async fn update_folder(
     .bind(input.parent_id.flatten())
     .execute(db)
     .await?;
+    crate::storage::place::relayout_documents(db, household_id).await?;
     get_folder(db, v, id).await
 }
 
@@ -661,6 +666,7 @@ pub async fn delete_folder(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    crate::storage::place::relayout_documents(db, v.household_id).await?;
     Ok(())
 }
 
@@ -717,7 +723,7 @@ pub(crate) async fn pdf_text(bytes: Bytes) -> String {
 /// Extract text, fill empty metadata with AI suggestions, and embed. Idempotent.
 pub async fn index(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     defaults: &AiDefaults,
     document_id: Uuid,
 ) -> Result<()> {
@@ -729,12 +735,12 @@ pub async fn index(
         mime: String,
         doc_date: Option<NaiveDate>,
         tags: Vec<String>,
-        storage_key: String,
+        file_id: Uuid,
         content_text: String,
         created_by: Option<Uuid>,
     }
     let row: Option<IndexRow> = sqlx::query_as(
-        "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags, f.storage_key,
+        "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags, d.file_id,
                 d.content_text, d.created_by
          FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id = $1",
     )
@@ -748,14 +754,16 @@ pub async fn index(
         mime,
         doc_date,
         tags,
-        storage_key: key,
+        file_id,
         content_text: existing_text,
         created_by,
     }) = row
     else {
         return Ok(()); // deleted meanwhile
     };
-    let bytes = storage.get(&key).await.map_err(Error::internal)?;
+    let bytes = crate::files::content(db, storage, household_id, file_id)
+        .await?
+        .bytes;
 
     let mut text = if mime == "application/pdf" {
         pdf_text(bytes.clone()).await
@@ -890,7 +898,8 @@ pub async fn index(
             Err(e) => tracing::warn!(%document_id, "embedding skipped: {e}"),
         }
     }
-    Ok(())
+    // Its title is final now: on to its storage.
+    crate::storage::place::relayout_item(db, household_id, "documents", document_id).await
 }
 
 /// Mark a document whose indexing gave up.

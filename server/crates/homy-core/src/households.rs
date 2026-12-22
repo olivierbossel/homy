@@ -140,13 +140,16 @@ pub async fn use_household(db: &PgPool, user_id: Uuid, id: Uuid) -> Result<()> {
     Ok(())
 }
 
-/// Delete a household with everything in it, files included. The caller checks who may.
-pub async fn delete(db: &PgPool, storage: &homy_storage::Storage, id: Uuid) -> Result<()> {
-    let keys: Vec<String> =
-        sqlx::query_scalar("SELECT DISTINCT storage_key FROM files WHERE household_id = $1")
-            .bind(id)
-            .fetch_all(db)
-            .await?;
+/// Delete a household with everything in it, its files on the Homy server included. Files on
+/// the household's own storages stay there: they are the household's copy. The caller checks
+/// who may.
+pub async fn delete(db: &PgPool, storage: &crate::storage::Stores, id: Uuid) -> Result<()> {
+    let keys: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT storage_key FROM files WHERE household_id = $1 AND location_id IS NULL",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await?;
     let r = sqlx::query("DELETE FROM households WHERE id = $1")
         .bind(id)
         .execute(db)
@@ -155,12 +158,14 @@ pub async fn delete(db: &PgPool, storage: &homy_storage::Storage, id: Uuid) -> R
         return Err(Error::not_found("household"));
     }
     for key in keys {
-        let (others,): (i64,) = sqlx::query_as("SELECT count(*) FROM files WHERE storage_key = $1")
-            .bind(&key)
-            .fetch_one(db)
-            .await?;
+        let (others,): (i64,) = sqlx::query_as(
+            "SELECT count(*) FROM files WHERE storage_key = $1 AND location_id IS NULL",
+        )
+        .bind(&key)
+        .fetch_one(db)
+        .await?;
         if others == 0
-            && let Err(e) = storage.delete(&key).await
+            && let Err(e) = storage.server().delete(&key).await
         {
             tracing::warn!("could not delete blob {key}: {e}");
         }
@@ -177,7 +182,7 @@ pub struct DeleteHousehold {
 /// The owner deletes the current household. `confirm` must be its name.
 pub async fn delete_current(
     db: &PgPool,
-    storage: &homy_storage::Storage,
+    storage: &crate::storage::Stores,
     ctx: &AuthContext,
     confirm: &str,
 ) -> Result<()> {
@@ -299,7 +304,7 @@ async fn member_role(tx: &mut PgConnection, household_id: Uuid, user_id: Uuid) -
 /// tokens and pocket money in this household go with them.
 pub async fn remove_member(
     db: &PgPool,
-    storage: &homy_storage::Storage,
+    storage: &crate::storage::Stores,
     ctx: &AuthContext,
     user_id: Uuid,
 ) -> Result<()> {

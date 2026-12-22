@@ -28,16 +28,35 @@ pub enum HouseholdCreation {
     Admins,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalStorage {
+    /// Households keep their files on the Homy server.
+    Off,
+    /// Only the installation's admins connect storages, in households they own.
+    Admins,
+    /// Household owners connect their own storages.
+    Owners,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct InstanceSettings {
     pub signup: Signup,
     pub household_creation: HouseholdCreation,
+    /// Who may connect storages (NAS, S3…) to a household.
+    pub external_storage: ExternalStorage,
+    /// Whether storages may be on private networks (a NAS at home). Turn it off on a shared
+    /// server so households can't reach into the server's own network.
+    pub storage_private_networks: bool,
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct UpdateInstanceSettings {
     pub signup: Option<Signup>,
     pub household_creation: Option<HouseholdCreation>,
+    pub external_storage: Option<ExternalStorage>,
+    pub storage_private_networks: Option<bool>,
 }
 
 fn env_signup(allow_signup: bool) -> Signup {
@@ -58,13 +77,22 @@ pub(crate) async fn settings_in(
     conn: &mut PgConnection,
     allow_signup: bool,
 ) -> Result<InstanceSettings> {
-    let (signup, household_creation): (Option<Signup>, HouseholdCreation) =
-        sqlx::query_as("SELECT signup, household_creation FROM instance_settings")
-            .fetch_one(conn)
-            .await?;
+    let (signup, household_creation, external_storage, storage_private_networks): (
+        Option<Signup>,
+        HouseholdCreation,
+        ExternalStorage,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT signup, household_creation, external_storage, storage_private_networks
+         FROM instance_settings",
+    )
+    .fetch_one(conn)
+    .await?;
     Ok(InstanceSettings {
         signup: signup.unwrap_or(env_signup(allow_signup)),
         household_creation,
+        external_storage,
+        storage_private_networks,
     })
 }
 
@@ -75,10 +103,14 @@ pub async fn update(
 ) -> Result<InstanceSettings> {
     sqlx::query(
         "UPDATE instance_settings
-         SET signup = coalesce($1, signup), household_creation = coalesce($2, household_creation)",
+         SET signup = coalesce($1, signup), household_creation = coalesce($2, household_creation),
+             external_storage = coalesce($3, external_storage),
+             storage_private_networks = coalesce($4, storage_private_networks)",
     )
     .bind(input.signup)
     .bind(input.household_creation)
+    .bind(input.external_storage)
+    .bind(input.storage_private_networks)
     .execute(db)
     .await?;
     settings(db, allow_signup).await

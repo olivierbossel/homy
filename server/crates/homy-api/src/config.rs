@@ -16,6 +16,10 @@ pub struct Config {
     pub ai: AiDefaults,
     /// Where uploaded files are stored.
     pub storage: StorageConfig,
+    /// `HOMY_SECRET_KEY`: seals storage credentials. Generated into the data dir when unset.
+    pub secret_key: Option<String>,
+    /// `HOMY_STORAGE_ROOTS`: folders on the server that admins may connect as storages.
+    pub storage_roots: Vec<PathBuf>,
     /// Largest accepted upload, in bytes.
     pub max_upload_bytes: usize,
     /// Built web app to serve at `/` (the Docker image sets it). `None`: API only.
@@ -89,7 +93,9 @@ impl Config {
                 access_key_id: non_empty("HOMY_S3_ACCESS_KEY_ID"),
                 secret_access_key: non_empty("HOMY_S3_SECRET_ACCESS_KEY"),
             },
-            None => StorageConfig::Local(PathBuf::from(&data_dir).join("files")),
+            None => StorageConfig::Folder {
+                path: PathBuf::from(&data_dir).join("files"),
+            },
         };
         let max_upload_mb: usize = match non_empty("HOMY_MAX_UPLOAD_MB") {
             Some(v) => v
@@ -106,6 +112,14 @@ impl Config {
             admin_emails,
             ai,
             storage,
+            secret_key: non_empty("HOMY_SECRET_KEY"),
+            storage_roots: get("HOMY_STORAGE_ROOTS")
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .collect(),
             max_upload_bytes: max_upload_mb * 1024 * 1024,
             web_dir: non_empty("HOMY_WEB_DIR").map(PathBuf::from),
             channels: homy_core::channels::Apis {

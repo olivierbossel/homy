@@ -9,4 +9,5 @@ pub mod households;
 pub mod inbox;
 pub mod instance;
 pub mod members;
+pub mod storage;
 pub mod upload;

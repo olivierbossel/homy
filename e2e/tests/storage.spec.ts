@@ -1,0 +1,108 @@
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
+import { admin, api, household, png, signedIn } from "./helpers";
+
+/** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
+const ROOTS = fileURLToPath(new URL("../.data/storages", import.meta.url));
+
+test("connect a folder, send photos there and still see them", async ({ browser }) => {
+  const { owner } = await household();
+  // Folders on the server are for installation admins.
+  const adminToken = await admin();
+  const r = await api("PATCH", `/api/instance/users/${owner.id}`, adminToken, { is_admin: true });
+  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  const dir = join(ROOTS, `nas-${Date.now().toString(36)}`);
+  mkdirSync(dir, { recursive: true });
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/settings?tab=storage");
+  await expect(page.getByText("Files are kept on the Homy server.")).toBeVisible();
+  await page.getByRole("button", { name: "Add storage" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add storage" });
+  await dialog.getByRole("button", { name: "Server folder" }).click();
+  await dialog.getByLabel("Name").fill("Basement NAS");
+  await dialog.getByLabel("Folder", { exact: true }).fill(dir);
+  await dialog.getByRole("button", { name: "Test connection" }).click();
+  await expect(page.getByText("Connection works")).toBeVisible();
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText("“Basement NAS” is connected")).toBeVisible();
+  await expect(page.getByText("Basement NAS", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("storage-status")).toHaveText("Connected");
+
+  // Photos go to the NAS from now on.
+  await page.getByLabel("Photos").click();
+  await page.getByRole("option", { name: "Basement NAS" }).click();
+  await expect(page.getByText("New files go to Basement NAS.")).toBeVisible();
+  await expect(page.getByText("Files already stored stay where they are.")).toBeVisible();
+
+  await page.goto("/photos");
+  await page.locator('input[type=file][accept*="image/jpeg"]').setInputFiles({
+    name: "garden.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png(320, 240)),
+  });
+  await expect(page.getByText("1 photo added")).toBeVisible();
+
+  // It lands in a readable folder: Photos/Family/<year>/<month>/garden.png.
+  const now = new Date();
+  const month = join(
+    dir,
+    "Homy/Photos/Family",
+    String(now.getUTCFullYear()),
+    String(now.getUTCMonth() + 1).padStart(2, "0"),
+  );
+  await expect.poll(() => existsSync(join(month, "garden.png")), { timeout: 30_000 }).toBe(true);
+  // Thumbnails stay on the Homy server.
+  expect(readdirSync(join(dir, "Homy"))).toEqual(["Photos"]);
+
+  // The app still shows it, from the NAS.
+  await page.reload();
+  const thumb = page.getByRole("button", { name: /^Added / });
+  await thumb.click();
+  await expect(page.getByRole("dialog").locator("img")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("320 × 240")).toBeVisible();
+
+  await page.goto("/settings?tab=storage");
+  await expect(page.getByText("1 file ·")).toBeVisible();
+  // It can't go while files are on it: first move them off.
+  await page.getByRole("button", { name: "Remove" }).click();
+  const remove = page.getByRole("dialog", { name: "Remove “Basement NAS”?" });
+  await remove.getByRole("button", { name: "Move files off" }).click();
+  await expect(page.getByText("Moving the files off “Basement NAS”")).toBeVisible();
+  await expect.poll(() => existsSync(join(month, "garden.png")), { timeout: 30_000 }).toBe(false);
+  await expect(page.getByText("0 files ·")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Remove" }).click();
+  await remove.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Storage removed")).toBeVisible();
+  await expect(page.getByText("Files are kept on the Homy server.")).toBeVisible();
+});
+
+test("a storage that doesn't answer isn't saved", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/settings?tab=storage");
+  await page.getByRole("button", { name: "Add storage" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add storage" });
+  // Owners who aren't installation admins can't connect server folders.
+  await expect(dialog.getByRole("button", { name: "Server folder" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "WebDAV" }).click();
+  await dialog.getByLabel("Address").fill("http://127.0.0.1:9/dav");
+  await dialog.getByLabel("User").fill("homy");
+  await dialog.getByLabel("Password").fill("secret");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText(/^Couldn't connect/)).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText("Files are kept on the Homy server.")).toBeVisible();
+});
+
+test("members don't manage storage", async ({ browser }) => {
+  const { members } = await household([{ name: "Ana Keller" }]);
+  const page = await signedIn(browser, members[0]);
+  await page.goto("/settings");
+  await expect(page.getByRole("tab", { name: "Members" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Storage" })).toHaveCount(0);
+  expect((await api("GET", "/api/storage", members[0].token)).status).toBe(403);
+});

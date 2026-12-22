@@ -293,6 +293,8 @@ pub(crate) async fn move_owner(
         .execute(db)
         .await?;
     }
+    // Files on a connected storage follow into the other space's folder.
+    crate::storage::place::relayout_item(db, viewer.household_id, table, id).await?;
     Ok(())
 }
 

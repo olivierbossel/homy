@@ -2,8 +2,8 @@
 
 use crate::error::{Error, Result};
 use crate::new_id;
+use crate::storage::{Stores, place};
 use bytes::Bytes;
-use homy_storage::Storage;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -148,7 +148,7 @@ async fn check_quota(
 #[allow(clippy::too_many_arguments)]
 pub async fn store(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     household_id: Uuid,
     user_id: Option<Uuid>,
     owner: Option<Uuid>,
@@ -173,7 +173,7 @@ pub async fn store(
 /// Store a file made from another one (a thumbnail) in `owner`'s space, outside the quota.
 pub async fn store_derived(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     household_id: Uuid,
     owner: Option<Uuid>,
     filename: &str,
@@ -197,7 +197,7 @@ pub async fn store_derived(
 #[allow(clippy::too_many_arguments)]
 async fn put(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     household_id: Uuid,
     user_id: Option<Uuid>,
     owner: Option<Uuid>,
@@ -216,14 +216,17 @@ async fn put(
     if quota {
         check_quota(db, household_id, owner, &key, bytes.len() as i64).await?;
     }
-    let exists: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM files WHERE household_id = $1 AND storage_key = $2 LIMIT 1")
-            .bind(household_id)
-            .bind(&key)
-            .fetch_optional(db)
-            .await?;
+    let exists: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM files
+         WHERE household_id = $1 AND storage_key = $2 AND location_id IS NULL LIMIT 1",
+    )
+    .bind(household_id)
+    .bind(&key)
+    .fetch_optional(db)
+    .await?;
     if exists.is_none() {
         storage
+            .server()
             .put(&key, bytes.clone())
             .await
             .map_err(Error::internal)?;
@@ -244,28 +247,28 @@ async fn put(
     .bind(owner)
     .execute(db)
     .await?;
+    // Written to the Homy server first; then moved to the storage its route points to.
+    place::queue(db, household_id, &[id], std::time::Duration::from_secs(5)).await?;
     Ok(id)
 }
 
 /// Read a file of this household.
 pub async fn content(
     db: &PgPool,
-    storage: &Storage,
+    storage: &Stores,
     household_id: Uuid,
     file_id: Uuid,
 ) -> Result<FileContent> {
-    let row: Option<(String, String, String)> = sqlx::query_as(
-        "SELECT storage_key, mime, filename FROM files WHERE id = $1 AND household_id = $2",
+    let row: Option<(Option<Uuid>, String, String, String)> = sqlx::query_as(
+        "SELECT location_id, storage_key, mime, filename FROM files
+         WHERE id = $1 AND household_id = $2",
     )
     .bind(file_id)
     .bind(household_id)
     .fetch_optional(db)
     .await?;
-    let (key, mime, filename) = row.ok_or_else(|| Error::not_found("file"))?;
-    let bytes = storage.get(&key).await.map_err(|e| match e {
-        homy_storage::StorageError::NotFound => Error::not_found("file"),
-        e => Error::internal(e),
-    })?;
+    let (location, key, mime, filename) = row.ok_or_else(|| Error::not_found("file"))?;
+    let bytes = place::read(db, storage, location, &key).await?;
     Ok(FileContent {
         bytes,
         mime,
@@ -273,26 +276,32 @@ pub async fn content(
     })
 }
 
-/// Delete a `files` row nothing references any more, and its blob when no row uses it.
-pub async fn release(db: &PgPool, storage: &Storage, file_id: Uuid) -> Result<()> {
-    let key: Option<(String,)> = sqlx::query_as(
+/// Delete a `files` row nothing references any more, and its stored copy: on the Homy server
+/// when no other row uses the same bytes, on a connected storage through a job.
+pub async fn release(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<()> {
+    let key: Option<(String, Option<Uuid>)> = sqlx::query_as(
         "DELETE FROM files f WHERE f.id = $1
            AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM photos p
                            WHERE f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id))
-         RETURNING f.storage_key",
+         RETURNING f.storage_key, f.location_id",
     )
     .bind(file_id)
     .fetch_optional(db)
     .await?;
-    if let Some((key,)) = key {
-        let (others,): (i64,) = sqlx::query_as("SELECT count(*) FROM files WHERE storage_key = $1")
-            .bind(&key)
-            .fetch_one(db)
-            .await?;
+    if let Some((key, Some(location))) = &key {
+        return place::queue_delete(db, *location, key).await;
+    }
+    if let Some((key, None)) = key {
+        let (others,): (i64,) = sqlx::query_as(
+            "SELECT count(*) FROM files WHERE storage_key = $1 AND location_id IS NULL",
+        )
+        .bind(&key)
+        .fetch_one(db)
+        .await?;
         if others == 0
-            && let Err(e) = storage.delete(&key).await
+            && let Err(e) = storage.server().delete(&key).await
         {
             tracing::warn!("could not delete blob {key}: {e}");
         }

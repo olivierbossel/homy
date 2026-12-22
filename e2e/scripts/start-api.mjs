@@ -1,7 +1,7 @@
 // Starts a Homy API for end-to-end tests on its own database (`homy_e2e`), created if missing.
 // Reads DATABASE_URL from the repository's .env, like `pnpm server`.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -126,6 +126,9 @@ createServer(async (req, res) => {
   }
 }).listen(telegramPort, "127.0.0.1");
 
+const storageRoot = join(root, "e2e", ".data", "storages");
+mkdirSync(storageRoot, { recursive: true });
+
 const child = spawn(
   "cargo",
   ["run", "-q", "--manifest-path", join(root, "server", "Cargo.toml"), "-p", "homy-api"],
@@ -140,6 +143,8 @@ const child = spawn(
       HOMY_ALLOWED_ORIGINS: process.env.E2E_APP_URL ?? "http://localhost:7420",
       HOMY_ALLOW_SIGNUP: "true",
       HOMY_ADMIN_EMAILS: "admin@e2e.test",
+      // Admins may connect folders under it as storages (storage.spec.ts).
+      HOMY_STORAGE_ROOTS: storageRoot,
       HOMY_AI_PROVIDER: "off",
       HOMY_TELEGRAM_API: `http://127.0.0.1:${telegramPort}`,
       RUST_LOG: "warn",

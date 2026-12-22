@@ -1,0 +1,275 @@
+//! Readable paths for files on connected storages: what a member would name them by hand.
+//!
+//! - `Photos/<space>/<year>/<month>/<file name>`
+//! - `Documents/<space>/<folders…>/<title>.<ext>`
+//! - `Inbox/<space>/<file name>`
+//! - `.homy/thumbs/<photo id>[-preview].<ext>` for thumbnails and previews
+//! - `Other/<file name>` for anything else
+//!
+//! `<space>` is `Family` or the member's name.
+
+use super::Target;
+use crate::Result;
+use chrono::{DateTime, Datelike, Utc};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// Characters SMB and Windows refuse in names.
+const FORBIDDEN: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+const RESERVED: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+const MAX_NAME: usize = 120;
+
+/// One path segment that every storage accepts.
+pub fn clean_name(name: &str) -> String {
+    let mut s: String = name
+        .chars()
+        .map(|c| {
+            if FORBIDDEN.contains(&c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    s = s.trim().trim_end_matches(['.', ' ']).to_string();
+    if s.chars().count() > MAX_NAME {
+        let (stem, ext) = split_ext(&s);
+        let keep = MAX_NAME.saturating_sub(ext.chars().count());
+        s = format!(
+            "{}{ext}",
+            stem.chars().take(keep).collect::<String>().trim_end()
+        );
+    }
+    let stem = s.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if RESERVED.contains(&stem.as_str()) {
+        s = format!("_{s}");
+    }
+    if s.is_empty() || s.chars().all(|c| c == '.') {
+        "file".into()
+    } else {
+        s
+    }
+}
+
+/// `("photo", ".jpg")`; no extension for dotfiles or names without one.
+fn split_ext(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(i) if i > 0 && name.len() - i <= 10 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    }
+}
+
+/// The path with ` (n)` before its extension, for `n > 1`.
+pub fn with_suffix(path: &str, n: u32) -> String {
+    if n <= 1 {
+        return path.into();
+    }
+    let (dir, file) = match path.rfind('/') {
+        Some(i) => (&path[..=i], &path[i + 1..]),
+        None => ("", path),
+    };
+    let (stem, ext) = split_ext(file);
+    format!("{dir}{stem} ({n}){ext}")
+}
+
+/// Whether `current` is `wanted`, maybe with a ` (n)` suffix, ignoring case.
+pub fn same_place(current: &str, wanted: &str) -> bool {
+    let (c, w) = (current.to_lowercase(), wanted.to_lowercase());
+    if c == w {
+        return true;
+    }
+    let (wstem, wext) = split_ext(&w);
+    let Some(rest) = c.strip_prefix(wstem).and_then(|r| r.strip_suffix(wext)) else {
+        return false;
+    };
+    rest.strip_prefix(" (")
+        .and_then(|r| r.strip_suffix(')'))
+        .is_some_and(|n| n.parse::<u32>().is_ok_and(|n| n > 1))
+}
+
+/// The key that makes paths unique on a storage (most NAS ignore case).
+pub fn path_key(path: &str) -> String {
+    path.to_lowercase()
+}
+
+fn ext_of(filename: &str) -> String {
+    let (_, ext) = split_ext(filename);
+    ext.to_ascii_lowercase()
+}
+
+/// A document's file name: its title plus the file's extension.
+fn titled(title: &str, filename: &str) -> String {
+    let ext = ext_of(filename);
+    if ext.is_empty() || title.to_ascii_lowercase().ends_with(&ext) {
+        clean_name(title)
+    } else {
+        clean_name(&format!("{}{ext}", title.trim()))
+    }
+}
+
+/// What a file is for, and where it goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placement {
+    pub target: Target,
+    pub path: String,
+}
+
+async fn space(db: &PgPool, owner: Option<Uuid>) -> Result<String> {
+    Ok(match owner {
+        None => "Family".into(),
+        Some(u) => {
+            let name: Option<String> = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
+                .bind(u)
+                .fetch_optional(db)
+                .await?;
+            clean_name(&name.unwrap_or_else(|| "Member".into()))
+        }
+    })
+}
+
+/// Where the file belongs, from what uses it. `None` while nothing does yet, or, with `settle`,
+/// while the photo or document using it is still being processed (its date or title may
+/// change).
+pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Option<Placement>> {
+    let filename: Option<String> = sqlx::query_scalar("SELECT filename FROM files WHERE id = $1")
+        .bind(file_id)
+        .fetch_optional(db)
+        .await?;
+    let Some(filename) = filename else {
+        return Ok(None);
+    };
+
+    let photo: Option<(Option<Uuid>, DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT owner_id, coalesce(taken_at, created_at), status = 'pending'
+         FROM photos WHERE file_id = $1 LIMIT 1",
+    )
+    .bind(file_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((owner, at, pending)) = photo {
+        if settle && pending {
+            return Ok(None);
+        }
+        return Ok(Some(Placement {
+            target: Target::Photos,
+            path: format!(
+                "Photos/{}/{}/{:02}/{}",
+                space(db, owner).await?,
+                at.year(),
+                at.month(),
+                clean_name(&filename)
+            ),
+        }));
+    }
+
+    let derived: Option<(Uuid, bool)> = sqlx::query_as(
+        "SELECT id, preview_file_id = $1 FROM photos
+         WHERE thumb_file_id = $1 OR preview_file_id = $1 LIMIT 1",
+    )
+    .bind(file_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((photo, preview)) = derived {
+        let kind = if preview { "-preview" } else { "" };
+        return Ok(Some(Placement {
+            target: Target::Thumbnails,
+            path: format!(".homy/thumbs/{photo}{kind}{}", ext_of(&filename)),
+        }));
+    }
+
+    let doc: Option<(Option<Uuid>, String, Option<String>, bool)> = sqlx::query_as(
+        "WITH RECURSIVE chain AS (
+             SELECT f.id, f.parent_id, f.name, 0 AS depth
+             FROM documents d JOIN folders f ON f.id = d.folder_id WHERE d.file_id = $1
+             UNION ALL
+             SELECT p.id, p.parent_id, p.name, c.depth + 1
+             FROM folders p JOIN chain c ON p.id = c.parent_id WHERE c.depth < 32
+         )
+         SELECT d.owner_id, d.title,
+                (SELECT string_agg(name, E'\\x1f' ORDER BY depth DESC) FROM chain),
+                d.status = 'pending'
+         FROM documents d WHERE d.file_id = $1 ORDER BY d.created_at LIMIT 1",
+    )
+    .bind(file_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((owner, title, folders, pending)) = doc {
+        if settle && pending {
+            return Ok(None);
+        }
+        let mut path = format!("Documents/{}", space(db, owner).await?);
+        for f in folders.iter().flat_map(|f| f.split('\u{1f}')) {
+            path.push('/');
+            path.push_str(&clean_name(f));
+        }
+        path.push('/');
+        path.push_str(&titled(&title, &filename));
+        return Ok(Some(Placement {
+            target: Target::Documents,
+            path,
+        }));
+    }
+
+    let inbox: Option<(Option<Uuid>,)> =
+        sqlx::query_as("SELECT owner_id FROM inbox_items WHERE file_id = $1 LIMIT 1")
+            .bind(file_id)
+            .fetch_optional(db)
+            .await?;
+    if let Some((owner,)) = inbox {
+        return Ok(Some(Placement {
+            target: Target::Inbox,
+            path: format!(
+                "Inbox/{}/{}",
+                space(db, owner).await?,
+                clean_name(&filename)
+            ),
+        }));
+    }
+    Ok(None)
+}
+
+/// For a file nothing uses.
+pub fn other(filename: &str) -> Placement {
+    Placement {
+        target: Target::Default,
+        path: format!("Other/{}", clean_name(filename)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_cleaned() {
+        assert_eq!(clean_name("a/b:c?.pdf"), "a_b_c_.pdf");
+        assert_eq!(clean_name("  report. "), "report");
+        assert_eq!(clean_name("CON.txt"), "_CON.txt");
+        assert_eq!(clean_name(""), "file");
+        let long = format!("{}.jpg", "x".repeat(300));
+        let c = clean_name(&long);
+        assert_eq!(c.chars().count(), MAX_NAME);
+        assert!(c.ends_with(".jpg"));
+    }
+
+    #[test]
+    fn suffixes() {
+        assert_eq!(with_suffix("Photos/a.jpg", 1), "Photos/a.jpg");
+        assert_eq!(with_suffix("Photos/a.jpg", 2), "Photos/a (2).jpg");
+        assert_eq!(with_suffix("Other/README", 3), "Other/README (3)");
+        assert!(same_place("Photos/A (2).JPG", "Photos/a.jpg"));
+        assert!(same_place("Photos/a.jpg", "photos/A.jpg"));
+        assert!(!same_place("Photos/a (x).jpg", "Photos/a.jpg"));
+        assert!(!same_place("Photos/b.jpg", "Photos/a.jpg"));
+    }
+
+    #[test]
+    fn titles_keep_the_extension() {
+        assert_eq!(titled("Lease", "scan.PDF"), "Lease.pdf");
+        assert_eq!(titled("Lease.pdf", "scan.pdf"), "Lease.pdf");
+        assert_eq!(titled("Notes", "notes"), "Notes");
+    }
+}

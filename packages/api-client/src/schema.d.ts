@@ -1740,6 +1740,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household's storages, where each kind of data goes, and moves in progress (owner). */
+        get: operations["storage_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect a storage. The connection is tested before it is saved. */
+        post: operations["create_storage_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/locations/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a storage's settings without saving them. */
+        post: operations["test_storage_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/locations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a storage with no files left on it. */
+        delete: operations["delete_storage_location"];
+        options?: never;
+        head?: never;
+        /** Rename a storage, or change how to reach it (secrets left out are kept). */
+        patch: operations["update_storage_location"];
+        trace?: never;
+    };
+    "/api/storage/locations/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a storage now. */
+        post: operations["check_storage_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/locations/{id}/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop sending data to a storage and move its files where their routes now point. */
+        post: operations["empty_storage_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move every file to where its route points. */
+        post: operations["move_storage_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose where each kind of data goes; optionally move the files already stored. */
+        put: operations["set_storage_routes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/subscriptions": {
         parameters: {
             query?: never;
@@ -2382,6 +2519,8 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @enum {string} */
+        ExternalStorage: "off" | "admins" | "owners";
         /** @description What the model read from the file. */
         Extraction: {
             /** Format: float */
@@ -2592,8 +2731,15 @@ export interface components {
             items: components["schemas"]["InboxItem"][];
         };
         InstanceSettings: {
+            /** @description Who may connect storages (NAS, S3…) to a household. */
+            external_storage: components["schemas"]["ExternalStorage"];
             household_creation: components["schemas"]["HouseholdCreation"];
             signup: components["schemas"]["Signup"];
+            /**
+             * @description Whether storages may be on private networks (a NAS at home). Turn it off on a shared
+             *     server so households can't reach into the server's own network.
+             */
+            storage_private_networks: boolean;
         };
         Invite: {
             /** Format: date */
@@ -2712,6 +2858,81 @@ export interface components {
             name: string;
             status: string;
         };
+        /** @description A connected storage, without its secrets. */
+        Location: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            checked_at?: string | null;
+            /** @description The settings without secrets (host, bucket, share…). */
+            config: Record<string, never>;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int64
+             * @description Files Homy keeps there, and their size.
+             */
+            files: number;
+            /** Format: uuid */
+            id: string;
+            /** @description s3, webdav, sftp, smb or folder. */
+            kind: string;
+            last_error?: string | null;
+            name: string;
+            /** @description The folder on the storage that Homy writes under. */
+            root: string;
+            /** @description The data routed to it. */
+            routes: components["schemas"]["Target"][];
+            /** @description Which secrets are stored (e.g. `password`), never their values. */
+            secrets: string[];
+            status: components["schemas"]["LocationStatus"];
+        };
+        /**
+         * @description How to reach a storage. Secrets (`secret_access_key`, `password`, `private_key`) are
+         *     write-only: they are sealed with the server key and never returned.
+         */
+        LocationSettings: {
+            access_key_id?: string | null;
+            bucket: string;
+            /** @description Leave empty for AWS. */
+            endpoint?: string | null;
+            /** @enum {string} */
+            kind: "s3";
+            region?: string | null;
+            secret_access_key?: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "webdav";
+            password?: string | null;
+            url: string;
+            username?: string | null;
+        } | {
+            host: string;
+            /** @enum {string} */
+            kind: "sftp";
+            password?: string | null;
+            /** Format: int32 */
+            port?: number | null;
+            /** @description An OpenSSH private key. */
+            private_key?: string | null;
+            user: string;
+        } | {
+            domain?: string | null;
+            host: string;
+            /** @enum {string} */
+            kind: "smb";
+            password?: string | null;
+            /** Format: int32 */
+            port?: number | null;
+            share: string;
+            user: string;
+        } | {
+            /** @enum {string} */
+            kind: "folder";
+            path: string;
+        };
+        /** @enum {string} */
+        LocationStatus: "ok" | "unreachable";
         LoginInput: {
             email: string;
             password: string;
@@ -2843,6 +3064,18 @@ export interface components {
             /** Format: int64 */
             spent_minor: number;
         };
+        MoveStatus: {
+            /**
+             * Format: int64
+             * @description Files whose move gave up; they stay where they were.
+             */
+            failed: number;
+            /**
+             * Format: int64
+             * @description Files waiting to be moved.
+             */
+            pending: number;
+        };
         NewAccount: {
             /** @description Defaults to the household currency. */
             currency?: string | null;
@@ -2950,6 +3183,12 @@ export interface components {
         NewList: {
             name: string;
             space?: null | components["schemas"]["Space"];
+        };
+        NewLocation: {
+            name: string;
+            /** @description Default `Homy`. Use `/` for the top of the storage. */
+            root?: string | null;
+            settings: components["schemas"]["LocationSettings"];
         };
         NewRule: {
             /** Format: uuid */
@@ -3176,6 +3415,14 @@ export interface components {
          * @enum {string}
          */
         Role: "member" | "admin" | "owner";
+        Route: {
+            /**
+             * Format: uuid
+             * @description `None`: the Homy server.
+             */
+            location_id?: string | null;
+            target: components["schemas"]["Target"];
+        };
         RuleCreated: {
             /**
              * Format: int64
@@ -3226,6 +3473,11 @@ export interface components {
             hour?: number | null;
             /** Format: int32 */
             weekday?: number | null;
+        };
+        SetRoutes: {
+            /** @description Also move the files already stored to their new storage. */
+            move_existing?: boolean;
+            routes: components["schemas"]["Route"][];
         };
         ShoppingItem: {
             /**
@@ -3309,6 +3561,18 @@ export interface components {
              */
             file: string;
         };
+        /** @description Everything the storage settings show. */
+        StorageOverview: {
+            /** @description Whether this member may connect storages here. */
+            allowed: boolean;
+            /** @description Folders on the server an installation admin may connect (empty for others). */
+            folder_roots: string[];
+            locations: components["schemas"]["Location"][];
+            moves: components["schemas"]["MoveStatus"];
+            /** @description Why not, when they may not. */
+            reason?: string | null;
+            routes: components["schemas"]["Route"][];
+        };
         Subscription: {
             /** Format: int64 */
             amount_minor: number;
@@ -3389,6 +3653,11 @@ export interface components {
             count: number;
             tag: string;
         };
+        /**
+         * @description A kind of data a household can send to a storage.
+         * @enum {string}
+         */
+        Target: "default" | "photos" | "documents" | "inbox" | "thumbnails";
         TelegramSetup: {
             /** @description Bot token from @BotFather. */
             token: string;
@@ -3538,8 +3807,10 @@ export interface components {
             name?: string | null;
         };
         UpdateInstanceSettings: {
+            external_storage?: null | components["schemas"]["ExternalStorage"];
             household_creation?: null | components["schemas"]["HouseholdCreation"];
             signup?: null | components["schemas"]["Signup"];
+            storage_private_networks?: boolean | null;
         };
         /** @description Partial update; `null` clears dates and the document link. */
         UpdateInvoice: {
@@ -3570,6 +3841,11 @@ export interface components {
             /** Format: int32 */
             position?: number | null;
             space?: null | components["schemas"]["Space"];
+        };
+        UpdateLocation: {
+            name?: string | null;
+            root?: string | null;
+            settings?: null | components["schemas"]["LocationSettings"];
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
@@ -7298,6 +7574,239 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Staple"][];
+                };
+            };
+        };
+    };
+    storage_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageOverview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_storage_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLocation"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Location"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_storage_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLocation"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_storage_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_storage_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLocation"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Location"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_storage_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Location"];
+                };
+            };
+        };
+    };
+    empty_storage_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveStatus"];
+                };
+            };
+        };
+    };
+    move_storage_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveStatus"];
+                };
+            };
+        };
+    };
+    set_storage_routes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRoutes"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Route"][];
                 };
             };
         };

@@ -322,6 +322,33 @@ function InstanceSettingsPanel() {
           </SelectContent>
         </Select>
       </div>
+      <div className="grid gap-2">
+        <Label htmlFor="external-storage">{t("admin.externalStorage")}</Label>
+        <Select
+          value={settings.external_storage}
+          onValueChange={(v) => save({ external_storage: v as Schemas["ExternalStorage"] })}
+        >
+          <SelectTrigger id="external-storage" className="h-11 w-full rounded-xl">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="owners">{t("admin.externalOwners")}</SelectItem>
+            <SelectItem value="admins">{t("admin.externalAdmins")}</SelectItem>
+            <SelectItem value="off">{t("admin.externalOff")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex items-start justify-between gap-4 sm:col-span-2">
+        <div className="grid gap-1">
+          <Label htmlFor="private-networks">{t("admin.privateNetworks")}</Label>
+          <p className="text-sm text-muted-foreground">{t("admin.privateNetworksHint")}</p>
+        </div>
+        <Switch
+          id="private-networks"
+          checked={settings.storage_private_networks}
+          onCheckedChange={(v) => save({ storage_private_networks: v })}
+        />
+      </div>
     </section>
   );
 }

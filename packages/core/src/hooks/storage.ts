@@ -1,0 +1,122 @@
+import { type Schemas, unwrap } from "@homy/api-client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useApi, useSession } from "../provider";
+import { keys } from "./keys";
+
+export type StorageKind = "s3" | "webdav" | "sftp" | "smb" | "folder";
+export type StorageTarget = Schemas["Target"];
+export type StorageLocation = Schemas["Location"];
+export type NewStorageLocation = Schemas["NewLocation"];
+
+/** The kinds of data routed separately, in display order. */
+export const STORAGE_TARGETS: StorageTarget[] = [
+  "default",
+  "photos",
+  "documents",
+  "inbox",
+  "thumbnails",
+];
+
+/** Connected storages, routes and moves (household owner). Polls while files are moving. */
+export function useStorage(enabled = true) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: keys.storages(hid),
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/api/storage")),
+    refetchInterval: (q) => ((q.state.data?.moves.pending ?? 0) > 0 ? 2000 : false),
+  });
+}
+
+function useInvalidate() {
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return () => {
+    void qc.invalidateQueries({ queryKey: keys.storages(hid) });
+    void qc.invalidateQueries({ queryKey: keys.storage(hid) });
+  };
+}
+
+/** Try a storage's settings without saving them. */
+export function useTestStorage() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async (body: NewStorageLocation) => {
+      unwrap(await api.POST("/api/storage/locations/test", { body }));
+    },
+  });
+}
+
+export function useCreateStorage() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (body: NewStorageLocation) =>
+      unwrap(await api.POST("/api/storage/locations", { body })),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateStorage() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async ({ id, ...body }: { id: string } & Schemas["UpdateLocation"]) =>
+      unwrap(await api.PATCH("/api/storage/locations/{id}", { params: { path: { id } }, body })),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteStorage() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      unwrap(await api.DELETE("/api/storage/locations/{id}", { params: { path: { id } } }));
+    },
+    onSuccess: invalidate,
+  });
+}
+
+/** Test a connected storage now. */
+export function useCheckStorage() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST("/api/storage/locations/{id}/check", { params: { path: { id } } })),
+    onSuccess: invalidate,
+  });
+}
+
+/** Stop using a storage and bring its files back where their routes point. */
+export function useEmptyStorage() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST("/api/storage/locations/{id}/empty", { params: { path: { id } } })),
+    onSuccess: invalidate,
+  });
+}
+
+export function useSetStorageRoutes() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (body: Schemas["SetRoutes"]) =>
+      unwrap(await api.PUT("/api/storage/routes", { body })),
+    onSuccess: invalidate,
+  });
+}
+
+/** Move every file to where its route points. */
+export function useMoveStorageFiles() {
+  const api = useApi();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/storage/moves")),
+    onSuccess: invalidate,
+  });
+}

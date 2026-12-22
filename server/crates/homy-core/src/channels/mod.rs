@@ -9,10 +9,10 @@ use crate::assistant::{self, SendMessage};
 use crate::auth::hash_token;
 use crate::error::{Error, Result};
 use crate::inbox::{self, InboxItem, Incoming};
+use crate::storage::Stores;
 use crate::{money, new_id};
 use bytes::Bytes;
 use chrono::{DateTime, Duration, Utc};
-use homy_storage::Storage;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
@@ -34,7 +34,7 @@ pub struct Apis {
 #[derive(Clone)]
 pub struct ChannelCtx {
     pub db: PgPool,
-    pub storage: Storage,
+    pub storage: Stores,
     pub ai: AiDefaults,
     pub apis: Apis,
     pub household_id: Uuid,

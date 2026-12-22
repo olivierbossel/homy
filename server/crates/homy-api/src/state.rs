@@ -1,5 +1,5 @@
 use crate::config::Config;
-use homy_storage::Storage;
+use homy_core::Stores;
 use sqlx::PgPool;
 use std::sync::Arc;
 
@@ -7,5 +7,6 @@ use std::sync::Arc;
 pub struct AppState {
     pub db: PgPool,
     pub config: Arc<Config>,
-    pub storage: Storage,
+    /// The Homy server's storage and the households' connected storages.
+    pub storage: Stores,
 }

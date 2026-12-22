@@ -175,7 +175,7 @@ async fn same_file_shares_blob_until_last_delete(db: PgPool) {
         .status,
         204
     );
-    assert!(state.storage.get(&key).await.is_ok());
+    assert!(state.storage.server().get(&key).await.is_ok());
     assert_eq!(download(&app, &t, b_id).await.0, 200);
     assert_eq!(
         send(
@@ -189,7 +189,7 @@ async fn same_file_shares_blob_until_last_delete(db: PgPool) {
         .status,
         204
     );
-    assert!(state.storage.get(&key).await.is_err());
+    assert!(state.storage.server().get(&key).await.is_err());
     assert_eq!(
         send(
             &app,

@@ -16,5 +16,48 @@ services:
       timeout: 3s
       retries: 10
 
+  # Test backends for connected storage: `docker compose --profile storage up -d`.
+  s3:
+    profiles: [storage]
+    image: rclone/rclone
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /data/homy && exec rclone serve s3 /data --addr :9000 --auth-key minioadmin,minioadmin",
+      ]
+    ports:
+      - "9000:9000"
+  webdav:
+    profiles: [storage]
+    image: rclone/rclone
+    command: serve webdav /data --addr :80 --user homy --pass homy
+    ports:
+      - "8081:80"
+  sftp:
+    profiles: [storage]
+    image: rclone/rclone
+    command: serve sftp /data --addr :22 --user homy --pass homy
+    ports:
+      - "2222:22"
+  samba:
+    profiles: [storage]
+    image: ghcr.io/servercontainers/samba
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /shares/homy && chown 1000 /shares/homy && exec /container/scripts/entrypoint.sh runsvdir -P /container/config/runit",
+      ]
+    environment:
+      ACCOUNT_homy: homy
+      UID_homy: "1000"
+      SAMBA_VOLUME_CONFIG_homy: "[homy]; path=/shares/homy; valid users = homy; guest ok = no; read only = no; browseable = yes"
+    volumes:
+      - homy-smb:/shares/homy
+    ports:
+      - "1445:445"
+
 volumes:
   homy-db:
+  homy-smb:

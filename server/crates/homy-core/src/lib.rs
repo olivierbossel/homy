@@ -15,7 +15,9 @@ pub mod inbox;
 pub mod instance;
 pub mod members;
 pub mod money;
+pub mod secret;
 pub mod spaces;
+pub mod storage;
 
 pub use apps::accounts::statements;
 pub use apps::calendar::ics;
@@ -26,6 +28,7 @@ pub use apps::{
     subscriptions,
 };
 pub use error::{Error, Result};
+pub use storage::Stores;
 
 /// Create a new time-ordered id.
 pub fn new_id() -> uuid::Uuid {

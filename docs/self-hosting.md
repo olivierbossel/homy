@@ -69,6 +69,32 @@ channel and for phones away from home. The options:
 - **Other agents** (Claude Desktop, OpenClaw…): create a token in **Settings → Agents & API
   tokens** and connect to `https://<your-homy>/mcp`.
 
+## Connected storage
+
+A household owner can keep the household's files on their own storage: an SMB share (Windows,
+Synology, QNAP, Samba), WebDAV (Nextcloud, most NAS), SFTP, or any S3-compatible bucket. They set
+it up in **Settings → Storage** and pick where each kind of data goes: photos, documents, the
+inbox, thumbnails, and everything else.
+
+- New files are saved on the Homy server first, then moved to their storage in readable folders:
+  `Photos/Family/2026/12/IMG_1234.jpg`, `Documents/Ana Keller/Taxes/2025 return.pdf`. A NAS that
+  is asleep or offline only delays the move. While a storage can't be reached, its files can't
+  be opened, and Homy checks it again every 10 minutes.
+- Renaming a document or moving it to another folder or space renames the file on the storage.
+- Homy never overwrites a file it didn't write: a name already taken gets " (2)".
+- The storage's credentials are encrypted with the server key, `HOMY_SECRET_KEY`. If you don't
+  set it, Homy creates one in `$HOMY_DATA_DIR/secret.key` on first start. **Back it up:**
+  without it, the storages' passwords must be entered again.
+- Removing a household leaves the files on its own storages where they are.
+
+In **Installation → Settings**, an admin chooses who may connect storages (household owners,
+only admins, or no one), and whether storages may be on private networks. Turn private networks
+off on a server you share with people you don't know, so a household can't use a "storage" to
+reach into the server's own network.
+
+Admins can also connect a folder on the server itself (a mounted disk, or an SMB share mounted
+on the host) if it is under one of the folders in `HOMY_STORAGE_ROOTS`.
+
 ## Backups
 
 `deploy/backup.sh` writes one archive with:
@@ -98,7 +124,8 @@ This replaces the current data with the archive and restarts Homy. Test a restor
 spare machine, so you know it works before you need it.
 
 With S3 storage (`HOMY_S3_*`), the files live in the bucket. The archive then only holds the
-database, so back up the bucket with your provider's tools.
+database, so back up the bucket with your provider's tools. The same goes for files that
+households keep on their own connected storages.
 
 ## Upgrades
 
@@ -130,6 +157,8 @@ before the upgrade, with the previous version.
 | `HOMY_OLLAMA_URL` | `http://localhost:11434` | Ollama address. |
 | `HOMY_EMBED_MODEL` | `nomic-embed-text` | Embeddings model (Ollama). |
 | `HOMY_S3_BUCKET`, `HOMY_S3_REGION`, `HOMY_S3_ENDPOINT`, `HOMY_S3_ACCESS_KEY_ID`, `HOMY_S3_SECRET_ACCESS_KEY` | | Store files in S3-compatible storage. |
+| `HOMY_SECRET_KEY` | generated into `$HOMY_DATA_DIR/secret.key` | 32 bytes, base64 or hex. Encrypts the credentials of connected storages. |
+| `HOMY_STORAGE_ROOTS` | none | Comma-separated folders on the server that admins may connect as storages. |
 | `HOMY_TELEGRAM_API` | `https://api.telegram.org` | Telegram Bot API server. |
 | `HOMY_WHATSAPP_API` | `https://graph.facebook.com/v21.0` | WhatsApp Graph API. |
 | `RUST_LOG` | `info` | Log level. |

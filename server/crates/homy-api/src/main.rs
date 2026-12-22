@@ -32,7 +32,14 @@ async fn main() -> anyhow::Result<()> {
     homy_db::migrate(&db).await?;
     std::fs::create_dir_all(&config.data_dir)?;
 
-    let storage = homy_storage::Storage::open(&config.storage)?;
+    let key = homy_core::secret::ServerKey::load(config.secret_key.as_deref(), &config.data_dir)
+        .map_err(|e| anyhow::anyhow!(e))?;
+    let storage = homy_core::Stores::new(
+        homy_storage::Storage::open(&config.storage)?,
+        key,
+        config.data_dir.clone(),
+        config.storage_roots.clone(),
+    );
     let bind = config.bind;
     let state = AppState {
         db,
@@ -42,6 +49,7 @@ async fn main() -> anyhow::Result<()> {
     let _worker = homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2));
     let _bots = homy_api::routes::channels::supervise(state.clone());
     let _digests = homy_api::routes::digests::schedule(state.clone());
+    let _storage_checks = homy_api::routes::storage::schedule(state.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");
     axum::serve(listener, app(state))

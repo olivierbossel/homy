@@ -22,6 +22,7 @@ export * from "./hooks/inbox";
 export * from "./hooks/instance";
 export { keys } from "./hooks/keys";
 export * from "./hooks/members";
+export * from "./hooks/storage";
 export * from "./hooks/today";
 export * from "./i18n";
 export * from "./provider";

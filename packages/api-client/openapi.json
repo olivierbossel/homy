@@ -4944,6 +4944,287 @@
         }
       }
     },
+    "/api/storage": {
+      "get": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "The household's storages, where each kind of data goes, and moves in progress (owner).",
+        "operationId": "storage_overview",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageOverview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/storage/locations": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Connect a storage. The connection is tested before it is saved.",
+        "operationId": "create_storage_location",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLocation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Location"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/storage/locations/test": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Test a storage's settings without saving them.",
+        "operationId": "test_storage_location",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLocation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/storage/locations/{id}": {
+      "delete": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Remove a storage with no files left on it.",
+        "operationId": "delete_storage_location",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Rename a storage, or change how to reach it (secrets left out are kept).",
+        "operationId": "update_storage_location",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLocation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Location"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/storage/locations/{id}/check": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Test a storage now.",
+        "operationId": "check_storage_location",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Location"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/locations/{id}/empty": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Stop sending data to a storage and move its files where their routes now point.",
+        "operationId": "empty_storage_location",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/moves": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Move every file to where its route points.",
+        "operationId": "move_storage_files",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/storage/routes": {
+      "put": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Choose where each kind of data goes; optionally move the files already stored.",
+        "operationId": "set_storage_routes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRoutes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Route"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/subscriptions": {
       "get": {
         "tags": [
@@ -6929,6 +7210,14 @@
           }
         }
       },
+      "ExternalStorage": {
+        "type": "string",
+        "enum": [
+          "off",
+          "admins",
+          "owners"
+        ]
+      },
       "Extraction": {
         "type": "object",
         "description": "What the model read from the file.",
@@ -7546,14 +7835,24 @@
         "type": "object",
         "required": [
           "signup",
-          "household_creation"
+          "household_creation",
+          "external_storage",
+          "storage_private_networks"
         ],
         "properties": {
+          "external_storage": {
+            "$ref": "#/components/schemas/ExternalStorage",
+            "description": "Who may connect storages (NAS, S3…) to a household."
+          },
           "household_creation": {
             "$ref": "#/components/schemas/HouseholdCreation"
           },
           "signup": {
             "$ref": "#/components/schemas/Signup"
+          },
+          "storage_private_networks": {
+            "type": "boolean",
+            "description": "Whether storages may be on private networks (a NAS at home). Turn it off on a shared\nserver so households can't reach into the server's own network."
           }
         }
       },
@@ -7924,6 +8223,281 @@
           }
         }
       },
+      "Location": {
+        "type": "object",
+        "description": "A connected storage, without its secrets.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "config",
+          "secrets",
+          "root",
+          "status",
+          "files",
+          "bytes",
+          "routes",
+          "created_at"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "config": {
+            "type": "object",
+            "description": "The settings without secrets (host, bucket, share…)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files Homy keeps there, and their size."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "s3, webdav, sftp, smb or folder."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "root": {
+            "type": "string",
+            "description": "The folder on the storage that Homy writes under."
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            },
+            "description": "The data routed to it."
+          },
+          "secrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Which secrets are stored (e.g. `password`), never their values."
+          },
+          "status": {
+            "$ref": "#/components/schemas/LocationStatus"
+          }
+        }
+      },
+      "LocationSettings": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Any S3-compatible bucket.",
+            "required": [
+              "bucket",
+              "kind"
+            ],
+            "properties": {
+              "access_key_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bucket": {
+                "type": "string"
+              },
+              "endpoint": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Leave empty for AWS."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "s3"
+                ]
+              },
+              "region": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "secret_access_key": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "url",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "webdav"
+                ]
+              },
+              "password": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "host",
+              "user",
+              "kind"
+            ],
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "sftp"
+                ]
+              },
+              "password": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "private_key": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "An OpenSSH private key."
+              },
+              "user": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "host",
+              "share",
+              "user",
+              "kind"
+            ],
+            "properties": {
+              "domain": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "host": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "smb"
+                ]
+              },
+              "password": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "share": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A folder on the server (installation admins only, under `HOMY_STORAGE_ROOTS`).",
+            "required": [
+              "path",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "folder"
+                ]
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "How to reach a storage. Secrets (`secret_access_key`, `password`, `private_key`) are\nwrite-only: they are sealed with the server key and never returned."
+      },
+      "LocationStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "unreachable"
+        ]
+      },
       "LoginInput": {
         "type": "object",
         "required": [
@@ -8265,6 +8839,25 @@
           "spent_minor": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "MoveStatus": {
+        "type": "object",
+        "required": [
+          "pending",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files whose move gave up; they stay where they were."
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files waiting to be moved."
           }
         }
       },
@@ -8651,6 +9244,28 @@
                 "description": "Defaults to the Family."
               }
             ]
+          }
+        }
+      },
+      "NewLocation": {
+        "type": "object",
+        "required": [
+          "name",
+          "settings"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "root": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default `Homy`. Use `/` for the top of the storage."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/LocationSettings"
           }
         }
       },
@@ -9264,6 +9879,25 @@
           "owner"
         ]
       },
+      "Route": {
+        "type": "object",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "location_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`None`: the Homy server."
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target"
+          }
+        }
+      },
       "RuleCreated": {
         "type": "object",
         "required": [
@@ -9403,6 +10037,24 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "SetRoutes": {
+        "type": "object",
+        "required": [
+          "routes"
+        ],
+        "properties": {
+          "move_existing": {
+            "type": "boolean",
+            "description": "Also move the files already stored to their new storage."
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Route"
+            }
           }
         }
       },
@@ -9588,6 +10240,52 @@
             "type": "string",
             "format": "binary",
             "description": "A camt.053 XML, OFX or CSV statement."
+          }
+        }
+      },
+      "StorageOverview": {
+        "type": "object",
+        "description": "Everything the storage settings show.",
+        "required": [
+          "allowed",
+          "folder_roots",
+          "locations",
+          "routes",
+          "moves"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "Whether this member may connect storages here."
+          },
+          "folder_roots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders on the server an installation admin may connect (empty for others)."
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Location"
+            }
+          },
+          "moves": {
+            "$ref": "#/components/schemas/MoveStatus"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not, when they may not."
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Route"
+            }
           }
         }
       },
@@ -9797,6 +10495,17 @@
             "type": "string"
           }
         }
+      },
+      "Target": {
+        "type": "string",
+        "description": "A kind of data a household can send to a storage.",
+        "enum": [
+          "default",
+          "photos",
+          "documents",
+          "inbox",
+          "thumbnails"
+        ]
       },
       "TelegramSetup": {
         "type": "object",
@@ -10383,6 +11092,16 @@
       "UpdateInstanceSettings": {
         "type": "object",
         "properties": {
+          "external_storage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExternalStorage"
+              }
+            ]
+          },
           "household_creation": {
             "oneOf": [
               {
@@ -10401,6 +11120,12 @@
               {
                 "$ref": "#/components/schemas/Signup"
               }
+            ]
+          },
+          "storage_private_networks": {
+            "type": [
+              "boolean",
+              "null"
             ]
           }
         }
@@ -10529,6 +11254,34 @@
               {
                 "$ref": "#/components/schemas/Space",
                 "description": "Move it to the member's own lists or to the Family's."
+              }
+            ]
+          }
+        }
+      },
+      "UpdateLocation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "root": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LocationSettings",
+                "description": "Secrets left out keep their stored value."
               }
             ]
           }

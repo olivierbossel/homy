@@ -42,6 +42,11 @@ jobs:
     env:
       DATABASE_URL: postgres://homy:homy@localhost:5432/homy
       CARGO_TERM_COLOR: always
+      # Connected-storage backends (started below) for the conformance tests.
+      HOMY_TEST_S3: http://127.0.0.1:9000
+      HOMY_TEST_WEBDAV: http://127.0.0.1:8081/
+      HOMY_TEST_SFTP: 127.0.0.1:2222
+      HOMY_TEST_SMB: 127.0.0.1:1445
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -52,6 +57,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
+      - run: docker compose --profile storage up -d s3 webdav sftp samba
       - run: cargo fmt --manifest-path server/Cargo.toml --all --check
       - run: cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path server/Cargo.toml

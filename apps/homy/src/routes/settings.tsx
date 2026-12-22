@@ -66,11 +66,13 @@ import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
 import { ChannelSettings } from "./settings-channels";
 import { MemberSheet, Meter } from "./settings-member";
+import { StorageSettings } from "./settings-storage";
 
 export function SettingsPage() {
   const { t } = useTranslation();
   const tab = useRouterState({ select: (s) => (s.location.search as { tab?: string }).tab });
   const apps = useEnabledApps();
+  const owner = useCurrentHousehold()?.role === "owner";
   // Categories sort transactions and plan the budget.
   const categories = apps.includes("accounts") || apps.includes("budget");
   return (
@@ -87,15 +89,17 @@ export function SettingsPage() {
               "members",
               "channels",
               "categories",
+              "storage",
               "tokens",
               "ai",
               "account",
             ] as const
           )
             .filter((k) => k !== "categories" || categories)
+            .filter((k) => k !== "storage" || owner)
             .map((k) => (
               <TabsTrigger key={k} value={k} className="shrink-0">
-                {t(`settings.${k}`)}
+                {t(k === "storage" ? "settings.storageTab" : `settings.${k}`)}
               </TabsTrigger>
             ))}
         </TabsList>
@@ -114,6 +118,9 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="categories">
           <CategorySettings />
+        </TabsContent>
+        <TabsContent value="storage">
+          <StorageSettings />
         </TabsContent>
         <TabsContent value="tokens">
           <TokenSettings />
