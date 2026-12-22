@@ -58,7 +58,9 @@ grouped by space first and app second: `<space>/Photos/<album>/<sub-album…>/<n
 filed in an album, `<space>/Photos/<year>/<month>/<name>` for other photos,
 `<space>/Documents/<folders>/<title>.<ext>`, `<space>/Inbox/<name>`, where `<space>` is `shared`
 for the Family space or the member's name (`<name> (member)` for a member named "shared");
-`.homy/thumbs/…` for thumbnails, and `shared/Other/<name>` otherwise. A photo SHALL use its album
+`.homy/thumbs/…` for thumbnails, video posters and playable copies of videos, and
+`shared/Other/<name>` otherwise. A Live Photo's motion SHALL sit next to its still, under its own
+name. A photo SHALL use its album
 path only when every album on it is in the Family space or the photo owner's own space. Names
 SHALL be cleaned of characters storages refuse, and a taken name SHALL get " (2)", " (3)"… Homy
 SHALL never overwrite a file it didn't write. Files already on a storage SHALL move to this
@@ -88,6 +90,10 @@ layout, and SHALL move again when their album is renamed, moved or deleted.
 #### Scenario: Same name twice
 - **WHEN** two documents get the same path
 - **THEN** the second is stored with " (2)" before its extension
+
+#### Scenario: A Live Photo on a storage
+- **WHEN** a Live Photo `IMG_0002` is routed to a storage
+- **THEN** `IMG_0002.png` and `IMG_0002.MOV` are in the same month folder
 
 ### Requirement: Availability
 A file on a storage that can't be reached SHALL answer 503 with a message saying the storage
