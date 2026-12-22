@@ -27,8 +27,9 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
 
 # ---- runtime ---------------------------------------------------------------
 FROM debian:bookworm-slim
+# libheif-examples: heif-convert, to show iPhone (HEIC) photos.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates tzdata \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata libheif-examples \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home /data homy \
  && mkdir -p /data && chown homy /data

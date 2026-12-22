@@ -1,6 +1,7 @@
 import {
   type Album,
-  PHOTO_TYPES,
+  isPhotoFile,
+  PHOTO_ACCEPT,
   type Photo,
   photoMonth,
   type Space,
@@ -11,6 +12,7 @@ import {
   useDefaultSpace,
   useDeleteAlbum,
   useDeletePhoto,
+  useDownloadPhoto,
   useMovePhoto,
   useOwnership,
   usePhotoImage,
@@ -120,7 +122,7 @@ export function PhotosPage() {
   const uploadFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
     if (!list.length) return;
-    const images = list.filter((f) => (PHOTO_TYPES as readonly string[]).includes(f.type));
+    const images = list.filter(isPhotoFile);
     if (images.length < list.length) toast.error(t("photos.onlyImages"));
     if (!images.length) return;
     const toastId = toast.loading(t("photos.uploading", { count: images.length }));
@@ -199,7 +201,7 @@ export function PhotosPage() {
           ref={inputRef}
           type="file"
           multiple
-          accept={PHOTO_TYPES.join(",")}
+          accept={PHOTO_ACCEPT}
           className="sr-only"
           tabIndex={-1}
           aria-label={t("photos.upload")}
@@ -548,7 +550,7 @@ function Lightbox({
 }) {
   const { t, i18n } = useTranslation();
   const photo = index != null ? photos[index] : undefined;
-  const full = usePhotoImage(photo?.id ?? null, false);
+  const full = usePhotoImage(photo?.id ?? null, false, photo?.status);
   const thumb = usePhotoImage(photo?.id ?? null, true, photo?.status);
   const url = useObjectUrl(full.data ?? thumb.data);
   const move = useMovePhoto();
@@ -568,11 +570,16 @@ function Lightbox({
       })
     : "";
 
-  const download = () => {
-    if (!photo || !full.data) return;
-    const href = URL.createObjectURL(full.data);
-    Object.assign(document.createElement("a"), { href, download: photo.filename }).click();
-    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  const original = useDownloadPhoto();
+  const download = async () => {
+    if (!photo) return;
+    try {
+      const href = URL.createObjectURL(await original(photo.id));
+      Object.assign(document.createElement("a"), { href, download: photo.filename }).click();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+    } catch (e) {
+      onError(e);
+    }
   };
 
   return (

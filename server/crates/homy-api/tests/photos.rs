@@ -408,3 +408,139 @@ async fn inbox_photos_go_to_photos(db: PgPool) {
     let r = send(&app, "GET", "/api/photos", Some(&t), None).await;
     assert_eq!(r.json["total"], 2);
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn heic_photos_are_shown_as_jpeg_and_downloaded_as_heic(db: PgPool) {
+    let heic = include_bytes!("../../homy-core/fixtures/sample.heic");
+    if homy_core::heif::to_jpeg(heic).is_err() && std::env::var_os("CI").is_none() {
+        return eprintln!("skipped: no HEIC converter on this machine");
+    }
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    // Browsers often send HEIC without a type: the extension decides.
+    let (s, p) = multipart(
+        &app,
+        &t,
+        "/api/photos",
+        "IMG_0001.HEIC",
+        "application/octet-stream",
+        heic,
+        &[],
+    )
+    .await;
+    assert_eq!(s, 201, "{p:?}");
+    assert_eq!(p["mime"], "image/heic");
+    let id = p["id"].as_str().unwrap();
+
+    let worker = homy_api::worker::worker(&state);
+    while worker.run_once().await.unwrap() {}
+    let r = send(&app, "GET", &format!("/api/photos/{id}"), Some(&t), None).await;
+    assert_eq!(r.json["status"], "ready", "{:?}", r.json);
+    assert_eq!(
+        (r.json["width"].as_i64(), r.json["height"].as_i64()),
+        (Some(96), Some(64))
+    );
+
+    // Shown as JPEG; the thumbnail too; downloaded as the original HEIC.
+    for uri in [
+        format!("/api/photos/{id}/file"),
+        format!("/api/photos/{id}/thumbnail"),
+    ] {
+        let (s, ct, bytes) = get_raw(&app, &t, &uri).await;
+        assert_eq!((s, ct.as_str()), (200, "image/jpeg"), "{uri}");
+        image::load_from_memory(&bytes).unwrap();
+    }
+    let (s, ct, bytes) = get_raw(&app, &t, &format!("/api/photos/{id}/file?download=true")).await;
+    assert_eq!(
+        (s, ct.as_str(), bytes.as_slice()),
+        (200, "image/heic", &heic[..])
+    );
+
+    // Deleting it releases the preview with the rest.
+    let r = send(&app, "DELETE", &format!("/api/photos/{id}"), Some(&t), None).await;
+    assert!(r.status < 300, "{:?}", r.json);
+    let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM files")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn on_this_day_shows_earlier_years(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let ana = member(&app, &t, "ana@example.com").await;
+    let mut ids = Vec::new();
+    for (name, date, space) in [
+        ("two-years.jpg", "2024:07:14 10:00:00", "family"),
+        ("last-year.jpg", "2025:07:14 23:30:00", "family"),
+        ("this-year.jpg", "2026:07:14 09:00:00", "family"),
+        ("other-day.jpg", "2025:07:15 09:00:00", "family"),
+        ("private.jpg", "2023:07:14 09:00:00", "mine"),
+    ] {
+        let (s, p) = multipart(
+            &app,
+            &t,
+            "/api/photos",
+            name,
+            "image/jpeg",
+            &jpeg(40, 30, Some(exif_block(date, 1))),
+            &[("space", space)],
+        )
+        .await;
+        assert_eq!(s, 201, "{p:?}");
+        ids.push(p["id"].as_str().unwrap().to_string());
+    }
+    let worker = homy_api::worker::worker(&state);
+    while worker.run_once().await.unwrap() {}
+
+    let names = |json: &Value| -> Vec<String> {
+        json.as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["filename"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/on-this-day?today=2026-07-14",
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(
+        names(&r.json),
+        ["last-year.jpg", "two-years.jpg", "private.jpg"]
+    );
+    // Another member doesn't see the owner's private photo.
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/on-this-day?today=2026-07-14",
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert_eq!(names(&r.json), ["last-year.jpg", "two-years.jpg"]);
+    // Dates are read in the member's time zone: 23:30 UTC is already the 15th in Zurich.
+    send(
+        &app,
+        "PATCH",
+        "/api/me/preferences",
+        Some(&ana),
+        Some(json!({"time_zone": "Europe/Zurich"})),
+    )
+    .await;
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/on-this-day?today=2026-07-15",
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert_eq!(names(&r.json), ["other-day.jpg", "last-year.jpg"]);
+}

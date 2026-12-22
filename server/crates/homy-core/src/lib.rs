@@ -8,6 +8,7 @@ pub mod auth;
 pub mod channels;
 pub mod error;
 pub mod files;
+pub mod heif;
 pub mod households;
 pub mod inbox;
 pub mod members;

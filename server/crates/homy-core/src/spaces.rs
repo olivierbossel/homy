@@ -274,7 +274,7 @@ pub(crate) async fn move_owner(
     if table == "photos" {
         sqlx::query(
             "UPDATE files f SET owner_id = $3 FROM photos p
-             WHERE p.id = $1 AND p.household_id = $2 AND f.id IN (p.file_id, p.thumb_file_id)",
+             WHERE p.id = $1 AND p.household_id = $2 AND f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id)",
         )
         .bind(id)
         .bind(viewer.household_id)

@@ -8,5 +8,5 @@ export const manifest: AppManifest = {
   path: "/photos",
   icon: Images,
   Page: PhotosPage,
-  today: { title: "photos.latest", Widget: PhotosToday },
+  today: { title: "photos.today", Widget: PhotosToday },
 };

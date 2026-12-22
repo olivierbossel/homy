@@ -1,5 +1,36 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { api, household, png, signedIn, upload } from "./helpers";
+
+const fixture = (path: string) => readFileSync(new URL(path, import.meta.url));
+/** A 96×64 HEIC, as an iPhone makes them. */
+const HEIC = fixture("../../server/crates/homy-core/fixtures/sample.heic");
+
+/** A small JPEG whose EXIF says it was taken at `date` ("YYYY:MM:DD HH:MM:SS"). */
+function jpegTakenAt(date: string): Buffer {
+  const tiff = Buffer.alloc(64);
+  tiff.write("MM\0*", 0, "latin1");
+  tiff.writeUInt32BE(8, 4);
+  // IFD0: one entry, the pointer to the Exif IFD at 26.
+  tiff.writeUInt16BE(1, 8);
+  tiff.writeUInt16BE(0x8769, 10);
+  tiff.writeUInt16BE(4, 12);
+  tiff.writeUInt32BE(1, 14);
+  tiff.writeUInt32BE(26, 18);
+  // Exif IFD: DateTimeOriginal, 20 ASCII bytes at 44.
+  tiff.writeUInt16BE(1, 26);
+  tiff.writeUInt16BE(0x9003, 28);
+  tiff.writeUInt16BE(2, 30);
+  tiff.writeUInt32BE(20, 32);
+  tiff.writeUInt32BE(44, 36);
+  tiff.write(`${date}\0`, 44, "latin1");
+  const body = Buffer.concat([Buffer.from("Exif\0\0", "latin1"), tiff]);
+  const app1 = Buffer.alloc(4);
+  app1.writeUInt16BE(0xffe1, 0);
+  app1.writeUInt16BE(body.length + 2, 2);
+  const jpeg = fixture("../fixtures/tiny.jpg");
+  return Buffer.concat([jpeg.subarray(0, 2), app1, body, jpeg.subarray(2)]);
+}
 
 const photoInput = 'input[type=file][accept*="image/jpeg"]';
 
@@ -123,4 +154,69 @@ test("photo grid on a phone @mobile", async ({ browser }) => {
   await expect(page.getByText("4 photos")).toBeVisible();
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scroll).toBeLessThanOrEqual(390);
+});
+
+test("an iPhone HEIC photo is shown, and downloads as the original", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/photos");
+  // Browsers often give HEIC files no type.
+  await page.locator(photoInput).setInputFiles({
+    name: "IMG_0001.HEIC",
+    mimeType: "",
+    buffer: HEIC,
+  });
+  await expect(page.getByText("1 photo added")).toBeVisible();
+  const thumb = page.getByRole("button", { name: /^Added / });
+  await expect(thumb.locator("img")).toBeVisible();
+  await thumb.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("96 × 64")).toBeVisible();
+  // The browser can show it: the server sends a JPEG.
+  await expect
+    .poll(() => dialog.locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .toBe(96);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Download" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("IMG_0001.HEIC");
+});
+
+test("Today shows photos taken on this day in earlier years", async ({ browser }) => {
+  const { owner } = await household();
+  const now = new Date();
+  const md = `${String(now.getMonth() + 1).padStart(2, "0")}:${String(now.getDate()).padStart(2, "0")}`;
+  const year = now.getFullYear();
+  for (const [name, date] of [
+    ["birthday.jpg", `${year - 2}:${md} 12:00:00`],
+    ["recent.jpg", `${year}:01:01 12:00:00`],
+  ]) {
+    const r = await upload("/api/photos", owner.token, {
+      name,
+      type: "image/jpeg",
+      bytes: jpegTakenAt(date),
+    });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+  }
+  // Memories are photos whose thumbnail is made.
+  await expect
+    .poll(async () =>
+      (await api("GET", "/api/photos", owner.token)).json.items.map(
+        (p: { status: string }) => p.status,
+      ),
+    )
+    .toEqual(["ready", "ready"]);
+  const page = await signedIn(browser, owner);
+  await page.goto("/");
+  const memories = page.getByRole("region", { name: "On this day" });
+  await expect(memories.getByText("2 years ago")).toBeVisible();
+  const link = memories.getByRole("link", { name: "2 years ago: birthday.jpg" });
+  await expect(link.locator("img")).toBeVisible({ timeout: 15_000 });
+  await expect(memories.getByRole("link")).toHaveCount(1);
+
+  // It opens the photo in the timeline.
+  await link.click();
+  await expect(page).toHaveURL(/\/photos$/);
+  await expect(page.getByRole("dialog").getByText("birthday.jpg")).toBeVisible();
 });

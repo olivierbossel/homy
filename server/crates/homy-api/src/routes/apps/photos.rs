@@ -3,11 +3,13 @@ use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header},
     response::Response,
 };
+use chrono::NaiveDate;
 use homy_core::{
     Error, Result,
+    files::FileContent,
     photos::{
         self, Album, AlbumPhotos, MonthCount, NewAlbum, NewPhoto, Photo, PhotoPage, PhotoQuery,
         UpdateAlbum, UpdatePhoto,
@@ -31,6 +33,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_photo, update_photo, delete_photo))
         .routes(routes!(photo_file))
         .routes(routes!(photo_thumbnail))
+        .routes(routes!(photos_on_this_day))
         .routes(routes!(list_albums, create_album))
         .routes(routes!(update_album, delete_album))
         .routes(routes!(add_album_photos))
@@ -71,6 +74,25 @@ async fn upload_photo(
     };
     let photo = photos::upload(&s.db, &s.storage, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(photo)))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct OnThisDayQuery {
+    /// The member's local date (defaults to the server's).
+    today: Option<NaiveDate>,
+}
+
+/// Photos taken on this day in earlier years, newest first.
+#[utoipa::path(get, path = "/photos/on-this-day", tag = "photos", params(OnThisDayQuery),
+    responses((status = 200, body = Vec<Photo>)))]
+async fn photos_on_this_day(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(q): Query<OnThisDayQuery>,
+) -> Result<Json<Vec<Photo>>> {
+    let today = q.today.unwrap_or_else(|| chrono::Local::now().date_naive());
+    Ok(Json(photos::on_this_day(&s.db, &a.viewer(), today).await?))
 }
 
 /// The timeline, newest first; by space, album or month.
@@ -141,7 +163,7 @@ struct DownloadParams {
     download: Option<bool>,
 }
 
-/// The original image.
+/// The image to show (a JPEG for HEIC photos), or with `download` the original file.
 #[utoipa::path(get, path = "/photos/{id}/file", tag = "photos", params(DownloadParams),
     responses((status = 200, description = "Image bytes", content_type = "application/octet-stream")))]
 async fn photo_file(
@@ -150,11 +172,17 @@ async fn photo_file(
     Path(id): Path<Uuid>,
     Query(p): Query<DownloadParams>,
 ) -> Result<Response> {
-    let f = photos::content(&s.db, &s.storage, &a.viewer(), id, false).await?;
-    Ok(file_response(f, p.download.unwrap_or(false)))
+    let download = p.download.unwrap_or(false);
+    let rendition = if download {
+        photos::Rendition::Original
+    } else {
+        photos::Rendition::View
+    };
+    let (f, fixed) = photos::content(&s.db, &s.storage, &a.viewer(), id, rendition).await?;
+    Ok(photo_response(f, download, fixed))
 }
 
-/// A JPEG thumbnail (the original until it is ready).
+/// A JPEG thumbnail (the image to show until it is ready).
 #[utoipa::path(get, path = "/photos/{id}/thumbnail", tag = "photos",
     responses((status = 200, description = "Image bytes", content_type = "image/jpeg")))]
 async fn photo_thumbnail(
@@ -162,8 +190,25 @@ async fn photo_thumbnail(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
-    let f = photos::content(&s.db, &s.storage, &a.viewer(), id, true).await?;
-    Ok(file_response(f, false))
+    let (f, fixed) = photos::content(
+        &s.db,
+        &s.storage,
+        &a.viewer(),
+        id,
+        photos::Rendition::Thumbnail,
+    )
+    .await?;
+    Ok(photo_response(f, false, fixed))
+}
+
+/// A file response; a stand-in for an image still being made is not cached.
+fn photo_response(f: FileContent, download: bool, fixed: bool) -> Response {
+    let mut r = file_response(f, download);
+    if !fixed {
+        r.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    r
 }
 
 #[utoipa::path(get, path = "/albums", tag = "photos", responses((status = 200, body = Vec<Album>)))]

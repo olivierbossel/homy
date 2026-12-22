@@ -1330,6 +1330,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/on-this-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos taken on this day in earlier years, newest first. */
+        get: operations["photos_on_this_day"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/{id}": {
         parameters: {
             query?: never;
@@ -1354,7 +1371,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The original image. */
+        /** The image to show (a JPEG for HEIC photos), or with `download` the original file. */
         get: operations["photo_file"];
         put?: never;
         post?: never;
@@ -1371,7 +1388,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A JPEG thumbnail (the original until it is ready). */
+        /** A JPEG thumbnail (the image to show until it is ready). */
         get: operations["photo_thumbnail"];
         put?: never;
         post?: never;
@@ -6129,6 +6146,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthCount"][];
+                };
+            };
+        };
+    };
+    photos_on_this_day: {
+        parameters: {
+            query?: {
+                /** @description The member's local date (defaults to the server's). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"][];
                 };
             };
         };

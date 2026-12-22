@@ -847,8 +847,12 @@ export const en = {
     taken: "Taken {{date}}",
     added: "Added {{date}}",
     latest: "Latest photos",
+    today: "Photos",
+    onThisDay: "On this day",
+    yearsAgo_one: "{{count}} year ago",
+    yearsAgo_other: "{{count}} years ago",
     saveToPhotos: "Save to Photos",
-    onlyImages: "Photos takes JPEG, PNG or WebP images.",
+    onlyImages: "Photos takes JPEG, PNG, WebP or HEIC images.",
   },
   chores: {
     title: "Chores",

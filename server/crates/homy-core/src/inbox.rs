@@ -375,7 +375,7 @@ async fn read_with_ai(
         } else {
             attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
         }
-    } else if f.mime.starts_with("image/") && f.mime != "image/heic" {
+    } else if f.mime.starts_with("image/") && !crate::heif::is_heif(&f.mime) {
         attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
     } else if f.mime.starts_with("text/") {
         instructions.push_str(truncate(&String::from_utf8_lossy(&f.bytes), 30_000));
@@ -426,6 +426,26 @@ pub async fn process(
         return Ok(());
     }
     let f = files::content(db, storage, household_id, file_id).await?;
+    // HEIC (iPhone photos) is read as the JPEG it converts to.
+    let f = if crate::heif::is_heif(&f.mime) {
+        let bytes = f.bytes.clone();
+        match tokio::task::spawn_blocking(move || crate::heif::to_jpeg(&bytes))
+            .await
+            .map_err(Error::internal)?
+        {
+            Ok(jpeg) => FileContent {
+                bytes: Bytes::from(jpeg),
+                mime: "image/jpeg".into(),
+                ..f
+            },
+            Err(e) => {
+                tracing::warn!(item = %id, "{e}");
+                f
+            }
+        }
+    } else {
+        f
+    };
 
     // A Swiss QR-bill gives exact payment data, with or without AI.
     let qr = if f.mime.starts_with("image/") {
@@ -737,7 +757,7 @@ async fn file_photo(
     }
     if !photos::IMAGE_TYPES.contains(&mime) {
         return Err(Error::validation(
-            "only JPEG, PNG or WebP images can go to Photos",
+            "only JPEG, PNG, WebP or HEIC images can go to Photos",
         ));
     }
     let member = sender.or(v.user_id);

@@ -91,7 +91,7 @@ pub async fn decide(
     if approve {
         // The files follow the item into the Family space.
         let files = if table == "photos" {
-            "f.id IN (t.file_id, t.thumb_file_id)"
+            "f.id IN (t.file_id, t.thumb_file_id, t.preview_file_id)"
         } else {
             "f.id = t.file_id"
         };

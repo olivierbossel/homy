@@ -863,8 +863,12 @@ export const fr: Messages = {
     taken: "Prise le {{date}}",
     added: "Ajoutée le {{date}}",
     latest: "Dernières photos",
+    today: "Photos",
+    onThisDay: "Ce jour-là",
+    yearsAgo_one: "Il y a {{count}} an",
+    yearsAgo_other: "Il y a {{count}} ans",
     saveToPhotos: "Enregistrer dans Photos",
-    onlyImages: "Photos accepte les images JPEG, PNG ou WebP.",
+    onlyImages: "Photos accepte les images JPEG, PNG, WebP ou HEIC.",
   },
   chores: {
     title: "Tâches",

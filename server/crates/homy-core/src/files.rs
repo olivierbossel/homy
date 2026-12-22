@@ -44,6 +44,7 @@ pub fn guess_mime(filename: &str, given: Option<&str>) -> String {
         "gif" => "image/gif",
         "webp" => "image/webp",
         "heic" => "image/heic",
+        "heif" => "image/heif",
         "txt" | "md" => "text/plain",
         "csv" => "text/csv",
         "json" => "application/json",
@@ -278,7 +279,8 @@ pub async fn release(db: &PgPool, storage: &Storage, file_id: Uuid) -> Result<()
         "DELETE FROM files f WHERE f.id = $1
            AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
-           AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_id = f.id OR p.thumb_file_id = f.id)
+           AND NOT EXISTS (SELECT 1 FROM photos p
+                           WHERE f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id))
          RETURNING f.storage_key",
     )
     .bind(file_id)
