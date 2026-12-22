@@ -10,6 +10,10 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let _ = dotenvy::dotenv();
+    // `homy-server healthcheck` exits 0 when the local server answers /api/health (Docker).
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        std::process::exit(if healthcheck().await { 0 } else { 1 });
+    }
     fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,homy=debug".into()),
@@ -43,6 +47,30 @@ async fn main() -> anyhow::Result<()> {
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
+}
+
+async fn healthcheck() -> bool {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let port = std::env::var("HOMY_BIND")
+        .ok()
+        .and_then(|b| b.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()))
+        .unwrap_or(8787);
+    let attempt = async {
+        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .ok()?;
+        s.write_all(b"GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .await
+            .ok()?;
+        let mut buf = vec![0u8; 64];
+        let n = s.read(&mut buf).await.ok()?;
+        Some(buf[..n].starts_with(b"HTTP/1.1 200"))
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(3), attempt)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false)
 }
 
 async fn shutdown() {

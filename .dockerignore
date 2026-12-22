@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/target
+server/target
+apps/homy/src-tauri
+.git
+.impeccable
+.env
+.env.*
+data
+docs
+openspec
+integrations
+assets
+*.log

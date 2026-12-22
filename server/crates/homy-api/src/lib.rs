@@ -6,12 +6,18 @@ pub mod routes;
 pub mod state;
 pub mod worker;
 
-use axum::{Json, Router, http::HeaderValue, routing::get};
+use axum::{
+    Json, Router,
+    http::{HeaderValue, Response, header},
+    routing::{any, get},
+};
 use homy_core::Error;
 use state::AppState;
 use std::sync::Arc;
 use tower_http::{
     cors::{AllowHeaders, AllowMethods, CorsLayer},
+    services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
 };
 use utoipa::{
@@ -71,6 +77,24 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     build().1
 }
 
+/// Hashed build assets are immutable; everything else (index.html, API) is revalidated.
+fn cache_control<B>(res: &Response<B>) -> Option<HeaderValue> {
+    let is_asset = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|ct| {
+            ct.starts_with("text/javascript")
+                || ct.starts_with("text/css")
+                || ct.starts_with("font/")
+        });
+    Some(HeaderValue::from_static(if is_asset {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    }))
+}
+
 async fn not_found() -> Error {
     Error::NotFound("route not found".into())
 }
@@ -91,7 +115,7 @@ pub fn app(state: AppState) -> Router {
         .allow_headers(AllowHeaders::mirror_request())
         .allow_credentials(true);
 
-    router
+    let router = router
         .route(
             "/api/openapi.json",
             get(move || async move { Json(doc.as_ref().clone()) }),
@@ -104,7 +128,26 @@ pub fn app(state: AppState) -> Router {
             "/mcp",
             get(routes::assistant::mcp_get).post(routes::assistant::mcp_post),
         )
-        .fallback(not_found)
+        .route("/api/{*rest}", any(not_found));
+    let router = match state
+        .config
+        .web_dir
+        .as_ref()
+        .filter(|d| d.join("index.html").is_file())
+    {
+        // The web app: static files, and index.html for client-side routes.
+        Some(dir) => router.fallback_service(
+            ServeDir::new(dir)
+                .append_index_html_on_directories(true)
+                .fallback(ServeFile::new(dir.join("index.html"))),
+        ),
+        None => router.fallback(not_found),
+    };
+    router
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CACHE_CONTROL,
+            cache_control,
+        ))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .with_state(state)

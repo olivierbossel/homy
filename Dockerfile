@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1.7
+# Homy: API server + web app in one image. Multi-arch:
+#   docker buildx build --platform linux/amd64,linux/arm64 -t homy .
+
+# ---- web app ---------------------------------------------------------------
+FROM node:24-bookworm-slim AS web
+WORKDIR /src
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY apps/homy/package.json apps/homy/
+COPY packages/api-client/package.json packages/api-client/
+COPY packages/core/package.json packages/core/
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter @homy/app...
+COPY packages packages
+COPY apps/homy apps/homy
+RUN pnpm --filter @homy/app exec vite build
+
+# ---- server ----------------------------------------------------------------
+FROM rust:1-bookworm AS server
+WORKDIR /src
+COPY server ./
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=homy-target,target=/src/target \
+    cargo build --release --locked -p homy-api --bin homy-server \
+ && cp target/release/homy-server /homy-server
+
+# ---- runtime ---------------------------------------------------------------
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 --home /data homy \
+ && mkdir -p /data && chown homy /data
+COPY --from=server /homy-server /usr/local/bin/homy-server
+COPY --from=web /src/apps/homy/dist /app/web
+ENV HOMY_BIND=0.0.0.0:8787 \
+    HOMY_DATA_DIR=/data \
+    HOMY_WEB_DIR=/app/web \
+    RUST_LOG=info
+USER homy
+VOLUME /data
+EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["homy-server", "healthcheck"]
+ENTRYPOINT ["homy-server"]

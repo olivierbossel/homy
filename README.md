@@ -1,11 +1,36 @@
 # Homy
 
-A self-hostable home for your household's everyday admin: documents, invoices, subscriptions,
-budget, accounts, calendar, contacts and shopping lists, with an AI assistant you can reach from
-the app or from Telegram/WhatsApp.
+A self-hostable home for your household's everyday admin, with an AI assistant you can reach
+from the app or from Telegram and WhatsApp. It covers:
 
-- Server: Rust + Axum + Postgres (pgvector)
-- Apps: Tauri 2 (desktop and mobile) + React + Tailwind
-- Agent: MCP server + OpenClaw integration
+- Today: what needs attention now
+- Inbox: photograph a bill or forward a PDF, and Homy reads and files it
+- Bills, including Swiss QR-bills
+- Subscriptions and cancellation deadlines
+- Budget and bank accounts (CSV, OFX and camt.053 import, with AI categorisation)
+- Documents, with search
+- Calendar, with an ICS feed
+- Contacts, with vCard import and export
+- Shared shopping lists
 
-See `docs/self-hosting.md` to run it, and `CLAUDE.md` for development.
+## Run it
+
+```bash
+cd deploy && cp .env.example .env   # set POSTGRES_PASSWORD
+docker compose up -d --build        # then open http://<server>:8787
+```
+
+See [docs/self-hosting.md](docs/self-hosting.md) for AI, HTTPS, backups and upgrades, and
+[docs/channels.md](docs/channels.md) for Telegram and WhatsApp.
+
+## Pieces
+
+- `server/`: the server, in Rust with Axum and Postgres (pgvector). It serves the API, the web
+  app, MCP at `/mcp`, and the Telegram and WhatsApp channels.
+- `apps/homy/`: the app, in React, Tailwind and shadcn/ui, packaged with Tauri 2 for desktop,
+  iOS and Android ([MOBILE.md](apps/homy/MOBILE.md)).
+- `packages/core/`: shared React logic (hooks, i18n in EN and FR), ready for a React Native app.
+- `integrations/openclaw/`: an optional skill for existing OpenClaw agents.
+- `openspec/`: one spec per capability, and the change history.
+
+Development: see `CLAUDE.md` (`docker compose up -d db`, `pnpm server`, `pnpm dev`).

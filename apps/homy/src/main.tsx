@@ -15,8 +15,12 @@ initTheme();
 const language = initialLanguage();
 saveLanguage(language);
 const i18n = initI18n(language);
+// Dev: the local API. Desktop/mobile apps ask for the address. In a browser, the web app is
+// served by the Homy server itself, so its own origin is the API.
+const inTauri = "__TAURI_INTERNALS__" in window;
 const defaultServer =
-  import.meta.env.VITE_HOMY_SERVER ?? (import.meta.env.DEV ? "http://localhost:8787" : undefined);
+  import.meta.env.VITE_HOMY_SERVER ??
+  (import.meta.env.DEV ? "http://localhost:8787" : inTauri ? undefined : window.location.origin);
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("missing #root");

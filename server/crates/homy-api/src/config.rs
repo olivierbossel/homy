@@ -16,6 +16,8 @@ pub struct Config {
     pub storage: StorageConfig,
     /// Largest accepted upload, in bytes.
     pub max_upload_bytes: usize,
+    /// Built web app to serve at `/` (the Docker image sets it). `None`: API only.
+    pub web_dir: Option<PathBuf>,
     /// Telegram Bot API and WhatsApp Graph API bases (overridable for tests).
     pub channels: homy_core::channels::Apis,
 }
@@ -96,6 +98,7 @@ impl Config {
             ai,
             storage,
             max_upload_bytes: max_upload_mb * 1024 * 1024,
+            web_dir: non_empty("HOMY_WEB_DIR").map(PathBuf::from),
             channels: homy_core::channels::Apis {
                 telegram: non_empty("HOMY_TELEGRAM_API")
                     .unwrap_or_else(|| "https://api.telegram.org".into()),

@@ -1,0 +1,65 @@
+# Homy for self-hosting:  cp .env.example .env  (set POSTGRES_PASSWORD), then  docker compose up -d --build
+# Optional:  --profile ollama  (local AI)   --profile https  (Caddy with automatic certificates)
+name: homy-selfhost
+
+services:
+  homy:
+    image: ${HOMY_IMAGE:-homy:local}
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://homy:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/homy
+      HOMY_DATA_DIR: /data
+    ports:
+      - "${HOMY_PORT:-8787}:8787"
+    volumes:
+      - homy-data:/data
+
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: homy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: homy
+    volumes:
+      - homy-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homy -d homy"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ollama:
+    profiles: [ollama]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+
+  caddy:
+    profiles: [https]
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [homy]
+    environment:
+      # Set HOMY_DOMAIN in .env when you use the https profile.
+      HOMY_DOMAIN: ${HOMY_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  homy-data:
+  homy-db:
+  ollama:
+  caddy-data:
