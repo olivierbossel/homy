@@ -486,6 +486,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_subscriptions"];
+        put?: never;
+        post: operations["create_subscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recurring payees found in bills that aren't tracked as subscriptions yet. */
+        get: operations["subscription_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monthly and yearly cost of active subscriptions, upcoming renewals and cancel-by deadlines. */
+        get: operations["subscription_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_subscription"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_subscription"];
+        options?: never;
+        head?: never;
+        patch: operations["update_subscription"];
+        trace?: never;
+    };
     "/api/tags": {
         parameters: {
             query?: never;
@@ -848,6 +914,33 @@ export interface components {
             payee: string;
             reference?: string;
         };
+        NewSubscription: {
+            /** Format: int64 */
+            amount_minor: number;
+            /**
+             * Format: date
+             * @description A known billing date. Defaults to today.
+             */
+            anchor_date?: string | null;
+            category?: string;
+            /** @description Defaults to the household currency. */
+            currency?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            /** @description `week`, `month` (default), `quarter` or `year`. */
+            interval?: string | null;
+            /**
+             * Format: int32
+             * @description Every N intervals (default 1).
+             */
+            interval_count?: number | null;
+            name: string;
+            notes?: string;
+            /** Format: int32 */
+            notice_days?: number | null;
+            status?: string | null;
+            url?: string;
+        };
         PayInvoice: {
             /**
              * Format: date
@@ -890,6 +983,81 @@ export interface components {
          * @enum {string}
          */
         Role: "member" | "admin" | "owner";
+        Subscription: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            anchor_date: string;
+            /**
+             * Format: date
+             * @description Last day to cancel before a renewal, from `notice_days`.
+             */
+            cancel_by?: string | null;
+            category: string;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description `week`, `month`, `quarter` or `year`. */
+            interval: string;
+            /** Format: int32 */
+            interval_count: number;
+            /** Format: int64 */
+            monthly_minor: number;
+            name: string;
+            /**
+             * Format: date
+             * @description Next billing date on or after the requested day (active subscriptions only).
+             */
+            next_renewal?: string | null;
+            notes: string;
+            /** Format: int32 */
+            notice_days?: number | null;
+            /** @description `active`, `paused` or `cancelled`. */
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+        };
+        SubscriptionSuggestion: {
+            /**
+             * Format: int64
+             * @description Median amount, in minor units.
+             */
+            amount_minor: number;
+            /**
+             * Format: date
+             * @description Latest bill date; use it as the anchor.
+             */
+            anchor_date: string;
+            currency: string;
+            interval: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description How many bills matched.
+             */
+            occurrences: number;
+        };
+        SubscriptionSummary: {
+            /** Format: int64 */
+            active_count: number;
+            /** @description Active subscriptions whose cancel-by date falls in the next 30 days, soonest first. */
+            deadlines: components["schemas"]["Subscription"][];
+            /** @description Monthly cost of active subscriptions per currency, in minor units. */
+            monthly_total: {
+                [key: string]: number;
+            };
+            /** @description Active subscriptions renewing in the next 30 days, soonest first. */
+            renewals: components["schemas"]["Subscription"][];
+            /** @description Yearly cost of active subscriptions per currency, in minor units. */
+            yearly_total: {
+                [key: string]: number;
+            };
+        };
         TagCount: {
             /** Format: int64 */
             count: number;
@@ -942,6 +1110,26 @@ export interface components {
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
+        };
+        /** @description Partial update; `null` clears `notice_days` and `ends_on`. */
+        UpdateSubscription: {
+            /** Format: int64 */
+            amount_minor?: number | null;
+            /** Format: date */
+            anchor_date?: string | null;
+            category?: string | null;
+            currency?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            interval?: string | null;
+            /** Format: int32 */
+            interval_count?: number | null;
+            name?: string | null;
+            notes?: string | null;
+            /** Format: int32 */
+            notice_days?: number | null;
+            status?: string | null;
+            url?: string | null;
         };
         /** @description Multipart upload form. */
         UploadForm: {
@@ -1896,6 +2084,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QrBill"];
+                };
+            };
+        };
+    };
+    list_subscriptions: {
+        parameters: {
+            query?: {
+                /** @description `current` (active and paused, default), `active`, `paused`, `cancelled` or `all`. */
+                status?: string;
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"][];
+                };
+            };
+        };
+    };
+    create_subscription: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSubscription"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+        };
+    };
+    subscription_suggestions: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionSuggestion"][];
+                };
+            };
+        };
+    };
+    subscription_summary: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionSummary"];
+                };
+            };
+        };
+    };
+    get_subscription: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+        };
+    };
+    delete_subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_subscription: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSubscription"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
                 };
             };
         };

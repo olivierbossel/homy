@@ -1,4 +1,5 @@
 import {
+  daysUntil,
   extractionMoney,
   formatMoney,
   inboxTitle,
@@ -6,6 +7,7 @@ import {
   useInbox,
   useInvoiceSummary,
   useMe,
+  useSubscriptionSummary,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, CalendarDays, Inbox, Receipt, ScanLine } from "lucide-react";
@@ -28,7 +30,10 @@ export function TodayPage() {
   const counts = useInbox("open").data?.counts;
   const waiting = (counts?.review ?? 0) + (counts?.failed ?? 0);
   const bills = useInvoiceSummary().data;
-  const urgent = (bills?.overdue ?? 0) + (bills?.due_soon ?? 0);
+  const deadlines = (useSubscriptionSummary().data?.deadlines ?? []).filter(
+    (s) => s.cancel_by && daysUntil(s.cancel_by) <= 7,
+  ).length;
+  const urgent = (bills?.overdue ?? 0) + (bills?.due_soon ?? 0) + deadlines;
   const date = new Intl.DateTimeFormat(i18n.language, {
     weekday: "long",
     day: "numeric",

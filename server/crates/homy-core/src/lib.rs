@@ -10,6 +10,7 @@ pub mod inbox;
 pub mod invoices;
 pub mod money;
 pub mod qrbill;
+pub mod subscriptions;
 
 pub use error::{Error, Result};
 

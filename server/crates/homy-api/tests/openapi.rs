@@ -9,7 +9,9 @@ fn operation_ids_are_unique() {
     for (path, ops) in doc["paths"].as_object().unwrap() {
         for (method, op) in ops.as_object().unwrap() {
             if let Some(id) = op.get("operationId").and_then(|v| v.as_str()) {
-                seen.entry(id.to_owned()).or_default().push(format!("{method} {path}"));
+                seen.entry(id.to_owned())
+                    .or_default()
+                    .push(format!("{method} {path}"));
             }
         }
     }

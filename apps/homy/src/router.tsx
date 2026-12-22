@@ -17,6 +17,7 @@ import { TodayPage } from "@/routes/today";
 import { DocumentsPage } from "./routes/documents";
 import { InboxPage } from "./routes/inbox";
 import { InvoicesPage } from "./routes/invoices";
+import { SubscriptionsPage } from "./routes/subscriptions";
 
 /** Requires a server and a session; otherwise routes to /connect or /login. */
 function Protected() {
@@ -43,6 +44,7 @@ const pages: Record<string, () => React.JSX.Element> = {
   documents: DocumentsPage,
   inbox: InboxPage,
   invoices: InvoicesPage,
+  subscriptions: SubscriptionsPage,
 };
 
 const root = createRootRoute({ component: Outlet });

@@ -5,4 +5,5 @@ pub mod health;
 pub mod households;
 pub mod inbox;
 pub mod invoices;
+pub mod subscriptions;
 pub mod upload;

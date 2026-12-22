@@ -49,6 +49,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::documents::router())
         .merge(routes::inbox::router())
         .merge(routes::invoices::router())
+        .merge(routes::subscriptions::router())
         .merge(routes::households::router())
 }
 
