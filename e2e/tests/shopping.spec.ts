@@ -59,7 +59,7 @@ test("a shared list: add items, tick them off together, clear the basket", async
   await expect(page.getByText("In the basket · 2")).toBeVisible();
   await expect(tick(page, "Bread")).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Clear the basket" }).click();
-  // The "2 items cleared" toast is not asserted: it is lost when the basket unmounts first.
+  await expect(page.getByText("2 items cleared")).toBeVisible();
   await expect(page.getByText(/In the basket/)).toHaveCount(0);
   await expect(tick(page, "Milk")).toHaveCount(0);
   await expect(tick(page, "Apples")).toHaveAttribute("aria-pressed", "false");

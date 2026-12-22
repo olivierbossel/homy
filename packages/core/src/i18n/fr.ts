@@ -65,6 +65,8 @@ export const fr: Messages = {
     verifyToken: "Jeton de vérification",
     yourChats: "Vos chats",
     yourChatsHint: "Les chats reliés agissent en votre nom, dans ce foyer.",
+    offForYou:
+      "Les canaux de discussion sont désactivés pour vous. Le propriétaire du foyer peut les activer.",
     linkTelegram: "Relier mon Telegram",
     linkWhatsapp: "Relier mon WhatsApp",
     sendTelegram:

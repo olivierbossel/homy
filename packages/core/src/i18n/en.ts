@@ -63,6 +63,7 @@ export const en = {
     verifyToken: "Verify token",
     yourChats: "Your chats",
     yourChatsHint: "Linked chats act as you, in this household.",
+    offForYou: "Chat channels are turned off for you. The household owner can turn them on.",
     linkTelegram: "Link my Telegram",
     linkWhatsapp: "Link my WhatsApp",
     sendTelegram: "Send {{command}} to {{bot}}, or open the link below. The code works once.",

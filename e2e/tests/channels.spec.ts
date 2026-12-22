@@ -58,7 +58,9 @@ test("the owner sets up a channel; a member is asked to wait for an admin", asyn
   await expect(page.getByRole("button", { name: /^Link my/ })).toHaveCount(0);
 });
 
-test("a member whose channels are turned off cannot get a code", async ({ browser }) => {
+test("a member whose channels are turned off is told so and cannot get a code", async ({
+  browser,
+}) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const [ana] = members;
   await connectWhatsapp(owner);
@@ -72,14 +74,18 @@ test("a member whose channels are turned off cannot get a code", async ({ browse
   const whatsapp = page.locator("section", {
     has: page.getByRole("heading", { name: "WhatsApp" }),
   });
-  await whatsapp.getByRole("button", { name: "Link my WhatsApp" }).click();
-  await expect(page.getByText(/chat channels are turned off for you/)).toBeVisible();
-  await expect(whatsapp.getByText(/^\d{6}$/)).toHaveCount(0);
+  // The page says so up front, with no link button.
+  await expect(whatsapp.getByText(/Chat channels are turned off for you/)).toBeVisible();
+  await expect(whatsapp.getByRole("button", { name: "Link my WhatsApp" })).toHaveCount(0);
+  // The server refuses a code anyway.
+  const code = await api("POST", "/api/channels/link-codes", ana.token, { channel: "whatsapp" });
+  expect(code.status).toBe(403);
 
   // Turned back on, the same member gets a code.
   await api("PATCH", `/api/households/current/members/${ana.id}/policy`, owner.token, {
     channels_allowed: true,
   });
+  await page.reload();
   await whatsapp.getByRole("button", { name: "Link my WhatsApp" }).click();
   await expect(whatsapp.getByText(/^\d{6}$/)).toBeVisible();
 });

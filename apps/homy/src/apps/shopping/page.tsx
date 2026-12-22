@@ -395,11 +395,13 @@ function Basket({
           variant="ghost"
           className="h-9 rounded-full px-3"
           disabled={clear.isPending}
+          // Awaited, not `mutate` callbacks: the basket unmounts once the list refetches empty,
+          // which would drop an `onSuccess` passed to `mutate`.
           onClick={() =>
-            clear.mutate(listId, {
-              onSuccess: (r) => toast.success(t("shopping.cleared", { count: r.cleared })),
-              onError: (e) => toast.error(errorMessage(e, t)),
-            })
+            clear
+              .mutateAsync(listId)
+              .then((r) => toast.success(t("shopping.cleared", { count: r.cleared })))
+              .catch((e) => toast.error(errorMessage(e, t)))
           }
         >
           {clear.isPending ? <Loader2 className="animate-spin" /> : <Check />}

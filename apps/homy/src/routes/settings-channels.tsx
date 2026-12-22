@@ -7,6 +7,7 @@ import {
   useCreateLinkCode,
   useCurrentHousehold,
   useDeleteChannelLink,
+  useMe,
   useRemoveTelegram,
   useRemoveWhatsapp,
   useSession,
@@ -219,6 +220,7 @@ function LinkMine({ channel, bot }: { channel: ChannelKind; bot?: string }) {
   const create = useCreateLinkCode();
   const links = useChannelLinks(!!code);
   const remove = useDeleteChannelLink();
+  const allowed = useMe().data?.policy.channels_allowed;
   const mine = (links.data ?? []).filter((l) => l.channel === channel);
   const count = mine.length;
 
@@ -232,6 +234,13 @@ function LinkMine({ channel, bot }: { channel: ChannelKind; bot?: string }) {
   }, [code, count, before, t]);
 
   const command = channel === "telegram" ? `/start ${code?.code}` : `link ${code?.code}`;
+  if (allowed === false)
+    return (
+      <div className="grid gap-1 border-t border-border pt-6">
+        <p className="font-medium">{t("channels.yourChats")}</p>
+        <p className="text-sm text-muted-foreground">{t("channels.offForYou")}</p>
+      </div>
+    );
   return (
     <div className="grid gap-4 border-t border-border pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
