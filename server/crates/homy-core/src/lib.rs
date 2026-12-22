@@ -1,6 +1,7 @@
 //! Domain types, services and the shared error model.
 
 pub mod ai;
+pub mod approvals;
 pub mod apps;
 pub mod assistant;
 pub mod auth;

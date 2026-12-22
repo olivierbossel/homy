@@ -35,7 +35,7 @@ import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { canPreview, FilePreview } from "@/components/file-preview";
-import { PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
+import { AwaitingMark, PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -420,7 +420,11 @@ function DocumentRow({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="truncate font-medium">{doc.title}</span>
-            <PrivateMark ownerId={doc.owner_id} />
+            {doc.awaiting_approval ? (
+              <AwaitingMark label />
+            ) : (
+              <PrivateMark ownerId={doc.owner_id} />
+            )}
             {doc.status === "pending" && (
               <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                 <Loader2 className="size-3 animate-spin" />
@@ -498,7 +502,7 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
       folder_id: d.folder_id ?? "",
       tags: d.tags.join(", "),
       notes: d.notes,
-      space: d.owner_id ? "mine" : "family",
+      space: d.owner_id && !d.awaiting_approval ? "mine" : "family",
     });
   }, [d]);
 
@@ -538,10 +542,17 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
                     folder_id: form.folder_id || null,
                     tags: form.tags.split(","),
                     notes: form.notes,
-                    ...(form.space !== (d.owner_id ? "mine" : "family") && { space: form.space }),
+                    ...(form.space !== (d.owner_id && !d.awaiting_approval ? "mine" : "family") && {
+                      space: form.space,
+                    }),
                   },
                   {
-                    onSuccess: () => toast.success(t("settings.saved")),
+                    onSuccess: (doc) =>
+                      toast.success(
+                        doc.awaiting_approval && !d.awaiting_approval
+                          ? t("spaces.askedToShare")
+                          : t("settings.saved"),
+                      ),
                     onError: (err) => toast.error(errorMessage(err, t)),
                   },
                 );

@@ -1,8 +1,9 @@
 //! Households, membership, roles and invitations.
 
 use crate::apps::{self, AppId, AppSet};
+use crate::members::Profile;
 use crate::{Error, Result, auth::AuthContext, new_id};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
@@ -71,6 +72,8 @@ pub struct Member {
     pub email: String,
     pub role: Role,
     pub profile: crate::members::Profile,
+    /// A guest's last day.
+    pub access_until: Option<NaiveDate>,
     pub joined_at: DateTime<Utc>,
 }
 
@@ -176,7 +179,8 @@ pub async fn update(db: &PgPool, ctx: &AuthContext, input: UpdateHousehold) -> R
 
 pub async fn list_members(db: &PgPool, ctx: &AuthContext) -> Result<Vec<Member>> {
     Ok(sqlx::query_as(
-        "SELECT u.id AS user_id, u.name, u.email, m.role, m.profile, m.joined_at FROM household_members m
+        "SELECT u.id AS user_id, u.name, u.email, m.role, m.profile, m.access_until, m.joined_at
+         FROM household_members m
          JOIN users u ON u.id = m.user_id WHERE m.household_id = $1 ORDER BY m.joined_at",
     )
     .bind(ctx.household_id)
@@ -246,7 +250,8 @@ pub async fn set_role(db: &PgPool, ctx: &AuthContext, user_id: Uuid, role: Role)
         sqlx::query(
             "UPDATE household_members SET profile = 'adult', disabled_apps = '{}',
                     storage_quota_bytes = NULL, ai_enabled = true, ai_monthly_messages = NULL,
-                    ai_monthly_scans = NULL, channels_allowed = true, assistant_can_write = true
+                    ai_monthly_scans = NULL, channels_allowed = true, assistant_can_write = true,
+                    access_until = NULL, uploads_need_approval = false
              WHERE household_id = $1 AND user_id = $2",
         )
         .bind(ctx.household_id)
@@ -263,12 +268,19 @@ pub async fn set_role(db: &PgPool, ctx: &AuthContext, user_id: Uuid, role: Role)
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateInvite {
     pub role: Role,
+    /// `guest` (Calendar and Shopping only) or `child`; default `adult`.
+    #[serde(default)]
+    pub profile: Profile,
+    /// A guest's last day.
+    pub access_until: Option<NaiveDate>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Invite {
     pub code: String,
     pub role: Role,
+    pub profile: Profile,
+    pub access_until: Option<NaiveDate>,
     pub expires_at: DateTime<Utc>,
 }
 
@@ -277,11 +289,24 @@ pub async fn create_invite(db: &PgPool, ctx: &AuthContext, input: CreateInvite) 
     if input.role == Role::Owner {
         return Err(Error::validation("invites can grant admin or member only"));
     }
+    if input.profile != Profile::Adult {
+        ctx.require(Role::Owner)?;
+        if input.role != Role::Member {
+            return Err(Error::validation("guests and children join as members"));
+        }
+    }
+    let access_until = input
+        .access_until
+        .filter(|_| input.profile == Profile::Guest);
+    if access_until.is_some_and(|d| d < Utc::now().date_naive()) {
+        return Err(Error::validation("the last day is in the past"));
+    }
     let (code, hash) = crate::auth::generate_token("hi_");
     let expires_at = Utc::now() + Duration::days(7);
     sqlx::query(
-        "INSERT INTO invites (id, household_id, role, code_hash, created_by, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO invites (id, household_id, role, code_hash, created_by, expires_at, profile,
+                              access_until)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(new_id())
     .bind(ctx.household_id)
@@ -289,11 +314,15 @@ pub async fn create_invite(db: &PgPool, ctx: &AuthContext, input: CreateInvite) 
     .bind(hash)
     .bind(ctx.user_id)
     .bind(expires_at)
+    .bind(input.profile)
+    .bind(access_until)
     .execute(db)
     .await?;
     Ok(Invite {
         code,
         role: input.role,
+        profile: input.profile,
+        access_until,
         expires_at,
     })
 }
@@ -304,16 +333,16 @@ pub(crate) async fn redeem_invite(
     user_id: Uuid,
     code: &str,
 ) -> Result<Uuid> {
-    let row: Option<(Uuid, Uuid, Role)> = sqlx::query_as(
+    let row: Option<(Uuid, Uuid, Role, Profile, Option<NaiveDate>)> = sqlx::query_as(
         "UPDATE invites SET used_by = $2, used_at = now()
          WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now()
-         RETURNING id, household_id, role",
+         RETURNING id, household_id, role, profile, access_until",
     )
     .bind(crate::auth::hash_token(code.trim()))
     .bind(user_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (_, household_id, role) =
+    let (_, household_id, role, profile, access_until) =
         row.ok_or_else(|| Error::validation("invite is invalid, expired or already used"))?;
     sqlx::query(
         "INSERT INTO household_members (household_id, user_id, role) VALUES ($1, $2, $3)
@@ -324,6 +353,10 @@ pub(crate) async fn redeem_invite(
     .bind(role)
     .execute(&mut *tx)
     .await?;
+    if profile != Profile::Adult {
+        let p = crate::members::initial_policy(profile, access_until);
+        crate::members::write_policy(&mut *tx, household_id, user_id, &p).await?;
+    }
     Ok(household_id)
 }
 

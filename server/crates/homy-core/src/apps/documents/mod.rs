@@ -57,6 +57,8 @@ pub struct Document {
     pub size_bytes: i64,
     /// The member whose own space holds it; `None` for the Family space.
     pub owner_id: Option<Uuid>,
+    /// Waiting for a guardian to share it with the Family.
+    pub awaiting_approval: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -162,7 +164,8 @@ pub struct TagCount {
 }
 
 const SELECT: &str = "SELECT d.id, d.folder_id, d.title, d.kind, d.doc_date, d.notes, d.tags, \
-     d.status, f.filename, f.mime, f.size_bytes, d.owner_id, d.created_at, d.updated_at \
+     d.status, f.filename, f.mime, f.size_bytes, d.owner_id, \
+     (d.family_requested_at IS NOT NULL) AS awaiting_approval, d.created_at, d.updated_at \
      FROM documents d JOIN files f ON f.id = d.file_id";
 
 /// Trim, lowercase, dedupe; at most 20 tags of 40 characters.
@@ -227,7 +230,7 @@ pub async fn upload(
         Some(s) => s,
         None => spaces::default_space(db, user_id).await?,
     };
-    let owner = v.owner_for(space);
+    let (owner, awaiting) = spaces::place(db, household_id, user_id, space).await?;
     let file_id = files::store(
         db,
         storage,
@@ -268,6 +271,7 @@ pub async fn upload(
     )
     .await?;
     tx.commit().await?;
+    spaces::set_awaiting(db, "documents", doc_id, awaiting).await?;
     get_document(db, v, doc_id).await
 }
 

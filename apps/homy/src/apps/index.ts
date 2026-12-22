@@ -1,4 +1,4 @@
-import { APP_IDS, type AppId, useEnabledApps } from "@homy/core";
+import { APP_IDS, type AppId, useEnabledApps, useIsGuest } from "@homy/core";
 import { useMemo } from "react";
 import { type AppManifest, coreModules, type ModuleDef } from "@/lib/modules";
 import { manifest as accounts } from "./accounts/manifest";
@@ -34,7 +34,17 @@ export function useApps(): AppManifest[] {
 }
 
 /** The navigation: core modules, then the apps that are on. */
+/** Today and the Inbox; guests have no Inbox. */
+export function useCoreModules(): ModuleDef[] {
+  const guest = useIsGuest();
+  return useMemo(
+    () => (guest ? coreModules.filter((m) => m.id !== "inbox") : coreModules),
+    [guest],
+  );
+}
+
 export function useModules(): ModuleDef[] {
   const apps = useApps();
-  return useMemo(() => [...coreModules, ...apps], [apps]);
+  const core = useCoreModules();
+  return useMemo(() => [...core, ...apps], [core, apps]);
 }

@@ -24,6 +24,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Download,
   FolderPlus,
   Images,
@@ -500,7 +501,11 @@ function Thumb({
       )}
       {mine && (
         <span className="absolute top-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-black/45 text-white">
-          <Lock className="size-3" aria-hidden />
+          {photo.awaiting_approval ? (
+            <Clock className="size-3" aria-label={t("spaces.awaiting")} />
+          ) : (
+            <Lock className="size-3" aria-hidden />
+          )}
         </span>
       )}
       {selecting && (
@@ -616,24 +621,36 @@ function Lightbox({
                 ) : (
                   <Lock className="size-3" aria-hidden />
                 )}
-                {ownership === "family" ? t("spaces.family") : t("spaces.private")}
+                {ownership === "family"
+                  ? t("spaces.family")
+                  : photo.awaiting_approval
+                    ? t("spaces.awaiting")
+                    : t("spaces.private")}
                 {photo.width && photo.height ? ` · ${photo.width} × ${photo.height}` : ""}
               </p>
             </div>
-            <Button
-              variant="ghost"
-              className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
-              disabled={move.isPending}
-              onClick={() =>
-                move.mutate(
-                  { id: photo.id, space: ownership === "family" ? "mine" : "family" },
-                  { onSuccess: () => toast.success(t("spaces.moved")), onError },
-                )
-              }
-            >
-              {ownership === "family" ? <Lock /> : <Users />}
-              {ownership === "family" ? t("spaces.moveToMine") : t("spaces.moveToFamily")}
-            </Button>
+            {!photo.awaiting_approval && (
+              <Button
+                variant="ghost"
+                className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
+                disabled={move.isPending}
+                onClick={() =>
+                  move.mutate(
+                    { id: photo.id, space: ownership === "family" ? "mine" : "family" },
+                    {
+                      onSuccess: (p) =>
+                        toast.success(
+                          p.awaiting_approval ? t("spaces.askedToShare") : t("spaces.moved"),
+                        ),
+                      onError,
+                    },
+                  )
+                }
+              >
+                {ownership === "family" ? <Lock /> : <Users />}
+                {ownership === "family" ? t("spaces.moveToMine") : t("spaces.moveToFamily")}
+              </Button>
+            )}
             {album && (
               <Button
                 variant="ghost"

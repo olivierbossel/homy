@@ -7,7 +7,7 @@ import {
   useOwnership,
 } from "@homy/core";
 import { cn } from "cn";
-import { Lock, Users } from "lucide-react";
+import { Clock, Lock, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -116,6 +116,32 @@ export function PrivateMark({
         </span>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A child's upload waiting for a guardian to share it with the Family. */
+export function AwaitingMark({
+  className,
+  label = false,
+}: {
+  className?: string;
+  label?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          role="img"
+          aria-label={t("spaces.awaiting")}
+          className={cn("inline-flex shrink-0 items-center gap-1 text-muted-foreground", className)}
+        >
+          <Clock className="size-3.5" aria-hidden />
+          {label && <span className="text-xs">{t("spaces.awaiting")}</span>}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{t("spaces.awaitingHint")}</TooltipContent>
     </Tooltip>
   );
 }

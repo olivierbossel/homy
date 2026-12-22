@@ -1,4 +1,4 @@
-import { useCurrentHousehold, useSession } from "@homy/core";
+import { ApiError, useCurrentHousehold, useIsGuest, useMe, useSession } from "@homy/core";
 import {
   createRootRoute,
   createRoute,
@@ -7,6 +7,7 @@ import {
   Outlet,
 } from "@tanstack/react-router";
 import { allApps } from "@/apps";
+import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
 import { AppShell } from "@/components/shell/app-shell";
 import { ConnectPage } from "@/routes/connect";
@@ -31,7 +32,12 @@ function Protected() {
 
 /** A new household's owner chooses its apps once before anything else. */
 function Shell() {
+  const me = useMe();
   const household = useCurrentHousehold();
+  // A member who can't open the household any more (a guest past their last day).
+  if (me.error instanceof ApiError && me.error.status === 403) {
+    return <AccessEnded message={me.error.message} />;
+  }
   const page =
     household && !household.apps_setup_done && household.role === "owner" ? (
       <SetupAppsPage />
@@ -44,6 +50,11 @@ function Shell() {
       {page}
     </>
   );
+}
+
+/** Guests have no Inbox. */
+function InboxRoute() {
+  return useIsGuest() ? <Navigate to="/" /> : <InboxPage />;
 }
 
 /** Auth pages: bounce to the app when already signed in. */
@@ -63,7 +74,7 @@ const routeTree = root.addChildren([
   app.addChildren([
     createRoute({ getParentRoute: () => app, path: "/", component: TodayPage }),
     createRoute({ getParentRoute: () => app, path: "/settings", component: SettingsPage }),
-    createRoute({ getParentRoute: () => app, path: "/inbox", component: InboxPage }),
+    createRoute({ getParentRoute: () => app, path: "/inbox", component: InboxRoute }),
     // App routes always exist; a turned-off app says so instead of its page.
     ...allApps.map((m) =>
       createRoute({

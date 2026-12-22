@@ -30,6 +30,8 @@ pub struct Photo {
     pub id: Uuid,
     /// The member whose own space holds it; `None` for the Family space.
     pub owner_id: Option<Uuid>,
+    /// Waiting for a guardian to share it with the Family.
+    pub awaiting_approval: bool,
     /// `pending` until the thumbnail is made, then `ready` (or `failed`).
     pub status: String,
     /// When it was taken (from EXIF), if known.
@@ -49,7 +51,7 @@ impl Photo {
     }
 }
 
-const SELECT: &str = "SELECT p.id, p.owner_id, p.status, p.taken_at, p.width, p.height, \
+const SELECT: &str = "SELECT p.id, p.owner_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, p.status, p.taken_at, p.width, p.height, \
      f.filename, f.mime, f.size_bytes, p.created_at FROM photos p JOIN files f ON f.id = p.file_id";
 
 #[derive(Debug, Default, Deserialize, IntoParams)]
@@ -143,7 +145,7 @@ pub async fn upload(db: &PgPool, storage: &Storage, v: &Viewer, input: NewPhoto)
         Some(s) => s,
         None => spaces::default_space(db, v.user_id).await?,
     };
-    let owner = v.owner_for(space);
+    let (owner, awaiting) = spaces::place(db, v.household_id, v.user_id, space).await?;
     let file_id = files::store(
         db,
         storage,
@@ -158,6 +160,7 @@ pub async fn upload(db: &PgPool, storage: &Storage, v: &Viewer, input: NewPhoto)
     let mut tx = db.begin().await?;
     let id = insert(&mut tx, v.household_id, file_id, owner, v.user_id).await?;
     tx.commit().await?;
+    spaces::set_awaiting(db, "photos", id, awaiting).await?;
     get(db, v, id).await
 }
 

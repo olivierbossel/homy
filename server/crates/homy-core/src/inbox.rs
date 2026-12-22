@@ -595,9 +595,10 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
             None => spaces::default_space(db, sender.or(user_id)).await?,
         }
     };
-    let owner = match space {
-        Space::Family => None,
-        Space::Mine => sender.or(user_id),
+    let (owner, awaiting) = if as_invoice {
+        (None, false)
+    } else {
+        spaces::place(db, household_id, sender.or(user_id), space).await?
     };
     if let Some(folder) = req.folder_id
         && spaces::visible_owner(db, v, "folders", folder)
@@ -713,6 +714,7 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     )
     .await?;
     tx.commit().await?;
+    spaces::set_awaiting(db, "documents", doc_id, awaiting).await?;
     get(db, v, id).await
 }
 
@@ -743,10 +745,7 @@ async fn file_photo(
         Some(s) => s,
         None => spaces::default_space(db, member).await?,
     };
-    let owner = match space {
-        Space::Family => None,
-        Space::Mine => member,
-    };
+    let (owner, awaiting) = spaces::place(db, household_id, member, space).await?;
     let mut tx = db.begin().await?;
     sqlx::query("UPDATE files SET owner_id = $2 WHERE id = $1")
         .bind(file_id)
@@ -763,6 +762,7 @@ async fn file_photo(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    spaces::set_awaiting(db, "photos", photo_id, awaiting).await?;
     get(db, v, id).await
 }
 

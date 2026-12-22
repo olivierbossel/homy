@@ -17,6 +17,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { initials } from "@/components/shell/nav";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -41,6 +43,7 @@ import { AppList } from "./settings-apps";
 const QUOTA_GB = [1, 5, 20, 50] as const;
 const MESSAGES = [50, 200, 500, 1000] as const;
 const SCANS = [20, 50, 200] as const;
+const GUEST_APPS: AppId[] = ["calendar", "shopping"];
 
 /** Owner only: what one member may use, with their usage this month. */
 export function MemberSheet({
@@ -95,14 +98,17 @@ function MemberControls({ userId }: { userId: string }) {
   const u = usage.data;
   const quota = p.storage_quota_bytes ?? quotas.data?.default_quota_bytes ?? null;
   const lng = i18n.language;
-  const appsOn = householdApps.filter((a) => !p.disabled_apps.includes(a));
   const child = p.profile === "child";
+  const guest = p.profile === "guest";
+  // A guest can only ever have Calendar and Shopping.
+  const offerable = guest ? householdApps.filter((a) => GUEST_APPS.includes(a)) : householdApps;
+  const appsOn = offerable.filter((a) => !p.disabled_apps.includes(a));
 
   return (
     <div className="grid gap-8 p-6">
       <Block title={t("members.profile")}>
-        <div className="grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
-          {(["adult", "child"] as const).map((profile) => (
+        <div className="grid grid-cols-3 gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
+          {(["adult", "child", "guest"] as const).map((profile) => (
             <button
               key={profile}
               type="button"
@@ -120,15 +126,43 @@ function MemberControls({ userId }: { userId: string }) {
           ))}
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          {child ? t("members.childHint") : t("members.privacy")}
+          {guest ? t("members.guestHint") : child ? t("members.childHint") : t("members.privacy")}
           {child && <> {t("members.privacyChild")}</>}
         </p>
+        {guest && (
+          <div className="mt-4 grid gap-2">
+            <Label htmlFor="guest-last-day">{t("members.lastDay")}</Label>
+            <Input
+              id="guest-last-day"
+              type="date"
+              className="h-11 w-44 rounded-xl"
+              defaultValue={p.access_until ?? ""}
+              key={p.access_until ?? "none"}
+              onBlur={(e) => {
+                const v = e.target.value || null;
+                if (v !== (p.access_until ?? null)) save({ access_until: v });
+              }}
+            />
+            <p className="text-sm text-muted-foreground">{t("members.lastDayHint")}</p>
+          </div>
+        )}
+        {child && (
+          <div className="mt-4">
+            <ToggleRow
+              id="uploads-approval"
+              label={t("members.approval")}
+              hint={t("members.approvalHint")}
+              checked={p.uploads_need_approval}
+              onChange={(uploads_need_approval) => save({ uploads_need_approval })}
+            />
+          </div>
+        )}
       </Block>
 
       <Block title={t("members.apps")} hint={t("members.appsHint")}>
         <AppList
           value={appsOn}
-          only={householdApps}
+          only={offerable}
           forMember
           onChange={(next: AppId[]) =>
             save({ disabled_apps: householdApps.filter((a) => !next.includes(a)) })
@@ -136,79 +170,49 @@ function MemberControls({ userId }: { userId: string }) {
         />
       </Block>
 
-      <Block title={t("members.storage")}>
-        <LimitSelect
-          label={t("members.quota")}
-          value={p.storage_quota_bytes == null ? "default" : String(p.storage_quota_bytes / GB)}
-          options={[
-            {
-              value: "default",
-              label: `${t("members.quotaDefault")} · ${
-                quotas.data?.default_quota_bytes != null
-                  ? formatBytes(quotas.data.default_quota_bytes, lng)
-                  : t("members.noLimit")
-              }`,
-            },
-            ...[
-              ...new Set([
-                ...QUOTA_GB,
-                ...(p.storage_quota_bytes != null ? [p.storage_quota_bytes / GB] : []),
-              ]),
-            ]
-              .sort((a, b) => a - b)
-              .map((g) => ({ value: String(g), label: formatBytes(g * GB, lng) })),
-          ]}
-          onChange={(v) => save({ storage_quota_bytes: v === "default" ? null : Number(v) * GB })}
-        />
-        {u && (
-          <Meter
-            text={
-              quota != null
-                ? t("members.used", {
-                    used: formatBytes(u.storage_used_bytes, lng),
-                    limit: formatBytes(quota, lng),
-                  })
-                : t("members.usedNoLimit", { used: formatBytes(u.storage_used_bytes, lng) })
-            }
-            share={usedShare(u.storage_used_bytes, quota)}
+      {!guest && (
+        <Block title={t("members.storage")}>
+          <LimitSelect
+            label={t("members.quota")}
+            value={p.storage_quota_bytes == null ? "default" : String(p.storage_quota_bytes / GB)}
+            options={[
+              {
+                value: "default",
+                label: `${t("members.quotaDefault")} · ${
+                  quotas.data?.default_quota_bytes != null
+                    ? formatBytes(quotas.data.default_quota_bytes, lng)
+                    : t("members.noLimit")
+                }`,
+              },
+              ...[
+                ...new Set([
+                  ...QUOTA_GB,
+                  ...(p.storage_quota_bytes != null ? [p.storage_quota_bytes / GB] : []),
+                ]),
+              ]
+                .sort((a, b) => a - b)
+                .map((g) => ({ value: String(g), label: formatBytes(g * GB, lng) })),
+            ]}
+            onChange={(v) => save({ storage_quota_bytes: v === "default" ? null : Number(v) * GB })}
           />
-        )}
-      </Block>
+          {u && (
+            <Meter
+              text={
+                quota != null
+                  ? t("members.used", {
+                      used: formatBytes(u.storage_used_bytes, lng),
+                      limit: formatBytes(quota, lng),
+                    })
+                  : t("members.usedNoLimit", { used: formatBytes(u.storage_used_bytes, lng) })
+              }
+              share={usedShare(u.storage_used_bytes, quota)}
+            />
+          )}
+        </Block>
+      )}
 
-      <Block title={t("members.ai")}>
-        <ToggleRow
-          id="ai-enabled"
-          label={t("members.aiEnabled")}
-          hint={t("members.aiEnabledHint")}
-          checked={p.ai_enabled}
-          onChange={(ai_enabled) => save({ ai_enabled })}
-        />
-        {p.ai_enabled && (
-          <div className="mt-4 grid gap-5">
-            <CountLimit
-              label={t("members.messages")}
-              value={p.ai_monthly_messages}
-              choices={MESSAGES}
-              used={u?.messages_used}
-              onChange={(ai_monthly_messages) => save({ ai_monthly_messages })}
-            />
-            <CountLimit
-              label={t("members.scans")}
-              value={p.ai_monthly_scans}
-              choices={SCANS}
-              used={u?.scans_used}
-              onChange={(ai_monthly_scans) => save({ ai_monthly_scans })}
-            />
-          </div>
-        )}
-        <div className="mt-4 grid gap-1">
-          <ToggleRow
-            id="can-write"
-            label={t("members.canWrite")}
-            hint={t("members.canWriteHint")}
-            checked={p.assistant_can_write}
-            onChange={(assistant_can_write) => save({ assistant_can_write })}
-          />
+      {guest ? (
+        <Block title={t("members.ai")}>
           <ToggleRow
             id="channels"
             label={t("members.channels")}
@@ -216,8 +220,52 @@ function MemberControls({ userId }: { userId: string }) {
             checked={p.channels_allowed}
             onChange={(channels_allowed) => save({ channels_allowed })}
           />
-        </div>
-      </Block>
+        </Block>
+      ) : (
+        <Block title={t("members.ai")}>
+          <ToggleRow
+            id="ai-enabled"
+            label={t("members.aiEnabled")}
+            hint={t("members.aiEnabledHint")}
+            checked={p.ai_enabled}
+            onChange={(ai_enabled) => save({ ai_enabled })}
+          />
+          {p.ai_enabled && (
+            <div className="mt-4 grid gap-5">
+              <CountLimit
+                label={t("members.messages")}
+                value={p.ai_monthly_messages}
+                choices={MESSAGES}
+                used={u?.messages_used}
+                onChange={(ai_monthly_messages) => save({ ai_monthly_messages })}
+              />
+              <CountLimit
+                label={t("members.scans")}
+                value={p.ai_monthly_scans}
+                choices={SCANS}
+                used={u?.scans_used}
+                onChange={(ai_monthly_scans) => save({ ai_monthly_scans })}
+              />
+            </div>
+          )}
+          <div className="mt-4 grid gap-1">
+            <ToggleRow
+              id="can-write"
+              label={t("members.canWrite")}
+              hint={t("members.canWriteHint")}
+              checked={p.assistant_can_write}
+              onChange={(assistant_can_write) => save({ assistant_can_write })}
+            />
+            <ToggleRow
+              id="channels"
+              label={t("members.channels")}
+              hint={t("members.channelsHint")}
+              checked={p.channels_allowed}
+              onChange={(channels_allowed) => save({ channels_allowed })}
+            />
+          </div>
+        </Block>
+      )}
     </div>
   );
 }

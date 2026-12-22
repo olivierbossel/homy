@@ -1,6 +1,7 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi, useSession } from "../provider";
+import { useIsGuest } from "./members";
 
 export type InboxItem = Schemas["InboxItem"];
 export type Extraction = Schemas["Extraction"];
@@ -16,8 +17,11 @@ const inboxKeys = {
 export function useInbox(status: InboxStatus = "open") {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
+  const guest = useIsGuest();
   return useQuery({
     queryKey: inboxKeys.list(hid, status),
+    // Guests have no Inbox.
+    enabled: !guest,
     queryFn: async () => unwrap(await api.GET("/api/inbox", { params: { query: { status } } })),
     // Keep polling while something is being read.
     refetchInterval: (q) => ((q.state.data?.counts.processing ?? 0) > 0 ? 2500 : 30_000),

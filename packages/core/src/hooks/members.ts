@@ -8,6 +8,47 @@ export type MemberPolicy = Schemas["MemberPolicy"];
 export type MemberUsage = Schemas["MemberUsage"];
 export type Preferences = Schemas["Preferences"];
 export type Profile = Schemas["Profile"];
+export type Approval = Schemas["Approval"];
+
+/** A guest sees the Family calendar and lists only: no Inbox, no files. */
+export function useIsGuest(): boolean {
+  return useMe().data?.policy.profile === "guest";
+}
+
+/** Uploads children asked to share with the Family; empty for members who supervise no one. */
+export function useApprovals() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const me = useMe().data;
+  return useQuery({
+    queryKey: keys.approvals(hid),
+    enabled: !!me && me.role !== "member",
+    queryFn: async () => unwrap(await api.GET("/api/households/current/approvals")),
+  });
+}
+
+/** Share a waiting upload with the Family (`approve`), or leave it in the child's space. */
+export function useDecideApproval() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (arg: { kind: string; id: string; approve: boolean }) => {
+      unwrap(
+        await api.POST("/api/households/current/approvals/{kind}/{id}", {
+          params: { path: { kind: arg.kind, id: arg.id } },
+          body: { approve: arg.approve },
+        }),
+      );
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.approvals(hid) });
+      void qc.invalidateQueries({
+        predicate: (q) => q.queryKey[0] === "documents" || q.queryKey[0] === "photos",
+      });
+    },
+  });
+}
 
 /** A member's policy (owner, or the member themself). */
 export function useMemberPolicy(userId: string | null) {

@@ -50,8 +50,8 @@ export function useUpdateHousehold() {
 export function useCreateInvite() {
   const api = useApi();
   return useMutation({
-    mutationFn: async (role: Schemas["Role"]) =>
-      unwrap(await api.POST("/api/households/current/invites", { body: { role } })),
+    mutationFn: async (body: Schemas["CreateInvite"]) =>
+      unwrap(await api.POST("/api/households/current/invites", { body })),
   });
 }
 

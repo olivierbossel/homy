@@ -7,6 +7,7 @@ use axum::{
 };
 use homy_core::{
     Result,
+    approvals::{self, Approval, Decision},
     members::{
         self, HouseholdQuotas, MemberPolicy, MemberUsage, Preferences, SpaceStorage, UpdatePolicy,
     },
@@ -22,6 +23,29 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(my_preferences, update_my_preferences))
         .routes(routes!(household_quotas, set_household_quotas))
         .routes(routes!(household_storage))
+        .routes(routes!(list_approvals))
+        .routes(routes!(decide_approval))
+}
+
+/// Uploads children asked to share with the Family, for their guardians (owner and admins).
+#[utoipa::path(get, path = "/households/current/approvals", tag = "members",
+    responses((status = 200, body = Vec<Approval>)))]
+async fn list_approvals(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Approval>>> {
+    Ok(Json(approvals::list(&s.db, &a).await?))
+}
+
+/// Share a waiting upload with the Family, or leave it in the child's own space.
+#[utoipa::path(post, path = "/households/current/approvals/{kind}/{id}", tag = "members",
+    params(("kind" = String, Path, description = "`document` or `photo`")),
+    request_body = Decision, responses((status = 204), (status = 403), (status = 404)))]
+async fn decide_approval(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((kind, id)): Path<(String, Uuid)>,
+    Json(input): Json<Decision>,
+) -> Result<axum::http::StatusCode> {
+    approvals::decide(&s.db, &a, &kind, id, input.approve).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 /// A member's policy. The owner reads anyone's; a member their own.

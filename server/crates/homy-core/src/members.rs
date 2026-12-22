@@ -14,7 +14,8 @@ use uuid::Uuid;
 
 const GB: i64 = 1024 * 1024 * 1024;
 
-/// Adults manage themselves; children are supervised by the owner and admins.
+/// Adults manage themselves; children are supervised by the owner and admins; guests (a
+/// babysitter, grandparents) only see the Family calendar and lists, until a date.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema,
 )]
@@ -24,6 +25,7 @@ pub enum Profile {
     #[default]
     Adult,
     Child,
+    Guest,
 }
 
 /// What the owner lets a member use.
@@ -43,6 +45,10 @@ pub struct MemberPolicy {
     pub channels_allowed: bool,
     /// The assistant may create and change things for this member.
     pub assistant_can_write: bool,
+    /// A guest's last day; `None` means no end.
+    pub access_until: Option<NaiveDate>,
+    /// A child's uploads to Family wait for a guardian.
+    pub uploads_need_approval: bool,
 }
 
 impl Default for MemberPolicy {
@@ -56,6 +62,8 @@ impl Default for MemberPolicy {
             ai_monthly_scans: None,
             channels_allowed: true,
             assistant_can_write: true,
+            access_until: None,
+            uploads_need_approval: false,
         }
     }
 }
@@ -80,14 +88,44 @@ impl MemberPolicy {
             ai_monthly_scans: Some(50),
             channels_allowed: true,
             assistant_can_write: false,
+            access_until: None,
+            uploads_need_approval: true,
         }
     }
+
+    /// Defaults applied when a member becomes a guest: Calendar and Shopping, no files, no AI.
+    pub fn guest() -> Self {
+        MemberPolicy {
+            profile: Profile::Guest,
+            disabled_apps: AppId::ALL
+                .into_iter()
+                .filter(|a| !GUEST_APPS.contains(a))
+                .collect(),
+            storage_quota_bytes: Some(0),
+            ai_enabled: false,
+            ai_monthly_messages: None,
+            ai_monthly_scans: None,
+            channels_allowed: false,
+            assistant_can_write: false,
+            access_until: None,
+            uploads_need_approval: false,
+        }
+    }
+}
+
+/// The only apps a guest can have.
+pub const GUEST_APPS: [AppId; 2] = [AppId::Calendar, AppId::Shopping];
+
+/// The guest's access has ended (their last day is before `today`).
+pub fn guest_expired(p: &MemberPolicy, today: NaiveDate) -> bool {
+    p.profile == Profile::Guest && p.access_until.is_some_and(|d| d < today)
 }
 
 /// Membership columns loaded with every request (`m` = household_members, `h` = households).
 pub(crate) const ACCESS_COLUMNS: &str = "m.household_id, m.role, h.disabled_apps AS household_disabled, \
      m.profile, m.disabled_apps, m.storage_quota_bytes, m.ai_enabled, m.ai_monthly_messages, \
-     m.ai_monthly_scans, m.channels_allowed, m.assistant_can_write";
+     m.ai_monthly_scans, m.channels_allowed, m.assistant_can_write, m.access_until, \
+     m.uploads_need_approval";
 
 #[derive(FromRow)]
 pub(crate) struct AccessRow {
@@ -102,6 +140,8 @@ pub(crate) struct AccessRow {
     ai_monthly_scans: Option<i32>,
     channels_allowed: bool,
     assistant_can_write: bool,
+    access_until: Option<NaiveDate>,
+    uploads_need_approval: bool,
 }
 
 impl AccessRow {
@@ -119,12 +159,24 @@ impl AccessRow {
             ai_monthly_scans: self.ai_monthly_scans,
             channels_allowed: self.channels_allowed,
             assistant_can_write: self.assistant_can_write,
+            access_until: self.access_until,
+            uploads_need_approval: self.uploads_need_approval,
         }
     }
 
-    /// The household's apps minus the member's own.
+    /// The household's apps minus the member's own; a guest never gets more than Calendar and
+    /// Shopping.
     pub fn apps(&self) -> AppSet {
-        AppSet::from_disabled(&self.household_disabled).without(&self.disabled_apps)
+        let set = AppSet::from_disabled(&self.household_disabled).without(&self.disabled_apps);
+        if self.profile != Profile::Guest {
+            return set;
+        }
+        let others: Vec<&str> = AppId::ALL
+            .into_iter()
+            .filter(|a| !GUEST_APPS.contains(a))
+            .map(|a| a.as_str())
+            .collect();
+        set.without(&others)
     }
 
     /// Build the request context once the supervised members are known.
@@ -134,6 +186,13 @@ impl AccessRow {
         user_id: Uuid,
         via: AuthVia,
     ) -> Result<AuthContext> {
+        let policy = self.policy();
+        if guest_expired(&policy, Utc::now().date_naive()) {
+            return Err(Error::Forbidden(format!(
+                "guest access ended on {}",
+                policy.access_until.unwrap_or_default()
+            )));
+        }
         let supervised = supervised(db, self.household_id, self.role).await?;
         Ok(AuthContext {
             user_id,
@@ -141,7 +200,7 @@ impl AccessRow {
             role: self.role,
             via,
             apps: self.apps(),
-            policy: self.policy(),
+            policy,
             supervised,
         })
     }
@@ -216,6 +275,12 @@ pub struct UpdatePolicy {
     pub ai_monthly_scans: Option<Option<i32>>,
     pub channels_allowed: Option<bool>,
     pub assistant_can_write: Option<bool>,
+    /// A guest's last day; `null` for no end. Ignored for other profiles.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<NaiveDate>)]
+    pub access_until: Option<Option<NaiveDate>>,
+    /// Only for children.
+    pub uploads_need_approval: Option<bool>,
 }
 
 fn apply(mut p: MemberPolicy, u: UpdatePolicy) -> Result<MemberPolicy> {
@@ -224,6 +289,7 @@ fn apply(mut p: MemberPolicy, u: UpdatePolicy) -> Result<MemberPolicy> {
     {
         p = match profile {
             Profile::Child => MemberPolicy::child(),
+            Profile::Guest => MemberPolicy::guest(),
             Profile::Adult => MemberPolicy::default(),
         };
     }
@@ -250,6 +316,18 @@ fn apply(mut p: MemberPolicy, u: UpdatePolicy) -> Result<MemberPolicy> {
     if let Some(v) = u.assistant_can_write {
         p.assistant_can_write = v;
     }
+    if let Some(v) = u.access_until {
+        p.access_until = v;
+    }
+    if let Some(v) = u.uploads_need_approval {
+        p.uploads_need_approval = v;
+    }
+    if p.profile != Profile::Guest {
+        p.access_until = None;
+    }
+    if p.profile != Profile::Child {
+        p.uploads_need_approval = false;
+    }
     if p.storage_quota_bytes.is_some_and(|q| q < 0)
         || p.ai_monthly_messages.is_some_and(|q| q < 0)
         || p.ai_monthly_scans.is_some_and(|q| q < 0)
@@ -257,6 +335,54 @@ fn apply(mut p: MemberPolicy, u: UpdatePolicy) -> Result<MemberPolicy> {
         return Err(Error::validation("limits cannot be negative"));
     }
     Ok(p)
+}
+
+/// Store a member's policy.
+pub(crate) async fn write_policy<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    household_id: Uuid,
+    user_id: Uuid,
+    p: &MemberPolicy,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE household_members SET profile = $3, disabled_apps = $4, storage_quota_bytes = $5,
+                ai_enabled = $6, ai_monthly_messages = $7, ai_monthly_scans = $8,
+                channels_allowed = $9, assistant_can_write = $10, access_until = $11,
+                uploads_need_approval = $12
+         WHERE household_id = $1 AND user_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .bind(p.profile)
+    .bind(
+        p.disabled_apps
+            .iter()
+            .map(|a| a.as_str())
+            .collect::<Vec<_>>(),
+    )
+    .bind(p.storage_quota_bytes)
+    .bind(p.ai_enabled)
+    .bind(p.ai_monthly_messages)
+    .bind(p.ai_monthly_scans)
+    .bind(p.channels_allowed)
+    .bind(p.assistant_can_write)
+    .bind(p.access_until)
+    .bind(p.uploads_need_approval)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The policy a new member starts with.
+pub fn initial_policy(profile: Profile, access_until: Option<NaiveDate>) -> MemberPolicy {
+    match profile {
+        Profile::Adult => MemberPolicy::default(),
+        Profile::Child => MemberPolicy::child(),
+        Profile::Guest => MemberPolicy {
+            access_until,
+            ..MemberPolicy::guest()
+        },
+    }
 }
 
 /// Change a member's policy. Owner only; owners are never restricted.
@@ -272,29 +398,10 @@ pub async fn update_policy(
         return Err(Error::validation("owners have no limits"));
     }
     let p = apply(row.policy(), input)?;
-    sqlx::query(
-        "UPDATE household_members SET profile = $3, disabled_apps = $4, storage_quota_bytes = $5,
-                ai_enabled = $6, ai_monthly_messages = $7, ai_monthly_scans = $8,
-                channels_allowed = $9, assistant_can_write = $10
-         WHERE household_id = $1 AND user_id = $2",
-    )
-    .bind(ctx.household_id)
-    .bind(user_id)
-    .bind(p.profile)
-    .bind(
-        p.disabled_apps
-            .iter()
-            .map(|a| a.as_str())
-            .collect::<Vec<_>>(),
-    )
-    .bind(p.storage_quota_bytes)
-    .bind(p.ai_enabled)
-    .bind(p.ai_monthly_messages)
-    .bind(p.ai_monthly_scans)
-    .bind(p.channels_allowed)
-    .bind(p.assistant_can_write)
-    .execute(db)
-    .await?;
+    if p.profile == Profile::Guest && row.role != Role::Member {
+        return Err(Error::validation("admins cannot be guests"));
+    }
+    write_policy(db, ctx.household_id, user_id, &p).await?;
     Ok(p)
 }
 

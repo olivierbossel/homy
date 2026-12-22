@@ -2322,6 +2322,80 @@
         }
       }
     },
+    "/api/households/current/approvals": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Uploads children asked to share with the Family, for their guardians (owner and admins).",
+        "operationId": "list_approvals",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Approval"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/households/current/approvals/{kind}/{id}": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Share a waiting upload with the Family, or leave it in the child's own space.",
+        "operationId": "decide_approval",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`document` or `photo`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/households/current/apps": {
       "put": {
         "tags": [
@@ -4902,6 +4976,43 @@
           }
         }
       },
+      "Approval": {
+        "type": "object",
+        "description": "A document or photo waiting to go to the Family.",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "owner_id",
+          "owner_name",
+          "requested_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`document` or `photo`."
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "owner_name": {
+            "type": "string"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string",
+            "description": "The document's title, or the photo's file name."
+          }
+        }
+      },
       "AssistantMessage": {
         "type": "object",
         "description": "A message as shown in the app.",
@@ -5374,6 +5485,18 @@
           "role"
         ],
         "properties": {
+          "access_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "A guest's last day."
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile",
+            "description": "`guest` (Calendar and Shopping only) or `child`; default `adult`."
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           }
@@ -5409,6 +5532,18 @@
           }
         ]
       },
+      "Decision": {
+        "type": "object",
+        "required": [
+          "approve"
+        ],
+        "properties": {
+          "approve": {
+            "type": "boolean",
+            "description": "`true` shares it with the Family; `false` leaves it in the child's own space."
+          }
+        }
+      },
       "Document": {
         "type": "object",
         "required": [
@@ -5421,10 +5556,15 @@
           "filename",
           "mime",
           "size_bytes",
+          "awaiting_approval",
           "created_at",
           "updated_at"
         ],
         "properties": {
+          "awaiting_approval": {
+            "type": "boolean",
+            "description": "Waiting for a guardian to share it with the Family."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -6221,15 +6361,26 @@
         "required": [
           "code",
           "role",
+          "profile",
           "expires_at"
         ],
         "properties": {
+          "access_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
           "code": {
             "type": "string"
           },
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -6374,6 +6525,36 @@
           "overdue": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ItemLink": {
+        "type": "object",
+        "description": "An item a tool found or changed: a bill, event, document, photo, contact or shopping list.",
+        "required": [
+          "kind",
+          "id",
+          "label"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day to show, for events."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`bill`, `event`, `document`, `photo`, `contact` or `list`."
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -6613,6 +6794,14 @@
           "joined_at"
         ],
         "properties": {
+          "access_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "A guest's last day."
+          },
           "email": {
             "type": "string"
           },
@@ -6643,9 +6832,18 @@
           "disabled_apps",
           "ai_enabled",
           "channels_allowed",
-          "assistant_can_write"
+          "assistant_can_write",
+          "uploads_need_approval"
         ],
         "properties": {
+          "access_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "A guest's last day; `None` means no end."
+          },
           "ai_enabled": {
             "type": "boolean"
           },
@@ -6690,6 +6888,10 @@
             ],
             "format": "int64",
             "description": "Their own storage quota; `None` means the household default."
+          },
+          "uploads_need_approval": {
+            "type": "boolean",
+            "description": "A child's uploads to Family wait for a guardian."
           }
         }
       },
@@ -7406,6 +7608,7 @@
         "type": "object",
         "required": [
           "id",
+          "awaiting_approval",
           "status",
           "filename",
           "mime",
@@ -7413,6 +7616,10 @@
           "created_at"
         ],
         "properties": {
+          "awaiting_approval": {
+            "type": "boolean",
+            "description": "Waiting for a guardian to share it with the Family."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -7542,10 +7749,11 @@
       },
       "Profile": {
         "type": "string",
-        "description": "Adults manage themselves; children are supervised by the owner and admins.",
+        "description": "Adults manage themselves; children are supervised by the owner and admins; guests (a\nbabysitter, grandparents) only see the Family calendar and lists, until a date.",
         "enum": [
           "adult",
-          "child"
+          "child",
+          "guest"
         ]
       },
       "ProviderKind": {
@@ -8185,7 +8393,8 @@
           "id",
           "name",
           "content",
-          "is_error"
+          "is_error",
+          "links"
         ],
         "properties": {
           "content": {
@@ -8196,6 +8405,13 @@
           },
           "is_error": {
             "type": "boolean"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemLink"
+            },
+            "description": "The items this result found or changed, for the app to link to."
           },
           "name": {
             "type": "string"
@@ -8832,6 +9048,14 @@
         "type": "object",
         "description": "A partial policy change. `null` clears a limit (no limit, or the household quota).",
         "properties": {
+          "access_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "A guest's last day; `null` for no end. Ignored for other profiles."
+          },
           "ai_enabled": {
             "type": [
               "boolean",
@@ -8890,6 +9114,13 @@
               "null"
             ],
             "format": "int64"
+          },
+          "uploads_need_approval": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only for children."
           }
         }
       },

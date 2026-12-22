@@ -4,7 +4,7 @@ import { API_URL } from "../playwright.config";
 
 export { API_URL };
 
-const PASSWORD = "correct horse battery";
+export const PASSWORD = "correct horse battery";
 
 /** A JSON call to the API. */
 export async function api(method: string, path: string, token?: string, body?: unknown) {

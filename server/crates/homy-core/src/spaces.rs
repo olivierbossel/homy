@@ -166,6 +166,47 @@ pub async fn default_space(db: &PgPool, user_id: Option<Uuid>) -> Result<Space> 
 
 /// The `owner_id` of a row, if the row exists in this household and the viewer can see it.
 /// `table` is a constant from the caller, never user input.
+/// Where an item `actor` puts in `space` goes: `(owner, awaiting approval)`. A member whose uploads
+/// need approval keeps a Family item in their own space until a guardian shares it.
+pub async fn place(
+    db: &PgPool,
+    household_id: Uuid,
+    actor: Option<Uuid>,
+    space: Space,
+) -> Result<(Option<Uuid>, bool)> {
+    let Some(actor) = actor else {
+        return Ok((None, false));
+    };
+    if space == Space::Mine {
+        return Ok((Some(actor), false));
+    }
+    let wait: Option<bool> = sqlx::query_scalar(
+        "SELECT uploads_need_approval FROM household_members WHERE household_id = $1 AND user_id = $2",
+    )
+    .bind(household_id)
+    .bind(actor)
+    .fetch_optional(db)
+    .await?;
+    Ok(if wait == Some(true) {
+        (Some(actor), true)
+    } else {
+        (None, false)
+    })
+}
+
+/// Mark an uploaded document or photo as waiting for a guardian (or not).
+pub(crate) async fn set_awaiting(db: &PgPool, table: &str, id: Uuid, wait: bool) -> Result<()> {
+    debug_assert!(matches!(table, "documents" | "photos"));
+    sqlx::query(&format!(
+        "UPDATE {table} SET family_requested_at = CASE WHEN $2 THEN now() END WHERE id = $1"
+    ))
+    .bind(id)
+    .bind(wait)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn visible_owner(
     db: &PgPool,
     viewer: &Viewer,
@@ -205,11 +246,23 @@ pub(crate) async fn move_owner(
 ) -> Result<()> {
     let current = visible_owner(db, viewer, table, id).await?;
     // Moving keeps a child's item theirs when a supervisor files it as "Mine".
-    let owner = match (space, current) {
+    let mut owner = match (space, current) {
         (Space::Family, _) => None,
         (Space::Mine, Some(o)) => Some(o),
         (Space::Mine, None) => viewer.user_id,
     };
+    if matches!(table, "documents" | "photos") {
+        // A member who needs approval asks for it instead of sharing.
+        let wait = space == Space::Family
+            && current.is_some()
+            && place(db, viewer.household_id, viewer.user_id, space)
+                .await?
+                .1;
+        if wait {
+            owner = current;
+        }
+        set_awaiting(db, table, id, wait).await?;
+    }
     sqlx::query(&format!(
         "UPDATE {table} SET owner_id = $3 WHERE id = $1 AND household_id = $2"
     ))

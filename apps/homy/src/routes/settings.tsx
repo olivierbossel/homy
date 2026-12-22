@@ -2,6 +2,7 @@ import {
   formatBytes,
   formatDate,
   GB,
+  isoDay,
   mcpUrl,
   type Schemas,
   useApiTokens,
@@ -219,6 +220,8 @@ function MembersSettings() {
   const remove = useRemoveMember();
   const invite = useCreateInvite();
   const [role, setRole] = useState<Schemas["Role"]>("member");
+  const [profile, setProfile] = useState<Schemas["Profile"]>("adult");
+  const [lastDay, setLastDay] = useState("");
   const [open, setOpen] = useState<Schemas["Member"] | null>(null);
   const canManage = me?.role !== "member";
   const isOwner = me?.role === "owner";
@@ -241,6 +244,17 @@ function MembersSettings() {
                 {m.profile === "child" && (
                   <Badge variant="outline" className="rounded-full">
                     {t("members.child")}
+                  </Badge>
+                )}
+                {m.profile === "guest" && (
+                  <Badge variant="outline" className="rounded-full">
+                    {!m.access_until
+                      ? t("members.guest")
+                      : m.access_until < isoDay()
+                        ? t("members.guestEnded")
+                        : t("members.guestUntil", {
+                            date: formatDate(m.access_until, i18n.language),
+                          })}
                   </Badge>
                 )}
                 <Badge variant="secondary" className="rounded-full">
@@ -277,9 +291,50 @@ function MembersSettings() {
       {canManage && (
         <Section title={t("settings.invite")}>
           <div className="flex flex-wrap items-end gap-3">
+            {isOwner && (
+              <div className="grid gap-2">
+                <Label>{t("settings.inviteAs")}</Label>
+                <Select
+                  value={profile}
+                  onValueChange={(v) => {
+                    setProfile(v as Schemas["Profile"]);
+                    if (v !== "adult") setRole("member");
+                  }}
+                >
+                  <SelectTrigger
+                    className="h-11 w-40 rounded-xl"
+                    aria-label={t("settings.inviteAs")}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="adult">{t("members.adult")}</SelectItem>
+                    <SelectItem value="child">{t("members.child")}</SelectItem>
+                    <SelectItem value="guest">{t("members.guest")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {profile === "guest" && (
+              <div className="grid gap-2">
+                <Label htmlFor="invite-last-day">{t("settings.inviteLastDay")}</Label>
+                <Input
+                  id="invite-last-day"
+                  type="date"
+                  className="h-11 w-44 rounded-xl"
+                  min={isoDay()}
+                  value={lastDay}
+                  onChange={(e) => setLastDay(e.target.value)}
+                />
+              </div>
+            )}
             <div className="grid gap-2">
               <Label>{t("settings.inviteRole")}</Label>
-              <Select value={role} onValueChange={(v) => setRole(v as Schemas["Role"])}>
+              <Select
+                value={role}
+                disabled={profile !== "adult"}
+                onValueChange={(v) => setRole(v as Schemas["Role"])}
+              >
                 <SelectTrigger className="h-11 w-40 rounded-xl">
                   <SelectValue />
                 </SelectTrigger>
@@ -292,7 +347,12 @@ function MembersSettings() {
             <Button
               className="h-11 rounded-full px-5"
               disabled={invite.isPending}
-              onClick={() => invite.mutate(role)}
+              onClick={() =>
+                invite.mutate(
+                  { role, profile, access_until: profile === "guest" && lastDay ? lastDay : null },
+                  { onError: (e) => toast.error(errorMessage(e, t)) },
+                )
+              }
             >
               <UserPlus /> {t("settings.invite")}
             </Button>

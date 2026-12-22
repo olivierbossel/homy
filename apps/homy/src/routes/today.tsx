@@ -3,6 +3,7 @@ import {
   formatMoney,
   inboxTitle,
   useInbox,
+  useIsGuest,
   useMe,
   useTodayCounts,
 } from "@homy/core";
@@ -10,6 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useApps } from "@/apps";
+import { ApprovalsPanel } from "@/components/approvals";
 import { TodayEmpty, TodayPanel } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -22,6 +24,7 @@ export function TodayPage() {
   const { t, i18n } = useTranslation();
   const me = useMe();
   const apps = useApps();
+  const guest = useIsGuest();
   const firstName = me.data?.user.name.split(" ")[0] ?? "";
   const { waiting, urgent } = useTodayCounts();
   const date = new Intl.DateTimeFormat(i18n.language, {
@@ -58,12 +61,15 @@ export function TodayPage() {
       </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
+        <ApprovalsPanel />
         {primary.map((a) => (
           <AppCard key={a.id} app={a} />
         ))}
-        <TodayPanel id="inbox" icon={<Inbox />} title={t("today.toReview")} to="/inbox">
-          <ReviewList />
-        </TodayPanel>
+        {!guest && (
+          <TodayPanel id="inbox" icon={<Inbox />} title={t("today.toReview")} to="/inbox">
+            <ReviewList />
+          </TodayPanel>
+        )}
         {others.map((a) => (
           <AppCard key={a.id} app={a} />
         ))}

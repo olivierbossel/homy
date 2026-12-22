@@ -1,9 +1,9 @@
-import { useCurrentHousehold, useLogout, useMe, useSwitchHousehold } from "@homy/core";
+import { useCurrentHousehold, useIsGuest, useLogout, useMe, useSwitchHousehold } from "@homy/core";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Camera, Check, ChevronsUpDown, LogOut, Menu, Settings, Sparkles } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useApps, useModules } from "@/apps";
+import { useApps, useCoreModules, useModules } from "@/apps";
 import { Logo } from "@/components/logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { coreModules, type ModuleDef, tileStyle } from "@/lib/modules";
+import { type ModuleDef, tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
 import { useSendFiles } from "@/lib/send-files";
 
@@ -193,9 +193,11 @@ export function Dock() {
   const [more, setMore] = useState(false);
   const modules = useModules();
   const apps = useApps();
+  const core = useCoreModules();
+  const guest = useIsGuest();
   // Today and Inbox, then two apps (the ones marked for the dock first).
   const docked: ModuleDef[] = [
-    ...coreModules,
+    ...core,
     ...[...apps.filter((a) => a.dock), ...apps.filter((a) => !a.dock)].slice(0, 2),
   ];
   // The scan button sits in the middle of the dock, whatever the number of items.
@@ -209,7 +211,7 @@ export function Dock() {
     >
       {docked.map((m, i) => (
         <Fragment key={m.id}>
-          {i === scanAt && <ScanButton />}
+          {i === scanAt && !guest && <ScanButton />}
           <Link
             to={m.path}
             aria-label={t(`nav.${m.id}`)}
@@ -224,7 +226,7 @@ export function Dock() {
           </Link>
         </Fragment>
       ))}
-      {scanAt >= docked.length && <ScanButton />}
+      {scanAt >= docked.length && !guest && <ScanButton />}
       <button
         type="button"
         className={dockItem}

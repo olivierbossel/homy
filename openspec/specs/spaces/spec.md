@@ -27,3 +27,11 @@ space and the Family space; its file moves with it.
 #### Scenario: Sharing a private document
 - **WHEN** a member moves their private document to the Family space
 - **THEN** every member can open it
+
+### Requirement: Moving to Family may need approval
+Moving a document or photo to Family SHALL ask for approval instead when the member moving it needs
+approval; a guardian moving a child's item SHALL share it directly.
+
+#### Scenario: Child moves their document
+- **WHEN** a child with approval on moves their own document to Family
+- **THEN** it stays theirs, marked waiting, and appears in the guardian's approvals

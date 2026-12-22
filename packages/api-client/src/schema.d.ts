@@ -823,6 +823,40 @@ export interface paths {
         patch: operations["update_current"];
         trace?: never;
     };
+    "/api/households/current/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Uploads children asked to share with the Family, for their guardians (owner and admins). */
+        get: operations["list_approvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/current/approvals/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share a waiting upload with the Family, or leave it in the child's own space. */
+        post: operations["decide_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households/current/apps": {
         parameters: {
             query?: never;
@@ -1663,6 +1697,20 @@ export interface components {
             id: components["schemas"]["AppId"];
             requires: components["schemas"]["AppId"][];
         };
+        /** @description A document or photo waiting to go to the Family. */
+        Approval: {
+            /** Format: uuid */
+            id: string;
+            /** @description `document` or `photo`. */
+            kind: string;
+            /** Format: uuid */
+            owner_id: string;
+            owner_name: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** @description The document's title, or the photo's file name. */
+            title: string;
+        };
         /** @description A message as shown in the app. */
         AssistantMessage: {
             /** Format: date-time */
@@ -1824,6 +1872,13 @@ export interface components {
             name: string;
         };
         CreateInvite: {
+            /**
+             * Format: date
+             * @description A guest's last day.
+             */
+            access_until?: string | null;
+            /** @description `guest` (Calendar and Shopping only) or `child`; default `adult`. */
+            profile?: components["schemas"]["Profile"];
             role: components["schemas"]["Role"];
         };
         CreateTokenInput: {
@@ -1833,7 +1888,13 @@ export interface components {
             /** @description The secret. Shown only once. */
             secret: string;
         };
+        Decision: {
+            /** @description `true` shares it with the Family; `false` leaves it in the child's own space. */
+            approve: boolean;
+        };
         Document: {
+            /** @description Waiting for a guardian to share it with the Family. */
+            awaiting_approval: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date */
@@ -2103,9 +2164,12 @@ export interface components {
             items: components["schemas"]["InboxItem"][];
         };
         Invite: {
+            /** Format: date */
+            access_until?: string | null;
             code: string;
             /** Format: date-time */
             expires_at: string;
+            profile: components["schemas"]["Profile"];
             role: components["schemas"]["Role"];
         };
         Invoice: {
@@ -2151,6 +2215,19 @@ export interface components {
             };
             /** Format: int64 */
             overdue: number;
+        };
+        /** @description An item a tool found or changed: a bill, event, document, photo, contact or shopping list. */
+        ItemLink: {
+            /**
+             * Format: date
+             * @description The day to show, for events.
+             */
+            date?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description `bill`, `event`, `document`, `photo`, `contact` or `list`. */
+            kind: string;
+            label: string;
         };
         LinkCode: {
             channel: string;
@@ -2220,6 +2297,11 @@ export interface components {
             user: components["schemas"]["User"];
         };
         Member: {
+            /**
+             * Format: date
+             * @description A guest's last day.
+             */
+            access_until?: string | null;
             email: string;
             /** Format: date-time */
             joined_at: string;
@@ -2231,6 +2313,11 @@ export interface components {
         };
         /** @description What the owner lets a member use. */
         MemberPolicy: {
+            /**
+             * Format: date
+             * @description A guest's last day; `None` means no end.
+             */
+            access_until?: string | null;
             ai_enabled: boolean;
             /**
              * Format: int32
@@ -2254,6 +2341,8 @@ export interface components {
              * @description Their own storage quota; `None` means the household default.
              */
             storage_quota_bytes?: number | null;
+            /** @description A child's uploads to Family wait for a guardian. */
+            uploads_need_approval: boolean;
         };
         /** @description A member's use of storage and AI this month, with their limits. */
         MemberUsage: {
@@ -2499,6 +2588,8 @@ export interface components {
             paid_on?: string | null;
         };
         Photo: {
+            /** @description Waiting for a guardian to share it with the Family. */
+            awaiting_approval: boolean;
             /** Format: date-time */
             created_at: string;
             filename: string;
@@ -2548,10 +2639,11 @@ export interface components {
             time_zone?: string | null;
         };
         /**
-         * @description Adults manage themselves; children are supervised by the owner and admins.
+         * @description Adults manage themselves; children are supervised by the owner and admins; guests (a
+         *     babysitter, grandparents) only see the Family calendar and lists, until a date.
          * @enum {string}
          */
-        Profile: "adult" | "child";
+        Profile: "adult" | "child" | "guest";
         /** @enum {string} */
         ProviderKind: "claude" | "ollama" | "off";
         QrBill: {
@@ -2797,6 +2889,8 @@ export interface components {
             content: string;
             id: string;
             is_error: boolean;
+            /** @description The items this result found or changed, for the app to link to. */
+            links: components["schemas"]["ItemLink"][];
             name: string;
         };
         Transaction: {
@@ -2955,6 +3049,11 @@ export interface components {
         };
         /** @description A partial policy change. `null` clears a limit (no limit, or the household quota). */
         UpdatePolicy: {
+            /**
+             * Format: date
+             * @description A guest's last day; `null` for no end. Ignored for other profiles.
+             */
+            access_until?: string | null;
             ai_enabled?: boolean | null;
             /** Format: int32 */
             ai_monthly_messages?: number | null;
@@ -2966,6 +3065,8 @@ export interface components {
             profile?: null | components["schemas"]["Profile"];
             /** Format: int64 */
             storage_quota_bytes?: number | null;
+            /** @description Only for children. */
+            uploads_need_approval?: boolean | null;
         };
         /** @description Partial update; `null` clears `notice_days` and `ends_on`. */
         UpdateSubscription: {
@@ -4700,6 +4801,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Household"];
                 };
+            };
+        };
+    };
+    list_approvals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"][];
+                };
+            };
+        };
+    };
+    decide_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `document` or `photo` */
+                kind: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -26,6 +26,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(file_item))
         .routes(routes!(dismiss_item))
         .routes(routes!(retry_item))
+        .layer(tower_http::add_extension::AddExtensionLayer::new(
+            crate::extract::NoGuests,
+        ))
 }
 
 #[derive(ToSchema)]
