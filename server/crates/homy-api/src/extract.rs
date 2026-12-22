@@ -25,15 +25,7 @@ impl FromRequestParts<AppState> for Auth {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Error> {
         let token =
             bearer(parts).ok_or_else(|| Error::Unauthorized("missing bearer token".into()))?;
-        let household = parts
-            .headers
-            .get("x-household-id")
-            .and_then(|v| v.to_str().ok())
-            .map(|v| {
-                v.parse::<Uuid>()
-                    .map_err(|_| Error::validation("invalid X-Household-Id"))
-            })
-            .transpose()?;
+        let household = household_header(parts)?;
         let ctx = homy_core::auth::authenticate(&state.db, &token, household).await?;
         // Routes of an app carry its id: a turned-off app answers as if it did not exist.
         if let Some(app) = parts.extensions.get::<AppId>() {
@@ -45,6 +37,66 @@ impl FromRequestParts<AppState> for Auth {
             return Err(Error::Forbidden("guests cannot use this".into()));
         }
         Ok(Auth(ctx))
+    }
+}
+
+fn household_header(parts: &Parts) -> Result<Option<Uuid>, Error> {
+    parts
+        .headers
+        .get("x-household-id")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| {
+            v.parse::<Uuid>()
+                .map_err(|_| Error::validation("invalid X-Household-Id"))
+        })
+        .transpose()
+}
+
+/// A signed-in user, whether or not they are in a household yet (creating or joining one).
+pub struct SignedIn {
+    pub user_id: Uuid,
+    token: String,
+    household: Option<Uuid>,
+}
+
+impl FromRequestParts<AppState> for SignedIn {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Error> {
+        let token =
+            bearer(parts).ok_or_else(|| Error::Unauthorized("missing bearer token".into()))?;
+        let household = household_header(parts)?;
+        let user_id = if token.starts_with(homy_core::auth::SESSION_PREFIX) {
+            homy_core::auth::session_user(&state.db, &token).await?.1
+        } else {
+            homy_core::auth::authenticate(&state.db, &token, household)
+                .await?
+                .user_id
+        };
+        Ok(SignedIn {
+            user_id,
+            token,
+            household,
+        })
+    }
+}
+
+impl SignedIn {
+    /// The household this request is bound to, or `None` when the user has none.
+    pub async fn context(&self, db: &sqlx::PgPool) -> Result<Option<AuthContext>, Error> {
+        if self.household.is_none()
+            && !sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM household_members WHERE user_id = $1)",
+            )
+            .bind(self.user_id)
+            .fetch_one(db)
+            .await?
+        {
+            return Ok(None);
+        }
+        homy_core::auth::authenticate(db, &self.token, self.household)
+            .await
+            .map(Some)
     }
 }
 

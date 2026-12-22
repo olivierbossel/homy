@@ -1,9 +1,20 @@
 import { useCurrentHousehold, useIsGuest, useLogout, useMe, useSwitchHousehold } from "@homy/core";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Camera, Check, ChevronsUpDown, LogOut, Menu, Settings, Sparkles } from "lucide-react";
+import {
+  Camera,
+  Check,
+  ChevronsUpDown,
+  KeyRound,
+  LogOut,
+  Menu,
+  Plus,
+  Settings,
+  Sparkles,
+} from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApps, useCoreModules, useModules } from "@/apps";
+import { CreateHouseholdDialog, JoinHouseholdDialog } from "@/components/household-dialogs";
 import { Logo } from "@/components/logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -93,28 +104,54 @@ export function HouseholdSwitcher() {
   const current = useCurrentHousehold();
   const switchTo = useSwitchHousehold();
   const { t } = useTranslation();
+  const [dialog, setDialog] = useState<"new" | "join" | null>(null);
   if (!me || !current) return <div className="h-12" />;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-12 w-full items-center gap-3 rounded-2xl bg-secondary px-3 text-left text-sm ring-1 ring-border transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
-        <span className="grid size-7 place-items-center rounded-lg bg-foreground text-xs font-semibold text-background">
-          {initials(current.name)}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{current.name}</span>
-          <span className="block text-xs text-muted-foreground">{t(`roles.${current.role}`)}</span>
-        </span>
-        <ChevronsUpDown className="size-4 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-60">
-        {me.households.map((h) => (
-          <DropdownMenuItem key={h.id} onSelect={() => switchTo(h.id)}>
-            <span className="flex-1 truncate">{h.name}</span>
-            {h.id === current.id && <Check className="size-4" />}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger className="flex h-12 w-full items-center gap-3 rounded-2xl bg-secondary px-3 text-left text-sm ring-1 ring-border transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+          <span className="grid size-7 place-items-center rounded-lg bg-foreground text-xs font-semibold text-background">
+            {initials(current.name)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{current.name}</span>
+            <span className="block text-xs text-muted-foreground">
+              {t(`roles.${current.role}`)}
+            </span>
+          </span>
+          <ChevronsUpDown className="size-4 text-muted-foreground" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-64">
+          {me.households.map((h) => (
+            <DropdownMenuItem
+              key={h.id}
+              onSelect={() => h.id !== current.id && switchTo(h.id)}
+              className="gap-3"
+            >
+              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-secondary text-xs font-semibold ring-1 ring-border">
+                {initials(h.name)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{h.name}</span>
+                <span className="block text-xs text-muted-foreground">{t(`roles.${h.role}`)}</span>
+              </span>
+              {h.id === current.id && <Check className="size-4" />}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          {me.can_create_households && (
+            <DropdownMenuItem onSelect={() => setDialog("new")}>
+              <Plus /> {t("households.new")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => setDialog("join")}>
+            <KeyRound /> {t("households.join")}
           </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialog === "new" && <CreateHouseholdDialog onClose={() => setDialog(null)} />}
+      {dialog === "join" && <JoinHouseholdDialog onClose={() => setDialog(null)} />}
+    </>
   );
 }
 

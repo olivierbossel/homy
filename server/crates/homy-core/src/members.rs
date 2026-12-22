@@ -233,6 +233,76 @@ async fn access_row(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<Ac
 }
 
 /// The context of a member acting outside an HTTP request (a chat channel, a background job).
+/// Take a member out of a household: delete their membership, their private items, chat links,
+/// tokens, conversations and pocket money there, and unassign their chores. Returns the files to
+/// [`crate::files::release`] once the transaction is committed.
+pub async fn detach(
+    tx: &mut sqlx::PgConnection,
+    household_id: Uuid,
+    user_id: Uuid,
+) -> Result<Vec<Uuid>> {
+    let mut files: Vec<Uuid> = sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT unnest(ARRAY[file_id, thumb_file_id, preview_file_id]) FROM photos
+          WHERE household_id = $1 AND owner_id = $2
+         UNION SELECT file_id FROM documents WHERE household_id = $1 AND owner_id = $2
+         UNION SELECT file_id FROM inbox_items WHERE household_id = $1 AND owner_id = $2
+         UNION SELECT id FROM files WHERE household_id = $1 AND owner_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .flatten()
+    .collect();
+    files.sort();
+    files.dedup();
+    for table in [
+        "albums",
+        "photos",
+        "documents",
+        "inbox_items",
+        "events",
+        "shopping_lists",
+        "folders",
+    ] {
+        sqlx::query(&format!(
+            "DELETE FROM {table} WHERE household_id = $1 AND owner_id = $2"
+        ))
+        .bind(household_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for table in [
+        "channel_links",
+        "channel_link_codes",
+        "calendar_feeds",
+        "api_tokens",
+        "assistant_conversations",
+        "pocket_entries",
+        "allowances",
+        "ai_usage",
+        "household_members",
+    ] {
+        sqlx::query(&format!(
+            "DELETE FROM {table} WHERE household_id = $1 AND user_id = $2"
+        ))
+        .bind(household_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE chores SET assignee_id = NULL WHERE household_id = $1 AND assignee_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(files)
+}
+
 pub async fn context(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<AuthContext> {
     access_row(db, household_id, user_id)
         .await?

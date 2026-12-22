@@ -2538,6 +2538,28 @@
       }
     },
     "/api/households": {
+      "get": {
+        "tags": [
+          "households"
+        ],
+        "summary": "The households I'm in, even when the current one refuses me (a guest past their last day).",
+        "operationId": "list_households",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Household"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "households"
@@ -2568,6 +2590,34 @@
       }
     },
     "/api/households/current": {
+      "delete": {
+        "tags": [
+          "households"
+        ],
+        "summary": "Delete the current household and everything in it. Owner only; the body repeats its name.",
+        "operationId": "delete_current",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteHousehold"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
       "patch": {
         "tags": [
           "households"
@@ -2734,6 +2784,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/households/current/leave": {
+      "post": {
+        "tags": [
+          "households"
+        ],
+        "summary": "Leave the current household. Your private items there are deleted. The last owner can't leave.",
+        "operationId": "leave_household",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
           }
         }
       }
@@ -3002,6 +3069,34 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/households/{id}/use": {
+      "post": {
+        "tags": [
+          "households"
+        ],
+        "summary": "Open this household by default from now on.",
+        "operationId": "use_household",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -3285,6 +3380,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": ""
           }
         }
       }
@@ -6233,6 +6331,13 @@
           "name"
         ],
         "properties": {
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 4217 code; the default is CHF."
+          },
           "name": {
             "type": "string"
           }
@@ -6312,6 +6417,18 @@
           "approve": {
             "type": "boolean",
             "description": "`true` approves (and pays the reward), `false` rejects."
+          }
+        }
+      },
+      "DeleteHousehold": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The household's name, typed again to confirm."
           }
         }
       },
@@ -7575,16 +7692,22 @@
         "required": [
           "user",
           "households",
-          "current_household_id",
-          "role",
-          "policy",
           "supervised",
-          "preferences"
+          "preferences",
+          "can_create_households"
         ],
         "properties": {
+          "can_create_households": {
+            "type": "boolean",
+            "description": "Whether I may create a household on this installation."
+          },
           "current_household_id": {
-            "type": "string",
-            "format": "uuid"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The household this request is bound to; null when the user is in none."
           },
           "households": {
             "type": "array",
@@ -7593,14 +7716,28 @@
             }
           },
           "policy": {
-            "$ref": "#/components/schemas/MemberPolicy",
-            "description": "What the owner lets me use in the current household."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberPolicy",
+                "description": "What the owner lets me use in the current household."
+              }
+            ]
           },
           "preferences": {
             "$ref": "#/components/schemas/Preferences"
           },
           "role": {
-            "$ref": "#/components/schemas/Role"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ]
           },
           "supervised": {
             "type": "array",

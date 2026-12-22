@@ -12,6 +12,7 @@ pub mod files;
 pub mod heif;
 pub mod households;
 pub mod inbox;
+pub mod instance;
 pub mod members;
 pub mod money;
 pub mod spaces;

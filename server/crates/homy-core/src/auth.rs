@@ -246,6 +246,31 @@ pub async fn logout(db: &PgPool, session_id: Uuid) -> Result<()> {
     Ok(())
 }
 
+/// The user behind a session token, whatever households they are in (or none). Extends the
+/// session like [`authenticate`] does.
+pub async fn session_user(db: &PgPool, token: &str) -> Result<(Uuid, Uuid)> {
+    let unauthorized = || Error::Unauthorized("invalid or expired token".into());
+    if !token.starts_with(SESSION_PREFIX) {
+        return Err(unauthorized());
+    }
+    let row: Option<(Uuid, Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT id, user_id, expires_at FROM sessions
+         WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()",
+    )
+    .bind(hash_token(token))
+    .fetch_optional(db)
+    .await?;
+    let (session_id, user_id, expires_at) = row.ok_or_else(unauthorized)?;
+    if expires_at - Utc::now() < Duration::days(SESSION_DAYS / 2) {
+        sqlx::query("UPDATE sessions SET expires_at = $2 WHERE id = $1")
+            .bind(session_id)
+            .bind(Utc::now() + Duration::days(SESSION_DAYS))
+            .execute(db)
+            .await?;
+    }
+    Ok((session_id, user_id))
+}
+
 /// Resolve a bearer token (+ optional requested household) into an [`AuthContext`].
 pub async fn authenticate(
     db: &PgPool,
@@ -256,17 +281,22 @@ pub async fn authenticate(
     let hash = hash_token(token);
 
     if token.starts_with(API_TOKEN_PREFIX) {
-        let row: Option<(Uuid, Uuid)> = sqlx::query_as(
+        let row: Option<(Uuid, Uuid, Uuid)> = sqlx::query_as(
             "UPDATE api_tokens t SET last_used_at = now()
              FROM household_members m
              WHERE t.token_hash = $1 AND t.revoked_at IS NULL
                AND m.household_id = t.household_id AND m.user_id = t.user_id
-             RETURNING t.id, t.user_id",
+             RETURNING t.id, t.user_id, t.household_id",
         )
         .bind(&hash)
         .fetch_optional(db)
         .await?;
-        let (id, user_id) = row.ok_or_else(unauthorized)?;
+        let (id, user_id, token_household) = row.ok_or_else(unauthorized)?;
+        if requested_household.is_some_and(|h| h != token_household) {
+            return Err(Error::Forbidden(
+                "this token belongs to another household".into(),
+            ));
+        }
         let access: AccessRow = sqlx::query_as(&format!(
             "SELECT {ACCESS_COLUMNS} FROM api_tokens t
              JOIN household_members m ON m.household_id = t.household_id AND m.user_id = t.user_id
@@ -282,31 +312,17 @@ pub async fn authenticate(
             .await;
     }
 
-    if !token.starts_with(SESSION_PREFIX) {
-        return Err(unauthorized());
-    }
-    let row: Option<(Uuid, Uuid, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT id, user_id, expires_at FROM sessions
-         WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()",
-    )
-    .bind(&hash)
-    .fetch_optional(db)
-    .await?;
-    let (session_id, user_id, expires_at) = row.ok_or_else(unauthorized)?;
+    let (session_id, user_id) = session_user(db, token).await?;
 
-    if expires_at - Utc::now() < Duration::days(SESSION_DAYS / 2) {
-        sqlx::query("UPDATE sessions SET expires_at = $2 WHERE id = $1")
-            .bind(session_id)
-            .bind(Utc::now() + Duration::days(SESSION_DAYS))
-            .execute(db)
-            .await?;
-    }
-
+    // Without a choice, the household used last, preferring those where guest access has not
+    // ended.
     let membership: Option<AccessRow> = sqlx::query_as(&format!(
         "SELECT {ACCESS_COLUMNS} FROM household_members m
          JOIN households h ON h.id = m.household_id
          WHERE m.user_id = $1 AND ($2::uuid IS NULL OR m.household_id = $2)
-         ORDER BY m.joined_at LIMIT 1"
+         ORDER BY coalesce(m.access_until < current_date, false),
+                  m.last_used_at DESC NULLS LAST, m.joined_at
+         LIMIT 1"
     ))
     .bind(user_id)
     .bind(requested_household)

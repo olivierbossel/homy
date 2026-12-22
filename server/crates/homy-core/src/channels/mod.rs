@@ -138,6 +138,20 @@ pub async fn set_telegram(
             "this doesn't look like a bot token from @BotFather",
         ));
     }
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM channel_settings
+                        WHERE telegram_token = $1 AND household_id <> $2)",
+    )
+    .bind(&token)
+    .bind(household_id)
+    .fetch_one(db)
+    .await?;
+    if taken {
+        return Err(Error::Conflict(
+            "this bot is already connected to another household: create a bot for each household"
+                .into(),
+        ));
+    }
     let tg = telegram::Telegram::new(&apis.telegram, &token);
     let username = tg.get_me().await?;
     tg.delete_webhook().await?;

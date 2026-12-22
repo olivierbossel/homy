@@ -869,7 +869,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The households I'm in, even when the current one refuses me (a guest past their last day). */
+        get: operations["list_households"];
         put?: never;
         post: operations["create_household"];
         delete?: never;
@@ -888,7 +889,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete the current household and everything in it. Owner only; the body repeats its name. */
+        delete: operations["delete_current"];
         options?: never;
         head?: never;
         patch: operations["update_current"];
@@ -955,6 +957,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["create_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/current/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave the current household. Your private items there are deleted. The last owner can't leave. */
+        post: operations["leave_household"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1056,6 +1075,23 @@ export interface paths {
         get: operations["household_storage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open this household by default from now on. */
+        post: operations["use_household"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2111,6 +2147,8 @@ export interface components {
             messages: components["schemas"]["AssistantMessage"][];
         };
         CreateHouseholdInput: {
+            /** @description ISO 4217 code; the default is CHF. */
+            currency?: string | null;
             name: string;
         };
         CreateInvite: {
@@ -2137,6 +2175,10 @@ export interface components {
         Decision: {
             /** @description `true` approves (and pays the reward), `false` rejects. */
             approve: boolean;
+        };
+        DeleteHousehold: {
+            /** @description The household's name, typed again to confirm. */
+            name: string;
         };
         DigestPreview: {
             /** @description The message, or `None` when there is nothing to tell (no digest would be sent). */
@@ -2564,13 +2606,17 @@ export interface components {
             password: string;
         };
         Me: {
-            /** Format: uuid */
-            current_household_id: string;
+            /** @description Whether I may create a household on this installation. */
+            can_create_households: boolean;
+            /**
+             * Format: uuid
+             * @description The household this request is bound to; null when the user is in none.
+             */
+            current_household_id?: string | null;
             households: components["schemas"]["Household"][];
-            /** @description What the owner lets me use in the current household. */
-            policy: components["schemas"]["MemberPolicy"];
+            policy?: null | components["schemas"]["MemberPolicy"];
             preferences: components["schemas"]["Preferences"];
-            role: components["schemas"]["Role"];
+            role?: null | components["schemas"]["Role"];
             /** @description Child members whose private items I supervise. */
             supervised: string[];
             user: components["schemas"]["User"];
@@ -5340,6 +5386,25 @@ export interface operations {
             };
         };
     };
+    list_households: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"][];
+                };
+            };
+        };
+    };
     create_household: {
         parameters: {
             query?: never;
@@ -5360,6 +5425,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Household"];
                 };
+            };
+        };
+    };
+    delete_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteHousehold"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5497,6 +5595,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Invite"];
                 };
+            };
+        };
+    };
+    leave_household: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5713,6 +5834,31 @@ export interface operations {
             };
         };
     };
+    use_household: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_inbox: {
         parameters: {
             query?: {
@@ -5908,6 +6054,12 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Household"];
                 };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

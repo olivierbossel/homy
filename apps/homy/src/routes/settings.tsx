@@ -9,10 +9,12 @@ import {
   useCreateApiToken,
   useCreateInvite,
   useCurrentHousehold,
+  useDeleteHousehold,
   usedShare,
   useEnabledApps,
   useHouseholdQuotas,
   useHouseholdStorage,
+  useLeaveHousehold,
   useMe,
   useMembers,
   useRemoveMember,
@@ -22,7 +24,16 @@ import {
   useUpdateHousehold,
 } from "@homy/core";
 import { useRouterState } from "@tanstack/react-router";
-import { Check, ChevronRight, Copy, KeyRound, Loader2, UserPlus } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  KeyRound,
+  Loader2,
+  LogOut,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -30,6 +41,14 @@ import { initials } from "@/components/shell/nav";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -80,8 +99,9 @@ export function SettingsPage() {
               </TabsTrigger>
             ))}
         </TabsList>
-        <TabsContent value="household">
+        <TabsContent value="household" className="grid gap-4">
           <HouseholdSettings />
+          <DangerZone />
         </TabsContent>
         <TabsContent value="apps">
           <AppSettings />
@@ -187,6 +207,155 @@ function HouseholdSettings() {
         </Button>
       </form>
     </Section>
+  );
+}
+
+/** Leave the household, or (owner) delete it for everyone. */
+function DangerZone() {
+  const { t } = useTranslation();
+  const household = useCurrentHousehold();
+  const me = useMe().data;
+  const members = useMembers().data;
+  const [dialog, setDialog] = useState<"leave" | "delete" | null>(null);
+  if (!household || !me) return null;
+  const owner = household.role === "owner";
+  const lastOwner = owner && (members ?? []).filter((m) => m.role === "owner").length <= 1;
+  return (
+    <section
+      className="panel max-w-3xl p-6 ring-1 ring-destructive/25 sm:p-8"
+      aria-labelledby="danger-zone"
+    >
+      <h2 id="danger-zone" className="text-lg font-medium">
+        {t("households.danger")}
+      </h2>
+      <div className="mt-4 grid divide-y divide-border">
+        <div className="flex flex-col gap-3 py-4 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid gap-1">
+            <h3 className="font-medium">{t("households.leave")}</h3>
+            <p className="max-w-prose text-sm text-muted-foreground">
+              {lastOwner ? t("households.lastOwner") : t("households.leaveHint")}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            className="h-10 shrink-0 rounded-full px-5"
+            disabled={lastOwner || !members}
+            onClick={() => setDialog("leave")}
+          >
+            <LogOut /> {t("households.leaveAction")}
+          </Button>
+        </div>
+        {owner && (
+          <div className="flex flex-col gap-3 py-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+            <div className="grid gap-1">
+              <h3 className="font-medium">{t("households.delete")}</h3>
+              <p className="max-w-prose text-sm text-muted-foreground">
+                {t("households.deleteHint")}
+              </p>
+            </div>
+            <Button
+              variant="destructive"
+              className="h-10 shrink-0 rounded-full px-5"
+              onClick={() => setDialog("delete")}
+            >
+              <Trash2 /> {t("households.deleteAction")}
+            </Button>
+          </div>
+        )}
+      </div>
+      {dialog === "leave" && <LeaveDialog name={household.name} onClose={() => setDialog(null)} />}
+      {dialog === "delete" && (
+        <DeleteDialog name={household.name} onClose={() => setDialog(null)} />
+      )}
+    </section>
+  );
+}
+
+function LeaveDialog({ name, onClose }: { name: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const leave = useLeaveHousehold();
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("households.leaveConfirm", { name })}</DialogTitle>
+          <DialogDescription>{t("households.leaveHint")}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t("households.cancel")}
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={leave.isPending}
+            onClick={() =>
+              // Awaited, not callbacks: the page moves to another household.
+              leave.mutateAsync().then(
+                () => {
+                  toast.success(t("households.left", { name }));
+                  onClose();
+                },
+                (err) => toast.error(errorMessage(err, t)),
+              )
+            }
+          >
+            {leave.isPending && <Loader2 className="animate-spin" />}
+            {t("households.leaveAction")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteDialog({ name, onClose }: { name: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const remove = useDeleteHousehold();
+  const [typed, setTyped] = useState("");
+  const matches = typed.trim() === name.trim();
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!matches) return;
+            remove.mutateAsync(typed).then(
+              () => {
+                toast.success(t("households.deleted", { name }));
+                onClose();
+              },
+              (err) => toast.error(errorMessage(err, t)),
+            );
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("households.delete")}</DialogTitle>
+            <DialogDescription>{t("households.deleteHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor="delete-confirm">{t("households.deleteConfirm", { name })}</Label>
+            <Input
+              id="delete-confirm"
+              value={typed}
+              autoComplete="off"
+              onChange={(e) => setTyped(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("households.cancel")}
+            </Button>
+            <Button type="submit" variant="destructive" disabled={!matches || remove.isPending}>
+              {remove.isPending && <Loader2 className="animate-spin" />}
+              {t("households.deleteAction")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

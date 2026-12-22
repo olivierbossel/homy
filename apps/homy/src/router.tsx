@@ -1,4 +1,11 @@
-import { ApiError, useCurrentHousehold, useIsGuest, useMe, useSession } from "@homy/core";
+import {
+  ApiError,
+  useCurrentHousehold,
+  useHouseholdSync,
+  useIsGuest,
+  useMe,
+  useSession,
+} from "@homy/core";
 import {
   createRootRoute,
   createRoute,
@@ -13,6 +20,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { ConnectPage } from "@/routes/connect";
 import { InboxPage } from "@/routes/inbox";
 import { LoginPage } from "@/routes/login";
+import { NoHouseholdPage } from "@/routes/no-household";
 import { RegisterPage } from "@/routes/register";
 import { SettingsPage } from "@/routes/settings";
 import { PreferencesSync } from "@/routes/settings-account";
@@ -34,10 +42,14 @@ function Protected() {
 function Shell() {
   const me = useMe();
   const household = useCurrentHousehold();
+  // A household I'm no longer in is forgotten, and the server opens another one.
+  const { stale } = useHouseholdSync();
+  if (stale) return null;
   // A member who can't open the household any more (a guest past their last day).
   if (me.error instanceof ApiError && me.error.status === 403) {
     return <AccessEnded message={me.error.message} />;
   }
+  if (me.data && !me.data.current_household_id) return <NoHouseholdPage />;
   const page =
     household && !household.apps_setup_done && household.role === "owner" ? (
       <SetupAppsPage />

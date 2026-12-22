@@ -94,15 +94,102 @@ pub(crate) async fn create_in_tx(tx: &mut PgConnection, owner: Uuid, name: &str)
     Ok(id)
 }
 
-pub async fn create(db: &PgPool, user_id: Uuid, name: &str) -> Result<Household> {
+/// A new household owned by `user_id`, who starts using it.
+pub async fn create(
+    db: &PgPool,
+    user_id: Uuid,
+    name: &str,
+    currency: Option<&str>,
+) -> Result<Household> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::validation("name is required"));
     }
+    let currency = currency.map(|c| c.trim().to_uppercase());
+    if let Some(c) = &currency
+        && (c.len() != 3 || !c.chars().all(|ch| ch.is_ascii_alphabetic()))
+    {
+        return Err(Error::validation("currency must be a 3-letter code"));
+    }
     let mut tx = db.begin().await?;
     let id = create_in_tx(&mut tx, user_id, name).await?;
+    if let Some(c) = currency {
+        sqlx::query("UPDATE households SET currency = $2 WHERE id = $1")
+            .bind(id)
+            .bind(c)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
+    use_household(db, user_id, id).await?;
     get_for_user(db, user_id, id).await
+}
+
+/// Remember `id` as the household `user_id` uses: it opens by default next time.
+pub async fn use_household(db: &PgPool, user_id: Uuid, id: Uuid) -> Result<()> {
+    let r = sqlx::query(
+        "UPDATE household_members SET last_used_at = now() WHERE household_id = $1 AND user_id = $2",
+    )
+    .bind(id)
+    .bind(user_id)
+    .execute(db)
+    .await?;
+    if r.rows_affected() == 0 {
+        return Err(Error::not_found("household"));
+    }
+    Ok(())
+}
+
+/// Delete a household with everything in it, files included. The caller checks who may.
+pub async fn delete(db: &PgPool, storage: &homy_storage::Storage, id: Uuid) -> Result<()> {
+    let keys: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT storage_key FROM files WHERE household_id = $1")
+            .bind(id)
+            .fetch_all(db)
+            .await?;
+    let r = sqlx::query("DELETE FROM households WHERE id = $1")
+        .bind(id)
+        .execute(db)
+        .await?;
+    if r.rows_affected() == 0 {
+        return Err(Error::not_found("household"));
+    }
+    for key in keys {
+        let (others,): (i64,) = sqlx::query_as("SELECT count(*) FROM files WHERE storage_key = $1")
+            .bind(&key)
+            .fetch_one(db)
+            .await?;
+        if others == 0
+            && let Err(e) = storage.delete(&key).await
+        {
+            tracing::warn!("could not delete blob {key}: {e}");
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DeleteHousehold {
+    /// The household's name, typed again to confirm.
+    pub name: String,
+}
+
+/// The owner deletes the current household. `confirm` must be its name.
+pub async fn delete_current(
+    db: &PgPool,
+    storage: &homy_storage::Storage,
+    ctx: &AuthContext,
+    confirm: &str,
+) -> Result<()> {
+    ctx.require(Role::Owner)?;
+    let name: String = sqlx::query_scalar("SELECT name FROM households WHERE id = $1")
+        .bind(ctx.household_id)
+        .fetch_one(db)
+        .await?;
+    if confirm.trim() != name.trim() {
+        return Err(Error::validation("type the household's name to confirm"));
+    }
+    delete(db, storage, ctx.household_id).await
 }
 
 pub async fn list_for_user(db: &PgPool, user_id: Uuid) -> Result<Vec<Household>> {
@@ -208,7 +295,14 @@ async fn member_role(tx: &mut PgConnection, household_id: Uuid, user_id: Uuid) -
     .ok_or_else(|| Error::not_found("member"))
 }
 
-pub async fn remove_member(db: &PgPool, ctx: &AuthContext, user_id: Uuid) -> Result<()> {
+/// Remove a member (or leave, when `user_id` is the caller). Their private items, chat links,
+/// tokens and pocket money in this household go with them.
+pub async fn remove_member(
+    db: &PgPool,
+    storage: &homy_storage::Storage,
+    ctx: &AuthContext,
+    user_id: Uuid,
+) -> Result<()> {
     if user_id != ctx.user_id {
         ctx.require(Role::Admin)?;
     }
@@ -218,14 +312,17 @@ pub async fn remove_member(db: &PgPool, ctx: &AuthContext, user_id: Uuid) -> Res
         return Err(Error::Forbidden("only owners can remove owners".into()));
     }
     if role == Role::Owner && owner_count(&mut tx, ctx.household_id).await? <= 1 {
-        return Err(Error::validation("cannot remove the last owner"));
+        return Err(Error::validation(if user_id == ctx.user_id {
+            "you are the last owner: make someone else owner first, or delete the household"
+        } else {
+            "cannot remove the last owner"
+        }));
     }
-    sqlx::query("DELETE FROM household_members WHERE household_id = $1 AND user_id = $2")
-        .bind(ctx.household_id)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+    let files = crate::members::detach(&mut tx, ctx.household_id, user_id).await?;
     tx.commit().await?;
+    for id in files {
+        crate::files::release(db, storage, id).await?;
+    }
     Ok(())
 }
 
@@ -327,12 +424,27 @@ pub async fn create_invite(db: &PgPool, ctx: &AuthContext, input: CreateInvite) 
     })
 }
 
-/// Mark the invite used and add `user_id` to its household. Returns the household id.
+/// Mark the invite used and add `user_id` to its household. Returns the household id. An invite
+/// to a household the user is already in stays unused (409).
 pub(crate) async fn redeem_invite(
     tx: &mut PgConnection,
     user_id: Uuid,
     code: &str,
 ) -> Result<Uuid> {
+    let already: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM invites i JOIN household_members m
+                          ON m.household_id = i.household_id AND m.user_id = $2
+                        WHERE i.code_hash = $1 AND i.used_at IS NULL AND i.expires_at > now())",
+    )
+    .bind(crate::auth::hash_token(code.trim()))
+    .bind(user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if already {
+        return Err(Error::Conflict(
+            "you are already a member of this household".into(),
+        ));
+    }
     let row: Option<(Uuid, Uuid, Role, Profile, Option<NaiveDate>)> = sqlx::query_as(
         "UPDATE invites SET used_by = $2, used_at = now()
          WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now()
@@ -345,7 +457,8 @@ pub(crate) async fn redeem_invite(
     let (_, household_id, role, profile, access_until) =
         row.ok_or_else(|| Error::validation("invite is invalid, expired or already used"))?;
     sqlx::query(
-        "INSERT INTO household_members (household_id, user_id, role) VALUES ($1, $2, $3)
+        "INSERT INTO household_members (household_id, user_id, role, last_used_at)
+         VALUES ($1, $2, $3, now())
          ON CONFLICT DO NOTHING",
     )
     .bind(household_id)
