@@ -1,3 +1,4 @@
+use homy_core::ai::{AiDefaults, ProviderKind};
 use std::{net::SocketAddr, path::PathBuf};
 
 #[derive(Debug, Clone)]
@@ -8,6 +9,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// Allow registration without an invite once a first user exists.
     pub allow_signup: bool,
+    /// Server-wide AI defaults (households may override them).
+    pub ai: AiDefaults,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -43,12 +46,31 @@ impl Config {
             .unwrap_or_else(|| "./data".into())
             .into();
         let allow_signup = matches!(get("HOMY_ALLOW_SIGNUP").as_deref(), Some("true" | "1"));
+        let mut ai = AiDefaults::default();
+        if let Some(p) = get("HOMY_AI_PROVIDER") {
+            ai.provider = ProviderKind::parse(&p)
+                .ok_or_else(|| ConfigError::Invalid("HOMY_AI_PROVIDER", p.clone()))?;
+        }
+        let non_empty = |k: &str| {
+            get(k)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
+        ai.model = non_empty("HOMY_AI_MODEL");
+        ai.anthropic_api_key = non_empty("ANTHROPIC_API_KEY");
+        if let Some(url) = non_empty("HOMY_OLLAMA_URL") {
+            ai.ollama_url = url;
+        }
+        if let Some(m) = non_empty("HOMY_EMBED_MODEL") {
+            ai.embed_model = m;
+        }
         Ok(Self {
             database_url,
             bind,
             allowed_origins,
             data_dir,
             allow_signup,
+            ai,
         })
     }
 }
@@ -77,6 +99,8 @@ mod tests {
         let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
         assert_eq!(c.bind.port(), 8787);
         assert!(c.allowed_origins.contains(&"tauri://localhost".to_string()));
+        assert_eq!(c.ai.provider, ProviderKind::Claude);
+        assert!(c.ai.anthropic_api_key.is_none());
     }
 
     #[test]
@@ -84,5 +108,24 @@ mod tests {
         let err = Config::from_lookup(lookup(&[("DATABASE_URL", "x"), ("HOMY_BIND", "nope")]))
             .unwrap_err();
         assert!(err.to_string().contains("HOMY_BIND"));
+    }
+
+    #[test]
+    fn reads_ai_settings() {
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("HOMY_AI_PROVIDER", "ollama"),
+            ("HOMY_OLLAMA_URL", "http://gpu:11434"),
+        ]))
+        .unwrap();
+        assert_eq!(c.ai.provider, ProviderKind::Ollama);
+        assert_eq!(c.ai.ollama_url, "http://gpu:11434");
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "x"),
+                ("HOMY_AI_PROVIDER", "gpt")
+            ]))
+            .is_err()
+        );
     }
 }

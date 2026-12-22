@@ -34,6 +34,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { saveLanguage } from "@/lib/language";
 import { type ThemeMode, useTheme } from "@/lib/theme";
+import { AiSettingsPanel } from "./settings-ai";
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -42,10 +43,10 @@ export function SettingsPage() {
       <h1 className="px-2 pt-4 pb-2 text-4xl font-light tracking-tight lg:pt-10">
         {t("settings.title")}
       </h1>
-      <Tabs defaultValue="household" className="gap-4">
-        <TabsList className="h-11 w-fit rounded-full bg-secondary p-1 ring-1 ring-border">
-          {(["household", "members", "tokens", "preferences"] as const).map((k) => (
-            <TabsTrigger key={k} value={k}>
+      <Tabs defaultValue="household" className="min-w-0 gap-4">
+        <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
+          {(["household", "members", "tokens", "ai", "preferences"] as const).map((k) => (
+            <TabsTrigger key={k} value={k} className="shrink-0">
               {t(`settings.${k}`)}
             </TabsTrigger>
           ))}
@@ -59,6 +60,9 @@ export function SettingsPage() {
         <TabsContent value="tokens">
           <TokenSettings />
         </TabsContent>
+        <TabsContent value="ai">
+          <AiSettingsPanel />
+        </TabsContent>
         <TabsContent value="preferences">
           <Preferences />
         </TabsContent>
@@ -67,7 +71,15 @@ export function SettingsPage() {
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+export function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
     <section className="panel max-w-3xl p-6 sm:p-8">
       <h2 className="text-lg font-medium">{title}</h2>

@@ -1,6 +1,7 @@
 export type { Schemas } from "@homy/api-client";
 export { ApiError } from "@homy/api-client";
 export * from "./format";
+export * from "./hooks/ai";
 export * from "./hooks/auth";
 export * from "./hooks/households";
 export { keys } from "./hooks/keys";

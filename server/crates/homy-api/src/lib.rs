@@ -44,6 +44,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(routes::health::health))
         .merge(routes::auth::router())
+        .merge(routes::ai::router())
         .merge(routes::households::router())
 }
 

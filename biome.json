@@ -10,6 +10,7 @@
     "includes": [
       "**",
       "!**/schema.d.ts",
+      "!**/api-client/openapi.json",
       "!**/routeTree.gen.ts",
       "!.claude",
       "!openspec",

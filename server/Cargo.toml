@@ -10,6 +10,8 @@ license = "AGPL-3.0-or-later"
 [workspace.dependencies]
 homy-core = { path = "crates/homy-core" }
 homy-db = { path = "crates/homy-db" }
+homy-ai = { path = "crates/homy-ai" }
+homy-jobs = { path = "crates/homy-jobs" }
 anyhow = "1"
 axum = { version = "0.8", features = ["multipart", "macros"] }
 chrono = { version = "0.4", features = ["serde"] }

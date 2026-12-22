@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/api/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household's AI settings. API keys are never returned. */
+        get: operations["get_settings"];
+        /** Replace the household's AI settings (admin). Omit `api_key` to keep it; send `""` to clear it. */
+        put: operations["update_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a tiny request to the configured provider (admin). */
+        post: operations["test_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -225,6 +260,26 @@ export interface components {
         AcceptInviteInput: {
             code: string;
         };
+        /** @description What a household has chosen (null = server default) and what is in effect. */
+        AiSettings: {
+            effective: components["schemas"]["EffectiveAi"];
+            embed_model?: string | null;
+            /** @description The household has stored its own API key (never returned). */
+            has_api_key: boolean;
+            model?: string | null;
+            ollama_url?: string | null;
+            provider?: null | components["schemas"]["ProviderKind"];
+            /** @description The server has an `ANTHROPIC_API_KEY` to fall back on. */
+            server_has_api_key: boolean;
+        };
+        AiTestResult: {
+            error?: string | null;
+            /** Format: int64 */
+            latency_ms: number;
+            model: string;
+            ok: boolean;
+            provider: components["schemas"]["ProviderKind"];
+        };
         ApiToken: {
             /** Format: date-time */
             created_at: string;
@@ -252,6 +307,14 @@ export interface components {
         CreatedApiToken: components["schemas"]["ApiToken"] & {
             /** @description The secret. Shown only once. */
             secret: string;
+        };
+        EffectiveAi: {
+            embed_model: string;
+            model: string;
+            ollama_url: string;
+            provider: components["schemas"]["ProviderKind"];
+            /** @description The provider has everything it needs (e.g. an API key for Claude). */
+            ready: boolean;
         };
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -298,6 +361,8 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        /** @enum {string} */
+        ProviderKind: "claude" | "ollama" | "off";
         RegisterInput: {
             email: string;
             /** @description Name of the household to create. Ignored when `invite_code` is given. */
@@ -311,6 +376,14 @@ export interface components {
          * @enum {string}
          */
         Role: "member" | "admin" | "owner";
+        /** @description Replace the household's settings. `api_key`: absent keeps the stored key, `""` clears it. */
+        UpdateAiSettings: {
+            api_key?: string | null;
+            embed_model?: string | null;
+            model?: string | null;
+            ollama_url?: string | null;
+            provider?: null | components["schemas"]["ProviderKind"];
+        };
         UpdateHousehold: {
             /** @description ISO 4217 code, e.g. CHF. */
             currency?: string | null;
@@ -336,6 +409,67 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+        };
+    };
+    update_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAiSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+        };
+    };
+    test_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTestResult"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;

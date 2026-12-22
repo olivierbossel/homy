@@ -9,6 +9,7 @@ axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+homy-ai.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
