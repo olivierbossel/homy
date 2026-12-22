@@ -50,6 +50,7 @@ function useInboxMutation<T>(fn: (api: ReturnType<typeof useApi>, arg: T) => Pro
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: inboxKeys.all(hid) });
       void qc.invalidateQueries({ queryKey: ["documents", hid] });
+      void qc.invalidateQueries({ queryKey: ["invoices", hid] });
     },
   });
 }

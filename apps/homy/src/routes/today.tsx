@@ -1,4 +1,12 @@
-import { extractionMoney, formatMoney, inboxTitle, useInbox, useMe } from "@homy/core";
+import {
+  extractionMoney,
+  formatMoney,
+  inboxTitle,
+  useCurrentHousehold,
+  useInbox,
+  useInvoiceSummary,
+  useMe,
+} from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, CalendarDays, Inbox, Receipt, ScanLine } from "lucide-react";
 import type { ReactNode } from "react";
@@ -6,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
+import { dueLabel } from "@/routes/invoices";
 
 function greetingKey(d = new Date()) {
   const h = d.getHours();
@@ -18,6 +27,8 @@ export function TodayPage() {
   const firstName = me.data?.user.name.split(" ")[0] ?? "";
   const counts = useInbox("open").data?.counts;
   const waiting = (counts?.review ?? 0) + (counts?.failed ?? 0);
+  const bills = useInvoiceSummary().data;
+  const urgent = (bills?.overdue ?? 0) + (bills?.due_soon ?? 0);
   const date = new Intl.DateTimeFormat(i18n.language, {
     weekday: "long",
     day: "numeric",
@@ -36,13 +47,17 @@ export function TodayPage() {
           </h1>
         )}
         <p className="mt-3 text-muted-foreground">
-          {waiting > 0 ? t("today.reviewWaiting", { count: waiting }) : t("today.allClear")}
+          {urgent > 0
+            ? t("today.needsYou", { count: urgent + waiting })
+            : waiting > 0
+              ? t("today.reviewWaiting", { count: waiting })
+              : t("today.allClear")}
         </p>
       </section>
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto]">
         <Panel id="invoices" icon={<Receipt />} title={t("today.toPay")} to="/invoices" primary>
-          <Empty text={t("today.payEmpty")} action={{ label: t("today.scanBill"), to: "/inbox" }} />
+          <PayList />
         </Panel>
         <Panel id="inbox" icon={<Inbox />} title={t("today.toReview")} to="/inbox">
           <ReviewList />
@@ -108,6 +123,69 @@ function Empty({ text, action }: { text: string; action?: { label: string; to: s
           <ScanLine className="size-4" /> {action.label}
         </Link>
       )}
+    </div>
+  );
+}
+
+function PayList() {
+  const { t, i18n } = useTranslation();
+  const summary = useInvoiceSummary();
+  const currency = useCurrentHousehold()?.currency ?? "CHF";
+  const s = summary.data;
+  if (summary.isLoading) return <Skeleton className="h-32 rounded-2xl" />;
+  if (!s || s.open_count === 0)
+    return (
+      <Empty text={t("today.payEmpty")} action={{ label: t("today.scanBill"), to: "/inbox" }} />
+    );
+  const [main, ...others] = Object.entries(s.open_total).sort(([a], [b]) =>
+    a === currency ? -1 : b === currency ? 1 : a.localeCompare(b),
+  );
+  return (
+    <div className="grid gap-6">
+      <div>
+        <p className="numeral text-5xl tabular-nums">
+          {main && formatMoney(main[1], main[0], i18n.language)}
+        </p>
+        {others.map(([c, v]) => (
+          <p key={c} className="numeral text-lg tabular-nums text-muted-foreground">
+            + {formatMoney(v, c, i18n.language)}
+          </p>
+        ))}
+        <p className="mt-2 flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+          {s.overdue > 0 && (
+            <span className="text-destructive">{t("invoices.overdue", { count: s.overdue })}</span>
+          )}
+          {s.due_soon > 0 && <span>{t("invoices.dueSoon", { count: s.due_soon })}</span>}
+        </p>
+      </div>
+      <ul className="-mx-2 grid">
+        {s.next.map((inv) => {
+          const due = dueLabel(inv, t, i18n.language);
+          return (
+            <li key={inv.id}>
+              <Link
+                to="/invoices"
+                className="flex items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-accent/60"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{inv.payee}</span>
+                  <span
+                    className={cn(
+                      "block text-sm",
+                      due.tone === "overdue" ? "text-destructive" : "text-muted-foreground",
+                    )}
+                  >
+                    {due.text}
+                  </span>
+                </span>
+                <span className="numeral shrink-0 text-lg tabular-nums">
+                  {formatMoney(inv.amount_minor, inv.currency, i18n.language)}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

@@ -32,9 +32,22 @@ export function parseMoney(input: string, currency = "CHF"): number | null {
 
 const DAY = 86_400_000;
 
+/** Parse `YYYY-MM-DD` as a local calendar day (not UTC midnight); other strings as usual. */
+export function toDate(date: Date | string): Date {
+  if (typeof date !== "string") return date;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(date);
+}
+
+/** Today (or `d`) as a local `YYYY-MM-DD`. */
+export function isoDay(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 /** Whole days from `from` (default now) to `date`, comparing calendar days. */
 export function daysUntil(date: Date | string, from: Date = new Date()): number {
-  const d = typeof date === "string" ? new Date(date) : date;
+  const d = toDate(date);
   const a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   const b = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
   return Math.round((a - b) / DAY);
@@ -45,9 +58,7 @@ export function formatDate(
   locale = "en-CH",
   opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" },
 ): string {
-  return new Intl.DateTimeFormat(locale, opts).format(
-    typeof date === "string" ? new Date(date) : date,
-  );
+  return new Intl.DateTimeFormat(locale, opts).format(toDate(date));
 }
 
 /** "today", "tomorrow", "in 3 days", "2 days ago" in the given locale. */

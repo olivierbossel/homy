@@ -7,6 +7,9 @@ pub mod error;
 pub mod files;
 pub mod households;
 pub mod inbox;
+pub mod invoices;
+pub mod money;
+pub mod qrbill;
 
 pub use error::{Error, Result};
 

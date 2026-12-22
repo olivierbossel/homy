@@ -4,7 +4,10 @@ use crate::ai::{self, AiDefaults};
 use crate::documents::{self, KINDS, normalize_tags, pdf_text, truncate};
 use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
+use crate::invoices::{self, NewInvoice};
+use crate::money;
 use crate::new_id;
+use crate::qrbill::{self, QrBill};
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
 use homy_ai::{Attachment, ExtractRequest};
@@ -20,7 +23,7 @@ use uuid::Uuid;
 pub const PROCESS_JOB: &str = "inbox.process";
 /// Confidence at or above which a non-money item is filed without review.
 pub const AUTO_FILE_CONFIDENCE: f32 = 0.9;
-/// Kinds that need the money modules (always reviewed until they can be routed).
+/// Kinds that need payment details confirmed (reviewed unless a QR-bill makes them exact).
 pub const MONEY_KINDS: &[&str] = &["invoice", "receipt"];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
@@ -61,6 +64,9 @@ pub struct Extraction {
     pub confidence: f32,
     #[serde(default)]
     pub money: Money,
+    /// Payment data comes from a Swiss QR-bill (exact, not guessed).
+    #[serde(default)]
+    pub qr_bill: bool,
 }
 
 impl Extraction {
@@ -85,7 +91,7 @@ pub struct InboxItem {
     pub confidence: Option<f32>,
     pub suggested_kind: Option<String>,
     pub error: Option<String>,
-    /// What the item became, e.g. `document`.
+    /// What the item became: `document` or `invoice`.
     pub filed_as: Option<String>,
     pub filed_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
@@ -126,13 +132,20 @@ pub struct Incoming {
 /// Where to file an item. Fields default to what was extracted.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct FileRequest {
-    /// Only `document` for now; money targets arrive with their modules.
+    /// `document` or `invoice` (an invoice also files a document of kind `invoice`).
     pub target: String,
     pub title: Option<String>,
     pub kind: Option<String>,
     pub doc_date: Option<NaiveDate>,
     pub tags: Option<Vec<String>>,
     pub folder_id: Option<Uuid>,
+    /// Invoice fields (target `invoice`).
+    pub payee: Option<String>,
+    pub amount_minor: Option<i64>,
+    pub currency: Option<String>,
+    pub due_date: Option<NaiveDate>,
+    pub reference: Option<String>,
+    pub iban: Option<String>,
 }
 
 const SELECT: &str = "SELECT i.id, i.status, i.source, i.note, f.filename, f.mime, f.size_bytes, \
@@ -295,6 +308,77 @@ async fn set_status(db: &PgPool, id: Uuid, status: &str, error: Option<&str>) ->
     Ok(())
 }
 
+/// Overlay exact QR-bill data on whatever the model read.
+fn apply_qr(x: &mut Extraction, q: &QrBill, ai_read: bool) {
+    x.kind = "invoice".into();
+    x.qr_bill = true;
+    if !q.creditor.is_empty() {
+        x.money.payee = q.creditor.clone();
+    }
+    if let Some(minor) = q.amount_minor {
+        x.money.amount = minor as f64 / 10f64.powi(money::currency_digits(&q.currency) as i32);
+    }
+    x.money.currency = q.currency.clone();
+    x.money.iban = q.iban.clone();
+    if !q.reference.is_empty() {
+        x.money.reference = q.reference.clone();
+    }
+    if x.title.trim().is_empty() {
+        x.title = q.creditor.clone();
+    }
+    if x.summary.trim().is_empty() && !q.message.is_empty() {
+        x.summary = q.message.clone();
+    }
+    x.confidence = if ai_read { x.confidence.max(0.95) } else { 1.0 };
+}
+
+/// Ask the household's model to read the file. `Ok(None)` when the file can't be sent.
+async fn read_with_ai(
+    provider: &dyn homy_ai::AiProvider,
+    f: &FileContent,
+) -> Result<std::result::Result<Extraction, String>> {
+    let mut attachments = Vec::new();
+    let mut instructions = format!("File name: {}\n", f.filename);
+    if f.mime == "application/pdf" {
+        let text = pdf_text(f.bytes.clone()).await;
+        if text.trim().chars().count() >= 50 {
+            instructions.push_str(&format!(
+                "The PDF's text layer follows; copy it into `text`.\n\n{}",
+                truncate(text.trim(), 30_000)
+            ));
+        } else {
+            attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
+        }
+    } else if f.mime.starts_with("image/") && f.mime != "image/heic" {
+        attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
+    } else if f.mime.starts_with("text/") {
+        instructions.push_str(truncate(&String::from_utf8_lossy(&f.bytes), 30_000));
+    } else {
+        return Ok(Err("This file type can't be read automatically.".into()));
+    }
+    let request = ExtractRequest {
+        system: SYSTEM.into(),
+        instructions,
+        schema: extraction_schema(),
+        attachments,
+    };
+    match provider.extract(&request).await {
+        Ok(v) => {
+            let mut x: Extraction = serde_json::from_value(v)
+                .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?;
+            if !KINDS.contains(&x.kind.as_str()) {
+                x.kind = "other".into();
+            }
+            x.tags = normalize_tags(std::mem::take(&mut x.tags).into_iter().take(5));
+            x.confidence = x.confidence.clamp(0.0, 1.0);
+            x.money.currency = x.money.currency.trim().to_uppercase();
+            Ok(Ok(x))
+        }
+        Err(homy_ai::AiError::Unsupported(m)) => Ok(Err(m)),
+        Err(e) => Err(ai::ai_error(e)),
+    }
+}
+
 /// Read and classify an item; file it automatically when confident. Returns `Err` for retryable
 /// provider failures (the job retries).
 pub async fn process(
@@ -314,57 +398,45 @@ pub async fn process(
     if status != "processing" {
         return Ok(());
     }
-    let Some(provider) = ai::provider_if_ready(db, household_id, defaults).await? else {
-        return set_status(db, id, "review", None).await;
-    };
     let f = files::content(db, storage, household_id, file_id).await?;
 
-    let mut attachments = Vec::new();
-    let mut instructions = format!("File name: {}\n", f.filename);
-    if f.mime == "application/pdf" {
-        let text = pdf_text(f.bytes.clone()).await;
-        if text.trim().chars().count() >= 50 {
-            instructions.push_str(&format!(
-                "The PDF's text layer follows; copy it into `text`.\n\n{}",
-                truncate(text.trim(), 30_000)
-            ));
-        } else {
-            attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
-        }
-    } else if f.mime.starts_with("image/") && f.mime != "image/heic" {
-        attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
-    } else if f.mime.starts_with("text/") {
-        instructions.push_str(truncate(&String::from_utf8_lossy(&f.bytes), 30_000));
+    // A Swiss QR-bill gives exact payment data, with or without AI.
+    let qr = if f.mime.starts_with("image/") {
+        let bytes = f.bytes.clone();
+        tokio::task::spawn_blocking(move || qrbill::decode_image(&bytes))
+            .await
+            .ok()
+            .flatten()
     } else {
-        return set_status(
-            db,
-            id,
-            "review",
-            Some("This file type can't be read automatically."),
-        )
-        .await;
-    }
+        None
+    };
 
-    let request = ExtractRequest {
-        system: SYSTEM.into(),
-        instructions,
-        schema: extraction_schema(),
-        attachments,
+    let provider = ai::provider_if_ready(db, household_id, defaults).await?;
+    let mut note: Option<String> = None;
+    let mut x = match &provider {
+        Some(p) => match read_with_ai(p.as_ref(), &f).await {
+            Ok(Ok(x)) => Some(x),
+            Ok(Err(msg)) => {
+                note = Some(msg);
+                None
+            }
+            // With a QR-bill in hand, a provider outage is not worth a retry.
+            Err(e) if qr.is_some() => {
+                tracing::warn!(item = %id, "AI read failed, using the QR-bill only: {e}");
+                None
+            }
+            Err(e) => return Err(e),
+        },
+        None => None,
     };
-    let mut x: Extraction = match provider.extract(&request).await {
-        Ok(v) => serde_json::from_value(v)
-            .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?,
-        Err(homy_ai::AiError::Unsupported(m)) => {
-            return set_status(db, id, "review", Some(&m)).await;
-        }
-        Err(e) => return Err(ai::ai_error(e)),
-    };
-    if !KINDS.contains(&x.kind.as_str()) {
-        x.kind = "other".into();
+    if let Some(q) = &qr {
+        let ai_read = x.is_some();
+        let e = x.get_or_insert_with(Extraction::default);
+        apply_qr(e, q, ai_read);
     }
-    x.tags = normalize_tags(std::mem::take(&mut x.tags).into_iter().take(5));
-    x.confidence = x.confidence.clamp(0.0, 1.0);
-    x.money.currency = x.money.currency.trim().to_uppercase();
+    let Some(x) = x else {
+        return set_status(db, id, "review", note.as_deref()).await;
+    };
 
     sqlx::query(
         "UPDATE inbox_items SET status = 'review', error = NULL, extraction = $2,
@@ -378,14 +450,22 @@ pub async fn process(
     .execute(db)
     .await?;
 
-    if x.confidence >= AUTO_FILE_CONFIDENCE && !MONEY_KINDS.contains(&x.kind.as_str()) {
+    let target =
+        if qr.as_ref().is_some_and(|q| q.amount_minor.is_some()) && !x.money.payee.is_empty() {
+            Some("invoice")
+        } else if x.confidence >= AUTO_FILE_CONFIDENCE && !MONEY_KINDS.contains(&x.kind.as_str()) {
+            Some("document")
+        } else {
+            None
+        };
+    if let Some(target) = target {
         file(
             db,
             household_id,
             None,
             id,
             FileRequest {
-                target: "document".into(),
+                target: target.into(),
                 ..FileRequest::default()
             },
         )
@@ -421,24 +501,30 @@ pub async fn file(
         return Err(Error::Conflict("this item is already filed".into()));
     }
     let x = extraction.map(|j| j.0).unwrap_or_default();
-    match req.target.as_str() {
-        "document" => {}
+    let as_invoice = match req.target.as_str() {
+        "document" => false,
+        "invoice" => true,
         other => return Err(Error::validation(format!("cannot file as {other}"))),
-    }
-    let kind = req
-        .kind
-        .or_else(|| Some(x.kind.clone()).filter(|k| !k.is_empty()))
-        .unwrap_or_else(|| "other".into());
+    };
+    let kind = if as_invoice {
+        "invoice".to_string()
+    } else {
+        req.kind
+            .clone()
+            .or_else(|| Some(x.kind.clone()).filter(|k| !k.is_empty()))
+            .unwrap_or_else(|| "other".into())
+    };
     if !KINDS.contains(&kind.as_str()) {
         return Err(Error::validation(format!("unknown kind {kind}")));
     }
     let title = req
         .title
+        .clone()
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
         .or_else(|| Some(x.title.trim().to_string()).filter(|t| !t.is_empty()))
         .unwrap_or_else(|| documents::title_from_filename(&filename));
-    let tags = normalize_tags(req.tags.unwrap_or_else(|| x.tags.clone()));
+    let tags = normalize_tags(req.tags.clone().unwrap_or_else(|| x.tags.clone()));
     let date = req.doc_date.or_else(|| x.date());
     if let Some(folder) = req.folder_id {
         let ok: Option<(Uuid,)> =
@@ -452,6 +538,59 @@ pub async fn file(
         }
     }
     let notes = x.summary.trim().to_string();
+
+    // Resolve the invoice before writing anything, so validation errors leave no trace.
+    let invoice = if as_invoice {
+        let payee = req
+            .payee
+            .clone()
+            .filter(|p| !p.trim().is_empty())
+            .or_else(|| Some(x.money.payee.clone()).filter(|p| !p.trim().is_empty()))
+            .ok_or_else(|| Error::validation("an invoice needs a payee"))?;
+        let currency = match req
+            .currency
+            .clone()
+            .or_else(|| Some(x.money.currency.clone()).filter(|c| !c.is_empty()))
+        {
+            Some(c) => money::currency(&c)?,
+            None => {
+                let (c,): (String,) =
+                    sqlx::query_as("SELECT currency FROM households WHERE id = $1")
+                        .bind(household_id)
+                        .fetch_one(db)
+                        .await?;
+                c
+            }
+        };
+        let amount_minor = req
+            .amount_minor
+            .unwrap_or_else(|| money::from_major(x.money.amount, &currency));
+        if amount_minor < 0 {
+            return Err(Error::validation("amount cannot be negative"));
+        }
+        let due = req
+            .due_date
+            .or_else(|| NaiveDate::parse_from_str(x.money.due_date.trim(), "%Y-%m-%d").ok());
+        Some((
+            currency,
+            NewInvoice {
+                payee,
+                amount_minor,
+                currency: None,
+                issue_date: date,
+                due_date: due,
+                reference: req
+                    .reference
+                    .clone()
+                    .unwrap_or_else(|| x.money.reference.clone()),
+                iban: req.iban.clone().unwrap_or_else(|| x.money.iban.clone()),
+                notes: notes.clone(),
+                document_id: None,
+            },
+        ))
+    } else {
+        None
+    };
 
     let doc_id = new_id();
     let mut tx = db.begin().await?;
@@ -473,12 +612,21 @@ pub async fn file(
     .bind(user_id)
     .execute(&mut *tx)
     .await?;
+    let (filed_as, filed_id) = match invoice {
+        Some((currency, mut inv)) => {
+            inv.document_id = Some(doc_id);
+            let inv_id = invoices::insert(&mut *tx, household_id, user_id, &currency, &inv).await?;
+            ("invoice", inv_id)
+        }
+        None => ("document", doc_id),
+    };
     sqlx::query(
-        "UPDATE inbox_items SET status = 'filed', filed_as = 'document', filed_id = $2, error = NULL
+        "UPDATE inbox_items SET status = 'filed', filed_as = $2, filed_id = $3, error = NULL
          WHERE id = $1",
     )
     .bind(id)
-    .bind(doc_id)
+    .bind(filed_as)
+    .bind(filed_id)
     .execute(&mut *tx)
     .await?;
     // Index for the text layer and embeddings; metadata is already set so no AI call is needed.

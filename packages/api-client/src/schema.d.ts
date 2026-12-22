@@ -277,7 +277,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_inbox"];
         put?: never;
         /** Send a file to the inbox; it is read and classified in the background. */
         post: operations["receive"];
@@ -370,6 +370,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_invoices"];
+        put?: never;
+        post: operations["create_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open totals, overdue and due-soon counts, and the next bills to pay. */
+        get: operations["invoice_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_invoice"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_invoice"];
+        options?: never;
+        head?: never;
+        patch: operations["update_invoice"];
+        trace?: never;
+    };
+    "/api/invoices/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark paid (today unless `paid_on` is given). */
+        post: operations["pay_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reopen_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -381,6 +463,23 @@ export interface paths {
         get: operations["me"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/qr-bill/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Parse a Swiss QR-bill payload (e.g. scanned by the phone camera). */
+        post: operations["parse_qr"];
         delete?: never;
         options?: never;
         head?: never;
@@ -546,6 +645,8 @@ export interface components {
             date?: string;
             kind?: string;
             money?: components["schemas"]["Money"];
+            /** @description Payment data comes from a Swiss QR-bill (exact, not guessed). */
+            qr_bill?: boolean;
             summary?: string;
             tags?: string[];
             text?: string;
@@ -553,13 +654,22 @@ export interface components {
         };
         /** @description Where to file an item. Fields default to what was extracted. */
         FileRequest: {
+            /** Format: int64 */
+            amount_minor?: number | null;
+            currency?: string | null;
             /** Format: date */
             doc_date?: string | null;
+            /** Format: date */
+            due_date?: string | null;
             /** Format: uuid */
             folder_id?: string | null;
+            iban?: string | null;
             kind?: string | null;
+            /** @description Invoice fields (target `invoice`). */
+            payee?: string | null;
+            reference?: string | null;
             tags?: string[] | null;
-            /** @description Only `document` for now; money targets arrive with their modules. */
+            /** @description `document` or `invoice` (an invoice also files a document of kind `invoice`). */
             target: string;
             title?: string | null;
         };
@@ -611,7 +721,7 @@ export interface components {
             created_at: string;
             error?: string | null;
             extraction?: null | components["schemas"]["Extraction"];
-            /** @description What the item became, e.g. `document`. */
+            /** @description What the item became: `document` or `invoice`. */
             filed_as?: string | null;
             /** Format: uuid */
             filed_id?: string | null;
@@ -639,6 +749,50 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
             role: components["schemas"]["Role"];
+        };
+        Invoice: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: date */
+            due_date?: string | null;
+            iban: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            issue_date?: string | null;
+            notes: string;
+            /** Format: date */
+            paid_on?: string | null;
+            payee: string;
+            reference: string;
+            /** @description `open`, `paid` or `cancelled`. */
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        InvoicePage: {
+            items: components["schemas"]["Invoice"][];
+            /** Format: int64 */
+            total: number;
+        };
+        InvoiceSummary: {
+            /** Format: int64 */
+            due_soon: number;
+            /** @description Next open invoices by due date (overdue first, undated last). */
+            next: components["schemas"]["Invoice"][];
+            /** Format: int64 */
+            open_count: number;
+            /** @description Open amount per currency, in minor units. */
+            open_total: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            overdue: number;
         };
         LoginInput: {
             email: string;
@@ -678,8 +832,51 @@ export interface components {
             /** Format: uuid */
             parent_id?: string | null;
         };
+        NewInvoice: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** @description Defaults to the household currency. */
+            currency?: string | null;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: date */
+            due_date?: string | null;
+            iban?: string;
+            /** Format: date */
+            issue_date?: string | null;
+            notes?: string;
+            payee: string;
+            reference?: string;
+        };
+        PayInvoice: {
+            /**
+             * Format: date
+             * @description Defaults to today.
+             */
+            paid_on?: string | null;
+        };
         /** @enum {string} */
         ProviderKind: "claude" | "ollama" | "off";
+        QrBill: {
+            /**
+             * Format: int64
+             * @description `None` when the bill leaves the amount open.
+             */
+            amount_minor?: number | null;
+            creditor: string;
+            /** @description Creditor address on one line (street, building, postcode, town, country). */
+            creditor_address: string;
+            currency: string;
+            iban: string;
+            message: string;
+            reference: string;
+            /** @description `QRR`, `SCOR` or `NON`. */
+            reference_type: string;
+        };
+        QrPayload: {
+            /** @description The text content of a Swiss QR-bill code. */
+            payload: string;
+        };
         RegisterInput: {
             email: string;
             /** @description Name of the household to create. Ignored when `invite_code` is given. */
@@ -726,6 +923,22 @@ export interface components {
             /** @description ISO 4217 code, e.g. CHF. */
             currency?: string | null;
             name?: string | null;
+        };
+        /** @description Partial update; `null` clears dates and the document link. */
+        UpdateInvoice: {
+            /** Format: int64 */
+            amount_minor?: number | null;
+            currency?: string | null;
+            /** Format: date */
+            due_date?: string | null;
+            iban?: string | null;
+            /** Format: date */
+            issue_date?: string | null;
+            notes?: string | null;
+            payee?: string | null;
+            reference?: string | null;
+            /** @description `open` or `cancelled` (use pay/reopen for payments). */
+            status?: string | null;
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
@@ -1265,7 +1478,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_inbox: {
         parameters: {
             query?: {
                 /** @description A status, or `open` (processing, review and failed; the default) or `all`. */
@@ -1463,6 +1676,188 @@ export interface operations {
             };
         };
     };
+    list_invoices: {
+        parameters: {
+            query?: {
+                /** @description `open` (default), `paid`, `cancelled` or `all`. */
+                status?: string;
+                /** @description Search payee, reference and notes. */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePage"];
+                };
+            };
+        };
+    };
+    create_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewInvoice"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+        };
+    };
+    invoice_summary: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSummary"];
+                };
+            };
+        };
+    };
+    get_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+        };
+    };
+    delete_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInvoice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+        };
+    };
+    pay_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayInvoice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+        };
+    };
+    reopen_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -1478,6 +1873,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    parse_qr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QrPayload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QrBill"];
                 };
             };
         };

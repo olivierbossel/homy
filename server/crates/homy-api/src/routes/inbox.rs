@@ -20,7 +20,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
         .merge(upload)
-        .routes(routes!(list))
+        .routes(routes!(list_inbox))
         .routes(routes!(get_item, delete_item))
         .routes(routes!(item_file))
         .routes(routes!(file_item))
@@ -66,7 +66,7 @@ async fn receive(
 
 #[utoipa::path(get, path = "/inbox", tag = "inbox", params(InboxQuery),
     responses((status = 200, body = InboxPage)))]
-async fn list(
+async fn list_inbox(
     State(s): State<AppState>,
     a: Auth,
     Query(q): Query<InboxQuery>,

@@ -6,6 +6,7 @@ export * from "./hooks/auth";
 export * from "./hooks/documents";
 export * from "./hooks/households";
 export * from "./hooks/inbox";
+export * from "./hooks/invoices";
 export { keys } from "./hooks/keys";
 export * from "./i18n";
 export * from "./provider";

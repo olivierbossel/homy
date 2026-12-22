@@ -1,4 +1,5 @@
 import {
+  currencyDigits,
   type DocumentKind,
   documentKinds,
   extractionMoney,
@@ -21,6 +22,7 @@ import {
   FileText,
   Inbox as InboxIcon,
   Loader2,
+  Receipt,
   RotateCcw,
   Trash2,
   TriangleAlert,
@@ -319,7 +321,34 @@ function Review({
 
   const onError = (err: unknown) => toast.error(errorMessage(err, t));
   const busy = fileItem.isPending || dismiss.isPending || retry.isPending || del.isPending;
-  const isMoney = x?.kind === "invoice" || x?.kind === "receipt";
+  const canBill = m.amount > 0 && !!m.payee;
+
+  const submit = (target: "document" | "invoice") =>
+    fileItem.mutate(
+      {
+        id: item.id,
+        target,
+        title: form.title || null,
+        kind: target === "invoice" ? "invoice" : form.kind,
+        doc_date: form.date || null,
+        tags: form.tags.split(","),
+        ...(target === "invoice" && {
+          payee: m.payee,
+          amount_minor: Math.round(m.amount * 10 ** currencyDigits(m.currency || "CHF")),
+          currency: m.currency || null,
+          due_date: m.due_date || null,
+          reference: m.reference || null,
+          iban: m.iban || null,
+        }),
+      },
+      {
+        onSuccess: () => {
+          toast.success(t("inbox.filedToast"));
+          onDone();
+        },
+        onError,
+      },
+    );
   const sourceLabel =
     item.source === "agent"
       ? t("inbox.fromAgent")
@@ -396,23 +425,7 @@ function Review({
             className="grid gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              fileItem.mutate(
-                {
-                  id: item.id,
-                  target: "document",
-                  title: form.title || null,
-                  kind: form.kind,
-                  doc_date: form.date || null,
-                  tags: form.tags.split(","),
-                },
-                {
-                  onSuccess: () => {
-                    toast.success(t("inbox.filedToast"));
-                    onDone();
-                  },
-                  onError,
-                },
-              );
+              submit("document");
             }}
           >
             <div className="grid gap-2">
@@ -465,10 +478,35 @@ function Review({
                 className="h-11 rounded-xl"
               />
             </div>
-            {isMoney && <p className="text-xs text-muted-foreground">{t("inbox.moneyHint")}</p>}
+            {canBill && (
+              <p className="text-xs text-muted-foreground">
+                {x?.qr_bill ? `${t("invoices.fromQr")} · ` : ""}
+                {t("inbox.moneyHint")}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" className="h-11 rounded-full px-5" disabled={busy}>
-                {fileItem.isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+              {canBill && (
+                <Button
+                  type="button"
+                  className="h-11 rounded-full px-5"
+                  disabled={busy}
+                  onClick={() => submit("invoice")}
+                >
+                  {fileItem.isPending ? <Loader2 className="animate-spin" /> : <Receipt />}
+                  {t("invoices.fileAsInvoice")}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant={canBill ? "outline" : "default"}
+                className="h-11 rounded-full px-5"
+                disabled={busy}
+              >
+                {!canBill && fileItem.isPending ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <CheckCircle2 />
+                )}
                 {t("inbox.file")}
               </Button>
               {item.status === "failed" || item.error ? (
