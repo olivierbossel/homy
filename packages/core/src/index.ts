@@ -4,6 +4,7 @@ export * from "./apps";
 export * from "./apps/accounts";
 export * from "./apps/budget";
 export * from "./apps/calendar";
+export * from "./apps/chores";
 export * from "./apps/contacts";
 export * from "./apps/documents";
 export * from "./apps/invoices";

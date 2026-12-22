@@ -540,6 +540,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This period's chores, and for parents the ticks waiting for their OK. */
+        get: operations["chore_board"];
+        put?: never;
+        /** Add a chore. Parents only. */
+        post: operations["create_chore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chores/completions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve (and pay the reward) or reject a child's tick. Parents only. */
+        post: operations["decide_chore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a chore (its history stays). Parents only. */
+        delete: operations["archive_chore"];
+        options?: never;
+        head?: never;
+        /** Change a chore. Parents only. */
+        patch: operations["update_chore"];
+        trace?: never;
+    };
+    "/api/chores/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tick a chore for this period. A child's tick waits for a parent's OK. */
+        post: operations["complete_chore"];
+        /** Untick a chore: the doer while it waits, or a parent. */
+        delete: operations["undo_chore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts": {
         parameters: {
             query?: never;
@@ -1310,6 +1381,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pocket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pocket money: every child's for parents, their own for a child. */
+        get: operations["list_pockets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pocket/{user_id}/allowance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a child's allowance. Parents only. */
+        put: operations["set_allowance"];
+        post?: never;
+        /** Stop a child's allowance. Parents only. */
+        delete: operations["stop_allowance"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pocket/{user_id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A child's pocket money history (latest 100). */
+        get: operations["pocket_entries"];
+        put?: never;
+        /** Add money (parents) or note what was spent (the child too). */
+        post: operations["add_pocket_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/qr-bill/parse": {
         parameters: {
             query?: never;
@@ -1676,6 +1800,17 @@ export interface components {
         AlbumPhotos: {
             photo_ids: string[];
         };
+        Allowance: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** @description `week` or `month`. */
+            every: string;
+            /**
+             * Format: date
+             * @description The next payday.
+             */
+            next_on: string;
+        };
         ApiToken: {
             /** Format: date-time */
             created_at: string;
@@ -1691,7 +1826,7 @@ export interface components {
          * @description An app a household can turn on or off. Order is the navigation order.
          * @enum {string}
          */
-        AppId: "invoices" | "subscriptions" | "budget" | "accounts" | "documents" | "calendar" | "contacts" | "shopping" | "photos";
+        AppId: "invoices" | "subscriptions" | "budget" | "accounts" | "documents" | "calendar" | "contacts" | "shopping" | "photos" | "chores";
         /** @description One entry of the app catalog. */
         AppInfo: {
             id: components["schemas"]["AppId"];
@@ -1816,9 +1951,47 @@ export interface components {
             telegram: components["schemas"]["TelegramStatus"];
             whatsapp: components["schemas"]["WhatsappStatus"];
         };
+        Chore: {
+            /**
+             * Format: uuid
+             * @description Who does it; `None` means anyone.
+             */
+            assignee_id?: string | null;
+            assignee_name?: string | null;
+            currency: string;
+            done?: null | components["schemas"]["Completion"];
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description The day, the week's Monday, or 1970-01-01 for one-off chores.
+             */
+            period: string;
+            /** @description `once`, `daily` or `weekly`. */
+            repeats: string;
+            /** Format: int64 */
+            reward_minor: number;
+            title: string;
+        };
+        ChoreBoard: {
+            chores: components["schemas"]["Chore"][];
+            /** @description For parents: ticked chores waiting for their OK. */
+            pending: components["schemas"]["PendingChore"][];
+        };
         ClearResult: {
             /** Format: int64 */
             cleared: number;
+        };
+        Completion: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            done_by: string;
+            done_by_name: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `pending` (waiting for a parent), `approved` or `rejected`. */
+            status: string;
         };
         Contact: {
             address: string;
@@ -1884,12 +2057,16 @@ export interface components {
         CreateTokenInput: {
             name: string;
         };
+        Created: {
+            /** Format: uuid */
+            id: string;
+        };
         CreatedApiToken: components["schemas"]["ApiToken"] & {
             /** @description The secret. Shown only once. */
             secret: string;
         };
         Decision: {
-            /** @description `true` shares it with the Family; `false` leaves it in the child's own space. */
+            /** @description `true` approves (and pays the reward), `false` rejects. */
             approve: boolean;
         };
         Document: {
@@ -2427,6 +2604,15 @@ export interface components {
             kind?: string | null;
             name: string;
         };
+        NewChore: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** @description `once`, `daily` or `weekly` (default). */
+            repeats?: string | null;
+            /** Format: int64 */
+            reward_minor?: number | null;
+            title: string;
+        };
         NewContact: {
             address?: string;
             /** Format: date */
@@ -2440,6 +2626,18 @@ export interface components {
             organization?: string;
             phones?: string[];
             tags?: string[];
+        };
+        NewEntry: {
+            /**
+             * Format: int64
+             * @description Always positive; `spend` takes it out.
+             */
+            amount_minor: number;
+            /** @description `gift` (in), `spend` (out) or `adjust` (in; negative to take out). Children can only `spend`. */
+            kind: string;
+            note?: string;
+            /** Format: date */
+            on_date?: string | null;
         };
         NewEvent: {
             all_day?: boolean;
@@ -2587,6 +2785,22 @@ export interface components {
              */
             paid_on?: string | null;
         };
+        /** @description A chore a child ticked, waiting for a parent. */
+        PendingChore: {
+            /** Format: uuid */
+            chore_id: string;
+            /** Format: uuid */
+            completion_id: string;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            /** Format: uuid */
+            done_by: string;
+            done_by_name: string;
+            /** Format: int64 */
+            reward_minor: number;
+            title: string;
+        };
         Photo: {
             /** @description Waiting for a guardian to share it with the Family. */
             awaiting_approval: boolean;
@@ -2626,6 +2840,28 @@ export interface components {
             items: components["schemas"]["Photo"][];
             /** Format: int64 */
             total: number;
+        };
+        Pocket: {
+            allowance?: null | components["schemas"]["Allowance"];
+            /** Format: int64 */
+            balance_minor: number;
+            currency: string;
+            name: string;
+            /** Format: uuid */
+            user_id: string;
+        };
+        PocketEntry: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `allowance`, `reward`, `gift`, `spend` or `adjust`. */
+            kind: string;
+            note: string;
+            /** Format: date */
+            on_date: string;
         };
         /** @description A member's own settings; they follow them across devices and into chat. */
         Preferences: {
@@ -2702,6 +2938,17 @@ export interface components {
             conversation_id: string;
             /** @description The messages added by this exchange, starting with the member's. */
             messages: components["schemas"]["AssistantMessage"][];
+        };
+        SetAllowance: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** @description `week` or `month`. */
+            every: string;
+            /**
+             * Format: date
+             * @description First payday (default: today).
+             */
+            next_on?: string | null;
         };
         SetApps: {
             /** @description The apps to turn on; every other app is turned off (its data is kept). */
@@ -2960,6 +3207,14 @@ export interface components {
             color?: string | null;
             kind?: string | null;
             name?: string | null;
+        };
+        UpdateChore: {
+            /** Format: uuid */
+            assignee_id?: string | null;
+            repeats?: string | null;
+            /** Format: int64 */
+            reward_minor?: number | null;
+            title?: string | null;
         };
         /** @description Partial update; `birthday: null` clears it. */
         UpdateContact: {
@@ -4154,6 +4409,223 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    chore_board: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChoreBoard"];
+                };
+            };
+        };
+    };
+    create_chore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewChore"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decide_chore: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    archive_chore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_chore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateChore"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    complete_chore: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    undo_chore: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5776,6 +6248,150 @@ export interface operations {
                 content: {
                     "image/jpeg": unknown;
                 };
+            };
+        };
+    };
+    list_pockets: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pocket"][];
+                };
+            };
+        };
+    };
+    set_allowance: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAllowance"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    stop_allowance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pocket_entries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PocketEntry"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_pocket_entry: {
+        parameters: {
+            query?: {
+                /** @description The member's local day (default: today in UTC). */
+                today?: string | null;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEntry"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -4,6 +4,7 @@ import { type AppManifest, coreModules, type ModuleDef } from "@/lib/modules";
 import { manifest as accounts } from "./accounts/manifest";
 import { manifest as budget } from "./budget/manifest";
 import { manifest as calendar } from "./calendar/manifest";
+import { manifest as chores } from "./chores/manifest";
 import { manifest as contacts } from "./contacts/manifest";
 import { manifest as documents } from "./documents/manifest";
 import { manifest as invoices } from "./invoices/manifest";
@@ -22,6 +23,7 @@ export const appManifests: Record<AppId, AppManifest> = {
   contacts,
   shopping,
   photos,
+  chores,
 };
 
 /** All apps in navigation order, on or off. */

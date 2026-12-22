@@ -5,7 +5,7 @@ use common::*;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const ALL: [&str; 9] = [
+const ALL: [&str; 10] = [
     "invoices",
     "subscriptions",
     "budget",
@@ -15,6 +15,7 @@ const ALL: [&str; 9] = [
     "contacts",
     "shopping",
     "photos",
+    "chores",
 ];
 
 fn all_but(off: &[&str]) -> Value {
@@ -58,7 +59,7 @@ async fn owner_chooses_apps_and_disabled_apps_are_hidden_but_kept(db: PgPool) {
     assert_eq!(h["apps_setup_done"], false);
 
     let catalog = send(&app, "GET", "/api/apps/catalog", Some(&t), None).await;
-    assert_eq!(catalog.json.as_array().unwrap().len(), 9);
+    assert_eq!(catalog.json.as_array().unwrap().len(), 10);
     let budget = catalog
         .json
         .as_array()

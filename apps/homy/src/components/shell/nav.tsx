@@ -1,7 +1,7 @@
 import { useCurrentHousehold, useIsGuest, useLogout, useMe, useSwitchHousehold } from "@homy/core";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Camera, Check, ChevronsUpDown, LogOut, Menu, Settings, Sparkles } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApps, useCoreModules, useModules } from "@/apps";
 import { Logo } from "@/components/logo";
@@ -32,7 +32,7 @@ const ITEM_H = 40;
 const ITEM_GAP = 2;
 
 const itemClass =
-  "relative z-10 flex h-10 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+  "relative z-10 flex h-10 shrink-0 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
 /** Index in `modules` of the module matching the current path, or -1. */
 function useActiveModule(modules: ModuleDef[]) {
@@ -44,6 +44,12 @@ export function NavPanel() {
   const { t } = useTranslation();
   const modules = useModules();
   const active = useActiveModule(modules);
+  const navRef = useRef<HTMLElement>(null);
+  // Keep the current module in view when the list is taller than the window.
+  useEffect(() => {
+    if (active < 0) return;
+    navRef.current?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+  }, [active]);
   return (
     <aside className="panel sticky top-4 hidden h-[calc(100dvh-2rem)] w-64 shrink-0 flex-col p-4 lg:flex">
       <div className="px-2 pt-1 pb-5">
@@ -51,7 +57,8 @@ export function NavPanel() {
       </div>
       <HouseholdSwitcher />
       <nav
-        className="relative mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto"
+        ref={navRef}
+        className="relative mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto scroll-pb-6 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]"
         aria-label="Modules"
       >
         <span

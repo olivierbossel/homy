@@ -1348,6 +1348,281 @@
         }
       }
     },
+    "/api/chores": {
+      "get": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "This period's chores, and for parents the ticks waiting for their OK.",
+        "operationId": "chore_board",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoreBoard"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Add a chore. Parents only.",
+        "operationId": "create_chore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewChore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/chores/completions/{id}": {
+      "post": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Approve (and pay the reward) or reject a child's tick. Parents only.",
+        "operationId": "decide_chore",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/chores/{id}": {
+      "delete": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Remove a chore (its history stays). Parents only.",
+        "operationId": "archive_chore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Change a chore. Parents only.",
+        "operationId": "update_chore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/chores/{id}/done": {
+      "post": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Tick a chore for this period. A child's tick waits for a parent's OK.",
+        "operationId": "complete_chore",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Untick a chore: the doer while it waits, or a parent.",
+        "operationId": "undo_chore",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/contacts": {
       "get": {
         "tags": [
@@ -3692,6 +3967,212 @@
         }
       }
     },
+    "/api/pocket": {
+      "get": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Pocket money: every child's for parents, their own for a child.",
+        "operationId": "list_pockets",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Pocket"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pocket/{user_id}/allowance": {
+      "put": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Set a child's allowance. Parents only.",
+        "operationId": "set_allowance",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAllowance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Stop a child's allowance. Parents only.",
+        "operationId": "stop_allowance",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/pocket/{user_id}/entries": {
+      "get": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "A child's pocket money history (latest 100).",
+        "operationId": "pocket_entries",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PocketEntry"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "chores"
+        ],
+        "summary": "Add money (parents) or note what was spent (the child too).",
+        "operationId": "add_pocket_entry",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The member's local day (default: today in UTC).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/qr-bill/parse": {
       "post": {
         "tags": [
@@ -4909,6 +5390,29 @@
           }
         }
       },
+      "Allowance": {
+        "type": "object",
+        "required": [
+          "amount_minor",
+          "every",
+          "next_on"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "every": {
+            "type": "string",
+            "description": "`week` or `month`."
+          },
+          "next_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The next payday."
+          }
+        }
+      },
       "ApiToken": {
         "type": "object",
         "required": [
@@ -4954,7 +5458,8 @@
           "calendar",
           "contacts",
           "shopping",
-          "photos"
+          "photos",
+          "chores"
         ]
       },
       "AppInfo": {
@@ -5283,6 +5788,89 @@
           }
         }
       },
+      "Chore": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "reward_minor",
+          "currency",
+          "repeats",
+          "period"
+        ],
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who does it; `None` means anyone."
+          },
+          "assignee_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "done": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Completion",
+                "description": "This period's completion, if any."
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "period": {
+            "type": "string",
+            "format": "date",
+            "description": "The day, the week's Monday, or 1970-01-01 for one-off chores."
+          },
+          "repeats": {
+            "type": "string",
+            "description": "`once`, `daily` or `weekly`."
+          },
+          "reward_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ChoreBoard": {
+        "type": "object",
+        "required": [
+          "chores",
+          "pending"
+        ],
+        "properties": {
+          "chores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chore"
+            }
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingChore"
+            },
+            "description": "For parents: ticked chores waiting for their OK."
+          }
+        }
+      },
       "ClearResult": {
         "type": "object",
         "required": [
@@ -5293,6 +5881,37 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "Completion": {
+        "type": "object",
+        "required": [
+          "id",
+          "done_by",
+          "done_by_name",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "done_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "done_by_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending` (waiting for a parent), `approved` or `rejected`."
           }
         }
       },
@@ -5513,6 +6132,18 @@
           }
         }
       },
+      "Created": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "CreatedApiToken": {
         "allOf": [
           {
@@ -5540,7 +6171,7 @@
         "properties": {
           "approve": {
             "type": "boolean",
-            "description": "`true` shares it with the Family; `false` leaves it in the child's own space."
+            "description": "`true` approves (and pays the reward), `false` rejects."
           }
         }
       },
@@ -7126,6 +7757,38 @@
           }
         }
       },
+      "NewChore": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "repeats": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`once`, `daily` or `weekly` (default)."
+          },
+          "reward_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "NewContact": {
         "type": "object",
         "required": [
@@ -7178,6 +7841,34 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "NewEntry": {
+        "type": "object",
+        "required": [
+          "amount_minor",
+          "kind"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Always positive; `spend` takes it out."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`gift` (in), `spend` (out) or `adjust` (in; negative to take out). Children can only `spend`."
+          },
+          "note": {
+            "type": "string"
+          },
+          "on_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -7604,6 +8295,51 @@
           }
         }
       },
+      "PendingChore": {
+        "type": "object",
+        "description": "A chore a child ticked, waiting for a parent.",
+        "required": [
+          "completion_id",
+          "chore_id",
+          "title",
+          "done_by",
+          "done_by_name",
+          "reward_minor",
+          "currency",
+          "created_at"
+        ],
+        "properties": {
+          "chore_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "completion_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "done_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "done_by_name": {
+            "type": "string"
+          },
+          "reward_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Photo": {
         "type": "object",
         "required": [
@@ -7710,6 +8446,77 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Pocket": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "balance_minor",
+          "currency"
+        ],
+        "properties": {
+          "allowance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Allowance"
+              }
+            ]
+          },
+          "balance_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PocketEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "amount_minor",
+          "kind",
+          "note",
+          "on_date",
+          "created_at"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`allowance`, `reward`, `gift`, `spend` or `adjust`."
+          },
+          "note": {
+            "type": "string"
+          },
+          "on_date": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -7923,6 +8730,31 @@
               "$ref": "#/components/schemas/AssistantMessage"
             },
             "description": "The messages added by this exchange, starting with the member's."
+          }
+        }
+      },
+      "SetAllowance": {
+        "type": "object",
+        "required": [
+          "amount_minor",
+          "every"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "every": {
+            "type": "string",
+            "description": "`week` or `month`."
+          },
+          "next_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "First payday (default: today)."
           }
         }
       },
@@ -8645,6 +9477,37 @@
             ]
           },
           "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UpdateChore": {
+        "type": "object",
+        "properties": {
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "repeats": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reward_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "title": {
             "type": [
               "string",
               "null"

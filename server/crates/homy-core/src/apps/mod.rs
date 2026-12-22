@@ -6,6 +6,7 @@
 pub mod accounts;
 pub mod budget;
 pub mod calendar;
+pub mod chores;
 pub mod contacts;
 pub mod documents;
 pub mod invoices;
@@ -38,10 +39,11 @@ pub enum AppId {
     Contacts,
     Shopping,
     Photos,
+    Chores,
 }
 
 impl AppId {
-    pub const ALL: [AppId; 9] = [
+    pub const ALL: [AppId; 10] = [
         AppId::Invoices,
         AppId::Subscriptions,
         AppId::Budget,
@@ -51,6 +53,7 @@ impl AppId {
         AppId::Contacts,
         AppId::Shopping,
         AppId::Photos,
+        AppId::Chores,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -64,6 +67,7 @@ impl AppId {
             AppId::Contacts => "contacts",
             AppId::Shopping => "shopping",
             AppId::Photos => "photos",
+            AppId::Chores => "chores",
         }
     }
 
@@ -192,6 +196,7 @@ pub fn tools(app: AppId) -> Vec<ToolSpec> {
         AppId::Contacts => contacts::tools::tools(),
         AppId::Shopping => shopping::tools::tools(),
         AppId::Photos => photos::tools::tools(),
+        AppId::Chores => chores::tools::tools(),
     }
 }
 
@@ -207,6 +212,7 @@ pub fn is_write(name: &str) -> bool {
         contacts::tools::WRITES,
         shopping::tools::WRITES,
         photos::tools::WRITES,
+        chores::tools::WRITES,
     ]
     .iter()
     .any(|w| w.contains(&name))
@@ -231,6 +237,7 @@ pub async fn call_tool(app: AppId, ctx: &ToolCtx<'_>, name: &str, input: Value) 
         AppId::Contacts => contacts::tools::call(ctx, name, input).await,
         AppId::Shopping => shopping::tools::call(ctx, name, input).await,
         AppId::Photos => photos::tools::call(ctx, name, input).await,
+        AppId::Chores => chores::tools::call(ctx, name, input).await,
     }
 }
 
@@ -245,6 +252,7 @@ pub async fn overview(app: AppId, ctx: &ToolCtx<'_>) -> Result<Option<(&'static 
             "shopping_items_to_buy",
             shopping::tools::overview(ctx).await?,
         )),
+        AppId::Chores => Some(("chores", chores::tools::overview(ctx).await?)),
         AppId::Accounts | AppId::Documents | AppId::Contacts | AppId::Photos => None,
     })
 }
