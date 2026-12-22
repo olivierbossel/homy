@@ -53,15 +53,21 @@ thumbnails, which stay on the Homy server unless routed.
 - **THEN** every file is moved to where its route points and the overview reports the pending moves
 
 ### Requirement: Readable layout
-Files on a connected storage SHALL be stored under readable paths below the storage's folder:
-`Photos/<space>/<year>/<month>/<name>`, `Documents/<space>/<folders>/<title>.<ext>`,
-`Inbox/<space>/<name>`, `.homy/thumbs/…` for thumbnails, `Other/<name>` otherwise. Names SHALL
-be cleaned of characters storages refuse, and a taken name SHALL get " (2)", " (3)"… Homy SHALL
-never overwrite a file it didn't write.
+Files on a connected storage SHALL be stored under readable paths below the storage's folder,
+grouped by space first and app second: `<space>/Photos/<year>/<month>/<name>`,
+`<space>/Documents/<folders>/<title>.<ext>`, `<space>/Inbox/<name>`, where `<space>` is `shared`
+for the Family space or the member's name (`<name> (member)` for a member named "shared");
+`.homy/thumbs/…` for thumbnails, and `shared/Other/<name>` otherwise. Names SHALL be cleaned of
+characters storages refuse, and a taken name SHALL get " (2)", " (3)"… Homy SHALL never overwrite
+a file it didn't write. Files already on a storage SHALL move to this layout.
 
 #### Scenario: A photo in a readable folder
-- **WHEN** photos are routed to a storage and a photo is added
-- **THEN** it appears at `Photos/Family/<year>/<month>/<file name>` and the app still shows it
+- **WHEN** photos are routed to a storage and a photo is added to the Family space
+- **THEN** it appears at `shared/Photos/<year>/<month>/<file name>` and the app still shows it
+
+#### Scenario: A member's own files
+- **WHEN** Ana Keller adds a document to her own space and documents are routed to a storage
+- **THEN** it appears under `Ana Keller/Documents/`
 
 #### Scenario: Rename follows
 - **WHEN** a document on a storage is renamed or filed in another folder
