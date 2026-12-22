@@ -40,3 +40,11 @@ Budget SHALL require Accounts. Links between other apps SHALL only show when bot
 #### Scenario: Turning Accounts off in the app
 - **WHEN** the owner turns Accounts off in Settings → Apps
 - **THEN** Budget is turned off too, with a note saying why
+
+### Requirement: Photos app
+Photos SHALL be an app of the registry: turned off for the household or a member, its routes
+answer 404, its tool and Today card disappear, and the inbox no longer files to it.
+
+#### Scenario: Turned off
+- **WHEN** the owner turns Photos off
+- **THEN** `GET /photos` answers 404

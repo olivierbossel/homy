@@ -8,6 +8,7 @@ use crate::files::{self, FileContent};
 use crate::invoices::{self, NewInvoice};
 use crate::money;
 use crate::new_id;
+use crate::photos;
 use crate::qrbill::{self, QrBill};
 use crate::spaces::{self, Space, Viewer};
 use bytes::Bytes;
@@ -27,6 +28,13 @@ pub const PROCESS_JOB: &str = "inbox.process";
 pub const AUTO_FILE_CONFIDENCE: f32 = 0.9;
 /// Kinds that need payment details confirmed (reviewed unless a QR-bill makes them exact).
 pub const MONEY_KINDS: &[&str] = &["invoice", "receipt"];
+/// What the reader calls a personal photograph (not paperwork): it can go to Photos.
+pub const PHOTO_KIND: &str = "photo";
+
+/// Kinds the reader may answer: the document kinds plus `photo`.
+fn read_kinds() -> Vec<&'static str> {
+    KINDS.iter().copied().chain([PHOTO_KIND]).collect()
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct Money {
@@ -136,7 +144,7 @@ pub struct Incoming {
 /// Where to file an item. Fields default to what was extracted.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct FileRequest {
-    /// `document` or `invoice` (an invoice also files a document of kind `invoice`).
+    /// `document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`.
     pub target: String,
     pub title: Option<String>,
     pub kind: Option<String>,
@@ -282,7 +290,7 @@ fn extraction_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "kind": { "type": "string", "enum": KINDS },
+            "kind": { "type": "string", "enum": read_kinds() },
             "title": { "type": "string", "description": "Short specific title in the document's language, e.g. \"Swisscom – December 2026\"" },
             "date": { "type": "string", "description": "Document date YYYY-MM-DD, or empty" },
             "tags": { "type": "array", "items": { "type": "string" }, "description": "1-5 lowercase tags" },
@@ -313,7 +321,8 @@ const SYSTEM: &str = "You sort a family's incoming paperwork (Switzerland/France
     German or English). Classify the file, transcribe it and pull out what the household needs: \
     who it is from, dates and, for bills and receipts, the amount, currency, due date, payment \
     reference and IBAN. Be honest in `confidence`: below 0.6 when the image is blurry or the kind \
-    is unclear.";
+    is unclear. A personal photograph (people, places, a moment) rather than paperwork is kind \
+    `photo`, with a short title of what it shows.";
 
 async fn set_status(db: &PgPool, id: Uuid, status: &str, error: Option<&str>) -> Result<()> {
     sqlx::query("UPDATE inbox_items SET status = $2, error = $3 WHERE id = $1")
@@ -383,7 +392,7 @@ async fn read_with_ai(
         Ok(out) => {
             let mut x: Extraction = serde_json::from_value(out.value)
                 .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?;
-            if !KINDS.contains(&x.kind.as_str()) {
+            if !read_kinds().contains(&x.kind.as_str()) {
                 x.kind = "other".into();
             }
             x.tags = normalize_tags(std::mem::take(&mut x.tags).into_iter().take(5));
@@ -483,10 +492,17 @@ pub async fn process(
     let apps = apps::enabled(db, household_id).await?;
     let is_qr_bill =
         qr.as_ref().is_some_and(|q| q.amount_minor.is_some()) && !x.money.payee.is_empty();
+    let confident = x.confidence >= AUTO_FILE_CONFIDENCE;
+    let confident_photo = confident
+        && x.kind == PHOTO_KIND
+        && !is_qr_bill
+        && photos::IMAGE_TYPES.contains(&f.mime.as_str());
     let confident_document =
-        x.confidence >= AUTO_FILE_CONFIDENCE && !MONEY_KINDS.contains(&x.kind.as_str());
+        confident && !MONEY_KINDS.contains(&x.kind.as_str()) && x.kind != PHOTO_KIND;
     let target = if is_qr_bill && apps.contains(AppId::Invoices) {
         Some("invoice")
+    } else if confident_photo && apps.contains(AppId::Photos) {
+        Some("photo")
     } else if (is_qr_bill || confident_document) && apps.contains(AppId::Documents) {
         Some("document")
     } else {
@@ -515,8 +531,8 @@ pub async fn mark_failed(db: &PgPool, id: Uuid, error: &str) -> Result<()> {
 pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result<InboxItem> {
     let (household_id, user_id) = (v.household_id, v.user_id);
     let sender = spaces::visible_owner(db, v, "inbox_items", id).await?;
-    let row: (Uuid, String, Option<Json<Extraction>>, String) = sqlx::query_as(
-        "SELECT i.file_id, i.status, i.extraction, f.filename
+    let row: (Uuid, String, Option<Json<Extraction>>, String, String) = sqlx::query_as(
+        "SELECT i.file_id, i.status, i.extraction, f.filename, f.mime
          FROM inbox_items i JOIN files f ON f.id = i.file_id
          WHERE i.id = $1 AND i.household_id = $2",
     )
@@ -524,9 +540,12 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     .bind(household_id)
     .fetch_one(db)
     .await?;
-    let (file_id, status, extraction, filename) = row;
+    let (file_id, status, extraction, filename, mime) = row;
     if status == "filed" {
         return Err(Error::Conflict("this item is already filed".into()));
+    }
+    if req.target == "photo" {
+        return file_photo(db, v, id, sender, file_id, &mime, req.space).await;
     }
     let x = extraction.map(|j| j.0).unwrap_or_default();
     let as_invoice = match req.target.as_str() {
@@ -552,7 +571,7 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     } else {
         req.kind
             .clone()
-            .or_else(|| Some(x.kind.clone()).filter(|k| !k.is_empty()))
+            .or_else(|| Some(x.kind.clone()).filter(|k| KINDS.contains(&k.as_str())))
             .unwrap_or_else(|| "other".into())
     };
     if !KINDS.contains(&kind.as_str()) {
@@ -692,6 +711,56 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
         homy_jobs::NewJob::new(documents::INDEX_JOB, json!({ "document_id": doc_id }))
             .household(household_id),
     )
+    .await?;
+    tx.commit().await?;
+    get(db, v, id).await
+}
+
+/// File an image into Photos, in the space asked for or the sender's default.
+async fn file_photo(
+    db: &PgPool,
+    v: &Viewer,
+    id: Uuid,
+    sender: Option<Uuid>,
+    file_id: Uuid,
+    mime: &str,
+    space: Option<Space>,
+) -> Result<InboxItem> {
+    let household_id = v.household_id;
+    if !apps::enabled(db, household_id)
+        .await?
+        .contains(AppId::Photos)
+    {
+        return Err(Error::Conflict("the photos app is turned off".into()));
+    }
+    if !photos::IMAGE_TYPES.contains(&mime) {
+        return Err(Error::validation(
+            "only JPEG, PNG or WebP images can go to Photos",
+        ));
+    }
+    let member = sender.or(v.user_id);
+    let space = match space {
+        Some(s) => s,
+        None => spaces::default_space(db, member).await?,
+    };
+    let owner = match space {
+        Space::Family => None,
+        Space::Mine => member,
+    };
+    let mut tx = db.begin().await?;
+    sqlx::query("UPDATE files SET owner_id = $2 WHERE id = $1")
+        .bind(file_id)
+        .bind(owner)
+        .execute(&mut *tx)
+        .await?;
+    let photo_id = photos::insert(&mut tx, household_id, file_id, owner, member).await?;
+    sqlx::query(
+        "UPDATE inbox_items SET status = 'filed', filed_as = 'photo', filed_id = $2, error = NULL
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(photo_id)
+    .execute(&mut *tx)
     .await?;
     tx.commit().await?;
     get(db, v, id).await

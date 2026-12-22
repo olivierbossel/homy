@@ -1,0 +1,784 @@
+import {
+  type Album,
+  PHOTO_TYPES,
+  type Photo,
+  photoMonth,
+  type Space,
+  type SpaceFilter,
+  useAddToAlbum,
+  useAlbums,
+  useCreateAlbum,
+  useDefaultSpace,
+  useDeleteAlbum,
+  useDeletePhoto,
+  useMovePhoto,
+  useOwnership,
+  usePhotoImage,
+  usePhotos,
+  useRemoveFromAlbum,
+  useUpdateAlbum,
+  useUploadPhoto,
+} from "@homy/core";
+import { cn } from "cn";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FolderPlus,
+  Images,
+  Loader2,
+  Lock,
+  MoreHorizontal,
+  Trash2,
+  Upload,
+  Users,
+} from "lucide-react";
+import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { useObjectUrl } from "@/components/file-preview";
+import { PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/errors";
+import { tileStyle } from "@/lib/modules";
+
+type AlbumDialog = { mode: "new" } | { mode: "rename"; album: Album } | null;
+
+function monthLabel(month: string, locale: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(y ?? 2000, (m ?? 1) - 1, 1).toLocaleDateString(locale, {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+export function PhotosPage() {
+  const { t, i18n } = useTranslation();
+  const [space, setSpace] = useState<SpaceFilter>("all");
+  const [albumId, setAlbumId] = useState<string | undefined>();
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [albumDialog, setAlbumDialog] = useState<AlbumDialog>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const defaultSpace = useDefaultSpace();
+  const target: Space = space === "all" ? defaultSpace : space;
+
+  const photos = usePhotos({ space, album_id: albumId, limit: 500 });
+  const albums = useAlbums().data ?? [];
+  const upload = useUploadPhoto();
+  const addToAlbum = useAddToAlbum();
+  const del = useDeletePhoto();
+  const items = photos.data?.items ?? [];
+  const album = albums.find((a) => a.id === albumId);
+
+  const byMonth = useMemo(() => {
+    const map = new Map<string, Photo[]>();
+    for (const p of items) {
+      const m = photoMonth(p);
+      map.set(m, [...(map.get(m) ?? []), p]);
+    }
+    return [...map.entries()];
+  }, [items]);
+
+  // Leaving selection mode, or changing what is shown, clears the selection.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
+  useEffect(() => setSelected(new Set()), [selecting, space, albumId]);
+
+  const uploadFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files);
+    if (!list.length) return;
+    const images = list.filter((f) => (PHOTO_TYPES as readonly string[]).includes(f.type));
+    if (images.length < list.length) toast.error(t("photos.onlyImages"));
+    if (!images.length) return;
+    const toastId = toast.loading(t("photos.uploading", { count: images.length }));
+    const added: string[] = [];
+    for (const file of images) {
+      try {
+        const p = await upload.mutateAsync({ file, filename: file.name, space: target });
+        added.push(p.id);
+      } catch (err) {
+        toast.error(`${file.name}: ${errorMessage(err, t)}`);
+      }
+    }
+    if (album && added.length) await addToAlbum.mutateAsync({ id: album.id, photo_ids: added });
+    if (added.length)
+      toast.success(t("photos.uploaded", { count: added.length }), {
+        id: toastId,
+        description: `${t("spaces.saveTo")} ${t(`spaces.${target}`)}`,
+      });
+    else toast.dismiss(toastId);
+  };
+
+  const onDrag = (e: DragEvent, kind: "enter" | "leave" | "over" | "drop") => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    if (kind === "enter") dragDepth.current++;
+    if (kind === "leave") dragDepth.current--;
+    if (kind === "drop") {
+      dragDepth.current = 0;
+      void uploadFiles(e.dataTransfer.files);
+    }
+    setDragging(dragDepth.current > 0);
+  };
+
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const deleteSelected = async () => {
+    for (const id of selected) {
+      try {
+        await del.mutateAsync(id);
+      } catch (err) {
+        toast.error(errorMessage(err, t));
+      }
+    }
+    setConfirmDelete(false);
+    setSelecting(false);
+  };
+
+  let index = 0;
+  const filtered = space !== "all" || !!albumId;
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: page-wide drop target; the Add button is the accessible path
+    <div
+      className="relative grid gap-4"
+      onDragEnter={(e) => onDrag(e, "enter")}
+      onDragLeave={(e) => onDrag(e, "leave")}
+      onDragOver={(e) => onDrag(e, "over")}
+      onDrop={(e) => onDrag(e, "drop")}
+    >
+      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+        <div className="min-w-0">
+          <h1 className="text-4xl font-light tracking-tight">{album?.name ?? t("nav.photos")}</h1>
+          {photos.data && (
+            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              {t("photos.count", { count: photos.data.total })}
+            </p>
+          )}
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept={PHOTO_TYPES.join(",")}
+          className="sr-only"
+          tabIndex={-1}
+          aria-label={t("photos.upload")}
+          onChange={(e) => {
+            if (e.target.files) void uploadFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <Button
+          className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+          onClick={() => inputRef.current?.click()}
+          aria-label={t("photos.upload")}
+        >
+          {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+          <span className="max-sm:sr-only">{t("photos.upload")}</span>
+        </Button>
+      </header>
+
+      <div className="panel grid gap-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SpaceFilterTabs value={space} onChange={setSpace} />
+          {items.length > 0 && (
+            <Button
+              variant={selecting ? "secondary" : "ghost"}
+              className="h-9 rounded-full px-4"
+              onClick={() => setSelecting(!selecting)}
+              aria-pressed={selecting}
+            >
+              {selecting ? t("photos.cancel") : t("photos.select")}
+            </Button>
+          )}
+        </div>
+        <nav className="flex flex-wrap items-center gap-2" aria-label={t("photos.albums")}>
+          <Chip active={!albumId} onClick={() => setAlbumId(undefined)}>
+            {t("photos.timeline")}
+          </Chip>
+          {albums.map((a) => (
+            <Chip key={a.id} active={a.id === albumId} onClick={() => setAlbumId(a.id)}>
+              {a.name}
+              <PrivateMark ownerId={a.owner_id} className="text-current opacity-70" />
+              <span className="tabular-nums opacity-60">{a.photo_count}</span>
+            </Chip>
+          ))}
+          {album && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-9 rounded-full"
+                  aria-label={album.name}
+                >
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onSelect={() => setAlbumDialog({ mode: "rename", album })}>
+                  {t("photos.renameAlbum")}
+                </DropdownMenuItem>
+                <DeleteAlbumItem album={album} onDeleted={() => setAlbumId(undefined)} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <Button
+            variant="ghost"
+            className="h-9 rounded-full px-3 text-muted-foreground"
+            onClick={() => setAlbumDialog({ mode: "new" })}
+          >
+            <FolderPlus />
+            {t("photos.newAlbum")}
+          </Button>
+        </nav>
+      </div>
+
+      {photos.isLoading ? (
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
+          {Array.from({ length: 12 }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
+            <Skeleton key={i} className="aspect-square rounded-xl" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <section className="panel">
+          {filtered ? (
+            <p className="px-6 py-14 text-center text-muted-foreground">{t("photos.noResults")}</p>
+          ) : (
+            <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
+              <span className="tile size-14" style={tileStyle("photos")}>
+                <Images className="size-6" strokeWidth={1.5} />
+              </span>
+              <div>
+                <p className="text-lg font-medium">{t("photos.emptyTitle")}</p>
+                <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
+                  {t("photos.emptyBody")}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                className="h-11 rounded-full px-5"
+                onClick={() => inputRef.current?.click()}
+              >
+                <Upload />
+                {t("photos.upload")}
+              </Button>
+            </div>
+          )}
+        </section>
+      ) : (
+        <div className="grid gap-6 pb-24">
+          {byMonth.map(([month, list]) => (
+            <section key={month} aria-label={monthLabel(month, i18n.language)}>
+              <h2 className="mb-2 px-2 text-sm font-medium text-muted-foreground first-letter:uppercase">
+                {monthLabel(month, i18n.language)}
+              </h2>
+              <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
+                {list.map((p) => {
+                  const i = index++;
+                  return (
+                    <li key={p.id}>
+                      <Thumb
+                        photo={p}
+                        selecting={selecting}
+                        selected={selected.has(p.id)}
+                        onClick={() => (selecting ? toggle(p.id) : setOpenIndex(i))}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {selecting && selected.size > 0 && (
+        <div className="fixed inset-x-0 bottom-24 z-30 flex justify-center px-4 lg:bottom-28">
+          <div className="flex items-center gap-2 rounded-full bg-popover p-1.5 pl-4 shadow-lg ring-1 ring-border">
+            <span className="text-sm tabular-nums">
+              {t("photos.selected", { count: selected.size })}
+            </span>
+            {albums.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" className="h-9 rounded-full px-3">
+                    <FolderPlus />
+                    {t("photos.addToAlbum")}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="center">
+                  {albums.map((a) => (
+                    <DropdownMenuItem
+                      key={a.id}
+                      onSelect={() =>
+                        addToAlbum.mutate(
+                          { id: a.id, photo_ids: [...selected] },
+                          {
+                            onSuccess: () => {
+                              toast.success(t("photos.addedToAlbum", { name: a.name }));
+                              setSelecting(false);
+                            },
+                            onError: (e) => toast.error(errorMessage(e, t)),
+                          },
+                        )
+                      }
+                    >
+                      {a.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            <Button
+              variant="ghost"
+              className="h-9 rounded-full px-3 text-destructive"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 />
+              {t("photos.delete")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {dragging && (
+        <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-[1.75rem] border-2 border-dashed border-primary/40 bg-background/70 backdrop-blur-sm">
+          <p className="flex items-center gap-2 text-lg font-medium">
+            <Upload className="size-5" />
+            {t("photos.dropHere")}
+          </p>
+        </div>
+      )}
+
+      <Lightbox
+        photos={items}
+        index={openIndex}
+        album={album}
+        onIndex={setOpenIndex}
+        onClose={() => setOpenIndex(null)}
+      />
+      <AlbumNameDialog
+        state={albumDialog}
+        defaultSpace={target}
+        onClose={() => setAlbumDialog(null)}
+        onCreated={setAlbumId}
+      />
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("photos.deleteConfirm", { count: selected.size })}</DialogTitle>
+            <DialogDescription className="sr-only">{t("photos.delete")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              className="rounded-full"
+              onClick={() => setConfirmDelete(false)}
+            >
+              {t("photos.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              className="rounded-full px-6"
+              disabled={del.isPending}
+              onClick={() => void deleteSelected()}
+            >
+              {t("photos.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function Chip({
+  active,
+  onClick,
+  children,
+}: {
+  active?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm transition-colors",
+        active ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A square thumbnail; the private lock sits in a corner. */
+function Thumb({
+  photo,
+  selecting,
+  selected,
+  onClick,
+}: {
+  photo: Photo;
+  selecting: boolean;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const img = usePhotoImage(photo.id, true, photo.status);
+  const url = useObjectUrl(img.data);
+  const when = new Date(photo.taken_at ?? photo.created_at).toLocaleDateString(i18n.language, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const mine = useOwnership()(photo.owner_id) !== "family";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selecting ? selected : undefined}
+      aria-label={
+        photo.taken_at ? t("photos.taken", { date: when }) : t("photos.added", { date: when })
+      }
+      className={cn(
+        "group relative block aspect-square w-full overflow-hidden rounded-xl bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        selected && "ring-3 ring-primary",
+      )}
+    >
+      {url ? (
+        <img
+          src={url}
+          alt=""
+          className={cn(
+            "size-full object-cover transition duration-300 group-hover:scale-[1.03]",
+            selected && "scale-95 rounded-lg",
+          )}
+          draggable={false}
+        />
+      ) : photo.status === "failed" ? (
+        <span className="grid size-full place-items-center p-2 text-center text-xs text-muted-foreground">
+          {t("photos.failed")}
+        </span>
+      ) : (
+        <Skeleton className="size-full rounded-none" />
+      )}
+      {mine && (
+        <span className="absolute top-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-black/45 text-white">
+          <Lock className="size-3" aria-hidden />
+        </span>
+      )}
+      {selecting && (
+        <span
+          className={cn(
+            "absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full ring-2 ring-white",
+            selected ? "bg-primary text-primary-foreground" : "bg-black/25",
+          )}
+          aria-hidden
+        >
+          {selected && <Check className="size-3.5" />}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Lightbox({
+  photos,
+  index,
+  album,
+  onIndex,
+  onClose,
+}: {
+  photos: Photo[];
+  index: number | null;
+  album?: Album;
+  onIndex: (i: number) => void;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const photo = index != null ? photos[index] : undefined;
+  const full = usePhotoImage(photo?.id ?? null, false);
+  const thumb = usePhotoImage(photo?.id ?? null, true, photo?.status);
+  const url = useObjectUrl(full.data ?? thumb.data);
+  const move = useMovePhoto();
+  const del = useDeletePhoto();
+  const remove = useRemoveFromAlbum();
+  const ownership = useOwnership()(photo?.owner_id);
+  const go = (d: number) => {
+    if (index == null) return;
+    const next = index + d;
+    if (next >= 0 && next < photos.length) onIndex(next);
+  };
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const when = photo
+    ? new Date(photo.taken_at ?? photo.created_at).toLocaleString(i18n.language, {
+        dateStyle: "long",
+        timeStyle: photo.taken_at ? "short" : undefined,
+      })
+    : "";
+
+  const download = () => {
+    if (!photo || !full.data) return;
+    const href = URL.createObjectURL(full.data);
+    Object.assign(document.createElement("a"), { href, download: photo.filename }).click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  };
+
+  return (
+    <Dialog open={!!photo} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        className="grid h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] grid-rows-[minmax(0,1fr)_auto] gap-3 bg-neutral-950 p-3 text-white ring-white/10 sm:max-w-[calc(100%-4rem)] lg:max-w-6xl [&_[data-slot=dialog-close]]:text-white [&_[data-slot=dialog-close]]:hover:bg-white/10"
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") go(-1);
+          if (e.key === "ArrowRight") go(1);
+        }}
+      >
+        <DialogTitle className="sr-only">
+          {photo?.taken_at ? t("photos.taken", { date: when }) : t("photos.added", { date: when })}
+        </DialogTitle>
+        <DialogDescription className="sr-only">{photo?.filename}</DialogDescription>
+        <div className="relative grid min-h-0 place-items-center">
+          {url ? (
+            <img src={url} alt="" className="max-h-full max-w-full rounded-lg object-contain" />
+          ) : (
+            <Loader2 className="size-6 animate-spin opacity-60" />
+          )}
+          {index != null && index > 0 && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute top-1/2 left-1 size-11 -translate-y-1/2 rounded-full bg-black/40 text-white hover:bg-black/60 hover:text-white"
+              onClick={() => go(-1)}
+              aria-label={t("photos.previous")}
+            >
+              <ChevronLeft />
+            </Button>
+          )}
+          {index != null && index < photos.length - 1 && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute top-1/2 right-1 size-11 -translate-y-1/2 rounded-full bg-black/40 text-white hover:bg-black/60 hover:text-white"
+              onClick={() => go(1)}
+              aria-label={t("photos.next")}
+            >
+              <ChevronRight />
+            </Button>
+          )}
+        </div>
+        {photo && (
+          <div className="flex flex-wrap items-center gap-2 px-1">
+            <div className="mr-auto min-w-0">
+              <p className="text-sm">
+                {photo.taken_at
+                  ? t("photos.taken", { date: when })
+                  : t("photos.added", { date: when })}
+              </p>
+              <p className="flex items-center gap-1.5 text-xs text-white/60">
+                {ownership === "family" ? (
+                  <Users className="size-3" aria-hidden />
+                ) : (
+                  <Lock className="size-3" aria-hidden />
+                )}
+                {ownership === "family" ? t("spaces.family") : t("spaces.private")}
+                {photo.width && photo.height ? ` · ${photo.width} × ${photo.height}` : ""}
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
+              disabled={move.isPending}
+              onClick={() =>
+                move.mutate(
+                  { id: photo.id, space: ownership === "family" ? "mine" : "family" },
+                  { onSuccess: () => toast.success(t("spaces.moved")), onError },
+                )
+              }
+            >
+              {ownership === "family" ? <Lock /> : <Users />}
+              {ownership === "family" ? t("spaces.moveToMine") : t("spaces.moveToFamily")}
+            </Button>
+            {album && (
+              <Button
+                variant="ghost"
+                className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
+                onClick={() =>
+                  remove.mutate(
+                    { id: album.id, photo_id: photo.id },
+                    { onSuccess: onClose, onError },
+                  )
+                }
+              >
+                {t("photos.removeFromAlbum")}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-full text-white hover:bg-white/10 hover:text-white"
+              onClick={download}
+              disabled={!full.data}
+              aria-label={t("photos.download")}
+            >
+              <Download />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-full text-red-300 hover:bg-white/10 hover:text-red-200"
+              onClick={() => del.mutate(photo.id, { onSuccess: onClose, onError })}
+              aria-label={t("photos.delete")}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteAlbumItem({ album, onDeleted }: { album: Album; onDeleted: () => void }) {
+  const { t } = useTranslation();
+  const del = useDeleteAlbum();
+  return (
+    <DropdownMenuItem
+      variant="destructive"
+      onSelect={() =>
+        del.mutate(album.id, {
+          onSuccess: () => {
+            onDeleted();
+            toast.success(t("photos.deleteAlbumHint"));
+          },
+          onError: (e) => toast.error(errorMessage(e, t)),
+        })
+      }
+    >
+      {t("photos.deleteAlbum")}
+    </DropdownMenuItem>
+  );
+}
+
+function AlbumNameDialog({
+  state,
+  defaultSpace,
+  onClose,
+  onCreated,
+}: {
+  state: AlbumDialog;
+  defaultSpace: Space;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const create = useCreateAlbum();
+  const update = useUpdateAlbum();
+  const [name, setName] = useState("");
+  const [space, setSpace] = useState<Space>(defaultSpace);
+  useEffect(() => {
+    if (!state) return;
+    setName(state.mode === "rename" ? state.album.name : "");
+    setSpace(state.mode === "rename" ? (state.album.owner_id ? "mine" : "family") : defaultSpace);
+  }, [state, defaultSpace]);
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const submit = () => {
+    if (!state || !name.trim()) return;
+    if (state.mode === "rename") {
+      const was: Space = state.album.owner_id ? "mine" : "family";
+      update.mutate(
+        { id: state.album.id, name, ...(space !== was && { space }) },
+        { onSuccess: onClose, onError },
+      );
+    } else
+      create.mutate(
+        { name, space },
+        {
+          onSuccess: (a) => {
+            onCreated(a.id);
+            onClose();
+          },
+          onError,
+        },
+      );
+  };
+  return (
+    <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>
+            {state?.mode === "rename" ? t("photos.renameAlbum") : t("photos.newAlbum")}
+          </DialogTitle>
+          <DialogDescription className="sr-only">{t("photos.albumName")}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-name`}>{t("photos.albumName")}</Label>
+            <Input
+              id={`${ids}-name`}
+              value={name}
+              autoFocus
+              onChange={(e) => setName(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+          </div>
+          <SpacePicker value={space} onChange={setSpace} />
+          <DialogFooter>
+            <Button type="button" variant="ghost" className="rounded-full" onClick={onClose}>
+              {t("photos.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              className="rounded-full px-6"
+              disabled={create.isPending || update.isPending || !name.trim()}
+            >
+              {state?.mode === "rename" ? t("photos.save") : t("photos.create")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

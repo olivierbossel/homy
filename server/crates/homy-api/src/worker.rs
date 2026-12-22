@@ -1,7 +1,7 @@
 //! Background job handlers.
 
 use crate::state::AppState;
-use homy_core::{accounts, documents, inbox};
+use homy_core::{accounts, documents, inbox, photos};
 use homy_jobs::{Job, Worker};
 use uuid::Uuid;
 
@@ -51,6 +51,20 @@ pub fn worker(state: &AppState) -> Worker {
                         && job.attempts >= job.max_attempts
                     {
                         let _ = inbox::mark_failed(&s.db, id, &e.to_string()).await;
+                    }
+                    result.map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(photos::THUMB_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "photo_id")?;
+                    let result = photos::make_thumbnail(&s.db, &s.storage, id).await;
+                    if result.is_err() && job.attempts >= job.max_attempts {
+                        let _ = photos::mark_failed(&s.db, id).await;
                     }
                     result.map_err(|e| e.to_string())
                 }

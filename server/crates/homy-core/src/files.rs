@@ -155,6 +155,56 @@ pub async fn store(
     mime: Option<&str>,
     bytes: Bytes,
 ) -> Result<Uuid> {
+    put(
+        db,
+        storage,
+        household_id,
+        user_id,
+        owner,
+        filename,
+        mime,
+        bytes,
+        true,
+    )
+    .await
+}
+
+/// Store a file made from another one (a thumbnail) in `owner`'s space, outside the quota.
+pub async fn store_derived(
+    db: &PgPool,
+    storage: &Storage,
+    household_id: Uuid,
+    owner: Option<Uuid>,
+    filename: &str,
+    mime: &str,
+    bytes: Bytes,
+) -> Result<Uuid> {
+    put(
+        db,
+        storage,
+        household_id,
+        None,
+        owner,
+        filename,
+        Some(mime),
+        bytes,
+        false,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn put(
+    db: &PgPool,
+    storage: &Storage,
+    household_id: Uuid,
+    user_id: Option<Uuid>,
+    owner: Option<Uuid>,
+    filename: &str,
+    mime: Option<&str>,
+    bytes: Bytes,
+    quota: bool,
+) -> Result<Uuid> {
     if bytes.is_empty() {
         return Err(Error::validation("file is empty"));
     }
@@ -162,7 +212,9 @@ pub async fn store(
     let mime = guess_mime(&filename, mime);
     let sha = format!("{:x}", Sha256::digest(&bytes));
     let key = format!("households/{household_id}/{sha}");
-    check_quota(db, household_id, owner, &key, bytes.len() as i64).await?;
+    if quota {
+        check_quota(db, household_id, owner, &key, bytes.len() as i64).await?;
+    }
     let exists: Option<(Uuid,)> =
         sqlx::query_as("SELECT id FROM files WHERE household_id = $1 AND storage_key = $2 LIMIT 1")
             .bind(household_id)
@@ -226,6 +278,7 @@ pub async fn release(db: &PgPool, storage: &Storage, file_id: Uuid) -> Result<()
         "DELETE FROM files f WHERE f.id = $1
            AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
+           AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_id = f.id OR p.thumb_file_id = f.id)
          RETURNING f.storage_key",
     )
     .bind(file_id)

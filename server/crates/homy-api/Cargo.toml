@@ -36,5 +36,5 @@ uuid.workspace = true
 
 [dev-dependencies]
 http-body-util = "0.1"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 qrcode = "0.15.0"

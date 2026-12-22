@@ -721,6 +721,7 @@ fn kind_label(kind: &str, lang: &str) -> &'static str {
         "contract" => "Contract",
         "letter" if fr => "Courrier",
         "letter" => "Letter",
+        "photo" => "Photo",
         _ if fr => "Document",
         _ => "Document",
     }
@@ -777,6 +778,8 @@ pub fn describe(item: &InboxItem, lang: &str) -> String {
             let head = format!("{}: {}", kind_label(kind, lang), parts.join(", "));
             let head = head.trim_end_matches(": ").to_string();
             let tail = match (status, fr) {
+                ("filed", true) if kind == "photo" => "C'est dans les photos de Homy.",
+                ("filed", false) if kind == "photo" => "Saved to Homy's photos.",
                 ("filed", true) => "C'est classé dans Homy.",
                 ("filed", false) => "Filed in Homy.",
                 ("dismissed", true) => "Mis de côté.",
@@ -913,6 +916,20 @@ mod tests {
             created_at: Utc::now(),
             updated_at: Utc::now(),
         };
+        let photo = InboxItem {
+            status: "filed".into(),
+            filed_as: Some("photo".into()),
+            suggested_kind: Some("photo".into()),
+            extraction: Some(sqlx::types::Json(crate::inbox::Extraction {
+                title: "Beach day".into(),
+                ..Default::default()
+            })),
+            ..item.clone()
+        };
+        assert_eq!(
+            describe(&photo, "en"),
+            "Photo: **Beach day**\nSaved to Homy's photos."
+        );
         let fr = describe(&item, "fr");
         assert!(fr.starts_with("Facture: **Swisscom**, "), "{fr}");
         assert!(

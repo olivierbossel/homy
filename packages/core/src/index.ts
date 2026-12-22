@@ -7,6 +7,7 @@ export * from "./apps/calendar";
 export * from "./apps/contacts";
 export * from "./apps/documents";
 export * from "./apps/invoices";
+export * from "./apps/photos";
 export * from "./apps/shopping";
 export * from "./apps/subscriptions";
 export * from "./format";

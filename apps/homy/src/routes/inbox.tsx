@@ -7,7 +7,9 @@ import {
   formatMoney,
   type InboxItem,
   inboxTitle,
+  PHOTO_TYPES,
   type Space,
+  useAppEnabled,
   useDefaultSpace,
   useDeleteInboxItem,
   useDismissInboxItem,
@@ -21,6 +23,7 @@ import {
   Camera,
   CheckCircle2,
   FileText,
+  Images,
   Inbox as InboxIcon,
   Loader2,
   Receipt,
@@ -312,7 +315,10 @@ function Review({
   const busy = fileItem.isPending || dismiss.isPending || retry.isPending || del.isPending;
   const canBill = m.amount > 0 && !!m.payee;
 
-  const submit = (target: "document" | "invoice") =>
+  const photosOn = useAppEnabled("photos");
+  const canPhoto = photosOn && (PHOTO_TYPES as readonly string[]).includes(item.mime);
+  const asPhoto = canPhoto && x?.kind === "photo";
+  const submit = (target: "document" | "invoice" | "photo") =>
     fileItem.mutate(
       {
         id: item.id,
@@ -321,7 +327,7 @@ function Review({
         kind: target === "invoice" ? "invoice" : form.kind,
         doc_date: form.date || null,
         tags: form.tags.split(","),
-        ...(target === "document" && { space }),
+        ...(target !== "invoice" && { space }),
         ...(target === "invoice" && {
           payee: m.payee,
           amount_minor: Math.round(m.amount * 10 ** currencyDigits(m.currency || "CHF")),
@@ -333,7 +339,7 @@ function Review({
       },
       {
         onSuccess: () => {
-          toast.success(t("inbox.filedToast"));
+          toast.success(t(target === "photo" ? "inbox.filedPhotoToast" : "inbox.filedToast"));
           onDone();
         },
         onError,
@@ -487,9 +493,21 @@ function Review({
                   {t("invoices.fileAsInvoice")}
                 </Button>
               )}
+              {canPhoto && (
+                <Button
+                  type="button"
+                  variant={asPhoto ? "default" : "outline"}
+                  className="h-11 rounded-full px-5"
+                  disabled={busy}
+                  onClick={() => submit("photo")}
+                >
+                  <Images />
+                  {t("photos.saveToPhotos")}
+                </Button>
+              )}
               <Button
                 type="submit"
-                variant={canBill ? "outline" : "default"}
+                variant={canBill || asPhoto ? "outline" : "default"}
                 className="h-11 rounded-full px-5"
                 disabled={busy}
               >

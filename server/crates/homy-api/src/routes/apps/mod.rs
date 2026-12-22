@@ -9,6 +9,7 @@ pub mod calendar;
 pub mod contacts;
 pub mod documents;
 pub mod invoices;
+pub mod photos;
 pub mod shopping;
 pub mod subscriptions;
 
@@ -31,4 +32,5 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(app(AppId::Calendar, calendar::router()))
         .merge(app(AppId::Contacts, contacts::router()))
         .merge(app(AppId::Shopping, shopping::router()))
+        .merge(app(AppId::Photos, photos::router()))
 }

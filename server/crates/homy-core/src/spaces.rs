@@ -187,6 +187,8 @@ pub(crate) async fn visible_owner(
             "events" => "event",
             "shopping_lists" => "list",
             "inbox_items" => "inbox item",
+            "photos" => "photo",
+            "albums" => "album",
             _ => "item",
         })),
     }
@@ -216,6 +218,17 @@ pub(crate) async fn move_owner(
     .bind(owner)
     .execute(db)
     .await?;
+    if table == "photos" {
+        sqlx::query(
+            "UPDATE files f SET owner_id = $3 FROM photos p
+             WHERE p.id = $1 AND p.household_id = $2 AND f.id IN (p.file_id, p.thumb_file_id)",
+        )
+        .bind(id)
+        .bind(viewer.household_id)
+        .bind(owner)
+        .execute(db)
+        .await?;
+    }
     if matches!(table, "documents" | "inbox_items") {
         sqlx::query(&format!(
             "UPDATE files f SET owner_id = $3 FROM {table} t

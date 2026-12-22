@@ -59,3 +59,13 @@ space.
 #### Scenario: Filing to my space
 - **WHEN** a member files an inbox item as a document to their own space
 - **THEN** the document and its file are in their space and other adults cannot open them
+
+### Requirement: Photos from the inbox
+The reader SHALL classify a personal photograph as kind `photo`. When Photos is on, a JPEG, PNG or
+WebP read as a photo with at least the auto-file confidence SHALL be filed to Photos in the sender's
+default space; review SHALL offer filing any such image to Photos in a chosen space. Other files
+SHALL be refused as photos.
+
+#### Scenario: A photo sent from Telegram
+- **WHEN** a member sends a beach photo to the household bot and the reader is confident it is a photo
+- **THEN** it is filed to Photos and the chat reply says it was saved to Homy's photos

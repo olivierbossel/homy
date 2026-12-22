@@ -7,6 +7,7 @@ import { manifest as calendar } from "./calendar/manifest";
 import { manifest as contacts } from "./contacts/manifest";
 import { manifest as documents } from "./documents/manifest";
 import { manifest as invoices } from "./invoices/manifest";
+import { manifest as photos } from "./photos/manifest";
 import { manifest as shopping } from "./shopping/manifest";
 import { manifest as subscriptions } from "./subscriptions/manifest";
 
@@ -20,6 +21,7 @@ export const appManifests: Record<AppId, AppManifest> = {
   calendar,
   contacts,
   shopping,
+  photos,
 };
 
 /** All apps in navigation order, on or off. */

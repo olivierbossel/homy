@@ -89,6 +89,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_albums"];
+        put?: never;
+        post: operations["create_album"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/albums/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an album; its photos stay in the timeline. */
+        delete: operations["delete_album"];
+        options?: never;
+        head?: never;
+        patch: operations["update_album"];
+        trace?: never;
+    };
+    "/api/albums/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add_album_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/albums/{id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["remove_album_photo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/apps/catalog": {
         parameters: {
             query?: never;
@@ -1125,6 +1190,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The timeline, newest first; by space, album or month. */
+        get: operations["list_photos"];
+        put?: never;
+        /** Upload an image to the timeline. The thumbnail is made in the background. */
+        post: operations["upload_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many photos each month has, newest first. */
+        get: operations["photo_months"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_photo"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_photo"];
+        options?: never;
+        head?: never;
+        /** Move a photo between the member's own space and the Family space. */
+        patch: operations["update_photo"];
+        trace?: never;
+    };
+    "/api/photos/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The original image. */
+        get: operations["photo_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A JPEG thumbnail (the original until it is ready). */
+        get: operations["photo_thumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/qr-bill/parse": {
         parameters: {
             query?: never;
@@ -1472,6 +1623,25 @@ export interface components {
             ok: boolean;
             provider: components["schemas"]["ProviderKind"];
         };
+        Album: {
+            /**
+             * Format: uuid
+             * @description The newest photo, shown as the cover.
+             */
+            cover_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            owner_id?: string | null;
+            /** Format: int64 */
+            photo_count: number;
+        };
+        AlbumPhotos: {
+            photo_ids: string[];
+        };
         ApiToken: {
             /** Format: date-time */
             created_at: string;
@@ -1487,7 +1657,7 @@ export interface components {
          * @description An app a household can turn on or off. Order is the navigation order.
          * @enum {string}
          */
-        AppId: "invoices" | "subscriptions" | "budget" | "accounts" | "documents" | "calendar" | "contacts" | "shopping";
+        AppId: "invoices" | "subscriptions" | "budget" | "accounts" | "documents" | "calendar" | "contacts" | "shopping" | "photos";
         /** @description One entry of the app catalog. */
         AppInfo: {
             id: components["schemas"]["AppId"];
@@ -1791,7 +1961,7 @@ export interface components {
             reference?: string | null;
             space?: null | components["schemas"]["Space"];
             tags?: string[] | null;
-            /** @description `document` or `invoice` (an invoice also files a document of kind `invoice`). */
+            /** @description `document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`. */
             target: string;
             title?: string | null;
         };
@@ -2132,6 +2302,12 @@ export interface components {
             payee?: string;
             reference?: string;
         };
+        MonthCount: {
+            /** Format: int64 */
+            count: number;
+            /** @description `YYYY-MM`. */
+            month: string;
+        };
         MonthTotals: {
             /** Format: int64 */
             income_minor: number;
@@ -2151,6 +2327,10 @@ export interface components {
             opening_balance_minor?: number;
             /** Format: date */
             opening_date?: string | null;
+        };
+        NewAlbum: {
+            name: string;
+            space?: null | components["schemas"]["Space"];
         };
         NewCategory: {
             color?: string;
@@ -2317,6 +2497,44 @@ export interface components {
              * @description Defaults to today.
              */
             paid_on?: string | null;
+        };
+        Photo: {
+            /** Format: date-time */
+            created_at: string;
+            filename: string;
+            /** Format: int32 */
+            height?: number | null;
+            /** Format: uuid */
+            id: string;
+            mime: string;
+            /**
+             * Format: uuid
+             * @description The member whose own space holds it; `None` for the Family space.
+             */
+            owner_id?: string | null;
+            /** Format: int64 */
+            size_bytes: number;
+            /** @description `pending` until the thumbnail is made, then `ready` (or `failed`). */
+            status: string;
+            /**
+             * Format: date-time
+             * @description When it was taken (from EXIF), if known.
+             */
+            taken_at?: string | null;
+            /** Format: int32 */
+            width?: number | null;
+        };
+        /** @description Multipart upload form. */
+        PhotoForm: {
+            /** Format: binary */
+            file: string;
+            /** @description `mine` or `family` (default: the member's preference). */
+            space?: string | null;
+        };
+        PhotoPage: {
+            items: components["schemas"]["Photo"][];
+            /** Format: int64 */
+            total: number;
         };
         /** @description A member's own settings; they follow them across devices and into chat. */
         Preferences: {
@@ -2640,6 +2858,10 @@ export interface components {
             ollama_url?: string | null;
             provider?: null | components["schemas"]["ProviderKind"];
         };
+        UpdateAlbum: {
+            name?: string | null;
+            space?: null | components["schemas"]["Space"];
+        };
         UpdateCategory: {
             color?: string | null;
             kind?: string | null;
@@ -2727,6 +2949,9 @@ export interface components {
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
+        };
+        UpdatePhoto: {
+            space?: null | components["schemas"]["Space"];
         };
         /** @description A partial policy change. `null` clears a limit (no limit, or the household quota). */
         UpdatePolicy: {
@@ -3025,6 +3250,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiTestResult"];
+                };
+            };
+        };
+    };
+    list_albums: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"][];
+                };
+            };
+        };
+    };
+    create_album: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAlbum"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+        };
+    };
+    delete_album: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_album: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAlbum"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+        };
+    };
+    add_album_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlbumPhotos"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
+                };
+            };
+        };
+    };
+    remove_album_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Album"];
                 };
             };
         };
@@ -5072,6 +5430,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberUsage"];
+                };
+            };
+        };
+    };
+    list_photos: {
+        parameters: {
+            query?: {
+                space?: "all" | "mine" | "family";
+                album_id?: string;
+                /** @description `YYYY-MM`: only photos of that month. */
+                month?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPage"];
+                };
+            };
+        };
+    };
+    upload_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PhotoForm"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
+        };
+    };
+    photo_months: {
+        parameters: {
+            query?: {
+                space?: "all" | "mine" | "family";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthCount"][];
+                };
+            };
+        };
+    };
+    get_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePhoto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
+        };
+    };
+    photo_file: {
+        parameters: {
+            query?: {
+                /** @description Send as an attachment instead of inline. */
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+        };
+    };
+    photo_thumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
         };

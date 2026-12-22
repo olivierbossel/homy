@@ -639,11 +639,11 @@ mod tests {
     #[test]
     fn tool_names_are_unique_and_schemas_are_objects() {
         let t = tools(AppSet::all(), true);
-        assert_eq!(t.len(), 14);
+        assert_eq!(t.len(), 15);
         let none = tools(AppSet::none(), true);
         assert_eq!(none.len(), 1);
         let read_only = tools(AppSet::all(), false);
-        assert_eq!(read_only.len(), 10);
+        assert_eq!(read_only.len(), 11);
         assert!(read_only.iter().all(|t| !apps::is_write(&t.name)));
         for app in AppId::ALL {
             assert!(

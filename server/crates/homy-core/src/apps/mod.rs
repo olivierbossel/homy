@@ -9,6 +9,7 @@ pub mod calendar;
 pub mod contacts;
 pub mod documents;
 pub mod invoices;
+pub mod photos;
 pub mod shopping;
 pub mod subscriptions;
 
@@ -36,10 +37,11 @@ pub enum AppId {
     Calendar,
     Contacts,
     Shopping,
+    Photos,
 }
 
 impl AppId {
-    pub const ALL: [AppId; 8] = [
+    pub const ALL: [AppId; 9] = [
         AppId::Invoices,
         AppId::Subscriptions,
         AppId::Budget,
@@ -48,6 +50,7 @@ impl AppId {
         AppId::Calendar,
         AppId::Contacts,
         AppId::Shopping,
+        AppId::Photos,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -60,6 +63,7 @@ impl AppId {
             AppId::Calendar => "calendar",
             AppId::Contacts => "contacts",
             AppId::Shopping => "shopping",
+            AppId::Photos => "photos",
         }
     }
 
@@ -187,6 +191,7 @@ pub fn tools(app: AppId) -> Vec<ToolSpec> {
         AppId::Calendar => calendar::tools::tools(),
         AppId::Contacts => contacts::tools::tools(),
         AppId::Shopping => shopping::tools::tools(),
+        AppId::Photos => photos::tools::tools(),
     }
 }
 
@@ -201,6 +206,7 @@ pub fn is_write(name: &str) -> bool {
         calendar::tools::WRITES,
         contacts::tools::WRITES,
         shopping::tools::WRITES,
+        photos::tools::WRITES,
     ]
     .iter()
     .any(|w| w.contains(&name))
@@ -224,6 +230,7 @@ pub async fn call_tool(app: AppId, ctx: &ToolCtx<'_>, name: &str, input: Value) 
         AppId::Calendar => calendar::tools::call(ctx, name, input).await,
         AppId::Contacts => contacts::tools::call(ctx, name, input).await,
         AppId::Shopping => shopping::tools::call(ctx, name, input).await,
+        AppId::Photos => photos::tools::call(ctx, name, input).await,
     }
 }
 
@@ -238,7 +245,7 @@ pub async fn overview(app: AppId, ctx: &ToolCtx<'_>) -> Result<Option<(&'static 
             "shopping_items_to_buy",
             shopping::tools::overview(ctx).await?,
         )),
-        AppId::Accounts | AppId::Documents | AppId::Contacts => None,
+        AppId::Accounts | AppId::Documents | AppId::Contacts | AppId::Photos => None,
     })
 }
 
