@@ -1,0 +1,299 @@
+---
+name: Homy
+description: A calm, self-hosted home for a family's paperwork and logistics; frosted panels over a soft ground, one warm accent for what needs you.
+colors:
+  ground: "oklch(0.935 0.005 255)"
+  glow-warm: "oklch(0.86 0.09 45 / 55%)"
+  glow-cool: "oklch(0.85 0.06 290 / 45%)"
+  panel-frost: "oklch(1 0 0 / 68%)"
+  panel-solid: "oklch(1 0 0 / 88%)"
+  panel-edge: "oklch(1 0 0 / 85%)"
+  frost: "oklch(1 0 0 / 70%)"
+  ink: "oklch(0.2 0.01 260)"
+  ink-pill: "oklch(0.19 0.01 260)"
+  ink-soft: "oklch(0.48 0.012 260)"
+  paper: "oklch(0.99 0 0)"
+  hush: "oklch(0.2 0.01 260 / 6%)"
+  hairline: "oklch(0.2 0.01 260 / 9%)"
+  ember: "oklch(0.64 0.2 35)"
+  ember-wash: "oklch(0.64 0.2 35 / 12%)"
+  sage: "oklch(0.6 0.12 155)"
+  honey: "oklch(0.72 0.15 70)"
+  brick: "oklch(0.58 0.22 27)"
+  tile-ink: "oklch(0.22 0.02 40)"
+typography:
+  display:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "3rem"
+    fontWeight: 300
+    lineHeight: 1
+    letterSpacing: "-0.025em"
+  headline:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "2.25rem"
+    fontWeight: 300
+    lineHeight: 1.11
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 500
+    lineHeight: 1.4
+  title-sm:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 500
+    lineHeight: 1.5
+  nav:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  body:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.43
+    fontFeature: "\"tnum\" 1, \"cv11\" 1"
+  label:
+    fontFamily: "Geist Variable, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: 1.33
+  numeral:
+    fontFamily: "Geist Variable, sans-serif"
+    fontWeight: 300
+    letterSpacing: "-0.03em"
+    fontFeature: "\"tnum\" 1"
+rounded:
+  sm: "0.6rem"
+  md: "0.8rem"
+  lg: "1rem"
+  tile: "0.875rem"
+  panel: "1.5rem"
+  switcher: "1.8rem"
+  pill: "9999px"
+spacing:
+  gutter: "16px"
+  panel-pad: "24px"
+  panel-pad-lead: "32px"
+  stack: "16px"
+  nav-item: "40px"
+  control: "44px"
+  dock-target: "48px"
+components:
+  panel:
+    backgroundColor: "{colors.panel-frost}"
+    rounded: "{rounded.panel}"
+    padding: "24px"
+  panel-lead:
+    backgroundColor: "{colors.panel-frost}"
+    rounded: "{rounded.panel}"
+    padding: "32px"
+  button-ink-pill:
+    backgroundColor: "{colors.ink-pill}"
+    textColor: "{colors.paper}"
+    typography: "{typography.body}"
+    rounded: "{rounded.pill}"
+    padding: "0 20px"
+    height: "44px"
+  button-ghost-icon:
+    textColor: "{colors.ink-soft}"
+    rounded: "{rounded.pill}"
+    size: "36px"
+  button-ghost-icon-hover:
+    backgroundColor: "{colors.hush}"
+    textColor: "{colors.ink}"
+  nav-item:
+    textColor: "{colors.ink-soft}"
+    typography: "{typography.nav}"
+    rounded: "{rounded.pill}"
+    padding: "0 14px"
+    height: "40px"
+  nav-item-active:
+    backgroundColor: "{colors.ink-pill}"
+    textColor: "{colors.paper}"
+  tabs-trigger-active:
+    backgroundColor: "{colors.ink-pill}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.pill}"
+  module-tile:
+    textColor: "{colors.tile-ink}"
+    rounded: "{rounded.tile}"
+    size: "36px"
+  module-tile-lead:
+    textColor: "{colors.tile-ink}"
+    rounded: "{rounded.tile}"
+    size: "48px"
+  ask-bar:
+    backgroundColor: "{colors.panel-frost}"
+    textColor: "{colors.ink-soft}"
+    typography: "{typography.body}"
+    rounded: "{rounded.pill}"
+    padding: "0 20px"
+    height: "48px"
+  dock:
+    backgroundColor: "{colors.panel-frost}"
+    rounded: "{rounded.pill}"
+    padding: "6px"
+  household-switcher:
+    backgroundColor: "{colors.frost}"
+    rounded: "{rounded.switcher}"
+    padding: "0 12px"
+    height: "48px"
+---
+
+# Design System: Homy
+
+## Overview
+
+**Creative North Star: "The Quiet Kitchen Table"**
+
+Homy is where a family sits down with the pile of mail and gets it under control in ten minutes. The interface is a pale, airy room: a cool grey ground with a faint warm glow in one corner and a cool one in the other, and on it a few frosted-glass panels that float rather than sit in a grid of boxes. Everything is quiet by default (ink on frost, soft grey secondary text) so that the one warm ember colour can mean exactly one thing: this needs you.
+
+The world is pinned by the user's own references (Dribbble: CRM journey dashboards, Payrix finance, Objectra, Sense meditation, a crypto mobile app, DroneShield, chat sketches): large light numerals and greetings, black pill selection, soft painted gradient chips, generous air. It deliberately refuses four looks the family named: banking software, a toy, anything dense, and the generic grey-card SaaS dashboard. Light is the default; the dark theme swaps the ground for graphite and keeps the same ember.
+
+Every module (Inbox, Invoices, Subscriptions, Budget, Accounts, Documents, Calendar, Contacts, Shopping, and later ones) inherits this system unchanged: frosted `.panel` surfaces, ink-pill selection, one ember accent for attention, a painted `--tile-<module>` wash as the module's identity, large light numerals via `.numeral`, Geist throughout, and shadcn/ui components themed only through tokens.
+
+**Key Characteristics:**
+- Frosted panels (white at 68%, 24px blur, 1px white edge, long soft shadow, 24px corners) floating over a glowing pale ground.
+- Ink pill = the current selection, everywhere: nav, mobile dock, tabs, primary buttons.
+- One warm ember accent, reserved for what needs attention.
+- Each module owns one painted two-tone wash, shown only in its small tile.
+- Big type is light (300), never bold; money and dates use tabular figures.
+- Calm density: few panels per view, wide gaps, short sentences.
+
+## Colors
+
+A near-monochrome room of cool greys and frosted white, warmed by a corner glow and punctuated by a single ember.
+
+### Primary
+- **Ink Pill** (oklch(0.19 0.01 260)): the selection colour. Active nav item, active dock item, active tab, primary buttons ("Scan a bill", "Sign in"), user avatar. In dark theme it inverts to near-white (oklch(0.96 0.003 260)) with ink text.
+- **Ember** (oklch(0.64 0.2 35); dark oklch(0.68 0.19 38)): the only accent. Bills due, items to review, the "token created, copy it now" notice, focus rings (at 60%), and text selection (as Ember Wash). Two identity marks also carry it: the dot in the Homy logo and the Ask spark (the agent's mark).
+- **Ember Wash** (oklch(0.64 0.2 35 / 12%)): the tinted background behind ember content and the `::selection` colour.
+
+### Neutral
+- **Ground** (oklch(0.935 0.005 255); dark oklch(0.17 0.008 260)): the page. Always painted with two radial glows: **Warm Glow** (oklch(0.86 0.09 45 / 55%)) top-right and **Cool Glow** (oklch(0.85 0.06 290 / 45%)) bottom-left, fixed to the viewport.
+- **Panel Frost** (oklch(1 0 0 / 68%); dark oklch(0.24 0.008 260 / 62%)): every surface. Also mapped to shadcn `--card` and `--sidebar`.
+- **Panel Solid** (oklch(1 0 0 / 88%)): the panel when the user prefers reduced transparency.
+- **Panel Edge** (oklch(1 0 0 / 85%); dark oklch(1 0 0 / 8%)): the 1px inner light line on every panel.
+- **Frost** (oklch(1 0 0 / 70%); dark oklch(1 0 0 / 8%)): shadcn `--secondary`; the fill of in-panel controls such as the household switcher and the tabs track.
+- **Ink** (oklch(0.2 0.01 260)): primary text.
+- **Ink Soft** (oklch(0.48 0.012 260); dark oklch(0.7 0.01 260)): secondary text, idle nav labels, empty-state copy, dates.
+- **Paper** (oklch(0.99 0 0)): text on ink pills; popover background.
+- **Hush** (oklch(0.2 0.01 260 / 6%)): hover fill for ghost controls and menu rows.
+- **Hairline** (oklch(0.2 0.01 260 / 9%)): borders and rings, never darker.
+
+### Status
+- **Sage** (oklch(0.6 0.12 155)): paid, done, on track.
+- **Honey** (oklch(0.72 0.15 70)): due soon, warning.
+- **Brick** (oklch(0.58 0.22 27)): destructive actions and errors, always on a 10% wash of itself rather than a solid fill.
+
+### Module washes
+Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <light>, <deeper>)` in `--tile-<id>`: today (sun-apricot), inbox (sky-periwinkle), invoices (peach-coral), subscriptions (lilac-orchid), budget (mint-teal), accounts (mist-steel), documents (parchment-sand), calendar (lavender-violet), contacts (pistachio-leaf), shopping (lemon-marigold). Icons on tiles use **Tile Ink** (oklch(0.22 0.02 40)).
+
+### Named Rules
+**The One Ember Rule.** Ember appears only on what needs the user (due, overdue, to review, copy-this-now), on focus, and in the two identity marks (logo dot, Ask spark). If removing the ember from an element would not hide something the user must act on, it should not be ember.
+
+**The Ink Pill Rule.** Selection is always an ink pill, never an ember fill, an underline, or a tinted row. Nav, dock, tabs and the primary button share it.
+
+**The Wash Stays in the Tile Rule.** Module washes paint only the module tile (icon chip, More-sheet tile, empty-state tile). They never become panel backgrounds, headers or charts.
+
+## Typography
+
+**Font:** Geist Variable (sans-serif fallback), one family for everything. Tabular figures (`tnum`) and Geist's `cv11` alternates are on globally, so amounts and dates align in any list.
+
+Large type is light and slightly tight; small type is regular or medium. Nothing in the product is bold except the household monogram initials.
+
+### Hierarchy
+- **Display** (300, 3rem / 2.25rem under 640px, line-height 1, -0.025em, `text-balance`): the Today greeting ("Good afternoon, Claire"). One per screen.
+- **Headline** (300, 2.25rem, -0.025em): module page titles.
+- **Title** (500, 1.25rem): the lead panel's heading on a screen.
+- **Title Small** (500, 1rem): other panel headings.
+- **Nav** (400, 0.9375rem): side-nav labels.
+- **Body** (400, 0.875rem, max-width 65ch): panel copy, empty states, menu items.
+- **Label** (500, 0.75rem): roles, emails under names, badges, kbd hints.
+- **Numeral** (300, -0.03em, tabular): any large amount, count or day number, via the `.numeral` class at the size of the role it sits in.
+
+**The Light Numbers Rule.** A big number is light (300) and tight, never bold and never ember-coloured by default; attention is carried by the ember marker beside it, not by the number's weight.
+
+## Layout
+
+- **Shell:** max width 1600px, centred, 16px outer padding and 16px gap. Desktop (≥1024px): a 256px floating nav panel, sticky, full height minus 32px; the main column fills the rest. Below 1024px the nav panel is replaced by a compact header (logo + avatar) and a floating bottom dock.
+- **Main column:** 112px bottom padding so the Ask bar and dock never cover content.
+- **Today grid:** a greeting block (16px top on mobile, 40px on desktop, 24px below), then panels in a 16px-gap grid; at ≥1280px two columns at 1.4fr / 1fr, the lead panel spanning two rows on the left.
+- **Panel padding:** 20px on mobile, 24px from 640px; the lead panel 32px.
+- **Rhythm:** 4px base. Nav items 40px tall with 2px gaps; controls 44px; dock targets 48px.
+- **Breakpoints:** Tailwind defaults (sm 640, lg 1024, xl 1280). The shell switches at lg.
+
+## Elevation & Depth
+
+Depth is glass, not stacking. Every surface is one frosted layer over the glowing ground; there is no second elevation tier for regular content. Popovers, dialogs and sheets use the opaque popover surface with shadcn's own shadow.
+
+**Shadow Vocabulary**
+- **Panel float** (`0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 14%)`; dark `0 1px 1px oklch(0 0 0 / 30%), 0 16px 40px -16px oklch(0 0 0 / 60%)`): every `.panel`, including nav, Ask bar and dock.
+- **Tile lift** (`inset 0 1px 0 oklch(1 0 0 / 55%), 0 4px 12px -6px oklch(0.4 0.05 40 / 30%)`): module tiles only; the inner highlight gives the painted chip its soft, glazed edge.
+
+**Frost:** `backdrop-filter: blur(24px) saturate(1.4)` on every panel; under `prefers-reduced-transparency: reduce` the panel turns Panel Solid with no blur.
+
+**The One Layer Rule.** Panels do not nest inside panels. Inside a panel, group with spacing, hairlines or Hush fills, never another frosted card.
+
+## Shapes
+
+- **Panels:** 24px corners.
+- **Pills:** fully round for every selection and action: nav items, dock, Ask bar, primary buttons, tabs and the tab list, icon buttons, badges.
+- **Module tiles:** 14px corners (soft squares, not circles), 36px in a panel header, 48px for a lead panel or the More sheet, 56px in an empty state.
+- **Household switcher:** 28.8px corners with a Hairline ring; its monogram chip is an 8px-radius square.
+- **Bottom sheet:** 35px top corners.
+- **Inputs:** shadcn's base corner (0.8rem); text fields are not pills.
+- **Borders:** 1px, Hairline or Panel Edge only.
+
+## Components
+
+**Panel** — the frosted floor of every module. Panel Frost, Panel Edge 1px, Panel float shadow, 24px radius, 24px padding (32px for the lead). Header row: module tile, title, and a ghost round "open" link (ArrowUpRight) at the far end.
+
+**Module tile** — a painted chip that tells you which module you are in. `--tile-<id>` wash, Tile Ink icon (lucide, 1.75 stroke), Tile lift shadow, 14px radius.
+
+**Primary button (ink pill)** — the one action per panel. Ink Pill fill, Paper text, 44px tall (40px inside panels), 20px horizontal padding, body size at 500, optional 16px leading icon. Hover: 90% opacity (or primary/80 on the shadcn Button). Focus: 2px Ember ring at 60%. Disabled: 50% opacity. Use shadcn `Button` with `rounded-full h-11`.
+
+**Ghost icon button** — round, 36px, Ink Soft icon; hover fills Hush and darkens to Ink.
+
+**Destructive button** — round ghost with Brick text; hover keeps Brick text on a Brick wash.
+
+**Side navigation** — the floating left panel: logo, household switcher, module list, user menu at the bottom. Items are 40px rounded-full rows with an 18px icon (1.75 stroke) and Nav text in Ink Soft; hover darkens to Ink. The active item sits on a single ink pill that glides between rows (320ms, cubic-bezier(0.16, 1, 0.3, 1)); the active label turns Paper.
+
+**Mobile dock** — a frosted pill fixed 12px from the bottom with 48px round targets: Today, Inbox, Invoices, Calendar, Ask (ember spark), More. The active target is the ink pill. More opens a bottom sheet with the household switcher and a 3-column grid of painted module tiles.
+
+**Ask bar** — the always-present way to talk to Homy. A 48px frosted pill, bottom-centre over the main column, max 32rem wide: ember spark, "Ask Homy anything…", and a ⌘K kbd hint on a Hush chip. Opens the shadcn Command palette; ⌘K/Ctrl+K toggles it anywhere.
+
+**Tabs** — shadcn Tabs on a 44px pill track (Frost fill, Hairline ring, 4px padding); the active trigger is the ink pill.
+
+**Household switcher** — a 48px row: ember-wash monogram, household name and role, chevrons; opens a dropdown of households.
+
+**Badges** — shadcn Badge, fully round, secondary (frost) by default.
+
+**Empty state** — Body text in Ink Soft, plus at most one ink-pill action. In a module placeholder, a centred 56px tile above the sentence.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** build every module surface from `.panel` (Panel Frost, 24px corners, Panel float shadow) over the glowing Ground.
+- **Do** mark the current selection with the ink pill (oklch(0.19 0.01 260)) in nav, dock and tabs, and use it for the single primary action of a panel.
+- **Do** keep Ember (oklch(0.64 0.2 35)) for what needs attention: due and overdue bills, items to review, copy-now notices, focus rings.
+- **Do** give each new module one `--tile-<id>` radial wash and register it in `src/lib/modules.ts`; show it only in that module's tiles.
+- **Do** set large amounts, counts and dates with `.numeral` (300 weight, -0.03em, tabular figures).
+- **Do** use Geist Variable only, with light (300) for Display and Headline and medium (500) for panel titles.
+- **Do** use shadcn/ui components, themed through the tokens in `src/index.css`; add pill shapes at the call site (`rounded-full`).
+- **Do** keep the Ask bar and dock on every authenticated screen, with 112px bottom clearance in the main column.
+- **Do** honour `prefers-reduced-transparency` (solid panels) and `prefers-reduced-motion` (no pill glide).
+
+### Don't:
+- **Don't** make Homy look like banking software: no dense tables of grey rows, no navy-and-gold, no bold red/green ledgers.
+- **Don't** make it look like a toy: no mascots, no saturated full-panel gradients, no bouncy motion.
+- **Don't** build a generic SaaS dashboard: no grids of identical KPI cards, no chart-first home screen.
+- **Don't** pack it dense: never more than a few panels per view and never under a 16px gap.
+- **Don't** use Ember for decoration, headings or selection. (It is `--chart-1`, so in charts it marks the series that needs attention, not just the first one.)
+- **Don't** paint a module wash on a panel, header or chart; it lives in the tile.
+- **Don't** nest a frosted panel inside a panel.
+- **Don't** set large numbers or greetings in bold.
+- **Don't** introduce a second accent hue or a second typeface.

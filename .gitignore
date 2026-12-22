@@ -22,3 +22,8 @@ target/
 
 # tauri
 apps/homy/src-tauri/gen/schemas/
+
+# impeccable runtime artifacts
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/

@@ -1,0 +1,56 @@
+/** Money is stored as integer minor units (e.g. centimes) plus an ISO currency code. */
+export function formatMoney(amountMinor: number, currency = "CHF", locale = "de-CH"): string {
+  const digits = currencyDigits(currency);
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amountMinor / 10 ** digits);
+}
+
+export function currencyDigits(currency: string): number {
+  return (
+    new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2
+  );
+}
+
+/** Parse user input like "1'184.40", "1 184,40" or "89.9" into minor units. */
+export function parseMoney(input: string, currency = "CHF"): number | null {
+  const cleaned = input.replace(/[\s'’]/g, "").replace(/[^\d.,-]/g, "");
+  if (!cleaned) return null;
+  const lastSep = Math.max(cleaned.lastIndexOf("."), cleaned.lastIndexOf(","));
+  const normalized =
+    lastSep === -1
+      ? cleaned
+      : `${cleaned.slice(0, lastSep).replace(/[.,]/g, "")}.${cleaned.slice(lastSep + 1)}`;
+  const value = Number(normalized);
+  if (!Number.isFinite(value)) return null;
+  return Math.round(value * 10 ** currencyDigits(currency));
+}
+
+const DAY = 86_400_000;
+
+/** Whole days from `from` (default now) to `date`, comparing calendar days. */
+export function daysUntil(date: Date | string, from: Date = new Date()): number {
+  const d = typeof date === "string" ? new Date(date) : date;
+  const a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const b = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+  return Math.round((a - b) / DAY);
+}
+
+export function formatDate(
+  date: Date | string,
+  locale = "en-CH",
+  opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" },
+): string {
+  return new Intl.DateTimeFormat(locale, opts).format(
+    typeof date === "string" ? new Date(date) : date,
+  );
+}
+
+/** "today", "tomorrow", "in 3 days", "2 days ago" in the given locale. */
+export function formatRelativeDays(days: number, locale = "en"): string {
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(days, "day");
+}

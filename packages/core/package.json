@@ -1,0 +1,33 @@
+{
+  "name": "@homy/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform-agnostic Homy logic shared by the web/Tauri app and a future React Native app. No DOM, no Tauri imports.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@homy/api-client": "workspace:*",
+    "@tanstack/react-query": "^5.108.9",
+    "i18next": "^27.2.16",
+    "react-i18next": "^18.0.4",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  }
+}

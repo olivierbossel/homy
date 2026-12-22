@@ -1,0 +1,563 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T11:26:03+00:00",
+  "title": "Design System: Homy",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "oklch(0.935 0.005 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.005 255)",
+          "oklch(0.51 0.005 255)",
+          "oklch(0.63 0.005 255)",
+          "oklch(0.75 0.005 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.003 255)"
+        ],
+        "cssVar": "--ground",
+        "note": "dark: oklch(0.17 0.008 260)"
+      },
+      "glow-warm": {
+        "role": "neutral",
+        "displayName": "Warm Glow",
+        "canonical": "oklch(0.86 0.09 45 / 55%)",
+        "tonalRamp": [
+          "oklch(0.15 0.045 45)",
+          "oklch(0.27 0.072 45)",
+          "oklch(0.39 0.09 45)",
+          "oklch(0.51 0.09 45)",
+          "oklch(0.63 0.09 45)",
+          "oklch(0.75 0.09 45)",
+          "oklch(0.86 0.072 45)",
+          "oklch(0.95 0.045 45)"
+        ],
+        "cssVar": "--glow-warm",
+        "note": "dark: oklch(0.45 0.12 40 / 35%)"
+      },
+      "glow-cool": {
+        "role": "neutral",
+        "displayName": "Cool Glow",
+        "canonical": "oklch(0.85 0.06 290 / 45%)",
+        "tonalRamp": [
+          "oklch(0.15 0.03 290)",
+          "oklch(0.27 0.048 290)",
+          "oklch(0.39 0.06 290)",
+          "oklch(0.51 0.06 290)",
+          "oklch(0.63 0.06 290)",
+          "oklch(0.75 0.06 290)",
+          "oklch(0.86 0.048 290)",
+          "oklch(0.95 0.03 290)"
+        ],
+        "cssVar": "--glow-cool",
+        "note": "dark: oklch(0.4 0.08 280 / 30%)"
+      },
+      "panel-frost": {
+        "role": "neutral",
+        "displayName": "Panel Frost",
+        "canonical": "oklch(1 0 0 / 68%)",
+        "tonalRamp": [
+          "oklch(0.15 0.0 260)",
+          "oklch(0.27 0.0 260)",
+          "oklch(0.39 0 260)",
+          "oklch(0.51 0 260)",
+          "oklch(0.63 0 260)",
+          "oklch(0.75 0 260)",
+          "oklch(0.86 0.0 260)",
+          "oklch(0.95 0.0 260)"
+        ],
+        "cssVar": "--panel",
+        "note": "dark: oklch(0.24 0.008 260 / 62%)"
+      },
+      "panel-solid": {
+        "role": "neutral",
+        "displayName": "Panel Solid",
+        "canonical": "oklch(1 0 0 / 88%)",
+        "tonalRamp": [
+          "oklch(0.15 0.0 260)",
+          "oklch(0.27 0.0 260)",
+          "oklch(0.39 0 260)",
+          "oklch(0.51 0 260)",
+          "oklch(0.63 0 260)",
+          "oklch(0.75 0 260)",
+          "oklch(0.86 0.0 260)",
+          "oklch(0.95 0.0 260)"
+        ],
+        "cssVar": "--panel-strong",
+        "note": "dark: oklch(0.26 0.008 260 / 90%)"
+      },
+      "panel-edge": {
+        "role": "neutral",
+        "displayName": "Panel Edge",
+        "canonical": "oklch(1 0 0 / 85%)",
+        "tonalRamp": [
+          "oklch(0.15 0.0 260)",
+          "oklch(0.27 0.0 260)",
+          "oklch(0.39 0 260)",
+          "oklch(0.51 0 260)",
+          "oklch(0.63 0 260)",
+          "oklch(0.75 0 260)",
+          "oklch(0.86 0.0 260)",
+          "oklch(0.95 0.0 260)"
+        ],
+        "cssVar": "--panel-edge",
+        "note": "dark: oklch(1 0 0 / 8%)"
+      },
+      "frost": {
+        "role": "neutral",
+        "displayName": "Frost",
+        "canonical": "oklch(1 0 0 / 70%)",
+        "tonalRamp": [
+          "oklch(0.15 0.0 260)",
+          "oklch(0.27 0.0 260)",
+          "oklch(0.39 0 260)",
+          "oklch(0.51 0 260)",
+          "oklch(0.63 0 260)",
+          "oklch(0.75 0 260)",
+          "oklch(0.86 0.0 260)",
+          "oklch(0.95 0.0 260)"
+        ],
+        "cssVar": "--secondary",
+        "note": "dark: oklch(1 0 0 / 8%)"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(0.2 0.01 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 260)",
+          "oklch(0.27 0.008 260)",
+          "oklch(0.39 0.01 260)",
+          "oklch(0.51 0.01 260)",
+          "oklch(0.63 0.01 260)",
+          "oklch(0.75 0.01 260)",
+          "oklch(0.86 0.008 260)",
+          "oklch(0.95 0.005 260)"
+        ],
+        "cssVar": "--foreground",
+        "note": "dark: oklch(0.96 0.003 260)"
+      },
+      "ink-pill": {
+        "role": "primary",
+        "displayName": "Ink Pill",
+        "canonical": "oklch(0.19 0.01 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 260)",
+          "oklch(0.27 0.008 260)",
+          "oklch(0.39 0.01 260)",
+          "oklch(0.51 0.01 260)",
+          "oklch(0.63 0.01 260)",
+          "oklch(0.75 0.01 260)",
+          "oklch(0.86 0.008 260)",
+          "oklch(0.95 0.005 260)"
+        ],
+        "cssVar": "--primary",
+        "note": "dark: oklch(0.96 0.003 260)"
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Ink Soft",
+        "canonical": "oklch(0.48 0.012 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 260)",
+          "oklch(0.27 0.01 260)",
+          "oklch(0.39 0.012 260)",
+          "oklch(0.51 0.012 260)",
+          "oklch(0.63 0.012 260)",
+          "oklch(0.75 0.012 260)",
+          "oklch(0.86 0.01 260)",
+          "oklch(0.95 0.006 260)"
+        ],
+        "cssVar": "--muted-foreground",
+        "note": "dark: oklch(0.7 0.01 260)"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "oklch(0.99 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0.0 260)",
+          "oklch(0.27 0.0 260)",
+          "oklch(0.39 0 260)",
+          "oklch(0.51 0 260)",
+          "oklch(0.63 0 260)",
+          "oklch(0.75 0 260)",
+          "oklch(0.86 0.0 260)",
+          "oklch(0.95 0.0 260)"
+        ],
+        "cssVar": "--primary-foreground",
+        "note": "dark: oklch(0.24 0.008 260) as popover"
+      },
+      "hush": {
+        "role": "neutral",
+        "displayName": "Hush",
+        "canonical": "oklch(0.2 0.01 260 / 6%)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 260)",
+          "oklch(0.27 0.008 260)",
+          "oklch(0.39 0.01 260)",
+          "oklch(0.51 0.01 260)",
+          "oklch(0.63 0.01 260)",
+          "oklch(0.75 0.01 260)",
+          "oklch(0.86 0.008 260)",
+          "oklch(0.95 0.005 260)"
+        ],
+        "cssVar": "--accent",
+        "note": "dark: oklch(1 0 0 / 7%)"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(0.2 0.01 260 / 9%)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 260)",
+          "oklch(0.27 0.008 260)",
+          "oklch(0.39 0.01 260)",
+          "oklch(0.51 0.01 260)",
+          "oklch(0.63 0.01 260)",
+          "oklch(0.75 0.01 260)",
+          "oklch(0.86 0.008 260)",
+          "oklch(0.95 0.005 260)"
+        ],
+        "cssVar": "--border",
+        "note": "dark: oklch(1 0 0 / 9%)"
+      },
+      "ember": {
+        "role": "primary",
+        "displayName": "Ember",
+        "canonical": "oklch(0.64 0.2 35)",
+        "tonalRamp": [
+          "oklch(0.15 0.1 35)",
+          "oklch(0.27 0.16 35)",
+          "oklch(0.39 0.2 35)",
+          "oklch(0.51 0.2 35)",
+          "oklch(0.63 0.2 35)",
+          "oklch(0.75 0.2 35)",
+          "oklch(0.86 0.16 35)",
+          "oklch(0.95 0.1 35)"
+        ],
+        "cssVar": "--brand",
+        "note": "dark: oklch(0.68 0.19 38)"
+      },
+      "ember-wash": {
+        "role": "primary",
+        "displayName": "Ember Wash",
+        "canonical": "oklch(0.64 0.2 35 / 12%)",
+        "tonalRamp": [
+          "oklch(0.15 0.1 35)",
+          "oklch(0.27 0.16 35)",
+          "oklch(0.39 0.2 35)",
+          "oklch(0.51 0.2 35)",
+          "oklch(0.63 0.2 35)",
+          "oklch(0.75 0.2 35)",
+          "oklch(0.86 0.16 35)",
+          "oklch(0.95 0.1 35)"
+        ],
+        "cssVar": "--brand-soft",
+        "note": "dark: oklch(0.68 0.19 38 / 16%)"
+      },
+      "sage": {
+        "role": "status",
+        "displayName": "Sage",
+        "canonical": "oklch(0.6 0.12 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.06 155)",
+          "oklch(0.27 0.096 155)",
+          "oklch(0.39 0.12 155)",
+          "oklch(0.51 0.12 155)",
+          "oklch(0.63 0.12 155)",
+          "oklch(0.75 0.12 155)",
+          "oklch(0.86 0.096 155)",
+          "oklch(0.95 0.06 155)"
+        ],
+        "cssVar": "--success",
+        "note": ""
+      },
+      "honey": {
+        "role": "status",
+        "displayName": "Honey",
+        "canonical": "oklch(0.72 0.15 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.075 70)",
+          "oklch(0.27 0.12 70)",
+          "oklch(0.39 0.15 70)",
+          "oklch(0.51 0.15 70)",
+          "oklch(0.63 0.15 70)",
+          "oklch(0.75 0.15 70)",
+          "oklch(0.86 0.12 70)",
+          "oklch(0.95 0.075 70)"
+        ],
+        "cssVar": "--warning",
+        "note": ""
+      },
+      "brick": {
+        "role": "status",
+        "displayName": "Brick",
+        "canonical": "oklch(0.58 0.22 27)",
+        "tonalRamp": [
+          "oklch(0.15 0.11 27)",
+          "oklch(0.27 0.176 27)",
+          "oklch(0.39 0.22 27)",
+          "oklch(0.51 0.22 27)",
+          "oklch(0.63 0.22 27)",
+          "oklch(0.75 0.22 27)",
+          "oklch(0.86 0.176 27)",
+          "oklch(0.95 0.11 27)"
+        ],
+        "cssVar": "--destructive",
+        "note": "dark: oklch(0.68 0.19 25)"
+      },
+      "tile-ink": {
+        "role": "neutral",
+        "displayName": "Tile Ink",
+        "canonical": "oklch(0.22 0.02 40)",
+        "tonalRamp": [
+          "oklch(0.15 0.01 40)",
+          "oklch(0.27 0.016 40)",
+          "oklch(0.39 0.02 40)",
+          "oklch(0.51 0.02 40)",
+          "oklch(0.63 0.02 40)",
+          "oklch(0.75 0.02 40)",
+          "oklch(0.86 0.016 40)",
+          "oklch(0.95 0.01 40)"
+        ],
+        "cssVar": "--tile-ink",
+        "note": "dark: oklch(0.2 0.02 40)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Today greeting; one per screen. 2.25rem under 640px."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Module page titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Lead panel heading."
+      },
+      "title-sm": {
+        "displayName": "Title Small",
+        "purpose": "Other panel headings."
+      },
+      "nav": {
+        "displayName": "Nav",
+        "purpose": "Side-nav labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Panel copy, empty states, menu items."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Roles, secondary lines, badges, kbd hints."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Large amounts, counts and day numbers via .numeral at the size of the surrounding role."
+      }
+    },
+    "moduleTiles": {
+      "today": "radial-gradient(120% 120% at 20% 10%, oklch(0.93 0.07 80), oklch(0.85 0.1 45))",
+      "inbox": "radial-gradient(120% 120% at 20% 10%, oklch(0.93 0.05 230), oklch(0.83 0.08 270))",
+      "invoices": "radial-gradient(120% 120% at 20% 10%, oklch(0.92 0.06 50), oklch(0.8 0.13 30))",
+      "subscriptions": "radial-gradient(120% 120% at 20% 10%, oklch(0.93 0.05 310), oklch(0.82 0.09 330))",
+      "budget": "radial-gradient(120% 120% at 20% 10%, oklch(0.94 0.06 150), oklch(0.83 0.09 170))",
+      "accounts": "radial-gradient(120% 120% at 20% 10%, oklch(0.93 0.04 200), oklch(0.82 0.07 220))",
+      "documents": "radial-gradient(120% 120% at 20% 10%, oklch(0.95 0.03 90), oklch(0.85 0.05 70))",
+      "calendar": "radial-gradient(120% 120% at 20% 10%, oklch(0.93 0.05 280), oklch(0.83 0.08 300))",
+      "contacts": "radial-gradient(120% 120% at 20% 10%, oklch(0.94 0.05 120), oklch(0.85 0.08 140))",
+      "shopping": "radial-gradient(120% 120% at 20% 10%, oklch(0.94 0.07 100), oklch(0.84 0.11 70))"
+    },
+    "shadows": [
+      {
+        "name": "panel-float",
+        "value": "0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 14%)",
+        "purpose": "Every .panel (nav, Ask bar, dock, content panels). Dark: 0 1px 1px oklch(0 0 0 / 30%), 0 16px 40px -16px oklch(0 0 0 / 60%)."
+      },
+      {
+        "name": "tile-lift",
+        "value": "inset 0 1px 0 oklch(1 0 0 / 55%), 0 4px 12px -6px oklch(0.4 0.05 40 / 30%)",
+        "purpose": "Module tiles only."
+      }
+    ],
+    "frost": {
+      "backdropFilter": "blur(24px) saturate(1.4)",
+      "reducedTransparency": "background: var(--panel-strong); backdrop-filter: none"
+    },
+    "groundBackground": "radial-gradient(60rem 40rem at 100% -10%, var(--glow-warm), transparent 60%), radial-gradient(50rem 40rem at -10% 110%, var(--glow-cool), transparent 60%), var(--ground); background-attachment: fixed",
+    "motion": [
+      {
+        "name": "pill-glide",
+        "value": "transform 320ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease-out",
+        "purpose": "The one authored motion: the active nav pill glides to the selected module; disabled under prefers-reduced-motion."
+      },
+      {
+        "name": "hover-color",
+        "value": "color 200ms",
+        "purpose": "Nav and ghost control hover."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px",
+        "purpose": "Shell switches from dock+header to floating nav panel."
+      },
+      {
+        "name": "xl",
+        "value": "1280px",
+        "purpose": "Today grid goes to two columns."
+      }
+    ],
+    "themes": {
+      "default": "light",
+      "dark": "class .dark on root; graphite ground, same ember"
+    },
+    "source": "apps/homy/src/index.css"
+  },
+  "components": [
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Frosted floating surface; the base of every module.",
+      "html": "<section class=\"ds-panel\"><header class=\"ds-panel-head\"><span class=\"ds-tile\" style=\"background:radial-gradient(120% 120% at 20% 10%, oklch(0.92 0.06 50), oklch(0.8 0.13 30))\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\"/><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\"/><path d=\"M12 17.5v-11\"/></svg></span><h2 class=\"ds-panel-title\">To pay</h2><a class=\"ds-icon-btn\" href=\"#\" aria-label=\"Open\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 7h10v10\"/><path d=\"M7 17 17 7\"/></svg></a></header><p class=\"ds-panel-body\">Bills you add or scan appear here with their due date.</p></section>",
+      "css": ".ds-panel { font-family: \"Geist Variable\", sans-serif; background: oklch(1 0 0 / 68%); border: 1px solid oklch(1 0 0 / 85%); box-shadow: 0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 14%); border-radius: 24px; backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); padding: 24px; color: oklch(0.2 0.01 260); max-width: 420px; } .ds-panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .ds-panel-title { flex: 1; margin: 0; font-size: 1rem; font-weight: 500; } .ds-panel-body { margin: 0; font-size: 0.875rem; line-height: 1.43; color: oklch(0.48 0.012 260); } .ds-tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 14px; color: oklch(0.22 0.02 40); box-shadow: inset 0 1px 0 oklch(1 0 0 / 55%), 0 4px 12px -6px oklch(0.4 0.05 40 / 30%); } .ds-tile svg { width: 16px; height: 16px; } .ds-icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9999px; color: oklch(0.48 0.012 260); transition: background 150ms, color 150ms; } .ds-icon-btn:hover { background: oklch(0.2 0.01 260 / 6%); color: oklch(0.2 0.01 260); } .ds-icon-btn:focus-visible { outline: 2px solid oklch(0.64 0.2 35 / 60%); outline-offset: 2px; } .ds-icon-btn:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Primary Button (ink pill)",
+      "kind": "button",
+      "refersTo": "button-ink-pill",
+      "description": "The single primary action of a panel or form.",
+      "html": "<button class=\"ds-btn-ink\">Scan a bill</button>",
+      "css": ".ds-btn-ink { font-family: \"Geist Variable\", sans-serif; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border: 0; border-radius: 9999px; background: oklch(0.19 0.01 260); color: oklch(0.99 0 0); font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: opacity 150ms; } .ds-btn-ink:hover { opacity: 0.9; } .ds-btn-ink:focus-visible { outline: 2px solid oklch(0.64 0.2 35 / 60%); outline-offset: 2px; } .ds-btn-ink:active { transform: translateY(1px); } .ds-btn-ink:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-ghost-icon",
+      "description": "Round ghost button with Brick text for removing things.",
+      "html": "<button class=\"ds-btn-danger\">Remove</button>",
+      "css": ".ds-btn-danger { font-family: \"Geist Variable\", sans-serif; height: 32px; padding: 0 12px; border: 0; border-radius: 9999px; background: transparent; color: oklch(0.58 0.22 27); font-size: 0.875rem; font-weight: 500; cursor: pointer; } .ds-btn-danger:hover { background: oklch(0.58 0.22 27 / 10%); } .ds-btn-danger:focus-visible { outline: 2px solid oklch(0.64 0.2 35 / 60%); outline-offset: 2px; } .ds-btn-danger:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Side Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Module list in the floating nav panel; active row sits on the ink pill.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item is-active\" href=\"#\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41\"/></svg>Today</a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 12h-6l-2 3h-4l-2-3H2\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/></svg>Inbox</a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\"/><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\"/><path d=\"M12 17.5v-11\"/></svg>Invoices</a></nav>",
+      "css": ".ds-nav { font-family: \"Geist Variable\", sans-serif; display: flex; flex-direction: column; gap: 2px; width: 224px; padding: 16px; background: oklch(1 0 0 / 68%); border: 1px solid oklch(1 0 0 / 85%); border-radius: 24px; box-shadow: 0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 14%); } .ds-nav-item { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 14px; border-radius: 9999px; font-size: 0.9375rem; color: oklch(0.48 0.012 260); text-decoration: none; transition: color 200ms, background 320ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-nav-item svg { width: 18px; height: 18px; } .ds-nav-item:hover { color: oklch(0.2 0.01 260); } .ds-nav-item:focus-visible { outline: 2px solid oklch(0.64 0.2 35 / 60%); outline-offset: 2px; } .ds-nav-item:active { transform: translateY(1px); } .ds-nav-item.is-active { background: oklch(0.19 0.01 260); color: oklch(0.99 0 0); }"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tabs-trigger-active",
+      "description": "shadcn Tabs on a frost pill track; active trigger is the ink pill.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab is-active\" role=\"tab\" aria-selected=\"true\">Profile</button><button class=\"ds-tab\" role=\"tab\">Household</button><button class=\"ds-tab\" role=\"tab\">Agent</button></div>",
+      "css": ".ds-tabs { font-family: \"Geist Variable\", sans-serif; display: inline-flex; gap: 2px; height: 44px; padding: 4px; border-radius: 9999px; background: oklch(1 0 0 / 70%); box-shadow: 0 0 0 1px oklch(0.2 0.01 260 / 9%); } .ds-tab { font-family: \"Geist Variable\", sans-serif; border: 0; background: transparent; padding: 0 14px; border-radius: 9999px; font-size: 0.875rem; font-weight: 500; color: oklch(0.2 0.01 260 / 60%); cursor: pointer; transition: all 150ms; } .ds-tab:hover { color: oklch(0.2 0.01 260); } .ds-tab:focus-visible { outline: 2px solid oklch(0.64 0.2 35 / 60%); outline-offset: 2px; } .ds-tab:active { transform: translateY(1px); } .ds-tab.is-active { background: oklch(0.19 0.01 260); color: oklch(0.99 0 0); }"
+    },
+    {
+      "name": "Ask Bar",
+      "kind": "custom",
+      "refersTo": "ask-bar",
+      "description": "Always-present frosted pill that opens the Ask Homy command palette (⌘K).",
+      "html": "<button class=\"ds-ask\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"oklch(0.64 0.2 35)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z\"/><path d=\"M19 15v4M17 17h4\"/></svg><span class=\"ds-ask-text\">Ask Homy anything…</span><kbd class=\"ds-kbd\">⌘K</kbd></button>",
+      "css": ".ds-ask { font-family: \"Geist Variable\", sans-serif; display: flex; align-items: center; gap: 12px; width: 32rem; max-width: 100%; height: 48px; padding: 0 20px; border: 1px solid oklch(1 0 0 / 85%); border-radius: 9999px; background: oklch(1 0 0 / 68%); box-shadow: 0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 14%); backdrop-filter: blur(24px) saturate(1.4); color: oklch(0.48 0.012 260); font-size: 0.875rem; text-align: left; cursor: pointer; transition: color 150ms; } .ds-ask:hover { color: oklch(0.2 0.01 260); } .ds-ask:focus-visible { outline: 2px solid oklch(0.64 0.2 35 / 60%); outline-offset: 2px; } .ds-ask:active { transform: translateY(1px); } .ds-ask-text { flex: 1; } .ds-kbd { font-family: \"Geist Variable\", sans-serif; font-size: 0.75rem; padding: 2px 6px; border-radius: 6px; background: oklch(0.2 0.01 260 / 6%); }"
+    },
+    {
+      "name": "Module Tile",
+      "kind": "custom",
+      "refersTo": "module-tile-lead",
+      "description": "Painted per-module wash chip; the only place a module's colour appears.",
+      "html": "<div class=\"ds-tiles\"><span class=\"ds-tile-lg\" style=\"background:radial-gradient(120% 120% at 20% 10%, oklch(0.93 0.07 80), oklch(0.85 0.1 45))\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41\"/></svg></span><span class=\"ds-tile-lg\" style=\"background:radial-gradient(120% 120% at 20% 10%, oklch(0.93 0.05 230), oklch(0.83 0.08 270))\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 12h-6l-2 3h-4l-2-3H2\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/></svg></span><span class=\"ds-tile-lg\" style=\"background:radial-gradient(120% 120% at 20% 10%, oklch(0.92 0.06 50), oklch(0.8 0.13 30))\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\"/><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\"/><path d=\"M12 17.5v-11\"/></svg></span><span class=\"ds-tile-lg\" style=\"background:radial-gradient(120% 120% at 20% 10%, oklch(0.94 0.06 150), oklch(0.83 0.09 170))\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41\"/></svg></span><span class=\"ds-tile-lg\" style=\"background:radial-gradient(120% 120% at 20% 10%, oklch(0.93 0.05 280), oklch(0.83 0.08 300))\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 12h-6l-2 3h-4l-2-3H2\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/></svg></span></div>",
+      "css": ".ds-tiles { display: flex; gap: 12px; } .ds-tile-lg { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; color: oklch(0.22 0.02 40); box-shadow: inset 0 1px 0 oklch(1 0 0 / 55%), 0 4px 12px -6px oklch(0.4 0.05 40 / 30%); } .ds-tile-lg svg { width: 20px; height: 20px; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "",
+      "description": "shadcn Input; hairline border, ember focus ring, not a pill.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-label\">Email</span><input class=\"ds-input\" placeholder=\"claire@example.com\"></label>",
+      "css": ".ds-field { font-family: \"Geist Variable\", sans-serif; display: grid; gap: 6px; width: 280px; } .ds-label { font-size: 0.875rem; font-weight: 500; color: oklch(0.2 0.01 260); } .ds-input { font-family: \"Geist Variable\", sans-serif; height: 44px; padding: 0 12px; border: 1px solid oklch(0.2 0.01 260 / 12%); border-radius: 0.8rem; background: transparent; font-size: 0.875rem; color: oklch(0.2 0.01 260); outline: none; transition: border-color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: oklch(0.48 0.012 260); } .ds-input:hover { border-color: oklch(0.2 0.01 260 / 20%); } .ds-input:focus-visible { border-color: oklch(0.64 0.2 35 / 60%); box-shadow: 0 0 0 3px oklch(0.64 0.2 35 / 30%); }"
+    },
+    {
+      "name": "Numeral",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Large light tabular amount with an ember attention marker beside it.",
+      "html": "<div class=\"ds-amount\"><span class=\"ds-numeral\">CHF 1,240.50</span><span class=\"ds-due\">due in 3 days</span></div>",
+      "css": ".ds-amount { font-family: \"Geist Variable\", sans-serif; display: flex; align-items: baseline; gap: 12px; color: oklch(0.2 0.01 260); } .ds-numeral { font-size: 2.25rem; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; } .ds-due { font-size: 0.75rem; font-weight: 500; padding: 2px 8px; border-radius: 9999px; background: oklch(0.64 0.2 35 / 12%); color: oklch(0.64 0.2 35); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Kitchen Table",
+    "overview": "**Creative North Star: \"The Quiet Kitchen Table\"**\n\nHomy is where a family sits down with the pile of mail and gets it under control in ten minutes. The interface is a pale, airy room: a cool grey ground with a faint warm glow in one corner and a cool one in the other, and on it a few frosted-glass panels that float rather than sit in a grid of boxes. Everything is quiet by default (ink on frost, soft grey secondary text) so that the one warm ember colour can mean exactly one thing: this needs you.\n\nThe world is pinned by the user's own references (Dribbble: CRM journey dashboards, Payrix finance, Objectra, Sense meditation, a crypto mobile app, DroneShield, chat sketches): large light numerals and greetings, black pill selection, soft painted gradient chips, generous air. It deliberately refuses four looks the family named: banking software, a toy, anything dense, and the generic grey-card SaaS dashboard. Light is the default; the dark theme swaps the ground for graphite and keeps the same ember.\n\nEvery module (Inbox, Invoices, Subscriptions, Budget, Accounts, Documents, Calendar, Contacts, Shopping, and later ones) inherits this system unchanged: frosted `.panel` surfaces, ink-pill selection, one ember accent for attention, a painted `--tile-<module>` wash as the module's identity, large light numerals via `.numeral`, Geist throughout, and shadcn/ui components themed only through tokens.",
+    "keyCharacteristics": [
+      "Frosted panels (white at 68%, 24px blur, 1px white edge, long soft shadow, 24px corners) floating over a glowing pale ground.",
+      "Ink pill = the current selection, everywhere: nav, mobile dock, tabs, primary buttons.",
+      "One warm ember accent, reserved for what needs attention.",
+      "Each module owns one painted two-tone wash, shown only in its small tile.",
+      "Big type is light (300), never bold; money and dates use tabular figures.",
+      "Calm density: few panels per view, wide gaps, short sentences."
+    ],
+    "rules": [
+      {
+        "name": "The One Ember Rule",
+        "body": "Ember appears only on what needs the user (due, overdue, to review, copy-this-now), on focus, and in the two identity marks (logo dot, Ask spark). If removing the ember from an element would not hide something the user must act on, it should not be ember.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Pill Rule",
+        "body": "Selection is always an ink pill, never an ember fill, an underline, or a tinted row. Nav, dock, tabs and the primary button share it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Wash Stays in the Tile Rule",
+        "body": "Module washes paint only the module tile (icon chip, More-sheet tile, empty-state tile). They never become panel backgrounds, headers or charts.",
+        "section": "colors"
+      },
+      {
+        "name": "The Light Numbers Rule",
+        "body": "A big number is light (300) and tight, never bold and never ember-coloured by default; attention is carried by the ember marker beside it, not by the number's weight.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Layer Rule",
+        "body": "Panels do not nest inside panels. Inside a panel, group with spacing, hairlines or Hush fills, never another frosted card.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** build every module surface from `.panel` (Panel Frost, 24px corners, Panel float shadow) over the glowing Ground.",
+      "**Do** mark the current selection with the ink pill (oklch(0.19 0.01 260)) in nav, dock and tabs, and use it for the single primary action of a panel.",
+      "**Do** keep Ember (oklch(0.64 0.2 35)) for what needs attention: due and overdue bills, items to review, copy-now notices, focus rings.",
+      "**Do** give each new module one `--tile-<id>` radial wash and register it in `src/lib/modules.ts`; show it only in that module's tiles.",
+      "**Do** set large amounts, counts and dates with `.numeral` (300 weight, -0.03em, tabular figures).",
+      "**Do** use Geist Variable only, with light (300) for Display and Headline and medium (500) for panel titles.",
+      "**Do** use shadcn/ui components, themed through the tokens in `src/index.css`; add pill shapes at the call site (`rounded-full`).",
+      "**Do** keep the Ask bar and dock on every authenticated screen, with 112px bottom clearance in the main column.",
+      "**Do** honour `prefers-reduced-transparency` (solid panels) and `prefers-reduced-motion` (no pill glide)."
+    ],
+    "donts": [
+      "**Don't** make Homy look like banking software: no dense tables of grey rows, no navy-and-gold, no bold red/green ledgers.",
+      "**Don't** make it look like a toy: no mascots, no saturated full-panel gradients, no bouncy motion.",
+      "**Don't** build a generic SaaS dashboard: no grids of identical KPI cards, no chart-first home screen.",
+      "**Don't** pack it dense: never more than a few panels per view and never under a 16px gap.",
+      "**Don't** use Ember for decoration, headings or selection. (It is `--chart-1`, so in charts it marks the series that needs attention, not just the first one.)",
+      "**Don't** paint a module wash on a panel, header or chart; it lives in the tile.",
+      "**Don't** nest a frosted panel inside a panel.",
+      "**Don't** set large numbers or greetings in bold.",
+      "**Don't** introduce a second accent hue or a second typeface."
+    ]
+  }
+}

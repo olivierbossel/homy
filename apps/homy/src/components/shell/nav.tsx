@@ -1,0 +1,235 @@
+import { useCurrentHousehold, useLogout, useMe, useSwitchHousehold } from "@homy/core";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { Check, ChevronsUpDown, LogOut, Menu, Settings, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Logo } from "@/components/logo";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { modules, tileStyle } from "@/lib/modules";
+import { usePalette } from "@/lib/palette";
+
+export function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+const ITEM_H = 40;
+const ITEM_GAP = 2;
+
+const itemClass =
+  "relative z-10 flex h-10 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+
+/** Index of the module matching the current path, or -1. */
+function useActiveModule() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  return modules.findIndex((m) => (m.path === "/" ? path === "/" : path.startsWith(m.path)));
+}
+
+export function NavPanel() {
+  const { t } = useTranslation();
+  const active = useActiveModule();
+  return (
+    <aside className="panel sticky top-4 hidden h-[calc(100dvh-2rem)] w-64 shrink-0 flex-col p-4 lg:flex">
+      <div className="px-2 pt-1 pb-5">
+        <Logo />
+      </div>
+      <HouseholdSwitcher />
+      <nav
+        className="relative mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto"
+        aria-label="Modules"
+      >
+        <span
+          aria-hidden="true"
+          className="nav-pill absolute inset-x-0 top-0 h-10 rounded-full bg-primary"
+          style={{
+            transform: `translateY(${Math.max(active, 0) * (ITEM_H + ITEM_GAP)}px)`,
+            opacity: active < 0 ? 0 : 1,
+          }}
+        />
+        {modules.map((m, i) => (
+          <Link
+            key={m.id}
+            to={m.path}
+            className={itemClass}
+            data-active={i === active || undefined}
+            aria-current={i === active ? "page" : undefined}
+            style={i === active ? { color: "var(--primary-foreground)" } : undefined}
+          >
+            <m.icon className="size-[1.125rem]" strokeWidth={1.75} />
+            {t(`nav.${m.id}`)}
+          </Link>
+        ))}
+      </nav>
+      <UserMenu />
+    </aside>
+  );
+}
+
+export function HouseholdSwitcher() {
+  const me = useMe().data;
+  const current = useCurrentHousehold();
+  const switchTo = useSwitchHousehold();
+  const { t } = useTranslation();
+  if (!me || !current) return <div className="h-12" />;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="flex h-12 w-full items-center gap-3 rounded-2xl bg-secondary px-3 text-left text-sm ring-1 ring-border transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+        <span className="grid size-7 place-items-center rounded-lg bg-foreground text-xs font-semibold text-background">
+          {initials(current.name)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{current.name}</span>
+          <span className="block text-xs text-muted-foreground">{t(`roles.${current.role}`)}</span>
+        </span>
+        <ChevronsUpDown className="size-4 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-60">
+        {me.households.map((h) => (
+          <DropdownMenuItem key={h.id} onSelect={() => switchTo(h.id)}>
+            <span className="flex-1 truncate">{h.name}</span>
+            {h.id === current.id && <Check className="size-4" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function UserMenu({ compact = false }: { compact?: boolean }) {
+  const me = useMe().data;
+  const logout = useLogout();
+  const { t } = useTranslation();
+  if (!me) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="flex items-center gap-3 rounded-full p-1.5 pr-3 text-left text-sm transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+        aria-label={me.user.name}
+      >
+        <Avatar className="size-8">
+          <AvatarFallback className="bg-primary text-xs text-primary-foreground">
+            {initials(me.user.name)}
+          </AvatarFallback>
+        </Avatar>
+        {!compact && (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{me.user.name}</span>
+            <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
+          </span>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" side={compact ? "bottom" : "top"} className="w-56">
+        <DropdownMenuLabel className="truncate">{me.user.email}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/settings">
+            <Settings /> {t("nav.settings")}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => logout.mutate()}>
+          <LogOut /> {t("auth.signOut")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const dockItem =
+  "grid size-12 place-items-center rounded-full text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring";
+
+/** Mobile: floating dock with the most used modules, Ask, and a sheet with everything else. */
+export function Dock() {
+  const { t } = useTranslation();
+  const setPalette = usePalette((s) => s.setOpen);
+  const [more, setMore] = useState(false);
+  const active = useActiveModule();
+  const activeInDock = modules[active]?.dock ?? false;
+  return (
+    <nav
+      className="panel fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-full p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden"
+      aria-label="Modules"
+    >
+      {modules
+        .filter((m) => m.dock)
+        .map((m) => (
+          <Link
+            key={m.id}
+            to={m.path}
+            aria-label={t(`nav.${m.id}`)}
+            className={dockItem}
+            activeProps={{
+              className: "bg-primary text-primary-foreground",
+              "aria-current": "page",
+            }}
+            activeOptions={{ exact: m.path === "/" }}
+          >
+            <m.icon className="size-5" strokeWidth={1.75} />
+          </Link>
+        ))}
+      <button
+        type="button"
+        className={dockItem}
+        aria-label={t("nav.assistant")}
+        onClick={() => setPalette(true)}
+      >
+        <Sparkles className="size-5 text-brand" strokeWidth={1.75} />
+      </button>
+      <Sheet open={more} onOpenChange={setMore}>
+        <SheetTrigger
+          className={`${dockItem} ${active >= 0 && !activeInDock ? "bg-primary text-primary-foreground" : ""}`}
+          aria-label={t("nav.more")}
+        >
+          <Menu className="size-5" strokeWidth={1.75} />
+        </SheetTrigger>
+        <SheetContent
+          side="bottom"
+          className="max-h-[85dvh] rounded-t-3xl pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+        >
+          <SheetHeader>
+            <SheetTitle>{t("nav.more")}</SheetTitle>
+          </SheetHeader>
+          <div className="grid gap-4 overflow-y-auto px-4">
+            <HouseholdSwitcher />
+            <div className="grid grid-cols-3 gap-3">
+              {modules.map((m) => (
+                <Link
+                  key={m.id}
+                  to={m.path}
+                  onClick={() => setMore(false)}
+                  className="flex flex-col items-center gap-2 rounded-2xl p-2 text-center text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  activeProps={{ className: "text-foreground font-medium" }}
+                  activeOptions={{ exact: m.path === "/" }}
+                >
+                  <span className="tile size-12" style={tileStyle(m.id)}>
+                    <m.icon className="size-5" strokeWidth={1.75} />
+                  </span>
+                  {t(`nav.${m.id}`)}
+                </Link>
+              ))}
+            </div>
+            <Link
+              to="/settings"
+              onClick={() => setMore(false)}
+              className="flex h-11 items-center gap-3 rounded-full px-4 text-sm ring-1 ring-border hover:bg-accent"
+            >
+              <Settings className="size-4" /> {t("nav.settings")}
+            </Link>
+          </div>
+        </SheetContent>
+      </Sheet>
+    </nav>
+  );
+}

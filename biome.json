@@ -1,6 +1,10 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "ignoreUnknown": true,
     "includes": [
@@ -14,9 +18,66 @@
       "!**/*.md"
     ]
   },
-  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } },
-  "css": { "parser": { "tailwindDirectives": true } },
-  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
-  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } }
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always"
+    }
+  },
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "packages/core must stay platform-agnostic (React Native). Inject platform APIs instead.",
+                  "document": "packages/core must stay platform-agnostic (React Native). Inject platform APIs instead.",
+                  "localStorage": "packages/core must stay platform-agnostic (React Native). Inject platform APIs instead.",
+                  "sessionStorage": "packages/core must stay platform-agnostic (React Native). Inject platform APIs instead.",
+                  "navigator": "packages/core must stay platform-agnostic (React Native). Inject platform APIs instead.",
+                  "location": "packages/core must stay platform-agnostic (React Native). Inject platform APIs instead.",
+                  "HTMLElement": "packages/core must stay platform-agnostic (React Native). Inject platform APIs instead."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/homy/src/components/ui/**"],
+      "linter": {
+        "enabled": false
+      }
+    }
+  ]
 }

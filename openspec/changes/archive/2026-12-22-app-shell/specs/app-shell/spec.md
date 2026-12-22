@@ -1,0 +1,61 @@
+# Spec Delta
+
+## Purpose
+
+Defines the Homy app experience shared by every module: connecting to a self-hosted server,
+signing in, navigating, and managing household settings.
+
+## ADDED Requirements
+
+### Requirement: Server connection
+The app SHALL ask for the household's server address when none is configured, SHALL verify it
+through the health endpoint before saving it, and SHALL show a clear message when no Homy server
+answers.
+
+#### Scenario: Unreachable server
+- **WHEN** a person enters an address where no Homy server answers
+- **THEN** the app shows "Can't reach a Homy server at this address." and does not save it
+
+### Requirement: Authentication screens
+The app SHALL provide sign-in and account creation (with optional invite code), validate input
+before sending it, show server errors in plain language, and keep people signed in across
+restarts until they sign out or the session is rejected.
+
+#### Scenario: Session rejected
+- **WHEN** the server answers 401 to any request
+- **THEN** the app clears the session and shows the sign-in screen
+
+### Requirement: Navigation shell
+Signed-in people SHALL see every module in a navigation panel on wide screens and the most used
+modules in a bottom dock on narrow screens, with the current module marked. An "Ask Homy" bar and
+a ⌘K/Ctrl+K palette SHALL be available on every screen.
+
+#### Scenario: Keyboard palette
+- **WHEN** a signed-in person presses ⌘K or Ctrl+K
+- **THEN** a palette opens that can jump to any module or Settings
+
+### Requirement: Today screen
+The home screen SHALL greet the person, show the date, and present "To pay", "To review" and
+"Today" sections. Each section explains what will appear there when it is empty.
+
+#### Scenario: Empty household
+- **WHEN** a new household opens Today
+- **THEN** each section shows a short explanation instead of a blank area
+
+### Requirement: Household settings
+Settings SHALL let owners and admins edit the household name and currency, list members, invite
+people with a copyable single-use code, and remove members. Every person SHALL be able to create,
+copy once, and revoke agent/API tokens, and choose language (English, French) and theme (light,
+dark, system).
+
+#### Scenario: Token shown once
+- **WHEN** a person creates an API token
+- **THEN** the secret is shown with a copy button and is not shown again in the token list
+
+### Requirement: Household switching
+People who belong to several households SHALL be able to switch the active household, and all
+data SHALL reload for the chosen household.
+
+#### Scenario: Switch
+- **WHEN** a person picks another household in the switcher
+- **THEN** later requests carry that household and the screens refresh

@@ -33,7 +33,7 @@ impl Config {
             })?;
         let allowed_origins = get("HOMY_ALLOWED_ORIGINS")
             .unwrap_or_else(|| {
-                "http://localhost:1420,tauri://localhost,http://tauri.localhost".into()
+                "http://localhost:7420,tauri://localhost,http://tauri.localhost".into()
             })
             .split(',')
             .map(|s| s.trim().to_string())
