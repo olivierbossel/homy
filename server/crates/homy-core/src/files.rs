@@ -45,6 +45,11 @@ pub fn guess_mime(filename: &str, given: Option<&str>) -> String {
         "webp" => "image/webp",
         "heic" => "image/heic",
         "heif" => "image/heif",
+        "mp4" => "video/mp4",
+        "mov" | "qt" => "video/quicktime",
+        "m4v" => "video/x-m4v",
+        "webm" => "video/webm",
+        "3gp" => "video/3gpp",
         "txt" | "md" => "text/plain",
         "csv" => "text/csv",
         "json" => "application/json",
@@ -299,6 +304,51 @@ pub async fn content(
     })
 }
 
+/// Part of a file of this household: the bytes, the file's full size and its type.
+pub struct FileRange {
+    pub bytes: Bytes,
+    pub start: u64,
+    pub total: u64,
+    pub mime: String,
+}
+
+/// Read `start..=end` of a file (to its end when `end` is unset, capped at `max` bytes).
+pub async fn content_range(
+    db: &PgPool,
+    storage: &Stores,
+    household_id: Uuid,
+    file_id: Uuid,
+    start: u64,
+    end: Option<u64>,
+    max: u64,
+) -> Result<FileRange> {
+    let row: (Option<Uuid>, String, Option<Uuid>, String, i64) = sqlx::query_as(
+        "SELECT location_id, storage_key, identity_id, mime, size_bytes FROM files
+         WHERE id = $1 AND household_id = $2",
+    )
+    .bind(file_id)
+    .bind(household_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| Error::not_found("file"))?;
+    let (location, key, identity, mime, size) = row;
+    let total = size.max(0) as u64;
+    if start >= total {
+        return Err(Error::RangeNotSatisfiable(total));
+    }
+    let last = end.unwrap_or(total - 1).min(total - 1).min(start + max - 1);
+    if last < start {
+        return Err(Error::RangeNotSatisfiable(total));
+    }
+    let bytes = place::read_range(db, storage, location, &key, identity, start..last + 1).await?;
+    Ok(FileRange {
+        bytes,
+        start,
+        total,
+        mime,
+    })
+}
+
 /// Delete a `files` row nothing references any more, and its stored copy: on the Homy server
 /// when no other row uses the same bytes, on a connected storage through a job.
 pub async fn release(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<()> {
@@ -307,7 +357,8 @@ pub async fn release(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<()>
            AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM photos p
-                           WHERE f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id))
+                           WHERE f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id,
+                                          p.motion_file_id, p.video_file_id))
          RETURNING f.storage_key, f.location_id, f.import_id",
     )
     .bind(file_id)

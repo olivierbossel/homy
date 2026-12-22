@@ -1,4 +1,6 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
@@ -345,4 +347,73 @@ test("nest albums and file photos into them by date", async ({ browser }) => {
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/photos");
   await expect(anaPage.getByRole("button", { name: /Ana's secret/ })).toBeVisible();
+});
+
+/** A 2-second test clip made with ffmpeg, or `null` without it. */
+function clip(ext: "mp4" | "mov"): Buffer | null {
+  const out = join(tmpdir(), `homy-e2e-${Date.now().toString(36)}.${ext}`);
+  try {
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc=size=320x240:rate=10:duration=2",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      out,
+    ]);
+    return readFileSync(out);
+  } catch {
+    return null;
+  } finally {
+    rmSync(out, { force: true });
+  }
+}
+
+test("add a video and a Live Photo", async ({ browser }) => {
+  const video = clip("mp4");
+  const motion = clip("mov");
+  test.skip(!video || !motion, "needs ffmpeg");
+  if (!video || !motion) return;
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/photos");
+
+  // A video, and a Live Photo exported as a still and a .MOV with the same name.
+  await page.locator(photoInput).setInputFiles([
+    { name: "walk.mp4", mimeType: "video/mp4", buffer: video },
+    { name: "IMG_0042.png", mimeType: "image/png", buffer: Buffer.from(png(320, 240)) },
+    { name: "IMG_0042.MOV", mimeType: "video/quicktime", buffer: motion },
+  ]);
+  await expect(page.getByText("2 photos added")).toBeVisible();
+  const walk = page.getByRole("button", { name: /video, 0:02$/ });
+  await expect(walk.locator("img")).toBeVisible({ timeout: 20_000 });
+  const live = page.getByRole("button", { name: /Live Photo$/ });
+  await expect(live).toBeVisible();
+
+  // The lightbox plays the video from a signed link that answers byte ranges.
+  await walk.click();
+  const player = page.getByRole("dialog").locator("video");
+  await expect(player).toBeVisible();
+  const src = await player.getAttribute("src");
+  expect(src).toMatch(/\/api\/photos\/.+\/video\?h=/);
+  const part = await page.request.get(src ?? "", { headers: { range: "bytes=0-99" } });
+  expect(part.status()).toBe(206);
+  expect((await part.body()).length).toBe(100);
+  await page.keyboard.press("Escape");
+
+  // The Live Photo shows its still, with its motion one press away.
+  await live.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Play the Live Photo" })).toBeEnabled({
+    timeout: 20_000,
+  });
+  await expect(dialog.locator("video")).toHaveAttribute("src", /\/video\?h=/);
+  const r = await api("GET", "/api/photos", owner.token);
+  expect(r.json.items.map((p: { kind: string }) => p.kind).sort()).toEqual(["live", "video"]);
 });

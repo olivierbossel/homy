@@ -52,8 +52,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      # heif-convert, for HEIC photos.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265
+      # heif-convert, for HEIC photos; ffmpeg, for videos.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265 ffmpeg
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
@@ -91,8 +91,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
-      # heif-convert, for HEIC photos.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265
+      # heif-convert, for HEIC photos; ffmpeg, for videos.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265 ffmpeg
       - run: cargo build --manifest-path server/Cargo.toml -p homy-api
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4

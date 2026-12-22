@@ -73,6 +73,27 @@ impl ServerKey {
         [nonce.as_slice(), &sealed].concat()
     }
 
+    /// An HMAC-SHA256 of `message`, in hex: for links that work without a session.
+    pub fn sign(&self, message: &str) -> String {
+        use hmac::{Hmac, Mac};
+        let mut mac = <Hmac<sha2::Sha256> as Mac>::new_from_slice(&self.0).expect("any key length");
+        mac.update(b"homy-link\0");
+        mac.update(message.as_bytes());
+        hex::encode(mac.finalize().into_bytes())
+    }
+
+    /// Whether `signature` is [`ServerKey::sign`] of `message` (in constant time).
+    pub fn verify(&self, message: &str, signature: &str) -> bool {
+        use hmac::{Hmac, Mac};
+        let Ok(sig) = hex::decode(signature) else {
+            return false;
+        };
+        let mut mac = <Hmac<sha2::Sha256> as Mac>::new_from_slice(&self.0).expect("any key length");
+        mac.update(b"homy-link\0");
+        mac.update(message.as_bytes());
+        mac.verify_slice(&sig).is_ok()
+    }
+
     pub fn open(&self, sealed: &[u8]) -> Result<Vec<u8>> {
         if sealed.len() < 24 {
             return Err(Error::internal("sealed value is too short"));

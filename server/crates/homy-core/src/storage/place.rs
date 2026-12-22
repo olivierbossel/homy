@@ -155,7 +155,8 @@ pub async fn relayout_item(db: &PgPool, household_id: Uuid, table: &str, id: Uui
     }
     let sql = match table {
         "photos" => {
-            "SELECT f FROM photos p, unnest(ARRAY[p.file_id, p.thumb_file_id, p.preview_file_id]) f
+            "SELECT f FROM photos p, unnest(ARRAY[p.file_id, p.thumb_file_id, p.preview_file_id,
+                                          p.motion_file_id, p.video_file_id]) f
              WHERE p.id = $1 AND p.household_id = $2 AND f IS NOT NULL"
         }
         "documents" => "SELECT file_id FROM documents WHERE id = $1 AND household_id = $2",
@@ -199,6 +200,44 @@ pub async fn read(
     match identity {
         Some(i) => crypt::decrypt(db, stores, i, raw).await,
         None => Ok(raw),
+    }
+}
+
+/// Read part of a stored file. Encrypted files are read whole and decrypted first.
+pub async fn read_range(
+    db: &PgPool,
+    stores: &Stores,
+    location: Option<Uuid>,
+    key: &str,
+    identity: Option<Uuid>,
+    range: std::ops::Range<u64>,
+) -> Result<Bytes> {
+    if identity.is_some() {
+        let all = read(db, stores, location, key, identity).await?;
+        let end = (range.end as usize).min(all.len());
+        let start = (range.start as usize).min(end);
+        return Ok(all.slice(start..end));
+    }
+    let Some(id) = location else {
+        return stores
+            .server()
+            .get_range(key, range)
+            .await
+            .map_err(|e| match e {
+                StorageError::NotFound => Error::not_found("file"),
+                e => Error::internal(e),
+            });
+    };
+    let (storage, key) = stores.for_key(db, id, key).await?;
+    match storage.get_range(key, range).await {
+        Ok(b) => Ok(b),
+        Err(e) => {
+            let name = location_name(db, id).await;
+            if let StorageError::Other(msg) = &e {
+                locations::mark_unreachable(db, id, msg).await;
+            }
+            Err(storage_error(&name, e))
+        }
     }
 }
 

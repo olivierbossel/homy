@@ -141,10 +141,10 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
         sqlx::query_as(&format!(
             "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, coalesce(x.taken_at, x.created_at) AS at,
                     NULL::text AS title, NULL::uuid AS folder_id, x.home_album_id AS album_id
-             FROM photos x JOIN files f ON f.id = x.file_id
+             FROM photos x JOIN files f ON f.id IN (x.file_id, x.motion_file_id)
              LEFT JOIN storage_locations l ON l.id = f.location_id
              WHERE x.household_id = $1 AND {visible}
-             ORDER BY x.created_at, x.id"
+             ORDER BY x.created_at, x.id, f.id = x.motion_file_id"
         ))
         .bind(viewer.household_id)
         .bind(viewer.bind())

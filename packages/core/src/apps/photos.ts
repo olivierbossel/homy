@@ -9,7 +9,7 @@ export type Photo = Schemas["Photo"];
 export type Album = Schemas["Album"];
 
 /** Image types Photos takes (matches the server). HEIC is shown as a JPEG the server makes. */
-export const PHOTO_TYPES = [
+export const IMAGE_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
@@ -17,15 +17,62 @@ export const PHOTO_TYPES = [
   "image/heif",
 ] as const;
 
-/** For file pickers: browsers often give HEIC files no type, so their extensions are listed too. */
-export const PHOTO_ACCEPT = [...PHOTO_TYPES, ".heic", ".heif"].join(",");
+/** Video types Photos takes (matches the server). HEVC is played from an H.264 copy. */
+export const VIDEO_TYPES = [
+  "video/mp4",
+  "video/quicktime",
+  "video/x-m4v",
+  "video/webm",
+  "video/3gpp",
+] as const;
+
+export const PHOTO_TYPES = [...IMAGE_TYPES, ...VIDEO_TYPES] as const;
+
+/** For file pickers: browsers often give HEIC and MOV files no type, so extensions are listed too. */
+export const PHOTO_ACCEPT = [...PHOTO_TYPES, ".heic", ".heif", ".mov", ".mp4", ".m4v"].join(",");
+
+const untyped = (file: { type: string }) => !file.type || file.type === "application/octet-stream";
+
+/** Whether this file is a video Photos takes, by type or, when the browser gives none, by extension. */
+export function isVideoFile(file: { type: string; name: string }): boolean {
+  if ((VIDEO_TYPES as readonly string[]).includes(file.type)) return true;
+  return untyped(file) && /\.(mov|mp4|m4v|qt)$/i.test(file.name);
+}
 
 /** Whether Photos takes this file, by type or, when the browser gives none, by extension. */
 export function isPhotoFile(file: { type: string; name: string }): boolean {
-  if ((PHOTO_TYPES as readonly string[]).includes(file.type)) return true;
-  return (
-    (!file.type || file.type === "application/octet-stream") && /\.(heic|heif)$/i.test(file.name)
-  );
+  if ((IMAGE_TYPES as readonly string[]).includes(file.type)) return true;
+  return isVideoFile(file) || (untyped(file) && /\.(heic|heif)$/i.test(file.name));
+}
+
+/**
+ * Files to upload, with each Live Photo's still and motion together: an iPhone exports a Live
+ * Photo as `IMG_1234.HEIC` and `IMG_1234.MOV`.
+ */
+export function pairLivePhotos<F extends { type: string; name: string }>(
+  files: F[],
+): { file: F; motion?: F }[] {
+  const stem = (f: F) => f.name.replace(/\.[^.]+$/, "").toLowerCase();
+  const stills = new Map<string, F>();
+  for (const f of files) if (!isVideoFile(f)) stills.set(stem(f), f);
+  const motions = new Map<F, F>();
+  for (const f of files) {
+    const still = isVideoFile(f) ? stills.get(stem(f)) : undefined;
+    if (still && !motions.has(still)) motions.set(still, f);
+  }
+  const paired = new Set(motions.values());
+  return files
+    .filter((f) => !paired.has(f))
+    .map((file) => ({ file, ...(motions.has(file) && { motion: motions.get(file) }) }));
+}
+
+/** `0:07`, `12:30`, `1:02:03`. */
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
 export interface PhotoFilters {
@@ -137,6 +184,56 @@ export function useUploadPhoto() {
         bodySerializer: (b) => b as unknown as FormData,
       }),
     );
+  });
+}
+
+/** Add the motion video of a Live Photo to its still. */
+export function useAttachMotion() {
+  return usePhotoMutation(async (api, input: { id: string; file: Blob; filename: string }) => {
+    const form = new FormData();
+    form.append("file", input.file, input.filename);
+    return unwrap(
+      await api.POST("/api/photos/{id}/motion", {
+        params: { path: { id: input.id } },
+        // biome-ignore lint/suspicious/noExplicitAny: multipart body is sent as FormData
+        body: form as any,
+        bodySerializer: (b) => b as unknown as FormData,
+      }),
+    );
+  });
+}
+
+/**
+ * A URL a `<video>` element plays a video (or a Live Photo's motion) from: signed by the server
+ * for a few hours, as the element can't send the session.
+ */
+export function useVideoUrl(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const server = useSession((s) => s.serverUrl) ?? "";
+  return useQuery({
+    queryKey: ["photos", hid, "stream", id],
+    enabled: !!id,
+    staleTime: 4 * 60 * 60 * 1000,
+    queryFn: async () => {
+      const r = unwrap(
+        await api.POST("/api/photos/{id}/stream", { params: { path: { id: id ?? "" } } }),
+      );
+      return `${server.replace(/\/$/, "")}${r.url}`;
+    },
+  });
+}
+
+/** What the server can do with videos (`video`: ffmpeg is installed). */
+export function usePhotoSupport() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: ["photos", hid, "support"],
+    enabled: on,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => unwrap(await api.GET("/api/photos/support")),
   });
 }
 

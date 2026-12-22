@@ -22,6 +22,9 @@ pub enum Error {
     Conflict(String),
     #[error("{0}")]
     Unavailable(String),
+    /// A byte range past the end of a file of this size.
+    #[error("range not satisfiable")]
+    RangeNotSatisfiable(u64),
     /// Details are logged, never sent to the client.
     #[error("{0}")]
     Internal(String),
@@ -46,6 +49,7 @@ impl Error {
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::RangeNotSatisfiable(_) => StatusCode::RANGE_NOT_SATISFIABLE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -58,6 +62,7 @@ impl Error {
             Self::Forbidden(_) => "forbidden",
             Self::Conflict(_) => "conflict",
             Self::Unavailable(_) => "unavailable",
+            Self::RangeNotSatisfiable(_) => "range",
             Self::Internal(_) => "internal",
         }
     }
@@ -104,7 +109,13 @@ impl IntoResponse for Error {
                 message,
             },
         };
-        (self.status(), Json(body)).into_response()
+        let mut r = (self.status(), Json(body)).into_response();
+        if let Self::RangeNotSatisfiable(total) = self
+            && let Ok(v) = format!("bytes */{total}").parse()
+        {
+            r.headers_mut().insert(axum::http::header::CONTENT_RANGE, v);
+        }
+        r
     }
 }
 

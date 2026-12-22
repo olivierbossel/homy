@@ -242,7 +242,7 @@ pub async fn detach(
     user_id: Uuid,
 ) -> Result<Vec<Uuid>> {
     let mut files: Vec<Uuid> = sqlx::query_scalar::<_, Option<Uuid>>(
-        "SELECT unnest(ARRAY[file_id, thumb_file_id, preview_file_id]) FROM photos
+        "SELECT unnest(ARRAY[file_id, thumb_file_id, preview_file_id, motion_file_id, video_file_id]) FROM photos
           WHERE household_id = $1 AND owner_id = $2
          UNION SELECT file_id FROM documents WHERE household_id = $1 AND owner_id = $2
          UNION SELECT file_id FROM inbox_items WHERE household_id = $1 AND owner_id = $2

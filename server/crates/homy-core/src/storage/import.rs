@@ -278,12 +278,17 @@ pub(crate) async fn forget_file(
 
 /// Take a file's photo or document out of Homy, leaving the file itself where it is.
 async fn remove_items(db: &PgPool, stores: &Stores, file: Uuid) -> Result<()> {
-    let derived: Vec<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
-        "DELETE FROM photos WHERE file_id = $1 RETURNING thumb_file_id, preview_file_id",
-    )
-    .bind(file)
-    .fetch_all(db)
-    .await?;
+    let derived: Vec<[Option<Uuid>; 4]> =
+        sqlx::query_as::<_, (Option<Uuid>, Option<Uuid>, Option<Uuid>, Option<Uuid>)>(
+            "DELETE FROM photos WHERE file_id = $1
+         RETURNING thumb_file_id, preview_file_id, motion_file_id, video_file_id",
+        )
+        .bind(file)
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .map(|(t, p, m, v)| [t, p, m, v])
+        .collect();
     sqlx::query("DELETE FROM documents WHERE file_id = $1")
         .bind(file)
         .execute(db)
@@ -292,7 +297,7 @@ async fn remove_items(db: &PgPool, stores: &Stores, file: Uuid) -> Result<()> {
         .bind(file)
         .execute(db)
         .await?;
-    for d in derived.into_iter().flat_map(|(t, p)| [t, p]).flatten() {
+    for d in derived.into_iter().flatten().flatten() {
         files::release(db, stores, d).await?;
     }
     Ok(())
@@ -364,7 +369,7 @@ fn wanted(e: &Entry, target: ImportTarget, root: &str) -> Option<String> {
     let name = e.path.rsplit('/').next().unwrap_or(&e.path);
     let mime = files::guess_mime(name, None);
     match target {
-        ImportTarget::Photos if !photos::IMAGE_TYPES.contains(&mime.as_str()) => None,
+        ImportTarget::Photos if !photos::accepts(&mime) => None,
         _ => Some(mime),
     }
 }
@@ -708,17 +713,21 @@ async fn changed(
     .bind(marker(size as u64, modified))
     .execute(db)
     .await?;
-    let photos: Vec<(Uuid, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+    // The photo, then the derived files it no longer has.
+    type Reset = (Uuid, Option<Uuid>, Option<Uuid>, Option<Uuid>);
+    let photos: Vec<Reset> = sqlx::query_as(
         "UPDATE photos p SET status = 'pending', thumb_file_id = NULL, preview_file_id = NULL,
+                video_file_id = CASE WHEN p.kind = 'video' THEN NULL ELSE p.video_file_id END,
                 taken_at = NULL
          FROM photos old WHERE old.id = p.id AND p.file_id = $1
-         RETURNING p.id, old.thumb_file_id, old.preview_file_id",
+         RETURNING p.id, old.thumb_file_id, old.preview_file_id,
+                   CASE WHEN old.kind = 'video' THEN old.video_file_id END",
     )
     .bind(file)
     .fetch_all(db)
     .await?;
-    for (photo, thumb, preview) in photos {
-        for d in [thumb, preview].into_iter().flatten() {
+    for (photo, thumb, preview, copy) in photos {
+        for d in [thumb, preview, copy].into_iter().flatten() {
             files::release(db, stores, d).await?;
         }
         homy_jobs::enqueue(

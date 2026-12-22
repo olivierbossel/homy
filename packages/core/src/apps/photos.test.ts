@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { type Album, albumOptions, albumTrail, patternNames, topAlbums } from "./photos";
+import {
+  type Album,
+  albumOptions,
+  albumTrail,
+  formatDuration,
+  isPhotoFile,
+  pairLivePhotos,
+  patternNames,
+  topAlbums,
+} from "./photos";
 
 const album = (id: string, name: string, parent_id: string | null = null): Album => ({
   id,
@@ -42,5 +51,30 @@ describe("patternNames", () => {
     expect(patternNames("%year/%month", d, "en")).toEqual(["2026", "03"]);
     expect(patternNames("%year/%month_name", d, "fr")).toEqual(["2026", "Mars"]);
     expect(patternNames("Trip %year/ /%day", d, "en")).toEqual(["Trip 2026", "07"]);
+  });
+});
+
+describe("videos", () => {
+  const f = (name: string, type = "") => ({ name, type });
+
+  it("takes videos, also without a type", () => {
+    expect(isPhotoFile(f("clip.MOV"))).toBe(true);
+    expect(isPhotoFile(f("clip.mp4", "video/mp4"))).toBe(true);
+    expect(isPhotoFile(f("song.mp3", "audio/mpeg"))).toBe(false);
+  });
+
+  it("pairs a Live Photo's still and motion", () => {
+    const files = [f("IMG_1.HEIC"), f("IMG_1.MOV"), f("IMG_2.JPG", "image/jpeg"), f("clip.mov")];
+    expect(pairLivePhotos(files).map((p) => [p.file.name, p.motion?.name ?? null])).toEqual([
+      ["IMG_1.HEIC", "IMG_1.MOV"],
+      ["IMG_2.JPG", null],
+      ["clip.mov", null],
+    ]);
+  });
+
+  it("formats durations", () => {
+    expect(formatDuration(7400)).toBe("0:07");
+    expect(formatDuration(750_000)).toBe("12:30");
+    expect(formatDuration(3_723_000)).toBe("1:02:03");
   });
 });

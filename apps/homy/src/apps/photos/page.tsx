@@ -2,9 +2,11 @@ import {
   type Album,
   albumOptions,
   albumTrail,
+  formatDuration,
   isPhotoFile,
   PHOTO_ACCEPT,
   type Photo,
+  pairLivePhotos,
   photoMonth,
   type Space,
   type SpaceFilter,
@@ -12,6 +14,7 @@ import {
   topAlbums,
   useAddToAlbum,
   useAlbums,
+  useAttachMotion,
   useDefaultSpace,
   useDeleteAlbum,
   useDeletePhoto,
@@ -20,9 +23,11 @@ import {
   useMovePhoto,
   useOwnership,
   usePhotoImage,
+  usePhotoSupport,
   usePhotos,
   useRemoveFromAlbum,
   useUploadPhoto,
+  useVideoUrl,
 } from "@homy/core";
 import { cn } from "cn";
 import {
@@ -31,12 +36,15 @@ import {
   ChevronRight,
   Clock,
   Download,
+  Film,
   FolderInput,
   FolderPlus,
   Images,
   Loader2,
   Lock,
   MoreHorizontal,
+  Play,
+  Radio,
   Trash2,
   Upload,
   Users,
@@ -94,6 +102,8 @@ export function PhotosPage() {
   const photos = usePhotos({ space, album_id: albumId, limit: 500 });
   const albums = useAlbums().data ?? [];
   const upload = useUploadPhoto();
+  const attachMotion = useAttachMotion();
+  const support = usePhotoSupport().data;
   const addToAlbum = useAddToAlbum();
   const filePhotos = useFilePhotos();
   const del = useDeletePhoto();
@@ -127,15 +137,19 @@ export function PhotosPage() {
   const uploadFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
     if (!list.length) return;
-    const images = list.filter(isPhotoFile);
-    if (images.length < list.length) toast.error(t("photos.onlyImages"));
-    if (!images.length) return;
-    const toastId = toast.loading(t("photos.uploading", { count: images.length }));
+    const media = list.filter(isPhotoFile);
+    if (media.length < list.length) toast.error(t("photos.onlyImages"));
+    if (!media.length) return;
+    // A Live Photo's still and motion come as two files with the same name.
+    const items = pairLivePhotos(media);
+    const toastId = toast.loading(t("photos.uploading", { count: items.length }));
     const added: string[] = [];
-    for (const file of images) {
+    for (const { file, motion } of items) {
       try {
         const p = await upload.mutateAsync({ file, filename: file.name, space: target });
         added.push(p.id);
+        if (motion)
+          await attachMotion.mutateAsync({ id: p.id, file: motion, filename: motion.name });
       } catch (err) {
         toast.error(`${file.name}: ${errorMessage(err, t)}`);
       }
@@ -318,6 +332,13 @@ export function PhotosPage() {
           </Button>
         </nav>
       </div>
+
+      {support?.video === false && items.some((p) => p.kind === "video") && (
+        <p className="panel flex items-start gap-3 p-4 text-sm text-muted-foreground">
+          <Film className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t("photos.noFfmpeg")}
+        </p>
+      )}
 
       {children.length > 0 && (
         <section
@@ -556,14 +577,20 @@ function Thumb({
     year: "numeric",
   });
   const mine = useOwnership()(photo.owner_id) !== "family";
+  const label = [
+    photo.taken_at ? t("photos.taken", { date: when }) : t("photos.added", { date: when }),
+    photo.kind === "video" &&
+      t("photos.videoLength", { duration: formatDuration(photo.duration_ms ?? 0) }),
+    photo.kind === "live" && t("photos.livePhoto"),
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={selecting ? selected : undefined}
-      aria-label={
-        photo.taken_at ? t("photos.taken", { date: when }) : t("photos.added", { date: when })
-      }
+      aria-label={label}
       className={cn(
         "group relative block aspect-square w-full overflow-hidden rounded-xl bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected && "ring-3 ring-primary",
@@ -583,6 +610,10 @@ function Thumb({
         <span className="grid size-full place-items-center p-2 text-center text-xs text-muted-foreground">
           {t("photos.failed")}
         </span>
+      ) : img.isError && photo.kind === "video" ? (
+        <span className="grid size-full place-items-center text-muted-foreground">
+          <Film className="size-6" strokeWidth={1.5} aria-hidden />
+        </span>
       ) : (
         <Skeleton className="size-full rounded-none" />
       )}
@@ -593,6 +624,17 @@ function Thumb({
           ) : (
             <Lock className="size-3" aria-hidden />
           )}
+        </span>
+      )}
+      {photo.kind === "video" && (
+        <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-black/55 py-0.5 pr-2 pl-1.5 text-[11px] font-medium text-white tabular-nums">
+          <Play className="size-3 fill-current" aria-hidden />
+          {photo.duration_ms != null && formatDuration(photo.duration_ms)}
+        </span>
+      )}
+      {photo.kind === "live" && (
+        <span className="absolute bottom-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-black/45 text-white">
+          <Radio className="size-3.5" aria-hidden />
         </span>
       )}
       {selecting && (
@@ -630,6 +672,8 @@ function Lightbox({
   const full = usePhotoImage(photo?.id ?? null, false, photo?.status);
   const thumb = usePhotoImage(photo?.id ?? null, true, photo?.status);
   const url = useObjectUrl(full.data ?? thumb.data);
+  const moving = photo?.kind === "video" || photo?.kind === "live";
+  const stream = useVideoUrl(moving && photo ? photo.id : null);
   const move = useMovePhoto();
   const del = useDeletePhoto();
   const remove = useRemoveFromAlbum();
@@ -673,7 +717,26 @@ function Lightbox({
         </DialogTitle>
         <DialogDescription className="sr-only">{photo?.filename}</DialogDescription>
         <div className="relative grid min-h-0 place-items-center">
-          {url ? (
+          {photo?.kind === "video" ? (
+            stream.data ? (
+              // biome-ignore lint/a11y/useMediaCaption: home videos have no captions
+              <video
+                key={photo.id}
+                src={stream.data}
+                poster={url}
+                controls
+                autoPlay
+                playsInline
+                className="max-h-full max-w-full rounded-lg"
+              />
+            ) : stream.isError ? (
+              <p className="max-w-sm text-center text-sm text-white/70">{t("photos.cantPlay")}</p>
+            ) : (
+              <Loader2 className="size-6 animate-spin opacity-60" />
+            )
+          ) : photo?.kind === "live" && url ? (
+            <LivePhoto key={photo.id} still={url} motion={stream.data} />
+          ) : url ? (
             <img src={url} alt="" className="max-h-full max-w-full rounded-lg object-contain" />
           ) : (
             <Loader2 className="size-6 animate-spin opacity-60" />
@@ -721,6 +784,9 @@ function Lightbox({
                     ? t("spaces.awaiting")
                     : t("spaces.private")}
                 {photo.width && photo.height ? ` · ${photo.width} × ${photo.height}` : ""}
+                {photo.kind === "video" && photo.duration_ms != null
+                  ? ` · ${formatDuration(photo.duration_ms)}`
+                  : ""}
                 {photo.home_album_id && albumTrail(albums, photo.home_album_id).length > 0
                   ? ` · ${albumTrail(albums, photo.home_album_id)
                       .map((a) => a.name)
@@ -769,7 +835,7 @@ function Lightbox({
               size="icon"
               className="size-9 rounded-full text-white hover:bg-white/10 hover:text-white"
               onClick={download}
-              disabled={!full.data}
+              disabled={!full.data && !full.isError}
               aria-label={t("photos.download")}
             >
               <Download />
@@ -787,6 +853,61 @@ function Lightbox({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A Live Photo: the still, with its motion played on hover, press or the Live button. */
+function LivePhoto({ still, motion }: { still: string; motion?: string }) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const play = () => {
+    const v = ref.current;
+    if (!v) return;
+    v.currentTime = 0;
+    void v.play().catch(() => setPlaying(false));
+    setPlaying(true);
+  };
+  const stop = () => {
+    ref.current?.pause();
+    setPlaying(false);
+  };
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hover and press preview; the Live button is the accessible path
+    <div
+      className="absolute inset-0"
+      onMouseEnter={play}
+      onMouseLeave={stop}
+      onTouchStart={play}
+      onTouchEnd={stop}
+    >
+      <img src={still} alt="" className="size-full object-contain" />
+      {motion && (
+        <video
+          ref={ref}
+          src={motion}
+          muted
+          playsInline
+          preload="auto"
+          onEnded={stop}
+          className={cn(
+            "pointer-events-none absolute inset-0 size-full object-contain transition-opacity duration-200",
+            playing ? "opacity-100" : "opacity-0",
+          )}
+        />
+      )}
+      <button
+        type="button"
+        onClick={() => (playing ? stop() : play())}
+        aria-pressed={playing}
+        aria-label={t("photos.playLive")}
+        disabled={!motion}
+        className="absolute top-2 left-2 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium tracking-wide text-white uppercase backdrop-blur-sm hover:bg-black/70 disabled:opacity-60"
+      >
+        <Radio className="size-3.5" aria-hidden />
+        {t("photos.live")}
+      </button>
+    </div>
   );
 }
 

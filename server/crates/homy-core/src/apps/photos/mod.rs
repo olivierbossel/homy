@@ -21,7 +21,8 @@ use std::io::Cursor;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-/// Job kind that makes a photo's thumbnail and reads its EXIF date.
+/// Job kind that makes a photo's thumbnail and reads its EXIF date; for a video, its poster and a
+/// copy browsers play; for a Live Photo, the playable copy of its motion.
 pub const THUMB_JOB: &str = "photo.thumbnail";
 /// Longest side of a thumbnail, in pixels.
 const THUMB_SIZE: u32 = 512;
@@ -36,9 +37,23 @@ pub const IMAGE_TYPES: &[&str] = &[
     "image/heif",
 ];
 
+/// Whether Photos takes a file of this type: an image or a video.
+pub fn accepts(mime: &str) -> bool {
+    IMAGE_TYPES.contains(&mime) || crate::video::is_video(mime)
+}
+
+/// How long a link to play a video works.
+const STREAM_LINK_HOURS: i64 = 6;
+/// The most bytes one video range response sends.
+pub const STREAM_CHUNK: u64 = 8 * 1024 * 1024;
+
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct Photo {
     pub id: Uuid,
+    /// `photo`, `video`, or `live` (a still with a short motion video).
+    pub kind: String,
+    /// How long a video, or a Live Photo's motion, lasts.
+    pub duration_ms: Option<i32>,
     /// The member whose own space holds it; `None` for the Family space.
     pub owner_id: Option<Uuid>,
     /// Waiting for a guardian to share it with the Family.
@@ -64,7 +79,7 @@ impl Photo {
     }
 }
 
-const SELECT: &str = "SELECT p.id, p.owner_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, p.status, p.taken_at, p.width, p.height, \
+const SELECT: &str = "SELECT p.id, p.kind, p.duration_ms, p.owner_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, p.status, p.taken_at, p.width, p.height, \
      f.filename, f.mime, f.size_bytes, p.created_at, p.home_album_id FROM photos p JOIN files f ON f.id = p.file_id";
 
 #[derive(Debug, Default, Deserialize, IntoParams)]
@@ -106,10 +121,6 @@ pub struct UpdatePhoto {
     pub space: Option<Space>,
 }
 
-fn is_image(mime: &str) -> bool {
-    IMAGE_TYPES.contains(&mime)
-}
-
 fn check_month(m: &str) -> Result<()> {
     NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d")
         .map(|_| ())
@@ -122,9 +133,10 @@ fn check_month(m: &str) -> Result<()> {
 pub async fn upload(db: &PgPool, storage: &Stores, v: &Viewer, input: NewPhoto) -> Result<Photo> {
     let filename = files::clean_filename(&input.filename);
     let mime = files::guess_mime(&filename, input.mime.as_deref());
-    if !is_image(&mime) {
+    if !accepts(&mime) {
         return Err(Error::validation(
-            "Photos takes JPEG, PNG, WebP or HEIC images. Other files belong in Documents.",
+            "Photos takes JPEG, PNG, WebP or HEIC images and MP4, MOV or WebM videos. Other files \
+             belong in Documents.",
         ));
     }
     let space = match input.space {
@@ -150,7 +162,7 @@ pub async fn upload(db: &PgPool, storage: &Stores, v: &Viewer, input: NewPhoto) 
     get(db, v, id).await
 }
 
-/// Add a photo for a stored file and queue its thumbnail.
+/// Add a photo (or a video, by the file's type) for a stored file and queue its thumbnail.
 pub(crate) async fn insert(
     tx: &mut PgConnection,
     household_id: Uuid,
@@ -160,8 +172,10 @@ pub(crate) async fn insert(
 ) -> Result<Uuid> {
     let id = new_id();
     sqlx::query(
-        "INSERT INTO photos (id, household_id, file_id, owner_id, created_by)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO photos (id, household_id, file_id, owner_id, created_by, kind)
+         VALUES ($1, $2, $3, $4, $5,
+                 (SELECT CASE WHEN mime LIKE 'video/%' THEN 'video' ELSE 'photo' END
+                  FROM files WHERE id = $3))",
     )
     .bind(id)
     .bind(household_id)
@@ -299,17 +313,18 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePhoto) -> Re
 
 pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
     spaces::visible_owner(db, v, "photos", id).await?;
-    let row: Option<(Uuid, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+    type Deleted = (Uuid, Option<Uuid>, Option<Uuid>, Option<Uuid>, Option<Uuid>);
+    let row: Option<Deleted> = sqlx::query_as(
         "DELETE FROM photos WHERE id = $1 AND household_id = $2
-         RETURNING file_id, thumb_file_id, preview_file_id",
+         RETURNING file_id, thumb_file_id, preview_file_id, motion_file_id, video_file_id",
     )
     .bind(id)
     .bind(v.household_id)
     .fetch_optional(db)
     .await?;
-    let (file_id, thumb, preview) = row.ok_or_else(|| Error::not_found("photo"))?;
+    let (file_id, thumb, preview, motion, video) = row.ok_or_else(|| Error::not_found("photo"))?;
     files::release(db, storage, file_id).await?;
-    for derived in [thumb, preview].into_iter().flatten() {
+    for derived in [thumb, preview, motion, video].into_iter().flatten() {
         files::release(db, storage, derived).await?;
     }
     Ok(())
@@ -336,13 +351,22 @@ pub async fn content(
     rendition: Rendition,
 ) -> Result<(FileContent, bool)> {
     spaces::visible_owner(db, v, "photos", id).await?;
-    let (file_id, thumb, preview, status): (Uuid, Option<Uuid>, Option<Uuid>, String) =
-        sqlx::query_as(
-            "SELECT file_id, thumb_file_id, preview_file_id, status FROM photos WHERE id = $1",
-        )
-        .bind(id)
-        .fetch_one(db)
-        .await?;
+    let (file_id, thumb, preview, status, kind): (
+        Uuid,
+        Option<Uuid>,
+        Option<Uuid>,
+        String,
+        String,
+    ) = sqlx::query_as(
+        "SELECT file_id, thumb_file_id, preview_file_id, status, kind FROM photos WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    // A video's image is its poster; without one (no ffmpeg) there is no image to show.
+    if kind == "video" && rendition != Rendition::Original && preview.is_none() {
+        return Err(Error::not_found("poster"));
+    }
     let view = preview.unwrap_or(file_id);
     let file = match rendition {
         Rendition::Original => file_id,
@@ -466,9 +490,14 @@ pub async fn make_thumbnail(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
         owner_id: Option<Uuid>,
         created_by: Option<Uuid>,
         status: String,
+        kind: String,
+        motion_file_id: Option<Uuid>,
+        video_file_id: Option<Uuid>,
     }
     let row: Option<Row> = sqlx::query_as(
-        "SELECT household_id, file_id, owner_id, created_by, status FROM photos WHERE id = $1",
+        "SELECT household_id, file_id, owner_id, created_by, status, kind,
+                motion_file_id, video_file_id
+         FROM photos WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(db)
@@ -479,13 +508,36 @@ pub async fn make_thumbnail(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
         owner_id: owner,
         created_by: uploader,
         status,
+        kind,
+        motion_file_id,
+        video_file_id,
     }) = row
     else {
         return Ok(());
     };
-    if status == "ready" {
-        return Ok(());
+    if status != "ready" {
+        if kind == "video" {
+            make_video(db, storage, id, household_id, file_id, owner).await?;
+        } else {
+            make_still(db, storage, id, household_id, file_id, owner, uploader).await?;
+        }
     }
+    if let (Some(motion), None) = (motion_file_id, video_file_id) {
+        make_motion(db, storage, id, household_id, motion, owner).await?;
+    }
+    Ok(())
+}
+
+/// Make a still's thumbnail (and HEIC preview) and read its EXIF.
+async fn make_still(
+    db: &PgPool,
+    storage: &Stores,
+    id: Uuid,
+    household_id: Uuid,
+    file_id: Uuid,
+    owner: Option<Uuid>,
+    uploader: Option<Uuid>,
+) -> Result<()> {
     let tz = match uploader {
         Some(u) => crate::members::preferences(db, u)
             .await?
@@ -546,6 +598,286 @@ pub async fn make_thumbnail(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
     // Its date is known now: into its sub-album, and on to its storage with the thumbnails.
     albums::apply_pattern(db, id).await?;
     crate::storage::place::relayout_item(db, household_id, "photos", id).await
+}
+
+/// The extension ffmpeg reads a stored video by.
+fn video_ext(filename: &str) -> String {
+    match filename.rsplit_once('.') {
+        Some((_, e)) if !e.is_empty() && e.len() <= 5 => e.to_ascii_lowercase(),
+        _ => "mp4".into(),
+    }
+}
+
+/// Make a video's poster (its thumbnail and preview), read its size, length and date, and make a
+/// copy browsers play when the original isn't one. Without ffmpeg the video is ready as is.
+async fn make_video(
+    db: &PgPool,
+    storage: &Stores,
+    id: Uuid,
+    household_id: Uuid,
+    file_id: Uuid,
+    owner: Option<Uuid>,
+) -> Result<()> {
+    if !crate::video::available() {
+        tracing::warn!(photo = %id, "no ffmpeg: the video gets no poster");
+        sqlx::query("UPDATE photos SET status = 'ready' WHERE id = $1")
+            .bind(id)
+            .execute(db)
+            .await?;
+        albums::apply_pattern(db, id).await?;
+        return crate::storage::place::relayout_item(db, household_id, "photos", id).await;
+    }
+    let f = files::content(db, storage, household_id, file_id).await?;
+    let ext = video_ext(&f.filename);
+    let processed = tokio::task::spawn_blocking(move || {
+        let v = crate::video::process(&f.bytes, &ext)?;
+        let still = process_image(&v.poster, "image/jpeg", chrono_tz::UTC)?;
+        Ok::<_, String>((v, still))
+    })
+    .await
+    .map_err(Error::internal)?;
+    let (v, still) = match processed {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::warn!(photo = %id, "cannot read video: {e}");
+            return mark_failed(db, id).await;
+        }
+    };
+    let thumb = files::store_derived(
+        db,
+        storage,
+        household_id,
+        owner,
+        &format!("thumb-{id}.jpg"),
+        "image/jpeg",
+        Bytes::from(still.thumb),
+    )
+    .await?;
+    let poster = files::store_derived(
+        db,
+        storage,
+        household_id,
+        owner,
+        &format!("poster-{id}.jpg"),
+        "image/jpeg",
+        Bytes::from(v.poster),
+    )
+    .await?;
+    let playable = match v.playable {
+        Some(mp4) => Some(
+            files::store_derived(
+                db,
+                storage,
+                household_id,
+                owner,
+                &format!("video-{id}.mp4"),
+                "video/mp4",
+                Bytes::from(mp4),
+            )
+            .await?,
+        ),
+        None => None,
+    };
+    sqlx::query(
+        "UPDATE photos SET thumb_file_id = $2, preview_file_id = $3, video_file_id = $4,
+                width = $5, height = $6, duration_ms = $7, taken_at = coalesce(taken_at, $8),
+                status = 'ready'
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(thumb)
+    .bind(poster)
+    .bind(playable)
+    .bind(v.probe.width.unwrap_or(still.width) as i32)
+    .bind(v.probe.height.unwrap_or(still.height) as i32)
+    .bind(v.probe.duration_ms)
+    .bind(v.probe.taken_at)
+    .execute(db)
+    .await?;
+    albums::apply_pattern(db, id).await?;
+    crate::storage::place::relayout_item(db, household_id, "photos", id).await
+}
+
+/// Read a Live Photo's motion and make a copy browsers play when needed.
+async fn make_motion(
+    db: &PgPool,
+    storage: &Stores,
+    id: Uuid,
+    household_id: Uuid,
+    motion: Uuid,
+    owner: Option<Uuid>,
+) -> Result<()> {
+    if !crate::video::available() {
+        return Ok(());
+    }
+    let f = files::content(db, storage, household_id, motion).await?;
+    let ext = video_ext(&f.filename);
+    let processed = tokio::task::spawn_blocking(move || {
+        let input = crate::video::Temp::with(&f.bytes, &ext)?;
+        let probe = crate::video::probe(&input.0)?;
+        let playable = crate::video::playable(&input.0, &probe)?;
+        Ok::<_, String>((probe, playable))
+    })
+    .await
+    .map_err(Error::internal)?;
+    let (probe, playable) = match processed {
+        Ok(p) => p,
+        Err(e) => {
+            // The still is fine; the motion just plays where the browser can.
+            tracing::warn!(photo = %id, "cannot read the Live Photo's motion: {e}");
+            return Ok(());
+        }
+    };
+    let playable = match playable {
+        Some(mp4) => Some(
+            files::store_derived(
+                db,
+                storage,
+                household_id,
+                owner,
+                &format!("motion-{id}.mp4"),
+                "video/mp4",
+                Bytes::from(mp4),
+            )
+            .await?,
+        ),
+        None => None,
+    };
+    sqlx::query("UPDATE photos SET video_file_id = $2, duration_ms = $3 WHERE id = $1")
+        .bind(id)
+        .bind(playable)
+        .bind(probe.duration_ms)
+        .execute(db)
+        .await?;
+    crate::storage::place::relayout_item(db, household_id, "photos", id).await
+}
+
+/// Add the motion video of a Live Photo to its still: a member's upload of the `.MOV` an iPhone
+/// pairs with a `.HEIC`.
+pub async fn attach_motion(
+    db: &PgPool,
+    storage: &Stores,
+    v: &Viewer,
+    id: Uuid,
+    input: NewPhoto,
+) -> Result<Photo> {
+    let owner = spaces::visible_owner(db, v, "photos", id).await?;
+    let (kind, old): (String, Option<Uuid>) =
+        sqlx::query_as("SELECT kind, motion_file_id FROM photos WHERE id = $1")
+            .bind(id)
+            .fetch_one(db)
+            .await?;
+    if kind == "video" {
+        return Err(Error::validation("a video can't have a Live Photo motion"));
+    }
+    let filename = files::clean_filename(&input.filename);
+    let mime = files::guess_mime(&filename, input.mime.as_deref());
+    if !crate::video::is_video(&mime) {
+        return Err(Error::validation(
+            "a Live Photo's motion is a MOV or MP4 video",
+        ));
+    }
+    let file = files::store(
+        db,
+        storage,
+        v.household_id,
+        v.user_id,
+        owner,
+        &filename,
+        Some(&mime),
+        input.bytes,
+    )
+    .await?;
+    let old_video: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE photos p SET kind = 'live', motion_file_id = $2, video_file_id = NULL,
+                duration_ms = NULL
+         FROM photos old WHERE old.id = p.id AND p.id = $1
+         RETURNING old.video_file_id",
+    )
+    .bind(id)
+    .bind(file)
+    .fetch_one(db)
+    .await?;
+    for f in [old, old_video].into_iter().flatten() {
+        files::release(db, storage, f).await?;
+    }
+    homy_jobs::enqueue(
+        db,
+        homy_jobs::NewJob::new(THUMB_JOB, json!({ "photo_id": id })).household(v.household_id),
+    )
+    .await?;
+    get(db, v, id).await
+}
+
+/// The file a video or a Live Photo's motion plays from: the browser-friendly copy when there
+/// is one.
+async fn playable_file(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Uuid> {
+    let row: Option<(String, Uuid, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "SELECT kind, file_id, motion_file_id, video_file_id FROM photos
+         WHERE id = $1 AND household_id = $2",
+    )
+    .bind(id)
+    .bind(household_id)
+    .fetch_optional(db)
+    .await?;
+    match row {
+        Some((kind, file, _, copy)) if kind == "video" => Ok(copy.unwrap_or(file)),
+        Some((kind, _, Some(motion), copy)) if kind == "live" => Ok(copy.unwrap_or(motion)),
+        _ => Err(Error::not_found("video")),
+    }
+}
+
+fn stream_message(household_id: Uuid, id: Uuid, expires: i64) -> String {
+    format!("video:{household_id}:{id}:{expires}")
+}
+
+/// A link that plays a video the member can see without a session, for a few hours: a `<video>`
+/// element can't send the session's header.
+pub async fn stream_link(
+    db: &PgPool,
+    stores: &Stores,
+    v: &Viewer,
+    id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<String> {
+    spaces::visible_owner(db, v, "photos", id).await?;
+    playable_file(db, v.household_id, id).await?;
+    let expires = (now + chrono::Duration::hours(STREAM_LINK_HOURS)).timestamp();
+    let sig = stores
+        .key()
+        .sign(&stream_message(v.household_id, id, expires));
+    Ok(format!(
+        "/api/photos/{id}/video?h={}&e={expires}&s={sig}",
+        v.household_id
+    ))
+}
+
+/// Part of a video, for a link made by [`stream_link`] that hasn't expired.
+#[allow(clippy::too_many_arguments)]
+pub async fn stream(
+    db: &PgPool,
+    stores: &Stores,
+    household_id: Uuid,
+    id: Uuid,
+    expires: i64,
+    signature: &str,
+    now: DateTime<Utc>,
+    range: Option<(u64, Option<u64>)>,
+) -> Result<files::FileRange> {
+    if expires < now.timestamp()
+        || !stores
+            .key()
+            .verify(&stream_message(household_id, id, expires), signature)
+    {
+        return Err(Error::Forbidden("this video link has expired".into()));
+    }
+    let file = playable_file(db, household_id, id).await?;
+    let (start, end, max) = match range {
+        Some((start, end)) => (start, end, STREAM_CHUNK),
+        // A whole file, for players that don't ask for ranges.
+        None => (0, None, u64::MAX),
+    };
+    files::content_range(db, stores, household_id, file, start, end, max).await
 }
 
 pub async fn mark_failed(db: &PgPool, id: Uuid) -> Result<()> {

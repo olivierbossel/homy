@@ -1530,7 +1530,10 @@ export interface paths {
         /** The timeline, newest first; by space, album or month. */
         get: operations["list_photos"];
         put?: never;
-        /** Upload an image to the timeline. The thumbnail is made in the background. */
+        /**
+         * Upload an image or a video to the timeline. The thumbnail (a video's poster) is made in the
+         *     background.
+         */
         post: operations["upload_photo"];
         delete?: never;
         options?: never;
@@ -1592,6 +1595,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this server can do with videos. */
+        get: operations["photo_support"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/{id}": {
         parameters: {
             query?: never;
@@ -1626,6 +1646,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/{id}/motion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add the motion video of a Live Photo (the `.MOV` an iPhone pairs with a `.HEIC`). */
+        post: operations["photo_motion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A link that plays a video, or a Live Photo's motion. */
+        post: operations["photo_stream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/{id}/thumbnail": {
         parameters: {
             query?: never;
@@ -1635,6 +1689,23 @@ export interface paths {
         };
         /** A JPEG thumbnail (the image to show until it is ready). */
         get: operations["photo_thumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Play a video from a link made by `POST /photos/{id}/stream`; answers byte ranges. */
+        get: operations["photo_video"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3593,6 +3664,11 @@ export interface components {
             awaiting_approval: boolean;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: int32
+             * @description How long a video, or a Live Photo's motion, lasts.
+             */
+            duration_ms?: number | null;
             filename: string;
             /** Format: int32 */
             height?: number | null;
@@ -3603,6 +3679,8 @@ export interface components {
             home_album_id?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description `photo`, `video`, or `live` (a still with a short motion video). */
+            kind: string;
             mime: string;
             /**
              * Format: uuid
@@ -3632,6 +3710,10 @@ export interface components {
             items: components["schemas"]["Photo"][];
             /** Format: int64 */
             total: number;
+        };
+        PhotoSupport: {
+            /** @description ffmpeg is installed: videos get a poster and play in every browser. */
+            video: boolean;
         };
         Pocket: {
             allowance?: null | components["schemas"]["Allowance"];
@@ -3869,6 +3951,10 @@ export interface components {
             /** @description Why not, when they may not. */
             reason?: string | null;
             routes: components["schemas"]["Route"][];
+        };
+        StreamLink: {
+            /** @description Plays the video for a few hours without a session (for `<video src>`). */
+            url: string;
         };
         Subscription: {
             /** Format: int64 */
@@ -7531,6 +7617,25 @@ export interface operations {
             };
         };
     };
+    photo_support: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoSupport"];
+                };
+            };
+        };
+    };
     get_photo: {
         parameters: {
             query?: never;
@@ -7627,6 +7732,58 @@ export interface operations {
             };
         };
     };
+    photo_motion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PhotoForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
+        };
+    };
+    photo_stream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     photo_thumbnail: {
         parameters: {
             query?: never;
@@ -7646,6 +7803,56 @@ export interface operations {
                 content: {
                     "image/jpeg": unknown;
                 };
+            };
+        };
+    };
+    photo_video: {
+        parameters: {
+            query: {
+                /** @description Household. */
+                h: string;
+                /** @description Expiry, in Unix seconds. */
+                e: number;
+                /** @description Signature. */
+                s: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The video */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": unknown;
+                };
+            };
+            /** @description Part of the video */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": unknown;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -4237,7 +4237,7 @@
         "tags": [
           "photos"
         ],
-        "summary": "Upload an image to the timeline. The thumbnail is made in the background.",
+        "summary": "Upload an image or a video to the timeline. The thumbnail (a video's poster) is made in the\nbackground.",
         "operationId": "upload_photo",
         "requestBody": {
           "content": {
@@ -4363,6 +4363,27 @@
                   "items": {
                     "$ref": "#/components/schemas/Photo"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/support": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "What this server can do with videos.",
+        "operationId": "photo_support",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoSupport"
                 }
               }
             }
@@ -4503,6 +4524,83 @@
         }
       }
     },
+    "/api/photos/{id}/motion": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Add the motion video of a Live Photo (the `.MOV` an iPhone pairs with a `.HEIC`).",
+        "operationId": "photo_motion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/{id}/stream": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "A link that plays a video, or a Live Photo's motion.",
+        "operationId": "photo_stream",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamLink"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/photos/{id}/thumbnail": {
       "get": {
         "tags": [
@@ -4527,6 +4625,75 @@
             "content": {
               "image/jpeg": {}
             }
+          }
+        }
+      }
+    },
+    "/api/photos/{id}/video": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Play a video from a link made by `POST /photos/{id}/stream`; answers byte ranges.",
+        "operationId": "photo_video",
+        "parameters": [
+          {
+            "name": "h",
+            "in": "query",
+            "description": "Household.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "e",
+            "in": "query",
+            "description": "Expiry, in Unix seconds.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "s",
+            "in": "query",
+            "description": "Signature.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The video",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "206": {
+            "description": "Part of the video",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "416": {
+            "description": ""
           }
         }
       }
@@ -10202,6 +10369,7 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
           "awaiting_approval",
           "status",
           "filename",
@@ -10217,6 +10385,14 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long a video, or a Live Photo's motion, lasts."
           },
           "filename": {
             "type": "string"
@@ -10239,6 +10415,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`photo`, `video`, or `live` (a still with a short motion video)."
           },
           "mime": {
             "type": "string"
@@ -10312,6 +10492,18 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PhotoSupport": {
+        "type": "object",
+        "required": [
+          "video"
+        ],
+        "properties": {
+          "video": {
+            "type": "boolean",
+            "description": "ffmpeg is installed: videos get a poster and play in every browser."
           }
         }
       },
@@ -10958,6 +11150,18 @@
             "items": {
               "$ref": "#/components/schemas/Route"
             }
+          }
+        }
+      },
+      "StreamLink": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Plays the video for a few hours without a session (for `<video src>`)."
           }
         }
       },

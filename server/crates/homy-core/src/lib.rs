@@ -19,6 +19,7 @@ pub mod money;
 pub mod secret;
 pub mod spaces;
 pub mod storage;
+pub mod video;
 
 pub use apps::accounts::statements;
 pub use apps::calendar::ics;

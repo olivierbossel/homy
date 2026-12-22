@@ -2,8 +2,9 @@ use super::documents::file_response;
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
+    body::Body,
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
-    http::{HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::Response,
 };
 use chrono::NaiveDate;
@@ -16,7 +17,7 @@ use homy_core::{
     },
     spaces::SpaceFilter,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -24,6 +25,7 @@ use uuid::Uuid;
 pub fn router() -> OpenApiRouter<AppState> {
     let upload = OpenApiRouter::new()
         .routes(routes!(upload_photo))
+        .routes(routes!(photo_motion))
         // The handler enforces `HOMY_MAX_UPLOAD_MB` itself.
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
@@ -33,6 +35,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_photo, update_photo, delete_photo))
         .routes(routes!(photo_file))
         .routes(routes!(photo_thumbnail))
+        .routes(routes!(photo_stream))
+        .routes(routes!(photo_video))
+        .routes(routes!(photo_support))
         .routes(routes!(photos_on_this_day))
         .routes(routes!(file_photos))
         .routes(routes!(list_albums, create_album))
@@ -51,7 +56,21 @@ struct PhotoForm {
     space: Option<String>,
 }
 
-/// Upload an image to the timeline. The thumbnail is made in the background.
+/// Read an upload of Photos: videos up to `HOMY_MAX_VIDEO_MB`, images up to `HOMY_MAX_UPLOAD_MB`.
+async fn read_media(s: &AppState, form: Multipart) -> Result<crate::routes::upload::Upload> {
+    let up = crate::routes::upload::read(form, s.config.max_video_bytes).await?;
+    let mime = homy_core::files::guess_mime(&up.filename, up.mime.as_deref());
+    if !homy_core::video::is_video(&mime) && up.bytes.len() > s.config.max_upload_bytes {
+        return Err(Error::validation(format!(
+            "file is larger than {} MB",
+            s.config.max_upload_bytes / 1024 / 1024
+        )));
+    }
+    Ok(up)
+}
+
+/// Upload an image or a video to the timeline. The thumbnail (a video's poster) is made in the
+/// background.
 #[utoipa::path(post, path = "/photos", tag = "photos",
     request_body(content = PhotoForm, content_type = "multipart/form-data"),
     responses((status = 201, body = Photo)))]
@@ -60,7 +79,7 @@ async fn upload_photo(
     a: Auth,
     form: Multipart,
 ) -> Result<(StatusCode, Json<Photo>)> {
-    let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
+    let up = read_media(&s, form).await?;
     let input = NewPhoto {
         space: up
             .field("space")
@@ -75,6 +94,132 @@ async fn upload_photo(
     };
     let photo = photos::upload(&s.db, &s.storage, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(photo)))
+}
+
+/// Add the motion video of a Live Photo (the `.MOV` an iPhone pairs with a `.HEIC`).
+#[utoipa::path(post, path = "/photos/{id}/motion", tag = "photos",
+    request_body(content = PhotoForm, content_type = "multipart/form-data"),
+    responses((status = 200, body = Photo)))]
+async fn photo_motion(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    form: Multipart,
+) -> Result<Json<Photo>> {
+    let up = read_media(&s, form).await?;
+    let input = NewPhoto {
+        space: None,
+        filename: up.filename,
+        mime: up.mime,
+        bytes: up.bytes,
+    };
+    Ok(Json(
+        photos::attach_motion(&s.db, &s.storage, &a.viewer(), id, input).await?,
+    ))
+}
+
+#[derive(Serialize, ToSchema)]
+struct StreamLink {
+    /// Plays the video for a few hours without a session (for `<video src>`).
+    url: String,
+}
+
+/// A link that plays a video, or a Live Photo's motion.
+#[utoipa::path(post, path = "/photos/{id}/stream", tag = "photos",
+    responses((status = 200, body = StreamLink), (status = 404)))]
+async fn photo_stream(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<StreamLink>> {
+    let url = photos::stream_link(&s.db, &s.storage, &a.viewer(), id, chrono::Utc::now()).await?;
+    Ok(Json(StreamLink { url }))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct StreamQuery {
+    /// Household.
+    h: Uuid,
+    /// Expiry, in Unix seconds.
+    e: i64,
+    /// Signature.
+    s: String,
+}
+
+/// `bytes=a-b`, `bytes=a-`; anything else (suffixes, several ranges) is ignored.
+fn parse_range(headers: &HeaderMap) -> Option<(u64, Option<u64>)> {
+    let v = headers.get(header::RANGE)?.to_str().ok()?;
+    let (start, end) = v.strip_prefix("bytes=")?.split_once('-')?;
+    if end.contains(',') {
+        return None;
+    }
+    let start: u64 = start.trim().parse().ok()?;
+    let end = match end.trim() {
+        "" => None,
+        e => Some(e.parse::<u64>().ok()?),
+    };
+    Some((start, end))
+}
+
+/// Play a video from a link made by `POST /photos/{id}/stream`; answers byte ranges.
+#[utoipa::path(get, path = "/photos/{id}/video", tag = "photos", params(StreamQuery),
+    responses((status = 206, description = "Part of the video", content_type = "video/mp4"),
+              (status = 200, description = "The video", content_type = "video/mp4"),
+              (status = 403), (status = 416)))]
+async fn photo_video(
+    State(s): State<AppState>,
+    Path(id): Path<Uuid>,
+    Query(q): Query<StreamQuery>,
+    headers: HeaderMap,
+) -> Result<Response> {
+    let range = parse_range(&headers);
+    let part = photos::stream(
+        &s.db,
+        &s.storage,
+        q.h,
+        id,
+        q.e,
+        &q.s,
+        chrono::Utc::now(),
+        range,
+    )
+    .await?;
+    let end = part.start + part.bytes.len() as u64;
+    let mut r = Response::new(Body::from(part.bytes));
+    let h = r.headers_mut();
+    h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Ok(v) = HeaderValue::from_str(&part.mime) {
+        h.insert(header::CONTENT_TYPE, v);
+    }
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=3600"),
+    );
+    if range.is_some() {
+        *r.status_mut() = StatusCode::PARTIAL_CONTENT;
+        if let Ok(v) = format!("bytes {}-{}/{}", part.start, end - 1, part.total).parse() {
+            r.headers_mut().insert(header::CONTENT_RANGE, v);
+        }
+    }
+    Ok(r)
+}
+
+#[derive(Serialize, ToSchema)]
+struct PhotoSupport {
+    /// ffmpeg is installed: videos get a poster and play in every browser.
+    video: bool,
+}
+
+/// What this server can do with videos.
+#[utoipa::path(get, path = "/photos/support", tag = "photos",
+    responses((status = 200, body = PhotoSupport)))]
+async fn photo_support(_a: Auth) -> Json<PhotoSupport> {
+    Json(PhotoSupport {
+        video: tokio::task::spawn_blocking(homy_core::video::available)
+            .await
+            .unwrap_or(false),
+    })
 }
 
 #[derive(Deserialize, IntoParams)]

@@ -4,7 +4,9 @@
 //! - `<space>/Photos/<year>/<month>/<file name>` for other photos
 //! - `<space>/Documents/<folders…>/<title>.<ext>`
 //! - `<space>/Inbox/<file name>`
-//! - `.homy/thumbs/<photo id>[-preview].<ext>` for thumbnails and previews
+//! - a Live Photo's motion next to its still, under its own file name
+//! - `.homy/thumbs/<photo id>[-preview|-video].<ext>` for thumbnails, previews, video posters and
+//!   copies of videos browsers play
 //! - `shared/Other/<file name>` for anything else
 //!
 //! `<space>` is `shared` for the Family space, or the member's name.
@@ -211,7 +213,7 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
     let photo: Option<PhotoRow> = sqlx::query_as(
         "SELECT owner_id, coalesce(taken_at, created_at),
                 status = 'pending' OR home_pattern IS NOT NULL, home_album_id
-         FROM photos WHERE file_id = $1 LIMIT 1",
+         FROM photos WHERE file_id = $1 OR motion_file_id = $1 LIMIT 1",
     )
     .bind(file_id)
     .fetch_optional(db)
@@ -237,15 +239,16 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
         }));
     }
 
-    let derived: Option<(Uuid, bool)> = sqlx::query_as(
-        "SELECT id, coalesce(preview_file_id = $1, false) FROM photos
-         WHERE thumb_file_id = $1 OR preview_file_id = $1 LIMIT 1",
+    let derived: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, CASE WHEN preview_file_id = $1 THEN '-preview'
+                         WHEN video_file_id = $1 THEN '-video' ELSE '' END
+         FROM photos
+         WHERE thumb_file_id = $1 OR preview_file_id = $1 OR video_file_id = $1 LIMIT 1",
     )
     .bind(file_id)
     .fetch_optional(db)
     .await?;
-    if let Some((photo, preview)) = derived {
-        let kind = if preview { "-preview" } else { "" };
+    if let Some((photo, kind)) = derived {
         return Ok(Some(Placement {
             target: Target::Thumbnails,
             path: format!(".homy/thumbs/{photo}{kind}{}", ext_of(&filename)),

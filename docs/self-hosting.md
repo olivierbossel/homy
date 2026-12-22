@@ -55,8 +55,8 @@ channel and for phones away from home. The options:
   `.env`, open ports 80 and 443, and run `docker compose --profile https up -d`. Certificates
   are automatic.
 - **Your own reverse proxy** (Traefik, nginx, Nginx Proxy Manager, a Synology reverse proxy):
-  forward to `http://<server>:8787`. Allow request bodies of at least `HOMY_MAX_UPLOAD_MB`
-  (50 MB by default).
+  forward to `http://<server>:8787`. Allow request bodies of at least `HOMY_MAX_VIDEO_MB`
+  (1 GB by default) for videos, or `HOMY_MAX_UPLOAD_MB` (50 MB) if you don't add videos.
 - **Without opening ports:** use Tailscale (with Tailscale Funnel for WhatsApp) or a Cloudflare
   Tunnel.
 
@@ -68,6 +68,16 @@ channel and for phones away from home. The options:
 - **Telegram and WhatsApp:** see [channels.md](channels.md).
 - **Other agents** (Claude Desktop, OpenClaw…): create a token in **Settings → Agents & API
   tokens** and connect to `https://<your-homy>/mcp`.
+
+## Videos
+
+Photos keeps videos and Live Photos too. The Docker image includes ffmpeg, which makes each
+video's poster and, for HEVC videos (iPhone) that most browsers can't play, an H.264 copy. If you
+run Homy outside Docker, install ffmpeg (Debian: `apt install ffmpeg`). Without it, videos are
+still kept and downloadable, but get no poster and only play where the browser can.
+
+Videos play from links signed by the server that work for 6 hours, so a `<video>` player can
+read them in parts.
 
 ## Connected storage
 
@@ -187,6 +197,7 @@ before the upgrade, with the previous version.
 | `HOMY_ALLOW_SIGNUP` | `false` | Allow registration without an invite, until an admin sets it in **Installation**. |
 | `HOMY_ADMIN_EMAILS` | none | Comma-separated emails made installation admins when they register or sign in. |
 | `HOMY_MAX_UPLOAD_MB` | `50` | Largest upload. |
+| `HOMY_MAX_VIDEO_MB` | `1024` | Largest video added to Photos. |
 | `HOMY_AI_PROVIDER` | `claude` | `claude`, `ollama` or `off` (households can override). |
 | `HOMY_AI_MODEL` | provider default | Model name. |
 | `ANTHROPIC_API_KEY` | | Server-wide Claude key. |
