@@ -1,0 +1,20 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: homy
+      POSTGRES_PASSWORD: homy
+      POSTGRES_DB: homy
+    ports:
+      - "5433:5432"
+    volumes:
+      - homy-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homy"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  homy-db:
