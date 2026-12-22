@@ -1,0 +1,36 @@
+## ADDED Requirements
+
+### Requirement: Assistant with household tools
+Members SHALL be able to send messages to an assistant that answers using tools over their
+household's data (overview, bills, subscriptions, budget, transactions, documents, calendar,
+contacts, shopping). Tools SHALL only see and change the member's household. Each tool call and
+its result SHALL be part of the stored conversation.
+
+#### Scenario: Tool loop
+- **WHEN** a member asks to add milk to the shopping list and the model calls `add_shopping_items`
+- **THEN** the item is on the list, and the reply contains the tool call, its result and the final
+  answer
+
+#### Scenario: No AI configured
+- **WHEN** a member sends a message and AI is not configured
+- **THEN** the server answers 409 with a message explaining how to set AI up
+
+### Requirement: Conversations
+Members SHALL list, read and delete their own conversations. A conversation SHALL continue when
+its id is sent with a new message.
+
+#### Scenario: Private to the member
+- **WHEN** another member of the household opens a member's conversation
+- **THEN** the server answers 404
+
+### Requirement: MCP endpoint
+The server SHALL expose the same tools over the Model Context Protocol at `/mcp`, authenticated
+with an API token.
+
+#### Scenario: List and call
+- **WHEN** an MCP client initialises, lists the tools and calls `search_contacts`
+- **THEN** it receives the tool list and the matching contacts as text content
+
+#### Scenario: Unauthenticated
+- **WHEN** a request to `/mcp` has no valid token
+- **THEN** the server answers 401

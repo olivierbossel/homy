@@ -267,6 +267,114 @@
         }
       }
     },
+    "/api/assistant/conversations": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "The member's conversations with the assistant, most recent first.",
+        "operationId": "list_conversations",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Conversation"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/conversations/{id}": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "get_conversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "delete_conversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/assistant/messages": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Send a message to the assistant. Runs tools as needed and returns the new messages.\n409 when AI is not set up.",
+        "operationId": "send_assistant_message",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -3671,6 +3779,47 @@
           }
         }
       },
+      "AssistantMessage": {
+        "type": "object",
+        "description": "A message as shown in the app.",
+        "required": [
+          "id",
+          "role",
+          "text",
+          "tool_calls",
+          "results",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolResultView"
+            }
+          },
+          "role": {
+            "type": "string",
+            "description": "`user`, `assistant` or `tool`."
+          },
+          "text": {
+            "type": "string"
+          },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolCallView"
+            }
+          }
+        }
+      },
       "AuthSession": {
         "type": "object",
         "required": [
@@ -3990,6 +4139,50 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LinkedSubscription"
+            }
+          }
+        }
+      },
+      "Conversation": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConversationDetail": {
+        "type": "object",
+        "required": [
+          "conversation",
+          "messages"
+        ],
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/Conversation"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantMessage"
             }
           }
         }
@@ -5783,6 +5976,52 @@
           }
         }
       },
+      "SendMessage": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Continue this conversation; omit to start a new one."
+          },
+          "text": {
+            "type": "string"
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member's IANA time zone (default UTC)."
+          }
+        }
+      },
+      "SendResult": {
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "messages"
+        ],
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantMessage"
+            },
+            "description": "The messages added by this exchange, starting with the member's."
+          }
+        }
+      },
       "SetBudget": {
         "type": "object",
         "required": [
@@ -6127,6 +6366,48 @@
             "format": "int64"
           },
           "tag": {
+            "type": "string"
+          }
+        }
+      },
+      "ToolCallView": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "input"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ToolResultView": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "content",
+          "is_error"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_error": {
+            "type": "boolean"
+          },
+          "name": {
             "type": "string"
           }
         }

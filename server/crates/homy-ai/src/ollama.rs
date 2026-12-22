@@ -1,4 +1,6 @@
-use crate::{AiError, AiProvider, Embedder, ExtractRequest, Result};
+use crate::{
+    AiError, AiProvider, ChatMessage, ChatRequest, Embedder, ExtractRequest, Result, ToolCall,
+};
 use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -22,14 +24,11 @@ impl OllamaProvider {
         }
     }
 
-    async fn chat(&self, body: Value) -> Result<String> {
-        #[derive(Deserialize)]
-        struct Msg {
-            content: String,
-        }
+    /// POST `/api/chat`; returns the reply's `message` object.
+    async fn post(&self, body: Value) -> Result<Value> {
         #[derive(Deserialize)]
         struct Resp {
-            message: Msg,
+            message: Value,
             done_reason: Option<String>,
         }
         let resp = self
@@ -51,8 +50,43 @@ impl OllamaProvider {
         if r.done_reason.as_deref() == Some("length") {
             return Err(AiError::Truncated);
         }
-        Ok(r.message.content)
+        Ok(r.message)
     }
+
+    async fn post_text(&self, body: Value) -> Result<String> {
+        Ok(self.post(body).await?["content"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string())
+    }
+}
+
+/// Ollama chat messages for a conversation.
+fn to_ollama_messages(system: &str, messages: &[ChatMessage]) -> Vec<Value> {
+    let mut out = vec![json!({ "role": "system", "content": system })];
+    for m in messages {
+        match m {
+            ChatMessage::User { text } => out.push(json!({ "role": "user", "content": text })),
+            ChatMessage::Assistant {
+                text, tool_calls, ..
+            } => {
+                let mut msg = json!({ "role": "assistant", "content": text });
+                if !tool_calls.is_empty() {
+                    msg["tool_calls"] = tool_calls
+                        .iter()
+                        .map(|c| json!({ "function": { "name": c.name, "arguments": c.input } }))
+                        .collect();
+                }
+                out.push(msg);
+            }
+            ChatMessage::Tool { results } => {
+                for r in results {
+                    out.push(json!({ "role": "tool", "content": r.content, "tool_name": r.name }));
+                }
+            }
+        }
+    }
+    out
 }
 
 #[async_trait]
@@ -66,7 +100,7 @@ impl AiProvider for OllamaProvider {
     }
 
     async fn complete(&self, system: &str, prompt: &str) -> Result<String> {
-        self.chat(json!({
+        self.post_text(json!({
             "model": self.model,
             "stream": false,
             "messages": [
@@ -89,7 +123,7 @@ impl AiProvider for OllamaProvider {
             images.push(B64.encode(&a.bytes));
         }
         let text = self
-            .chat(json!({
+            .post_text(json!({
                 "model": self.model,
                 "stream": false,
                 "format": req.schema,
@@ -100,6 +134,66 @@ impl AiProvider for OllamaProvider {
             }))
             .await?;
         crate::parse_json(&text)
+    }
+
+    async fn chat(&self, req: &ChatRequest<'_>) -> Result<ChatMessage> {
+        let tools: Vec<Value> = req
+            .tools
+            .iter()
+            .map(|t| {
+                json!({
+                    "type": "function",
+                    "function": {
+                        "name": t.name,
+                        "description": t.description,
+                        "parameters": t.input_schema,
+                    }
+                })
+            })
+            .collect();
+        let msg = self
+            .post(json!({
+                "model": self.model,
+                "stream": false,
+                "messages": to_ollama_messages(req.system, req.messages),
+                "tools": tools,
+            }))
+            .await?;
+        let tool_calls = msg["tool_calls"]
+            .as_array()
+            .map(|calls| {
+                calls
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        let f = &c["function"];
+                        // Some models return the arguments as a JSON string.
+                        let input = match &f["arguments"] {
+                            Value::String(s) => serde_json::from_str(s).unwrap_or(json!({})),
+                            Value::Null => json!({}),
+                            v => v.clone(),
+                        };
+                        ToolCall {
+                            id: c["id"]
+                                .as_str()
+                                .map(str::to_string)
+                                .unwrap_or_else(|| format!("call_{i}")),
+                            name: f["name"].as_str().unwrap_or_default().to_string(),
+                            input,
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(ChatMessage::Assistant {
+            text: msg["content"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            tool_calls,
+            raw: None,
+        })
     }
 }
 

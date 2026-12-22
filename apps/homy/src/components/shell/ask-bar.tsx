@@ -1,23 +1,26 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Settings, Sparkles } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Command,
   CommandDialog,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
 import { modules } from "@/lib/modules";
-import { usePalette } from "@/lib/palette";
+import { useAssistant, usePalette } from "@/lib/palette";
+import { AssistantSheet } from "./assistant";
 
 /** Floating "Ask Homy" bar (desktop) + ⌘K palette (all sizes; the mobile dock opens it too). */
 export function AskBar() {
   const { t } = useTranslation();
   const { open, setOpen } = usePalette();
   const navigate = useNavigate();
+  const ask = useAssistant((a) => a.ask);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -29,6 +32,12 @@ export function AskBar() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [setOpen]);
+
+  const askHomy = (q?: string) => {
+    setOpen(false);
+    setQuery("");
+    ask(q);
+  };
 
   const go = (to: string) => {
     setOpen(false);
@@ -48,22 +57,37 @@ export function AskBar() {
           {t("ask.shortcut")}
         </kbd>
       </button>
-      <CommandDialog open={open} onOpenChange={setOpen} title={t("nav.assistant")}>
-        <CommandInput placeholder={t("ask.placeholder")} />
-        <CommandList>
-          <CommandEmpty>—</CommandEmpty>
-          <CommandGroup heading="Homy">
-            {modules.map((m) => (
-              <CommandItem key={m.id} onSelect={() => go(m.path)}>
-                <m.icon /> {t(`nav.${m.id}`)}
+      <CommandDialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          if (!o) setQuery("");
+        }}
+        title={t("nav.assistant")}
+      >
+        <Command>
+          <CommandInput placeholder={t("ask.placeholder")} value={query} onValueChange={setQuery} />
+          <CommandList>
+            <CommandGroup forceMount>
+              <CommandItem forceMount value="__ask" onSelect={() => askHomy(query)}>
+                <Sparkles className="text-brand" />
+                {query.trim() ? t("assistant.askThis", { q: query.trim() }) : t("assistant.title")}
               </CommandItem>
-            ))}
-            <CommandItem onSelect={() => go("/settings")}>
-              <Settings /> {t("nav.settings")}
-            </CommandItem>
-          </CommandGroup>
-        </CommandList>
+            </CommandGroup>
+            <CommandGroup heading="Homy">
+              {modules.map((m) => (
+                <CommandItem key={m.id} onSelect={() => go(m.path)}>
+                  <m.icon /> {t(`nav.${m.id}`)}
+                </CommandItem>
+              ))}
+              <CommandItem onSelect={() => go("/settings")}>
+                <Settings /> {t("nav.settings")}
+              </CommandItem>
+            </CommandGroup>
+          </CommandList>
+        </Command>
       </CommandDialog>
+      <AssistantSheet />
     </>
   );
 }

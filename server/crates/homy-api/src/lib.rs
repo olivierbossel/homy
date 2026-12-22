@@ -56,6 +56,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::contacts::router())
         .merge(routes::shopping::router())
         .merge(routes::households::router())
+        .merge(routes::assistant::router())
 }
 
 fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
@@ -93,6 +94,10 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/openapi.json",
             get(move || async move { Json(doc.as_ref().clone()) }),
+        )
+        .route(
+            "/mcp",
+            get(routes::assistant::mcp_get).post(routes::assistant::mcp_post),
         )
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())

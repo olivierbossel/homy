@@ -1,0 +1,350 @@
+import {
+  ApiError,
+  type AssistantMessage,
+  formatDate,
+  useConversation,
+  useConversations,
+  useDeleteConversation,
+  useSendAssistantMessage,
+} from "@homy/core";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowUp, History, MessageSquarePlus, Sparkles, Trash2, Wrench } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { useAssistant } from "@/lib/palette";
+
+const SUGGESTIONS = ["week", "shopping", "spent", "next"] as const;
+
+/** Inline **bold** only; everything else stays plain text. */
+function inline(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: static split of one string
+      <strong key={i} className="font-medium">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: static split of one string
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  );
+}
+
+/** Paragraphs and "- " lists, which is all the assistant is asked to write. */
+function Prose({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (list.length)
+      blocks.push(
+        <ul
+          key={`l${blocks.length}`}
+          className="grid list-disc gap-1 pl-5 marker:text-muted-foreground"
+        >
+          {list.map((li, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: list items of one message
+            <li key={i}>{inline(li)}</li>
+          ))}
+        </ul>,
+      );
+    list = [];
+  };
+  for (const line of text.split("\n")) {
+    const item = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
+    if (item) {
+      list.push(item[1] ?? "");
+      continue;
+    }
+    flush();
+    if (line.trim())
+      blocks.push(<p key={`p${blocks.length}`}>{inline(line.replace(/^#+\s*/, ""))}</p>);
+  }
+  flush();
+  return <div className="grid gap-2 leading-relaxed">{blocks}</div>;
+}
+
+function Bubble({ m }: { m: AssistantMessage }) {
+  const { t } = useTranslation();
+  if (m.role === "tool") return null;
+  if (m.role === "user")
+    return (
+      <div className="ml-10 self-end rounded-2xl rounded-br-md bg-brand-soft px-4 py-2.5 whitespace-pre-wrap">
+        {m.text}
+      </div>
+    );
+  return (
+    <div className="mr-6 grid gap-2">
+      {m.tool_calls.length > 0 && (
+        <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <Wrench className="size-3" />
+          {[...new Set(m.tool_calls.map((c) => t(`assistant.tools.${c.name}`, c.name)))].join(
+            " · ",
+          )}
+        </p>
+      )}
+      {m.text && <Prose text={m.text} />}
+    </div>
+  );
+}
+
+function Thinking() {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+      <span className="flex gap-1">
+        {[0, 150, 300].map((d) => (
+          <span
+            key={d}
+            className="size-1.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none"
+            style={{ animationDelay: `${d}ms` }}
+          />
+        ))}
+      </span>
+      {t("assistant.thinking")}
+    </div>
+  );
+}
+
+function HistoryList({ onPick }: { onPick: (id: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const list = useConversations();
+  const remove = useDeleteConversation();
+  const current = useAssistant((s) => s.conversationId);
+  const show = useAssistant((s) => s.show);
+  if (list.data && list.data.length === 0)
+    return <p className="px-6 py-8 text-sm text-muted-foreground">{t("assistant.noHistory")}</p>;
+  return (
+    <ul className="grid gap-1 px-3 py-2">
+      {list.data?.map((c) => (
+        <li key={c.id} className="group flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onPick(c.id)}
+            className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-left transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <p className="truncate">{c.title}</p>
+            <p className="text-xs text-muted-foreground">
+              {formatDate(c.updated_at, i18n.language)}
+            </p>
+          </button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("assistant.delete")}
+            className="rounded-full text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            onClick={() => remove.mutate(c.id, { onSuccess: () => c.id === current && show(null) })}
+          >
+            <Trash2 />
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The assistant: a side sheet with one conversation at a time and the history behind a toggle. */
+export function AssistantSheet() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { open, setOpen, conversationId, show, take } = useAssistant();
+  const question = useAssistant((s) => s.question);
+  const conversation = useConversation(conversationId);
+  const send = useSendAssistantMessage();
+  const [text, setText] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  const submit = (value: string) => {
+    const q = value.trim();
+    if (!q || send.isPending) return;
+    setPending(q);
+    setText("");
+    setHistoryOpen(false);
+    send.mutate(
+      { conversationId, text: q },
+      {
+        onSuccess: (r) => {
+          if (r.conversation_id !== conversationId) show(r.conversation_id);
+        },
+        onSettled: () => setPending(null),
+      },
+    );
+  };
+
+  // A question asked from the palette is sent as soon as the sheet opens, in a new conversation.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per question
+  useEffect(() => {
+    if (open && question) {
+      const q = take();
+      if (q) {
+        show(null);
+        send.reset();
+        setTimeout(() => submit(q), 0);
+      }
+    }
+  }, [open, question]);
+
+  const messages = conversationId ? (conversation.data?.messages ?? []) : [];
+  const count = messages.length;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when messages change
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [count, pending]);
+
+  const notConfigured = send.error instanceof ApiError && send.error.status === 409;
+  const empty = !historyOpen && messages.length === 0 && !pending;
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetContent
+        className="w-full gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          input.current?.focus();
+        }}
+      >
+        <SheetHeader className="flex-row items-center gap-2 border-b border-border px-4 py-3 pr-12">
+          <Sparkles className="size-4 text-brand" />
+          <SheetTitle className="flex-1 text-base font-medium">{t("assistant.title")}</SheetTitle>
+          <SheetDescription className="sr-only">{t("assistant.helloHint")}</SheetDescription>
+          <Button
+            variant={historyOpen ? "secondary" : "ghost"}
+            size="icon"
+            className="rounded-full"
+            aria-label={t("assistant.history")}
+            aria-pressed={historyOpen}
+            onClick={() => setHistoryOpen((h) => !h)}
+          >
+            <History />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label={t("assistant.newChat")}
+            onClick={() => {
+              show(null);
+              send.reset();
+              setHistoryOpen(false);
+              input.current?.focus();
+            }}
+          >
+            <MessageSquarePlus />
+          </Button>
+        </SheetHeader>
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {historyOpen ? (
+            <>
+              <p className="px-6 pt-4 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {t("assistant.history")}
+              </p>
+              <HistoryList
+                onPick={(id) => {
+                  show(id);
+                  send.reset();
+                  setHistoryOpen(false);
+                }}
+              />
+            </>
+          ) : empty ? (
+            <div className="grid gap-6 px-6 py-10">
+              <div className="grid gap-2">
+                <p className="text-2xl font-light tracking-tight">{t("assistant.hello")}</p>
+                <p className="text-sm text-muted-foreground">{t("assistant.helloHint")}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {SUGGESTIONS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => submit(t(`assistant.suggestions.${k}`))}
+                    className="rounded-full bg-accent px-3.5 py-2 text-left text-sm transition hover:bg-accent/70 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    {t(`assistant.suggestions.${k}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-5 px-5 py-6" aria-live="polite">
+              {messages.map((m) => (
+                <Bubble key={m.id} m={m} />
+              ))}
+              {pending && (
+                <>
+                  <div className="ml-10 self-end rounded-2xl rounded-br-md bg-brand-soft px-4 py-2.5 whitespace-pre-wrap">
+                    {pending}
+                  </div>
+                  <Thinking />
+                </>
+              )}
+              <div ref={end} />
+            </div>
+          )}
+          {send.isError && !historyOpen && (
+            <div className="mx-5 mb-4 grid gap-3 rounded-2xl bg-accent/60 p-4 text-sm">
+              <p>{notConfigured ? t("assistant.notConfigured") : t("assistant.failed")}</p>
+              {notConfigured && (
+                <Button
+                  size="sm"
+                  className="w-fit rounded-full"
+                  onClick={() => {
+                    setOpen(false);
+                    void navigate({ to: "/settings", search: { tab: "ai" } as never });
+                  }}
+                >
+                  {t("assistant.openSettings")}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <form
+          className="flex items-end gap-2 border-t border-border p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(text);
+          }}
+        >
+          <Textarea
+            ref={input}
+            value={text}
+            rows={1}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit(text);
+              }
+            }}
+            placeholder={t("assistant.placeholder")}
+            aria-label={t("assistant.placeholder")}
+            className="max-h-40 min-h-11 resize-none rounded-2xl px-4 py-3"
+          />
+          <Button
+            type="submit"
+            size="icon"
+            className="size-11 shrink-0 rounded-full"
+            aria-label={t("assistant.send")}
+            disabled={!text.trim() || send.isPending}
+          >
+            <ArrowUp />
+          </Button>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
+}

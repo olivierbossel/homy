@@ -5,3 +5,26 @@ export const usePalette = create<{ open: boolean; setOpen: (open: boolean) => vo
   open: false,
   setOpen: (open) => set({ open }),
 }));
+
+/** The assistant sheet: open, the conversation shown, and a question to send on open. */
+export const useAssistant = create<{
+  open: boolean;
+  conversationId: string | null;
+  question: string | null;
+  ask: (question?: string) => void;
+  show: (conversationId: string | null) => void;
+  setOpen: (open: boolean) => void;
+  take: () => string | null;
+}>((set, get) => ({
+  open: false,
+  conversationId: null,
+  question: null,
+  ask: (question) => set({ open: true, question: question?.trim() || null }),
+  show: (conversationId) => set({ conversationId }),
+  setOpen: (open) => set({ open }),
+  take: () => {
+    const q = get().question;
+    set({ question: null });
+    return q;
+  },
+}));

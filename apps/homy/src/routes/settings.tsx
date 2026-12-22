@@ -2,6 +2,7 @@ import {
   formatDate,
   type Language,
   languages,
+  mcpUrl,
   type Schemas,
   useApiTokens,
   useCreateApiToken,
@@ -11,8 +12,10 @@ import {
   useMembers,
   useRemoveMember,
   useRevokeApiToken,
+  useSession,
   useUpdateHousehold,
 } from "@homy/core";
+import { useRouterState } from "@tanstack/react-router";
 import { Check, Copy, KeyRound, Loader2, UserPlus } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,12 +42,13 @@ import { CategorySettings } from "./settings-categories";
 
 export function SettingsPage() {
   const { t } = useTranslation();
+  const tab = useRouterState({ select: (s) => (s.location.search as { tab?: string }).tab });
   return (
     <div className="grid gap-4">
       <h1 className="px-2 pt-4 pb-2 text-4xl font-light tracking-tight lg:pt-10">
         {t("settings.title")}
       </h1>
-      <Tabs defaultValue="household" className="min-w-0 gap-4">
+      <Tabs defaultValue={tab ?? "household"} className="min-w-0 gap-4">
         <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
           {(["household", "members", "categories", "tokens", "ai", "preferences"] as const).map(
             (k) => (
@@ -267,6 +271,7 @@ function TokenSettings() {
   const create = useCreateApiToken();
   const revoke = useRevokeApiToken();
   const [name, setName] = useState("");
+  const server = useSession((s) => s.serverUrl) || window.location.origin;
 
   return (
     <Section title={t("settings.tokens")} hint={t("settings.tokensHint")}>
@@ -301,6 +306,11 @@ function TokenSettings() {
           <CopyField value={create.data.secret} />
         </div>
       )}
+      <div className="mt-6 grid gap-2 rounded-2xl bg-accent/50 p-4">
+        <p className="text-sm font-medium">{t("settings.mcp")}</p>
+        <CopyField value={mcpUrl(server)} />
+        <p className="text-sm text-muted-foreground">{t("settings.mcpHint")}</p>
+      </div>
       <ul className="mt-6 divide-y divide-border">
         {tokens.data?.map((tok) => (
           <li key={tok.id} className="flex items-center gap-3 py-3">

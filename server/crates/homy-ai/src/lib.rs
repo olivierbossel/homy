@@ -10,6 +10,7 @@ pub use claude::ClaudeProvider;
 pub use ollama::{OllamaEmbedder, OllamaProvider};
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Default Claude model.
@@ -66,6 +67,66 @@ pub struct ExtractRequest {
     pub attachments: Vec<Attachment>,
 }
 
+/// A tool the model may call.
+#[derive(Debug, Clone)]
+pub struct ToolSpec {
+    pub name: String,
+    pub description: String,
+    /// JSON schema of the tool input (an object schema).
+    pub input_schema: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub input: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolResult {
+    pub id: String,
+    pub name: String,
+    pub content: String,
+    #[serde(default)]
+    pub is_error: bool,
+}
+
+/// A provider's own message content, replayed unchanged on later turns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RawContent {
+    pub provider: String,
+    pub content: Value,
+}
+
+/// One message of a provider-neutral conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "role", rename_all = "snake_case")]
+pub enum ChatMessage {
+    User {
+        text: String,
+    },
+    Assistant {
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        tool_calls: Vec<ToolCall>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        raw: Option<RawContent>,
+    },
+    Tool {
+        results: Vec<ToolResult>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct ChatRequest<'a> {
+    /// Constant across turns (keeps the prompt cache and the history append-only).
+    pub system: &'a str,
+    pub messages: &'a [ChatMessage],
+    pub tools: &'a [ToolSpec],
+}
+
 #[async_trait]
 pub trait AiProvider: Send + Sync {
     /// Provider id, e.g. `claude` or `ollama`.
@@ -75,6 +136,11 @@ pub trait AiProvider: Send + Sync {
     async fn complete(&self, system: &str, prompt: &str) -> Result<String>;
     /// Structured extraction; returns a JSON value matching `req.schema`.
     async fn extract(&self, req: &ExtractRequest) -> Result<Value>;
+    /// One model turn of a conversation with tools; returns an `Assistant` message. When it has
+    /// tool calls, the caller runs them and calls again with a `Tool` message appended.
+    async fn chat(&self, _req: &ChatRequest<'_>) -> Result<ChatMessage> {
+        Err(AiError::Unsupported("chat with tools".into()))
+    }
 }
 
 #[async_trait]

@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod ai;
+pub mod assistant;
 pub mod auth;
 pub mod budget;
 pub mod calendar;

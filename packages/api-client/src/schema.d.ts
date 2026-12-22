@@ -89,6 +89,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's conversations with the assistant, most recent first. */
+        get: operations["list_conversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_conversation"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_conversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message to the assistant. Runs tools as needed and returns the new messages.
+         *     409 when AI is not set up.
+         */
+        post: operations["send_assistant_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -1192,6 +1245,18 @@ export interface components {
             /** @description First characters of the token, to recognise it. */
             prefix: string;
         };
+        /** @description A message as shown in the app. */
+        AssistantMessage: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            results: components["schemas"]["ToolResultView"][];
+            /** @description `user`, `assistant` or `tool`. */
+            role: string;
+            text: string;
+            tool_calls: components["schemas"]["ToolCallView"][];
+        };
         AuthSession: {
             token: string;
             user: components["schemas"]["User"];
@@ -1309,6 +1374,19 @@ export interface components {
                 [key: string]: number;
             };
             subscriptions: components["schemas"]["LinkedSubscription"][];
+        };
+        Conversation: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ConversationDetail: {
+            conversation: components["schemas"]["Conversation"];
+            messages: components["schemas"]["AssistantMessage"][];
         };
         CreateHouseholdInput: {
             name: string;
@@ -1889,6 +1967,22 @@ export interface components {
             applied: number;
             rule: components["schemas"]["CategoryRule"];
         };
+        SendMessage: {
+            /**
+             * Format: uuid
+             * @description Continue this conversation; omit to start a new one.
+             */
+            conversation_id?: string | null;
+            text: string;
+            /** @description The member's IANA time zone (default UTC). */
+            tz?: string | null;
+        };
+        SendResult: {
+            /** Format: uuid */
+            conversation_id: string;
+            /** @description The messages added by this exchange, starting with the member's. */
+            messages: components["schemas"]["AssistantMessage"][];
+        };
         SetBudget: {
             /** Format: int64 */
             amount_minor: number;
@@ -2026,6 +2120,17 @@ export interface components {
             /** Format: int64 */
             count: number;
             tag: string;
+        };
+        ToolCallView: {
+            id: string;
+            input: Record<string, never>;
+            name: string;
+        };
+        ToolResultView: {
+            content: string;
+            id: string;
+            is_error: boolean;
+            name: string;
         };
         Transaction: {
             /** Format: uuid */
@@ -2439,6 +2544,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiTestResult"];
+                };
+            };
+        };
+    };
+    list_conversations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"][];
+                };
+            };
+        };
+    };
+    get_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationDetail"];
+                };
+            };
+        };
+    };
+    delete_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_assistant_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendMessage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendResult"];
                 };
             };
         };
