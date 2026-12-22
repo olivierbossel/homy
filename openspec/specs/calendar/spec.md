@@ -38,3 +38,11 @@ reachable with a secret token, which members can rotate or revoke.
 - **WHEN** the feed URL is fetched with the current token
 - **THEN** it returns `text/calendar` with the household's events
 - **AND** after rotation, the old token returns 404
+
+### Requirement: Calendar feeds follow enabled apps
+The calendar range and the private ICS feed SHALL include bill due dates only when Invoices is on,
+subscription renewals only when Subscriptions is on, and birthdays only when Contacts is on.
+
+#### Scenario: Invoices off
+- **WHEN** Invoices is off and a member opens the calendar
+- **THEN** no bill due dates are shown

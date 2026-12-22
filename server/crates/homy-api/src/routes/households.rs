@@ -6,8 +6,9 @@ use axum::{
 };
 use homy_core::{
     Result,
+    apps::{self, AppInfo},
     auth::User,
-    households::{self, CreateInvite, Household, Invite, Member, Role, UpdateHousehold},
+    households::{self, CreateInvite, Household, Invite, Member, Role, SetApps, UpdateHousehold},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -19,6 +20,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(me))
         .routes(routes!(create_household))
         .routes(routes!(update_current))
+        .routes(routes!(set_household_apps))
+        .routes(routes!(app_catalog))
         .routes(routes!(list_members))
         .routes(routes!(update_member, remove_member))
         .routes(routes!(create_invite))
@@ -75,6 +78,24 @@ async fn update_current(
     Json(input): Json<UpdateHousehold>,
 ) -> Result<Json<Household>> {
     Ok(Json(households::update(&s.db, &a, input).await?))
+}
+
+/// Choose which apps are on for the household. Owner only; turned-off apps keep their data.
+#[utoipa::path(put, path = "/households/current/apps", tag = "households", request_body = SetApps,
+    responses((status = 200, body = Household), (status = 400), (status = 403)))]
+async fn set_household_apps(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<SetApps>,
+) -> Result<Json<Household>> {
+    Ok(Json(households::set_apps(&s.db, &a, input).await?))
+}
+
+/// Every app a household can turn on, with the apps each one requires.
+#[utoipa::path(get, path = "/apps/catalog", tag = "households",
+    responses((status = 200, body = Vec<AppInfo>)))]
+async fn app_catalog(_a: Auth) -> Json<Vec<AppInfo>> {
+    Json(apps::catalog())
 }
 
 #[utoipa::path(get, path = "/households/current/members", tag = "households",

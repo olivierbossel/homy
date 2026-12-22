@@ -8,6 +8,7 @@ import {
   useCreateApiToken,
   useCreateInvite,
   useCurrentHousehold,
+  useEnabledApps,
   useMe,
   useMembers,
   useRemoveMember,
@@ -38,12 +39,16 @@ import { errorMessage } from "@/lib/errors";
 import { saveLanguage } from "@/lib/language";
 import { type ThemeMode, useTheme } from "@/lib/theme";
 import { AiSettingsPanel } from "./settings-ai";
+import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
 import { ChannelSettings } from "./settings-channels";
 
 export function SettingsPage() {
   const { t } = useTranslation();
   const tab = useRouterState({ select: (s) => (s.location.search as { tab?: string }).tab });
+  const apps = useEnabledApps();
+  // Categories sort transactions and plan the budget.
+  const categories = apps.includes("accounts") || apps.includes("budget");
   return (
     <div className="grid gap-4">
       <h1 className="px-2 pt-4 pb-2 text-4xl font-light tracking-tight lg:pt-10">
@@ -54,6 +59,7 @@ export function SettingsPage() {
           {(
             [
               "household",
+              "apps",
               "members",
               "channels",
               "categories",
@@ -61,14 +67,19 @@ export function SettingsPage() {
               "ai",
               "preferences",
             ] as const
-          ).map((k) => (
-            <TabsTrigger key={k} value={k} className="shrink-0">
-              {t(`settings.${k}`)}
-            </TabsTrigger>
-          ))}
+          )
+            .filter((k) => k !== "categories" || categories)
+            .map((k) => (
+              <TabsTrigger key={k} value={k} className="shrink-0">
+                {t(`settings.${k}`)}
+              </TabsTrigger>
+            ))}
         </TabsList>
         <TabsContent value="household">
           <HouseholdSettings />
+        </TabsContent>
+        <TabsContent value="apps">
+          <AppSettings />
         </TabsContent>
         <TabsContent value="members">
           <MembersSettings />

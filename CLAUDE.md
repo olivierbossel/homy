@@ -13,6 +13,17 @@ Self-hostable household platform. See `openspec/config.yaml` for the stack and c
 - `integrations/openclaw/` OpenClaw skill for Telegram/WhatsApp agents.
 - `openspec/` specs and change proposals.
 
+## Core and apps
+Homy is a core (auth, households, Today, Inbox, files, AI, assistant/MCP, channels, settings) plus
+apps the household owner turns on or off (Invoices, Subscriptions, Budget, Accounts, Documents,
+Calendar, Contacts, Shopping). Each app has one folder per layer:
+- server: `homy-core/src/apps/<id>/` (services + `tools.rs` for the assistant) and
+  `homy-api/src/routes/apps/<id>.rs`; the registry is `homy-core/src/apps/mod.rs` (`AppId`).
+- client: `packages/core/src/apps/<id>.ts` (hooks) and `apps/homy/src/apps/<id>/` (`page.tsx`,
+  `manifest.ts`, optional `today.tsx`); the registry is `apps/homy/src/apps/index.ts`.
+- A turned-off app answers 404 (app routers carry their `AppId`), and its tools, Today cards and
+  links to it disappear. Never reach into another app's data unless the app is on (`AppSet`).
+
 ## Commands
 - `docker compose up -d db` starts Postgres (pgvector) on :5433.
 - `pnpm server` runs the API on :8787; `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.

@@ -65,3 +65,12 @@ export function formatDate(
 export function formatRelativeDays(days: number, locale = "en"): string {
   return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(days, "day");
 }
+
+/** The device's IANA time zone. */
+export function localTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}

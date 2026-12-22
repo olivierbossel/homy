@@ -1,5 +1,6 @@
 //! Households, membership, roles and invitations.
 
+use crate::apps::{self, AppId, AppSet};
 use crate::{Error, Result, auth::AuthContext, new_id};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -19,13 +20,43 @@ pub enum Role {
     Owner,
 }
 
-#[derive(Debug, Serialize, FromRow, ToSchema)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Household {
     pub id: Uuid,
     pub name: String,
     pub currency: String,
     pub role: Role,
+    /// Apps turned on, in navigation order.
+    pub apps: Vec<AppId>,
+    /// False until the owner has chosen the household's apps.
+    pub apps_setup_done: bool,
 }
+
+#[derive(FromRow)]
+struct HouseholdRow {
+    id: Uuid,
+    name: String,
+    currency: String,
+    role: Role,
+    disabled_apps: Vec<String>,
+    apps_setup_done: bool,
+}
+
+impl From<HouseholdRow> for Household {
+    fn from(r: HouseholdRow) -> Self {
+        Household {
+            id: r.id,
+            name: r.name,
+            currency: r.currency,
+            role: r.role,
+            apps: AppSet::from_disabled(&r.disabled_apps).iter().collect(),
+            apps_setup_done: r.apps_setup_done,
+        }
+    }
+}
+
+const HOUSEHOLD_COLUMNS: &str =
+    "h.id, h.name, h.currency, m.role, h.disabled_apps, h.apps_setup_done";
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct Member {
@@ -65,27 +96,42 @@ pub async fn create(db: &PgPool, user_id: Uuid, name: &str) -> Result<Household>
 }
 
 pub async fn list_for_user(db: &PgPool, user_id: Uuid) -> Result<Vec<Household>> {
-    Ok(sqlx::query_as(
-        "SELECT h.id, h.name, h.currency, m.role FROM households h
+    let rows: Vec<HouseholdRow> = sqlx::query_as(&format!(
+        "SELECT {HOUSEHOLD_COLUMNS} FROM households h
          JOIN household_members m ON m.household_id = h.id
-         WHERE m.user_id = $1 ORDER BY m.joined_at",
-    )
+         WHERE m.user_id = $1 ORDER BY m.joined_at"
+    ))
     .bind(user_id)
     .fetch_all(db)
-    .await?)
+    .await?;
+    Ok(rows.into_iter().map(Household::from).collect())
 }
 
 pub async fn get_for_user(db: &PgPool, user_id: Uuid, id: Uuid) -> Result<Household> {
-    sqlx::query_as(
-        "SELECT h.id, h.name, h.currency, m.role FROM households h
+    let row: Option<HouseholdRow> = sqlx::query_as(&format!(
+        "SELECT {HOUSEHOLD_COLUMNS} FROM households h
          JOIN household_members m ON m.household_id = h.id
-         WHERE m.user_id = $1 AND h.id = $2",
-    )
+         WHERE m.user_id = $1 AND h.id = $2"
+    ))
     .bind(user_id)
     .bind(id)
     .fetch_optional(db)
-    .await?
-    .ok_or_else(|| Error::not_found("household"))
+    .await?;
+    row.map(Household::from)
+        .ok_or_else(|| Error::not_found("household"))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetApps {
+    /// The apps to turn on; every other app is turned off (its data is kept).
+    pub enabled: Vec<AppId>,
+}
+
+/// Choose the household's apps. Owner only.
+pub async fn set_apps(db: &PgPool, ctx: &AuthContext, input: SetApps) -> Result<Household> {
+    ctx.require(Role::Owner)?;
+    apps::set(db, ctx.household_id, input.enabled.into_iter().collect()).await?;
+    get_for_user(db, ctx.user_id, ctx.household_id).await
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

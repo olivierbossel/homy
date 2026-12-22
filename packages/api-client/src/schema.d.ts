@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/apps/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every app a household can turn on, with the apps each one requires. */
+        get: operations["app_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assistant/conversations": {
         parameters: {
             query?: never;
@@ -741,6 +758,23 @@ export interface paths {
         patch: operations["update_current"];
         trace?: never;
     };
+    "/api/households/current/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose which apps are on for the household. Owner only; turned-off apps keep their data. */
+        put: operations["set_household_apps"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households/current/invites": {
         parameters: {
             query?: never;
@@ -1346,6 +1380,16 @@ export interface components {
             /** @description First characters of the token, to recognise it. */
             prefix: string;
         };
+        /**
+         * @description An app a household can turn on or off. Order is the navigation order.
+         * @enum {string}
+         */
+        AppId: "invoices" | "subscriptions" | "budget" | "accounts" | "documents" | "calendar" | "contacts" | "shopping";
+        /** @description One entry of the app catalog. */
+        AppInfo: {
+            id: components["schemas"]["AppId"];
+            requires: components["schemas"]["AppId"][];
+        };
         /** @description A message as shown in the app. */
         AssistantMessage: {
             /** Format: date-time */
@@ -1652,6 +1696,10 @@ export interface components {
             version: string;
         };
         Household: {
+            /** @description Apps turned on, in navigation order. */
+            apps: components["schemas"]["AppId"][];
+            /** @description False until the owner has chosen the household's apps. */
+            apps_setup_done: boolean;
             currency: string;
             /** Format: uuid */
             id: string;
@@ -2113,6 +2161,10 @@ export interface components {
             conversation_id: string;
             /** @description The messages added by this exchange, starting with the member's. */
             messages: components["schemas"]["AssistantMessage"][];
+        };
+        SetApps: {
+            /** @description The apps to turn on; every other app is turned off (its data is kept). */
+            enabled: components["schemas"]["AppId"][];
         };
         SetBudget: {
             /** Format: int64 */
@@ -2697,6 +2749,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiTestResult"];
+                };
+            };
+        };
+    };
+    app_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppInfo"][];
                 };
             };
         };
@@ -3991,6 +4062,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Household"];
                 };
+            };
+        };
+    };
+    set_household_apps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetApps"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

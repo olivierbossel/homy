@@ -129,13 +129,13 @@ pub async fn mcp_post(
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": false}},
                     "serverInfo": {"name": "homy", "version": env!("CARGO_PKG_VERSION")},
-                    "instructions": "Homy is the household's platform: bills, subscriptions, budget, bank transactions, documents, calendar, contacts and shopping lists. Pass dates as YYYY-MM-DD. To file a photo or PDF (an invoice, a letter), upload it to POST /api/inbox with the same token.",
+                    "instructions": "Homy is the household's platform; the tools cover the apps the household has turned on (bills, subscriptions, budget, bank transactions, documents, calendar, contacts, shopping lists). Pass dates as YYYY-MM-DD. To file a photo or PDF (an invoice, a letter), upload it to POST /api/inbox with the same token.",
                 }),
             )
         }
         "ping" => rpc_result(id, json!({})),
         "tools/list" => {
-            let tools: Vec<Value> = assistant::tools()
+            let tools: Vec<Value> = assistant::tools(a.apps)
                 .into_iter()
                 .map(|t| json!({"name": t.name, "description": t.description, "inputSchema": t.input_schema}))
                 .collect();
@@ -145,7 +145,7 @@ pub async fn mcp_post(
             let Some(name) = params.get("name").and_then(Value::as_str) else {
                 return rpc_error(id, -32602, "missing tool name");
             };
-            if !assistant::tools().iter().any(|t| t.name == name) {
+            if !assistant::tools(a.apps).iter().any(|t| t.name == name) {
                 return rpc_error(id, -32602, &format!("unknown tool: {name}"));
             }
             let tz_name =
@@ -166,6 +166,7 @@ pub async fn mcp_post(
                 household_id: a.household_id,
                 user_id: a.user_id,
                 tz,
+                apps: a.apps,
             };
             let call = assistant::ToolCall {
                 id: String::new(),

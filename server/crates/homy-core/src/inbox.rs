@@ -1,6 +1,7 @@
 //! Universal inbox: every incoming file is read, classified and filed (or reviewed).
 
 use crate::ai::{self, AiDefaults};
+use crate::apps::{self, AppId};
 use crate::documents::{self, KINDS, normalize_tags, pdf_text, truncate};
 use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
@@ -450,14 +451,20 @@ pub async fn process(
     .execute(db)
     .await?;
 
-    let target =
-        if qr.as_ref().is_some_and(|q| q.amount_minor.is_some()) && !x.money.payee.is_empty() {
-            Some("invoice")
-        } else if x.confidence >= AUTO_FILE_CONFIDENCE && !MONEY_KINDS.contains(&x.kind.as_str()) {
-            Some("document")
-        } else {
-            None
-        };
+    // Auto-file only into apps that are on: a QR bill becomes a bill (or a document when
+    // Invoices is off); a confident non-money document goes to Documents.
+    let apps = apps::enabled(db, household_id).await?;
+    let is_qr_bill =
+        qr.as_ref().is_some_and(|q| q.amount_minor.is_some()) && !x.money.payee.is_empty();
+    let confident_document =
+        x.confidence >= AUTO_FILE_CONFIDENCE && !MONEY_KINDS.contains(&x.kind.as_str());
+    let target = if is_qr_bill && apps.contains(AppId::Invoices) {
+        Some("invoice")
+    } else if (is_qr_bill || confident_document) && apps.contains(AppId::Documents) {
+        Some("document")
+    } else {
+        None
+    };
     if let Some(target) = target {
         file(
             db,
@@ -506,6 +513,19 @@ pub async fn file(
         "invoice" => true,
         other => return Err(Error::validation(format!("cannot file as {other}"))),
     };
+    // Bills keep their file as a (core) document row; filing a plain document needs Documents.
+    let apps = apps::enabled(db, household_id).await?;
+    let app = if as_invoice {
+        AppId::Invoices
+    } else {
+        AppId::Documents
+    };
+    if !apps.contains(app) {
+        return Err(Error::Conflict(format!(
+            "the {} app is turned off",
+            app.as_str()
+        )));
+    }
     let kind = if as_invoice {
         "invoice".to_string()
     } else {

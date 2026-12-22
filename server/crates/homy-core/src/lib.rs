@@ -1,27 +1,23 @@
 //! Domain types, services and the shared error model.
 
-pub mod accounts;
 pub mod ai;
+pub mod apps;
 pub mod assistant;
 pub mod auth;
-pub mod budget;
-pub mod calendar;
 pub mod channels;
-pub mod contacts;
-pub mod documents;
 pub mod error;
 pub mod files;
 pub mod households;
-pub mod ics;
 pub mod inbox;
-pub mod invoices;
 pub mod money;
-pub mod qrbill;
-pub mod shopping;
-pub mod statements;
-pub mod subscriptions;
-pub mod vcard;
 
+pub use apps::accounts::statements;
+pub use apps::calendar::ics;
+pub use apps::contacts::vcard;
+pub use apps::invoices::qrbill;
+pub use apps::{
+    accounts, budget, calendar, contacts, documents, invoices, shopping, subscriptions,
+};
 pub use error::{Error, Result};
 
 /// Create a new time-ordered id.

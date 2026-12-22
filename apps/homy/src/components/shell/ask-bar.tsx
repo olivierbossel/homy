@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Settings, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useModules } from "@/apps";
 import {
   Command,
   CommandDialog,
@@ -10,7 +11,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { modules } from "@/lib/modules";
 import { useAssistant, usePalette } from "@/lib/palette";
 import { AssistantSheet } from "./assistant";
 
@@ -21,6 +21,7 @@ export function AskBar() {
   const navigate = useNavigate();
   const ask = useAssistant((a) => a.ask);
   const [query, setQuery] = useState("");
+  const modules = useModules();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

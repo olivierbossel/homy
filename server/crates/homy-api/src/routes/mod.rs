@@ -1,16 +1,9 @@
-pub mod accounts;
 pub mod ai;
+pub mod apps;
 pub mod assistant;
 pub mod auth;
-pub mod budget;
-pub mod calendar;
 pub mod channels;
-pub mod contacts;
-pub mod documents;
 pub mod health;
 pub mod households;
 pub mod inbox;
-pub mod invoices;
-pub mod shopping;
-pub mod subscriptions;
 pub mod upload;

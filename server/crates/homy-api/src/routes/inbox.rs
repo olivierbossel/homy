@@ -98,7 +98,7 @@ async fn delete_item(
     responses((status = 200, description = "File bytes", content_type = "application/octet-stream")))]
 async fn item_file(State(s): State<AppState>, a: Auth, Path(id): Path<Uuid>) -> Result<Response> {
     let f = inbox::file_content(&s.db, &s.storage, a.household_id, id).await?;
-    Ok(super::documents::file_response(f, false))
+    Ok(super::apps::documents::file_response(f, false))
 }
 
 /// File the item (as a document for now). Omitted fields use what was extracted.

@@ -1,7 +1,7 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { localTimeZone } from "../format";
 import { useApi, useSession } from "../provider";
-import { localTimeZone } from "./calendar";
 
 export type Conversation = Schemas["Conversation"];
 export type ConversationDetail = Schemas["ConversationDetail"];

@@ -2,10 +2,10 @@
 
 use crate::state::AppState;
 use axum::{extract::FromRequestParts, http::request::Parts};
-use homy_core::{Error, auth::AuthContext};
+use homy_core::{Error, apps::AppId, auth::AuthContext};
 use uuid::Uuid;
 
-/// Authenticated request context. Rejects with 401/403.
+/// Authenticated request context. Rejects with 401/403, and 404 on a turned-off app's routes.
 pub struct Auth(pub AuthContext);
 
 impl std::ops::Deref for Auth {
@@ -31,6 +31,10 @@ impl FromRequestParts<AppState> for Auth {
             })
             .transpose()?;
         let ctx = homy_core::auth::authenticate(&state.db, &token, household).await?;
+        // Routes of an app carry its id: a turned-off app answers as if it did not exist.
+        if let Some(app) = parts.extensions.get::<AppId>() {
+            ctx.apps.require(*app)?;
+        }
         Ok(Auth(ctx))
     }
 }

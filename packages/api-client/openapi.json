@@ -267,6 +267,30 @@
         }
       }
     },
+    "/api/apps/catalog": {
+      "get": {
+        "tags": [
+          "households"
+        ],
+        "summary": "Every app a household can turn on, with the apps each one requires.",
+        "operationId": "app_catalog",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assistant/conversations": {
       "get": {
         "tags": [
@@ -2068,6 +2092,43 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/households/current/apps": {
+      "put": {
+        "tags": [
+          "households"
+        ],
+        "summary": "Choose which apps are on for the household. Owner only; turned-off apps keep their data.",
+        "operationId": "set_household_apps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetApps"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
           }
         }
       }
@@ -3963,6 +4024,39 @@
           }
         }
       },
+      "AppId": {
+        "type": "string",
+        "description": "An app a household can turn on or off. Order is the navigation order.",
+        "enum": [
+          "invoices",
+          "subscriptions",
+          "budget",
+          "accounts",
+          "documents",
+          "calendar",
+          "contacts",
+          "shopping"
+        ]
+      },
+      "AppInfo": {
+        "type": "object",
+        "description": "One entry of the app catalog.",
+        "required": [
+          "id",
+          "requires"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AppId"
+          },
+          "requires": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppId"
+            }
+          }
+        }
+      },
       "AssistantMessage": {
         "type": "object",
         "description": "A message as shown in the app.",
@@ -4928,9 +5022,22 @@
           "id",
           "name",
           "currency",
-          "role"
+          "role",
+          "apps",
+          "apps_setup_done"
         ],
         "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppId"
+            },
+            "description": "Apps turned on, in navigation order."
+          },
+          "apps_setup_done": {
+            "type": "boolean",
+            "description": "False until the owner has chosen the household's apps."
+          },
           "currency": {
             "type": "string"
           },
@@ -6303,6 +6410,21 @@
               "$ref": "#/components/schemas/AssistantMessage"
             },
             "description": "The messages added by this exchange, starting with the member's."
+          }
+        }
+      },
+      "SetApps": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppId"
+            },
+            "description": "The apps to turn on; every other app is turned off (its data is kept)."
           }
         }
       },

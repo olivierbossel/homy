@@ -1,0 +1,34 @@
+//! Routes of the household apps. Each app's routes carry its [`AppId`], so the [`Auth`] extractor
+//! answers 404 when the household has turned that app off.
+//!
+//! [`Auth`]: crate::extract::Auth
+
+pub mod accounts;
+pub mod budget;
+pub mod calendar;
+pub mod contacts;
+pub mod documents;
+pub mod invoices;
+pub mod shopping;
+pub mod subscriptions;
+
+use crate::state::AppState;
+use homy_core::apps::AppId;
+use tower_http::add_extension::AddExtensionLayer;
+use utoipa_axum::router::OpenApiRouter;
+
+fn app(id: AppId, router: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    router.layer(AddExtensionLayer::new(id))
+}
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .merge(app(AppId::Invoices, invoices::router()))
+        .merge(app(AppId::Subscriptions, subscriptions::router()))
+        .merge(app(AppId::Budget, budget::router()))
+        .merge(app(AppId::Accounts, accounts::router()))
+        .merge(app(AppId::Documents, documents::router()))
+        .merge(app(AppId::Calendar, calendar::router()))
+        .merge(app(AppId::Contacts, contacts::router()))
+        .merge(app(AppId::Shopping, shopping::router()))
+}

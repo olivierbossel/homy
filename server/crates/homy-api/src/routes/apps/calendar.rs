@@ -1,0 +1,180 @@
+use crate::{extract::Auth, state::AppState};
+use axum::{
+    Json,
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
+    http::{StatusCode, header},
+    response::IntoResponse,
+};
+use chrono::Utc;
+use homy_core::{
+    Result,
+    calendar::{
+        self, Event, FeedStatus, FeedToken, IcsImportResult, NewEvent, Occurrence, RangeQuery,
+        SkipOccurrence, UpdateEvent,
+    },
+};
+use serde::Deserialize;
+use utoipa::{IntoParams, ToSchema};
+use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
+
+pub fn router() -> OpenApiRouter<AppState> {
+    let import = OpenApiRouter::new()
+        .routes(routes!(import_events))
+        .layer(DefaultBodyLimit::disable());
+    OpenApiRouter::new()
+        .merge(import)
+        .routes(routes!(list_events, create_event))
+        .routes(routes!(get_event, update_event, delete_event))
+        .routes(routes!(skip_event_occurrence))
+        .routes(routes!(
+            calendar_feed_status,
+            rotate_calendar_feed,
+            revoke_calendar_feed
+        ))
+        .routes(routes!(calendar_feed_ics))
+}
+
+/// Calendar items (event occurrences, bills due, renewals) between two days.
+#[utoipa::path(get, path = "/events", tag = "calendar", params(RangeQuery),
+    responses((status = 200, body = Vec<Occurrence>)))]
+async fn list_events(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(q): Query<RangeQuery>,
+) -> Result<Json<Vec<Occurrence>>> {
+    Ok(Json(
+        calendar::range(&s.db, a.household_id, a.apps, q).await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/events", tag = "calendar", request_body = NewEvent,
+    responses((status = 201, body = Event)))]
+async fn create_event(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewEvent>,
+) -> Result<(StatusCode, Json<Event>)> {
+    let e = calendar::create(&s.db, a.household_id, Some(a.user_id), input).await?;
+    Ok((StatusCode::CREATED, Json(e)))
+}
+
+#[utoipa::path(get, path = "/events/{id}", tag = "calendar",
+    responses((status = 200, body = Event)))]
+async fn get_event(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Event>> {
+    Ok(Json(calendar::get(&s.db, a.household_id, id).await?))
+}
+
+#[utoipa::path(patch, path = "/events/{id}", tag = "calendar", request_body = UpdateEvent,
+    responses((status = 200, body = Event)))]
+async fn update_event(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateEvent>,
+) -> Result<Json<Event>> {
+    Ok(Json(
+        calendar::update(&s.db, a.household_id, id, input).await?,
+    ))
+}
+
+#[utoipa::path(delete, path = "/events/{id}", tag = "calendar",
+    responses((status = 204)))]
+async fn delete_event(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    calendar::delete(&s.db, a.household_id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Skip one occurrence of a recurring event.
+#[utoipa::path(post, path = "/events/{id}/skip", tag = "calendar", request_body = SkipOccurrence,
+    responses((status = 200, body = Event)))]
+async fn skip_event_occurrence(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<SkipOccurrence>,
+) -> Result<Json<Event>> {
+    Ok(Json(
+        calendar::skip(&s.db, a.household_id, id, input).await?,
+    ))
+}
+
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct IcsForm {
+    /// An iCalendar (.ics) file.
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+    /// IANA time zone for floating times (default UTC).
+    tz: Option<String>,
+}
+
+/// Import an .ics file; events with a known UID are updated.
+#[utoipa::path(post, path = "/events/import", tag = "calendar",
+    request_body(content = IcsForm, content_type = "multipart/form-data"),
+    responses((status = 200, body = IcsImportResult)))]
+async fn import_events(
+    State(s): State<AppState>,
+    a: Auth,
+    form: Multipart,
+) -> Result<Json<IcsImportResult>> {
+    let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
+    let tz = up.field("tz").unwrap_or_else(|| "UTC".into());
+    Ok(Json(
+        calendar::import_ics(&s.db, a.household_id, Some(a.user_id), &up.bytes, &tz).await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/calendar/feed", tag = "calendar",
+    responses((status = 200, body = FeedStatus)))]
+async fn calendar_feed_status(State(s): State<AppState>, a: Auth) -> Result<Json<FeedStatus>> {
+    Ok(Json(calendar::feed_status(&s.db, a.household_id).await?))
+}
+
+/// Create a new private feed link (the previous one stops working).
+#[utoipa::path(post, path = "/calendar/feed", tag = "calendar",
+    responses((status = 200, body = FeedToken)))]
+async fn rotate_calendar_feed(State(s): State<AppState>, a: Auth) -> Result<Json<FeedToken>> {
+    Ok(Json(calendar::rotate_feed(&s.db, a.household_id).await?))
+}
+
+#[utoipa::path(delete, path = "/calendar/feed", tag = "calendar",
+    responses((status = 204)))]
+async fn revoke_calendar_feed(State(s): State<AppState>, a: Auth) -> Result<StatusCode> {
+    calendar::revoke_feed(&s.db, a.household_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct FeedQuery {
+    token: String,
+}
+
+/// The household calendar as ICS, for subscribing from other calendar apps. No session needed.
+#[utoipa::path(get, path = "/calendar/feed.ics", tag = "calendar", params(FeedQuery),
+    responses((status = 200, content_type = "text/calendar", body = String), (status = 404)))]
+async fn calendar_feed_ics(
+    State(s): State<AppState>,
+    Query(q): Query<FeedQuery>,
+) -> Result<impl IntoResponse> {
+    let hid = calendar::feed_household(&s.db, &q.token).await?;
+    let apps = homy_core::apps::enabled(&s.db, hid).await?;
+    apps.require(homy_core::apps::AppId::Calendar)?;
+    let body = calendar::export_ics(&s.db, hid, apps, Utc::now().date_naive()).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/calendar; charset=utf-8"),
+            (header::CACHE_CONTROL, "private, max-age=300"),
+        ],
+        body,
+    ))
+}

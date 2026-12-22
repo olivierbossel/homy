@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { Camera, Check, ChevronsUpDown, LogOut, Menu, Settings, Sparkles } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApps, useModules } from "@/apps";
 import { Logo } from "@/components/logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -14,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { modules, tileStyle } from "@/lib/modules";
+import { coreModules, type ModuleDef, tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
 import { useSendFiles } from "@/lib/send-files";
 
@@ -33,15 +34,16 @@ const ITEM_GAP = 2;
 const itemClass =
   "relative z-10 flex h-10 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
-/** Index of the module matching the current path, or -1. */
-function useActiveModule() {
+/** Index in `modules` of the module matching the current path, or -1. */
+function useActiveModule(modules: ModuleDef[]) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return modules.findIndex((m) => (m.path === "/" ? path === "/" : path.startsWith(m.path)));
 }
 
 export function NavPanel() {
   const { t } = useTranslation();
-  const active = useActiveModule();
+  const modules = useModules();
+  const active = useActiveModule(modules);
   return (
     <aside className="panel sticky top-4 hidden h-[calc(100dvh-2rem)] w-64 shrink-0 flex-col p-4 lg:flex">
       <div className="px-2 pt-1 pb-5">
@@ -189,32 +191,40 @@ export function Dock() {
   const { t } = useTranslation();
   const ask = useAssistant((s) => s.ask);
   const [more, setMore] = useState(false);
-  const active = useActiveModule();
-  const activeInDock = modules[active]?.dock ?? false;
+  const modules = useModules();
+  const apps = useApps();
+  // Today and Inbox, then two apps (the ones marked for the dock first).
+  const docked: ModuleDef[] = [
+    ...coreModules,
+    ...[...apps.filter((a) => a.dock), ...apps.filter((a) => !a.dock)].slice(0, 2),
+  ];
+  // The scan button sits in the middle of the dock, whatever the number of items.
+  const scanAt = Math.floor((docked.length + 2) / 2);
+  const active = useActiveModule(modules);
+  const activeInDock = docked.some((m) => m.id === modules[active]?.id);
   return (
     <nav
       className="panel fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-full p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden"
       aria-label="Modules"
     >
-      {modules
-        .filter((m) => m.dock)
-        .map((m, i) => (
-          <Fragment key={m.id}>
-            {i === 3 && <ScanButton />}
-            <Link
-              to={m.path}
-              aria-label={t(`nav.${m.id}`)}
-              className={dockItem}
-              activeProps={{
-                className: "bg-primary text-primary-foreground",
-                "aria-current": "page",
-              }}
-              activeOptions={{ exact: m.path === "/" }}
-            >
-              <m.icon className="size-5" strokeWidth={1.75} />
-            </Link>
-          </Fragment>
-        ))}
+      {docked.map((m, i) => (
+        <Fragment key={m.id}>
+          {i === scanAt && <ScanButton />}
+          <Link
+            to={m.path}
+            aria-label={t(`nav.${m.id}`)}
+            className={dockItem}
+            activeProps={{
+              className: "bg-primary text-primary-foreground",
+              "aria-current": "page",
+            }}
+            activeOptions={{ exact: m.path === "/" }}
+          >
+            <m.icon className="size-5" strokeWidth={1.75} />
+          </Link>
+        </Fragment>
+      ))}
+      {scanAt >= docked.length && <ScanButton />}
       <button
         type="button"
         className={dockItem}

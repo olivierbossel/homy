@@ -1,0 +1,137 @@
+import { type Schemas, unwrap } from "@homy/api-client";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { localTimeZone } from "../format";
+import { useApi, useSession } from "../provider";
+import { useAppEnabled } from "./index";
+
+export type CalendarEvent = Schemas["Event"];
+export type Occurrence = Schemas["Occurrence"];
+export type NewEvent = Schemas["NewEvent"];
+export type UpdateEvent = Schemas["UpdateEvent"];
+
+/** Simple repeat presets the event form offers. */
+export const REPEATS = ["none", "daily", "weekly", "monthly", "yearly"] as const;
+export type Repeat = (typeof REPEATS)[number];
+
+/** The preset a rule matches, or `custom` for anything richer (imported rules). */
+export function repeatOf(rrule: string | null | undefined): Repeat | "custom" {
+  if (!rrule) return "none";
+  const m = /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)$/.exec(rrule.trim().toUpperCase());
+  return m ? (m[1]?.toLowerCase() as Repeat) : "custom";
+}
+
+export function rruleOf(repeat: Repeat): string | null {
+  return repeat === "none" ? null : `FREQ=${repeat.toUpperCase()}`;
+}
+
+export const calendarKeys = {
+  all: (hid: string | null) => ["calendar", hid] as const,
+};
+
+/** Calendar items between two days (inclusive, `YYYY-MM-DD`) in the device's time zone. */
+export function useCalendar(from: string, to: string) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const tz = localTimeZone();
+  const on = useAppEnabled("calendar");
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "range", from, to, tz],
+    enabled: on,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/events", { params: { query: { from, to, tz } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useEvent(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "event", id],
+    queryFn: async () =>
+      unwrap(await api.GET("/api/events/{id}", { params: { path: { id: id ?? "" } } })),
+    enabled: !!id,
+  });
+}
+
+function useCalendarMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => Promise<R>) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: (arg: T) => fn(api, arg),
+    onSuccess: () => qc.invalidateQueries({ queryKey: calendarKeys.all(hid) }),
+  });
+}
+
+export function useCreateEvent() {
+  return useCalendarMutation(async (api, body: NewEvent) =>
+    unwrap(await api.POST("/api/events", { body })),
+  );
+}
+
+export function useUpdateEvent() {
+  return useCalendarMutation(async (api, { id, ...body }: UpdateEvent & { id: string }) =>
+    unwrap(await api.PATCH("/api/events/{id}", { params: { path: { id } }, body })),
+  );
+}
+
+export function useDeleteEvent() {
+  return useCalendarMutation(async (api, id: string) =>
+    unwrap(await api.DELETE("/api/events/{id}", { params: { path: { id } } })),
+  );
+}
+
+/** Skip one occurrence of a recurring event. */
+export function useSkipOccurrence() {
+  return useCalendarMutation(async (api, { id, startsAt }: { id: string; startsAt: string }) =>
+    unwrap(
+      await api.POST("/api/events/{id}/skip", {
+        params: { path: { id } },
+        body: { starts_at: startsAt },
+      }),
+    ),
+  );
+}
+
+export function useImportIcs() {
+  return useCalendarMutation(async (api, { file, filename }: { file: Blob; filename: string }) => {
+    const form = new FormData();
+    form.append("tz", localTimeZone());
+    form.append("file", file, filename);
+    return unwrap(
+      await api.POST("/api/events/import", {
+        // biome-ignore lint/suspicious/noExplicitAny: multipart body is sent as FormData
+        body: form as any,
+        bodySerializer: (b) => b as unknown as FormData,
+      }),
+    );
+  });
+}
+
+export function useCalendarFeed() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "feed"],
+    queryFn: async () => unwrap(await api.GET("/api/calendar/feed")),
+  });
+}
+
+/** Create or replace the private feed link; the token is only returned here. */
+export function useRotateFeed() {
+  return useCalendarMutation(async (api, _: undefined) =>
+    unwrap(await api.POST("/api/calendar/feed")),
+  );
+}
+
+export function useRevokeFeed() {
+  return useCalendarMutation(async (api, _: undefined) =>
+    unwrap(await api.DELETE("/api/calendar/feed")),
+  );
+}
+
+/** Subscribe URL for a feed token on the given server. */
+export function feedUrl(serverUrl: string, token: string): string {
+  return `${serverUrl.replace(/\/$/, "")}/api/calendar/feed.ics?token=${encodeURIComponent(token)}`;
+}
