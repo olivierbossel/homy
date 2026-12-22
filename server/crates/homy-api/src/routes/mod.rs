@@ -3,6 +3,7 @@ pub mod ai;
 pub mod auth;
 pub mod budget;
 pub mod calendar;
+pub mod contacts;
 pub mod documents;
 pub mod health;
 pub mod households;

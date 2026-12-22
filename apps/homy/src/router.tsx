@@ -17,6 +17,7 @@ import { TodayPage } from "@/routes/today";
 import { AccountsPage } from "./routes/accounts";
 import { BudgetPage } from "./routes/budget";
 import { CalendarPage } from "./routes/calendar";
+import { ContactsPage } from "./routes/contacts";
 import { DocumentsPage } from "./routes/documents";
 import { InboxPage } from "./routes/inbox";
 import { InvoicesPage } from "./routes/invoices";
@@ -47,6 +48,7 @@ const pages: Record<string, () => React.JSX.Element> = {
   accounts: AccountsPage,
   budget: BudgetPage,
   calendar: CalendarPage,
+  contacts: ContactsPage,
   documents: DocumentsPage,
   inbox: InboxPage,
   invoices: InvoicesPage,

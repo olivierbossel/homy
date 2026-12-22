@@ -24,6 +24,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
+  Cake,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -150,6 +151,8 @@ export function CalendarPage() {
 
   const openItem = (o: Occurrence) => {
     if (o.kind === "invoice") navigate({ to: "/invoices" });
+    else if (o.kind === "birthday")
+      navigate({ to: "/contacts", search: { open: o.ref_id } as never });
     else if (o.kind !== "event") navigate({ to: "/subscriptions" });
     else setOpen({ event: { id: o.ref_id }, occurrence: o });
   };
@@ -292,6 +295,7 @@ export function CalendarPage() {
 function kindIcon(kind: string) {
   if (kind === "invoice") return <Receipt className="size-3.5 shrink-0" />;
   if (kind === "renewal") return <RepeatIcon className="size-3.5 shrink-0" />;
+  if (kind === "birthday") return <Cake className="size-3.5 shrink-0" />;
   if (kind === "cancel_by")
     return <AlertTriangle className="size-3.5 shrink-0 text-warning-foreground" />;
   return null;
@@ -415,7 +419,9 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
               o.kind === "cancel_by" && "text-warning-foreground",
             )}
           >
-            {t(`calendar.kinds.${o.kind}`)}
+            {o.kind === "birthday" && o.age != null
+              ? t("contacts.turns", { age: o.age })
+              : t(`calendar.kinds.${o.kind}`)}
           </span>
         ) : (
           o.location && (

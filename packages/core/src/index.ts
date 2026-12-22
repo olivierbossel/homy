@@ -6,6 +6,7 @@ export * from "./hooks/ai";
 export * from "./hooks/auth";
 export * from "./hooks/budget";
 export * from "./hooks/calendar";
+export * from "./hooks/contacts";
 export * from "./hooks/documents";
 export * from "./hooks/households";
 export * from "./hooks/inbox";

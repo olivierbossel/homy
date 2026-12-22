@@ -95,7 +95,7 @@ pub struct RangeQuery {
 pub struct Occurrence {
     /// Stable per occurrence.
     pub id: String,
-    /// `event`, `invoice`, `renewal` or `cancel_by`.
+    /// `event`, `invoice`, `renewal`, `cancel_by` or `birthday`.
     pub kind: String,
     /// The event, invoice or subscription it comes from.
     pub ref_id: Uuid,
@@ -111,6 +111,8 @@ pub struct Occurrence {
     pub recurring: bool,
     pub amount_minor: Option<i64>,
     pub currency: Option<String>,
+    /// For birthdays: the age reached that day, when the birth year is known.
+    pub age: Option<i32>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -457,6 +459,7 @@ fn money_item(
         recurring: kind != "invoice",
         amount_minor: Some(amount_minor),
         currency: Some(currency),
+        age: None,
     }
 }
 
@@ -623,10 +626,12 @@ pub async fn range(db: &PgPool, household_id: Uuid, q: RangeQuery) -> Result<Vec
                 recurring: ev.rrule.is_some(),
                 amount_minor: None,
                 currency: None,
+                age: None,
             });
         }
     }
     out.extend(money_dates(db, household_id, q.from, q.to, tz).await?);
+    out.extend(crate::contacts::birthday_items(db, household_id, q.from, q.to, tz).await?);
     out.sort_by(|a, b| {
         (a.date, !a.all_day, a.starts_at, &a.title).cmp(&(
             b.date,
@@ -734,7 +739,10 @@ pub async fn export_ics(db: &PgPool, household_id: Uuid, today: NaiveDate) -> Re
         .collect();
     let from = today - Days::new(31);
     let to = today + Days::new(366);
-    for m in money_dates(db, household_id, from, to, chrono_tz::UTC).await? {
+    let mut extra = money_dates(db, household_id, from, to, chrono_tz::UTC).await?;
+    extra
+        .extend(crate::contacts::birthday_items(db, household_id, from, to, chrono_tz::UTC).await?);
+    for m in extra {
         let amount = m
             .amount_minor
             .zip(m.currency.as_deref())
@@ -743,6 +751,7 @@ pub async fn export_ics(db: &PgPool, household_id: Uuid, today: NaiveDate) -> Re
         let title = match m.kind.as_str() {
             "invoice" => format!("💳 {} · {amount}", m.title),
             "renewal" => format!("↻ {} · {amount}", m.title),
+            "birthday" => format!("🎂 {}", m.title),
             _ => format!("⚠ Cancel {} by today", m.title),
         };
         out.push(ics::OutEvent {

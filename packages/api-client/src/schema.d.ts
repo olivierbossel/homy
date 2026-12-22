@@ -304,6 +304,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_contacts"];
+        put?: never;
+        post: operations["create_contact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/export.vcf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every contact as a vCard 3.0 file. */
+        get: operations["export_contacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a .vcf file; contacts with a known UID are updated. */
+        post: operations["import_contacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_contact"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_contact"];
+        options?: never;
+        head?: never;
+        patch: operations["update_contact"];
+        trace?: never;
+    };
+    "/api/contacts/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bills, subscriptions, documents and upcoming events that mention the contact. */
+        get: operations["contact_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents": {
         parameters: {
             query?: never;
@@ -1078,6 +1161,41 @@ export interface components {
             /** @description Lower-case text matched anywhere in the payee or description. */
             pattern: string;
         };
+        Contact: {
+            address: string;
+            /**
+             * Format: date
+             * @description Year 1604 means the year is unknown.
+             */
+            birthday?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            emails: string[];
+            favorite: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description `person` or `organization`. */
+            kind: string;
+            name: string;
+            notes: string;
+            /** @description For people: where they work or which practice they belong to. */
+            organization: string;
+            phones: string[];
+            tags: string[];
+            uid: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ContactActivity: {
+            documents: components["schemas"]["LinkedDocument"][];
+            events: components["schemas"]["LinkedEvent"][];
+            invoices: components["schemas"]["LinkedInvoice"][];
+            /** @description Paid over the last 12 months, per currency. */
+            paid_last_year: {
+                [key: string]: number;
+            };
+            subscriptions: components["schemas"]["LinkedSubscription"][];
+        };
         CreateHouseholdInput: {
             name: string;
         };
@@ -1368,6 +1486,49 @@ export interface components {
             /** Format: int64 */
             overdue: number;
         };
+        LinkedDocument: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            doc_date?: string | null;
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
+        LinkedEvent: {
+            all_day: boolean;
+            /** Format: uuid */
+            id: string;
+            recurring: boolean;
+            /** Format: date-time */
+            starts_at: string;
+            title: string;
+        };
+        LinkedInvoice: {
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            /** Format: date */
+            due_date?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            paid_on?: string | null;
+            payee: string;
+            status: string;
+        };
+        LinkedSubscription: {
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            interval: string;
+            /** Format: int32 */
+            interval_count: number;
+            name: string;
+            status: string;
+        };
         LoginInput: {
             email: string;
             password: string;
@@ -1426,6 +1587,20 @@ export interface components {
             /** @description `expense` (default), `income` or `transfer`. */
             kind?: string | null;
             name: string;
+        };
+        NewContact: {
+            address?: string;
+            /** Format: date */
+            birthday?: string | null;
+            emails?: string[];
+            favorite?: boolean;
+            /** @description `person` (default) or `organization`. */
+            kind?: string | null;
+            name: string;
+            notes?: string;
+            organization?: string;
+            phones?: string[];
+            tags?: string[];
         };
         NewEvent: {
             all_day?: boolean;
@@ -1511,6 +1686,11 @@ export interface components {
         };
         /** @description One item on the calendar: an event occurrence or a money date. */
         Occurrence: {
+            /**
+             * Format: int32
+             * @description For birthdays: the age reached that day, when the birth year is known.
+             */
+            age?: number | null;
             all_day: boolean;
             /** Format: int64 */
             amount_minor?: number | null;
@@ -1529,7 +1709,7 @@ export interface components {
             ends_at: string;
             /** @description Stable per occurrence. */
             id: string;
-            /** @description `event`, `invoice`, `renewal` or `cancel_by`. */
+            /** @description `event`, `invoice`, `renewal`, `cancel_by` or `birthday`. */
             kind: string;
             location: string;
             recurring: boolean;
@@ -1754,6 +1934,20 @@ export interface components {
             kind?: string | null;
             name?: string | null;
         };
+        /** @description Partial update; `birthday: null` clears it. */
+        UpdateContact: {
+            address?: string | null;
+            /** Format: date */
+            birthday?: string | null;
+            emails?: string[] | null;
+            favorite?: boolean | null;
+            kind?: string | null;
+            name?: string | null;
+            notes?: string | null;
+            organization?: string | null;
+            phones?: string[] | null;
+            tags?: string[] | null;
+        };
         /** @description Partial update; `null` clears `folder_id` / `doc_date`. */
         UpdateDocument: {
             /** Format: date */
@@ -1863,6 +2057,19 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        VcardForm: {
+            /**
+             * Format: binary
+             * @description A vCard (.vcf) file with one or more contacts.
+             */
+            file: string;
+        };
+        VcardImportResult: {
+            /** Format: int32 */
+            created: number;
+            /** Format: int32 */
+            updated: number;
         };
     };
     responses: never;
@@ -2475,6 +2682,184 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_contacts: {
+        parameters: {
+            query?: {
+                /** @description Matches name, organisation, emails, phones and tags. */
+                q?: string;
+                /** @description Only favourites. */
+                favorite?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"][];
+                };
+            };
+        };
+    };
+    create_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewContact"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+        };
+    };
+    export_contacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vcard": string;
+                };
+            };
+        };
+    };
+    import_contacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["VcardForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VcardImportResult"];
+                };
+            };
+        };
+    };
+    get_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+        };
+    };
+    delete_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContact"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+        };
+    };
+    contact_activity: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactActivity"];
+                };
             };
         };
     };

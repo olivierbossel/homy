@@ -5,6 +5,7 @@ pub mod ai;
 pub mod auth;
 pub mod budget;
 pub mod calendar;
+pub mod contacts;
 pub mod documents;
 pub mod error;
 pub mod files;
@@ -16,6 +17,7 @@ pub mod money;
 pub mod qrbill;
 pub mod statements;
 pub mod subscriptions;
+pub mod vcard;
 
 pub use error::{Error, Result};
 
