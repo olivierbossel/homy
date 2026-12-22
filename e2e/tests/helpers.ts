@@ -1,0 +1,146 @@
+import zlib from "node:zlib";
+import { type Browser, expect, type Page } from "@playwright/test";
+import { API_URL } from "../playwright.config";
+
+export { API_URL };
+
+const PASSWORD = "correct horse battery";
+
+/** A JSON call to the API. */
+export async function api(method: string, path: string, token?: string, body?: unknown) {
+  const r = await fetch(API_URL + path, {
+    method,
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = await r.json().catch(() => null);
+  return { status: r.status, json };
+}
+
+/** A multipart upload to the API. */
+export async function upload(
+  path: string,
+  token: string,
+  file: { name: string; type: string; bytes: Uint8Array | string },
+  fields: Record<string, string> = {},
+) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append("file", new Blob([file.bytes as BlobPart], { type: file.type }), file.name);
+  const r = await fetch(API_URL + path, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: form,
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+export interface Member {
+  token: string;
+  id: string;
+  email: string;
+  name: string;
+}
+
+const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+/**
+ * A fresh household for one test: the owner plus members (`child: true` gives a child profile).
+ * Every test gets its own, so tests never share data.
+ */
+export async function household(
+  members: { name: string; child?: boolean }[] = [],
+  apps?: string[],
+): Promise<{ owner: Member; members: Member[] }> {
+  const run = unique();
+  const reg = await api("POST", "/api/auth/register", undefined, {
+    email: `owner-${run}@e2e.test`,
+    name: "Nora Keller",
+    password: PASSWORD,
+    household_name: "Keller",
+  });
+  expect(reg.status, JSON.stringify(reg.json)).toBe(201);
+  const owner: Member = {
+    token: reg.json.token,
+    id: reg.json.user.id,
+    email: reg.json.user.email,
+    name: "Nora Keller",
+  };
+  // Skip the app picker; turn on the apps asked for (all by default).
+  await api("PUT", "/api/households/current/apps", owner.token, {
+    enabled:
+      apps ??
+      (await api("GET", "/api/apps/catalog", owner.token)).json.map((a: { id: string }) => a.id),
+  });
+  const out: Member[] = [];
+  for (const [i, m] of members.entries()) {
+    const inv = await api("POST", "/api/households/current/invites", owner.token, {
+      role: "member",
+    });
+    const r = await api("POST", "/api/auth/register", undefined, {
+      email: `m${i}-${run}@e2e.test`,
+      name: m.name,
+      password: PASSWORD,
+      invite_code: inv.json.code,
+    });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    const member = {
+      token: r.json.token,
+      id: r.json.user.id,
+      email: r.json.user.email,
+      name: m.name,
+    };
+    if (m.child)
+      await api("PATCH", `/api/households/current/members/${member.id}/policy`, owner.token, {
+        profile: "child",
+      });
+    out.push(member);
+  }
+  return { owner, members: out };
+}
+
+/** A page signed in as `member` (the session lives in localStorage), in English by default. */
+export async function signedIn(
+  browser: Browser,
+  member: Member,
+  opts: { language?: "en" | "fr"; viewport?: { width: number; height: number } } = {},
+): Promise<Page> {
+  const ctx = await browser.newContext(opts.viewport ? { viewport: opts.viewport } : {});
+  await ctx.addInitScript(
+    ([serverUrl, token, language]) => {
+      localStorage.setItem("homy.session", JSON.stringify({ serverUrl, token, householdId: null }));
+      localStorage.setItem("homy.language", language);
+    },
+    [API_URL, member.token, opts.language ?? "en"],
+  );
+  return ctx.newPage();
+}
+
+/** A valid PNG of one colour (`width`×`height`), for photo uploads. */
+export function png(width = 64, height = 48, rgb: [number, number, number] = [220, 140, 60]) {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(zlib.crc32(body), 8 + data.length);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(width).fill(rgb).flat())]);
+  const pixels = zlib.deflateSync(Buffer.concat(Array(height).fill(row)));
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", header),
+      chunk("IDAT", pixels),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
+}

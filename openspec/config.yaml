@@ -17,9 +17,11 @@ context: |
   - Money: integer minor units (amount_minor BIGINT) + ISO currency code. Default currency CHF.
   - IDs: UUID v7. Timestamps: timestamptz, UTC.
   - Conventional commits, one commit per openspec change.
+  - Every feature ships with end-to-end tests (Playwright, e2e/) covering its main UI flows.
 
 rules:
   proposal:
     - Keep proposals short (under 300 words) and include Non-goals.
   tasks:
     - Group tasks by server / app / tests.
+    - Always include a task for the feature's end-to-end tests in e2e/.

@@ -27,12 +27,16 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
 ## Commands
 - `docker compose up -d db` starts Postgres (pgvector) on :5433.
 - `pnpm server` runs the API on :8787; `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
-- `pnpm server:lint`, `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`.
+- `pnpm server:lint`, `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Workflow
 - Each feature is an openspec change (`openspec/changes/<id>`): proposal, design, specs, tasks.
   Implement, run `openspec validate --strict <id>`, commit (conventional commit), then
   `openspec archive <id> -y`.
+- Every feature ships with end-to-end tests in `e2e/` (Playwright, real API + app, see
+  `e2e/README.md`): cover the main flows a member goes through in the UI, including the
+  member/permission cases the feature adds. Run `pnpm e2e` before committing; server
+  integration tests (`server/crates/homy-api/tests/`) and unit tests are still required.
 - All data is household-scoped: always filter by `household_id` from the auth context.
 - Money is `amount_minor: i64` + `currency: String`.
 - UI: shadcn/ui components only, themed via tokens in `apps/homy/src/index.css`; follow `PRODUCT.md` /
