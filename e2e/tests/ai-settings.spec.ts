@@ -56,14 +56,15 @@ test("the owner adds a provider, uses it for the assistant, then removes it", as
     await page.getByRole("button", { name: "Test · Assistant and reading" }).click();
     await expect(page.getByText(/Ollama · test answered in \d+ ms/).first()).toBeVisible();
 
-    // Faces never go to a provider, and no model on this server can find them yet.
+    // Faces never go to a provider: only Off and models on this server (other tests may have
+    // downloaded the test face model).
     const faces = page.getByRole("combobox", { name: "Faces" });
     await faces.click();
-    await expect(page.getByRole("option")).toHaveText(["Off"]);
+    await expect(page.getByRole("option", { name: "Off" })).toBeVisible();
+    await expect(page.getByRole("option", { name: /Ollama/ })).toHaveCount(0);
+    for (const option of await page.getByRole("option").allTextContents())
+      expect(option === "Off" || option.endsWith("on this server"), option).toBe(true);
     await page.keyboard.press("Escape");
-    await expect(
-      page.getByText("No model on this server can do this yet.", { exact: false }).first(),
-    ).toBeVisible();
 
     // A member sees the choices without being able to change them.
     const ana = await signedIn(browser, members[0]);

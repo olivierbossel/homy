@@ -2,10 +2,14 @@ import {
   type Album,
   albumOptions,
   albumTrail,
+  eventSearch,
   formatDuration,
   isPhotoFile,
+  isSearch,
+  type Person,
   PHOTO_ACCEPT,
   type Photo,
+  type PhotoEvent,
   pairLivePhotos,
   photoMonth,
   type Space,
@@ -15,6 +19,7 @@ import {
   useAddToAlbum,
   useAlbums,
   useAttachMotion,
+  useCreateAlbum,
   useDefaultSpace,
   useDeleteAlbum,
   useDeletePhoto,
@@ -22,7 +27,9 @@ import {
   useFilePhotos,
   useMovePhoto,
   useOwnership,
+  usePeople,
   usePhotoImage,
+  usePhotoSearch,
   usePhotoSupport,
   usePhotos,
   useRemoveFromAlbum,
@@ -45,9 +52,11 @@ import {
   MoreHorizontal,
   Play,
   Radio,
+  Search,
   Trash2,
   Upload,
   Users,
+  X,
 } from "lucide-react";
 import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -69,11 +78,44 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./albums";
+import {
+  AnalysisNote,
+  DuplicatesView,
+  EventsView,
+  eventLabel,
+  PeopleView,
+  PersonActions,
+  PhotoInsights,
+  PlacesView,
+  personName,
+} from "./insights";
+
+const VIEWS = ["photos", "people", "places", "events", "duplicates"] as const;
+type View = (typeof VIEWS)[number];
+const VIEW_KEYS: Record<View, string> = {
+  photos: "photos.viewPhotos",
+  people: "photos.viewPeople",
+  places: "photos.viewPlaces",
+  events: "photos.viewEvents",
+  duplicates: "photos.viewDuplicates",
+};
+
+/** `value`, once it has stopped changing for `ms`. */
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return v;
+}
 
 function monthLabel(month: string, locale: string): string {
   const [y, m] = month.split("-").map(Number);
@@ -94,12 +136,31 @@ export function PhotosPage() {
   const [filing, setFiling] = useState<string[] | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [view, setView] = useState<View>("photos");
+  const [text, setText] = useState("");
+  const q = useDebounced(text.trim(), 300);
+  const [person, setPerson] = useState<Person | null>(null);
+  const [place, setPlace] = useState<string | null>(null);
+  const [event, setEvent] = useState<PhotoEvent | null>(null);
   const dragDepth = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const defaultSpace = useDefaultSpace();
   const target: Space = space === "all" ? defaultSpace : space;
 
   const photos = usePhotos({ space, album_id: albumId, limit: 500 });
+  const query = {
+    q: q || undefined,
+    person_id: person?.id,
+    place: place ?? undefined,
+    ...(event ? eventSearch(event) : {}),
+    album_id: albumId,
+    space,
+  };
+  const searching = isSearch({ ...query, album_id: undefined, space: undefined });
+  const search = usePhotoSearch(searching ? query : null);
+  const shown = searching ? search : photos;
+  const people = usePeople(true).data ?? [];
+  const createAlbum = useCreateAlbum();
   const albums = useAlbums().data ?? [];
   const upload = useUploadPhoto();
   const attachMotion = useAttachMotion();
@@ -107,32 +168,86 @@ export function PhotosPage() {
   const addToAlbum = useAddToAlbum();
   const filePhotos = useFilePhotos();
   const del = useDeletePhoto();
-  const items = photos.data?.items ?? [];
+  const items = shown.data?.items ?? [];
   // A link asks for a photo: open it in the lightbox once the timeline has it.
   const linked = useOpenParam("/photos");
   const [linkDone, setLinkDone] = useState<string | null>(null);
   useEffect(() => {
-    if (!linked || linkDone === linked.id || !photos.data) return;
-    const i = photos.data.items.findIndex((p) => p.id === linked.id);
+    if (!linked || linkDone === linked.id || !shown.data) return;
+    const i = shown.data.items.findIndex((p) => p.id === linked.id);
     if (i >= 0) setOpenIndex(i);
     setLinkDone(linked.id);
-  }, [linked, linkDone, photos.data]);
+  }, [linked, linkDone, shown.data]);
   const album = albums.find((a) => a.id === albumId);
   const trail = albumTrail(albums, albumId);
   const children = albumId ? subAlbums(albums, albumId) : [];
 
+  // Words rank by relevance; filters alone keep the timeline's months.
   const byMonth = useMemo(() => {
+    if (q) return [["", items] as [string, Photo[]]];
     const map = new Map<string, Photo[]>();
     for (const p of items) {
       const m = photoMonth(p);
       map.set(m, [...(map.get(m) ?? []), p]);
     }
     return [...map.entries()];
-  }, [items]);
+  }, [items, q]);
 
   // Leaving selection mode, or changing what is shown, clears the selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
-  useEffect(() => setSelected(new Set()), [selecting, space, albumId]);
+  useEffect(() => setSelected(new Set()), [selecting, space, albumId, q, person, place, event]);
+
+  const clearFilters = () => {
+    setText("");
+    setPerson(null);
+    setPlace(null);
+    setEvent(null);
+  };
+  const open = (f: { person?: Person; place?: string; event?: PhotoEvent }) => {
+    clearFilters();
+    setAlbumId(undefined);
+    setPerson(f.person ?? null);
+    setPlace(f.place ?? null);
+    setEvent(f.event ?? null);
+    setView("photos");
+  };
+  const filters = [
+    person && { key: "person", label: personName(t, person), clear: () => setPerson(null) },
+    place && { key: "place", label: place, clear: () => setPlace(null) },
+    event && { key: "event", label: eventLabel(event, i18n.language), clear: () => setEvent(null) },
+  ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
+  const title = person
+    ? personName(t, person)
+    : event
+      ? eventLabel(event, i18n.language)
+      : place
+        ? place
+        : q
+          ? t("photos.search")
+          : (album?.name ?? t("nav.photos"));
+
+  const makeAlbum = () => {
+    if (!event) return;
+    const name = eventLabel(event, i18n.language);
+    createAlbum.mutate(
+      { name, space: target },
+      {
+        onSuccess: (a) =>
+          addToAlbum.mutate(
+            { id: a.id, photo_ids: items.map((p) => p.id) },
+            {
+              onSuccess: () => {
+                toast.success(t("photos.albumMade", { name }));
+                clearFilters();
+                setAlbumId(a.id);
+              },
+              onError: (e) => toast.error(errorMessage(e, t)),
+            },
+          ),
+        onError: (e) => toast.error(errorMessage(e, t)),
+      },
+    );
+  };
 
   const uploadFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
@@ -237,12 +352,16 @@ export function PhotosPage() {
               ))}
             </nav>
           )}
-          <h1 className="text-4xl font-light tracking-tight">{album?.name ?? t("nav.photos")}</h1>
-          {photos.data && (photos.data.total > 0 || children.length === 0) && (
-            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-              {t("photos.count", { count: photos.data.total })}
-            </p>
-          )}
+          <h1 className="text-4xl font-light tracking-tight first-letter:uppercase">{title}</h1>
+          {view === "photos" &&
+            shown.data &&
+            (shown.data.total > 0 || children.length === 0 || searching) && (
+              <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+                {searching
+                  ? t("photos.results", { count: shown.data.total })
+                  : t("photos.count", { count: shown.data.total })}
+              </p>
+            )}
         </div>
         <input
           ref={inputRef}
@@ -267,10 +386,67 @@ export function PhotosPage() {
         </Button>
       </header>
 
-      <div className="panel grid gap-4 p-4 sm:p-5">
+      <div className="panel grid grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-5">
+        <search>
+          <form
+            className="relative"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setView("photos");
+            }}
+          >
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (e.target.value.trim()) setView("photos");
+              }}
+              placeholder={t("photos.searchPlaceholder")}
+              aria-label={t("photos.search")}
+              className="h-11 rounded-full pr-11 pl-10 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {text && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute top-1/2 right-1.5 size-8 -translate-y-1/2 rounded-full"
+                onClick={() => setText("")}
+                aria-label={t("photos.clearSearch")}
+              >
+                <X />
+              </Button>
+            )}
+          </form>
+        </search>
+        {filters.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {filters.map((f) => (
+              <span
+                key={f.key}
+                className="inline-flex h-8 items-center gap-1 rounded-full bg-primary pr-1 pl-3.5 text-sm text-primary-foreground"
+              >
+                <span className="first-letter:uppercase">{f.label}</span>
+                <button
+                  type="button"
+                  className="grid size-6 place-items-center rounded-full hover:bg-white/15"
+                  onClick={f.clear}
+                  aria-label={t("photos.removeFilter", { name: f.label })}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SpaceFilterTabs value={space} onChange={setSpace} />
-          {items.length > 0 && (
+          {view === "photos" && items.length > 0 && (
             <Button
               variant={selecting ? "secondary" : "ghost"}
               className="h-9 rounded-full px-4"
@@ -281,57 +457,84 @@ export function PhotosPage() {
             </Button>
           )}
         </div>
-        <nav className="flex flex-wrap items-center gap-2" aria-label={t("photos.albums")}>
-          <Chip active={!albumId} onClick={() => setAlbumId(undefined)}>
-            {t("photos.timeline")}
-          </Chip>
-          {topAlbums(albums).map((a) => (
-            <Chip key={a.id} active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
-              {a.name}
-              <PrivateMark ownerId={a.owner_id} className="text-current opacity-70" />
-              {(a.photo_count > 0 || a.album_count === 0) && (
-                <span className="tabular-nums opacity-60">{a.photo_count}</span>
-              )}
-            </Chip>
-          ))}
-          {album && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-9 rounded-full"
-                  aria-label={album.name}
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem onSelect={() => setAlbumDialog({ mode: "edit", album })}>
-                  {t("photos.editAlbum")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => setAlbumDialog({ mode: "new", parentId: album.id })}
-                >
-                  {t("photos.newSubAlbum")}
-                </DropdownMenuItem>
-                <DeleteAlbumItem
-                  album={album}
-                  onDeleted={() => setAlbumId(album.parent_id ?? undefined)}
-                />
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+        {!searching && (
+          <Tabs value={view} onValueChange={(v) => setView(v as View)}>
+            <TabsList aria-label={t("photos.views")} className="max-w-full overflow-x-auto">
+              {VIEWS.map((v) => (
+                <TabsTrigger key={v} value={v}>
+                  {t(VIEW_KEYS[v])}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        {person && <PersonActions person={person} onChange={setPerson} />}
+        {event && (
           <Button
-            variant="ghost"
-            className="h-9 rounded-full px-3 text-muted-foreground"
-            onClick={() => setAlbumDialog({ mode: "new", parentId: null })}
+            variant="outline"
+            className="h-9 justify-self-start rounded-full px-4"
+            disabled={createAlbum.isPending || addToAlbum.isPending || items.length === 0}
+            onClick={makeAlbum}
           >
             <FolderPlus />
-            {t("photos.newAlbum")}
+            {t("photos.makeAlbum")}
           </Button>
-        </nav>
+        )}
+        {view === "photos" && !searching && (
+          <nav className="flex flex-wrap items-center gap-2" aria-label={t("photos.albums")}>
+            <Chip active={!albumId} onClick={() => setAlbumId(undefined)}>
+              {t("photos.timeline")}
+            </Chip>
+            {topAlbums(albums).map((a) => (
+              <Chip key={a.id} active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
+                {a.name}
+                <PrivateMark ownerId={a.owner_id} className="text-current opacity-70" />
+                {(a.photo_count > 0 || a.album_count === 0) && (
+                  <span className="tabular-nums opacity-60">{a.photo_count}</span>
+                )}
+              </Chip>
+            ))}
+            {album && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-9 rounded-full"
+                    aria-label={album.name}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => setAlbumDialog({ mode: "edit", album })}>
+                    {t("photos.editAlbum")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => setAlbumDialog({ mode: "new", parentId: album.id })}
+                  >
+                    {t("photos.newSubAlbum")}
+                  </DropdownMenuItem>
+                  <DeleteAlbumItem
+                    album={album}
+                    onDeleted={() => setAlbumId(album.parent_id ?? undefined)}
+                  />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            <Button
+              variant="ghost"
+              className="h-9 rounded-full px-3 text-muted-foreground"
+              onClick={() => setAlbumDialog({ mode: "new", parentId: null })}
+            >
+              <FolderPlus />
+              {t("photos.newAlbum")}
+            </Button>
+          </nav>
+        )}
       </div>
+
+      <AnalysisNote />
 
       {support?.video === false && items.some((p) => p.kind === "video") && (
         <p className="panel flex items-start gap-3 p-4 text-sm text-muted-foreground">
@@ -340,79 +543,100 @@ export function PhotosPage() {
         </p>
       )}
 
-      {children.length > 0 && (
-        <section
-          aria-label={t("photos.subAlbums")}
-          className="grid grid-cols-2 gap-3 px-1 sm:grid-cols-3 lg:grid-cols-5"
-        >
-          {children.map((a) => (
-            <AlbumTile key={a.id} album={a} onOpen={() => setAlbumId(a.id)} />
-          ))}
-        </section>
-      )}
-
-      {photos.isLoading ? (
-        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
-          {Array.from({ length: 12 }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
-            <Skeleton key={i} className="aspect-square rounded-xl" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        children.length > 0 ? null : (
-          <section className="panel">
-            {filtered ? (
-              <p className="px-6 py-14 text-center text-muted-foreground">
-                {t("photos.noResults")}
-              </p>
-            ) : (
-              <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-                <span className="tile size-14" style={tileStyle("photos")}>
-                  <Images className="size-6" strokeWidth={1.5} />
-                </span>
-                <div>
-                  <p className="text-lg font-medium">{t("photos.emptyTitle")}</p>
-                  <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
-                    {t("photos.emptyBody")}
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  className="h-11 rounded-full px-5"
-                  onClick={() => inputRef.current?.click()}
-                >
-                  <Upload />
-                  {t("photos.upload")}
-                </Button>
-              </div>
-            )}
-          </section>
-        )
+      {view === "people" && !searching ? (
+        <PeopleView onOpen={(p) => open({ person: p })} />
+      ) : view === "places" && !searching ? (
+        <PlacesView onOpen={(p) => open({ place: p.city })} />
+      ) : view === "events" && !searching ? (
+        <EventsView onOpen={(e) => open({ event: e })} />
+      ) : view === "duplicates" && !searching ? (
+        <DuplicatesView />
       ) : (
-        <div className="grid gap-6 pb-24">
-          {byMonth.map(([month, list]) => (
-            <section key={month} aria-label={monthLabel(month, i18n.language)}>
-              <h2 className="mb-2 px-2 text-sm font-medium text-muted-foreground first-letter:uppercase">
-                {monthLabel(month, i18n.language)}
-              </h2>
-              <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
-                {list.map((p) => {
-                  const i = index++;
-                  return (
-                    <li key={p.id}>
-                      <Thumb
-                        photo={p}
-                        selecting={selecting}
-                        selected={selected.has(p.id)}
-                        onClick={() => (selecting ? toggle(p.id) : setOpenIndex(i))}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
+        <>
+          {children.length > 0 && !searching && (
+            <section
+              aria-label={t("photos.subAlbums")}
+              className="grid grid-cols-2 gap-3 px-1 sm:grid-cols-3 lg:grid-cols-5"
+            >
+              {children.map((a) => (
+                <AlbumTile key={a.id} album={a} onOpen={() => setAlbumId(a.id)} />
+              ))}
             </section>
-          ))}
-        </div>
+          )}
+
+          {shown.isLoading ? (
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
+              {Array.from({ length: 12 }, (_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
+                <Skeleton key={i} className="aspect-square rounded-xl" />
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            children.length > 0 ? null : (
+              <section className="panel">
+                {searching ? (
+                  <p className="px-6 py-14 text-center text-muted-foreground">
+                    {t("photos.noMatches")}
+                  </p>
+                ) : filtered ? (
+                  <p className="px-6 py-14 text-center text-muted-foreground">
+                    {t("photos.noResults")}
+                  </p>
+                ) : (
+                  <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
+                    <span className="tile size-14" style={tileStyle("photos")}>
+                      <Images className="size-6" strokeWidth={1.5} />
+                    </span>
+                    <div>
+                      <p className="text-lg font-medium">{t("photos.emptyTitle")}</p>
+                      <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
+                        {t("photos.emptyBody")}
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      className="h-11 rounded-full px-5"
+                      onClick={() => inputRef.current?.click()}
+                    >
+                      <Upload />
+                      {t("photos.upload")}
+                    </Button>
+                  </div>
+                )}
+              </section>
+            )
+          ) : (
+            <div className="grid gap-6 pb-24">
+              {byMonth.map(([month, list]) => (
+                <section
+                  key={month || "results"}
+                  aria-label={month ? monthLabel(month, i18n.language) : t("photos.search")}
+                >
+                  {month && (
+                    <h2 className="mb-2 px-2 text-sm font-medium text-muted-foreground first-letter:uppercase">
+                      {monthLabel(month, i18n.language)}
+                    </h2>
+                  )}
+                  <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
+                    {list.map((p) => {
+                      const i = index++;
+                      return (
+                        <li key={p.id}>
+                          <Thumb
+                            photo={p}
+                            selecting={selecting}
+                            selected={selected.has(p.id)}
+                            onClick={() => (selecting ? toggle(p.id) : setOpenIndex(i))}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {selecting && selected.size > 0 && (
@@ -488,6 +712,12 @@ export function PhotosPage() {
         albums={albums}
         onIndex={setOpenIndex}
         onClose={() => setOpenIndex(null)}
+        onPerson={(id) => {
+          const p = people.find((x) => x.id === id);
+          if (!p) return;
+          setOpenIndex(null);
+          open({ person: p });
+        }}
       />
       <AlbumDialog
         state={albumDialog}
@@ -659,6 +889,7 @@ function Lightbox({
   albums,
   onIndex,
   onClose,
+  onPerson,
 }: {
   photos: Photo[];
   index: number | null;
@@ -666,6 +897,7 @@ function Lightbox({
   albums: Album[];
   onIndex: (i: number) => void;
   onClose: () => void;
+  onPerson: (personId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const photo = index != null ? photos[index] : undefined;
@@ -765,90 +997,93 @@ function Lightbox({
           )}
         </div>
         {photo && (
-          <div className="flex flex-wrap items-center gap-2 px-1">
-            <div className="mr-auto min-w-0">
-              <p className="text-sm">
-                {photo.taken_at
-                  ? t("photos.taken", { date: when })
-                  : t("photos.added", { date: when })}
-              </p>
-              <p className="flex items-center gap-1.5 text-xs text-white/60">
-                {ownership === "family" ? (
-                  <Users className="size-3" aria-hidden />
-                ) : (
-                  <Lock className="size-3" aria-hidden />
-                )}
-                {ownership === "family"
-                  ? t("spaces.family")
-                  : photo.awaiting_approval
-                    ? t("spaces.awaiting")
-                    : t("spaces.private")}
-                {photo.width && photo.height ? ` · ${photo.width} × ${photo.height}` : ""}
-                {photo.kind === "video" && photo.duration_ms != null
-                  ? ` · ${formatDuration(photo.duration_ms)}`
-                  : ""}
-                {photo.home_album_id && albumTrail(albums, photo.home_album_id).length > 0
-                  ? ` · ${albumTrail(albums, photo.home_album_id)
-                      .map((a) => a.name)
-                      .join(" › ")}`
-                  : ""}
-              </p>
+          <div className="grid gap-2">
+            <PhotoInsights photo={photo} onPerson={onPerson} />
+            <div className="flex flex-wrap items-center gap-2 px-1">
+              <div className="mr-auto min-w-0">
+                <p className="text-sm">
+                  {photo.taken_at
+                    ? t("photos.taken", { date: when })
+                    : t("photos.added", { date: when })}
+                </p>
+                <p className="flex items-center gap-1.5 text-xs text-white/60">
+                  {ownership === "family" ? (
+                    <Users className="size-3" aria-hidden />
+                  ) : (
+                    <Lock className="size-3" aria-hidden />
+                  )}
+                  {ownership === "family"
+                    ? t("spaces.family")
+                    : photo.awaiting_approval
+                      ? t("spaces.awaiting")
+                      : t("spaces.private")}
+                  {photo.width && photo.height ? ` · ${photo.width} × ${photo.height}` : ""}
+                  {photo.kind === "video" && photo.duration_ms != null
+                    ? ` · ${formatDuration(photo.duration_ms)}`
+                    : ""}
+                  {photo.home_album_id && albumTrail(albums, photo.home_album_id).length > 0
+                    ? ` · ${albumTrail(albums, photo.home_album_id)
+                        .map((a) => a.name)
+                        .join(" › ")}`
+                    : ""}
+                </p>
+              </div>
+              {!photo.awaiting_approval && (
+                <Button
+                  variant="ghost"
+                  className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
+                  disabled={move.isPending}
+                  onClick={() =>
+                    move.mutate(
+                      { id: photo.id, space: ownership === "family" ? "mine" : "family" },
+                      {
+                        onSuccess: (p) =>
+                          toast.success(
+                            p.awaiting_approval ? t("spaces.askedToShare") : t("spaces.moved"),
+                          ),
+                        onError,
+                      },
+                    )
+                  }
+                >
+                  {ownership === "family" ? <Lock /> : <Users />}
+                  {ownership === "family" ? t("spaces.moveToMine") : t("spaces.moveToFamily")}
+                </Button>
+              )}
+              {album && (
+                <Button
+                  variant="ghost"
+                  className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
+                  onClick={() =>
+                    remove.mutate(
+                      { id: album.id, photo_id: photo.id },
+                      { onSuccess: onClose, onError },
+                    )
+                  }
+                >
+                  {t("photos.removeFromAlbum")}
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-full text-white hover:bg-white/10 hover:text-white"
+                onClick={download}
+                disabled={!full.data && !full.isError}
+                aria-label={t("photos.download")}
+              >
+                <Download />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-full text-red-300 hover:bg-white/10 hover:text-red-200"
+                onClick={() => del.mutate(photo.id, { onSuccess: onClose, onError })}
+                aria-label={t("photos.delete")}
+              >
+                <Trash2 />
+              </Button>
             </div>
-            {!photo.awaiting_approval && (
-              <Button
-                variant="ghost"
-                className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
-                disabled={move.isPending}
-                onClick={() =>
-                  move.mutate(
-                    { id: photo.id, space: ownership === "family" ? "mine" : "family" },
-                    {
-                      onSuccess: (p) =>
-                        toast.success(
-                          p.awaiting_approval ? t("spaces.askedToShare") : t("spaces.moved"),
-                        ),
-                      onError,
-                    },
-                  )
-                }
-              >
-                {ownership === "family" ? <Lock /> : <Users />}
-                {ownership === "family" ? t("spaces.moveToMine") : t("spaces.moveToFamily")}
-              </Button>
-            )}
-            {album && (
-              <Button
-                variant="ghost"
-                className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
-                onClick={() =>
-                  remove.mutate(
-                    { id: album.id, photo_id: photo.id },
-                    { onSuccess: onClose, onError },
-                  )
-                }
-              >
-                {t("photos.removeFromAlbum")}
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9 rounded-full text-white hover:bg-white/10 hover:text-white"
-              onClick={download}
-              disabled={!full.data && !full.isError}
-              aria-label={t("photos.download")}
-            >
-              <Download />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9 rounded-full text-red-300 hover:bg-white/10 hover:text-red-200"
-              onClick={() => del.mutate(photo.id, { onSuccess: onClose, onError })}
-              aria-label={t("photos.delete")}
-            >
-              <Trash2 />
-            </Button>
           </div>
         )}
       </DialogContent>

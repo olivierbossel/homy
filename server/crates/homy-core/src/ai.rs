@@ -458,6 +458,7 @@ async fn resolve(
 }
 
 /// What a photo capability uses, ready to run.
+#[derive(Clone)]
 pub enum Choice {
     Off,
     Provider(Arc<dyn AiProvider>),
@@ -1018,6 +1019,8 @@ pub enum UsageKind {
     Scan,
     /// Bank transactions categorized for the household.
     Categorize,
+    /// Photos described or tagged by a provider for the household.
+    Photos,
 }
 
 impl UsageKind {
@@ -1026,6 +1029,7 @@ impl UsageKind {
             UsageKind::Chat => "chat",
             UsageKind::Scan => "scan",
             UsageKind::Categorize => "categorize",
+            UsageKind::Photos => "photos",
         }
     }
 }
@@ -1108,7 +1112,7 @@ pub async fn blocked(
     let limit = match kind {
         UsageKind::Chat => p.ai_monthly_messages.map(Blocked::Messages),
         UsageKind::Scan => p.ai_monthly_scans.map(Blocked::Scans),
-        UsageKind::Categorize => None,
+        UsageKind::Categorize | UsageKind::Photos => None,
     };
     let Some(limit) = limit else {
         return Ok(None);

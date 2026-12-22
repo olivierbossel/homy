@@ -36,6 +36,8 @@ pub struct ChannelCtx {
     pub db: PgPool,
     pub storage: Stores,
     pub ai: AiDefaults,
+    /// Models downloaded to this server.
+    pub models: std::sync::Arc<crate::models::Models>,
     pub apis: Apis,
     pub household_id: Uuid,
 }
@@ -551,6 +553,7 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
             let sent = assistant::send(
                 db,
                 &ctx.ai,
+                &ctx.models,
                 &member,
                 SendMessage {
                     conversation_id: link.conversation_id,

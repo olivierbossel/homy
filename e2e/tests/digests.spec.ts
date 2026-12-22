@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { api, household, linkTelegram, type Member, signedIn, telegramSent } from "./helpers";
 
-/** An event at 11:00 UTC today. */
-async function eventToday(member: Member, title: string) {
-  const day = new Date().toISOString().slice(0, 10);
+/**
+ * An event at 11:00 UTC on today's date in `timeZone`: the member's digest time zone (UTC without
+ * a linked chat, the chat's own once linked). Around midnight the dates differ.
+ */
+async function eventToday(member: Member, title: string, timeZone = "UTC") {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
   const r = await api("POST", "/api/events", member.token, {
     title,
     starts_at: `${day}T11:00:00Z`,
@@ -31,7 +34,7 @@ test("a member links Telegram, sets a weekly digest and gets one now", async ({ 
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const [ana] = members;
   const chat = await linkTelegram(owner, ana);
-  await eventToday(ana, "Dentist");
+  await eventToday(ana, "Dentist", "Europe/Zurich");
 
   const page = await signedIn(browser, ana);
   await page.goto("/settings?tab=account");

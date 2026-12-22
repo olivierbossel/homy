@@ -1,0 +1,693 @@
+//! Photo intelligence: faces with a (fake) local model grouped into people, provider tags and
+//! captions, places from GPS, events, near-duplicates, search, and who sees what.
+
+mod common;
+use axum::{Router, body::Body, http::Request, routing::post};
+use common::*;
+use homy_api::state::AppState;
+use image::{ImageBuffer, ImageEncoder, Rgb};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+const ORANGE: [u8; 3] = [220, 140, 60];
+const BLUE: [u8; 3] = [60, 140, 220];
+
+/// An app whose model catalog is the end-to-end tests' (fake face models), with its own data
+/// folder so models download apart from other tests.
+fn app_with_models(db: PgPool) -> (Router, AppState) {
+    let catalog = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../e2e/fixtures/models/catalog.json");
+    let data = std::env::temp_dir().join(format!("homy-insights-{}", uuid::Uuid::new_v4()));
+    test_app_with_state(
+        db,
+        &[
+            ("HOMY_MODEL_CATALOG", catalog.to_str().unwrap()),
+            ("HOMY_DATA_DIR", data.to_str().unwrap()),
+        ],
+    )
+}
+
+fn jpeg(rgb: [u8; 3], exif: Option<Vec<u8>>) -> Vec<u8> {
+    let (w, h) = (200, 150);
+    let img: ImageBuffer<Rgb<u8>, _> = ImageBuffer::from_pixel(w, h, Rgb(rgb));
+    let mut out = Vec::new();
+    let mut enc = image::codecs::jpeg::JpegEncoder::new(&mut out);
+    if let Some(e) = exif {
+        enc.set_exif_metadata(e).unwrap();
+    }
+    enc.write_image(&img, w, h, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    out
+}
+
+/// A TIFF block with only GPS: Geneva (46°12'15.84" N, 6°8'35.52" E).
+fn geneva() -> Vec<u8> {
+    let mut t = b"II".to_vec();
+    t.extend(42u16.to_le_bytes());
+    t.extend(8u32.to_le_bytes());
+    t.extend(1u16.to_le_bytes());
+    t.extend(0x8825u16.to_le_bytes());
+    t.extend(4u16.to_le_bytes());
+    t.extend(1u32.to_le_bytes());
+    t.extend(26u32.to_le_bytes());
+    t.extend(0u32.to_le_bytes());
+    t.extend(4u16.to_le_bytes());
+    for (tag, kind, count, value) in [
+        (1u16, 2u16, 2u32, u32::from_le_bytes([b'N', 0, 0, 0])),
+        (2, 5, 3, 80),
+        (3, 2, 2, u32::from_le_bytes([b'E', 0, 0, 0])),
+        (4, 5, 3, 104),
+    ] {
+        t.extend(tag.to_le_bytes());
+        t.extend(kind.to_le_bytes());
+        t.extend(count.to_le_bytes());
+        t.extend(value.to_le_bytes());
+    }
+    t.extend(0u32.to_le_bytes());
+    for (n, d) in [
+        (46u32, 1u32),
+        (12, 1),
+        (1584, 100),
+        (6, 1),
+        (8, 1),
+        (3552, 100),
+    ] {
+        t.extend(n.to_le_bytes());
+        t.extend(d.to_le_bytes());
+    }
+    t
+}
+
+async fn upload(app: &Router, token: &str, bytes: &[u8], name: &str, space: &str) -> String {
+    let b = "homyboundary";
+    let mut body = format!(
+        "--{b}\r\nContent-Disposition: form-data; name=\"space\"\r\n\r\n{space}\r\n\
+         --{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\
+         Content-Type: image/jpeg\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(bytes);
+    body.extend(format!("\r\n--{b}--\r\n").as_bytes());
+    let req = Request::post("/api/photos")
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", format!("multipart/form-data; boundary={b}"))
+        .body(Body::from(body))
+        .unwrap();
+    let (status, _, bytes) = send_raw(app, req).await;
+    let v: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(status, 201, "{v:?}");
+    v["id"].as_str().unwrap().to_string()
+}
+
+async fn member(app: &Router, owner: &str, email: &str) -> String {
+    let inv = send(
+        app,
+        "POST",
+        "/api/households/current/invites",
+        Some(owner),
+        Some(json!({"role": "member"})),
+    )
+    .await;
+    let r = register(app, email, inv.json["code"].as_str()).await;
+    r.json["token"].as_str().unwrap().to_string()
+}
+
+/// Download the fake face models (the owner is the installation's admin) and use them.
+async fn use_test_faces(app: &Router, token: &str) {
+    let r = send(
+        app,
+        "PUT",
+        "/api/instance/models/test-faces",
+        Some(token),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 202, "{:?}", r.json);
+    for _ in 0..100 {
+        let r = send(app, "GET", "/api/instance/models", Some(token), None).await;
+        let m = r.json["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == "test-faces")
+            .unwrap()
+            .clone();
+        if m["status"] == "ready" {
+            break;
+        }
+        assert_ne!(m["status"], "failed", "{m:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let r = send(
+        app,
+        "PUT",
+        "/api/ai/capabilities/faces",
+        Some(token),
+        Some(json!({"source": "local", "model_id": "test-faces"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+}
+
+fn ids(page: &Value) -> Vec<String> {
+    page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn faces_become_people_members_name_and_merge(db: PgPool) {
+    let (app, state) = app_with_models(db);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    use_test_faces(&app, &owner).await;
+
+    let o1 = upload(&app, &owner, &jpeg(ORANGE, None), "o1.jpg", "family").await;
+    let o2 = upload(
+        &app,
+        &owner,
+        &jpeg([222, 142, 62], None),
+        "o2.jpg",
+        "family",
+    )
+    .await;
+    let b1 = upload(&app, &owner, &jpeg(BLUE, None), "b1.jpg", "family").await;
+    // Ana's own photo of the blue person: only she sees it.
+    let b2 = upload(&app, &ana, &jpeg([62, 142, 222], None), "b2.jpg", "mine").await;
+    drain(&state, 100).await;
+
+    // Two people, each from two photos; the owner can't see Ana's private photo.
+    let r = send(&app, "GET", "/api/photos/people", Some(&owner), None).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let people = r.json.as_array().unwrap().clone();
+    assert_eq!(people.len(), 2, "{people:?}");
+    let count = |id: &str, list: &[Value]| {
+        list.iter()
+            .find(|p| p["id"] == id)
+            .map(|p| p["photos"].as_i64().unwrap())
+    };
+    let orange = people
+        .iter()
+        .find(|p| p["cover_photo_id"] == o1.as_str() || p["cover_photo_id"] == o2.as_str())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let blue = people.iter().find(|p| p["id"] != orange.as_str()).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(count(&orange, &people), Some(2));
+    assert_eq!(count(&blue, &people), Some(1));
+    let r = send(&app, "GET", "/api/photos/people", Some(&ana), None).await;
+    assert_eq!(count(&blue, r.json.as_array().unwrap()), Some(2));
+    // The cover box is the face, inside the photo.
+    let cover = people[0]["cover_box"].as_array().unwrap();
+    assert_eq!(cover.len(), 4);
+    assert!(
+        cover
+            .iter()
+            .all(|x| (0.0..=1.0).contains(&x.as_f64().unwrap()))
+    );
+
+    // A member names the orange person; search finds them by name and by id.
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/photos/people/{orange}"),
+        Some(&ana),
+        Some(json!({"name": "Léa"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["name"], "Léa");
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/search?q=l%C3%A9a",
+        Some(&owner),
+        None,
+    )
+    .await;
+    let mut found = ids(&r.json);
+    found.sort();
+    let mut want = vec![o1.clone(), o2.clone()];
+    want.sort();
+    assert_eq!(found, want);
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/search?person_id={blue}"),
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["total"], 2);
+
+    // The faces of a photo, with their person.
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{o1}/details"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let face = r.json["faces"][0].clone();
+    assert_eq!(face["person_name"], "Léa");
+    // Ana's private photo is hers alone.
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{b2}/details"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404);
+
+    // The same person twice: merge blue into Léa.
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/photos/people/{blue}/merge"),
+        Some(&owner),
+        Some(json!({"into": orange})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["photos"], 3);
+    let r = send(&app, "GET", "/api/photos/people", Some(&ana), None).await;
+    assert_eq!(r.json.as_array().unwrap().len(), 1);
+    assert_eq!(r.json[0]["photos"], 4);
+
+    // A face that is no one known leaves the person; a hidden face isn't counted.
+    let blue_face = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{b1}/details"),
+        Some(&owner),
+        None,
+    )
+    .await
+    .json["faces"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/photos/faces/{blue_face}"),
+        Some(&owner),
+        Some(json!({"unassign": true})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["person_id"], Value::Null);
+    let face_id = face["id"].as_str().unwrap();
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/photos/faces/{face_id}"),
+        Some(&owner),
+        Some(json!({"hidden": true})),
+    )
+    .await;
+    assert_eq!(r.json["hidden"], true);
+    let r = send(&app, "GET", "/api/photos/people", Some(&owner), None).await;
+    assert_eq!(r.json[0]["photos"], 1);
+
+    // Hiding a person keeps them out of the list unless asked.
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/photos/people/{orange}"),
+        Some(&owner),
+        Some(json!({"hidden": true})),
+    )
+    .await;
+    assert_eq!(r.status, 200);
+    let r = send(&app, "GET", "/api/photos/people", Some(&owner), None).await;
+    assert!(r.json.as_array().unwrap().is_empty());
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/people?hidden=true",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json.as_array().unwrap().len(), 1);
+
+    // Analysis status, then only the owner deletes all face data.
+    let r = send(&app, "GET", "/api/photos/analysis", Some(&ana), None).await;
+    assert_eq!(r.json["on"], json!(["faces"]));
+    assert_eq!(r.json["total"], 4);
+    assert_eq!(r.json["analysed"], 4);
+    assert_eq!(r.json["faces"], 4);
+    let r = send(&app, "DELETE", "/api/photos/faces", Some(&ana), None).await;
+    assert_eq!(r.status, 403);
+    let r = send(&app, "DELETE", "/api/photos/faces", Some(&owner), None).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.json["faces"], 4);
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/people?hidden=true",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert!(r.json.as_array().unwrap().is_empty());
+    let r = send(&app, "GET", "/api/photos/analysis", Some(&owner), None).await;
+    assert_eq!(r.json["analysed"], 0);
+}
+
+/// A fake Ollama that describes every photo with `description`.
+async fn describer(description: Value) -> String {
+    let content = description.to_string();
+    let app =
+        Router::new().route(
+            "/api/chat",
+            post(move || {
+                let content = content.clone();
+                async move {
+                    axum::Json(json!({"message": {"content": content}, "done_reason": "stop"}))
+                }
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_provider_tags_and_describes_photos_and_search_finds_them(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let owner = owner(&app).await;
+    let url = describer(json!({
+        "tags": ["dog", "beach", "dragon"],
+        "caption": "A dog running on the beach at sunset.",
+        "document": "none"
+    }))
+    .await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/ai/providers",
+        Some(&owner),
+        Some(json!({"kind": "ollama", "base_url": url, "model": "test"})),
+    )
+    .await;
+    let provider = r.json["id"].as_str().unwrap().to_string();
+    // Photos already there are analysed when the owner chooses.
+    let dog = upload(
+        &app,
+        &owner,
+        &jpeg(ORANGE, Some(geneva())),
+        "dog.jpg",
+        "family",
+    )
+    .await;
+    drain(&state, 50).await;
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{dog}/details"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["tags"], json!([]));
+    for cap in ["photo_tags", "photo_captions", "photo_documents"] {
+        let r = send(
+            &app,
+            "PUT",
+            &format!("/api/ai/capabilities/{cap}"),
+            Some(&owner),
+            Some(json!({"source": "provider", "provider_id": provider})),
+        )
+        .await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    }
+    drain(&state, 50).await;
+
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{dog}/details"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    // Labels outside the vocabulary are dropped.
+    assert_eq!(r.json["tags"], json!(["beach", "dog"]));
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{dog}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["caption"], "A dog running on the beach at sunset.");
+    assert_eq!(r.json["document_kind"], Value::Null);
+    assert_eq!(r.json["place_city"], "Geneva");
+    assert_eq!(r.json["place_country"], "Switzerland");
+
+    // Search by tag (in French too), by caption words, by place, and with no match.
+    for q in ["dog", "chien", "plage", "running", "geneva", "Switzerland"] {
+        let r = send(
+            &app,
+            "GET",
+            &format!("/api/photos/search?q={q}"),
+            Some(&owner),
+            None,
+        )
+        .await;
+        assert_eq!(ids(&r.json), vec![dog.clone()], "{q}");
+    }
+    let r = send(&app, "GET", "/api/photos/search?q=cat", Some(&owner), None).await;
+    assert_eq!(r.json["total"], 0);
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/search?place=Geneva&kind=photo",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["total"], 1);
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/search?documents=true",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["total"], 0);
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/search?kind=sculpture",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 400);
+
+    // Places.
+    let r = send(&app, "GET", "/api/photos/places", Some(&owner), None).await;
+    assert_eq!(r.json[0]["city"], "Geneva");
+    assert_eq!(r.json[0]["photos"], 1);
+    assert_eq!(r.json[0]["cover_photo_id"], dog.as_str());
+
+    // The provider's calls count in the household's AI usage.
+    let calls: i32 =
+        sqlx::query_scalar("SELECT sum(calls)::int FROM ai_usage WHERE kind = 'photos'")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(calls, 1);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn events_and_near_duplicates(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    // Without any AI, photos still get their hash: the same picture twice is a duplicate.
+    let a = upload(&app, &owner, &jpeg(ORANGE, None), "a.jpg", "family").await;
+    let b = upload(&app, &owner, &jpeg(ORANGE, None), "b.jpg", "family").await;
+    let c = upload(&app, &owner, &jpeg(BLUE, None), "c.jpg", "family").await;
+    let private = upload(&app, &ana, &jpeg(BLUE, None), "d.jpg", "mine").await;
+    drain(&state, 50).await;
+
+    let r = send(&app, "GET", "/api/photos/duplicates", Some(&owner), None).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let groups = r.json.as_array().unwrap();
+    // c and Ana's private copy look alike, but the owner only sees c.
+    assert_eq!(groups.len(), 1, "{groups:?}");
+    let mut found: Vec<&str> = groups[0]["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect();
+    found.sort();
+    let mut want = vec![a.as_str(), b.as_str()];
+    want.sort();
+    assert_eq!(found, want);
+    let r = send(&app, "GET", "/api/photos/duplicates", Some(&ana), None).await;
+    assert_eq!(r.json.as_array().unwrap().len(), 2);
+
+    // The four photos, taken together, make one event; the owner's has three.
+    let r = send(&app, "GET", "/api/photos/events", Some(&ana), None).await;
+    assert_eq!(r.json.as_array().unwrap().len(), 1);
+    assert_eq!(r.json[0]["photos"], 4);
+    let r = send(&app, "GET", "/api/photos/events", Some(&owner), None).await;
+    let event = r.json[0].clone();
+    assert_eq!(event["photos"], 3);
+    assert_eq!(event["cover_photo_ids"].as_array().unwrap().len(), 3);
+    // Opening an event is a search over its time.
+    let start = event["start"].as_str().unwrap().replace('+', "%2B");
+    let end = chrono::DateTime::parse_from_rfc3339(event["end"].as_str().unwrap()).unwrap()
+        + chrono::Duration::seconds(1);
+    let r = send(
+        &app,
+        "GET",
+        &format!(
+            "/api/photos/search?from={start}&to={}",
+            end.to_rfc3339().replace('+', "%2B")
+        ),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["total"], 3, "{:?}", r.json);
+    assert!(!ids(&r.json).contains(&private));
+    let _ = c;
+
+    // Only an admin starts analysing the library again.
+    let r = send(&app, "POST", "/api/photos/analysis", Some(&ana), None).await;
+    assert_eq!(r.status, 403);
+    let r = send(&app, "POST", "/api/photos/analysis", Some(&owner), None).await;
+    assert_eq!(r.status, 202);
+    assert_eq!(r.json["analysed"], 4);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_phone_photo_of_a_receipt_goes_to_the_inbox(db: PgPool) {
+    use sha2::{Digest, Sha256};
+    let (app, state) = test_app_with_state(db, &[]);
+    let owner = owner(&app).await;
+    let url = describer(json!({"document": "receipt"})).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/ai/providers",
+        Some(&owner),
+        Some(json!({"kind": "ollama", "base_url": url, "model": "test"})),
+    )
+    .await;
+    let provider = r.json["id"].as_str().unwrap().to_string();
+    let r = send(
+        &app,
+        "PUT",
+        "/api/ai/capabilities/photo_documents",
+        Some(&owner),
+        Some(json!({"source": "provider", "provider_id": provider})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+
+    // A photo uploaded in the app stays a photo, marked as a receipt.
+    let kept = upload(&app, &owner, &jpeg(BLUE, None), "kept.jpg", "family").await;
+    // One backed up from a phone with smart sorting moves to the Inbox.
+    let r = send(
+        &app,
+        "POST",
+        "/api/devices",
+        Some(&owner),
+        Some(json!({"name": "Pixel", "platform": "android", "app_version": "1.0"})),
+    )
+    .await;
+    let dev = r.json["id"].as_str().unwrap().to_string();
+    let bytes = jpeg(ORANGE, None);
+    let r = send(
+        &app,
+        "POST",
+        "/api/uploads",
+        Some(&owner),
+        Some(json!({"filename": "IMG_2.JPG", "size": bytes.len(),
+                    "sha256": format!("{:x}", Sha256::digest(&bytes))})),
+    )
+    .await;
+    let up = r.json["id"].as_str().unwrap().to_string();
+    let req = Request::patch(format!("/api/uploads/{up}"))
+        .header("authorization", format!("Bearer {owner}"))
+        .header("upload-offset", "0")
+        .header("content-type", "application/octet-stream")
+        .body(Body::from(bytes.clone()))
+        .unwrap();
+    assert_eq!(send_raw(&app, req).await.0, 200);
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/devices/{dev}/assets"),
+        Some(&owner),
+        Some(json!({"upload_id": up, "local_id": "R1"})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let phone = r.json["photo_id"].as_str().unwrap().to_string();
+    drain(&state, 50).await;
+
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{kept}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["document_kind"], "receipt");
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{phone}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404);
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/devices/{dev}/assets/check"),
+        Some(&owner),
+        Some(json!({"assets": [{"local_id": "R1", "sha256": format!("{:x}", Sha256::digest(&bytes))}]})),
+    )
+    .await;
+    assert_eq!(r.json["items"][0]["status"], "backed_up", "{:?}", r.json);
+    let item = r.json["items"][0]["inbox_item_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/inbox/{item}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["note"], "From Pixel");
+}

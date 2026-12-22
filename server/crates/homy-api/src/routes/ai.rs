@@ -105,9 +105,13 @@ async fn set_capability(
 ) -> Result<Json<AiSettings>> {
     a.require(Role::Admin)?;
     let cap = capability(&name)?;
-    Ok(Json(
-        ai::set_capability(&s.db, a.household_id, cap, input, &s.config.ai, &s.models).await?,
-    ))
+    let settings =
+        ai::set_capability(&s.db, a.household_id, cap, input, &s.config.ai, &s.models).await?;
+    // A new choice for photos analyses the library again with it.
+    if homy_core::photos::analysis::CAPABILITIES.contains(&cap) {
+        homy_core::photos::analysis::backfill(&s.db, a.household_id).await?;
+    }
+    Ok(Json(settings))
 }
 
 /// Try what a capability uses now (admin).

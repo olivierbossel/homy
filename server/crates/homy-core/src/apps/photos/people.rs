@@ -1,0 +1,371 @@
+//! People in the household's photos. Faces found by a local model are grouped as they come: a
+//! face close enough to one already known joins that face's person; two close faces of no one
+//! yet make a new, unnamed person. Members name, merge and hide people, and move or hide single
+//! faces. A member only sees people, faces and counts from photos they can see.
+
+use crate::error::{Error, Result};
+use crate::new_id;
+use crate::spaces::{Scope, Viewer};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection, PgPool};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// Faces closer than this (cosine distance) are the same person.
+pub const SAME_PERSON: f64 = 0.5;
+/// How many close faces a new face looks at.
+const NEIGHBOURS: i64 = 5;
+
+/// Give a new face its person: the nearest close face's, or a new person with that face. Run
+/// under [`lock`], so two photos analysed at once can't each make the same person.
+pub(crate) async fn recognise(db: &mut PgConnection, face: Uuid) -> Result<()> {
+    let near: Vec<(Uuid, Option<Uuid>, f64)> = sqlx::query_as(
+        "SELECT o.id, o.person_id, (o.embedding <=> f.embedding)::float8 AS d
+         FROM photo_faces f
+         JOIN photo_faces o ON o.household_id = f.household_id AND o.model = f.model
+              AND o.id <> f.id AND o.photo_id <> f.photo_id AND NOT o.hidden
+         LEFT JOIN people p ON p.id = o.person_id
+         WHERE f.id = $1
+         ORDER BY o.embedding <=> f.embedding LIMIT $2",
+    )
+    .bind(face)
+    .bind(NEIGHBOURS)
+    .fetch_all(&mut *db)
+    .await?;
+    let close: Vec<&(Uuid, Option<Uuid>, f64)> =
+        near.iter().filter(|n| n.2 < SAME_PERSON).collect();
+    let Some(first) = close.first() else {
+        return Ok(());
+    };
+    // The nearest face that has a person, else a new person for the nearest face and this one.
+    let person = match close.iter().find_map(|n| n.1) {
+        Some(p) => p,
+        None => {
+            let p = new_id();
+            sqlx::query(
+                "INSERT INTO people (id, household_id)
+                 SELECT $1, household_id FROM photo_faces WHERE id = $2",
+            )
+            .bind(p)
+            .bind(face)
+            .execute(&mut *db)
+            .await?;
+            sqlx::query("UPDATE photo_faces SET person_id = $2 WHERE id = $1")
+                .bind(first.0)
+                .bind(p)
+                .execute(&mut *db)
+                .await?;
+            p
+        }
+    };
+    sqlx::query("UPDATE photo_faces SET person_id = $2 WHERE id = $1")
+        .bind(face)
+        .bind(person)
+        .execute(&mut *db)
+        .await?;
+    Ok(())
+}
+
+/// Hold the household's face grouping until the transaction ends.
+pub(crate) async fn lock(tx: &mut PgConnection, household_id: Uuid) -> Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('photo_faces:' || $1::text, 0))")
+        .bind(household_id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
+}
+
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct Person {
+    pub id: Uuid,
+    /// `None` until a member names them.
+    pub name: Option<String>,
+    pub hidden: bool,
+    /// The household member they are.
+    pub user_id: Option<Uuid>,
+    /// The contact they are (Contacts app).
+    pub contact_id: Option<Uuid>,
+    /// Photos with them that the member can see.
+    pub photos: i64,
+    /// Their clearest face: the photo and the face's box in it.
+    pub cover_photo_id: Uuid,
+    /// x, y, width, height as fractions of the photo.
+    pub cover_box: Vec<f32>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// One face in a photo.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct Face {
+    pub id: Uuid,
+    pub photo_id: Uuid,
+    pub person_id: Option<Uuid>,
+    pub person_name: Option<String>,
+    /// x, y, width, height as fractions of the photo.
+    #[sqlx(rename = "box")]
+    #[serde(rename = "box")]
+    pub bbox: Vec<f32>,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct UpdatePerson {
+    /// Empty clears the name.
+    pub name: Option<String>,
+    pub hidden: Option<bool>,
+    /// The member they are; `null` keeps it, use `clear_links` to unlink.
+    pub user_id: Option<Uuid>,
+    pub contact_id: Option<Uuid>,
+    /// Unlink the member and the contact.
+    #[serde(default)]
+    pub clear_links: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MergePeople {
+    /// The person the faces join; the merged person goes away.
+    pub into: Uuid,
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct UpdateFace {
+    /// Move the face to this person.
+    pub person_id: Option<Uuid>,
+    /// Take the face from its person (it is no one known).
+    #[serde(default)]
+    pub unassign: bool,
+    /// Hide the face (not a face, or not worth naming), or show it again.
+    pub hidden: Option<bool>,
+}
+
+/// The visible faces of a person (or all), as SQL over `f` (`photo_faces`) joined to `p`
+/// (`photos`) with the viewer's scope at `$n`, `$n+1`.
+fn visible_faces(n: usize) -> String {
+    format!(
+        "NOT f.hidden AND p.status = 'ready' AND {}",
+        Scope::sql("p.owner_id", n)
+    )
+}
+
+/// The people the member can see, most photographed first. Hidden people only when asked.
+pub async fn list(db: &PgPool, v: &Viewer, hidden: bool) -> Result<Vec<Person>> {
+    let Scope { family, owners } = v.scope(None);
+    Ok(sqlx::query_as(&format!(
+        "SELECT pe.id, pe.name, pe.hidden, pe.user_id, pe.contact_id, c.photos,
+                cv.photo_id AS cover_photo_id, cv.box AS cover_box, pe.created_at
+         FROM people pe
+         JOIN LATERAL (
+             SELECT count(DISTINCT f.photo_id) AS photos
+             FROM photo_faces f JOIN photos p ON p.id = f.photo_id
+             WHERE f.person_id = pe.id AND {vis}
+         ) c ON c.photos > 0
+         JOIN LATERAL (
+             SELECT f.photo_id, f.box
+             FROM photo_faces f JOIN photos p ON p.id = f.photo_id
+             WHERE f.person_id = pe.id AND {vis}
+             ORDER BY f.score DESC, f.id LIMIT 1
+         ) cv ON true
+         WHERE pe.household_id = $1 AND ($4 OR NOT pe.hidden)
+         ORDER BY pe.name IS NULL, c.photos DESC, pe.name, pe.created_at",
+        vis = visible_faces(2)
+    ))
+    .bind(v.household_id)
+    .bind(family)
+    .bind(&owners)
+    .bind(hidden)
+    .fetch_all(db)
+    .await?)
+}
+
+pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Person> {
+    list(db, v, true)
+        .await?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| Error::not_found("person"))
+}
+
+async fn check_person(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+    let found: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM people WHERE id = $1 AND household_id = $2)",
+    )
+    .bind(id)
+    .bind(household_id)
+    .fetch_one(db)
+    .await?;
+    found
+        .then_some(())
+        .ok_or_else(|| Error::not_found("person"))
+}
+
+pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePerson) -> Result<Person> {
+    get(db, v, id).await?;
+    if let Some(user) = input.user_id {
+        let member: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2)",
+        )
+        .bind(v.household_id)
+        .bind(user)
+        .fetch_one(db)
+        .await?;
+        if !member {
+            return Err(Error::validation(
+                "user_id is not a member of the household",
+            ));
+        }
+    }
+    if let Some(contact) = input.contact_id {
+        let found: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM contacts WHERE household_id = $1 AND id = $2)",
+        )
+        .bind(v.household_id)
+        .bind(contact)
+        .fetch_one(db)
+        .await?;
+        if !found {
+            return Err(Error::not_found("contact"));
+        }
+    }
+    let name = input.name.as_deref().map(str::trim);
+    if name.is_some_and(|n| n.chars().count() > 80) {
+        return Err(Error::validation("a name is at most 80 characters"));
+    }
+    sqlx::query(
+        "UPDATE people SET
+            name = CASE WHEN $3 THEN nullif($4, '') ELSE name END,
+            hidden = coalesce($5, hidden),
+            user_id = CASE WHEN $8 THEN NULL ELSE coalesce($6, user_id) END,
+            contact_id = CASE WHEN $8 THEN NULL ELSE coalesce($7, contact_id) END
+         WHERE id = $1 AND household_id = $2",
+    )
+    .bind(id)
+    .bind(v.household_id)
+    .bind(name.is_some())
+    .bind(name)
+    .bind(input.hidden)
+    .bind(input.user_id)
+    .bind(input.contact_id)
+    .bind(input.clear_links)
+    .execute(db)
+    .await?;
+    get(db, v, id).await
+}
+
+/// Move a person's faces to another, and remove the first. The kept person keeps their name
+/// unless only the merged one had one.
+pub async fn merge(db: &PgPool, v: &Viewer, id: Uuid, input: MergePeople) -> Result<Person> {
+    if id == input.into {
+        return Err(Error::validation(
+            "a person can't be merged into themselves",
+        ));
+    }
+    get(db, v, id).await?;
+    get(db, v, input.into).await?;
+    let mut tx = db.begin().await?;
+    sqlx::query("UPDATE photo_faces SET person_id = $2 WHERE person_id = $1")
+        .bind(id)
+        .bind(input.into)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE people k SET name = coalesce(k.name, m.name),
+                user_id = coalesce(k.user_id, m.user_id),
+                contact_id = coalesce(k.contact_id, m.contact_id)
+         FROM people m WHERE k.id = $2 AND m.id = $1",
+    )
+    .bind(id)
+    .bind(input.into)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM people WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    get(db, v, input.into).await
+}
+
+/// The faces in a photo the member can see.
+pub async fn photo_faces(db: &PgPool, v: &Viewer, photo_id: Uuid) -> Result<Vec<Face>> {
+    crate::spaces::visible_owner(db, v, "photos", photo_id).await?;
+    Ok(sqlx::query_as(
+        "SELECT f.id, f.photo_id, f.person_id, pe.name AS person_name, f.box, f.hidden
+         FROM photo_faces f LEFT JOIN people pe ON pe.id = f.person_id
+         WHERE f.photo_id = $1 AND f.household_id = $2
+         ORDER BY f.box[1]",
+    )
+    .bind(photo_id)
+    .bind(v.household_id)
+    .fetch_all(db)
+    .await?)
+}
+
+/// Move a face to another person, take it from its person, or hide it.
+pub async fn update_face(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateFace) -> Result<Face> {
+    let photo: Option<Uuid> =
+        sqlx::query_scalar("SELECT photo_id FROM photo_faces WHERE id = $1 AND household_id = $2")
+            .bind(id)
+            .bind(v.household_id)
+            .fetch_optional(db)
+            .await?;
+    let photo = photo.ok_or_else(|| Error::not_found("face"))?;
+    crate::spaces::visible_owner(db, v, "photos", photo).await?;
+    if let Some(p) = input.person_id {
+        check_person(db, v.household_id, p).await?;
+    }
+    let old: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE photo_faces f SET
+            person_id = CASE WHEN $3 THEN NULL ELSE coalesce($2, f.person_id) END,
+            hidden = coalesce($4, f.hidden)
+         FROM photo_faces o WHERE o.id = f.id AND f.id = $1
+         RETURNING o.person_id",
+    )
+    .bind(id)
+    .bind(input.person_id)
+    .bind(input.unassign)
+    .bind(input.hidden)
+    .fetch_one(db)
+    .await?;
+    if let Some(old) = old {
+        forget_empty(db, old).await?;
+    }
+    photo_faces(db, v, photo)
+        .await?
+        .into_iter()
+        .find(|f| f.id == id)
+        .ok_or_else(|| Error::not_found("face"))
+}
+
+/// A person with no face left goes away.
+async fn forget_empty(db: &PgPool, person: Uuid) -> Result<()> {
+    sqlx::query(
+        "DELETE FROM people pe WHERE id = $1
+           AND NOT EXISTS (SELECT 1 FROM photo_faces WHERE person_id = pe.id)",
+    )
+    .bind(person)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Delete every face and person of the household (the owner turning face recognition off for
+/// good). Photos are analysed for faces again only if faces are turned on again.
+pub async fn delete_all(db: &PgPool, household_id: Uuid) -> Result<u64> {
+    let mut tx = db.begin().await?;
+    let n = sqlx::query("DELETE FROM photo_faces WHERE household_id = $1")
+        .bind(household_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    sqlx::query("DELETE FROM people WHERE household_id = $1")
+        .bind(household_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE photos SET analysis = analysis - 'faces' WHERE household_id = $1")
+        .bind(household_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(n)
+}

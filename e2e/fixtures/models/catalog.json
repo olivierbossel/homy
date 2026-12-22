@@ -36,6 +36,32 @@
           "size": 107
         }
       ]
+    },
+    {
+      "id": "test-faces",
+      "name": "Test faces",
+      "description": "Fake face models for end-to-end tests: one face per photo, the same person for the same colour.",
+      "capabilities": ["faces"],
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "commercial_use": true,
+      "source": "https://example.com/test-faces",
+      "files": [
+        {
+          "name": "detection.onnx",
+          "url": "detection.onnx",
+          "sha256": "27ae80b5ce55a0e8f72f4275b0aa6a337c661a9f6da8f475f1f5de360f8e7e2e",
+          "size": 1846,
+          "test_shape": [1, 3, 640, 640]
+        },
+        {
+          "name": "recognition.onnx",
+          "url": "recognition.onnx",
+          "sha256": "c3b84a77153d49c86b5808b64887998b576036ae2e7d021b67e9ca1ab1717262",
+          "size": 6370,
+          "test_shape": [1, 3, 112, 112]
+        }
+      ]
     }
   ]
 }

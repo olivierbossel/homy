@@ -2,8 +2,13 @@
 //! the background with the date read from EXIF, and albums (see [`albums`]).
 
 mod albums;
+pub mod analysis;
 pub mod devices;
+pub mod explore;
+pub mod people;
+mod smart_sort;
 pub mod tools;
+pub mod vocabulary;
 
 pub use albums::*;
 
@@ -71,6 +76,13 @@ pub struct Photo {
     pub created_at: DateTime<Utc>,
     /// The album it is filed in: its folder on connected storages.
     pub home_album_id: Option<Uuid>,
+    /// Where it was taken: the nearest city and its country (from GPS).
+    pub place_city: Option<String>,
+    pub place_country: Option<String>,
+    /// A sentence describing it (when a provider describes photos).
+    pub caption: Option<String>,
+    /// `document`, `receipt` or `screenshot` when analysis found it is one.
+    pub document_kind: Option<String>,
 }
 
 impl Photo {
@@ -80,8 +92,20 @@ impl Photo {
     }
 }
 
-const SELECT: &str = "SELECT p.id, p.kind, p.duration_ms, p.owner_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, p.status, p.taken_at, p.width, p.height, \
-     f.filename, f.mime, f.size_bytes, p.created_at, p.home_album_id FROM photos p JOIN files f ON f.id = p.file_id";
+macro_rules! columns {
+    () => {
+        "p.id, p.kind, p.duration_ms, p.owner_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, \
+         p.status, p.taken_at, p.width, p.height, f.filename, f.mime, f.size_bytes, p.created_at, \
+         p.home_album_id, p.place_city, p.place_country, p.caption, p.document_kind"
+    };
+}
+/// The columns of a [`Photo`], from `photos p` joined to `files f`.
+const COLUMNS: &str = columns!();
+const SELECT: &str = concat!(
+    "SELECT ",
+    columns!(),
+    " FROM photos p JOIN files f ON f.id = p.file_id"
+);
 
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -392,6 +416,8 @@ pub struct Processed {
     pub width: u32,
     pub height: u32,
     pub taken_at: Option<DateTime<Utc>>,
+    /// Where it was taken (latitude, longitude), from EXIF GPS.
+    pub gps: Option<(f64, f64)>,
 }
 
 /// Decode an image, turn it upright, and make a JPEG thumbnail (and for HEIC a full-size JPEG
@@ -402,21 +428,7 @@ pub fn process_image(bytes: &[u8], mime: &str, tz: Tz) -> std::result::Result<Pr
         .read_from_container(&mut Cursor::new(bytes))
         .ok();
     let heif = crate::heif::is_heif(mime);
-    let mut img = if heif {
-        // The converter already applies the HEIF rotation.
-        image::load_from_memory(&crate::heif::to_jpeg(bytes)?).map_err(|e| e.to_string())?
-    } else {
-        image::load_from_memory(bytes).map_err(|e| e.to_string())?
-    };
-    if let Some(o) = exif
-        .as_ref()
-        .filter(|_| !heif)
-        .and_then(|e| e.get_field(exif::Tag::Orientation, exif::In::PRIMARY))
-        .and_then(|f| f.value.get_uint(0))
-        .and_then(|o| image::metadata::Orientation::from_exif(o as u8))
-    {
-        img.apply_orientation(o);
-    }
+    let img = upright(bytes, mime, exif.as_ref())?;
     let (width, height) = (img.width(), img.height());
     let thumb = shrink(&img, THUMB_SIZE).to_rgb8();
     let mut out = Vec::new();
@@ -439,7 +451,60 @@ pub fn process_image(bytes: &[u8], mime: &str, tz: Tz) -> std::result::Result<Pr
         width,
         height,
         taken_at,
+        gps: exif.as_ref().and_then(exif_gps),
     })
+}
+
+/// Decode an image and turn it upright (EXIF orientation; HEIC through the converter, which
+/// already applies its rotation). Blocking.
+pub fn upright(
+    bytes: &[u8],
+    mime: &str,
+    exif: Option<&exif::Exif>,
+) -> std::result::Result<image::DynamicImage, String> {
+    let heif = crate::heif::is_heif(mime);
+    let mut img = if heif {
+        image::load_from_memory(&crate::heif::to_jpeg(bytes)?).map_err(|e| e.to_string())?
+    } else {
+        image::load_from_memory(bytes).map_err(|e| e.to_string())?
+    };
+    if let Some(o) = exif
+        .filter(|_| !heif)
+        .and_then(|e| e.get_field(exif::Tag::Orientation, exif::In::PRIMARY))
+        .and_then(|f| f.value.get_uint(0))
+        .and_then(|o| image::metadata::Orientation::from_exif(o as u8))
+    {
+        img.apply_orientation(o);
+    }
+    Ok(img)
+}
+
+/// Read an EXIF block, when the file has one.
+pub fn read_exif(bytes: &[u8]) -> Option<exif::Exif> {
+    exif::Reader::new()
+        .read_from_container(&mut Cursor::new(bytes))
+        .ok()
+}
+
+/// Latitude and longitude from EXIF GPS (degrees, minutes, seconds and N/S, E/W).
+fn exif_gps(e: &exif::Exif) -> Option<(f64, f64)> {
+    let coord = |tag, reference, negative: u8| -> Option<f64> {
+        let exif::Value::Rational(v) = &e.get_field(tag, exif::In::PRIMARY)?.value else {
+            return None;
+        };
+        let part = |i: usize| v.get(i).map(|r| r.to_f64()).filter(|x| x.is_finite());
+        let deg = part(0)? + part(1).unwrap_or(0.0) / 60.0 + part(2).unwrap_or(0.0) / 3600.0;
+        let sign = match ascii(e, reference) {
+            Some(r) if r.first() == Some(&negative) => -1.0,
+            _ => 1.0,
+        };
+        Some(deg * sign)
+    };
+    let lat = coord(exif::Tag::GPSLatitude, exif::Tag::GPSLatitudeRef, b'S')?;
+    let lon = coord(exif::Tag::GPSLongitude, exif::Tag::GPSLongitudeRef, b'W')?;
+    // Cameras without a fix write 0, 0.
+    let valid = (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon);
+    (valid && (lat, lon) != (0.0, 0.0)).then_some((lat, lon))
 }
 
 /// Fit an image within `max`×`max`, never enlarging it.
@@ -596,9 +661,30 @@ async fn make_still(
     .bind(preview)
     .execute(db)
     .await?;
+    set_location(db, id, p.gps).await?;
     // Its date is known now: into its sub-album, and on to its storage with the thumbnails.
     albums::apply_pattern(db, id).await?;
-    crate::storage::place::relayout_item(db, household_id, "photos", id).await
+    crate::storage::place::relayout_item(db, household_id, "photos", id).await?;
+    analysis::enqueue(db, household_id, id).await
+}
+
+/// Record where a photo was taken and name the place (offline, see [`crate::places`]).
+async fn set_location(db: &PgPool, id: Uuid, at: Option<(f64, f64)>) -> Result<()> {
+    let Some((lat, lon)) = at else {
+        return Ok(());
+    };
+    let place = crate::places::nearest(lat, lon);
+    sqlx::query(
+        "UPDATE photos SET lat = $2, lon = $3, place_city = $4, place_country = $5 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(lat)
+    .bind(lon)
+    .bind(place.as_ref().map(|p| &p.city))
+    .bind(place.as_ref().map(|p| &p.country))
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// The extension ffmpeg reads a stored video by.
@@ -695,8 +781,10 @@ async fn make_video(
     .bind(v.probe.taken_at)
     .execute(db)
     .await?;
+    set_location(db, id, v.probe.location.or(still.gps)).await?;
     albums::apply_pattern(db, id).await?;
-    crate::storage::place::relayout_item(db, household_id, "photos", id).await
+    crate::storage::place::relayout_item(db, household_id, "photos", id).await?;
+    analysis::enqueue(db, household_id, id).await
 }
 
 /// Read a Live Photo's motion and make a copy browsers play when needed.
@@ -954,6 +1042,67 @@ mod tests {
         assert_eq!(
             p.taken_at.unwrap().to_rfc3339(),
             "2024-07-14T16:30:00+00:00"
+        );
+    }
+
+    /// A little-endian TIFF block with only GPS: 46°12'15.84" N, 6°8'35.52" W.
+    fn gps_block(lat_ref: u8, lon_ref: u8) -> Vec<u8> {
+        let mut t = b"II".to_vec();
+        t.extend(42u16.to_le_bytes());
+        t.extend(8u32.to_le_bytes());
+        // IFD0: one entry, the GPS IFD at 26.
+        t.extend(1u16.to_le_bytes());
+        t.extend(0x8825u16.to_le_bytes());
+        t.extend(4u16.to_le_bytes());
+        t.extend(1u32.to_le_bytes());
+        t.extend(26u32.to_le_bytes());
+        t.extend(0u32.to_le_bytes());
+        // GPS IFD: four entries; the rationals at 80 and 104.
+        t.extend(4u16.to_le_bytes());
+        for (tag, kind, count, value) in [
+            (1u16, 2u16, 2u32, u32::from_le_bytes([lat_ref, 0, 0, 0])),
+            (2, 5, 3, 80),
+            (3, 2, 2, u32::from_le_bytes([lon_ref, 0, 0, 0])),
+            (4, 5, 3, 104),
+        ] {
+            t.extend(tag.to_le_bytes());
+            t.extend(kind.to_le_bytes());
+            t.extend(count.to_le_bytes());
+            t.extend(value.to_le_bytes());
+        }
+        t.extend(0u32.to_le_bytes());
+        for (n, d) in [(46, 1), (12, 1), (1584, 100), (6, 1), (8, 1), (3552, 100)] {
+            t.extend((n as u32).to_le_bytes());
+            t.extend((d as u32).to_le_bytes());
+        }
+        t
+    }
+
+    #[test]
+    fn exif_gps() {
+        let p = process_image(
+            &jpeg_with_exif(64, 48, gps_block(b'N', b'W')),
+            "image/jpeg",
+            chrono_tz::UTC,
+        )
+        .unwrap();
+        let (lat, lon) = p.gps.unwrap();
+        assert!(
+            (lat - 46.2044).abs() < 1e-4 && (lon + 6.1432).abs() < 1e-4,
+            "{lat} {lon}"
+        );
+        let p = process_image(
+            &jpeg_with_exif(64, 48, gps_block(b'S', b'E')),
+            "image/jpeg",
+            chrono_tz::UTC,
+        )
+        .unwrap();
+        assert!(p.gps.unwrap().0 < 0.0 && p.gps.unwrap().1 > 0.0);
+        assert_eq!(
+            process_image(&png(10, 10), "image/png", chrono_tz::UTC)
+                .unwrap()
+                .gps,
+            None
         );
     }
 

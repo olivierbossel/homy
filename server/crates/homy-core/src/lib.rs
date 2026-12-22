@@ -17,6 +17,7 @@ pub mod instance;
 pub mod members;
 pub mod models;
 pub mod money;
+pub mod places;
 pub mod secret;
 pub mod spaces;
 pub mod storage;

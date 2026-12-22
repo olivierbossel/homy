@@ -133,7 +133,8 @@ test("the admin downloads a model, a household uses it, and deleting it turns th
   await expect(search).toContainText("Tiny CLIP · on this server");
   // It can't find faces.
   await page.getByRole("combobox", { name: "Faces" }).click();
-  await expect(page.getByRole("option")).toHaveText(["Off"]);
+  await expect(page.getByRole("option", { name: "Off" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Tiny CLIP/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await page.goto("/admin");

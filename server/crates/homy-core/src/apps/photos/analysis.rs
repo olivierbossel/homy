@@ -1,0 +1,667 @@
+//! Photo analysis, in the background after the thumbnail: a perceptual hash for near-duplicates,
+//! then what the household chose for each photo capability (Settings → AI): an image embedding
+//! for search, tags, a caption, document detection, and faces. Each photo records what analysed
+//! it, so choosing another model or provider re-analyses the library (see [`BACKFILL_JOB`]).
+
+use super::vocabulary::{self, DOCUMENT_PROMPTS, TAGS};
+use crate::ai::{self, AiDefaults, Capability, Choice, UsageKind};
+use crate::error::{Error, Result};
+use crate::files;
+use crate::models::Models;
+use crate::new_id;
+use crate::spaces::Viewer;
+use crate::storage::Stores;
+use homy_ai::{Attachment, ExtractRequest};
+use homy_models::{ModelSpec, vision};
+use image::DynamicImage;
+use pgvector::Vector;
+use serde_json::{Map, Value, json};
+use sqlx::{FromRow, PgPool};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+use uuid::Uuid;
+
+/// Job kind that analyses one photo.
+pub const ANALYZE_JOB: &str = "photo.analyze";
+/// Job kind that analyses a household's photos not yet analysed with its current choices, a
+/// batch at a time.
+pub const BACKFILL_JOB: &str = "photos.analyze";
+const BATCH: i64 = 20;
+/// Longest side of the image the models read.
+const ANALYZE_SIZE: u32 = 1280;
+/// Longest side of the image sent to a provider.
+const PROVIDER_SIZE: u32 = 1024;
+const FACE_MIN_SCORE: f32 = 0.6;
+/// Smaller faces (in pixels of the analysed image) are too blurry to recognise.
+const FACE_MIN_PX: f32 = 20.0;
+/// A tag is kept when the model gives it at least this share.
+const TAG_MIN: f32 = 0.2;
+const TAG_MAX: usize = 3;
+/// CLIP logit scale.
+const CLIP_SCALE: f32 = 100.0;
+
+/// The capabilities photo analysis uses.
+pub const CAPABILITIES: [Capability; 5] = [
+    Capability::PhotoSearch,
+    Capability::PhotoTags,
+    Capability::PhotoCaptions,
+    Capability::PhotoDocuments,
+    Capability::Faces,
+];
+
+/// What a household uses for each photo capability now.
+#[derive(Clone)]
+pub struct Plan {
+    choices: Vec<(Capability, Choice)>,
+}
+
+fn signature(c: &Choice) -> Option<String> {
+    match c {
+        Choice::Off => None,
+        Choice::Local(id) => Some(format!("local:{id}")),
+        Choice::Provider(p) => Some(format!("provider:{}:{}", p.name(), p.model())),
+    }
+}
+
+impl Plan {
+    pub async fn of(db: &PgPool, household_id: Uuid, d: &AiDefaults, m: &Models) -> Result<Self> {
+        let mut choices = Vec::new();
+        for cap in CAPABILITIES {
+            choices.push((cap, ai::choice(db, household_id, d, m, cap).await?));
+        }
+        Ok(Plan { choices })
+    }
+
+    fn get(&self, cap: Capability) -> &Choice {
+        self.choices
+            .iter()
+            .find(|(c, _)| *c == cap)
+            .map(|(_, c)| c)
+            .unwrap_or(&Choice::Off)
+    }
+
+    /// What analyses each capability that is on, as a photo records it.
+    pub fn signatures(&self) -> Map<String, Value> {
+        self.choices
+            .iter()
+            .filter_map(|(cap, c)| signature(c).map(|s| (cap.as_str().to_string(), json!(s))))
+            .collect()
+    }
+
+    /// Whether any photo capability is on.
+    pub fn any(&self) -> bool {
+        self.choices.iter().any(|(_, c)| !matches!(c, Choice::Off))
+    }
+}
+
+#[derive(FromRow)]
+struct Row {
+    household_id: Uuid,
+    status: String,
+    kind: String,
+    file_id: Uuid,
+    preview_file_id: Option<Uuid>,
+    analysis: Value,
+    phash: Option<i64>,
+    created_by: Option<Uuid>,
+}
+
+/// Queue the analysis of one photo.
+pub async fn enqueue<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    household_id: Uuid,
+    id: Uuid,
+) -> Result<()> {
+    homy_jobs::enqueue(
+        db,
+        homy_jobs::NewJob::new(ANALYZE_JOB, json!({ "photo_id": id })).household(household_id),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Queue the analysis of a household's library, unless it is already queued. One that is running
+/// may have read the choices before they changed, so it doesn't count.
+pub async fn backfill(db: &PgPool, household_id: Uuid) -> Result<()> {
+    let queued: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = $1 AND household_id = $2
+                          AND status = 'queued')",
+    )
+    .bind(BACKFILL_JOB)
+    .bind(household_id)
+    .fetch_one(db)
+    .await?;
+    if !queued {
+        homy_jobs::enqueue(
+            db,
+            homy_jobs::NewJob::new(BACKFILL_JOB, json!({})).household(household_id),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Analyse the next photos of a household that its current choices haven't analysed; queue the
+/// rest. Returns how many were analysed.
+pub async fn backfill_batch(
+    db: &PgPool,
+    storage: &Stores,
+    d: &AiDefaults,
+    m: &Models,
+    household_id: Uuid,
+) -> Result<usize> {
+    let plan = Plan::of(db, household_id, d, m).await?;
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM photos
+         WHERE household_id = $1 AND status = 'ready'
+           AND (phash IS NULL OR NOT analysis @> $2)
+         ORDER BY created_at DESC LIMIT $3",
+    )
+    .bind(household_id)
+    .bind(Value::Object(plan.signatures()))
+    .bind(BATCH)
+    .fetch_all(db)
+    .await?;
+    for &id in &ids {
+        analyze_with(db, storage, m, &plan, id).await?;
+    }
+    if ids.len() as i64 == BATCH {
+        homy_jobs::enqueue(
+            db,
+            homy_jobs::NewJob::new(BACKFILL_JOB, json!({})).household(household_id),
+        )
+        .await?;
+    }
+    Ok(ids.len())
+}
+
+/// Analyse one photo with the household's current choices.
+pub async fn analyze(
+    db: &PgPool,
+    storage: &Stores,
+    d: &AiDefaults,
+    m: &Models,
+    id: Uuid,
+) -> Result<()> {
+    let household_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT household_id FROM photos WHERE id = $1")
+            .bind(id)
+            .fetch_optional(db)
+            .await?;
+    let Some(household_id) = household_id else {
+        return Ok(());
+    };
+    let plan = Plan::of(db, household_id, d, m).await?;
+    analyze_with(db, storage, m, &plan, id).await
+}
+
+async fn analyze_with(
+    db: &PgPool,
+    storage: &Stores,
+    m: &Models,
+    plan: &Plan,
+    id: Uuid,
+) -> Result<()> {
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT household_id, status, kind, file_id, preview_file_id, analysis, phash, created_by
+         FROM photos WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    if row.status != "ready" {
+        return Ok(());
+    }
+    let wanted = plan.signatures();
+    let todo: Vec<Capability> = CAPABILITIES
+        .into_iter()
+        .filter(|c| {
+            wanted
+                .get(c.as_str())
+                .is_some_and(|s| row.analysis.get(c.as_str()) != Some(s))
+        })
+        .collect();
+    if todo.is_empty() && row.phash.is_some() {
+        return Ok(());
+    }
+    // The image: a HEIC's JPEG preview, a video's poster, else the original.
+    let source = match (row.kind.as_str(), row.preview_file_id) {
+        (_, Some(p)) => Some(p),
+        ("video", None) => None,
+        _ => Some(row.file_id),
+    };
+    let img = match source {
+        Some(file) => {
+            let f = files::content(db, storage, row.household_id, file).await?;
+            tokio::task::spawn_blocking(move || {
+                let exif = super::read_exif(&f.bytes);
+                super::upright(&f.bytes, &f.mime, exif.as_ref()).map(|i| {
+                    if i.width().max(i.height()) > ANALYZE_SIZE {
+                        i.thumbnail(ANALYZE_SIZE, ANALYZE_SIZE)
+                    } else {
+                        i
+                    }
+                })
+            })
+            .await
+            .map_err(Error::internal)?
+            .ok()
+        }
+        None => None,
+    };
+    let mut done = Map::new();
+    let Some(img) = img else {
+        // Nothing to look at: don't try again with these choices.
+        return save(db, id, &wanted, None).await;
+    };
+    let img = Arc::new(img);
+    let phash = {
+        let img = img.clone();
+        tokio::task::spawn_blocking(move || vision::phash(&img) as i64)
+            .await
+            .map_err(Error::internal)?
+    };
+
+    let mut clip: HashMap<String, Vec<f32>> = HashMap::new();
+    let mut provider_caps: Vec<Capability> = Vec::new();
+    for &cap in &todo {
+        let choice = plan.get(cap);
+        let sig = wanted[cap.as_str()].clone();
+        match choice {
+            Choice::Off => {}
+            Choice::Provider(_) => provider_caps.push(cap),
+            Choice::Local(model) => {
+                let Some(spec) = m.ready(model) else { continue };
+                let result = match cap {
+                    Capability::Faces => faces(db, m, spec, row.household_id, id, &img).await,
+                    _ => local_clip(db, m, spec, cap, id, &img, &mut clip).await,
+                };
+                match result {
+                    Ok(()) => {}
+                    // A model that can't read this photo won't next time either.
+                    Err(Error::Unavailable(e)) => {
+                        tracing::warn!(photo = %id, model, "photo analysis: {e}")
+                    }
+                    Err(e) => {
+                        save(db, id, &done, Some(phash)).await?;
+                        return Err(e);
+                    }
+                }
+                done.insert(cap.as_str().into(), sig);
+            }
+        }
+    }
+    if !provider_caps.is_empty() {
+        // One call per provider, for all it does.
+        let mut by_provider: Vec<(String, Vec<Capability>)> = Vec::new();
+        for cap in provider_caps {
+            let sig = wanted[cap.as_str()]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            match by_provider.iter_mut().find(|(s, _)| *s == sig) {
+                Some((_, caps)) => caps.push(cap),
+                None => by_provider.push((sig, vec![cap])),
+            }
+        }
+        for (_, caps) in by_provider {
+            let Choice::Provider(p) = plan.get(caps[0]).clone() else {
+                continue;
+            };
+            if let Err(e) = describe(db, p, &row, id, &img, &caps).await {
+                save(db, id, &done, Some(phash)).await?;
+                return Err(e);
+            }
+            for cap in caps {
+                done.insert(cap.as_str().into(), wanted[cap.as_str()].clone());
+            }
+        }
+    }
+    save(db, id, &done, Some(phash)).await?;
+    super::smart_sort::after_analysis(db, storage, id).await
+}
+
+/// Record what analysed a photo (merged into what did before) and its hash.
+async fn save(db: &PgPool, id: Uuid, done: &Map<String, Value>, phash: Option<i64>) -> Result<()> {
+    sqlx::query(
+        "UPDATE photos SET analysis = analysis || $2, phash = coalesce($3, phash) WHERE id = $1",
+    )
+    .bind(id)
+    .bind(Value::Object(done.clone()))
+    .bind(phash)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+fn model_err(e: homy_models::ModelError) -> Error {
+    match e {
+        homy_models::ModelError::Io(e) => Error::internal(e),
+        e => Error::Unavailable(e.to_string()),
+    }
+}
+
+/// The CLIP text embeddings of a list of prompts, computed once per model.
+async fn prompts(
+    m: &Models,
+    spec: &ModelSpec,
+    key: &str,
+    texts: &[String],
+) -> Result<Arc<Vec<Vec<f32>>>> {
+    type Cache = Mutex<HashMap<String, Arc<Vec<Vec<f32>>>>>;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let k = format!("{}:{key}", spec.id);
+    if let Some(v) = cache.lock().unwrap().get(&k) {
+        return Ok(v.clone());
+    }
+    let mut out = Vec::with_capacity(texts.len());
+    for t in texts {
+        out.push(m.runtime.clip_text(spec, t).await.map_err(model_err)?);
+    }
+    let out = Arc::new(out);
+    cache.lock().unwrap().insert(k, out.clone());
+    Ok(out)
+}
+
+/// Embedding, tags or document detection with a local CLIP model.
+async fn local_clip(
+    db: &PgPool,
+    m: &Models,
+    spec: &ModelSpec,
+    cap: Capability,
+    id: Uuid,
+    img: &DynamicImage,
+    cache: &mut HashMap<String, Vec<f32>>,
+) -> Result<()> {
+    let image = match cache.get(&spec.id) {
+        Some(v) => v.clone(),
+        None => {
+            let v = m.runtime.clip_image(spec, img).await.map_err(model_err)?;
+            cache.insert(spec.id.clone(), v.clone());
+            v
+        }
+    };
+    match cap {
+        Capability::PhotoSearch => {
+            sqlx::query("UPDATE photos SET embedding = $2, embed_model = $3 WHERE id = $1")
+                .bind(id)
+                .bind(Vector::from(image))
+                .bind(&spec.id)
+                .execute(db)
+                .await?;
+        }
+        Capability::PhotoTags => {
+            let texts: Vec<String> = TAGS.iter().map(|t| vocabulary::prompt(t.1)).collect();
+            let text = prompts(m, spec, "tags", &texts).await?;
+            let logits: Vec<f32> = text.iter().map(|t| vision::dot(&image, t)).collect();
+            let probs = vision::softmax(&logits, CLIP_SCALE);
+            let mut ranked: Vec<(usize, f32)> = probs.into_iter().enumerate().collect();
+            ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let tags: Vec<(&str, f32)> = ranked
+                .into_iter()
+                .take(TAG_MAX)
+                .filter(|(_, p)| *p >= TAG_MIN)
+                .map(|(i, p)| (TAGS[i].0, p))
+                .collect();
+            set_tags(db, id, &tags, "local").await?;
+        }
+        Capability::PhotoDocuments => {
+            let texts: Vec<String> = DOCUMENT_PROMPTS.iter().map(|d| d.1.to_string()).collect();
+            let text = prompts(m, spec, "documents", &texts).await?;
+            let logits: Vec<f32> = text.iter().map(|t| vision::dot(&image, t)).collect();
+            let probs = vision::softmax(&logits, CLIP_SCALE);
+            let mut kinds: HashMap<&str, f32> = HashMap::new();
+            for (p, (kind, _)) in probs.iter().zip(DOCUMENT_PROMPTS) {
+                if let Some(k) = kind {
+                    *kinds.entry(k).or_default() += p;
+                }
+            }
+            let total: f32 = kinds.values().sum();
+            let kind = (total >= 0.6)
+                .then(|| {
+                    kinds
+                        .into_iter()
+                        .max_by(|a, b| a.1.total_cmp(&b.1))
+                        .map(|k| k.0)
+                })
+                .flatten();
+            set_document(db, id, kind).await?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+async fn set_tags(db: &PgPool, id: Uuid, tags: &[(&str, f32)], source: &str) -> Result<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query("DELETE FROM photo_tags WHERE photo_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    for (label, confidence) in tags {
+        sqlx::query(
+            "INSERT INTO photo_tags (photo_id, label, confidence, source) VALUES ($1, $2, $3, $4)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(id)
+        .bind(label)
+        .bind(confidence)
+        .bind(source)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn set_document(db: &PgPool, id: Uuid, kind: Option<&str>) -> Result<()> {
+    sqlx::query("UPDATE photos SET document_kind = $2 WHERE id = $1")
+        .bind(id)
+        .bind(kind)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Find the faces in a photo with a local model and recognise who they are.
+async fn faces(
+    db: &PgPool,
+    m: &Models,
+    spec: &ModelSpec,
+    household_id: Uuid,
+    id: Uuid,
+    img: &DynamicImage,
+) -> Result<()> {
+    let found = m
+        .runtime
+        .faces(spec, img, FACE_MIN_SCORE)
+        .await
+        .map_err(model_err)?;
+    let (w, h) = (img.width() as f32, img.height() as f32);
+    let mut tx = db.begin().await?;
+    super::people::lock(&mut tx, household_id).await?;
+    sqlx::query("DELETE FROM photo_faces WHERE photo_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    for f in found {
+        let [x1, y1, x2, y2] = f.detection.bbox;
+        let (x1, y1, x2, y2) = (x1.max(0.0), y1.max(0.0), x2.min(w), y2.min(h));
+        if x2 - x1 < FACE_MIN_PX || y2 - y1 < FACE_MIN_PX {
+            continue;
+        }
+        let face = new_id();
+        sqlx::query(
+            "INSERT INTO photo_faces (id, household_id, photo_id, model, box, score, embedding)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(face)
+        .bind(household_id)
+        .bind(id)
+        .bind(&spec.id)
+        .bind(vec![x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h])
+        .bind(f.detection.score)
+        .bind(Vector::from(f.embedding))
+        .execute(&mut *tx)
+        .await?;
+        super::people::recognise(&mut tx, face).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Tags, a caption and document detection from a provider, in one call.
+async fn describe(
+    db: &PgPool,
+    p: Arc<dyn homy_ai::AiProvider>,
+    row: &Row,
+    id: Uuid,
+    img: &DynamicImage,
+    caps: &[Capability],
+) -> Result<()> {
+    let language = match row.created_by {
+        Some(u) => crate::members::preferences(db, u).await?.language,
+        None => None,
+    };
+    let language = if language.as_deref() == Some("fr") {
+        "French"
+    } else {
+        "English"
+    };
+    let jpeg = {
+        let small = if img.width().max(img.height()) > PROVIDER_SIZE {
+            img.thumbnail(PROVIDER_SIZE, PROVIDER_SIZE)
+        } else {
+            img.clone()
+        };
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85)
+            .encode_image(&small.to_rgb8())
+            .map_err(Error::internal)?;
+        out
+    };
+    let mut properties = Map::new();
+    let mut asks = Vec::new();
+    if caps.contains(&Capability::PhotoTags) {
+        let labels: Vec<&str> = TAGS.iter().map(|t| t.0).collect();
+        properties.insert(
+            "tags".into(),
+            json!({ "type": "array", "items": { "type": "string", "enum": labels } }),
+        );
+        asks.push("tags: up to five labels from the list for things and animals clearly visible");
+    }
+    if caps.contains(&Capability::PhotoCaptions) {
+        properties.insert("caption".into(), json!({ "type": "string" }));
+        asks.push("caption: one short sentence that describes the photo");
+    }
+    if caps.contains(&Capability::PhotoDocuments) {
+        properties.insert(
+            "document".into(),
+            json!({ "type": "string", "enum": ["none", "document", "receipt", "screenshot"] }),
+        );
+        asks.push(
+            "document: `document` for a photo of a paper or letter, `receipt` for a receipt or \
+             an invoice, `screenshot` for a screenshot, else `none`",
+        );
+    }
+    let required: Vec<&String> = properties.keys().collect();
+    let schema = json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": required,
+        "properties": properties,
+    });
+    let req = ExtractRequest {
+        system: format!(
+            "You describe photos from a family's photo library so they can find them later. \
+             Write in {language}. Never guess who people are."
+        ),
+        instructions: format!("Describe this photo. Give:\n- {}", asks.join("\n- ")),
+        schema,
+        attachments: vec![Attachment::new(jpeg, "image/jpeg")],
+    };
+    let out = p.extract(&req).await.map_err(ai::ai_error)?;
+    ai::record(db, row.household_id, None, UsageKind::Photos, 1, out.usage).await?;
+    let v = out.value;
+    if caps.contains(&Capability::PhotoTags) {
+        let tags: Vec<(&str, f32)> = v["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.as_str())
+            .filter_map(|t| TAGS.iter().find(|x| x.0 == t).map(|x| (x.0, 1.0)))
+            .take(5)
+            .collect();
+        set_tags(db, id, &tags, "provider").await?;
+    }
+    if caps.contains(&Capability::PhotoCaptions) {
+        let caption = v["caption"]
+            .as_str()
+            .map(|c| c.trim().chars().take(300).collect::<String>())
+            .filter(|c| !c.is_empty());
+        sqlx::query("UPDATE photos SET caption = $2 WHERE id = $1")
+            .bind(id)
+            .bind(caption)
+            .execute(db)
+            .await?;
+    }
+    if caps.contains(&Capability::PhotoDocuments) {
+        let kind = match v["document"].as_str() {
+            Some(k @ ("document" | "receipt" | "screenshot")) => Some(k),
+            _ => None,
+        };
+        set_document(db, id, kind).await?;
+    }
+    Ok(())
+}
+
+/// How far analysis of a household's library has come.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct AnalysisStatus {
+    /// Photo capabilities turned on.
+    pub on: Vec<Capability>,
+    /// Photos in the library, including those still being processed.
+    pub total: i64,
+    /// Photos analysed with the current choices.
+    pub analysed: i64,
+    /// Faces found.
+    pub faces: i64,
+    /// People recognised.
+    pub people: i64,
+}
+
+pub async fn status(db: &PgPool, d: &AiDefaults, m: &Models, v: &Viewer) -> Result<AnalysisStatus> {
+    let plan = Plan::of(db, v.household_id, d, m).await?;
+    let on: Vec<Capability> = plan
+        .choices
+        .iter()
+        .filter(|(_, c)| !matches!(c, Choice::Off))
+        .map(|(c, _)| *c)
+        .collect();
+    let (total, analysed): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE phash IS NOT NULL AND analysis @> $2)
+         FROM photos WHERE household_id = $1 AND status <> 'failed'",
+    )
+    .bind(v.household_id)
+    .bind(Value::Object(plan.signatures()))
+    .fetch_one(db)
+    .await?;
+    let (faces, people): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM photo_faces WHERE household_id = $1),
+                (SELECT count(*) FROM people WHERE household_id = $1)",
+    )
+    .bind(v.household_id)
+    .fetch_one(db)
+    .await?;
+    Ok(AnalysisStatus {
+        on,
+        total,
+        analysed,
+        faces,
+        people,
+    })
+}

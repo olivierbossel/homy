@@ -1789,6 +1789,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far analysis of the household's photos has come. */
+        get: operations["analysis_status"];
+        put?: never;
+        /** Analyse the photos not yet analysed with the household's current choices (admin). */
+        post: operations["analyse_library"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos that look the same, best first in each group. */
+        get: operations["list_photo_duplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Photos taken close together, as events, newest first. Open one with `GET /photos/search`
+         *     from its start to just after its end.
+         */
+        get: operations["list_photo_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete every face and person of the household (owner). Turn faces off in Settings → AI first,
+         *     or photos are analysed for faces again.
+         */
+        delete: operations["delete_faces"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/faces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Move a face to another person, take it from its person, or hide it. */
+        patch: operations["update_face"];
+        trace?: never;
+    };
     "/api/photos/file": {
         parameters: {
             query?: never;
@@ -1843,6 +1935,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people recognised in photos the member can see, most photographed first. */
+        get: operations["list_photo_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Name a person, hide them, or link them to a member or a contact. */
+        patch: operations["update_person"];
+        trace?: never;
+    };
+    "/api/photos/people/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge a person into another: the same person recognised twice. */
+        post: operations["merge_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the member's photos were taken, most photographed first. */
+        get: operations["list_photo_places"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search photos by what they show (with photo search on), tags, captions, places, people's
+         *     names and file names, with filters. Best matches first.
+         */
+        get: operations["search_photos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/support": {
         parameters: {
             query?: never;
@@ -1875,6 +2055,23 @@ export interface paths {
         head?: never;
         /** Move a photo between the member's own space and the Family space. */
         patch: operations["update_photo"];
+        trace?: never;
+    };
+    "/api/photos/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What analysis found in one photo: tags, faces and where it was taken. */
+        get: operations["photo_details"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/photos/{id}/file": {
@@ -2698,6 +2895,31 @@ export interface components {
              */
             next_on: string;
         };
+        /** @description How far analysis of a household's library has come. */
+        AnalysisStatus: {
+            /**
+             * Format: int64
+             * @description Photos analysed with the current choices.
+             */
+            analysed: number;
+            /**
+             * Format: int64
+             * @description Faces found.
+             */
+            faces: number;
+            /** @description Photo capabilities turned on. */
+            on: components["schemas"]["Capability"][];
+            /**
+             * Format: int64
+             * @description People recognised.
+             */
+            people: number;
+            /**
+             * Format: int64
+             * @description Photos in the library, including those still being processed.
+             */
+            total: number;
+        };
         ApiToken: {
             /** Format: date-time */
             created_at: string;
@@ -3038,6 +3260,10 @@ export interface components {
             /** @description The household's name, typed again to confirm. */
             name: string;
         };
+        DeletedFaces: {
+            /** Format: int64 */
+            faces: number;
+        };
         Device: {
             app_version: string;
             /**
@@ -3192,6 +3418,10 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        DuplicateGroup: {
+            /** @description Best first: the largest image, then the largest file. */
+            photos: components["schemas"]["Photo"][];
+        };
         /**
          * @description Which version of an edited photo the phone sends.
          * @enum {string}
@@ -3269,6 +3499,19 @@ export interface components {
             tags?: string[];
             text?: string;
             title?: string;
+        };
+        /** @description One face in a photo. */
+        Face: {
+            /** @description x, y, width, height as fractions of the photo. */
+            box: number[];
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            person_id?: string | null;
+            person_name?: string | null;
+            /** Format: uuid */
+            photo_id: string;
         };
         FeedStatus: {
             active: boolean;
@@ -3876,6 +4119,13 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        MergePeople: {
+            /**
+             * Format: uuid
+             * @description The person the faces join; the merged person goes away.
+             */
+            into: string;
+        };
         /**
          * @description What a local model can be used for.
          * @enum {string}
@@ -4207,11 +4457,46 @@ export interface components {
             reward_minor: number;
             title: string;
         };
+        Person: {
+            /**
+             * Format: uuid
+             * @description The contact they are (Contacts app).
+             */
+            contact_id?: string | null;
+            /** @description x, y, width, height as fractions of the photo. */
+            cover_box: number[];
+            /**
+             * Format: uuid
+             * @description Their clearest face: the photo and the face's box in it.
+             */
+            cover_photo_id: string;
+            /** Format: date-time */
+            created_at: string;
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description `None` until a member names them. */
+            name?: string | null;
+            /**
+             * Format: int64
+             * @description Photos with them that the member can see.
+             */
+            photos: number;
+            /**
+             * Format: uuid
+             * @description The household member they are.
+             */
+            user_id?: string | null;
+        };
         Photo: {
             /** @description Waiting for a guardian to share it with the Family. */
             awaiting_approval: boolean;
+            /** @description A sentence describing it (when a provider describes photos). */
+            caption?: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description `document`, `receipt` or `screenshot` when analysis found it is one. */
+            document_kind?: string | null;
             /**
              * Format: int32
              * @description How long a video, or a Live Photo's motion, lasts.
@@ -4235,6 +4520,9 @@ export interface components {
              * @description The member whose own space holds it; `None` for the Family space.
              */
             owner_id?: string | null;
+            /** @description Where it was taken: the nearest city and its country (from GPS). */
+            place_city?: string | null;
+            place_country?: string | null;
             /** Format: int64 */
             size_bytes: number;
             /** @description `pending` until the thumbnail is made, then `ready` (or `failed`). */
@@ -4246,6 +4534,32 @@ export interface components {
             taken_at?: string | null;
             /** Format: int32 */
             width?: number | null;
+        };
+        /** @description What analysis found in one photo. */
+        PhotoDetails: {
+            faces: components["schemas"]["Face"][];
+            /** Format: double */
+            lat?: number | null;
+            /** Format: double */
+            lon?: number | null;
+            /** @description Tag labels (see the vocabulary), most likely first. */
+            tags: string[];
+        };
+        PhotoEvent: {
+            /** @description Where most of its photos were taken. */
+            city?: string | null;
+            country?: string | null;
+            /** @description Up to four photos spread over the event. */
+            cover_photo_ids: string[];
+            /** Format: date-time */
+            end: string;
+            /** Format: int64 */
+            photos: number;
+            /**
+             * Format: date-time
+             * @description The first photo's time: with `end`, what to search to open the event.
+             */
+            start: string;
         };
         /** @description Multipart upload form. */
         PhotoForm: {
@@ -4262,6 +4576,25 @@ export interface components {
         PhotoSupport: {
             /** @description ffmpeg is installed: videos get a poster and play in every browser. */
             video: boolean;
+        };
+        PlaceCount: {
+            city: string;
+            country: string;
+            /** Format: uuid */
+            cover_photo_id: string;
+            /** Format: date-time */
+            first_at: string;
+            /** Format: date-time */
+            last_at: string;
+            /**
+             * Format: double
+             * @description Where on the map: the middle of its photos.
+             */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            /** Format: int64 */
+            photos: number;
         };
         Pocket: {
             allowance?: null | components["schemas"]["Allowance"];
@@ -4787,6 +5120,17 @@ export interface components {
             title?: string | null;
             tz?: string | null;
         };
+        UpdateFace: {
+            /** @description Hide the face (not a face, or not worth naming), or show it again. */
+            hidden?: boolean | null;
+            /**
+             * Format: uuid
+             * @description Move the face to this person.
+             */
+            person_id?: string | null;
+            /** @description Take the face from its person (it is no one known). */
+            unassign?: boolean;
+        };
         UpdateFolder: {
             name?: string | null;
             /** Format: uuid */
@@ -4845,6 +5189,20 @@ export interface components {
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
+        };
+        UpdatePerson: {
+            /** @description Unlink the member and the contact. */
+            clear_links?: boolean;
+            /** Format: uuid */
+            contact_id?: string | null;
+            hidden?: boolean | null;
+            /** @description Empty clears the name. */
+            name?: string | null;
+            /**
+             * Format: uuid
+             * @description The member they are; `null` keeps it, use `clear_links` to unlink.
+             */
+            user_id?: string | null;
         };
         UpdatePhoto: {
             space?: null | components["schemas"]["Space"];
@@ -8572,6 +8930,128 @@ export interface operations {
             };
         };
     };
+    analysis_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisStatus"];
+                };
+            };
+        };
+    };
+    analyse_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisStatus"];
+                };
+            };
+        };
+    };
+    list_photo_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateGroup"][];
+                };
+            };
+        };
+    };
+    list_photo_events: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoEvent"][];
+                };
+            };
+        };
+    };
+    delete_faces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedFaces"];
+                };
+            };
+        };
+    };
+    update_face: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFace"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Face"];
+                };
+            };
+        };
+    };
     file_photos: {
         parameters: {
             query?: never;
@@ -8634,6 +9114,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Photo"][];
+                };
+            };
+        };
+    };
+    list_photo_people: {
+        parameters: {
+            query?: {
+                /** @description Include hidden people. */
+                hidden?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
+                };
+            };
+        };
+    };
+    update_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePerson"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+        };
+    };
+    merge_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergePeople"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+        };
+    };
+    list_photo_places: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceCount"][];
+                };
+            };
+        };
+    };
+    search_photos: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Words to look for: what the photo shows (when photo search is on), a tag, a caption, a
+                 *     place, a person's name or a file name.
+                 */
+                q?: string;
+                person_id?: string;
+                /** @description A city or a country. */
+                place?: string;
+                /** @description Taken at or after. */
+                from?: string;
+                /** @description Taken before. */
+                to?: string;
+                /** @description `photo`, `video` or `live`. */
+                kind?: string;
+                album_id?: string;
+                /** @description Only photos of documents, receipts and screenshots (`true`), or none of them (`false`). */
+                documents?: boolean;
+                space?: "all" | "mine" | "family";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPage"];
                 };
             };
         };
@@ -8724,6 +9335,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Photo"];
+                };
+            };
+        };
+    };
+    photo_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoDetails"];
                 };
             };
         };

@@ -65,7 +65,9 @@ async fn send_assistant_message(
     a: Auth,
     Json(input): Json<SendMessage>,
 ) -> Result<Json<SendResult>> {
-    Ok(Json(assistant::send(&s.db, &s.config.ai, &a, input).await?))
+    Ok(Json(
+        assistant::send(&s.db, &s.config.ai, &s.models, &a, input).await?,
+    ))
 }
 
 // ---------------------------------------------------------------- MCP
@@ -161,7 +163,7 @@ pub async fn mcp_post(
                 Ok(tz) => tz,
                 Err(e) => return rpc_error(id, -32602, &e.to_string()),
             };
-            let ctx = ToolCtx::of(&s.db, &s.config.ai, &a, tz);
+            let ctx = ToolCtx::of(&s.db, &s.config.ai, &s.models, &a, tz);
             let call = assistant::ToolCall {
                 id: String::new(),
                 name: name.into(),

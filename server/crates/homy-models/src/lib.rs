@@ -4,8 +4,11 @@
 //! sent anywhere.
 
 mod catalog;
+pub mod clip;
 mod download;
+pub mod faces;
 mod runtime;
+pub mod vision;
 
 pub use catalog::{Capability, Catalog, ModelFile, ModelSpec};
 pub use download::download;

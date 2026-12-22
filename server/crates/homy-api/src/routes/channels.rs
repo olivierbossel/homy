@@ -36,6 +36,7 @@ pub fn ctx(s: &AppState, household_id: Uuid) -> ChannelCtx {
         db: s.db.clone(),
         storage: s.storage.clone(),
         ai: s.config.ai.clone(),
+        models: s.models.clone(),
         apis: s.config.channels.clone(),
         household_id,
     }

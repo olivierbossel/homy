@@ -76,6 +76,25 @@ pub struct Probe {
     /// The container's format names, such as `mov,mp4,m4a,3gp,3g2,mj2`.
     pub container: String,
     pub taken_at: Option<DateTime<Utc>>,
+    /// Where it was filmed (latitude, longitude), from the QuickTime location tag.
+    pub location: Option<(f64, f64)>,
+}
+
+/// An ISO 6709 point such as `+46.2044+006.1432+375.000/`: latitude and longitude.
+pub fn parse_iso6709(s: &str) -> Option<(f64, f64)> {
+    let s = s.trim().trim_end_matches('/');
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (i, c) in s.char_indices().skip(1) {
+        if c == '+' || c == '-' {
+            parts.push(&s[start..i]);
+            start = i;
+        }
+    }
+    parts.push(&s[start..]);
+    let lat: f64 = parts.first()?.parse().ok()?;
+    let lon: f64 = parts.get(1)?.parse().ok()?;
+    ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some((lat, lon))
 }
 
 fn run(cmd: &mut Command) -> Result<Vec<u8>, String> {
@@ -156,6 +175,13 @@ pub fn read_probe(json: &Value) -> Probe {
             .to_string(),
         container: format["format_name"].as_str().unwrap_or("").to_string(),
         taken_at,
+        location: [
+            tags["com.apple.quicktime.location.ISO6709"].as_str(),
+            tags["location"].as_str(),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(parse_iso6709),
     }
 }
 
@@ -269,9 +295,11 @@ mod tests {
             ],
             "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "duration": "3.016",
                 "tags": {"creation_time": "2026-05-12T08:00:00.000000Z",
-                         "com.apple.quicktime.creationdate": "2026-05-12T10:00:00+0200"}}
+                         "com.apple.quicktime.creationdate": "2026-05-12T10:00:00+0200",
+                         "com.apple.quicktime.location.ISO6709": "+38.7223-009.1393+012.000/"}}
         }));
         assert_eq!(p.duration_ms, Some(3016));
+        assert_eq!(p.location, Some((38.7223, -9.1393)));
         assert_eq!((p.width, p.height), (Some(1080), Some(1920)));
         assert_eq!(p.codec, "hevc");
         assert_eq!(
@@ -298,6 +326,18 @@ mod tests {
             "format": {"tags": {"creation_time": "1970-01-01T00:00:00Z"}}
         }));
         assert_eq!(epoch.taken_at, None);
+        assert_eq!(epoch.location, None);
+    }
+
+    #[test]
+    fn iso6709_points() {
+        assert_eq!(parse_iso6709("+46.2044+006.1432/"), Some((46.2044, 6.1432)));
+        assert_eq!(
+            parse_iso6709("-33.8688+151.2093+010.5/"),
+            Some((-33.8688, 151.2093))
+        );
+        assert_eq!(parse_iso6709("+95.0+006.1/"), None);
+        assert_eq!(parse_iso6709("nowhere"), None);
     }
 
     /// A 2-second HEVC clip made with ffmpeg; skipped where ffmpeg isn't installed.

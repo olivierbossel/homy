@@ -121,6 +121,15 @@ export async function signedIn(
 
 /** A valid PNG of one colour (`width`×`height`), for photo uploads. */
 export function png(width = 64, height = 48, rgb: [number, number, number] = [220, 140, 60]) {
+  return pngOf(width, height, () => rgb);
+}
+
+/** A valid PNG whose pixel at (x, y) is `pixel(x / width, y / height)`. */
+export function pngOf(
+  width: number,
+  height: number,
+  pixel: (x: number, y: number) => [number, number, number],
+) {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
     const out = Buffer.alloc(12 + data.length);
@@ -133,8 +142,13 @@ export function png(width = 64, height = 48, rgb: [number, number, number] = [22
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header.set([8, 2, 0, 0, 0], 8);
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(width).fill(rgb).flat())]);
-  const pixels = zlib.deflateSync(Buffer.concat(Array(height).fill(row)));
+  const rows = Array.from({ length: height }, (_, y) =>
+    Buffer.concat([
+      Buffer.from([0]),
+      Buffer.from(Array.from({ length: width }, (_, x) => pixel(x / width, y / height)).flat()),
+    ]),
+  );
+  const pixels = zlib.deflateSync(Buffer.concat(rows));
   return new Uint8Array(
     Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),

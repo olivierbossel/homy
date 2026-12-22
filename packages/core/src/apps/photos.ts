@@ -363,3 +363,159 @@ export function photoMonth(p: Photo): string {
   const d = new Date(p.taken_at ?? p.created_at);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
+
+// ---------------------------------------------------------------- what analysis finds
+
+export type Person = Schemas["Person"];
+export type Face = Schemas["Face"];
+export type PhotoPlace = Schemas["PlaceCount"];
+export type PhotoEvent = Schemas["PhotoEvent"];
+export type DuplicateGroup = Schemas["DuplicateGroup"];
+export type PhotoSearch = {
+  q?: string;
+  person_id?: string;
+  place?: string;
+  from?: string;
+  to?: string;
+  kind?: "photo" | "video" | "live";
+  album_id?: string;
+  documents?: boolean;
+  space?: SpaceFilter;
+};
+
+/** Whether a search asks for anything. */
+export function isSearch(s: PhotoSearch | null | undefined): s is PhotoSearch {
+  return !!s && Object.values(s).some((v) => v !== undefined && v !== "");
+}
+
+/** Photos matching a search, best first. Off while the search is empty. */
+export function usePhotoSearch(search: PhotoSearch | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  const query = Object.fromEntries(
+    Object.entries(search ?? {}).filter(([, v]) => v !== undefined && v !== ""),
+  ) as PhotoSearch;
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "search", query],
+    enabled: on && isSearch(query),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/photos/search", { params: { query: { ...query, limit: 300 } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The people recognised in photos the member can see, most photographed first. */
+export function usePeople(hidden = false) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "people", hidden],
+    enabled: on,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/photos/people", { params: { query: { hidden } } })),
+  });
+}
+
+export function useUpdatePerson() {
+  return usePhotoMutation(async (api, { id, ...body }: { id: string } & Schemas["UpdatePerson"]) =>
+    unwrap(await api.PATCH("/api/photos/people/{id}", { params: { path: { id } }, body })),
+  );
+}
+
+export function useMergePerson() {
+  return usePhotoMutation(async (api, { id, into }: { id: string; into: string }) =>
+    unwrap(
+      await api.POST("/api/photos/people/{id}/merge", {
+        params: { path: { id } },
+        body: { into },
+      }),
+    ),
+  );
+}
+
+/** What analysis found in a photo: tags, faces, coordinates. */
+export function usePhotoDetails(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "details", id],
+    enabled: !!id,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/photos/{id}/details", { params: { path: { id: id ?? "" } } })),
+  });
+}
+
+export function useUpdateFace() {
+  return usePhotoMutation(async (api, { id, ...body }: { id: string } & Schemas["UpdateFace"]) =>
+    unwrap(await api.PATCH("/api/photos/faces/{id}", { params: { path: { id } }, body })),
+  );
+}
+
+/** Delete every face and person of the household (owner). */
+export function useDeleteFaces() {
+  return usePhotoMutation(async (api, _: undefined) =>
+    unwrap(await api.DELETE("/api/photos/faces", {})),
+  );
+}
+
+export function usePhotoPlaces() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "places"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/photos/places")),
+  });
+}
+
+export function usePhotoEvents() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "events"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/photos/events", { params: { query: {} } })),
+  });
+}
+
+/** The search that opens an event: from its first photo to just after its last. */
+export function eventSearch(e: PhotoEvent): PhotoSearch {
+  return { from: e.start, to: new Date(new Date(e.end).getTime() + 1000).toISOString() };
+}
+
+export function usePhotoDuplicates() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "duplicates"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/photos/duplicates")),
+  });
+}
+
+/** How far analysis has come; refreshes while photos wait for it. */
+export function usePhotoAnalysis() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "analysis"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/photos/analysis")),
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      return d && d.on.length > 0 && d.analysed < d.total ? 4000 : false;
+    },
+  });
+}
+
+export function useAnalyseLibrary() {
+  return usePhotoMutation(async (api, _: undefined) =>
+    unwrap(await api.POST("/api/photos/analysis")),
+  );
+}

@@ -11,6 +11,7 @@ pub mod contacts;
 pub mod devices;
 pub mod documents;
 pub mod invoices;
+pub mod photo_insights;
 pub mod photos;
 pub mod shopping;
 pub mod subscriptions;

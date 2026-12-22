@@ -119,6 +119,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ahash"
+version = "0.8.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
+dependencies = [
+ "cfg-if",
+ "getrandom 0.4.4",
+ "once_cell",
+ "serde",
+ "version_check",
+ "zerocopy",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1901,6 +1915,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "csv",
+ "flate2",
  "hex",
  "hmac 0.12.1",
  "homy-ai",
@@ -1958,6 +1973,8 @@ dependencies = [
  "axum",
  "futures-util",
  "hex",
+ "image",
+ "instant-clip-tokenizer",
  "ort",
  "reqwest",
  "serde",
@@ -2358,6 +2375,16 @@ checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
  "block-padding 0.4.2",
  "hybrid-array",
+]
+
+[[package]]
+name = "instant-clip-tokenizer"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0da25dbe969d80a15bac118a46e8a372934595d3287195b473fe94cc209e902"
+dependencies = [
+ "ahash",
+ "regex",
 ]
 
 [[package]]

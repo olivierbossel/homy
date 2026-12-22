@@ -30,6 +30,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
         .merge(upload)
+        .merge(super::photo_insights::router())
         .routes(routes!(list_photos))
         .routes(routes!(photo_months))
         .routes(routes!(get_photo, update_photo, delete_photo))

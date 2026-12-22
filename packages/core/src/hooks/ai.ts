@@ -85,7 +85,11 @@ export function useSetAiCapability() {
           body,
         }),
       ),
-    onSuccess: (data) => qc.setQueryData(keys.ai(hid), data),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.ai(hid), data);
+      // A photo capability's new choice starts analysing the library.
+      void qc.invalidateQueries({ queryKey: ["photos", hid, "analysis"] });
+    },
   });
 }
 

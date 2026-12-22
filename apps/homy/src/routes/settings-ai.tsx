@@ -7,8 +7,12 @@ import {
   providerServes,
   type Schemas,
   useAiSettings,
+  useAnalyseLibrary,
+  useAppEnabled,
   useDeleteAiProvider,
+  useDeleteFaces,
   useMe,
+  usePhotoAnalysis,
   useSaveAiProvider,
   useSetAiCapability,
   useTestAiCapability,
@@ -81,8 +85,112 @@ export function AiSettingsPanel() {
         </ul>
         {!canEdit && <p className="mt-4 text-sm text-muted-foreground">{t("ai.adminOnly")}</p>}
       </Section>
+      <PhotoAnalysis canEdit={canEdit} isOwner={me?.role === "owner"} />
       <Providers data={data} canEdit={canEdit} />
     </div>
+  );
+}
+
+/** How far photo analysis has come; analyse again, or delete all face data (owner). */
+function PhotoAnalysis({ canEdit, isOwner }: { canEdit: boolean; isOwner: boolean }) {
+  const { t, i18n } = useTranslation();
+  const photosOn = useAppEnabled("photos");
+  const status = usePhotoAnalysis().data;
+  const analyse = useAnalyseLibrary();
+  const deleteFaces = useDeleteFaces();
+  const [confirm, setConfirm] = useState(false);
+  if (!photosOn || !status) return null;
+  const n = (x: number) => x.toLocaleString(i18n.language);
+  const pct = status.total ? Math.round((status.analysed / status.total) * 100) : 100;
+  return (
+    <Section title={t("ai.analysisTitle")} hint={t("ai.analysisHint")}>
+      {status.on.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("ai.analysisOff")}</p>
+      ) : (
+        <div className="grid gap-2">
+          <p className="text-sm tabular-nums" role="status">
+            {t("ai.analysisProgress", { done: n(status.analysed), total: n(status.total) })}
+          </p>
+          <div
+            className="h-1.5 overflow-hidden rounded-full bg-secondary"
+            role="progressbar"
+            aria-label={t("ai.analysisTitle")}
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          {status.on.includes("faces") && (
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {t("ai.facesCount", { count: status.faces })} ·{" "}
+              {t("ai.peopleCount", { count: status.people })}
+            </p>
+          )}
+        </div>
+      )}
+      {(canEdit || isOwner) && (
+        <div className="mt-5 flex flex-wrap gap-2">
+          {canEdit && status.on.length > 0 && (
+            <Button
+              variant="outline"
+              className="rounded-full"
+              disabled={analyse.isPending}
+              onClick={() =>
+                analyse.mutate(undefined, {
+                  onSuccess: () => toast.success(t("ai.analyseQueued")),
+                  onError: (e) => toast.error(errorMessage(e, t)),
+                })
+              }
+            >
+              {t("ai.analyseAgain")}
+            </Button>
+          )}
+          {isOwner && status.faces > 0 && (
+            <Button
+              variant="ghost"
+              className="rounded-full text-destructive"
+              onClick={() => setConfirm(true)}
+            >
+              <Trash2 />
+              {t("ai.deleteFaces")}
+            </Button>
+          )}
+        </div>
+      )}
+      <Dialog open={confirm} onOpenChange={setConfirm}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("ai.deleteFacesTitle")}</DialogTitle>
+            <DialogDescription>{t("ai.deleteFacesHint")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" className="rounded-full" onClick={() => setConfirm(false)}>
+              {t("photos.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              className="rounded-full px-6"
+              disabled={deleteFaces.isPending}
+              onClick={() =>
+                deleteFaces.mutate(undefined, {
+                  onSuccess: () => {
+                    toast.success(t("ai.facesDeleted"));
+                    setConfirm(false);
+                  },
+                  onError: (e) => toast.error(errorMessage(e, t)),
+                })
+              }
+            >
+              {t("ai.deleteFaces")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Section>
   );
 }
 

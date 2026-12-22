@@ -105,6 +105,19 @@ impl Runtime {
             .retain(|p, _| !p.starts_with(&dir));
     }
 
+    /// The element type of each input of a model file.
+    pub fn input_types(&self, spec: &ModelSpec, file: &str) -> Result<Vec<TensorElementType>> {
+        let session = self.session(spec, file)?;
+        let s = session.lock().unwrap();
+        Ok(s.inputs()
+            .iter()
+            .map(|i| match i.dtype() {
+                ValueType::Tensor { ty, .. } => *ty,
+                _ => TensorElementType::Float32,
+            })
+            .collect())
+    }
+
     /// Run one file of a model with `inputs`, in the model's input order.
     pub async fn run(
         &self,

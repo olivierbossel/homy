@@ -71,6 +71,8 @@ pub fn system_prompt(ctx: &AuthContext) -> String {
 pub struct ToolCtx<'a> {
     pub db: &'a PgPool,
     pub ai: &'a AiDefaults,
+    /// Models downloaded to this server.
+    pub models: &'a crate::models::Models,
     pub household_id: Uuid,
     pub user_id: Uuid,
     pub tz: Tz,
@@ -84,10 +86,17 @@ pub struct ToolCtx<'a> {
 
 impl<'a> ToolCtx<'a> {
     /// The tool context of an authenticated member.
-    pub fn of(db: &'a PgPool, ai: &'a AiDefaults, a: &AuthContext, tz: Tz) -> Self {
+    pub fn of(
+        db: &'a PgPool,
+        ai: &'a AiDefaults,
+        models: &'a crate::models::Models,
+        a: &AuthContext,
+        tz: Tz,
+    ) -> Self {
         ToolCtx {
             db,
             ai,
+            models,
             household_id: a.household_id,
             user_id: a.user_id,
             tz,
@@ -330,6 +339,7 @@ pub fn item_links(tool: &str, content: &str) -> Vec<ItemLink> {
             .unwrap_or_default(),
         "search_documents" => many("document", &v["documents"], "id", "title", None),
         "find_photos" => many("photo", &v["photos"], "id", "taken", None),
+        "search_photos" => many("photo", &v["photos"], "id", "label", None),
         "search_contacts" => many("contact", &v["contacts"], "id", "name", None),
         "contact_details" => one("contact", &v["contact"], "id", "name", None)
             .into_iter()
@@ -566,6 +576,7 @@ pub async fn delete_conversation(
 pub async fn send(
     db: &PgPool,
     defaults: &AiDefaults,
+    models: &crate::models::Models,
     member: &AuthContext,
     input: SendMessage,
 ) -> Result<SendResult> {
@@ -622,7 +633,7 @@ pub async fn send(
     added.push(append(db, conversation_id, &mut seq, &user).await?);
     history.push(user);
 
-    let ctx = ToolCtx::of(db, defaults, member, tz);
+    let ctx = ToolCtx::of(db, defaults, models, member, tz);
     let specs = tools(ctx.apps, ctx.can_write);
     let system = system_prompt(member);
     let mut usage = homy_ai::Usage::default();
@@ -755,11 +766,11 @@ mod tests {
     #[test]
     fn tool_names_are_unique_and_schemas_are_objects() {
         let t = tools(AppSet::all(), true);
-        assert_eq!(t.len(), 16);
+        assert_eq!(t.len(), 17);
         let none = tools(AppSet::none(), true);
         assert_eq!(none.len(), 1);
         let read_only = tools(AppSet::all(), false);
-        assert_eq!(read_only.len(), 12);
+        assert_eq!(read_only.len(), 13);
         assert!(read_only.iter().all(|t| !apps::is_write(&t.name)));
         for app in AppId::ALL {
             assert!(

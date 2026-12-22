@@ -59,7 +59,14 @@ owner or an admin:
   600 MB (CLIP) and 16 to 190 MB (faces) in `$HOMY_DATA_DIR/models`. The InsightFace models are
   licensed for non-commercial use only.
 - **Faces** are biometric data: Homy only analyses them with models on this server, and only once
-  the owner turns it on. Photo analysis is off by default.
+  the owner turns it on. Photo analysis is off by default. Face features never leave the server,
+  deleting a photo deletes its faces, and the owner can delete every face and person at once in
+  **Settings → AI → Photo analysis**.
+- **Photo analysis** runs in the background as photos arrive. When a choice changes, photos already
+  there are analysed again in batches; **Settings → AI** shows how far it has come.
+- **Places** need no AI: the server reads the GPS position of photos and videos and names the
+  nearest town from a built-in list (GeoNames cities of 1,000 people or more, licensed
+  CC BY 4.0, see `server/crates/homy-core/data/README.md`). No position is sent anywhere.
 - **Off**: Homy works without AI. You then fill in scanned items yourself.
 
 On a server without internet access, put the model files somewhere the server can read and point

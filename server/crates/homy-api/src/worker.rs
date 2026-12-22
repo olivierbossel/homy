@@ -70,6 +70,31 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(photos::analysis::ANALYZE_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "photo_id")?;
+                    photos::analysis::analyze(&s.db, &s.storage, &s.config.ai, &s.models, id)
+                        .await
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(photos::analysis::BACKFILL_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let hid = job.household_id.ok_or("job has no household")?;
+                    photos::analysis::backfill_batch(&s.db, &s.storage, &s.config.ai, &s.models, hid)
+                        .await
+                        .map(|n| tracing::info!(household = %hid, analysed = n, "photos analysed"))
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .handler(place::PLACE_JOB, {
             let s = state.clone();
             move |job: Job| {

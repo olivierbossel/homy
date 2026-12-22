@@ -259,6 +259,21 @@ async fn run_download(db: PgPool, m: Arc<Models>, spec: ModelSpec) {
     .bind(error)
     .execute(&db)
     .await;
+    if result.is_ok() {
+        // Households that chose it before it was here analyse their photos now.
+        let households: Vec<uuid::Uuid> = sqlx::query_scalar(
+            "SELECT DISTINCT household_id FROM ai_capabilities WHERE model_id = $1",
+        )
+        .bind(&spec.id)
+        .fetch_all(&db)
+        .await
+        .unwrap_or_default();
+        for h in households {
+            if let Err(e) = crate::photos::analysis::backfill(&db, h).await {
+                tracing::warn!(household = %h, "cannot queue photo analysis: {e}");
+            }
+        }
+    }
 }
 
 /// Downloads cut short by a restart are marked failed, to be started again.

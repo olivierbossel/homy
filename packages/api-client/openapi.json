@@ -4925,6 +4925,168 @@
         }
       }
     },
+    "/api/photos/analysis": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "How far analysis of the household's photos has come.",
+        "operationId": "analysis_status",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Analyse the photos not yet analysed with the household's current choices (admin).",
+        "operationId": "analyse_library",
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/duplicates": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Photos that look the same, best first in each group.",
+        "operationId": "list_photo_duplicates",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateGroup"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/events": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Photos taken close together, as events, newest first. Open one with `GET /photos/search`\nfrom its start to just after its end.",
+        "operationId": "list_photo_events",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PhotoEvent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/faces": {
+      "delete": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Delete every face and person of the household (owner). Turn faces off in Settings → AI first,\nor photos are analysed for faces again.",
+        "operationId": "delete_faces",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedFaces"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/faces/{id}": {
+      "patch": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Move a face to another person, take it from its person, or hide it.",
+        "operationId": "update_face",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Face"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos/file": {
       "post": {
         "tags": [
@@ -5025,6 +5187,278 @@
                   "items": {
                     "$ref": "#/components/schemas/Photo"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/people": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "The people recognised in photos the member can see, most photographed first.",
+        "operationId": "list_photo_people",
+        "parameters": [
+          {
+            "name": "hidden",
+            "in": "query",
+            "description": "Include hidden people.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Person"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/people/{id}": {
+      "patch": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Name a person, hide them, or link them to a member or a contact.",
+        "operationId": "update_person",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePerson"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/people/{id}/merge": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Merge a person into another: the same person recognised twice.",
+        "operationId": "merge_person",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergePeople"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/places": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Where the member's photos were taken, most photographed first.",
+        "operationId": "list_photo_places",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceCount"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/search": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Search photos by what they show (with photo search on), tags, captions, places, people's\nnames and file names, with filters. Best matches first.",
+        "operationId": "search_photos",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to look for: what the photo shows (when photo search is on), a tag, a caption, a\nplace, a person's name or a file name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "place",
+            "in": "query",
+            "description": "A city or a country.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Taken at or after.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Taken before.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`photo`, `video` or `live`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "album_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "documents",
+            "in": "query",
+            "description": "Only photos of documents, receipts and screenshots (`true`), or none of them (`false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Filter of list endpoints: everything visible, my own space, or the Family space.",
+              "enum": [
+                "all",
+                "mine",
+                "family"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPage"
                 }
               }
             }
@@ -5142,6 +5576,38 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/{id}/details": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "What analysis found in one photo: tags, faces and where it was taken.",
+        "operationId": "photo_details",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoDetails"
                 }
               }
             }
@@ -7566,6 +8032,46 @@
           }
         }
       },
+      "AnalysisStatus": {
+        "type": "object",
+        "description": "How far analysis of a household's library has come.",
+        "required": [
+          "on",
+          "total",
+          "analysed",
+          "faces",
+          "people"
+        ],
+        "properties": {
+          "analysed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos analysed with the current choices."
+          },
+          "faces": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Faces found."
+          },
+          "on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "description": "Photo capabilities turned on."
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People recognised."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos in the library, including those still being processed."
+          }
+        }
+      },
       "ApiToken": {
         "type": "object",
         "required": [
@@ -8567,6 +9073,19 @@
           }
         }
       },
+      "DeletedFaces": {
+        "type": "object",
+        "required": [
+          "faces"
+        ],
+        "properties": {
+          "faces": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Device": {
         "type": "object",
         "required": [
@@ -8906,6 +9425,21 @@
           }
         }
       },
+      "DuplicateGroup": {
+        "type": "object",
+        "required": [
+          "photos"
+        ],
+        "properties": {
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Photo"
+            },
+            "description": "Best first: the largest image, then the largest file."
+          }
+        }
+      },
       "EditedVersions": {
         "type": "string",
         "description": "Which version of an edited photo the phone sends.",
@@ -9110,6 +9644,50 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "Face": {
+        "type": "object",
+        "description": "One face in a photo.",
+        "required": [
+          "id",
+          "photo_id",
+          "box",
+          "hidden"
+        ],
+        "properties": {
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "x, y, width, height as fractions of the photo."
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "person_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "photo_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -10902,6 +11480,19 @@
           }
         }
       },
+      "MergePeople": {
+        "type": "object",
+        "required": [
+          "into"
+        ],
+        "properties": {
+          "into": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person the faces join; the merged person goes away."
+          }
+        }
+      },
       "ModelCapability": {
         "type": "string",
         "description": "What a local model can be used for.",
@@ -11846,6 +12437,71 @@
           }
         }
       },
+      "Person": {
+        "type": "object",
+        "required": [
+          "id",
+          "hidden",
+          "photos",
+          "cover_photo_id",
+          "cover_box",
+          "created_at"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The contact they are (Contacts app)."
+          },
+          "cover_box": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "x, y, width, height as fractions of the photo."
+          },
+          "cover_photo_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Their clearest face: the photo and the face's box in it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` until a member names them."
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos with them that the member can see."
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The household member they are."
+          }
+        }
+      },
       "Photo": {
         "type": "object",
         "required": [
@@ -11863,9 +12519,23 @@
             "type": "boolean",
             "description": "Waiting for a guardian to share it with the Family."
           },
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A sentence describing it (when a provider describes photos)."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "document_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`document`, `receipt` or `screenshot` when analysis found it is one."
           },
           "duration_ms": {
             "type": [
@@ -11912,6 +12582,19 @@
             "format": "uuid",
             "description": "The member whose own space holds it; `None` for the Family space."
           },
+          "place_city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it was taken: the nearest city and its country (from GPS)."
+          },
+          "place_country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "size_bytes": {
             "type": "integer",
             "format": "int64"
@@ -11934,6 +12617,88 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "PhotoDetails": {
+        "type": "object",
+        "description": "What analysis found in one photo.",
+        "required": [
+          "tags",
+          "faces"
+        ],
+        "properties": {
+          "faces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Face"
+            }
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "lon": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tag labels (see the vocabulary), most likely first."
+          }
+        }
+      },
+      "PhotoEvent": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "photos",
+          "cover_photo_ids"
+        ],
+        "properties": {
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where most of its photos were taken."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cover_photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Up to four photos spread over the event."
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The first photo's time: with `end`, what to search to open the event."
           }
         }
       },
@@ -11985,6 +12750,52 @@
           "video": {
             "type": "boolean",
             "description": "ffmpeg is installed: videos get a poster and play in every browser."
+          }
+        }
+      },
+      "PlaceCount": {
+        "type": "object",
+        "required": [
+          "city",
+          "country",
+          "photos",
+          "lat",
+          "lon",
+          "cover_photo_id",
+          "first_at",
+          "last_at"
+        ],
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "cover_photo_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "first_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "description": "Where on the map: the middle of its photos."
+          },
+          "lon": {
+            "type": "number",
+            "format": "double"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -13586,6 +14397,30 @@
           }
         }
       },
+      "UpdateFace": {
+        "type": "object",
+        "properties": {
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hide the face (not a face, or not worth naming), or show it again."
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Move the face to this person."
+          },
+          "unassign": {
+            "type": "boolean",
+            "description": "Take the face from its person (it is no one known)."
+          }
+        }
+      },
       "UpdateFolder": {
         "type": "object",
         "properties": {
@@ -13846,6 +14681,43 @@
         "properties": {
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "UpdatePerson": {
+        "type": "object",
+        "properties": {
+          "clear_links": {
+            "type": "boolean",
+            "description": "Unlink the member and the contact."
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty clears the name."
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member they are; `null` keeps it, use `clear_links` to unlink."
           }
         }
       },

@@ -128,3 +128,98 @@ async fn builtin_face_model_downloads_and_runs() {
         .unwrap();
     Runtime::new(store, 1, 2).self_test(spec).await.unwrap();
 }
+
+/// The real CLIP and face models on real photos. Needs `HOMY_TEST_MODELS` (a folder holding the
+/// downloaded `clip-vit-b-32` and `faces-buffalo-s`) and `HOMY_TEST_FACES` (two photos of one person,
+/// `a1.jpg` and `a2.jpg`, and one of someone else, `b.jpg`).
+/// `cargo test -p homy-models --test models -- --ignored real_models`
+#[tokio::test]
+#[ignore]
+async fn real_models_understand_photos() {
+    use homy_models::vision::dot;
+    let (Ok(models), Ok(faces)) = (
+        std::env::var("HOMY_TEST_MODELS"),
+        std::env::var("HOMY_TEST_FACES"),
+    ) else {
+        panic!("set HOMY_TEST_MODELS and HOMY_TEST_FACES");
+    };
+    let c = Catalog::builtin();
+    let rt = Runtime::new(Store::new(models), 1, 4);
+
+    // CLIP: a red picture is closer to "red" than to "blue"; a portrait to a man than a receipt.
+    let clip = c.get("clip-vit-b-32").unwrap();
+    let red = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        300,
+        300,
+        image::Rgb([220, 20, 20]),
+    ));
+    let v = rt.clip_image(clip, &red).await.unwrap();
+    assert_eq!(v.len(), 512);
+    let t_red = rt.clip_text(clip, "a red square").await.unwrap();
+    let t_blue = rt.clip_text(clip, "a blue square").await.unwrap();
+    assert!(dot(&v, &t_red) > dot(&v, &t_blue));
+    let portrait = image::open(Path::new(&faces).join("a1.jpg")).unwrap();
+    let p = rt.clip_image(clip, &portrait).await.unwrap();
+    let man = rt.clip_text(clip, "a photo of a man").await.unwrap();
+    let receipt = rt.clip_text(clip, "a photo of a receipt").await.unwrap();
+    assert!(dot(&p, &man) > dot(&p, &receipt));
+
+    // Faces: one per portrait; the same person is closer than someone else.
+    let det = c.get("faces-buffalo-s").unwrap();
+    let mut emb = Vec::new();
+    for f in ["a1.jpg", "a2.jpg", "b.jpg"] {
+        let img = image::open(Path::new(&faces).join(f)).unwrap();
+        let found = rt.faces(det, &img, 0.5).await.unwrap();
+        assert_eq!(
+            found.len(),
+            1,
+            "{f}: {:?}",
+            found.iter().map(|f| f.detection.score).collect::<Vec<_>>()
+        );
+        emb.push(found[0].embedding.clone());
+    }
+    let same = dot(&emb[0], &emb[1]);
+    let other = dot(&emb[0], &emb[2]);
+    eprintln!("same person {same:.3}, other person {other:.3}");
+    assert!(same > other + 0.1, "same {same}, other {other}");
+}
+
+/// The fake face models of the end-to-end tests go through the real pipeline: one face per
+/// photo, and the same person for photos of the same colour.
+#[tokio::test]
+async fn fake_face_models_find_one_person_per_colour() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../e2e/fixtures/models");
+    let c = Catalog::from_file(&fixtures.join("catalog.json")).unwrap();
+    let spec = c.get("test-faces").unwrap();
+    let dir = tmp("fake-faces");
+    let store = Store::new(dir.join("models"));
+    download(&reqwest::Client::new(), &store, spec, |_| ())
+        .await
+        .unwrap();
+    let runtime = Runtime::new(store, 1, 1);
+    runtime.self_test(spec).await.unwrap();
+    let photo = |rgb: [u8; 3]| {
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(200, 150, image::Rgb(rgb)))
+    };
+    let face = |img| {
+        let runtime = &runtime;
+        async move {
+            let mut f = runtime.faces(spec, &img, 0.5).await.unwrap();
+            assert_eq!(f.len(), 1);
+            f.remove(0)
+        }
+    };
+    let a1 = face(photo([220, 140, 60])).await;
+    let a2 = face(photo([221, 141, 61])).await;
+    let b = face(photo([60, 140, 220])).await;
+    let [x1, y1, x2, y2] = a1.detection.bbox;
+    assert!(
+        x1 > 40.0 && x2 < 160.0 && y1 > 10.0 && y2 < 140.0,
+        "{:?}",
+        a1.detection.bbox
+    );
+    let sim = |x: &[f32], y: &[f32]| homy_models::vision::dot(x, y);
+    assert!(sim(&a1.embedding, &a2.embedding) > 0.99);
+    assert!(sim(&a1.embedding, &b.embedding) < 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+}
