@@ -15,6 +15,7 @@ import { RegisterPage } from "@/routes/register";
 import { SettingsPage } from "@/routes/settings";
 import { TodayPage } from "@/routes/today";
 import { AccountsPage } from "./routes/accounts";
+import { BudgetPage } from "./routes/budget";
 import { DocumentsPage } from "./routes/documents";
 import { InboxPage } from "./routes/inbox";
 import { InvoicesPage } from "./routes/invoices";
@@ -43,6 +44,7 @@ function Public() {
 /** Built module screens; anything else shows the placeholder. */
 const pages: Record<string, () => React.JSX.Element> = {
   accounts: AccountsPage,
+  budget: BudgetPage,
   documents: DocumentsPage,
   inbox: InboxPage,
   invoices: InvoicesPage,

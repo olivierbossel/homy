@@ -342,6 +342,226 @@
         }
       }
     },
+    "/api/budget": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "operationId": "get_budget",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`; defaults to the month of `today`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "months",
+            "in": "query",
+            "description": "History length in months (default 6).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetMonth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budget/history": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Spending and income for the months up to `month`.",
+        "operationId": "budget_history",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`; defaults to the month of `today`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "months",
+            "in": "query",
+            "description": "History length in months (default 6).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MonthTotals"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budget/suggestions": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Average monthly spending per expense category over the last 3 full months.",
+        "operationId": "budget_suggestions",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`; defaults to the month of `today`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "months",
+            "in": "query",
+            "description": "History length in months (default 6).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BudgetSuggestion"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budget/{category_id}": {
+      "put": {
+        "tags": [
+          "budget"
+        ],
+        "operationId": "set_budget",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBudget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "budget"
+        ],
+        "operationId": "remove_budget",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/categories": {
       "get": {
         "tags": [
@@ -2512,6 +2732,114 @@
           }
         }
       },
+      "BudgetLine": {
+        "type": "object",
+        "required": [
+          "category_id",
+          "spent_minor"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planned_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` when the category has spending but no budget."
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spending this month (refunds subtract; may be negative)."
+          }
+        }
+      },
+      "BudgetMonth": {
+        "type": "object",
+        "required": [
+          "month",
+          "currency",
+          "lines",
+          "planned_minor",
+          "spent_planned_minor",
+          "spent_minor",
+          "uncategorized_minor",
+          "income_minor",
+          "days_in_month",
+          "days_elapsed"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "days_elapsed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days elapsed, counting `today` (0 for future months, all for past ones).",
+            "minimum": 0
+          },
+          "days_in_month": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "income_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetLine"
+            }
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the month."
+          },
+          "planned_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All spending (budgeted, unbudgeted and uncategorised)."
+          },
+          "spent_planned_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spending in budgeted categories."
+          },
+          "uncategorized_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BudgetSuggestion": {
+        "type": "object",
+        "required": [
+          "category_id",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Average monthly spending over the last 3 full months, rounded up to a major unit."
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Category": {
         "type": "object",
         "required": [
@@ -3450,6 +3778,28 @@
           }
         }
       },
+      "MonthTotals": {
+        "type": "object",
+        "required": [
+          "month",
+          "spent_minor",
+          "income_minor"
+        ],
+        "properties": {
+          "income_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "NewAccount": {
         "type": "object",
         "required": [
@@ -3849,6 +4199,18 @@
           },
           "rule": {
             "$ref": "#/components/schemas/CategoryRule"
+          }
+        }
+      },
+      "SetBudget": {
+        "type": "object",
+        "required": [
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

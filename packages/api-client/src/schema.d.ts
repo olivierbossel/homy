@@ -139,6 +139,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_budget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/budget/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Spending and income for the months up to `month`. */
+        get: operations["budget_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/budget/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Average monthly spending per expense category over the last 3 full months. */
+        get: operations["budget_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/budget/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_budget"];
+        post?: never;
+        delete: operations["remove_budget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -836,6 +902,61 @@ export interface components {
             token: string;
             user: components["schemas"]["User"];
         };
+        BudgetLine: {
+            /** Format: uuid */
+            category_id: string;
+            /**
+             * Format: int64
+             * @description `null` when the category has spending but no budget.
+             */
+            planned_minor?: number | null;
+            /**
+             * Format: int64
+             * @description Spending this month (refunds subtract; may be negative).
+             */
+            spent_minor: number;
+        };
+        BudgetMonth: {
+            currency: string;
+            /**
+             * Format: int32
+             * @description Days elapsed, counting `today` (0 for future months, all for past ones).
+             */
+            days_elapsed: number;
+            /** Format: int32 */
+            days_in_month: number;
+            /** Format: int64 */
+            income_minor: number;
+            lines: components["schemas"]["BudgetLine"][];
+            /**
+             * Format: date
+             * @description First day of the month.
+             */
+            month: string;
+            /** Format: int64 */
+            planned_minor: number;
+            /**
+             * Format: int64
+             * @description All spending (budgeted, unbudgeted and uncategorised).
+             */
+            spent_minor: number;
+            /**
+             * Format: int64
+             * @description Spending in budgeted categories.
+             */
+            spent_planned_minor: number;
+            /** Format: int64 */
+            uncategorized_minor: number;
+        };
+        BudgetSuggestion: {
+            /**
+             * Format: int64
+             * @description Average monthly spending over the last 3 full months, rounded up to a major unit.
+             */
+            amount_minor: number;
+            /** Format: uuid */
+            category_id: string;
+        };
         Category: {
             color: string;
             /** Format: uuid */
@@ -1125,6 +1246,14 @@ export interface components {
             payee?: string;
             reference?: string;
         };
+        MonthTotals: {
+            /** Format: int64 */
+            income_minor: number;
+            /** Format: date */
+            month: string;
+            /** Format: int64 */
+            spent_minor: number;
+        };
         NewAccount: {
             /** @description Defaults to the household currency. */
             currency?: string | null;
@@ -1258,6 +1387,10 @@ export interface components {
              */
             applied: number;
             rule: components["schemas"]["CategoryRule"];
+        };
+        SetBudget: {
+            /** Format: int64 */
+            amount_minor: number;
         };
         StatementForm: {
             /**
@@ -1769,6 +1902,126 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuthSession"];
                 };
+            };
+        };
+    };
+    get_budget: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`; defaults to the month of `today`. */
+                month?: string;
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+                /** @description History length in months (default 6). */
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetMonth"];
+                };
+            };
+        };
+    };
+    budget_history: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`; defaults to the month of `today`. */
+                month?: string;
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+                /** @description History length in months (default 6). */
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthTotals"][];
+                };
+            };
+        };
+    };
+    budget_suggestions: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`; defaults to the month of `today`. */
+                month?: string;
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+                /** @description History length in months (default 6). */
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetSuggestion"][];
+                };
+            };
+        };
+    };
+    set_budget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetBudget"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_budget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

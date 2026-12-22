@@ -3,6 +3,8 @@ import {
   extractionMoney,
   formatMoney,
   inboxTitle,
+  monthKey,
+  useBudget,
   useCurrentHousehold,
   useInbox,
   useInvoiceSummary,
@@ -10,12 +12,13 @@ import {
   useSubscriptionSummary,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, CalendarDays, Inbox, Receipt, ScanLine } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Inbox, PiggyBank, Receipt, ScanLine } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
+import { Meter } from "@/routes/budget";
 import { dueLabel } from "@/routes/invoices";
 
 function greetingKey(d = new Date()) {
@@ -60,7 +63,7 @@ export function TodayPage() {
         </p>
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto]">
+      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
         <Panel id="invoices" icon={<Receipt />} title={t("today.toPay")} to="/invoices" primary>
           <PayList />
         </Panel>
@@ -69,6 +72,9 @@ export function TodayPage() {
         </Panel>
         <Panel id="calendar" icon={<CalendarDays />} title={t("today.agenda")} to="/calendar">
           <Empty text={t("today.agendaEmpty")} />
+        </Panel>
+        <Panel id="budget" icon={<PiggyBank />} title={t("budget.thisMonth")} to="/budget">
+          <BudgetGlance />
         </Panel>
       </div>
     </div>
@@ -91,7 +97,7 @@ function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className={cn("panel flex flex-col p-5 sm:p-6", primary && "sm:p-8 xl:row-span-2")}>
+    <section className={cn("panel flex flex-col p-5 sm:p-6", primary && "sm:p-8 xl:row-span-3")}>
       <header className={cn("flex items-center gap-3", primary ? "mb-8" : "mb-3")}>
         <span
           className={cn(
@@ -191,6 +197,33 @@ function PayList() {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+function BudgetGlance() {
+  const { t, i18n } = useTranslation();
+  const b = useBudget(monthKey()).data;
+  if (!b) return <Skeleton className="h-10 rounded-2xl" />;
+  const money = (v: number) => formatMoney(v, b.currency, i18n.language);
+  if (b.spent_minor === 0 && b.planned_minor === 0) return <Empty text={t("budget.empty")} />;
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm">
+        {b.planned_minor > 0
+          ? t("budget.todayLine", {
+              spent: money(b.spent_minor),
+              planned: money(b.planned_minor),
+            })
+          : t("budget.todayNoPlan", { spent: money(b.spent_minor) })}
+      </p>
+      {b.planned_minor > 0 && (
+        <Meter
+          value={b.spent_minor}
+          max={b.planned_minor}
+          pace={b.days_elapsed / b.days_in_month}
+        />
+      )}
     </div>
   );
 }

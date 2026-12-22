@@ -4,6 +4,7 @@ export * from "./format";
 export * from "./hooks/accounts";
 export * from "./hooks/ai";
 export * from "./hooks/auth";
+export * from "./hooks/budget";
 export * from "./hooks/documents";
 export * from "./hooks/households";
 export * from "./hooks/inbox";
