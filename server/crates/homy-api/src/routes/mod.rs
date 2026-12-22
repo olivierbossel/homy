@@ -12,3 +12,4 @@ pub mod instance;
 pub mod members;
 pub mod storage;
 pub mod upload;
+pub mod uploads;

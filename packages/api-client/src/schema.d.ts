@@ -694,6 +694,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your devices that back up photos. */
+        get: operations["list_devices"];
+        put?: never;
+        /** Register this phone for photo backup. */
+        post: operations["register_device"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_device"];
+        put?: never;
+        post?: never;
+        /** Forget a device. Its photos stay in Homy. */
+        delete: operations["delete_device"];
+        options?: never;
+        head?: never;
+        /** Rename a device, change how it backs up, or report its progress. */
+        patch: operations["update_device"];
+        trace?: never;
+    };
+    "/api/devices/{id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a complete upload as a phone asset, filed by its folder's rule. */
+        post: operations["add_asset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}/assets/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which of these phone assets Homy already has (by content, across what you can see). */
+        post: operations["check_assets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}/assets/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forget phone assets the phone freed up. Their photos stay in Homy. */
+        post: operations["forget_assets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}/backed-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Phone assets safely stored in Homy, which the phone can free up. */
+        get: operations["backed_up_assets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The phone's folders and where each one's photos go. */
+        get: operations["device_folders"];
+        /** Replace the phone's folders and their rules. */
+        put: operations["set_device_folders"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents": {
         parameters: {
             query?: never;
@@ -2290,6 +2412,45 @@ export interface paths {
         patch: operations["update_transaction"];
         trace?: never;
     };
+    "/api/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open an upload. Videos can be up to `HOMY_MAX_VIDEO_MB`, other files `HOMY_MAX_UPLOAD_MB`. */
+        post: operations["create_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/uploads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where an upload stands: send the next chunk at its `offset`. */
+        get: operations["get_upload"];
+        put?: never;
+        post?: never;
+        /** Cancel an upload. */
+        delete: operations["cancel_upload"];
+        options?: never;
+        head?: never;
+        /**
+         * Send a chunk (at most 16 MB) of the file, starting at `Upload-Offset`. A chunk at another
+         *     offset than the upload's is refused with 409: ask where it stands and go on from there.
+         */
+        patch: operations["send_chunk"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2432,6 +2593,41 @@ export interface components {
             /** @description The document's title, or the photo's file name. */
             title: string;
         };
+        AssetCheck: {
+            assets: components["schemas"]["AssetRef"][];
+        };
+        /** @description One phone asset (one version of it) to look up. */
+        AssetRef: {
+            local_id: string;
+            sha256: string;
+            /** @description `original`, `edited` or `motion` (a Live Photo's video). */
+            version?: string;
+        };
+        /**
+         * @description What the phone thinks a photo is, for smart sorting.
+         * @enum {string}
+         */
+        AssetSort: "photo" | "screenshot" | "document";
+        /** @description What Homy knows of a phone asset. */
+        AssetState: {
+            /** Format: uuid */
+            inbox_item_id?: string | null;
+            local_id: string;
+            /** Format: uuid */
+            photo_id?: string | null;
+            /**
+             * @description - `backed_up`: Homy has it.
+             *     - `duplicate`: Homy had the same photo from elsewhere; it now counts as backed up.
+             *     - `changed`: Homy has an older version of it; send it again.
+             *     - `deleted`: it was deleted on Homy; don't send it again, and don't free it.
+             *     - `new`: send it.
+             */
+            status: string;
+            version: string;
+        };
+        AssetStates: {
+            items: components["schemas"]["AssetState"][];
+        };
         /** @description A message as shown in the app. */
         AssistantMessage: {
             /** Format: date-time */
@@ -2447,6 +2643,24 @@ export interface components {
         AuthSession: {
             token: string;
             user: components["schemas"]["User"];
+        };
+        BackedUp: {
+            items: components["schemas"]["BackedUpAsset"][];
+            /**
+             * Format: int64
+             * @description Assets that can be freed, and their size on Homy.
+             */
+            total: number;
+            /** Format: int64 */
+            total_bytes: number;
+        };
+        /** @description A phone asset whose every sent version is stored on Homy. */
+        BackedUpAsset: {
+            local_id: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: date-time */
+            taken_at?: string | null;
         };
         BudgetLine: {
             /** Format: uuid */
@@ -2661,6 +2875,89 @@ export interface components {
             /** @description The household's name, typed again to confirm. */
             name: string;
         };
+        Device: {
+            app_version: string;
+            /**
+             * Format: int64
+             * @description Assets of this phone stored on Homy, and their size.
+             */
+            backed_up: number;
+            /** Format: int64 */
+            backed_up_bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int32
+             * @description Assets the phone last said it couldn't send.
+             */
+            failed: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_seen: string;
+            /**
+             * Format: date-time
+             * @description When a backup last finished.
+             */
+            last_sync?: string | null;
+            name: string;
+            /**
+             * Format: int32
+             * @description Assets the phone last said were waiting to go.
+             */
+            pending: number;
+            /** @description `ios`, `android` or `other`. */
+            platform: string;
+            settings: components["schemas"]["DeviceSettings"];
+        };
+        /** @description A folder on the phone (an album on iOS, a bucket on Android) and where its photos go. */
+        DeviceFolder: {
+            /**
+             * Format: uuid
+             * @description The album its photos go to; `None` for the timeline only.
+             */
+            album_id?: string | null;
+            /** @description Back up this folder. */
+            enabled: boolean;
+            /** @description The phone's stable id for the folder. */
+            folder_id: string;
+            /**
+             * Format: int32
+             * @description How many photos the folder holds on the phone.
+             */
+            item_count?: number | null;
+            name: string;
+            /** @description With an album: sub-albums by date, such as `%year/%month`. */
+            pattern?: string | null;
+            /** @description The space its photos go to. */
+            space: components["schemas"]["Space"];
+        };
+        /** @description How a device backs up. Unset fields take their default. */
+        DeviceSettings: {
+            /**
+             * @description Back up only while charging.
+             * @default false
+             */
+            charging_only: boolean;
+            /** @default edited */
+            edited: components["schemas"]["EditedVersions"];
+            /**
+             * @description Keep screenshots in a Screenshots album and send photos of documents and receipts to
+             *     the Inbox.
+             * @default true
+             */
+            smart_sort: boolean;
+            /**
+             * @description Back up videos too.
+             * @default true
+             */
+            videos: boolean;
+            /**
+             * @description Back up only on Wi-Fi (or another unmetered network).
+             * @default true
+             */
+            wifi_only: boolean;
+        };
         DigestPreview: {
             /** @description The message, or `None` when there is nothing to tell (no digest would be sent). */
             text?: string | null;
@@ -2732,6 +3029,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /**
+         * @description Which version of an edited photo the phone sends.
+         * @enum {string}
+         */
+        EditedVersions: "original" | "edited" | "both";
         EffectiveAi: {
             embed_model: string;
             model: string;
@@ -2885,6 +3187,10 @@ export interface components {
             owner_id?: string | null;
             /** Format: uuid */
             parent_id?: string | null;
+        };
+        ForgetAssets: {
+            /** @description Assets the phone no longer has (it freed them). */
+            local_ids: string[];
         };
         Health: {
             database: string;
@@ -3436,6 +3742,23 @@ export interface components {
             parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
         };
+        /** @description A phone asset sent through a complete upload. */
+        NewAsset: {
+            /** @description The phone folder it is in: its rule says where it goes. */
+            folder_id?: string | null;
+            local_id: string;
+            /** @description For a Live Photo's video (`version` = `motion`): the local id of its still. */
+            motion_of?: string | null;
+            sort?: components["schemas"]["AssetSort"];
+            /**
+             * Format: date-time
+             * @description When it was taken, by the phone's library.
+             */
+            taken_at?: string | null;
+            /** Format: uuid */
+            upload_id: string;
+            version?: string;
+        };
         NewCategory: {
             color?: string;
             /** @description `expense` (default), `income` or `transfer`. */
@@ -3464,6 +3787,11 @@ export interface components {
             organization?: string;
             phones?: string[];
             tags?: string[];
+        };
+        NewDevice: {
+            app_version?: string;
+            name: string;
+            platform: string;
         };
         NewEntry: {
             /**
@@ -3592,6 +3920,17 @@ export interface components {
             description?: string;
             notes?: string;
             payee?: string | null;
+        };
+        NewUpload: {
+            filename: string;
+            mime?: string | null;
+            /** @description The whole file's SHA-256, in lowercase hex. */
+            sha256: string;
+            /**
+             * Format: int64
+             * @description The whole file's size in bytes.
+             */
+            size: number;
         };
         /** @description One item on the calendar: an event occurrence or a money date. */
         Occurrence: {
@@ -4197,6 +4536,17 @@ export interface components {
             phones?: string[] | null;
             tags?: string[] | null;
         };
+        UpdateDevice: {
+            app_version?: string | null;
+            /** Format: int32 */
+            failed?: number | null;
+            name?: string | null;
+            /** Format: int32 */
+            pending?: number | null;
+            settings?: null | components["schemas"]["DeviceSettings"];
+            /** @description A backup just finished. */
+            synced?: boolean;
+        };
         /** @description Partial update; `null` clears `folder_id` / `doc_date`. */
         UpdateDocument: {
             /** Format: date */
@@ -4346,6 +4696,22 @@ export interface components {
         };
         UpdateUserInput: {
             is_admin: boolean;
+        };
+        Upload: {
+            /** Format: date-time */
+            expires_at: string;
+            filename: string;
+            /** Format: uuid */
+            id: string;
+            mime?: string | null;
+            /**
+             * Format: int64
+             * @description The bytes received so far: the offset of the next chunk.
+             */
+            offset: number;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
         };
         /** @description Multipart upload form. */
         UploadForm: {
@@ -5804,6 +6170,263 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContactActivity"];
+                };
+            };
+        };
+    };
+    list_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"][];
+                };
+            };
+        };
+    };
+    register_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDevice"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+        };
+    };
+    get_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDevice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+        };
+    };
+    add_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAsset"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetState"];
+                };
+            };
+        };
+    };
+    check_assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetCheck"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStates"];
+                };
+            };
+        };
+    };
+    forget_assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgetAssets"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    backed_up_assets: {
+        parameters: {
+            query?: {
+                /** @description Only assets taken before this time. */
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackedUp"];
+                };
+            };
+        };
+    };
+    device_folders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceFolder"][];
+                };
+            };
+        };
+    };
+    set_device_folders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceFolder"][];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceFolder"][];
                 };
             };
         };
@@ -9063,6 +9686,115 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Transaction"];
                 };
+            };
+        };
+    };
+    create_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewUpload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+        };
+    };
+    get_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_chunk: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Where this chunk starts */
+                "Upload-Offset": number;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -236,6 +236,9 @@ pub fn schedule(state: AppState) -> tokio::task::JoinHandle<()> {
             if let Err(e) = import::rescan_due(&state.db).await {
                 tracing::warn!("import rescans: {e}");
             }
+            if let Err(e) = homy_core::uploads::purge_expired(&state.db, &state.storage).await {
+                tracing::warn!("expired uploads: {e}");
+            }
         }
     })
 }

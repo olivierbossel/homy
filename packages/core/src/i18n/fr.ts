@@ -156,6 +156,27 @@ export const fr: Messages = {
   },
   settings: {
     storageTab: "Stockage",
+    devices: "Sauvegarde du téléphone",
+    devicesHint:
+      "Homy sur votre téléphone sauvegarde ici ses photos et vidéos. Vos téléphones ne sont qu’à vous : personne d’autre ne les voit.",
+    noDevices:
+      "Aucun téléphone ne se sauvegarde encore. Ouvrez Homy sur votre iPhone, iPad ou téléphone Android, puis activez la sauvegarde du téléphone dans les Réglages.",
+    devicePlatform_ios: "iPhone ou iPad",
+    devicePlatform_android: "Android",
+    devicePlatform_other: "Appareil",
+    deviceBackedUp_one: "{{count}} élément · {{size}}",
+    deviceBackedUp_other: "{{count}} éléments · {{size}}",
+    deviceLastSync: "Dernière sauvegarde le {{date}}",
+    deviceNeverSynced: "Pas encore sauvegardé",
+    deviceState_never: "Pas commencé",
+    deviceState_waiting: "{{count}} en attente",
+    deviceState_failed: "{{count}} en échec",
+    deviceState_upToDate: "À jour",
+    forgetDevice: "Oublier",
+    forgetDeviceTitle: "Oublier {{name}} ?",
+    forgetDeviceBody:
+      "Ses photos restent dans Homy. Le téléphone ne se sauvegarde plus tant que vous n’y réactivez pas la sauvegarde.",
+    deviceForgotten: "Appareil oublié",
     account: "Mon compte",
     apps: "Apps",
     title: "Réglages",

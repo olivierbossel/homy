@@ -148,6 +148,27 @@ export const en = {
   },
   settings: {
     storageTab: "Storage",
+    devices: "Phone backup",
+    devicesHint:
+      "Homy on your phone backs up its photos and videos here. Your phones are yours only: nobody else sees them.",
+    noDevices:
+      "No phone backs up yet. Open Homy on your iPhone, iPad or Android phone, then turn on Phone backup in Settings.",
+    devicePlatform_ios: "iPhone or iPad",
+    devicePlatform_android: "Android",
+    devicePlatform_other: "Device",
+    deviceBackedUp_one: "{{count}} item · {{size}}",
+    deviceBackedUp_other: "{{count}} items · {{size}}",
+    deviceLastSync: "Last backup {{date}}",
+    deviceNeverSynced: "Not backed up yet",
+    deviceState_never: "Not started",
+    deviceState_waiting: "{{count}} waiting",
+    deviceState_failed: "{{count}} failed",
+    deviceState_upToDate: "Up to date",
+    forgetDevice: "Forget",
+    forgetDeviceTitle: "Forget {{name}}?",
+    forgetDeviceBody:
+      "Its photos stay in Homy. The phone stops backing up until you turn Phone backup on again there.",
+    deviceForgotten: "Device forgotten",
     account: "My account",
     apps: "Apps",
     title: "Settings",

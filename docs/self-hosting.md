@@ -191,7 +191,7 @@ before the upgrade, with the previous version.
 | `DATABASE_URL` | set by compose | Postgres with pgvector. |
 | `HOMY_PORT` | `8787` | Host port (compose). |
 | `HOMY_BIND` | `0.0.0.0:8787` | Listen address inside the container. |
-| `HOMY_DATA_DIR` | `/data` | Local files and runtime data. |
+| `HOMY_DATA_DIR` | `/data` | Local files and runtime data. Phone backups wait in `uploads/` while they arrive (deleted when taken, or after 24 hours). |
 | `HOMY_WEB_DIR` | `/app/web` | Built web app; unset to serve the API only. |
 | `HOMY_ALLOWED_ORIGINS` | the app origins | Extra origins allowed to call the API (CORS). |
 | `HOMY_ALLOW_SIGNUP` | `false` | Allow registration without an invite, until an admin sets it in **Installation**. |

@@ -60,6 +60,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::digests::router())
         .merge(routes::storage::router())
         .merge(routes::files::router())
+        .merge(routes::uploads::router())
         .merge(routes::assistant::router())
         .merge(routes::channels::router())
 }

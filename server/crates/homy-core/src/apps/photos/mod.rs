@@ -2,6 +2,7 @@
 //! the background with the date read from EXIF, and albums (see [`albums`]).
 
 mod albums;
+pub mod devices;
 pub mod tools;
 
 pub use albums::*;

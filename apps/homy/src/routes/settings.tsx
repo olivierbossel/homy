@@ -17,6 +17,7 @@ import {
   useLeaveHousehold,
   useMe,
   useMembers,
+  usePhoneBackupAvailable,
   useRemoveMember,
   useRevokeApiToken,
   useSession,
@@ -65,6 +66,7 @@ import { AiSettingsPanel } from "./settings-ai";
 import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
 import { ChannelSettings } from "./settings-channels";
+import { DeviceSettings } from "./settings-devices";
 import { MemberSheet, Meter } from "./settings-member";
 import { StorageSettings } from "./settings-storage";
 
@@ -75,6 +77,7 @@ export function SettingsPage() {
   const owner = useCurrentHousehold()?.role === "owner";
   // Categories sort transactions and plan the budget.
   const categories = apps.includes("accounts") || apps.includes("budget");
+  const devices = usePhoneBackupAvailable();
   return (
     <div className="grid gap-4">
       <h1 className="px-2 pt-4 pb-2 text-4xl font-light tracking-tight lg:pt-10">
@@ -90,6 +93,7 @@ export function SettingsPage() {
               "channels",
               "categories",
               "storage",
+              "devices",
               "tokens",
               "ai",
               "account",
@@ -97,6 +101,7 @@ export function SettingsPage() {
           )
             .filter((k) => k !== "categories" || categories)
             .filter((k) => k !== "storage" || owner)
+            .filter((k) => k !== "devices" || devices)
             .map((k) => (
               <TabsTrigger key={k} value={k} className="shrink-0">
                 {t(k === "storage" ? "settings.storageTab" : `settings.${k}`)}
@@ -121,6 +126,9 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="storage">
           <StorageSettings />
+        </TabsContent>
+        <TabsContent value="devices">
+          <DeviceSettings />
         </TabsContent>
         <TabsContent value="tokens">
           <TokenSettings />
