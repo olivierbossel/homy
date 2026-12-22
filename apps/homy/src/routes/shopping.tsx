@@ -1,0 +1,589 @@
+import {
+  AISLES,
+  type Aisle,
+  type ShoppingItem,
+  useAddShoppingItems,
+  useClearShoppingList,
+  useCreateShoppingList,
+  useDeleteShoppingItem,
+  useDeleteShoppingList,
+  useRenameShoppingList,
+  useShoppingItems,
+  useShoppingLists,
+  useStaples,
+  useUpdateShoppingItem,
+} from "@homy/core";
+import { Check, Loader2, MoreHorizontal, Pencil, Plus, ShoppingBasket, Trash2 } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/errors";
+import { tileStyle } from "@/lib/modules";
+import { cn } from "@/lib/utils";
+
+type ListDialog = { mode: "new" } | { mode: "rename"; id: string; name: string } | null;
+
+export function ShoppingPage() {
+  const { t } = useTranslation();
+  const lists = useShoppingLists(t("shopping.defaultList"));
+  const [listId, setListId] = useState<string | null>(null);
+  const [listDialog, setListDialog] = useState<ListDialog>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editing, setEditing] = useState<ShoppingItem | null>(null);
+  const deleteList = useDeleteShoppingList();
+  const all = lists.data ?? [];
+  const current = all.find((l) => l.id === listId) ?? all[0];
+
+  useEffect(() => {
+    if (current && current.id !== listId) setListId(current.id);
+  }, [current, listId]);
+
+  const items = useShoppingItems(current?.id ?? null, true);
+  const open = (items.data ?? []).filter((i) => !i.checked);
+  const done = (items.data ?? []).filter((i) => i.checked);
+  const byAisle = useMemo(() => {
+    const map = new Map<string, ShoppingItem[]>();
+    for (const i of open) map.set(i.aisle, [...(map.get(i.aisle) ?? []), i]);
+    return [...map.entries()];
+  }, [open]);
+
+  return (
+    <div className="mx-auto grid w-full max-w-3xl gap-4">
+      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+        <div className="min-w-0">
+          <h1 className="text-4xl font-light tracking-tight">{t("nav.shopping")}</h1>
+          {current && (
+            <p className="mt-1 text-muted-foreground">
+              {open.length > 0
+                ? t("shopping.toBuy", { count: open.length })
+                : done.length > 0
+                  ? t("shopping.allDone")
+                  : "\u00a0"}
+            </p>
+          )}
+        </div>
+        <Button
+          variant="outline"
+          className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+          onClick={() => setListDialog({ mode: "new" })}
+          aria-label={t("shopping.newList")}
+        >
+          <Plus />
+          <span className="max-sm:sr-only">{t("shopping.newList")}</span>
+        </Button>
+      </header>
+
+      {all.length > 1 && (
+        <nav className="flex gap-2 overflow-x-auto px-1 pb-1" aria-label={t("nav.shopping")}>
+          {all.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => setListId(l.id)}
+              aria-current={l.id === current?.id}
+              className={cn(
+                "flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm ring-1 ring-border transition",
+                l.id === current?.id
+                  ? "bg-primary text-primary-foreground ring-primary"
+                  : "bg-card hover:bg-accent",
+              )}
+            >
+              {l.name}
+              {l.open_count > 0 && <span className="tabular-nums opacity-70">{l.open_count}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {!current ? (
+        <Skeleton className="h-64 rounded-3xl" />
+      ) : (
+        <>
+          <section className="panel grid gap-4 p-4 sm:p-6">
+            <div className="flex items-center gap-3">
+              <span className="tile size-9 [&_svg]:size-4" style={tileStyle("shopping")}>
+                <ShoppingBasket strokeWidth={1.75} />
+              </span>
+              <h2 className="min-w-0 flex-1 truncate text-lg font-medium">{current.name}</h2>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-9 rounded-full"
+                    aria-label={t("shopping.rename")}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      setListDialog({ mode: "rename", id: current.id, name: current.name })
+                    }
+                  >
+                    <Pencil />
+                    {t("shopping.rename")}
+                  </DropdownMenuItem>
+                  {all.length > 1 && (
+                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
+                      <Trash2 />
+                      {t("shopping.deleteList")}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <QuickAdd listId={current.id} />
+            <Staples listId={current.id} />
+          </section>
+
+          <section className="panel p-2 sm:p-4">
+            {items.isLoading ? (
+              <Skeleton className="m-2 h-32 rounded-2xl" />
+            ) : open.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-muted-foreground">
+                {done.length > 0 ? t("shopping.allDone") : t("shopping.empty")}
+              </p>
+            ) : (
+              byAisle.map(([aisle, list]) => (
+                <div key={aisle} className="pb-1">
+                  <h3 className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                    {t(`shopping.aisles.${aisle}`)}
+                  </h3>
+                  <ul>
+                    {list.map((i) => (
+                      <li key={i.id}>
+                        <ItemRow item={i} onEdit={() => setEditing(i)} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            )}
+          </section>
+
+          {done.length > 0 && <Basket listId={current.id} items={done} onEdit={setEditing} />}
+        </>
+      )}
+
+      <ListNameDialog
+        state={listDialog}
+        onClose={() => setListDialog(null)}
+        onCreated={(id) => setListId(id)}
+      />
+      <ItemDialog item={editing} onClose={() => setEditing(null)} />
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {t("shopping.deleteListConfirm", { name: current?.name ?? "" })}
+            </DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              className="rounded-full"
+              onClick={() => setConfirmDelete(false)}
+            >
+              {t("shopping.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              className="rounded-full"
+              disabled={deleteList.isPending}
+              onClick={() =>
+                current &&
+                deleteList.mutate(current.id, {
+                  onSuccess: () => {
+                    setConfirmDelete(false);
+                    setListId(null);
+                  },
+                  onError: (e) => toast.error(errorMessage(e, t)),
+                })
+              }
+            >
+              {t("shopping.deleteList")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function QuickAdd({ listId }: { listId: string }) {
+  const { t } = useTranslation();
+  const add = useAddShoppingItems();
+  const [text, setText] = useState("");
+  const submit = () => {
+    if (!text.trim()) return;
+    add.mutate(
+      { listId, text },
+      {
+        onSuccess: (r) => {
+          setText("");
+          if (r.skipped.length > 0)
+            toast(t("shopping.alreadyThere", { names: r.skipped.join(", ") }));
+        },
+        onError: (e) => toast.error(errorMessage(e, t)),
+      },
+    );
+  };
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <Input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={t("shopping.addPlaceholder")}
+        aria-label={t("shopping.add")}
+        className="h-12 rounded-full px-5 text-base"
+        enterKeyHint="done"
+      />
+      <Button
+        type="submit"
+        className="h-12 shrink-0 rounded-full max-sm:w-12 max-sm:px-0 sm:px-6"
+        disabled={add.isPending || !text.trim()}
+        aria-label={t("shopping.add")}
+      >
+        {add.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
+        <span className="max-sm:sr-only">{t("shopping.add")}</span>
+      </Button>
+    </form>
+  );
+}
+
+function Staples({ listId }: { listId: string }) {
+  const { t } = useTranslation();
+  const staples = useStaples(listId).data ?? [];
+  const add = useAddShoppingItems();
+  if (staples.length === 0) return null;
+  return (
+    <div className="grid gap-2">
+      <p className="text-xs font-medium text-muted-foreground">{t("shopping.staples")}</p>
+      <div className="flex flex-wrap gap-2">
+        {staples.map((s) => (
+          <button
+            key={s.name}
+            type="button"
+            disabled={add.isPending}
+            onClick={() => add.mutate({ listId, text: s.name })}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary px-3.5 text-sm transition hover:bg-accent"
+          >
+            <Plus className="size-3.5 text-muted-foreground" />
+            {s.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ItemRow({ item, onEdit }: { item: ShoppingItem; onEdit: () => void }) {
+  const { t } = useTranslation();
+  const update = useUpdateShoppingItem();
+  const toggle = () =>
+    update.mutate(
+      { id: item.id, listId: item.list_id, checked: !item.checked },
+      { onError: (e) => toast.error(errorMessage(e, t)) },
+    );
+  return (
+    <div className="flex items-center gap-1 rounded-2xl pr-2 transition hover:bg-accent/60">
+      <button
+        type="button"
+        aria-pressed={item.checked}
+        aria-label={item.name}
+        onClick={toggle}
+        className="grid size-12 shrink-0 place-items-center"
+      >
+        <span
+          className={cn(
+            "grid size-6 place-items-center rounded-full ring-2 transition",
+            item.checked
+              ? "bg-primary text-primary-foreground ring-primary"
+              : "ring-border hover:ring-foreground/40",
+          )}
+        >
+          {item.checked && <Check className="size-3.5" strokeWidth={3} />}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={onEdit}
+        className="flex min-w-0 flex-1 items-baseline gap-2 py-3 text-left"
+      >
+        <span className={cn("truncate", item.checked && "text-muted-foreground line-through")}>
+          {item.name}
+        </span>
+        {item.quantity && (
+          <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
+            {item.quantity}
+          </span>
+        )}
+        {item.note && <span className="truncate text-sm text-muted-foreground">· {item.note}</span>}
+      </button>
+    </div>
+  );
+}
+
+function Basket({
+  listId,
+  items,
+  onEdit,
+}: {
+  listId: string;
+  items: ShoppingItem[];
+  onEdit: (i: ShoppingItem) => void;
+}) {
+  const { t } = useTranslation();
+  const clear = useClearShoppingList();
+  return (
+    <section className="panel p-2 sm:p-4">
+      <div className="flex items-center justify-between gap-2 px-4 pt-2 pb-1">
+        <h3 className="text-xs font-medium text-muted-foreground">
+          {t("shopping.inBasket")} · {items.length}
+        </h3>
+        <Button
+          variant="ghost"
+          className="h-9 rounded-full px-3"
+          disabled={clear.isPending}
+          onClick={() =>
+            clear.mutate(listId, {
+              onSuccess: (r) => toast.success(t("shopping.cleared", { count: r.cleared })),
+              onError: (e) => toast.error(errorMessage(e, t)),
+            })
+          }
+        >
+          {clear.isPending ? <Loader2 className="animate-spin" /> : <Check />}
+          {t("shopping.clear")}
+        </Button>
+      </div>
+      <ul>
+        {items.map((i) => (
+          <li key={i.id}>
+            <ItemRow item={i} onEdit={() => onEdit(i)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ItemDialog({ item, onClose }: { item: ShoppingItem | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const update = useUpdateShoppingItem();
+  const del = useDeleteShoppingItem();
+  const [f, setF] = useState({ name: "", quantity: "", note: "", aisle: "other" as Aisle });
+
+  useEffect(() => {
+    if (item)
+      setF({
+        name: item.name,
+        quantity: item.quantity,
+        note: item.note,
+        aisle: item.aisle as Aisle,
+      });
+  }, [item]);
+
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const save = () => {
+    if (!item || !f.name.trim()) return;
+    update.mutate(
+      {
+        id: item.id,
+        listId: item.list_id,
+        name: f.name,
+        quantity: f.quantity,
+        note: f.note,
+        ...(f.aisle !== item.aisle ? { aisle: f.aisle } : {}),
+      },
+      { onSuccess: onClose, onError },
+    );
+  };
+
+  return (
+    <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{item?.name}</DialogTitle>
+          <DialogDescription className="sr-only">{t("shopping.item")}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <div className="grid grid-cols-[1fr_8rem] gap-3">
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-name`}>{t("shopping.item")}</Label>
+              <Input
+                id={`${ids}-name`}
+                value={f.name}
+                onChange={(e) => setF({ ...f, name: e.target.value })}
+                className="h-11 rounded-xl"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-qty`}>{t("shopping.quantity")}</Label>
+              <Input
+                id={`${ids}-qty`}
+                value={f.quantity}
+                onChange={(e) => setF({ ...f, quantity: e.target.value })}
+                className="h-11 rounded-xl"
+              />
+            </div>
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-note`}>{t("shopping.note")}</Label>
+            <Input
+              id={`${ids}-note`}
+              value={f.note}
+              onChange={(e) => setF({ ...f, note: e.target.value })}
+              className="h-11 rounded-xl"
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-aisle`}>{t("shopping.aisle")}</Label>
+            <Select value={f.aisle} onValueChange={(v) => setF({ ...f, aisle: v as Aisle })}>
+              <SelectTrigger id={`${ids}-aisle`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AISLES.map((a) => (
+                  <SelectItem key={a} value={a}>
+                    {t(`shopping.aisles.${a}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">{t("shopping.aisleHint")}</p>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button
+              type="button"
+              variant="ghost"
+              className="rounded-full text-destructive hover:text-destructive"
+              disabled={del.isPending}
+              onClick={() => item && del.mutate(item.id, { onSuccess: onClose, onError })}
+            >
+              <Trash2 />
+              {t("shopping.delete")}
+            </Button>
+            <Button type="submit" className="rounded-full px-6" disabled={update.isPending}>
+              {t("shopping.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ListNameDialog({
+  state,
+  onClose,
+  onCreated,
+}: {
+  state: ListDialog;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const create = useCreateShoppingList();
+  const rename = useRenameShoppingList();
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (state) setName(state.mode === "rename" ? state.name : "");
+  }, [state]);
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const submit = () => {
+    if (!state || !name.trim()) return;
+    if (state.mode === "rename")
+      rename.mutate({ id: state.id, name }, { onSuccess: onClose, onError });
+    else
+      create.mutate(name, {
+        onSuccess: (l) => {
+          onCreated(l.id);
+          onClose();
+        },
+        onError,
+      });
+  };
+  return (
+    <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>
+            {state?.mode === "rename" ? t("shopping.rename") : t("shopping.newList")}
+          </DialogTitle>
+          <DialogDescription className="sr-only">{t("shopping.listName")}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-name`}>{t("shopping.listName")}</Label>
+            <Input
+              id={`${ids}-name`}
+              value={name}
+              autoFocus
+              onChange={(e) => setName(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" className="rounded-full" onClick={onClose}>
+              {t("shopping.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              className="rounded-full px-6"
+              disabled={create.isPending || rename.isPending || !name.trim()}
+            >
+              {state?.mode === "rename" ? t("shopping.save") : t("shopping.create")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

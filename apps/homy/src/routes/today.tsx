@@ -11,10 +11,19 @@ import {
   useInbox,
   useInvoiceSummary,
   useMe,
+  useShoppingLists,
   useSubscriptionSummary,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, CalendarDays, Inbox, PiggyBank, Receipt, ScanLine } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  Inbox,
+  PiggyBank,
+  Receipt,
+  ScanLine,
+  ShoppingBasket,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -57,13 +66,16 @@ export function TodayPage() {
             {t(greetingKey(), { name: firstName })}
           </h1>
         )}
-        <p className="mt-3 text-muted-foreground">
-          {urgent > 0
-            ? t("today.needsYou", { count: urgent + waiting })
-            : waiting > 0
-              ? t("today.reviewWaiting", { count: waiting })
-              : t("today.allClear")}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="text-muted-foreground">
+            {urgent > 0
+              ? t("today.needsYou", { count: urgent + waiting })
+              : waiting > 0
+                ? t("today.reviewWaiting", { count: waiting })
+                : t("today.allClear")}
+          </p>
+          <ShoppingPill />
+        </div>
       </section>
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
@@ -291,6 +303,22 @@ function Agenda() {
           {t("calendar.more", { count: items.length - 5 })}
         </span>
       )}
+    </Link>
+  );
+}
+
+function ShoppingPill() {
+  const { t } = useTranslation();
+  const lists = useShoppingLists(t("shopping.defaultList")).data ?? [];
+  const count = lists.reduce((n, l) => n + l.open_count, 0);
+  if (count === 0) return null;
+  return (
+    <Link
+      to="/shopping"
+      className="inline-flex h-9 items-center gap-2 rounded-full bg-card px-3.5 text-sm ring-1 ring-border transition hover:bg-accent"
+    >
+      <ShoppingBasket className="size-4 text-muted-foreground" />
+      {t("shopping.toBuy", { count })}
     </Link>
   );
 }

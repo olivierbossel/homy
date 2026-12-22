@@ -851,6 +851,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shopping/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_shopping_item"];
+        options?: never;
+        head?: never;
+        patch: operations["update_shopping_item"];
+        trace?: never;
+    };
+    "/api/shopping/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shopping lists, with the number of unchecked items. Creates a first list if there is none. */
+        get: operations["list_shopping_lists"];
+        put?: never;
+        post: operations["create_shopping_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shopping/lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_shopping_list"];
+        options?: never;
+        head?: never;
+        patch: operations["update_shopping_list"];
+        trace?: never;
+    };
+    "/api/shopping/lists/{id}/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove checked items and remember them as bought. */
+        post: operations["clear_shopping_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shopping/lists/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Items by aisle (store order); checked items last. */
+        get: operations["list_shopping_items"];
+        put?: never;
+        /** Add items from free text such as `lait, 2 kg pommes, oeufs x6`. */
+        post: operations["add_shopping_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shopping/lists/{id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Often bought items that are not on the list. */
+        get: operations["shopping_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/subscriptions": {
         parameters: {
             query?: never;
@@ -1051,6 +1152,15 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        AddItems: {
+            /** @description Free text: items separated by commas, semicolons or new lines, e.g. `lait, 2 kg pommes`. */
+            text: string;
+        };
+        AddResult: {
+            added: components["schemas"]["ShoppingItem"][];
+            /** @description Names skipped because they are already on the list. */
+            skipped: string[];
+        };
         /** @description What a household has chosen (null = server default) and what is in effect. */
         AiSettings: {
             effective: components["schemas"]["EffectiveAi"];
@@ -1160,6 +1270,10 @@ export interface components {
             id: string;
             /** @description Lower-case text matched anywhere in the payee or description. */
             pattern: string;
+        };
+        ClearResult: {
+            /** Format: int64 */
+            cleared: number;
         };
         Contact: {
             address: string;
@@ -1639,6 +1753,9 @@ export interface components {
             payee: string;
             reference?: string;
         };
+        NewList: {
+            name: string;
+        };
         NewRule: {
             /** Format: uuid */
             category_id: string;
@@ -1776,12 +1893,52 @@ export interface components {
             /** Format: int64 */
             amount_minor: number;
         };
+        ShoppingItem: {
+            /**
+             * @description One of `produce`, `bakery`, `dairy`, `meat`, `frozen`, `pantry`, `drinks`, `household`,
+             *     `care`, `other`.
+             */
+            aisle: string;
+            checked: boolean;
+            /** Format: date-time */
+            checked_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            list_id: string;
+            name: string;
+            note: string;
+            quantity: string;
+        };
+        ShoppingList: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Unchecked items.
+             */
+            open_count: number;
+            /** Format: int32 */
+            position: number;
+        };
         SkipOccurrence: {
             /**
              * Format: date-time
              * @description Start of the occurrence to skip, as returned by the range query.
              */
             starts_at: string;
+        };
+        Staple: {
+            /** Format: date-time */
+            last_bought: string;
+            name: string;
+            /** Format: int32 */
+            times: number;
         };
         StatementForm: {
             /**
@@ -1997,6 +2154,19 @@ export interface components {
             reference?: string | null;
             /** @description `open` or `cancelled` (use pay/reopen for payments). */
             status?: string | null;
+        };
+        UpdateItem: {
+            /** @description Changing the aisle is remembered for this name. */
+            aisle?: string | null;
+            checked?: boolean | null;
+            name?: string | null;
+            note?: string | null;
+            quantity?: string | null;
+        };
+        UpdateList: {
+            name?: string | null;
+            /** Format: int32 */
+            position?: number | null;
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
@@ -3826,6 +3996,227 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QrBill"];
+                };
+            };
+        };
+    };
+    delete_shopping_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_shopping_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateItem"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingItem"];
+                };
+            };
+        };
+    };
+    list_shopping_lists: {
+        parameters: {
+            query?: {
+                /** @description Name of the list created on first use (in the member's language). */
+                default_name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingList"][];
+                };
+            };
+        };
+    };
+    create_shopping_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewList"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingList"];
+                };
+            };
+        };
+    };
+    delete_shopping_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_shopping_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateList"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingList"];
+                };
+            };
+        };
+    };
+    clear_shopping_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearResult"];
+                };
+            };
+        };
+    };
+    list_shopping_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingItem"][];
+                };
+            };
+        };
+    };
+    add_shopping_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddItems"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddResult"];
+                };
+            };
+        };
+    };
+    shopping_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Staple"][];
                 };
             };
         };

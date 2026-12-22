@@ -21,6 +21,7 @@ import { ContactsPage } from "./routes/contacts";
 import { DocumentsPage } from "./routes/documents";
 import { InboxPage } from "./routes/inbox";
 import { InvoicesPage } from "./routes/invoices";
+import { ShoppingPage } from "./routes/shopping";
 import { SubscriptionsPage } from "./routes/subscriptions";
 
 /** Requires a server and a session; otherwise routes to /connect or /login. */
@@ -52,6 +53,7 @@ const pages: Record<string, () => React.JSX.Element> = {
   documents: DocumentsPage,
   inbox: InboxPage,
   invoices: InvoicesPage,
+  shopping: ShoppingPage,
   subscriptions: SubscriptionsPage,
 };
 

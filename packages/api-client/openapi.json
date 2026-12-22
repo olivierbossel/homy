@@ -2508,6 +2508,337 @@
         }
       }
     },
+    "/api/shopping/items/{id}": {
+      "delete": {
+        "tags": [
+          "shopping"
+        ],
+        "operationId": "delete_shopping_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "shopping"
+        ],
+        "operationId": "update_shopping_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shopping/lists": {
+      "get": {
+        "tags": [
+          "shopping"
+        ],
+        "summary": "Shopping lists, with the number of unchecked items. Creates a first list if there is none.",
+        "operationId": "list_shopping_lists",
+        "parameters": [
+          {
+            "name": "default_name",
+            "in": "query",
+            "description": "Name of the list created on first use (in the member's language).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShoppingList"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "shopping"
+        ],
+        "operationId": "create_shopping_list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shopping/lists/{id}": {
+      "delete": {
+        "tags": [
+          "shopping"
+        ],
+        "operationId": "delete_shopping_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "shopping"
+        ],
+        "operationId": "update_shopping_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shopping/lists/{id}/clear": {
+      "post": {
+        "tags": [
+          "shopping"
+        ],
+        "summary": "Remove checked items and remember them as bought.",
+        "operationId": "clear_shopping_list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shopping/lists/{id}/items": {
+      "get": {
+        "tags": [
+          "shopping"
+        ],
+        "summary": "Items by aisle (store order); checked items last.",
+        "operationId": "list_shopping_items",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShoppingItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "shopping"
+        ],
+        "summary": "Add items from free text such as `lait, 2 kg pommes, oeufs x6`.",
+        "operationId": "add_shopping_items",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddItems"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shopping/lists/{id}/suggestions": {
+      "get": {
+        "tags": [
+          "shopping"
+        ],
+        "summary": "Often bought items that are not on the list.",
+        "operationId": "shopping_suggestions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Staple"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/subscriptions": {
       "get": {
         "tags": [
@@ -3192,6 +3523,40 @@
           }
         }
       },
+      "AddItems": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Free text: items separated by commas, semicolons or new lines, e.g. `lait, 2 kg pommes`."
+          }
+        }
+      },
+      "AddResult": {
+        "type": "object",
+        "required": [
+          "added",
+          "skipped"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShoppingItem"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names skipped because they are already on the list."
+          }
+        }
+      },
       "AiSettings": {
         "type": "object",
         "description": "What a household has chosen (null = server default) and what is in effect.",
@@ -3485,6 +3850,19 @@
           "pattern": {
             "type": "string",
             "description": "Lower-case text matched anywhere in the payee or description."
+          }
+        }
+      },
+      "ClearResult": {
+        "type": "object",
+        "required": [
+          "cleared"
+        ],
+        "properties": {
+          "cleared": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -5042,6 +5420,17 @@
           }
         }
       },
+      "NewList": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "NewRule": {
         "type": "object",
         "required": [
@@ -5406,6 +5795,88 @@
           }
         }
       },
+      "ShoppingItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "list_id",
+          "name",
+          "quantity",
+          "note",
+          "aisle",
+          "checked",
+          "created_at"
+        ],
+        "properties": {
+          "aisle": {
+            "type": "string",
+            "description": "One of `produce`, `bakery`, `dairy`, `meat`, `frozen`, `pantry`, `drinks`, `household`,\n`care`, `other`."
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "list_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "ShoppingList": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "position",
+          "open_count",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unchecked items."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SkipOccurrence": {
         "type": "object",
         "required": [
@@ -5416,6 +5887,27 @@
             "type": "string",
             "format": "date-time",
             "description": "Start of the occurrence to skip, as returned by the range query."
+          }
+        }
+      },
+      "Staple": {
+        "type": "object",
+        "required": [
+          "name",
+          "times",
+          "last_bought"
+        ],
+        "properties": {
+          "last_bought": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "times": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -6128,6 +6620,60 @@
               "null"
             ],
             "description": "`open` or `cancelled` (use pay/reopen for payments)."
+          }
+        }
+      },
+      "UpdateItem": {
+        "type": "object",
+        "properties": {
+          "aisle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Changing the aisle is remembered for this name."
+          },
+          "checked": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UpdateList": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },

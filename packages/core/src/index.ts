@@ -12,6 +12,7 @@ export * from "./hooks/households";
 export * from "./hooks/inbox";
 export * from "./hooks/invoices";
 export { keys } from "./hooks/keys";
+export * from "./hooks/shopping";
 export * from "./hooks/subscriptions";
 export * from "./i18n";
 export * from "./provider";

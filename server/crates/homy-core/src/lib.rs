@@ -15,6 +15,7 @@ pub mod inbox;
 pub mod invoices;
 pub mod money;
 pub mod qrbill;
+pub mod shopping;
 pub mod statements;
 pub mod subscriptions;
 pub mod vcard;
