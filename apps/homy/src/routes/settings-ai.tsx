@@ -1,16 +1,33 @@
 import {
+  AI_CAPABILITIES,
+  type AiCapability,
   type AiProviderKind,
+  type AiSettings,
+  modelServes,
+  providerServes,
+  type Schemas,
   useAiSettings,
+  useDeleteAiProvider,
   useMe,
-  useTestAi,
-  useUpdateAiSettings,
+  useSaveAiProvider,
+  useSetAiCapability,
+  useTestAiCapability,
+  useTestAiProvider,
 } from "@homy/core";
-import { Loader2, PlugZap } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { Loader2, Pencil, PlugZap, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -23,32 +40,23 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { Section } from "./settings";
 
-type ProviderChoice = AiProviderKind | "default";
+type Provider = Schemas["AiProviderInfo"];
+type TestResult = Schemas["AiTestResult"];
+
+function useTestToast() {
+  const { t } = useTranslation();
+  return (r: TestResult) =>
+    r.ok
+      ? toast.success(t("ai.testOk", { target: r.target, ms: r.latency_ms }))
+      : toast.error(t("ai.testFailed", { target: r.target, error: r.error ?? "" }));
+}
 
 export function AiSettingsPanel() {
   const { t } = useTranslation();
-  const ids = useId();
   const me = useMe().data;
   const settings = useAiSettings();
-  const update = useUpdateAiSettings();
-  const test = useTestAi();
-  const canEdit = me?.role !== "member";
-
-  const [provider, setProvider] = useState<ProviderChoice>("default");
-  const [model, setModel] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [ollamaUrl, setOllamaUrl] = useState("");
-  const [embedModel, setEmbedModel] = useState("");
-
+  const canEdit = me?.role === "owner" || me?.role === "admin";
   const data = settings.data;
-  useEffect(() => {
-    if (!data) return;
-    setProvider(data.provider ?? "default");
-    setModel(data.model ?? "");
-    setOllamaUrl(data.ollama_url ?? "");
-    setEmbedModel(data.embed_model ?? "");
-    setApiKey("");
-  }, [data]);
 
   if (!data) {
     return (
@@ -57,182 +65,469 @@ export function AiSettingsPanel() {
       </Section>
     );
   }
+  return (
+    <div className="grid gap-4">
+      <Section title={t("ai.uses")} hint={t("ai.usesHint")}>
+        <ul className="grid divide-y divide-border">
+          {AI_CAPABILITIES.map((c) => (
+            <CapabilityRow
+              key={c}
+              capability={c}
+              data={data}
+              canEdit={canEdit}
+              isAdmin={!!me?.is_admin}
+            />
+          ))}
+        </ul>
+        {!canEdit && <p className="mt-4 text-sm text-muted-foreground">{t("ai.adminOnly")}</p>}
+      </Section>
+      <Providers data={data} canEdit={canEdit} />
+    </div>
+  );
+}
 
-  const effective = provider === "default" ? data.effective.provider : provider;
-  const providerLabel = (p: AiProviderKind) =>
-    t(
-      p === "claude"
-        ? "settings.aiClaude"
-        : p === "ollama"
-          ? "settings.aiOllama"
-          : "settings.aiOff",
+function StatusDot({ ready }: { ready: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`size-1.5 shrink-0 rounded-full ${ready ? "bg-success" : "bg-muted-foreground"}`}
+    />
+  );
+}
+
+function kindLabel(t: (k: string) => string, k: AiProviderKind) {
+  return t(`ai.kinds.${k}`);
+}
+
+function CapabilityRow({
+  capability,
+  data,
+  canEdit,
+  isAdmin,
+}: {
+  capability: AiCapability;
+  data: AiSettings;
+  canEdit: boolean;
+  isAdmin: boolean;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const set = useSetAiCapability();
+  const test = useTestAiCapability();
+  const showTest = useTestToast();
+  const state = data.capabilities.find((c) => c.capability === capability);
+  if (!state) return null;
+
+  const value =
+    state.source === "provider"
+      ? `provider:${state.provider_id}`
+      : state.source === "local"
+        ? `local:${state.model_id}`
+        : state.source;
+  const providers = state.sources.includes("provider")
+    ? data.providers.filter((p) => providerServes(p, capability))
+    : [];
+  const models = state.sources.includes("local")
+    ? data.local_models.filter((m) => modelServes(m.capabilities, capability))
+    : [];
+  const sd = data.server_default;
+  const serverDefault =
+    sd.provider === "off" ? t("ai.off") : `${kindLabel(t, sd.provider)} · ${sd.model}`;
+  const localOnly = !state.sources.includes("provider") && !state.sources.includes("default");
+
+  const choose = (v: string) => {
+    const [source, ref] = v.split(/:(.*)/s) as [Schemas["Source"], string | undefined];
+    set.mutate(
+      {
+        capability,
+        source,
+        provider_id: source === "provider" ? ref : null,
+        model_id: source === "local" ? ref : null,
+      },
+      {
+        onSuccess: () => toast.success(t("ai.saved")),
+        onError: (e) => toast.error(errorMessage(e, t)),
+      },
     );
-
-  const save = (body: Parameters<typeof update.mutate>[0]) =>
-    update.mutate(body, {
-      onSuccess: () => toast.success(t("settings.saved")),
-      onError: (err) => toast.error(errorMessage(err, t)),
-    });
-
-  const keyHint = data.has_api_key
-    ? t("settings.aiKeyStored")
-    : data.server_has_api_key
-      ? t("settings.aiKeyServer")
-      : t("settings.aiKeyMissing");
+  };
 
   return (
-    <Section title={t("settings.ai")} hint={t("settings.aiHint")}>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Badge variant={data.effective.ready ? "secondary" : "outline"} className="rounded-full">
-          <span
-            aria-hidden
-            className={`size-1.5 rounded-full ${data.effective.ready ? "bg-success" : "bg-muted-foreground"}`}
-          />
-          {data.effective.ready ? t("settings.aiReady") : t("settings.aiNotReady")}
-        </Badge>
-        <span className="text-sm text-muted-foreground">
-          {providerLabel(data.effective.provider)}
-          {data.effective.provider !== "off" && ` · ${data.effective.model}`}
-        </span>
+    <li className="grid gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[1fr_minmax(0,18rem)] sm:items-center">
+      <div className="min-w-0">
+        <Label htmlFor={id} className="flex items-center gap-2 text-sm font-medium">
+          {capability === "faces" && (
+            <ShieldCheck className="size-4 text-muted-foreground" aria-hidden />
+          )}
+          {t(`ai.capabilities.${capability}`)}
+        </Label>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t(`ai.capabilityHints.${capability}`)}
+        </p>
+        {localOnly && models.length === 0 && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t("ai.noLocalModel")}{" "}
+            {isAdmin ? t("ai.noLocalModelAdmin") : t("ai.noLocalModelMember")}
+          </p>
+        )}
       </div>
+      <div className="flex items-center gap-2">
+        <Select value={value} onValueChange={choose} disabled={!canEdit || set.isPending}>
+          <SelectTrigger id={id} className="h-11 w-full min-w-0 rounded-xl">
+            <span className="flex min-w-0 items-center gap-2">
+              {state.source !== "off" && <StatusDot ready={state.ready} />}
+              <SelectValue />
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            {state.sources.includes("default") && (
+              <SelectItem value="default">
+                {t("ai.serverDefaultValue", { value: serverDefault })}
+              </SelectItem>
+            )}
+            {providers.map((p) => (
+              <SelectItem key={p.id} value={`provider:${p.id}`}>
+                {p.name} · {capability === "embeddings" ? (p.embed_model ?? p.model) : p.model}
+              </SelectItem>
+            ))}
+            {models.map((m) => (
+              <SelectItem key={m.id} value={`local:${m.id}`}>
+                {t("ai.onServer", { name: m.name })}
+              </SelectItem>
+            ))}
+            <SelectItem value="off">{t("ai.off")}</SelectItem>
+          </SelectContent>
+        </Select>
+        {canEdit && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0 rounded-full"
+            aria-label={`${t("ai.test")} · ${t(`ai.capabilities.${capability}`)}`}
+            disabled={state.source === "off" || test.isPending}
+            onClick={() =>
+              test.mutate(capability, {
+                onSuccess: showTest,
+                onError: (e) => toast.error(errorMessage(e, t)),
+              })
+            }
+          >
+            {test.isPending ? <Loader2 className="animate-spin" /> : <PlugZap />}
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
 
-      <form
-        className="grid gap-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save({
-            provider: provider === "default" ? null : provider,
-            model: model || null,
-            ollama_url: ollamaUrl || null,
-            embed_model: embedModel || null,
-            ...(apiKey ? { api_key: apiKey } : {}),
-          });
-        }}
-      >
-        <fieldset disabled={!canEdit} className="grid gap-5 sm:grid-cols-2">
-          <div className="grid gap-2">
-            <Label htmlFor={`${ids}-provider`}>{t("settings.aiProvider")}</Label>
-            <Select value={provider} onValueChange={(v) => setProvider(v as ProviderChoice)}>
-              <SelectTrigger id={`${ids}-provider`} className="h-11 w-full rounded-xl">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="default">
-                  {t("settings.aiServerDefault", { value: providerLabel(data.effective.provider) })}
-                </SelectItem>
-                <SelectItem value="claude">{t("settings.aiClaude")}</SelectItem>
-                <SelectItem value="ollama">{t("settings.aiOllama")}</SelectItem>
-                <SelectItem value="off">{t("settings.aiOff")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+function Providers({ data, canEdit }: { data: AiSettings; canEdit: boolean }) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState<Provider | "new" | null>(null);
+  const [removing, setRemoving] = useState<Provider | null>(null);
+  const test = useTestAiProvider();
+  const showTest = useTestToast();
+  const remove = useDeleteAiProvider();
+  const sd = data.server_default;
 
-          {effective !== "off" && (
-            <div className="grid gap-2">
-              <Label htmlFor={`${ids}-model`}>{t("settings.aiModel")}</Label>
-              <Input
-                id={`${ids}-model`}
-                value={model}
-                placeholder={data.effective.model}
-                onChange={(e) => setModel(e.target.value)}
-                className="h-11 rounded-xl"
-              />
-            </div>
-          )}
-
-          {effective === "claude" && (
-            <div className="grid gap-2 sm:col-span-2">
-              <Label htmlFor={`${ids}-key`}>{t("settings.aiApiKey")}</Label>
-              <div className="flex gap-2">
-                <Input
-                  id={`${ids}-key`}
-                  type="password"
-                  autoComplete="off"
-                  value={apiKey}
-                  placeholder={data.has_api_key ? "••••••••••••" : "sk-ant-…"}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  className="h-11 rounded-xl"
-                />
-                {data.has_api_key && (
+  return (
+    <Section title={t("ai.providers")} hint={t("ai.providersHint")}>
+      <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+        <StatusDot ready={sd.ready} />
+        {t("ai.serverLine", {
+          value:
+            sd.provider === "off"
+              ? t("ai.off")
+              : `${kindLabel(t, sd.provider)} · ${sd.model} · ${sd.ready ? t("ai.ready") : t("ai.notReady")}`,
+        })}
+      </p>
+      {data.providers.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("ai.noProviders")}</p>
+      ) : (
+        <ul className="grid divide-y divide-border">
+          {data.providers.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{p.name}</p>
+                <p className="truncate text-sm text-muted-foreground">
+                  {kindLabel(t, p.kind)} · {p.model}
+                  {p.embed_model && ` · ${p.embed_model}`}
+                </p>
+              </div>
+              {(p.kind === "claude" || p.kind === "openai") && !p.has_api_key && (
+                <Badge variant="outline" className="rounded-full">
+                  {t("ai.keyNeeded")}
+                </Badge>
+              )}
+              {canEdit && (
+                <div className="flex gap-1">
                   <Button
-                    type="button"
                     variant="ghost"
-                    className="h-11 rounded-full"
-                    onClick={() => save({ ...currentBody(data), api_key: "" })}
+                    size="icon"
+                    className="rounded-full"
+                    aria-label={`${t("ai.test")} ${p.name}`}
+                    disabled={test.isPending}
+                    onClick={() =>
+                      test.mutate(p.id, {
+                        onSuccess: showTest,
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                      })
+                    }
                   >
-                    {t("settings.aiClearKey")}
+                    {test.isPending && test.variables === p.id ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <PlugZap />
+                    )}
                   </Button>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground">{keyHint}</p>
-            </div>
-          )}
-
-          {effective === "ollama" && (
-            <>
-              <div className="grid gap-2">
-                <Label htmlFor={`${ids}-url`}>{t("settings.aiOllamaUrl")}</Label>
-                <Input
-                  id={`${ids}-url`}
-                  value={ollamaUrl}
-                  placeholder={data.effective.ollama_url}
-                  onChange={(e) => setOllamaUrl(e.target.value)}
-                  className="h-11 rounded-xl"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${ids}-embed`}>{t("settings.aiEmbedModel")}</Label>
-                <Input
-                  id={`${ids}-embed`}
-                  value={embedModel}
-                  placeholder={data.effective.embed_model}
-                  onChange={(e) => setEmbedModel(e.target.value)}
-                  className="h-11 rounded-xl"
-                />
-              </div>
-            </>
-          )}
-        </fieldset>
-
-        {canEdit ? (
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" className="h-11 rounded-full px-6" disabled={update.isPending}>
-              {update.isPending && <Loader2 className="animate-spin" />}
-              {t("settings.save")}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="rounded-full"
+                    aria-label={t("ai.editProvider", { name: p.name })}
+                    onClick={() => setEditing(p)}
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="rounded-full"
+                    aria-label={`${t("ai.remove")} ${p.name}`}
+                    onClick={() => setRemoving(p)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <Button
+          variant="outline"
+          className="mt-5 h-11 rounded-full px-5"
+          onClick={() => setEditing("new")}
+        >
+          <Plus />
+          {t("ai.addProvider")}
+        </Button>
+      )}
+      {editing && (
+        <ProviderDialog
+          provider={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      <Dialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("ai.removeTitle", { name: removing?.name ?? "" })}</DialogTitle>
+            <DialogDescription>{t("ai.removeHint")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" className="rounded-full" onClick={() => setRemoving(null)}>
+              {t("ai.cancel")}
             </Button>
             <Button
-              type="button"
-              variant="outline"
-              className="h-11 rounded-full px-5"
-              disabled={test.isPending || !data.effective.ready}
+              variant="destructive"
+              className="rounded-full"
+              disabled={remove.isPending}
               onClick={() =>
-                test.mutate(undefined, {
-                  onSuccess: (r) =>
-                    r.ok
-                      ? toast.success(t("settings.aiTestOk", { model: r.model, ms: r.latency_ms }))
-                      : toast.error(t("settings.aiTestFailed", { error: r.error ?? "" })),
-                  onError: (err) => toast.error(errorMessage(err, t)),
+                removing &&
+                remove.mutate(removing.id, {
+                  onSuccess: () => {
+                    toast.success(t("ai.removed", { name: removing.name }));
+                    setRemoving(null);
+                  },
+                  onError: (e) => toast.error(errorMessage(e, t)),
                 })
               }
             >
-              {test.isPending ? <Loader2 className="animate-spin" /> : <PlugZap />}
-              {t("settings.aiTest")}
+              {t("ai.remove")}
             </Button>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("settings.aiAdminOnly")}</p>
-        )}
-      </form>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Section>
   );
 }
 
-/** The stored settings as an update body (keeps everything, key untouched). */
-function currentBody(d: NonNullable<ReturnType<typeof useAiSettings>["data"]>) {
-  return {
-    provider: d.provider ?? null,
-    model: d.model ?? null,
-    ollama_url: d.ollama_url ?? null,
-    embed_model: d.embed_model ?? null,
+const KINDS: AiProviderKind[] = ["claude", "openai", "ollama", "compatible"];
+const MODEL_PLACEHOLDER: Partial<Record<AiProviderKind, string>> = {
+  claude: "claude-opus-5-5",
+  openai: "gpt-5",
+  ollama: "llama3.2-vision",
+  compatible: "qwen3",
+};
+
+function ProviderDialog({ provider, onClose }: { provider: Provider | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const save = useSaveAiProvider();
+  const [kind, setKind] = useState<AiProviderKind>(provider?.kind ?? "claude");
+  const [name, setName] = useState(provider?.name ?? "");
+  const [model, setModel] = useState(provider?.model ?? "");
+  const [url, setUrl] = useState(provider?.base_url ?? "");
+  const [embed, setEmbed] = useState(provider?.embed_model ?? "");
+  const [key, setKey] = useState("");
+
+  const hasUrl = kind !== "claude";
+  const hasKey = kind !== "ollama";
+  const urlHint =
+    kind === "ollama"
+      ? t("ai.urlHintOllama")
+      : kind === "compatible"
+        ? t("ai.urlHintCompatible")
+        : t("ai.urlHintOpenai");
+  const keyHint =
+    provider?.has_api_key && provider.kind === kind
+      ? t("ai.keyStored")
+      : kind === "claude"
+        ? t("ai.keyHintClaude")
+        : kind === "openai"
+          ? t("ai.keyHintOpenai")
+          : t("ai.keyOptional");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate(
+      {
+        id: provider?.id,
+        kind,
+        name: name || null,
+        model: model || null,
+        base_url: hasUrl ? url || null : null,
+        embed_model: kind === "claude" ? null : embed || null,
+        ...(key ? { api_key: key } : {}),
+      },
+      {
+        onSuccess: () => {
+          toast.success(t("ai.saved"));
+          onClose();
+        },
+        onError: (err) => toast.error(errorMessage(err, t)),
+      },
+    );
   };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {provider ? t("ai.editProvider", { name: provider.name }) : t("ai.addProvider")}
+          </DialogTitle>
+          <DialogDescription>{t("ai.providersHint")}</DialogDescription>
+        </DialogHeader>
+        <form id={`${ids}-form`} className="grid gap-4" onSubmit={submit}>
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-kind`}>{t("ai.kind")}</Label>
+            <Select value={kind} onValueChange={(v) => setKind(v as AiProviderKind)}>
+              <SelectTrigger id={`${ids}-kind`} className="h-11 w-full rounded-xl">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {KINDS.map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {kindLabel(t, k)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-name`}>{t("ai.name")}</Label>
+              <Input
+                id={`${ids}-name`}
+                value={name}
+                placeholder={kindLabel(t, kind).split(" (")[0]}
+                onChange={(e) => setName(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-model`}>{t("ai.model")}</Label>
+              <Input
+                id={`${ids}-model`}
+                value={model}
+                required={kind === "compatible"}
+                placeholder={MODEL_PLACEHOLDER[kind]}
+                onChange={(e) => setModel(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+            </div>
+          </div>
+          {hasUrl && (
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-url`}>{t("ai.url")}</Label>
+              <Input
+                id={`${ids}-url`}
+                value={url}
+                required={kind === "compatible"}
+                inputMode="url"
+                placeholder={kind === "ollama" ? "http://localhost:11434" : "https://…/v1"}
+                onChange={(e) => setUrl(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+              <p className="text-sm text-muted-foreground">{urlHint}</p>
+            </div>
+          )}
+          {kind !== "claude" && (
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-embed`}>{t("ai.embedModel")}</Label>
+              <Input
+                id={`${ids}-embed`}
+                value={embed}
+                placeholder={
+                  kind === "openai"
+                    ? "text-embedding-3-small"
+                    : kind === "ollama"
+                      ? "nomic-embed-text"
+                      : ""
+                }
+                onChange={(e) => setEmbed(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+              <p className="text-sm text-muted-foreground">{t("ai.embedHint")}</p>
+            </div>
+          )}
+          {hasKey && (
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-key`}>{t("ai.apiKey")}</Label>
+              <Input
+                id={`${ids}-key`}
+                type="password"
+                autoComplete="off"
+                value={key}
+                required={
+                  (kind === "claude" || kind === "openai") &&
+                  !(provider?.has_api_key && provider.kind === kind)
+                }
+                placeholder={provider?.has_api_key ? "••••••••••••" : ""}
+                onChange={(e) => setKey(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+              <p className="text-sm text-muted-foreground">{keyHint}</p>
+            </div>
+          )}
+        </form>
+        <DialogFooter>
+          <Button variant="ghost" className="rounded-full" onClick={onClose}>
+            {t("ai.cancel")}
+          </Button>
+          <Button
+            type="submit"
+            form={`${ids}-form`}
+            className="rounded-full px-6"
+            disabled={save.isPending}
+          >
+            {save.isPending && <Loader2 className="animate-spin" />}
+            {t("ai.save")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }

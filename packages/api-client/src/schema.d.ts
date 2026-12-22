@@ -54,17 +54,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ai/settings": {
+    "/api/ai/capabilities/{capability}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The household's AI settings. API keys are never returned. */
-        get: operations["get_settings"];
-        /** Replace the household's AI settings (admin). Omit `api_key` to keep it; send `""` to clear it. */
-        put: operations["update_settings"];
+        get?: never;
+        /**
+         * Choose what a capability uses (admin): the server default, a provider, a model downloaded to
+         *     this server, or off. Faces only take local models.
+         */
+        put: operations["set_capability"];
         post?: never;
         delete?: never;
         options?: never;
@@ -72,7 +74,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ai/test": {
+    "/api/ai/capabilities/{capability}/test": {
         parameters: {
             query?: never;
             header?: never;
@@ -81,8 +83,80 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send a tiny request to the configured provider (admin). */
+        /** Try what a capability uses now (admin). */
+        post: operations["test_capability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register a provider (admin). */
+        post: operations["add_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a provider's settings (admin). Omit `api_key` to keep it; send `""` to clear it. */
+        put: operations["update_provider"];
+        post?: never;
+        /** Remove a provider (admin). What used it goes back to its default. */
+        delete: operations["delete_provider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/providers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a tiny request to a provider (admin). */
         post: operations["test_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The household's AI: its providers, what each capability uses, and the server's default and
+         *     downloaded models. API keys are never returned.
+         */
+        get: operations["get_settings"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1391,6 +1465,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instance/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The catalog of models this server can download and run, with their state and disk use. */
+        get: operations["instance_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Start downloading a model (checked against its SHA-256). Poll the list for progress. */
+        put: operations["download_model"];
+        post?: never;
+        /** Delete a model from this server. Households that used it fall back to off. */
+        delete: operations["delete_model"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/models/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load a downloaded model and run it once. */
+        post: operations["test_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/instance/settings": {
         parameters: {
             query?: never;
@@ -2495,25 +2621,39 @@ export interface components {
             /** @description Names skipped because they are already on the list. */
             skipped: string[];
         };
-        /** @description What a household has chosen (null = server default) and what is in effect. */
-        AiSettings: {
-            effective: components["schemas"]["EffectiveAi"];
+        /** @description A provider the household registered. Its API key is never returned. */
+        AiProviderInfo: {
+            base_url?: string | null;
             embed_model?: string | null;
-            /** @description The household has stored its own API key (never returned). */
             has_api_key: boolean;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ProviderKind"];
+            model: string;
+            name: string;
+        };
+        /** @description Register or replace a provider. `api_key`: absent keeps the stored key, `""` clears it. */
+        AiProviderInput: {
+            api_key?: string | null;
+            base_url?: string | null;
+            embed_model?: string | null;
+            kind: components["schemas"]["ProviderKind"];
             model?: string | null;
-            ollama_url?: string | null;
-            provider?: null | components["schemas"]["ProviderKind"];
-            /** @description The server has an `ANTHROPIC_API_KEY` to fall back on. */
-            server_has_api_key: boolean;
+            name?: string | null;
+        };
+        AiSettings: {
+            capabilities: components["schemas"]["CapabilityState"][];
+            local_models: components["schemas"]["LocalChoice"][];
+            providers: components["schemas"]["AiProviderInfo"][];
+            server_default: components["schemas"]["ServerDefault"];
         };
         AiTestResult: {
             error?: string | null;
             /** Format: int64 */
             latency_ms: number;
-            model: string;
             ok: boolean;
-            provider: components["schemas"]["ProviderKind"];
+            /** @description What answered, e.g. "Claude · claude-opus-5-5". */
+            target: string;
         };
         Album: {
             /**
@@ -2716,6 +2856,29 @@ export interface components {
             amount_minor: number;
             /** Format: uuid */
             category_id: string;
+        };
+        /**
+         * @description Something Homy does with AI. Each one is set separately.
+         * @enum {string}
+         */
+        Capability: "chat" | "embeddings" | "photo_search" | "photo_tags" | "photo_captions" | "photo_documents" | "faces";
+        /** @description Choose what a capability uses. */
+        CapabilityInput: {
+            model_id?: string | null;
+            /** Format: uuid */
+            provider_id?: string | null;
+            source: components["schemas"]["Source"];
+        };
+        CapabilityState: {
+            capability: components["schemas"]["Capability"];
+            model_id?: string | null;
+            /** Format: uuid */
+            provider_id?: string | null;
+            /** @description The choice works now (provider set up, model downloaded). */
+            ready: boolean;
+            source: components["schemas"]["Source"];
+            /** @description The sources it can use. */
+            sources: components["schemas"]["Source"][];
         };
         Category: {
             color: string;
@@ -3034,14 +3197,6 @@ export interface components {
          * @enum {string}
          */
         EditedVersions: "original" | "edited" | "both";
-        EffectiveAi: {
-            embed_model: string;
-            model: string;
-            ollama_url: string;
-            provider: components["schemas"]["ProviderKind"];
-            /** @description The provider has everything it needs (e.g. an API key for Claude). */
-            ready: boolean;
-        };
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -3501,6 +3656,45 @@ export interface components {
             name: string;
             status: string;
         };
+        /** @description A downloaded model a household can choose. */
+        LocalChoice: {
+            capabilities: components["schemas"]["ModelCapability"][];
+            commercial_use: boolean;
+            id: string;
+            name: string;
+        };
+        LocalModel: {
+            /**
+             * Format: int64
+             * @description Bytes downloaded so far, while downloading.
+             */
+            bytes_done: number;
+            capabilities: components["schemas"]["ModelCapability"][];
+            commercial_use: boolean;
+            description: string;
+            /**
+             * Format: int64
+             * @description Space it takes on this server.
+             */
+            disk_bytes: number;
+            error?: string | null;
+            /**
+             * Format: int64
+             * @description Households that use it.
+             */
+            households: number;
+            id: string;
+            license: string;
+            license_url: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Download size.
+             */
+            size: number;
+            source: string;
+            status: components["schemas"]["ModelStatus"];
+        };
         /** @description A connected storage, without its secrets. */
         Location: {
             /** Format: int64 */
@@ -3681,6 +3875,21 @@ export interface components {
             storage_used_bytes: number;
             /** Format: uuid */
             user_id: string;
+        };
+        /**
+         * @description What a local model can be used for.
+         * @enum {string}
+         */
+        ModelCapability: "faces" | "image_search" | "tags" | "documents";
+        /** @enum {string} */
+        ModelStatus: "available" | "downloading" | "ready" | "failed";
+        ModelsOverview: {
+            /**
+             * Format: int64
+             * @description Space all models take.
+             */
+            disk_bytes: number;
+            models: components["schemas"]["LocalModel"][];
         };
         Money: {
             /**
@@ -4094,7 +4303,7 @@ export interface components {
          */
         Profile: "adult" | "child" | "guest";
         /** @enum {string} */
-        ProviderKind: "claude" | "ollama" | "off";
+        ProviderKind: "claude" | "openai" | "ollama" | "compatible" | "off";
         QrBill: {
             /**
              * Format: int64
@@ -4159,6 +4368,14 @@ export interface components {
             conversation_id: string;
             /** @description The messages added by this exchange, starting with the member's. */
             messages: components["schemas"]["AssistantMessage"][];
+        };
+        /** @description The server's own provider, which "server default" uses. */
+        ServerDefault: {
+            /** @description It can also embed documents for search. */
+            embeddings: boolean;
+            model: string;
+            provider: components["schemas"]["ProviderKind"];
+            ready: boolean;
         };
         SetAllowance: {
             /** Format: int64 */
@@ -4242,6 +4459,11 @@ export interface components {
              */
             starts_at: string;
         };
+        /**
+         * @description Where a capability gets its AI from.
+         * @enum {string}
+         */
+        Source: "default" | "provider" | "local" | "off";
         /**
          * @description Where an item lives.
          * @enum {string}
@@ -4491,14 +4713,6 @@ export interface components {
             opening_balance_minor?: number | null;
             /** Format: date */
             opening_date?: string | null;
-        };
-        /** @description Replace the household's settings. `api_key`: absent keeps the stored key, `""` clears it. */
-        UpdateAiSettings: {
-            api_key?: string | null;
-            embed_model?: string | null;
-            model?: string | null;
-            ollama_url?: string | null;
-            provider?: null | components["schemas"]["ProviderKind"];
         };
         UpdateAlbum: {
             name?: string | null;
@@ -4912,6 +5126,140 @@ export interface operations {
             };
         };
     };
+    set_capability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capability: components["schemas"]["Capability"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+        };
+    };
+    test_capability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capability: components["schemas"]["Capability"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTestResult"];
+                };
+            };
+        };
+    };
+    add_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiProviderInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProviderInfo"];
+                };
+            };
+        };
+    };
+    update_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiProviderInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProviderInfo"];
+                };
+            };
+        };
+    };
+    delete_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTestResult"];
+                };
+            };
+        };
+    };
     get_settings: {
         parameters: {
             query?: never;
@@ -4927,48 +5275,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiSettings"];
-                };
-            };
-        };
-    };
-    update_settings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAiSettings"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiSettings"];
-                };
-            };
-        };
-    };
-    test_provider: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiTestResult"];
                 };
             };
         };
@@ -7627,6 +7933,98 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    instance_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsOverview"];
+                };
+            };
+        };
+    };
+    download_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalModel"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTestResult"];
+                };
             };
         };
     };

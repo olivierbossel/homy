@@ -36,15 +36,7 @@ async fn chat_runs_tools_and_keeps_conversations_private(db: PgPool) {
     let t = owner(&app).await;
 
     // Not configured: 409 with a hint.
-    let off = send(
-        &app,
-        "PUT",
-        "/api/ai/settings",
-        Some(&t),
-        Some(json!({"provider": "off"})),
-    )
-    .await;
-    assert_eq!(off.status, 200, "{:?}", off.json);
+    ai_off(&app, &t).await;
     let r = send(
         &app,
         "POST",
@@ -56,15 +48,7 @@ async fn chat_runs_tools_and_keeps_conversations_private(db: PgPool) {
     assert_eq!(r.status, 409, "{:?}", r.json);
 
     let url = fake_ollama().await;
-    let r = send(
-        &app,
-        "PUT",
-        "/api/ai/settings",
-        Some(&t),
-        Some(json!({"provider": "ollama", "ollama_url": url, "model": "test"})),
-    )
-    .await;
-    assert_eq!(r.status, 200, "{:?}", r.json);
+    use_ollama(&app, &t, &url).await;
 
     let r = send(
         &app,

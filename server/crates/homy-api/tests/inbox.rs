@@ -63,18 +63,6 @@ async fn send_file(
     )
 }
 
-async fn use_ollama(app: &Router, token: &str, url: &str) {
-    let r = send(
-        app,
-        "PUT",
-        "/api/ai/settings",
-        Some(token),
-        Some(json!({"provider": "ollama", "ollama_url": url, "model": "test"})),
-    )
-    .await;
-    assert_eq!(r.status, 200, "{:?}", r.json);
-}
-
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
 async fn agent_upload_without_ai_goes_to_review_and_files(db: PgPool) {
     let (app, state) = test_app_with_state(db, &[("HOMY_AI_PROVIDER", "off")]);

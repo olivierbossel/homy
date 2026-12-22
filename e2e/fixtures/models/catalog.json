@@ -1,0 +1,41 @@
+{
+  "models": [
+    {
+      "id": "tiny-clip",
+      "name": "Tiny CLIP",
+      "description": "A tiny stand-in for CLIP, for end-to-end tests.",
+      "capabilities": ["image_search", "tags", "documents"],
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "commercial_use": true,
+      "source": "https://example.com/tiny-clip",
+      "files": [
+        {
+          "name": "model.onnx",
+          "url": "tiny.onnx",
+          "sha256": "edb78e3a7d56850be10819287efd02c563fa9146f138a17b6cb7d0a20c5b1b29",
+          "size": 107,
+          "test_shape": [1, 4]
+        }
+      ]
+    },
+    {
+      "id": "tiny-faces",
+      "name": "Tiny faces",
+      "description": "A tiny stand-in for a face model, for end-to-end tests.",
+      "capabilities": ["faces"],
+      "license": "Research only",
+      "license_url": "https://example.com/license",
+      "commercial_use": false,
+      "source": "https://example.com/tiny-faces",
+      "files": [
+        {
+          "name": "model.onnx",
+          "url": "tiny.onnx",
+          "sha256": "edb78e3a7d56850be10819287efd02c563fa9146f138a17b6cb7d0a20c5b1b29",
+          "size": 107
+        }
+      ]
+    }
+  ]
+}

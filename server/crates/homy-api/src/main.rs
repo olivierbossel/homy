@@ -34,6 +34,12 @@ async fn main() -> anyhow::Result<()> {
 
     let key = homy_core::secret::ServerKey::load(config.secret_key.as_deref(), &config.data_dir)
         .map_err(|e| anyhow::anyhow!(e))?;
+    let mut config = config;
+    config.ai.key = Some(key.clone());
+    homy_core::ai::seal_legacy_keys(&db, &key).await?;
+    homy_core::models::recover(&db).await?;
+    let models = homy_core::models::Models::new(&config.data_dir, config.model_catalog.as_deref())
+        .map_err(|e| anyhow::anyhow!(e))?;
     let storage = homy_core::Stores::new(
         homy_storage::Storage::open(&config.storage)?,
         key,
@@ -45,6 +51,7 @@ async fn main() -> anyhow::Result<()> {
         db,
         config: Arc::new(config),
         storage,
+        models: Arc::new(models),
     };
     let _worker = homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2));
     let _bots = homy_api::routes::channels::supervise(state.clone());

@@ -1,0 +1,82 @@
+{
+  "models": [
+    {
+      "id": "clip-vit-b-32",
+      "name": "CLIP ViT-B/32",
+      "description": "Understands what a photo shows: search photos by description, tag things and animals, spot documents and receipts.",
+      "capabilities": ["image_search", "tags", "documents"],
+      "license": "MIT",
+      "license_url": "https://github.com/openai/CLIP/blob/main/LICENSE",
+      "commercial_use": true,
+      "source": "https://huggingface.co/immich-app/ViT-B-32__openai",
+      "files": [
+        {
+          "name": "visual.onnx",
+          "url": "https://huggingface.co/immich-app/ViT-B-32__openai/resolve/main/visual/model.onnx",
+          "sha256": "33a3df41ceef21acdf371af00f6dd0456ec1f9eba24d03a7720f9c3734e40859",
+          "size": 351613724,
+          "test_shape": [1, 3, 224, 224]
+        },
+        {
+          "name": "textual.onnx",
+          "url": "https://huggingface.co/immich-app/ViT-B-32__openai/resolve/main/textual/model.onnx",
+          "sha256": "b80cf0af751533a6712d92247f0ddc0c95208748bc59a1a27f33e67be6864e3b",
+          "size": 254193396,
+          "test_shape": [1, 77]
+        }
+      ]
+    },
+    {
+      "id": "faces-buffalo-s",
+      "name": "InsightFace buffalo_s",
+      "description": "Finds faces and recognises the same person across photos. Small and fast.",
+      "capabilities": ["faces"],
+      "license": "InsightFace model license (non-commercial research use)",
+      "license_url": "https://github.com/deepinsight/insightface#license",
+      "commercial_use": false,
+      "source": "https://huggingface.co/immich-app/buffalo_s",
+      "files": [
+        {
+          "name": "detection.onnx",
+          "url": "https://huggingface.co/immich-app/buffalo_s/resolve/main/detection/model.onnx",
+          "sha256": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
+          "size": 2524817,
+          "test_shape": [1, 3, 640, 640]
+        },
+        {
+          "name": "recognition.onnx",
+          "url": "https://huggingface.co/immich-app/buffalo_s/resolve/main/recognition/model.onnx",
+          "sha256": "9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f",
+          "size": 13616099,
+          "test_shape": [1, 3, 112, 112]
+        }
+      ]
+    },
+    {
+      "id": "faces-buffalo-l",
+      "name": "InsightFace buffalo_l",
+      "description": "Finds faces and recognises the same person across photos. Larger and more accurate.",
+      "capabilities": ["faces"],
+      "license": "InsightFace model license (non-commercial research use)",
+      "license_url": "https://github.com/deepinsight/insightface#license",
+      "commercial_use": false,
+      "source": "https://huggingface.co/immich-app/buffalo_l",
+      "files": [
+        {
+          "name": "detection.onnx",
+          "url": "https://huggingface.co/immich-app/buffalo_l/resolve/main/detection/model.onnx",
+          "sha256": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
+          "size": 16923827,
+          "test_shape": [1, 3, 640, 640]
+        },
+        {
+          "name": "recognition.onnx",
+          "url": "https://huggingface.co/immich-app/buffalo_l/resolve/main/recognition/model.onnx",
+          "sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+          "size": 174383860,
+          "test_shape": [1, 3, 112, 112]
+        }
+      ]
+    }
+  ]
+}

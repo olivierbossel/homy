@@ -212,15 +212,7 @@ async fn ai_categorizes_the_rest(db: PgPool) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, fake).await.unwrap() });
-    let r = send(
-        &app,
-        "PUT",
-        "/api/ai/settings",
-        Some(&t),
-        Some(json!({"provider": "ollama", "ollama_url": url, "model": "test"})),
-    )
-    .await;
-    assert_eq!(r.status, 200);
+    use_ollama(&app, &t, &url).await;
 
     let checking = account(&app, &t, "Compte", "checking", 0).await;
     let csv = "Date;Text;Amount\n2026-12-05;CAFE DU LAC 1234;-4.50\n2026-11-25;ACME SA SALAIRE;6500.00\n2026-11-20;XYZ 0000;-10.00\n";

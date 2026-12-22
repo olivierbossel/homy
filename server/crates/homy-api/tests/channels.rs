@@ -160,15 +160,7 @@ async fn telegram_links_chats_and_routes_messages(db: PgPool) {
     assert_eq!(r.json["telegram"]["username"], "homy_test_bot");
 
     let ai = fake_ollama().await;
-    let r = send(
-        &app,
-        "PUT",
-        "/api/ai/settings",
-        Some(&t),
-        Some(json!({"provider": "ollama", "ollama_url": ai, "model": "test"})),
-    )
-    .await;
-    assert_eq!(r.status, 200);
+    use_ollama(&app, &t, &ai).await;
 
     let code = send(
         &app,
@@ -453,14 +445,7 @@ async fn whatsapp_webhook_verifies_and_handles_messages(db: PgPool) {
         "41790000000",
         json!({"type": "text", "text": {"body": "what's due?"}}),
     );
-    let _ = send(
-        &app,
-        "PUT",
-        "/api/ai/settings",
-        Some(&t),
-        Some(json!({"provider": "off"})),
-    )
-    .await;
+    ai_off(&app, &t).await;
     assert_eq!(webhook(&app, hid, &ask, Some("s3cret")).await, 200);
     let sent = wait_sent(&fake, 1).await;
     assert!(sent[0].contains("no AI set up"), "{sent:?}");

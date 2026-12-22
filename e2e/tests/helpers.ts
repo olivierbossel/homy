@@ -213,3 +213,21 @@ export async function admin(): Promise<string> {
   await api("PUT", "/api/households/current/apps", reg.json.token, { enabled: ["documents"] });
   return reg.json.token;
 }
+
+/** Register an Ollama provider at `url` (model "test") and use it for the assistant and search. */
+export async function useOllama(token: string, url: string): Promise<string> {
+  const r = await api("POST", "/api/ai/providers", token, {
+    kind: "ollama",
+    base_url: url,
+    model: "test",
+  });
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+  for (const capability of ["chat", "embeddings"]) {
+    const c = await api("PUT", `/api/ai/capabilities/${capability}`, token, {
+      source: "provider",
+      provider_id: r.json.id,
+    });
+    expect(c.status, JSON.stringify(c.json)).toBe(200);
+  }
+  return r.json.id;
+}

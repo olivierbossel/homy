@@ -5,9 +5,11 @@
 
 mod claude;
 mod ollama;
+mod openai;
 
 pub use claude::ClaudeProvider;
 pub use ollama::{OllamaEmbedder, OllamaProvider};
+pub use openai::{OPENAI_URL, OpenAiEmbedder, OpenAiProvider};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -21,6 +23,10 @@ pub const DEFAULT_OLLAMA_MODEL: &str = "llama3.2-vision";
 pub const DEFAULT_OLLAMA_EMBED_MODEL: &str = "nomic-embed-text";
 /// Default Ollama URL.
 pub const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434";
+/// Default OpenAI chat model.
+pub const DEFAULT_OPENAI_MODEL: &str = "gpt-5";
+/// Default OpenAI embedding model.
+pub const DEFAULT_OPENAI_EMBED_MODEL: &str = "text-embedding-3-small";
 
 #[derive(Debug, thiserror::Error)]
 pub enum AiError {

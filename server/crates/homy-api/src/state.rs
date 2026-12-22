@@ -9,4 +9,6 @@ pub struct AppState {
     pub config: Arc<Config>,
     /// The Homy server's storage and the households' connected storages.
     pub storage: Stores,
+    /// Models downloaded to this server, and their runtime.
+    pub models: Arc<homy_core::models::Models>,
 }

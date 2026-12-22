@@ -146,6 +146,8 @@ const child = spawn(
       // Admins may connect folders under it as storages (storage.spec.ts).
       HOMY_STORAGE_ROOTS: storageRoot,
       HOMY_AI_PROVIDER: "off",
+      // Tiny models served from files, so Installation → Models downloads without the network.
+      HOMY_MODEL_CATALOG: join(root, "e2e", "fixtures", "models", "catalog.json"),
       HOMY_TELEGRAM_API: `http://127.0.0.1:${telegramPort}`,
       RUST_LOG: "warn",
     },

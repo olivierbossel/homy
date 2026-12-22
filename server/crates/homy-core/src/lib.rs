@@ -15,6 +15,7 @@ pub mod households;
 pub mod inbox;
 pub mod instance;
 pub mod members;
+pub mod models;
 pub mod money;
 pub mod secret;
 pub mod spaces;

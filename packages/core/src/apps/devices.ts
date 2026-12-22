@@ -73,10 +73,38 @@ export function useDeviceFolders(id: string | null) {
   });
 }
 
+const foldersMutation = ["devices", "set-folders"] as const;
+
+/**
+ * Replace a device's folder rules. The cache takes the new rules at once, so a second change made
+ * before the first one is saved builds on it instead of on the server's older copy.
+ */
 export function useSetDeviceFolders() {
-  return useDeviceMutation(async (api, { id, folders }: { id: string; folders: DeviceFolder[] }) =>
-    unwrap(await api.PUT("/api/devices/{id}/folders", { params: { path: { id } }, body: folders })),
-  );
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationKey: foldersMutation,
+    mutationFn: async ({ id, folders }: { id: string; folders: DeviceFolder[] }) =>
+      unwrap(
+        await api.PUT("/api/devices/{id}/folders", { params: { path: { id } }, body: folders }),
+      ),
+    onMutate: async ({ id, folders }) => {
+      const key = deviceKeys.folders(hid, id);
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<DeviceFolder[]>(key);
+      qc.setQueryData(key, folders);
+      return { before };
+    },
+    onError: (_e, { id }, ctx) => {
+      if (ctx?.before) qc.setQueryData(deviceKeys.folders(hid, id), ctx.before);
+    },
+    onSettled: () => {
+      // Refetch once the last pending change is saved.
+      if (qc.isMutating({ mutationKey: foldersMutation }) <= 1)
+        void qc.invalidateQueries({ queryKey: deviceKeys.all(hid) });
+    },
+  });
 }
 
 export type DeviceState = "never" | "waiting" | "failed" | "upToDate";

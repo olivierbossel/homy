@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, type Page, test } from "@playwright/test";
-import { api, household, signedIn } from "./helpers";
+import { household, signedIn, useOllama } from "./helpers";
 
 /** Ask Homy from the floating bar and the ⌘K palette (desktop). */
 async function ask(page: Page, question: string) {
@@ -53,21 +53,31 @@ test("without an AI provider the assistant says so and leads to Settings → AI"
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/\/settings\?tab=ai/);
 
-  // Settings → AI: not set up, and the owner can pick a provider.
+  // Settings → AI: the assistant uses the server default (off here); the owner can add a provider.
   await expect(page.getByRole("tab", { name: "AI", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await expect(page.getByText("Not set up")).toBeVisible();
-  const provider = page.getByRole("combobox", { name: "Provider" });
-  await expect(provider).toBeEnabled();
-  await provider.click();
+  await expect(page.getByText("Server default: Off")).toBeVisible();
+  const chat = page.getByRole("combobox", { name: "Assistant and reading" });
+  await expect(chat).toBeEnabled();
+  await chat.click();
   await expect(page.getByRole("option", { name: "Server default · Off" })).toBeVisible();
-  for (const name of ["Claude (Anthropic)", "Ollama (on your own hardware)", "Off"])
+  await expect(page.getByRole("option", { name: "Off", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Add a provider" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a provider" });
+  await dialog.getByRole("combobox", { name: "Service" }).click();
+  for (const name of [
+    "Claude (Anthropic)",
+    "OpenAI",
+    "Ollama (your own hardware)",
+    "OpenAI-compatible server",
+  ])
     await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
-  await page.getByRole("option", { name: "Ollama (on your own hardware)" }).click();
-  await expect(page.getByLabel("Ollama URL")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+  await page.getByRole("option", { name: "Ollama (your own hardware)" }).click();
+  await expect(dialog.getByLabel("Address")).toBeVisible();
+  await expect(dialog.getByLabel("API key")).toHaveCount(0);
 });
 
 test("a member sees the AI settings but cannot change them", async ({ browser }) => {
@@ -75,19 +85,15 @@ test("a member sees the AI settings but cannot change them", async ({ browser })
   const page = await signedIn(browser, members[0]);
   await page.goto("/settings?tab=ai");
   await expect(page.getByText("Only admins can change AI settings.")).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Provider" })).toBeDisabled();
+  await expect(page.getByRole("combobox", { name: "Assistant and reading" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Add a provider" })).toHaveCount(0);
 });
 
 test("with a model set up, a question gets an answer", async ({ browser }) => {
   const ollama = await fakeOllama("Nothing is due this week. **Enjoy** the quiet.");
   try {
     const { owner } = await household();
-    const r = await api("PUT", "/api/ai/settings", owner.token, {
-      provider: "ollama",
-      ollama_url: ollama.url,
-      model: "test",
-    });
-    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    await useOllama(owner.token, ollama.url);
 
     const page = await signedIn(browser, owner);
     await page.goto("/");

@@ -13,6 +13,7 @@ homy-db = { path = "crates/homy-db" }
 homy-ai = { path = "crates/homy-ai" }
 homy-jobs = { path = "crates/homy-jobs" }
 homy-storage = { path = "crates/homy-storage" }
+homy-models = { path = "crates/homy-models" }
 anyhow = "1"
 axum = { version = "0.8", features = ["multipart", "macros"] }
 chrono = { version = "0.4", features = ["serde"] }

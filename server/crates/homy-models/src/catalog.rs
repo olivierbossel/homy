@@ -1,0 +1,195 @@
+//! The curated list of models an installation can download.
+
+use crate::{ModelError, Result};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use utoipa::ToSchema;
+
+/// What a local model can be used for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ModelCapability)]
+pub enum Capability {
+    /// Find faces and recognise the same person.
+    Faces,
+    /// Search photos by description (image and text embeddings).
+    ImageSearch,
+    /// Tag things and animals in photos.
+    Tags,
+    /// Tell documents and receipts apart from photos.
+    Documents,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ModelFile {
+    /// File name in the model's folder.
+    pub name: String,
+    /// `https://`, `http://` or `file://` source.
+    pub url: String,
+    /// Lowercase hex SHA-256 of the file.
+    pub sha256: String,
+    pub size: u64,
+    /// Input shape for the self-test (dynamic dimensions otherwise become 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_shape: Option<Vec<i64>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ModelSpec {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub capabilities: Vec<Capability>,
+    pub license: String,
+    pub license_url: String,
+    /// The license allows commercial use.
+    pub commercial_use: bool,
+    /// Where the model comes from.
+    pub source: String,
+    pub files: Vec<ModelFile>,
+}
+
+impl ModelSpec {
+    /// Total download size.
+    pub fn size(&self) -> u64 {
+        self.files.iter().map(|f| f.size).sum()
+    }
+
+    pub fn file(&self, name: &str) -> Option<&ModelFile> {
+        self.files.iter().find(|f| f.name == name)
+    }
+
+    pub fn can(&self, c: Capability) -> bool {
+        self.capabilities.contains(&c)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Catalog {
+    pub models: Vec<ModelSpec>,
+}
+
+fn safe_name(s: &str) -> bool {
+    !s.is_empty()
+        && !s.starts_with('.')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+impl Catalog {
+    /// The catalog that ships with Homy.
+    pub fn builtin() -> Self {
+        let c: Catalog = serde_json::from_str(include_str!("catalog.json"))
+            .expect("the built-in model catalog is valid JSON");
+        c.validate().expect("the built-in model catalog is valid");
+        c
+    }
+
+    /// A catalog from a JSON file (`HOMY_MODEL_CATALOG`), for air-gapped installs and tests. File
+    /// sources without a scheme are relative to the catalog's folder.
+    pub fn from_file(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path)?;
+        let mut c: Catalog =
+            serde_json::from_str(&text).map_err(|e| ModelError::Catalog(e.to_string()))?;
+        let base = path
+            .parent()
+            .unwrap_or(Path::new("."))
+            .canonicalize()
+            .map_err(|e| ModelError::Catalog(format!("{}: {e}", path.display())))?;
+        for m in &mut c.models {
+            for f in &mut m.files {
+                if !f.url.contains("://") {
+                    f.url = format!("file://{}", base.join(&f.url).display());
+                }
+            }
+        }
+        c.validate()?;
+        Ok(c)
+    }
+
+    pub fn get(&self, id: &str) -> Option<&ModelSpec> {
+        self.models.iter().find(|m| m.id == id)
+    }
+
+    fn validate(&self) -> Result<()> {
+        let mut ids = std::collections::HashSet::new();
+        for m in &self.models {
+            let bad = |why: &str| Err(ModelError::Catalog(format!("{}: {why}", m.id)));
+            if !safe_name(&m.id) || m.id.contains('.') {
+                return bad("the id may only use letters, digits, - and _");
+            }
+            if !ids.insert(&m.id) {
+                return bad("the id is used twice");
+            }
+            if m.files.is_empty() || m.capabilities.is_empty() {
+                return bad("a model needs files and capabilities");
+            }
+            for f in &m.files {
+                if !safe_name(&f.name) {
+                    return bad("a file name may only use letters, digits, ., - and _");
+                }
+                if f.sha256.len() != 64 || !f.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return bad("a file needs its SHA-256");
+                }
+                if !["https://", "http://", "file://"]
+                    .iter()
+                    .any(|s| f.url.starts_with(s))
+                {
+                    return bad("a file needs an http(s) or file URL");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_catalog_is_valid() {
+        let c = Catalog::builtin();
+        let clip = c.get("clip-vit-b-32").unwrap();
+        assert!(clip.can(Capability::ImageSearch));
+        assert!(clip.size() > 500_000_000);
+        assert!(c.models.iter().any(|m| m.can(Capability::Faces)));
+    }
+
+    #[test]
+    fn rejects_unsafe_names_and_missing_checksums() {
+        let file = |name: &str, sha: &str| ModelFile {
+            name: name.into(),
+            url: "https://example.com/m.onnx".into(),
+            sha256: sha.into(),
+            size: 1,
+            test_shape: None,
+        };
+        let spec = |id: &str, f: ModelFile| ModelSpec {
+            id: id.into(),
+            name: "M".into(),
+            description: String::new(),
+            capabilities: vec![Capability::Tags],
+            license: "MIT".into(),
+            license_url: String::new(),
+            commercial_use: true,
+            source: String::new(),
+            files: vec![f],
+        };
+        let ok = "a".repeat(64);
+        assert!(
+            Catalog {
+                models: vec![spec("m", file("m.onnx", &ok))]
+            }
+            .validate()
+            .is_ok()
+        );
+        for c in [
+            spec("../m", file("m.onnx", &ok)),
+            spec("m", file("../m.onnx", &ok)),
+            spec("m", file("m.onnx", "abc")),
+        ] {
+            assert!(Catalog { models: vec![c] }.validate().is_err());
+        }
+    }
+}

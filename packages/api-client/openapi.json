@@ -196,37 +196,28 @@
         }
       }
     },
-    "/api/ai/settings": {
-      "get": {
-        "tags": [
-          "ai"
-        ],
-        "summary": "The household's AI settings. API keys are never returned.",
-        "operationId": "get_settings",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiSettings"
-                }
-              }
-            }
-          }
-        }
-      },
+    "/api/ai/capabilities/{capability}": {
       "put": {
         "tags": [
           "ai"
         ],
-        "summary": "Replace the household's AI settings (admin). Omit `api_key` to keep it; send `\"\"` to clear it.",
-        "operationId": "update_settings",
+        "summary": "Choose what a capability uses (admin): the server default, a provider, a model downloaded to\nthis server, or off. Faces only take local models.",
+        "operationId": "set_capability",
+        "parameters": [
+          {
+            "name": "capability",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateAiSettings"
+                "$ref": "#/components/schemas/CapabilityInput"
               }
             }
           },
@@ -246,13 +237,23 @@
         }
       }
     },
-    "/api/ai/test": {
+    "/api/ai/capabilities/{capability}/test": {
       "post": {
         "tags": [
           "ai"
         ],
-        "summary": "Send a tiny request to the configured provider (admin).",
-        "operationId": "test_provider",
+        "summary": "Try what a capability uses now (admin).",
+        "operationId": "test_capability",
+        "parameters": [
+          {
+            "name": "capability",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Capability"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -260,6 +261,155 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/providers": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Register a provider (admin).",
+        "operationId": "add_provider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiProviderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/providers/{id}": {
+      "put": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Replace a provider's settings (admin). Omit `api_key` to keep it; send `\"\"` to clear it.",
+        "operationId": "update_provider",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiProviderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderInfo"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Remove a provider (admin). What used it goes back to its default.",
+        "operationId": "delete_provider",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ai/providers/{id}/test": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Send a tiny request to a provider (admin).",
+        "operationId": "test_provider",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/settings": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "The household's AI: its providers, what each capability uses, and the server's default and\ndownloaded models. API keys are never returned.",
+        "operationId": "get_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
                 }
               }
             }
@@ -3921,6 +4071,117 @@
         }
       }
     },
+    "/api/instance/models": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "The catalog of models this server can download and run, with their state and disk use.",
+        "operationId": "instance_models",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsOverview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance/models/{id}": {
+      "put": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Start downloading a model (checked against its SHA-256). Poll the list for progress.",
+        "operationId": "download_model",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalModel"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Delete a model from this server. Households that used it fall back to off.",
+        "operationId": "delete_model",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/models/{id}/test": {
+      "post": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Load a downloaded model and run it once.",
+        "operationId": "test_model",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/instance/settings": {
       "get": {
         "tags": [
@@ -7068,17 +7329,22 @@
           }
         }
       },
-      "AiSettings": {
+      "AiProviderInfo": {
         "type": "object",
-        "description": "What a household has chosen (null = server default) and what is in effect.",
+        "description": "A provider the household registered. Its API key is never returned.",
         "required": [
-          "has_api_key",
-          "server_has_api_key",
-          "effective"
+          "id",
+          "kind",
+          "name",
+          "model",
+          "has_api_key"
         ],
         "properties": {
-          "effective": {
-            "$ref": "#/components/schemas/EffectiveAi"
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "embed_model": {
             "type": [
@@ -7087,8 +7353,50 @@
             ]
           },
           "has_api_key": {
-            "type": "boolean",
-            "description": "The household has stored its own API key (never returned)."
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProviderKind"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AiProviderInput": {
+        "type": "object",
+        "description": "Register or replace a provider. `api_key`: absent keeps the stored key, `\"\"` clears it.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "api_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embed_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProviderKind"
           },
           "model": {
             "type": [
@@ -7096,25 +7404,43 @@
               "null"
             ]
           },
-          "ollama_url": {
+          "name": {
             "type": [
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "AiSettings": {
+        "type": "object",
+        "required": [
+          "providers",
+          "capabilities",
+          "server_default",
+          "local_models"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapabilityState"
+            }
           },
-          "provider": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ProviderKind"
-              }
-            ]
+          "local_models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalChoice"
+            }
           },
-          "server_has_api_key": {
-            "type": "boolean",
-            "description": "The server has an `ANTHROPIC_API_KEY` to fall back on."
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiProviderInfo"
+            }
+          },
+          "server_default": {
+            "$ref": "#/components/schemas/ServerDefault"
           }
         }
       },
@@ -7122,8 +7448,7 @@
         "type": "object",
         "required": [
           "ok",
-          "provider",
-          "model",
+          "target",
           "latency_ms"
         ],
         "properties": {
@@ -7138,14 +7463,12 @@
             "format": "int64",
             "minimum": 0
           },
-          "model": {
-            "type": "string"
-          },
           "ok": {
             "type": "boolean"
           },
-          "provider": {
-            "$ref": "#/components/schemas/ProviderKind"
+          "target": {
+            "type": "string",
+            "description": "What answered, e.g. \"Claude · claude-opus-5-5\"."
           }
         }
       },
@@ -7650,6 +7973,85 @@
           "category_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "Capability": {
+        "type": "string",
+        "description": "Something Homy does with AI. Each one is set separately.",
+        "enum": [
+          "chat",
+          "embeddings",
+          "photo_search",
+          "photo_tags",
+          "photo_captions",
+          "photo_documents",
+          "faces"
+        ]
+      },
+      "CapabilityInput": {
+        "type": "object",
+        "description": "Choose what a capability uses.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          }
+        }
+      },
+      "CapabilityState": {
+        "type": "object",
+        "required": [
+          "capability",
+          "source",
+          "sources",
+          "ready"
+        ],
+        "properties": {
+          "capability": {
+            "$ref": "#/components/schemas/Capability"
+          },
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "The choice works now (provider set up, model downloaded)."
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "description": "The sources it can use."
           }
         }
       },
@@ -8512,34 +8914,6 @@
           "edited",
           "both"
         ]
-      },
-      "EffectiveAi": {
-        "type": "object",
-        "required": [
-          "provider",
-          "model",
-          "ollama_url",
-          "embed_model",
-          "ready"
-        ],
-        "properties": {
-          "embed_model": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "ollama_url": {
-            "type": "string"
-          },
-          "provider": {
-            "$ref": "#/components/schemas/ProviderKind"
-          },
-          "ready": {
-            "type": "boolean",
-            "description": "The provider has everything it needs (e.g. an API key for Claude)."
-          }
-        }
       },
       "ErrorBody": {
         "type": "object",
@@ -9863,6 +10237,112 @@
           }
         }
       },
+      "LocalChoice": {
+        "type": "object",
+        "description": "A downloaded model a household can choose.",
+        "required": [
+          "id",
+          "name",
+          "capabilities",
+          "commercial_use"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            }
+          },
+          "commercial_use": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "LocalModel": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "capabilities",
+          "license",
+          "license_url",
+          "commercial_use",
+          "source",
+          "size",
+          "status",
+          "bytes_done",
+          "disk_bytes",
+          "households"
+        ],
+        "properties": {
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes downloaded so far, while downloading.",
+            "minimum": 0
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            }
+          },
+          "commercial_use": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "disk_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Space it takes on this server.",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "households": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Households that use it."
+          },
+          "id": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "license_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Download size.",
+            "minimum": 0
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ModelStatus"
+          }
+        }
+      },
       "Location": {
         "type": "object",
         "description": "A connected storage, without its secrets.",
@@ -10419,6 +10899,46 @@
           "user_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "ModelCapability": {
+        "type": "string",
+        "description": "What a local model can be used for.",
+        "enum": [
+          "faces",
+          "image_search",
+          "tags",
+          "documents"
+        ]
+      },
+      "ModelStatus": {
+        "type": "string",
+        "enum": [
+          "available",
+          "downloading",
+          "ready",
+          "failed"
+        ]
+      },
+      "ModelsOverview": {
+        "type": "object",
+        "required": [
+          "models",
+          "disk_bytes"
+        ],
+        "properties": {
+          "disk_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Space all models take.",
+            "minimum": 0
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalModel"
+            }
           }
         }
       },
@@ -11586,7 +12106,9 @@
         "type": "string",
         "enum": [
           "claude",
+          "openai",
           "ollama",
+          "compatible",
           "off"
         ]
       },
@@ -11768,6 +12290,31 @@
               "$ref": "#/components/schemas/AssistantMessage"
             },
             "description": "The messages added by this exchange, starting with the member's."
+          }
+        }
+      },
+      "ServerDefault": {
+        "type": "object",
+        "description": "The server's own provider, which \"server default\" uses.",
+        "required": [
+          "provider",
+          "model",
+          "ready",
+          "embeddings"
+        ],
+        "properties": {
+          "embeddings": {
+            "type": "boolean",
+            "description": "It can also embed documents for search."
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderKind"
+          },
+          "ready": {
+            "type": "boolean"
           }
         }
       },
@@ -11987,6 +12534,16 @@
             "description": "Start of the occurrence to skip, as returned by the range query."
           }
         }
+      },
+      "Source": {
+        "type": "string",
+        "description": "Where a capability gets its AI from.",
+        "enum": [
+          "default",
+          "provider",
+          "local",
+          "off"
+        ]
       },
       "Space": {
         "type": "string",
@@ -12697,46 +13254,6 @@
               "null"
             ],
             "format": "date"
-          }
-        }
-      },
-      "UpdateAiSettings": {
-        "type": "object",
-        "description": "Replace the household's settings. `api_key`: absent keeps the stored key, `\"\"` clears it.",
-        "properties": {
-          "api_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "embed_model": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "model": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "ollama_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ProviderKind"
-              }
-            ]
           }
         }
       },

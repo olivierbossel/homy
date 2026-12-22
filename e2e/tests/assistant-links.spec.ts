@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, type Page, test } from "@playwright/test";
-import { api, household, signedIn } from "./helpers";
+import { api, household, signedIn, useOllama } from "./helpers";
 
 /**
  * A fake Ollama that first calls `tool` with `args`, then answers `reply` once the tool result is
@@ -39,12 +39,7 @@ async function toolModel(tool: string, args: Record<string, unknown>, reply: str
 }
 
 async function useModel(token: string, url: string) {
-  const r = await api("PUT", "/api/ai/settings", token, {
-    provider: "ollama",
-    ollama_url: url,
-    model: "test",
-  });
-  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  await useOllama(token, url);
 }
 
 async function ask(page: Page, question: string) {

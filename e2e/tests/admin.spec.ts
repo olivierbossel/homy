@@ -105,3 +105,52 @@ test("the admin limits signup and household creation", async ({ browser }) => {
   await page.getByRole("option", { name: "Anyone signed in" }).click();
   await expect.poll(async () => (await api("GET", "/api/health")).json.signup).toBe("open");
 });
+
+test("the admin downloads a model, a household uses it, and deleting it turns that off", async ({
+  browser,
+}) => {
+  // Start from a clean slate if an earlier run left the model downloaded.
+  await api("DELETE", "/api/instance/models/tiny-clip", adminToken);
+
+  const page = await signedIn(browser, adminMember());
+  await page.goto("/admin");
+  await page.getByRole("tab", { name: "Models" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: "Tiny CLIP" });
+  await expect(row).toContainText("Photo search");
+  await expect(page.getByRole("listitem").filter({ hasText: "Tiny faces" })).toContainText(
+    "Non-commercial use only",
+  );
+  await row.getByRole("button", { name: "Download" }).click();
+  await expect(row).toContainText("Downloaded");
+  await row.getByRole("button", { name: "Test" }).click();
+  await expect(page.getByText(/Tiny CLIP ran in \d+ ms/)).toBeVisible();
+
+  // The admin's own household picks it for photo search.
+  await page.goto("/settings?tab=ai");
+  const search = page.getByRole("combobox", { name: "Photo search" });
+  await search.click();
+  await page.getByRole("option", { name: "Tiny CLIP · on this server" }).click();
+  await expect(search).toContainText("Tiny CLIP · on this server");
+  // It can't find faces.
+  await page.getByRole("combobox", { name: "Faces" }).click();
+  await expect(page.getByRole("option")).toHaveText(["Off"]);
+  await page.keyboard.press("Escape");
+
+  await page.goto("/admin");
+  await page.getByRole("tab", { name: "Models" }).click();
+  await expect(row).toContainText("Used by one household");
+  await row.getByRole("button", { name: "Delete Tiny CLIP" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete Tiny CLIP?" });
+  await expect(dialog).toContainText("One household uses it");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(row.getByRole("button", { name: "Download" })).toBeVisible();
+
+  await page.goto("/settings?tab=ai");
+  await expect(page.getByRole("combobox", { name: "Photo search" })).toContainText("Off");
+});
+
+test("only installation admins see Models", async () => {
+  const { owner } = await household();
+  const r = await api("GET", "/api/instance/models", owner.token);
+  expect(r.status).toBe(403);
+});

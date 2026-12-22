@@ -35,16 +35,36 @@ version tags.
 ## AI
 
 Homy reads scanned bills, sorts transactions, searches documents and answers in the assistant.
-Pick one provider:
+With Photos, it can also find faces, tag things and animals, spot documents among photos and search
+photos by description. Each of these is set separately in **Settings → AI**, by the household
+owner or an admin:
 
-- **Claude (Anthropic)**: the best quality, and the default. Create an API key in the Anthropic
-  Console and either set `ANTHROPIC_API_KEY` in `.env` or paste the key in **Settings → AI**.
-- **Ollama (local)**: everything stays at home. Start it with
-  `docker compose --profile ollama up -d`, pull the models with
-  `docker compose exec ollama ollama pull llama3.2-vision` and
-  `docker compose exec ollama ollama pull nomic-embed-text`, then pick Ollama in
-  **Settings → AI** with the URL `http://ollama:11434`.
+- **Providers**: add as many as you like.
+  - **Claude (Anthropic)**: the best quality. Create an API key in the Anthropic Console.
+  - **OpenAI**: an API key from platform.openai.com. The address can point to Azure or a proxy.
+  - **Ollama (local)**: everything stays at home. Start it with
+    `docker compose --profile ollama up -d`, pull the models with
+    `docker compose exec ollama ollama pull llama3.2-vision` and
+    `docker compose exec ollama ollama pull nomic-embed-text`, then add it with the address
+    `http://ollama:11434`.
+  - **OpenAI-compatible server**: LM Studio, vLLM, LocalAI, Mistral, OpenRouter… Give its API
+    address (for example `http://localhost:1234/v1`), a model, and a key if it asks for one.
+
+  Keys are encrypted with the server key (see Storage) and never shown again.
+- **Server default**: what `HOMY_AI_PROVIDER` sets for the whole server. The assistant and
+  document search use it until a household chooses otherwise.
+- **Models on this server**: an installation admin downloads open models in **Installation →
+  Models** (CLIP for photo search, tags and documents; InsightFace for faces). They run on the
+  server's CPU with ONNX Runtime, so photos analysed with them never leave it. They take about
+  600 MB (CLIP) and 16 to 190 MB (faces) in `$HOMY_DATA_DIR/models`. The InsightFace models are
+  licensed for non-commercial use only.
+- **Faces** are biometric data: Homy only analyses them with models on this server, and only once
+  the owner turns it on. Photo analysis is off by default.
 - **Off**: Homy works without AI. You then fill in scanned items yourself.
+
+On a server without internet access, put the model files somewhere the server can read and point
+`HOMY_MODEL_CATALOG` to a catalog listing them (same format as
+`server/crates/homy-models/src/catalog.json`; file sources may be paths relative to the catalog).
 
 ## HTTPS and remote access
 
@@ -191,20 +211,22 @@ before the upgrade, with the previous version.
 | `DATABASE_URL` | set by compose | Postgres with pgvector. |
 | `HOMY_PORT` | `8787` | Host port (compose). |
 | `HOMY_BIND` | `0.0.0.0:8787` | Listen address inside the container. |
-| `HOMY_DATA_DIR` | `/data` | Local files and runtime data. Phone backups wait in `uploads/` while they arrive (deleted when taken, or after 24 hours). |
+| `HOMY_DATA_DIR` | `/data` | Local files and runtime data. Phone backups wait in `uploads/` while they arrive (deleted when taken, or after 24 hours). Downloaded models are in `models/`. |
 | `HOMY_WEB_DIR` | `/app/web` | Built web app; unset to serve the API only. |
 | `HOMY_ALLOWED_ORIGINS` | the app origins | Extra origins allowed to call the API (CORS). |
 | `HOMY_ALLOW_SIGNUP` | `false` | Allow registration without an invite, until an admin sets it in **Installation**. |
 | `HOMY_ADMIN_EMAILS` | none | Comma-separated emails made installation admins when they register or sign in. |
 | `HOMY_MAX_UPLOAD_MB` | `50` | Largest upload. |
 | `HOMY_MAX_VIDEO_MB` | `1024` | Largest video added to Photos. |
-| `HOMY_AI_PROVIDER` | `claude` | `claude`, `ollama` or `off` (households can override). |
+| `HOMY_AI_PROVIDER` | `claude` | The server default: `claude`, `openai`, `ollama` or `off` (households can choose their own). |
 | `HOMY_AI_MODEL` | provider default | Model name. |
 | `ANTHROPIC_API_KEY` | | Server-wide Claude key. |
+| `OPENAI_API_KEY` | | Server-wide OpenAI key, for `HOMY_AI_PROVIDER=openai`. |
 | `HOMY_OLLAMA_URL` | `http://localhost:11434` | Ollama address. |
 | `HOMY_EMBED_MODEL` | `nomic-embed-text` | Embeddings model (Ollama). |
+| `HOMY_MODEL_CATALOG` | built in | A JSON catalog of models to download in Installation → Models, replacing the built-in one. |
 | `HOMY_S3_BUCKET`, `HOMY_S3_REGION`, `HOMY_S3_ENDPOINT`, `HOMY_S3_ACCESS_KEY_ID`, `HOMY_S3_SECRET_ACCESS_KEY` | | Store files in S3-compatible storage. |
-| `HOMY_SECRET_KEY` | generated into `$HOMY_DATA_DIR/secret.key` | 32 bytes, base64 or hex. Encrypts the credentials of connected storages. |
+| `HOMY_SECRET_KEY` | generated into `$HOMY_DATA_DIR/secret.key` | 32 bytes, base64 or hex. Encrypts the credentials of connected storages and AI provider keys. |
 | `HOMY_STORAGE_ROOTS` | none | Comma-separated folders on the server that admins may connect as storages. |
 | `HOMY_TELEGRAM_API` | `https://api.telegram.org` | Telegram Bot API server. |
 | `HOMY_WHATSAPP_API` | `https://graph.facebook.com/v21.0` | WhatsApp Graph API. |

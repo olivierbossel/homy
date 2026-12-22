@@ -8,7 +8,9 @@ use axum::{
 };
 use homy_core::{
     Result,
+    ai::AiTestResult,
     instance::{self, HouseholdSummary, InstanceSettings, UpdateInstanceSettings, UserSummary},
+    models::{self, LocalModel, ModelsOverview},
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -22,6 +24,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(delete_instance_household))
         .routes(routes!(instance_users))
         .routes(routes!(update_instance_user))
+        .routes(routes!(instance_models))
+        .routes(routes!(download_model, delete_model))
+        .routes(routes!(test_model))
 }
 
 #[utoipa::path(get, path = "/instance/settings", tag = "instance",
@@ -93,4 +98,46 @@ async fn update_instance_user(
     Json(input): Json<UpdateUserInput>,
 ) -> Result<Json<UserSummary>> {
     Ok(Json(instance::set_admin(&s.db, id, input.is_admin).await?))
+}
+
+/// The catalog of models this server can download and run, with their state and disk use.
+#[utoipa::path(get, path = "/instance/models", tag = "instance",
+    responses((status = 200, body = ModelsOverview)))]
+async fn instance_models(State(s): State<AppState>, _a: AdminAuth) -> Result<Json<ModelsOverview>> {
+    Ok(Json(models::list(&s.db, &s.models).await?))
+}
+
+/// Start downloading a model (checked against its SHA-256). Poll the list for progress.
+#[utoipa::path(put, path = "/instance/models/{id}", tag = "instance",
+    responses((status = 202, body = LocalModel), (status = 409)))]
+async fn download_model(
+    State(s): State<AppState>,
+    _a: AdminAuth,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<LocalModel>)> {
+    let m = models::download(&s.db, s.models.clone(), &id).await?;
+    Ok((StatusCode::ACCEPTED, Json(m)))
+}
+
+/// Delete a model from this server. Households that used it fall back to off.
+#[utoipa::path(delete, path = "/instance/models/{id}", tag = "instance",
+    responses((status = 204), (status = 409)))]
+async fn delete_model(
+    State(s): State<AppState>,
+    _a: AdminAuth,
+    Path(id): Path<String>,
+) -> Result<StatusCode> {
+    models::remove(&s.db, &s.models, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Load a downloaded model and run it once.
+#[utoipa::path(post, path = "/instance/models/{id}/test", tag = "instance",
+    responses((status = 200, body = AiTestResult)))]
+async fn test_model(
+    State(s): State<AppState>,
+    _a: AdminAuth,
+    Path(id): Path<String>,
+) -> Result<Json<AiTestResult>> {
+    Ok(Json(models::test(&s.models, &id).await))
 }

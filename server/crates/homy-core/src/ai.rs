@@ -1,9 +1,14 @@
-//! Per-household AI settings, provider resolution, and AI usage per member.
+//! Per-household AI: the providers a household registers (Claude, OpenAI, Ollama, any
+//! OpenAI-compatible server), what each AI capability uses (a provider, a model downloaded to this
+//! server, or nothing), provider resolution, and AI usage per member.
 
 use crate::error::{Error, Result};
+use crate::models::Models;
+use crate::secret::ServerKey;
 use homy_ai::{
     AiError, AiProvider, ClaudeProvider, DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_EMBED_MODEL,
-    DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, Embedder, OllamaEmbedder, OllamaProvider,
+    DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_EMBED_MODEL, DEFAULT_OPENAI_MODEL,
+    Embedder, OPENAI_URL, OllamaEmbedder, OllamaProvider, OpenAiEmbedder, OpenAiProvider,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -16,7 +21,11 @@ use uuid::Uuid;
 #[serde(rename_all = "lowercase")]
 pub enum ProviderKind {
     Claude,
+    Openai,
     Ollama,
+    /// Any server that speaks OpenAI's API (LM Studio, vLLM, LocalAI, Mistral, OpenRouter…).
+    Compatible,
+    /// No provider (server default only).
     Off,
 }
 
@@ -24,7 +33,9 @@ impl ProviderKind {
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "claude" | "anthropic" => Some(Self::Claude),
+            "openai" => Some(Self::Openai),
             "ollama" => Some(Self::Ollama),
+            "compatible" | "openai-compatible" => Some(Self::Compatible),
             "off" | "none" | "disabled" => Some(Self::Off),
             _ => None,
         }
@@ -33,20 +44,56 @@ impl ProviderKind {
     fn as_str(self) -> &'static str {
         match self {
             Self::Claude => "claude",
+            Self::Openai => "openai",
             Self::Ollama => "ollama",
+            Self::Compatible => "compatible",
             Self::Off => "off",
         }
     }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Openai => "OpenAI",
+            Self::Ollama => "Ollama",
+            Self::Compatible => "OpenAI-compatible",
+            Self::Off => "Off",
+        }
+    }
+
+    fn default_model(self) -> Option<&'static str> {
+        match self {
+            Self::Claude => Some(DEFAULT_CLAUDE_MODEL),
+            Self::Openai => Some(DEFAULT_OPENAI_MODEL),
+            Self::Ollama => Some(DEFAULT_OLLAMA_MODEL),
+            Self::Compatible | Self::Off => None,
+        }
+    }
+
+    fn default_embed_model(self) -> Option<&'static str> {
+        match self {
+            Self::Openai => Some(DEFAULT_OPENAI_EMBED_MODEL),
+            Self::Ollama => Some(DEFAULT_OLLAMA_EMBED_MODEL),
+            _ => None,
+        }
+    }
+
+    fn needs_key(self) -> bool {
+        matches!(self, Self::Claude | Self::Openai)
+    }
 }
 
-/// Server-wide defaults (from the environment), used where a household sets nothing.
+/// Server-wide defaults (from the environment), used where a household chooses "server default".
 #[derive(Debug, Clone)]
 pub struct AiDefaults {
     pub provider: ProviderKind,
     pub model: Option<String>,
     pub anthropic_api_key: Option<String>,
+    pub openai_api_key: Option<String>,
     pub ollama_url: String,
     pub embed_model: String,
+    /// Seals the API keys households store. Without it, keys can't be stored.
+    pub key: Option<ServerKey>,
 }
 
 impl Default for AiDefaults {
@@ -55,244 +102,806 @@ impl Default for AiDefaults {
             provider: ProviderKind::Claude,
             model: None,
             anthropic_api_key: None,
+            openai_api_key: None,
             ollama_url: DEFAULT_OLLAMA_URL.into(),
             embed_model: DEFAULT_OLLAMA_EMBED_MODEL.into(),
+            key: None,
         }
     }
 }
 
-#[derive(Debug, Default, sqlx::FromRow)]
-struct Row {
-    provider: Option<String>,
-    model: Option<String>,
-    api_key: Option<String>,
-    ollama_url: Option<String>,
+// ---------------------------------------------------------------- capabilities
+
+/// Something Homy does with AI. Each one is set separately.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Capability {
+    /// The assistant, reading documents and bills, categorizing transactions.
+    Chat,
+    /// Searching documents by meaning.
+    Embeddings,
+    /// Searching photos by description.
+    PhotoSearch,
+    /// Tagging things and animals in photos.
+    PhotoTags,
+    /// A sentence describing each photo.
+    PhotoCaptions,
+    /// Telling documents and receipts apart from photos.
+    PhotoDocuments,
+    /// Finding and recognising faces. Biometric data: local models only.
+    Faces,
+}
+
+/// Where a capability gets its AI from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    /// The server's default provider (from its environment).
+    Default,
+    /// One of the household's providers.
+    Provider,
+    /// A model downloaded to this server.
+    Local,
+    Off,
+}
+
+impl Source {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Provider => "provider",
+            Self::Local => "local",
+            Self::Off => "off",
+        }
+    }
+
+    fn parse(s: &str) -> Self {
+        match s {
+            "default" => Self::Default,
+            "provider" => Self::Provider,
+            "local" => Self::Local,
+            _ => Self::Off,
+        }
+    }
+}
+
+impl Capability {
+    pub const ALL: [Capability; 7] = [
+        Self::Chat,
+        Self::Embeddings,
+        Self::PhotoSearch,
+        Self::PhotoTags,
+        Self::PhotoCaptions,
+        Self::PhotoDocuments,
+        Self::Faces,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Embeddings => "embeddings",
+            Self::PhotoSearch => "photo_search",
+            Self::PhotoTags => "photo_tags",
+            Self::PhotoCaptions => "photo_captions",
+            Self::PhotoDocuments => "photo_documents",
+            Self::Faces => "faces",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.as_str() == s)
+    }
+
+    /// The sources this capability can use.
+    pub fn sources(self) -> &'static [Source] {
+        use Source::*;
+        match self {
+            Self::Chat | Self::Embeddings => &[Default, Provider, Off],
+            Self::PhotoSearch | Self::Faces => &[Local, Off],
+            Self::PhotoTags | Self::PhotoDocuments => &[Local, Provider, Off],
+            Self::PhotoCaptions => &[Provider, Off],
+        }
+    }
+
+    /// What it uses until the owner chooses. Photo analysis waits for the owner.
+    fn default_source(self) -> Source {
+        match self {
+            Self::Chat | Self::Embeddings => Source::Default,
+            _ => Source::Off,
+        }
+    }
+
+    /// What a local model must be able to do to serve this capability.
+    pub fn local(self) -> Option<homy_models::Capability> {
+        match self {
+            Self::PhotoSearch => Some(homy_models::Capability::ImageSearch),
+            Self::PhotoTags => Some(homy_models::Capability::Tags),
+            Self::PhotoDocuments => Some(homy_models::Capability::Documents),
+            Self::Faces => Some(homy_models::Capability::Faces),
+            _ => None,
+        }
+    }
+
+    /// Whether a provider of this kind can serve it.
+    fn provider_ok(self, kind: ProviderKind, embed_model: Option<&str>) -> bool {
+        match self {
+            Self::Embeddings => {
+                kind != ProviderKind::Claude
+                    && (embed_model.is_some() || kind.default_embed_model().is_some())
+            }
+            _ => kind != ProviderKind::Off,
+        }
+    }
+}
+
+// ---------------------------------------------------------------- connections
+
+/// Everything needed to reach a provider.
+#[derive(Debug, Clone)]
+struct Conn {
+    kind: ProviderKind,
+    model: String,
     embed_model: Option<String>,
-}
-
-/// What a household has chosen (null = server default) and what is in effect.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct AiSettings {
-    pub provider: Option<ProviderKind>,
-    pub model: Option<String>,
-    pub ollama_url: Option<String>,
-    pub embed_model: Option<String>,
-    /// The household has stored its own API key (never returned).
-    pub has_api_key: bool,
-    /// The server has an `ANTHROPIC_API_KEY` to fall back on.
-    pub server_has_api_key: bool,
-    pub effective: EffectiveAi,
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct EffectiveAi {
-    pub provider: ProviderKind,
-    pub model: String,
-    pub ollama_url: String,
-    pub embed_model: String,
-    /// The provider has everything it needs (e.g. an API key for Claude).
-    pub ready: bool,
-}
-
-/// Replace the household's settings. `api_key`: absent keeps the stored key, `""` clears it.
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct UpdateAiSettings {
-    pub provider: Option<ProviderKind>,
-    pub model: Option<String>,
-    pub ollama_url: Option<String>,
-    pub embed_model: Option<String>,
-    pub api_key: Option<String>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct AiTestResult {
-    pub ok: bool,
-    pub provider: ProviderKind,
-    pub model: String,
-    pub latency_ms: u64,
-    pub error: Option<String>,
-}
-
-struct Resolved {
-    effective: EffectiveAi,
+    url: Option<String>,
     api_key: Option<String>,
-}
-
-fn blank_to_none(s: Option<String>) -> Option<String> {
-    s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
-}
-
-fn resolve(row: &Row, d: &AiDefaults) -> Resolved {
-    let provider = row
-        .provider
-        .as_deref()
-        .and_then(ProviderKind::parse)
-        .unwrap_or(d.provider);
-    let default_model = match provider {
-        ProviderKind::Ollama => DEFAULT_OLLAMA_MODEL,
-        _ => DEFAULT_CLAUDE_MODEL,
-    };
-    // The server default model only applies to the server default provider.
-    let model = row
-        .model
-        .clone()
-        .or_else(|| (provider == d.provider).then(|| d.model.clone()).flatten())
-        .unwrap_or_else(|| default_model.into());
-    let api_key = row.api_key.clone().or_else(|| d.anthropic_api_key.clone());
-    let ready = match provider {
-        ProviderKind::Claude => api_key.is_some(),
-        ProviderKind::Ollama => true,
-        ProviderKind::Off => false,
-    };
-    Resolved {
-        effective: EffectiveAi {
-            provider,
-            model,
-            ollama_url: row
-                .ollama_url
-                .clone()
-                .unwrap_or_else(|| d.ollama_url.clone()),
-            embed_model: row
-                .embed_model
-                .clone()
-                .unwrap_or_else(|| d.embed_model.clone()),
-            ready,
-        },
-        api_key,
-    }
-}
-
-async fn load(db: &PgPool, household_id: Uuid) -> Result<Row> {
-    Ok(sqlx::query_as::<_, Row>(
-        "SELECT provider, model, api_key, ollama_url, embed_model
-         FROM ai_settings WHERE household_id = $1",
-    )
-    .bind(household_id)
-    .fetch_optional(db)
-    .await?
-    .unwrap_or_default())
-}
-
-pub async fn get(db: &PgPool, household_id: Uuid, d: &AiDefaults) -> Result<AiSettings> {
-    let row = load(db, household_id).await?;
-    let r = resolve(&row, d);
-    Ok(AiSettings {
-        provider: row.provider.as_deref().and_then(ProviderKind::parse),
-        model: row.model,
-        ollama_url: row.ollama_url,
-        embed_model: row.embed_model,
-        has_api_key: row.api_key.is_some(),
-        server_has_api_key: d.anthropic_api_key.is_some(),
-        effective: r.effective,
-    })
-}
-
-pub async fn update(
-    db: &PgPool,
-    household_id: Uuid,
-    input: UpdateAiSettings,
-    d: &AiDefaults,
-) -> Result<AiSettings> {
-    let ollama_url = blank_to_none(input.ollama_url);
-    if let Some(url) = &ollama_url
-        && !(url.starts_with("http://") || url.starts_with("https://"))
-    {
-        return Err(Error::Validation(
-            "ollama_url must be an http(s) URL".into(),
-        ));
-    }
-    // None keeps the key; Some("") clears it.
-    let (set_key, key) = match input.api_key {
-        None => (false, None),
-        Some(k) => (true, blank_to_none(Some(k))),
-    };
-    sqlx::query(
-        "INSERT INTO ai_settings (household_id, provider, model, ollama_url, embed_model, api_key)
-         VALUES ($1, $2, $3, $4, $5, $7)
-         ON CONFLICT (household_id) DO UPDATE SET
-            provider = EXCLUDED.provider, model = EXCLUDED.model,
-            ollama_url = EXCLUDED.ollama_url, embed_model = EXCLUDED.embed_model,
-            api_key = CASE WHEN $6 THEN EXCLUDED.api_key ELSE ai_settings.api_key END",
-    )
-    .bind(household_id)
-    .bind(input.provider.map(ProviderKind::as_str))
-    .bind(blank_to_none(input.model))
-    .bind(ollama_url)
-    .bind(blank_to_none(input.embed_model))
-    .bind(set_key)
-    .bind(key)
-    .execute(db)
-    .await?;
-    get(db, household_id, d).await
 }
 
 fn not_configured() -> Error {
     Error::Unavailable("AI is not configured for this household".into())
 }
 
-fn build(r: &Resolved) -> Result<Arc<dyn AiProvider>> {
-    let e = &r.effective;
-    match e.provider {
-        ProviderKind::Off => Err(not_configured()),
-        ProviderKind::Claude => {
-            let key = r.api_key.as_deref().ok_or_else(not_configured)?;
-            Ok(Arc::new(
-                ClaudeProvider::new(key, &e.model).map_err(ai_error)?,
-            ))
+impl Conn {
+    fn ready(&self) -> bool {
+        match self.kind {
+            ProviderKind::Claude | ProviderKind::Openai => self.api_key.is_some(),
+            ProviderKind::Ollama => true,
+            ProviderKind::Compatible => self.url.is_some(),
+            ProviderKind::Off => false,
         }
-        ProviderKind::Ollama => Ok(Arc::new(OllamaProvider::new(&e.ollama_url, &e.model))),
+    }
+
+    fn chat(&self) -> Result<Arc<dyn AiProvider>> {
+        if !self.ready() {
+            return Err(not_configured());
+        }
+        let key = self.api_key.clone();
+        Ok(match self.kind {
+            ProviderKind::Off => return Err(not_configured()),
+            ProviderKind::Claude => Arc::new(
+                ClaudeProvider::new(key.as_deref().unwrap_or_default(), &self.model)
+                    .map_err(ai_error)?,
+            ),
+            ProviderKind::Openai => match &self.url {
+                Some(url) => Arc::new(OpenAiProvider::compatible(url, key, &self.model)),
+                None => Arc::new(OpenAiProvider::openai(key.unwrap_or_default(), &self.model)),
+            },
+            ProviderKind::Ollama => Arc::new(OllamaProvider::new(
+                self.url.as_deref().unwrap_or(DEFAULT_OLLAMA_URL),
+                &self.model,
+            )),
+            ProviderKind::Compatible => Arc::new(OpenAiProvider::compatible(
+                self.url.as_deref().unwrap_or_default(),
+                key,
+                &self.model,
+            )),
+        })
+    }
+
+    fn embedder(&self) -> Option<Arc<dyn Embedder>> {
+        if !self.ready() {
+            return None;
+        }
+        let model = self
+            .embed_model
+            .clone()
+            .or_else(|| self.kind.default_embed_model().map(str::to_string))?;
+        Some(match self.kind {
+            ProviderKind::Ollama => Arc::new(OllamaEmbedder::new(
+                self.url.as_deref().unwrap_or(DEFAULT_OLLAMA_URL),
+                model,
+            )),
+            ProviderKind::Openai | ProviderKind::Compatible => Arc::new(OpenAiEmbedder::new(
+                self.url.as_deref().unwrap_or(OPENAI_URL),
+                self.api_key.clone(),
+                model,
+            )),
+            ProviderKind::Claude | ProviderKind::Off => return None,
+        })
     }
 }
 
-/// The household's AI provider, or `Unavailable` when AI is off or incomplete.
+/// The server's default provider.
+fn server_conn(d: &AiDefaults) -> Conn {
+    let kind = d.provider;
+    Conn {
+        kind,
+        model: d
+            .model
+            .clone()
+            .or_else(|| kind.default_model().map(str::to_string))
+            .unwrap_or_default(),
+        embed_model: (kind == ProviderKind::Ollama).then(|| d.embed_model.clone()),
+        url: (kind == ProviderKind::Ollama).then(|| d.ollama_url.clone()),
+        api_key: match kind {
+            ProviderKind::Claude => d.anthropic_api_key.clone(),
+            ProviderKind::Openai => d.openai_api_key.clone(),
+            _ => None,
+        },
+    }
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct ProviderRow {
+    id: Uuid,
+    kind: String,
+    name: String,
+    model: String,
+    embed_model: Option<String>,
+    base_url: Option<String>,
+    api_key: Option<Vec<u8>>,
+    legacy_key: Option<String>,
+}
+
+const PROVIDER_COLS: &str = "id, kind, name, model, embed_model, base_url, api_key, legacy_key";
+
+impl ProviderRow {
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::parse(&self.kind).unwrap_or(ProviderKind::Off)
+    }
+
+    fn conn(&self, key: Option<&ServerKey>) -> Conn {
+        let api_key = match (&self.api_key, key) {
+            (Some(sealed), Some(k)) => k.open(sealed).ok().and_then(|b| String::from_utf8(b).ok()),
+            _ => self.legacy_key.clone(),
+        };
+        Conn {
+            kind: self.kind(),
+            model: self.model.clone(),
+            embed_model: self.embed_model.clone(),
+            url: self.base_url.clone(),
+            api_key,
+        }
+    }
+
+    fn info(&self) -> AiProviderInfo {
+        AiProviderInfo {
+            id: self.id,
+            kind: self.kind(),
+            name: self.name.clone(),
+            model: self.model.clone(),
+            embed_model: self.embed_model.clone(),
+            base_url: self.base_url.clone(),
+            has_api_key: self.api_key.is_some() || self.legacy_key.is_some(),
+        }
+    }
+}
+
+async fn provider_row(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<ProviderRow> {
+    sqlx::query_as::<_, ProviderRow>(&format!(
+        "SELECT {PROVIDER_COLS} FROM ai_providers WHERE id = $1 AND household_id = $2"
+    ))
+    .bind(id)
+    .bind(household_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| Error::not_found("AI provider"))
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct CapRow {
+    capability: String,
+    source: String,
+    provider_id: Option<Uuid>,
+    model_id: Option<String>,
+}
+
+async fn cap_rows(db: &PgPool, household_id: Uuid) -> Result<Vec<CapRow>> {
+    Ok(sqlx::query_as::<_, CapRow>(
+        "SELECT capability, source, provider_id, model_id FROM ai_capabilities
+         WHERE household_id = $1",
+    )
+    .bind(household_id)
+    .fetch_all(db)
+    .await?)
+}
+
+/// What a capability resolves to.
+enum Resolved {
+    Off,
+    Provider(Conn),
+    Local(String),
+}
+
+async fn resolve(
+    db: &PgPool,
+    household_id: Uuid,
+    d: &AiDefaults,
+    cap: Capability,
+) -> Result<Resolved> {
+    let row = sqlx::query_as::<_, CapRow>(
+        "SELECT capability, source, provider_id, model_id FROM ai_capabilities
+         WHERE household_id = $1 AND capability = $2",
+    )
+    .bind(household_id)
+    .bind(cap.as_str())
+    .fetch_optional(db)
+    .await?;
+    let source = row
+        .as_ref()
+        .map(|r| Source::parse(&r.source))
+        .unwrap_or_else(|| cap.default_source());
+    Ok(match source {
+        Source::Off => Resolved::Off,
+        Source::Default => {
+            let c = server_conn(d);
+            if c.kind == ProviderKind::Off {
+                Resolved::Off
+            } else {
+                Resolved::Provider(c)
+            }
+        }
+        Source::Provider => {
+            let Some(id) = row.and_then(|r| r.provider_id) else {
+                return Ok(Resolved::Off);
+            };
+            Resolved::Provider(
+                provider_row(db, household_id, id)
+                    .await?
+                    .conn(d.key.as_ref()),
+            )
+        }
+        Source::Local => match row.and_then(|r| r.model_id) {
+            Some(id) => Resolved::Local(id),
+            None => Resolved::Off,
+        },
+    })
+}
+
+/// What a photo capability uses, ready to run.
+pub enum Choice {
+    Off,
+    Provider(Arc<dyn AiProvider>),
+    /// A downloaded model's catalog id.
+    Local(String),
+}
+
+/// What `cap` uses for the household. A provider that isn't ready, or a local model that isn't
+/// downloaded, counts as off.
+pub async fn choice(
+    db: &PgPool,
+    household_id: Uuid,
+    d: &AiDefaults,
+    models: &Models,
+    cap: Capability,
+) -> Result<Choice> {
+    Ok(match resolve(db, household_id, d, cap).await? {
+        Resolved::Off => Choice::Off,
+        Resolved::Provider(c) => match c.chat() {
+            Ok(p) => Choice::Provider(p),
+            Err(_) => Choice::Off,
+        },
+        Resolved::Local(id) => match models.ready(&id) {
+            Some(_) => Choice::Local(id),
+            None => Choice::Off,
+        },
+    })
+}
+
+/// The household's chat provider, or `Unavailable` when AI is off or incomplete.
 pub async fn provider(
     db: &PgPool,
     household_id: Uuid,
     d: &AiDefaults,
 ) -> Result<Arc<dyn AiProvider>> {
-    build(&resolve(&load(db, household_id).await?, d))
+    match resolve(db, household_id, d, Capability::Chat).await? {
+        Resolved::Provider(c) => c.chat(),
+        _ => Err(not_configured()),
+    }
 }
 
-/// The household's embedder. Embeddings run on Ollama, so they exist only when the household
-/// uses Ollama; otherwise search is text-only.
-pub async fn embedder(
-    db: &PgPool,
-    household_id: Uuid,
-    d: &AiDefaults,
-) -> Result<Option<Arc<dyn Embedder>>> {
-    let r = resolve(&load(db, household_id).await?, d).effective;
-    Ok((r.provider == ProviderKind::Ollama)
-        .then(|| Arc::new(OllamaEmbedder::new(r.ollama_url, r.embed_model)) as Arc<dyn Embedder>))
-}
-
-/// The household's provider if AI is set up, `None` when it is off or incomplete.
+/// The household's chat provider if AI is set up, `None` when it is off or incomplete.
 pub async fn provider_if_ready(
     db: &PgPool,
     household_id: Uuid,
     d: &AiDefaults,
 ) -> Result<Option<Arc<dyn AiProvider>>> {
-    let r = resolve(&load(db, household_id).await?, d);
-    if !r.effective.ready {
-        return Ok(None);
+    match resolve(db, household_id, d, Capability::Chat).await? {
+        Resolved::Provider(c) if c.ready() => c.chat().map(Some),
+        _ => Ok(None),
     }
-    build(&r).map(Some)
 }
 
-/// Run a tiny completion against the household's provider.
-pub async fn test(db: &PgPool, household_id: Uuid, d: &AiDefaults) -> Result<AiTestResult> {
-    let r = resolve(&load(db, household_id).await?, d);
+/// The household's embedder for document search; `None` keeps search text-only.
+pub async fn embedder(
+    db: &PgPool,
+    household_id: Uuid,
+    d: &AiDefaults,
+) -> Result<Option<Arc<dyn Embedder>>> {
+    Ok(
+        match resolve(db, household_id, d, Capability::Embeddings).await? {
+            Resolved::Provider(c) => c.embedder(),
+            _ => None,
+        },
+    )
+}
+
+// ---------------------------------------------------------------- settings
+
+/// A provider the household registered. Its API key is never returned.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AiProviderInfo {
+    pub id: Uuid,
+    pub kind: ProviderKind,
+    pub name: String,
+    pub model: String,
+    pub embed_model: Option<String>,
+    pub base_url: Option<String>,
+    pub has_api_key: bool,
+}
+
+/// Register or replace a provider. `api_key`: absent keeps the stored key, `""` clears it.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AiProviderInput {
+    pub kind: ProviderKind,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub embed_model: Option<String>,
+    #[serde(default)]
+    pub base_url: Option<String>,
+    #[serde(default)]
+    pub api_key: Option<String>,
+}
+
+/// The server's own provider, which "server default" uses.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ServerDefault {
+    pub provider: ProviderKind,
+    pub model: String,
+    pub ready: bool,
+    /// It can also embed documents for search.
+    pub embeddings: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CapabilityState {
+    pub capability: Capability,
+    pub source: Source,
+    pub provider_id: Option<Uuid>,
+    pub model_id: Option<String>,
+    /// The sources it can use.
+    pub sources: Vec<Source>,
+    /// The choice works now (provider set up, model downloaded).
+    pub ready: bool,
+}
+
+/// A downloaded model a household can choose.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LocalChoice {
+    pub id: String,
+    pub name: String,
+    pub capabilities: Vec<homy_models::Capability>,
+    pub commercial_use: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AiSettings {
+    pub providers: Vec<AiProviderInfo>,
+    pub capabilities: Vec<CapabilityState>,
+    pub server_default: ServerDefault,
+    pub local_models: Vec<LocalChoice>,
+}
+
+/// Choose what a capability uses.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CapabilityInput {
+    pub source: Source,
+    #[serde(default)]
+    pub provider_id: Option<Uuid>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AiTestResult {
+    pub ok: bool,
+    /// What answered, e.g. "Claude · claude-opus-5-5".
+    pub target: String,
+    pub latency_ms: u64,
+    pub error: Option<String>,
+}
+
+fn blank_to_none(s: Option<String>) -> Option<String> {
+    s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+async fn providers(db: &PgPool, household_id: Uuid) -> Result<Vec<ProviderRow>> {
+    Ok(sqlx::query_as::<_, ProviderRow>(&format!(
+        "SELECT {PROVIDER_COLS} FROM ai_providers WHERE household_id = $1 ORDER BY created_at, id"
+    ))
+    .bind(household_id)
+    .fetch_all(db)
+    .await?)
+}
+
+pub async fn get(
+    db: &PgPool,
+    household_id: Uuid,
+    d: &AiDefaults,
+    models: &Models,
+) -> Result<AiSettings> {
+    let rows = providers(db, household_id).await?;
+    let caps = cap_rows(db, household_id).await?;
+    let server = server_conn(d);
+    let capabilities = Capability::ALL
+        .into_iter()
+        .map(|cap| {
+            let row = caps.iter().find(|r| r.capability == cap.as_str());
+            let source = row
+                .map(|r| Source::parse(&r.source))
+                .unwrap_or_else(|| cap.default_source());
+            let provider_id = row.and_then(|r| r.provider_id);
+            let model_id = row.and_then(|r| r.model_id.clone());
+            let ready = match source {
+                Source::Off => false,
+                Source::Default => match cap {
+                    Capability::Embeddings => server.embedder().is_some(),
+                    _ => server.ready(),
+                },
+                Source::Provider => rows
+                    .iter()
+                    .find(|p| Some(p.id) == provider_id)
+                    .is_some_and(|p| p.conn(d.key.as_ref()).ready()),
+                Source::Local => model_id
+                    .as_deref()
+                    .is_some_and(|m| models.ready(m).is_some()),
+            };
+            CapabilityState {
+                capability: cap,
+                source,
+                provider_id,
+                model_id,
+                sources: cap.sources().to_vec(),
+                ready,
+            }
+        })
+        .collect();
+    Ok(AiSettings {
+        providers: rows.iter().map(ProviderRow::info).collect(),
+        capabilities,
+        server_default: ServerDefault {
+            provider: server.kind,
+            model: server.model.clone(),
+            ready: server.ready(),
+            embeddings: server.embedder().is_some(),
+        },
+        local_models: models
+            .catalog
+            .models
+            .iter()
+            .filter(|m| models.store.installed(m))
+            .map(|m| LocalChoice {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                capabilities: m.capabilities.clone(),
+                commercial_use: m.commercial_use,
+            })
+            .collect(),
+    })
+}
+
+fn check_url(url: &Option<String>) -> Result<()> {
+    if let Some(u) = url
+        && !(u.starts_with("http://") || u.starts_with("https://"))
+    {
+        return Err(Error::validation(
+            "the URL must start with http:// or https://",
+        ));
+    }
+    Ok(())
+}
+
+/// Register a provider (admin).
+pub async fn add_provider(
+    db: &PgPool,
+    household_id: Uuid,
+    input: AiProviderInput,
+    d: &AiDefaults,
+) -> Result<AiProviderInfo> {
+    save_provider(db, household_id, None, input, d).await
+}
+
+/// Replace a provider's settings (admin).
+pub async fn update_provider(
+    db: &PgPool,
+    household_id: Uuid,
+    id: Uuid,
+    input: AiProviderInput,
+    d: &AiDefaults,
+) -> Result<AiProviderInfo> {
+    save_provider(db, household_id, Some(id), input, d).await
+}
+
+async fn save_provider(
+    db: &PgPool,
+    household_id: Uuid,
+    id: Option<Uuid>,
+    input: AiProviderInput,
+    d: &AiDefaults,
+) -> Result<AiProviderInfo> {
+    let kind = input.kind;
+    if kind == ProviderKind::Off {
+        return Err(Error::validation("choose a provider"));
+    }
+    let existing = match id {
+        Some(id) => Some(provider_row(db, household_id, id).await?),
+        None => None,
+    };
+    let base_url = match kind {
+        ProviderKind::Claude => None,
+        _ => blank_to_none(input.base_url).map(|u| u.trim_end_matches('/').to_string()),
+    };
+    check_url(&base_url)?;
+    if kind == ProviderKind::Compatible && base_url.is_none() {
+        return Err(Error::validation(
+            "an OpenAI-compatible provider needs its URL",
+        ));
+    }
+    let Some(model) = blank_to_none(input.model).or_else(|| kind.default_model().map(Into::into))
+    else {
+        return Err(Error::validation("choose a model"));
+    };
+    let name = blank_to_none(input.name).unwrap_or_else(|| kind.label().into());
+    let embed_model = match kind {
+        ProviderKind::Claude => None,
+        _ => blank_to_none(input.embed_model),
+    };
+    // None keeps the stored key; "" clears it.
+    let (api_key, legacy_key) = match input.api_key.as_deref().map(str::trim) {
+        None => match &existing {
+            Some(e) => (e.api_key.clone(), e.legacy_key.clone()),
+            None => (None, None),
+        },
+        Some("") => (None, None),
+        Some(k) => {
+            let key = d
+                .key
+                .as_ref()
+                .ok_or_else(|| Error::Unavailable("the server key is missing".into()))?;
+            (Some(key.seal(k.as_bytes())), None)
+        }
+    };
+    if kind.needs_key() && api_key.is_none() && legacy_key.is_none() {
+        return Err(Error::validation("this provider needs an API key"));
+    }
+    let row = sqlx::query_as::<_, ProviderRow>(&format!(
+        "INSERT INTO ai_providers
+            (id, household_id, kind, name, model, embed_model, base_url, api_key, legacy_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name,
+            model = EXCLUDED.model, embed_model = EXCLUDED.embed_model,
+            base_url = EXCLUDED.base_url, api_key = EXCLUDED.api_key,
+            legacy_key = EXCLUDED.legacy_key
+         RETURNING {PROVIDER_COLS}"
+    ))
+    .bind(id.unwrap_or_else(Uuid::now_v7))
+    .bind(household_id)
+    .bind(kind.as_str())
+    .bind(name)
+    .bind(model)
+    .bind(embed_model)
+    .bind(base_url)
+    .bind(api_key)
+    .bind(legacy_key)
+    .fetch_one(db)
+    .await?;
+    // A capability that this provider can no longer serve stops using it.
+    for cap in Capability::ALL {
+        if !cap.provider_ok(row.kind(), row.embed_model.as_deref()) {
+            sqlx::query(
+                "DELETE FROM ai_capabilities
+                 WHERE household_id = $1 AND capability = $2 AND provider_id = $3",
+            )
+            .bind(household_id)
+            .bind(cap.as_str())
+            .bind(row.id)
+            .execute(db)
+            .await?;
+        }
+    }
+    Ok(row.info())
+}
+
+/// Remove a provider (admin). Capabilities that used it go back to their default.
+pub async fn delete_provider(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+    let r = sqlx::query("DELETE FROM ai_providers WHERE id = $1 AND household_id = $2")
+        .bind(id)
+        .bind(household_id)
+        .execute(db)
+        .await?;
+    if r.rows_affected() == 0 {
+        return Err(Error::not_found("AI provider"));
+    }
+    Ok(())
+}
+
+/// Choose what a capability uses (admin).
+pub async fn set_capability(
+    db: &PgPool,
+    household_id: Uuid,
+    cap: Capability,
+    input: CapabilityInput,
+    d: &AiDefaults,
+    models: &Models,
+) -> Result<AiSettings> {
+    if !cap.sources().contains(&input.source) {
+        return Err(Error::validation(match cap {
+            Capability::Faces => "faces are only analysed by models on this server",
+            _ => "this source can't be used here",
+        }));
+    }
+    let (provider_id, model_id) = match input.source {
+        Source::Provider => {
+            let id = input
+                .provider_id
+                .ok_or_else(|| Error::validation("choose a provider"))?;
+            let p = provider_row(db, household_id, id).await?;
+            if !cap.provider_ok(p.kind(), p.embed_model.as_deref()) {
+                return Err(Error::validation(match cap {
+                    Capability::Embeddings => "this provider has no embedding model",
+                    _ => "this provider can't do that",
+                }));
+            }
+            (Some(id), None)
+        }
+        Source::Local => {
+            let id = input
+                .model_id
+                .ok_or_else(|| Error::validation("choose a model"))?;
+            let spec = models
+                .ready(&id)
+                .ok_or_else(|| Error::validation("that model is not downloaded on this server"))?;
+            if !cap.local().is_some_and(|c| spec.can(c)) {
+                return Err(Error::validation("that model can't do that"));
+            }
+            (None, Some(id))
+        }
+        Source::Default | Source::Off => (None, None),
+    };
+    sqlx::query(
+        "INSERT INTO ai_capabilities (household_id, capability, source, provider_id, model_id)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (household_id, capability) DO UPDATE SET source = EXCLUDED.source,
+            provider_id = EXCLUDED.provider_id, model_id = EXCLUDED.model_id",
+    )
+    .bind(household_id)
+    .bind(cap.as_str())
+    .bind(input.source.as_str())
+    .bind(provider_id)
+    .bind(model_id)
+    .execute(db)
+    .await?;
+    get(db, household_id, d, models).await
+}
+
+fn label(c: &Conn) -> String {
+    format!("{} · {}", c.kind.label(), c.model)
+}
+
+async fn ping_chat(c: &Conn) -> AiTestResult {
     let mut result = AiTestResult {
         ok: false,
-        provider: r.effective.provider,
-        model: r.effective.model.clone(),
+        target: label(c),
         latency_ms: 0,
         error: None,
     };
-    let p = match build(&r) {
+    let p = match c.chat() {
         Ok(p) => p,
         Err(e) => {
             result.error = Some(e.to_string());
-            return Ok(result);
+            return result;
         }
     };
     let start = Instant::now();
@@ -307,7 +916,83 @@ pub async fn test(db: &PgPool, household_id: Uuid, d: &AiDefaults) -> Result<AiT
         Err(e) => result.error = Some(e.to_string()),
     }
     result.latency_ms = start.elapsed().as_millis() as u64;
-    Ok(result)
+    result
+}
+
+async fn ping_embed(c: &Conn) -> AiTestResult {
+    let mut result = AiTestResult {
+        ok: false,
+        target: format!(
+            "{} · {}",
+            c.kind.label(),
+            c.embed_model
+                .as_deref()
+                .or(c.kind.default_embed_model())
+                .unwrap_or("-")
+        ),
+        latency_ms: 0,
+        error: None,
+    };
+    let Some(e) = c.embedder() else {
+        result.error = Some("this provider has no embedding model".into());
+        return result;
+    };
+    let start = Instant::now();
+    match e.embed(&["ping".into()]).await {
+        Ok(v) if v.first().is_some_and(|v| !v.is_empty()) => result.ok = true,
+        Ok(_) => result.error = Some("the provider returned no embedding".into()),
+        Err(e) => result.error = Some(e.to_string()),
+    }
+    result.latency_ms = start.elapsed().as_millis() as u64;
+    result
+}
+
+/// Send a tiny request to one of the household's providers (admin).
+pub async fn test_provider(
+    db: &PgPool,
+    household_id: Uuid,
+    id: Uuid,
+    d: &AiDefaults,
+) -> Result<AiTestResult> {
+    let row = provider_row(db, household_id, id).await?;
+    Ok(ping_chat(&row.conn(d.key.as_ref())).await)
+}
+
+/// Try what a capability uses now (admin).
+pub async fn test_capability(
+    db: &PgPool,
+    household_id: Uuid,
+    cap: Capability,
+    d: &AiDefaults,
+    models: &Models,
+) -> Result<AiTestResult> {
+    Ok(match resolve(db, household_id, d, cap).await? {
+        Resolved::Off => AiTestResult {
+            ok: false,
+            target: "Off".into(),
+            latency_ms: 0,
+            error: Some("this is turned off".into()),
+        },
+        Resolved::Provider(c) if cap == Capability::Embeddings => ping_embed(&c).await,
+        Resolved::Provider(c) => ping_chat(&c).await,
+        Resolved::Local(id) => crate::models::test(models, &id).await,
+    })
+}
+
+/// Seal API keys stored before keys were sealed (once, at start).
+pub async fn seal_legacy_keys(db: &PgPool, key: &ServerKey) -> Result<()> {
+    let rows: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT id, legacy_key FROM ai_providers WHERE legacy_key IS NOT NULL")
+            .fetch_all(db)
+            .await?;
+    for (id, plain) in rows {
+        sqlx::query("UPDATE ai_providers SET api_key = $2, legacy_key = NULL WHERE id = $1")
+            .bind(id)
+            .bind(key.seal(plain.as_bytes()))
+            .execute(db)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Map provider errors onto API errors.
@@ -450,26 +1135,54 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolution_prefers_household_then_defaults() {
+    fn server_default_follows_the_environment() {
         let d = AiDefaults {
             anthropic_api_key: Some("sk".into()),
             model: Some("claude-sonnet-5-5".into()),
             ..AiDefaults::default()
         };
-        let r = resolve(&Row::default(), &d);
-        assert_eq!(r.effective.provider, ProviderKind::Claude);
-        assert_eq!(r.effective.model, "claude-sonnet-5-5");
-        assert!(r.effective.ready);
+        let c = server_conn(&d);
+        assert_eq!(c.kind, ProviderKind::Claude);
+        assert_eq!(c.model, "claude-sonnet-5-5");
+        assert!(c.ready());
+        assert!(c.embedder().is_none(), "Claude has no embeddings");
 
-        let row = Row {
-            provider: Some("ollama".into()),
-            ..Row::default()
-        };
-        let r = resolve(&row, &d);
-        assert_eq!(r.effective.model, DEFAULT_OLLAMA_MODEL);
+        let c = server_conn(&AiDefaults::default());
+        assert_eq!(c.model, DEFAULT_CLAUDE_MODEL);
+        assert!(!c.ready());
 
-        let r = resolve(&Row::default(), &AiDefaults::default());
-        assert_eq!(r.effective.model, DEFAULT_CLAUDE_MODEL);
-        assert!(!r.effective.ready);
+        let c = server_conn(&AiDefaults {
+            provider: ProviderKind::Ollama,
+            ..AiDefaults::default()
+        });
+        assert_eq!(c.model, DEFAULT_OLLAMA_MODEL);
+        assert!(c.ready() && c.embedder().is_some());
+
+        let c = server_conn(&AiDefaults {
+            provider: ProviderKind::Openai,
+            openai_api_key: Some("k".into()),
+            ..AiDefaults::default()
+        });
+        assert_eq!(c.model, DEFAULT_OPENAI_MODEL);
+        assert!(c.ready() && c.embedder().is_some());
+    }
+
+    #[test]
+    fn faces_stay_local_and_photos_wait_for_the_owner() {
+        assert_eq!(Capability::Faces.sources(), &[Source::Local, Source::Off]);
+        assert!(
+            !Capability::PhotoSearch
+                .sources()
+                .contains(&Source::Provider)
+        );
+        for c in Capability::ALL {
+            let photo = !matches!(c, Capability::Chat | Capability::Embeddings);
+            assert_eq!(c.default_source() == Source::Off, photo, "{c:?}");
+            assert_eq!(Capability::parse(c.as_str()), Some(c));
+        }
+        assert!(!Capability::Embeddings.provider_ok(ProviderKind::Claude, Some("x")));
+        assert!(!Capability::Embeddings.provider_ok(ProviderKind::Compatible, None));
+        assert!(Capability::Embeddings.provider_ok(ProviderKind::Compatible, Some("e")));
+        assert!(Capability::Embeddings.provider_ok(ProviderKind::Ollama, None));
     }
 }

@@ -28,6 +28,8 @@ pub struct Config {
     pub web_dir: Option<PathBuf>,
     /// Telegram Bot API and WhatsApp Graph API bases (overridable for tests).
     pub channels: homy_core::channels::Apis,
+    /// `HOMY_MODEL_CATALOG`: a JSON catalog of local models replacing the built-in one.
+    pub model_catalog: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -81,6 +83,7 @@ impl Config {
         };
         ai.model = non_empty("HOMY_AI_MODEL");
         ai.anthropic_api_key = non_empty("ANTHROPIC_API_KEY");
+        ai.openai_api_key = non_empty("OPENAI_API_KEY");
         if let Some(url) = non_empty("HOMY_OLLAMA_URL") {
             ai.ollama_url = url;
         }
@@ -137,6 +140,7 @@ impl Config {
                 whatsapp: non_empty("HOMY_WHATSAPP_API")
                     .unwrap_or_else(|| "https://graph.facebook.com/v21.0".into()),
             },
+            model_catalog: non_empty("HOMY_MODEL_CATALOG").map(PathBuf::from),
         })
     }
 }

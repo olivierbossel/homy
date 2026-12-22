@@ -1,41 +1,126 @@
 use crate::{extract::Auth, state::AppState};
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
 use homy_core::{
-    Result,
-    ai::{self, AiSettings, AiTestResult, UpdateAiSettings},
+    Error, Result,
+    ai::{
+        self, AiProviderInfo, AiProviderInput, AiSettings, AiTestResult, Capability,
+        CapabilityInput,
+    },
     households::Role,
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(get_settings, update_settings))
+        .routes(routes!(get_settings))
+        .routes(routes!(add_provider))
+        .routes(routes!(update_provider, delete_provider))
         .routes(routes!(test_provider))
+        .routes(routes!(set_capability))
+        .routes(routes!(test_capability))
 }
 
-/// The household's AI settings. API keys are never returned.
+fn capability(name: &str) -> Result<Capability> {
+    Capability::parse(name).ok_or_else(|| Error::not_found("capability"))
+}
+
+/// The household's AI: its providers, what each capability uses, and the server's default and
+/// downloaded models. API keys are never returned.
 #[utoipa::path(get, path = "/ai/settings", tag = "ai", responses((status = 200, body = AiSettings)))]
 async fn get_settings(State(s): State<AppState>, a: Auth) -> Result<Json<AiSettings>> {
-    Ok(Json(ai::get(&s.db, a.household_id, &s.config.ai).await?))
-}
-
-/// Replace the household's AI settings (admin). Omit `api_key` to keep it; send `""` to clear it.
-#[utoipa::path(put, path = "/ai/settings", tag = "ai", request_body = UpdateAiSettings,
-    responses((status = 200, body = AiSettings)))]
-async fn update_settings(
-    State(s): State<AppState>,
-    a: Auth,
-    Json(input): Json<UpdateAiSettings>,
-) -> Result<Json<AiSettings>> {
-    a.require(Role::Admin)?;
     Ok(Json(
-        ai::update(&s.db, a.household_id, input, &s.config.ai).await?,
+        ai::get(&s.db, a.household_id, &s.config.ai, &s.models).await?,
     ))
 }
 
-/// Send a tiny request to the configured provider (admin).
-#[utoipa::path(post, path = "/ai/test", tag = "ai", responses((status = 200, body = AiTestResult)))]
-async fn test_provider(State(s): State<AppState>, a: Auth) -> Result<Json<AiTestResult>> {
+/// Register a provider (admin).
+#[utoipa::path(post, path = "/ai/providers", tag = "ai", request_body = AiProviderInput,
+    responses((status = 201, body = AiProviderInfo)))]
+async fn add_provider(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<AiProviderInput>,
+) -> Result<(StatusCode, Json<AiProviderInfo>)> {
     a.require(Role::Admin)?;
-    Ok(Json(ai::test(&s.db, a.household_id, &s.config.ai).await?))
+    let p = ai::add_provider(&s.db, a.household_id, input, &s.config.ai).await?;
+    Ok((StatusCode::CREATED, Json(p)))
+}
+
+/// Replace a provider's settings (admin). Omit `api_key` to keep it; send `""` to clear it.
+#[utoipa::path(put, path = "/ai/providers/{id}", tag = "ai", request_body = AiProviderInput,
+    responses((status = 200, body = AiProviderInfo)))]
+async fn update_provider(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<AiProviderInput>,
+) -> Result<Json<AiProviderInfo>> {
+    a.require(Role::Admin)?;
+    Ok(Json(
+        ai::update_provider(&s.db, a.household_id, id, input, &s.config.ai).await?,
+    ))
+}
+
+/// Remove a provider (admin). What used it goes back to its default.
+#[utoipa::path(delete, path = "/ai/providers/{id}", tag = "ai", responses((status = 204)))]
+async fn delete_provider(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    a.require(Role::Admin)?;
+    ai::delete_provider(&s.db, a.household_id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Send a tiny request to a provider (admin).
+#[utoipa::path(post, path = "/ai/providers/{id}/test", tag = "ai",
+    responses((status = 200, body = AiTestResult)))]
+async fn test_provider(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<AiTestResult>> {
+    a.require(Role::Admin)?;
+    Ok(Json(
+        ai::test_provider(&s.db, a.household_id, id, &s.config.ai).await?,
+    ))
+}
+
+/// Choose what a capability uses (admin): the server default, a provider, a model downloaded to
+/// this server, or off. Faces only take local models.
+#[utoipa::path(put, path = "/ai/capabilities/{capability}", tag = "ai",
+    params(("capability" = Capability, Path)), request_body = CapabilityInput,
+    responses((status = 200, body = AiSettings)))]
+async fn set_capability(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(name): Path<String>,
+    Json(input): Json<CapabilityInput>,
+) -> Result<Json<AiSettings>> {
+    a.require(Role::Admin)?;
+    let cap = capability(&name)?;
+    Ok(Json(
+        ai::set_capability(&s.db, a.household_id, cap, input, &s.config.ai, &s.models).await?,
+    ))
+}
+
+/// Try what a capability uses now (admin).
+#[utoipa::path(post, path = "/ai/capabilities/{capability}/test", tag = "ai",
+    params(("capability" = Capability, Path)), responses((status = 200, body = AiTestResult)))]
+async fn test_capability(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(name): Path<String>,
+) -> Result<Json<AiTestResult>> {
+    a.require(Role::Admin)?;
+    let cap = capability(&name)?;
+    Ok(Json(
+        ai::test_capability(&s.db, a.household_id, cap, &s.config.ai, &s.models).await?,
+    ))
 }

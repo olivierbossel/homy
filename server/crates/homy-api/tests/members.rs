@@ -211,15 +211,7 @@ async fn ai_limits_and_usage(db: PgPool) {
     let app = test_app(db);
     let (t, kid, kid_id) = household(&app).await;
     let url = fake_ollama().await;
-    let r = send(
-        &app,
-        "PUT",
-        "/api/ai/settings",
-        Some(&t),
-        Some(json!({"provider": "ollama", "ollama_url": url, "model": "test"})),
-    )
-    .await;
-    assert_eq!(r.status, 200);
+    use_ollama(&app, &t, &url).await;
     send(
         &app,
         "PATCH",

@@ -373,17 +373,7 @@ async fn inbox_photos_go_to_photos(db: PgPool) {
     assert_eq!(r.status, 400, "{:?}", r.json);
 
     // With AI, a confident photo sent from chat is filed to Photos by itself.
-    let r = send(
-        &app,
-        "PUT",
-        "/api/ai/settings",
-        Some(&t),
-        Some(json!({
-            "provider": "ollama", "ollama_url": photo_reader().await, "model": "test"
-        })),
-    )
-    .await;
-    assert_eq!(r.status, 200, "{:?}", r.json);
+    use_ollama(&app, &t, &photo_reader().await).await;
     let (_, item) = multipart(
         &app,
         &t,

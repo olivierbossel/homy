@@ -12,13 +12,15 @@ pub fn test_config(extra: &[(&str, &str)]) -> Config {
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
-    Config::from_lookup(move |k| match k {
-        "DATABASE_URL" => Some("postgres://unused".into()),
-        "HOMY_DATA_DIR" => Some(std::env::temp_dir().join("homy-test").display().to_string()),
-        _ => extra
-            .iter()
-            .find(|(key, _)| key == k)
-            .map(|(_, v)| v.clone()),
+    Config::from_lookup(move |k| {
+        if let Some((_, v)) = extra.iter().find(|(key, _)| key == k) {
+            return Some(v.clone());
+        }
+        match k {
+            "DATABASE_URL" => Some("postgres://unused".into()),
+            "HOMY_DATA_DIR" => Some(std::env::temp_dir().join("homy-test").display().to_string()),
+            _ => None,
+        }
     })
     .unwrap()
 }
@@ -52,10 +54,14 @@ pub async fn send_raw(app: &Router, req: Request<Body>) -> (u16, String, Vec<u8>
     (status, ct, bytes)
 }
 
-pub fn state(db: PgPool, config: Config) -> AppState {
+pub fn state(db: PgPool, mut config: Config) -> AppState {
+    let key = homy_core::secret::ServerKey::from_bytes([42; 32]);
+    config.ai.key = Some(key.clone());
+    let models =
+        homy_core::models::Models::new(&config.data_dir, config.model_catalog.as_deref()).unwrap();
     let storage = homy_core::Stores::new(
         homy_storage::Storage::memory(),
-        homy_core::secret::ServerKey::from_bytes([42; 32]),
+        key,
         config.data_dir.clone(),
         config.storage_roots.clone(),
     );
@@ -63,6 +69,7 @@ pub fn state(db: PgPool, config: Config) -> AppState {
         db,
         config: Arc::new(config),
         storage,
+        models: Arc::new(models),
     }
 }
 
@@ -134,4 +141,48 @@ pub async fn owner(app: &Router) -> String {
     let r = register(app, "owner@example.com", None).await;
     assert_eq!(r.status, 201, "{:?}", r.json);
     r.json["token"].as_str().unwrap().to_string()
+}
+
+/// Register an Ollama provider at `url` (model "test") and use it for chat and embeddings, like a
+/// household that chose Ollama. Returns the provider id.
+#[allow(dead_code)]
+pub async fn use_ollama(app: &Router, token: &str, url: &str) -> String {
+    let r = send(
+        app,
+        "POST",
+        "/api/ai/providers",
+        Some(token),
+        Some(serde_json::json!({"kind": "ollama", "base_url": url, "model": "test"})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let id = r.json["id"].as_str().unwrap().to_string();
+    for cap in ["chat", "embeddings"] {
+        let r = send(
+            app,
+            "PUT",
+            &format!("/api/ai/capabilities/{cap}"),
+            Some(token),
+            Some(serde_json::json!({"source": "provider", "provider_id": id})),
+        )
+        .await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    }
+    id
+}
+
+/// Turn chat and embeddings off for the household.
+#[allow(dead_code)]
+pub async fn ai_off(app: &Router, token: &str) {
+    for cap in ["chat", "embeddings"] {
+        let r = send(
+            app,
+            "PUT",
+            &format!("/api/ai/capabilities/{cap}"),
+            Some(token),
+            Some(serde_json::json!({"source": "off"})),
+        )
+        .await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    }
 }
