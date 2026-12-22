@@ -66,15 +66,19 @@ pub fn state(db: PgPool, config: Config) -> AppState {
     }
 }
 
-/// Run every queued job now, delayed ones included, until none is left (or `limit` runs).
+/// Run every queued job now, delayed ones included, until none is left (or `limit` runs). Jobs
+/// that failed more often run later, so one that keeps failing can't crowd out the others.
 pub async fn drain(state: &AppState, limit: usize) -> usize {
     let worker = homy_api::worker::worker(state);
     let mut runs = 0;
     while runs < limit {
-        sqlx::query("UPDATE jobs SET run_at = now() WHERE status = 'queued'")
-            .execute(&state.db)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE jobs SET run_at = now() - interval '1 hour' + attempts * interval '1 millisecond'
+             WHERE status = 'queued'",
+        )
+        .execute(&state.db)
+        .await
+        .unwrap();
         if !worker.run_once().await.unwrap() {
             break;
         }

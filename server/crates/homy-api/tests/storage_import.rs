@@ -51,13 +51,17 @@ async fn scan(app: &Router, state: &homy_api::state::AppState, t: &str, id: &str
     assert_eq!(r.status, 200, "{:?}", r.json);
     drain(state, 100).await;
     let list = send(app, "GET", "/api/storage/imports", Some(t), None).await;
-    list.json
+    let import = list
+        .json
         .as_array()
         .unwrap()
         .iter()
         .find(|i| i["id"] == id)
         .unwrap()
-        .clone()
+        .clone();
+    // The scan ran, rather than still waiting behind other jobs.
+    assert_eq!(import["status"], "ok", "scan didn't run: {import}");
+    import
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]

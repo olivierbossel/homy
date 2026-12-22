@@ -181,7 +181,7 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
     }
 
     let derived: Option<(Uuid, bool)> = sqlx::query_as(
-        "SELECT id, preview_file_id = $1 FROM photos
+        "SELECT id, coalesce(preview_file_id = $1, false) FROM photos
          WHERE thumb_file_id = $1 OR preview_file_id = $1 LIMIT 1",
     )
     .bind(file_id)
