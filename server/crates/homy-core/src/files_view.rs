@@ -1,0 +1,482 @@
+//! The Files view: the household's files as folders, the way connected storages lay them out.
+//!
+//! The tree is built from the database (photos, documents, inbox items), never by listing a
+//! storage, so it is the same wherever the files are, and only shows what the member may see:
+//! the Family space, their own space and the spaces of the children they supervise, in the apps
+//! the household has turned on.
+//!
+//! - `Photos/<space>/<year>/<month>/<file name>`
+//! - `Documents/<space>/<folders…>/<title>.<ext>`
+//! - `Inbox/<space>/<file name>` (items not filed yet)
+
+use crate::apps::{AppId, AppSet};
+use crate::spaces::Viewer;
+use crate::storage::layout::{clean_name, with_suffix};
+use crate::{Error, Result};
+use chrono::{DateTime, Datelike, Utc};
+use serde::Serialize;
+use sqlx::PgPool;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// What a file is in Homy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FileKind {
+    Photo,
+    Document,
+    Inbox,
+}
+
+/// One file of the tree, with its place in it.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    /// Folder segments, then the file name.
+    pub path: Vec<String>,
+    pub file_id: Uuid,
+    pub size: i64,
+    pub mime: String,
+    pub encrypted: bool,
+    pub storage: Option<String>,
+    pub kind: FileKind,
+    pub item_id: Uuid,
+}
+
+impl Entry {
+    fn folder(&self) -> &[String] {
+        &self.path[..self.path.len() - 1]
+    }
+    fn name(&self) -> &str {
+        self.path.last().map(String::as_str).unwrap_or("")
+    }
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct TreeFolder {
+    pub name: String,
+    pub path: String,
+    pub files: i64,
+    pub bytes: i64,
+    /// Every file in it is encrypted.
+    pub encrypted: bool,
+    /// Where its files are: storage names, `null` for the Homy server.
+    pub storages: Vec<Option<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct TreeFile {
+    pub id: Uuid,
+    pub name: String,
+    pub path: String,
+    pub size: i64,
+    pub mime: String,
+    pub encrypted: bool,
+    /// The storage it is on; `null` for the Homy server.
+    pub storage: Option<String>,
+    pub kind: FileKind,
+    /// The photo, document or inbox item it belongs to.
+    pub item_id: Uuid,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Tree {
+    pub path: String,
+    pub folders: Vec<TreeFolder>,
+    pub files: Vec<TreeFile>,
+    pub total_files: i64,
+    pub total_bytes: i64,
+}
+
+/// `"a/b/"` → `["a", "b"]`; refuses `..` and empty segments in the middle.
+pub fn split_path(path: &str) -> Result<Vec<String>> {
+    let trimmed = path.trim().trim_matches('/');
+    if trimmed.is_empty() {
+        return Ok(vec![]);
+    }
+    trimmed
+        .split('/')
+        .map(|s| {
+            if s.is_empty() || s == "." || s == ".." {
+                Err(Error::Validation("That folder doesn't exist.".into()))
+            } else {
+                Ok(s.to_string())
+            }
+        })
+        .collect()
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    item_id: Uuid,
+    owner_id: Option<Uuid>,
+    file_id: Uuid,
+    filename: String,
+    mime: String,
+    size_bytes: i64,
+    encrypted: bool,
+    storage: Option<String>,
+    at: DateTime<Utc>,
+    title: Option<String>,
+    folder_id: Option<Uuid>,
+}
+
+const FILE_COLS: &str = "f.id AS file_id, f.filename, f.mime, f.size_bytes, \
+     f.identity_id IS NOT NULL AS encrypted, l.name AS storage";
+
+/// Every file the viewer may see, with its path. Clashing names get ` (2)`, ` (3)`… in the order
+/// the items were added.
+pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<Entry>> {
+    let visible = Viewer::sql("x.owner_id", 2);
+    let mut out: Vec<(Vec<String>, String, Row, FileKind)> = Vec::new();
+    let mut owners: HashSet<Uuid> = HashSet::new();
+
+    let photos: Vec<Row> = if apps.contains(AppId::Photos) {
+        sqlx::query_as(&format!(
+            "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, coalesce(x.taken_at, x.created_at) AS at,
+                    NULL::text AS title, NULL::uuid AS folder_id
+             FROM photos x JOIN files f ON f.id = x.file_id
+             LEFT JOIN storage_locations l ON l.id = f.location_id
+             WHERE x.household_id = $1 AND {visible}
+             ORDER BY x.created_at, x.id"
+        ))
+        .bind(viewer.household_id)
+        .bind(viewer.bind())
+        .fetch_all(db)
+        .await?
+    } else {
+        vec![]
+    };
+    let documents: Vec<Row> = if apps.contains(AppId::Documents) {
+        sqlx::query_as(&format!(
+            "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, x.created_at AS at,
+                    x.title, x.folder_id
+             FROM documents x JOIN files f ON f.id = x.file_id
+             LEFT JOIN storage_locations l ON l.id = f.location_id
+             WHERE x.household_id = $1 AND {visible}
+             ORDER BY x.created_at, x.id"
+        ))
+        .bind(viewer.household_id)
+        .bind(viewer.bind())
+        .fetch_all(db)
+        .await?
+    } else {
+        vec![]
+    };
+    let inbox: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, x.created_at AS at,
+                NULL::text AS title, NULL::uuid AS folder_id
+         FROM inbox_items x JOIN files f ON f.id = x.file_id
+         LEFT JOIN storage_locations l ON l.id = f.location_id
+         WHERE x.household_id = $1 AND {visible}
+           AND x.status IN ('processing', 'review', 'failed')
+         ORDER BY x.created_at, x.id"
+    ))
+    .bind(viewer.household_id)
+    .bind(viewer.bind())
+    .fetch_all(db)
+    .await?;
+
+    for r in photos.iter().chain(&documents).chain(&inbox) {
+        owners.extend(r.owner_id);
+    }
+    let spaces = space_names(db, &owners).await?;
+    let space = |o: Option<Uuid>| match o {
+        None => "Family".to_string(),
+        Some(u) => spaces.get(&u).cloned().unwrap_or_else(|| "Member".into()),
+    };
+
+    let folders = if documents.iter().any(|d| d.folder_id.is_some()) {
+        folder_names(db, viewer.household_id).await?
+    } else {
+        HashMap::new()
+    };
+
+    for r in photos {
+        let dir = vec![
+            "Photos".into(),
+            space(r.owner_id),
+            r.at.year().to_string(),
+            format!("{:02}", r.at.month()),
+        ];
+        let name = clean_name(&r.filename);
+        out.push((dir, name, r, FileKind::Photo));
+    }
+    for r in documents {
+        let mut dir = vec!["Documents".to_string(), space(r.owner_id)];
+        dir.extend(chain(&folders, r.folder_id));
+        let name = titled(r.title.as_deref().unwrap_or(&r.filename), &r.filename);
+        out.push((dir, name, r, FileKind::Document));
+    }
+    for r in inbox {
+        let dir = vec!["Inbox".to_string(), space(r.owner_id)];
+        let name = clean_name(&r.filename);
+        out.push((dir, name, r, FileKind::Inbox));
+    }
+
+    // Names are unique per folder, as on a storage (ignoring case, like most NAS do).
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut entries = Vec::with_capacity(out.len());
+    for (dir, name, r, kind) in out {
+        let prefix = dir.join("/");
+        let mut n = 1;
+        let file = loop {
+            let candidate = with_suffix(&name, n);
+            if taken.insert(format!("{prefix}/{candidate}").to_lowercase()) {
+                break candidate;
+            }
+            n += 1;
+        };
+        let mut path = dir;
+        path.push(file);
+        entries.push(Entry {
+            path,
+            file_id: r.file_id,
+            size: r.size_bytes,
+            mime: r.mime,
+            encrypted: r.encrypted,
+            storage: r.storage,
+            kind,
+            item_id: r.item_id,
+        });
+    }
+    Ok(entries)
+}
+
+/// Member names as folder names; two members with the same name get ` (2)`.
+async fn space_names(db: &PgPool, owners: &HashSet<Uuid>) -> Result<HashMap<Uuid, String>> {
+    if owners.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids: Vec<Uuid> = owners.iter().copied().collect();
+    let rows: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT id, name FROM users WHERE id = ANY($1) ORDER BY created_at, id")
+            .bind(&ids)
+            .fetch_all(db)
+            .await?;
+    let mut used: HashSet<String> = HashSet::from(["family".to_string()]);
+    let mut out = HashMap::new();
+    for (id, name) in rows {
+        let base = clean_name(&name);
+        let mut n = 1;
+        let name = loop {
+            let c = if n == 1 {
+                base.clone()
+            } else {
+                format!("{base} ({n})")
+            };
+            if used.insert(c.to_lowercase()) {
+                break c;
+            }
+            n += 1;
+        };
+        out.insert(id, name);
+    }
+    Ok(out)
+}
+
+async fn folder_names(
+    db: &PgPool,
+    household: Uuid,
+) -> Result<HashMap<Uuid, (Option<Uuid>, String)>> {
+    let rows: Vec<(Uuid, Option<Uuid>, String)> =
+        sqlx::query_as("SELECT id, parent_id, name FROM folders WHERE household_id = $1")
+            .bind(household)
+            .fetch_all(db)
+            .await?;
+    Ok(rows.into_iter().map(|(id, p, n)| (id, (p, n))).collect())
+}
+
+/// Folder names from the top down to `folder`.
+fn chain(folders: &HashMap<Uuid, (Option<Uuid>, String)>, folder: Option<Uuid>) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut next = folder;
+    while let Some(id) = next {
+        let Some((parent, name)) = folders.get(&id) else {
+            break;
+        };
+        names.push(clean_name(name));
+        next = *parent;
+        if names.len() > 32 {
+            break;
+        }
+    }
+    names.reverse();
+    names
+}
+
+/// A document's file name: its title plus the file's extension.
+fn titled(title: &str, filename: &str) -> String {
+    let ext = match filename.rfind('.') {
+        Some(i) if i > 0 && filename.len() - i <= 10 => filename[i..].to_ascii_lowercase(),
+        _ => String::new(),
+    };
+    if ext.is_empty() || title.to_ascii_lowercase().ends_with(&ext) {
+        clean_name(title)
+    } else {
+        clean_name(&format!("{}{ext}", title.trim()))
+    }
+}
+
+/// The entries in the folder at `path` and below.
+pub fn under<'a>(entries: &'a [Entry], path: &[String]) -> Vec<&'a Entry> {
+    entries
+        .iter()
+        .filter(|e| e.folder().len() >= path.len() && e.folder()[..path.len()] == *path)
+        .collect()
+}
+
+/// The folder at `path`: its sub-folders and its files. 404 when nothing is in it (the root
+/// always exists).
+pub fn tree(entries: &[Entry], path: &[String]) -> Result<Tree> {
+    let inside = under(entries, path);
+    if inside.is_empty() && !path.is_empty() {
+        return Err(Error::not_found("folder"));
+    }
+    let prefix = path.join("/");
+    let join = |name: &str| {
+        if prefix.is_empty() {
+            name.to_string()
+        } else {
+            format!("{prefix}/{name}")
+        }
+    };
+
+    struct Acc {
+        files: i64,
+        bytes: i64,
+        encrypted: bool,
+        storages: Vec<Option<String>>,
+    }
+    let mut folders: BTreeMap<String, Acc> = BTreeMap::new();
+    let mut files = Vec::new();
+    for e in &inside {
+        if e.folder().len() == path.len() {
+            files.push(TreeFile {
+                id: e.file_id,
+                name: e.name().to_string(),
+                path: join(e.name()),
+                size: e.size,
+                mime: e.mime.clone(),
+                encrypted: e.encrypted,
+                storage: e.storage.clone(),
+                kind: e.kind,
+                item_id: e.item_id,
+            });
+        } else {
+            let a = folders.entry(e.path[path.len()].clone()).or_insert(Acc {
+                files: 0,
+                bytes: 0,
+                encrypted: true,
+                storages: vec![],
+            });
+            a.files += 1;
+            a.bytes += e.size;
+            a.encrypted &= e.encrypted;
+            if !a.storages.contains(&e.storage) {
+                a.storages.push(e.storage.clone());
+            }
+        }
+    }
+    files.sort_by_key(|f| f.name.to_lowercase());
+    let mut folders: Vec<TreeFolder> = folders
+        .into_iter()
+        .map(|(name, a)| TreeFolder {
+            path: join(&name),
+            name,
+            files: a.files,
+            bytes: a.bytes,
+            encrypted: a.encrypted,
+            storages: a.storages,
+        })
+        .collect();
+    // Top level in app order; years and months newest first; other folders by name.
+    if path.is_empty() {
+        let rank = |n: &str| {
+            ["Photos", "Documents", "Inbox"]
+                .iter()
+                .position(|x| *x == n)
+        };
+        folders.sort_by_key(|f| rank(&f.name));
+    } else if path[0] == "Photos" && (path.len() == 2 || path.len() == 3) {
+        folders.reverse();
+    } else if path.len() == 1 {
+        // Spaces: Family first, then members by name.
+        folders.sort_by_key(|f| (f.name != "Family", f.name.to_lowercase()));
+    } else {
+        folders.sort_by_key(|f| f.name.to_lowercase());
+    }
+    Ok(Tree {
+        path: prefix,
+        total_files: inside.len() as i64,
+        total_bytes: inside.iter().map(|e| e.size).sum(),
+        folders,
+        files,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn e(path: &str, size: i64, encrypted: bool) -> Entry {
+        Entry {
+            path: path.split('/').map(String::from).collect(),
+            file_id: Uuid::nil(),
+            size,
+            mime: "image/jpeg".into(),
+            encrypted,
+            storage: None,
+            kind: FileKind::Photo,
+            item_id: Uuid::nil(),
+        }
+    }
+
+    #[test]
+    fn paths_are_split_safely() {
+        assert_eq!(
+            split_path("/Photos/Family/").unwrap(),
+            vec!["Photos", "Family"]
+        );
+        assert!(split_path("").unwrap().is_empty());
+        assert!(split_path("Photos/../x").is_err());
+        assert!(split_path("a//b").is_err());
+    }
+
+    #[test]
+    fn tree_groups_folders_and_files() {
+        let all = vec![
+            e("Photos/Family/2025/01/a.jpg", 10, true),
+            e("Photos/Family/2026/02/b.jpg", 20, true),
+            e("Photos/Family/2026/02/c.jpg", 5, false),
+            e("Documents/Family/Taxes/d.pdf", 7, false),
+            e("Documents/Family/e.pdf", 1, false),
+        ];
+        let root = tree(&all, &[]).unwrap();
+        assert_eq!(root.total_files, 5);
+        assert_eq!(
+            root.folders
+                .iter()
+                .map(|f| f.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Photos", "Documents"]
+        );
+        let years = tree(&all, &split_path("Photos/Family").unwrap()).unwrap();
+        assert_eq!(
+            years
+                .folders
+                .iter()
+                .map(|f| f.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2026", "2025"]
+        );
+        assert!(years.folders[1].encrypted);
+        assert!(!years.folders[0].encrypted);
+        assert_eq!(years.folders[0].bytes, 25);
+        let docs = tree(&all, &split_path("Documents/Family").unwrap()).unwrap();
+        assert_eq!(docs.folders.len(), 1);
+        assert_eq!(docs.files.len(), 1);
+        assert_eq!(docs.files[0].path, "Documents/Family/e.pdf");
+        assert!(tree(&all, &split_path("Photos/Nobody").unwrap()).is_err());
+    }
+}

@@ -4,6 +4,7 @@ pub mod assistant;
 pub mod auth;
 pub mod channels;
 pub mod digests;
+pub mod files;
 pub mod health;
 pub mod households;
 pub mod inbox;

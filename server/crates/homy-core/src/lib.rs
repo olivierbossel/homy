@@ -9,6 +9,7 @@ pub mod channels;
 pub mod digests;
 pub mod error;
 pub mod files;
+pub mod files_view;
 pub mod heif;
 pub mod households;
 pub mod inbox;

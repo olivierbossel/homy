@@ -5,6 +5,7 @@ export const fr: Messages = {
   nav: {
     today: "Aujourd'hui",
     inbox: "Boîte de réception",
+    files: "Fichiers",
     documents: "Documents",
     invoices: "Factures",
     subscriptions: "Abonnements",
@@ -600,6 +601,24 @@ export const fr: Messages = {
     manual: "Mode d'emploi",
     letter: "Courrier",
     other: "Autre",
+  },
+  files: {
+    summary_one: "{{count}} fichier · {{size}}",
+    summary_other: "{{count}} fichiers · {{size}}",
+    downloadFolder: "Télécharger le dossier",
+    downloadAll: "Tout télécharger",
+    zipping: "Préparation du ZIP…",
+    zipFailed: "Le ZIP n’a pas pu être créé. Réessayez dans un moment.",
+    breadcrumb: "Dossier",
+    empty:
+      "Rien pour l’instant. Les photos, documents et fichiers de la boîte de réception apparaissent ici en dossiers dès que vous les ajoutez.",
+    gone: "Ce dossier est vide ou n’existe plus.",
+    backToTop: "Retour à tous les fichiers",
+    encrypted: "Chiffré",
+    homyServer: "Serveur Homy",
+    unreadable:
+      "Ce fichier ne peut pas être lu pour l’instant : son stockage est peut-être injoignable.",
+    download: "Télécharger",
   },
   inbox: {
     scan: "Prendre une photo",

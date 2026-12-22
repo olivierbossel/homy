@@ -1,5 +1,5 @@
 import type { AppId } from "@homy/core";
-import { Inbox, type LucideIcon, Sun } from "lucide-react";
+import { FolderTree, Inbox, type LucideIcon, Sun } from "lucide-react";
 import type { ComponentType } from "react";
 
 /** A place in the navigation. Labels come from i18n `nav.<id>`. */
@@ -34,4 +34,5 @@ export const tileStyle = (id: string) => ({ background: `var(--tile-${id})` });
 export const coreModules: ModuleDef[] = [
   { id: "today", path: "/", icon: Sun, dock: true },
   { id: "inbox", path: "/inbox", icon: Inbox, dock: true },
+  { id: "files", path: "/files", icon: FolderTree },
 ];

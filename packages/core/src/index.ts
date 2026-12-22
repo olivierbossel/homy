@@ -17,6 +17,7 @@ export * from "./hooks/assistant";
 export * from "./hooks/auth";
 export * from "./hooks/channels";
 export * from "./hooks/digests";
+export * from "./hooks/files";
 export * from "./hooks/households";
 export * from "./hooks/inbox";
 export * from "./hooks/instance";

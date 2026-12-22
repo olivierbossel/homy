@@ -20,6 +20,7 @@ import { AppRoute } from "@/components/app-off";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminPage } from "@/routes/admin";
 import { ConnectPage } from "@/routes/connect";
+import { FilesPage } from "@/routes/files";
 import { InboxPage } from "@/routes/inbox";
 import { LoginPage } from "@/routes/login";
 import { NoHouseholdPage } from "@/routes/no-household";
@@ -81,6 +82,11 @@ function InboxRoute() {
   return useIsGuest() ? <Navigate to="/" /> : <InboxPage />;
 }
 
+/** Nor the Files view. */
+function FilesRoute() {
+  return useIsGuest() ? <Navigate to="/" /> : <FilesPage />;
+}
+
 /** Auth pages: bounce to the app when already signed in. */
 function Public() {
   const hydrated = useSession((s) => s.hydrated);
@@ -100,6 +106,13 @@ const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => app, path: "/settings", component: SettingsPage }),
     createRoute({ getParentRoute: () => app, path: "/admin", component: AdminPage }),
     createRoute({ getParentRoute: () => app, path: "/inbox", component: InboxRoute }),
+    createRoute({
+      getParentRoute: () => app,
+      path: "/files",
+      component: FilesRoute,
+      validateSearch: (s: Record<string, unknown>): { path?: string } =>
+        typeof s.path === "string" && s.path ? { path: s.path } : {},
+    }),
     // App routes always exist; a turned-off app says so instead of its page.
     ...allApps.map((m) =>
       createRoute({

@@ -35,11 +35,11 @@ export function useApps(): AppManifest[] {
   return useMemo(() => allApps.filter((a) => enabled.includes(a.id)), [enabled]);
 }
 
-/** Today and the Inbox; guests have no Inbox. */
+/** Today, the Inbox and Files; guests have neither the Inbox nor Files. */
 export function useCoreModules(): ModuleDef[] {
   const guest = useIsGuest();
   return useMemo(
-    () => (guest ? coreModules.filter((m) => m.id !== "inbox") : coreModules),
+    () => (guest ? coreModules.filter((m) => m.id !== "inbox" && m.id !== "files") : coreModules),
     [guest],
   );
 }

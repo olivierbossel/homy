@@ -812,6 +812,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A folder of the Files view: its sub-folders and files. */
+        get: operations["files_tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A folder and everything in it as a ZIP, streamed. Encrypted files are decrypted. A file that
+         *     can't be read (its storage is down) is left out and named in `Missing files.txt`.
+         */
+        get: operations["files_zip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One file of the Files view. */
+        get: operations["files_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/folders": {
         parameters: {
             query?: never;
@@ -2597,6 +2651,11 @@ export interface components {
             /** @description Shown once; append to `/api/calendar/feed.ics?token=`. */
             token: string;
         };
+        /**
+         * @description What a file is in Homy.
+         * @enum {string}
+         */
+        FileKind: "photo" | "document" | "inbox";
         /** @description Where to file an item. Fields default to what was extracted. */
         FileRequest: {
             /** Format: int64 */
@@ -3778,6 +3837,45 @@ export interface components {
              * @description Transactions without a category in the whole household (transfers excluded).
              */
             uncategorized: number;
+        };
+        Tree: {
+            files: components["schemas"]["TreeFile"][];
+            folders: components["schemas"]["TreeFolder"][];
+            path: string;
+            /** Format: int64 */
+            total_bytes: number;
+            /** Format: int64 */
+            total_files: number;
+        };
+        TreeFile: {
+            encrypted: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The photo, document or inbox item it belongs to.
+             */
+            item_id: string;
+            kind: components["schemas"]["FileKind"];
+            mime: string;
+            name: string;
+            path: string;
+            /** Format: int64 */
+            size: number;
+            /** @description The storage it is on; `null` for the Homy server. */
+            storage?: string | null;
+        };
+        TreeFolder: {
+            /** Format: int64 */
+            bytes: number;
+            /** @description Every file in it is encrypted. */
+            encrypted: boolean;
+            /** Format: int64 */
+            files: number;
+            name: string;
+            path: string;
+            /** @description Where its files are: storage names, `null` for the Homy server. */
+            storages: (string | null)[];
         };
         UpdateAccount: {
             archived?: boolean | null;
@@ -5740,6 +5838,94 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Event"];
                 };
+            };
+        };
+    };
+    files_tree: {
+        parameters: {
+            query?: {
+                /** @description A folder, like `Photos/Family/2026`; empty for the top. */
+                path?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tree"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_zip: {
+        parameters: {
+            query?: {
+                /** @description A folder, like `Photos/Family/2026`; empty for the top. */
+                path?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_download: {
+        parameters: {
+            query?: {
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

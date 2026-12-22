@@ -3,6 +3,7 @@ export const en = {
   nav: {
     today: "Today",
     inbox: "Inbox",
+    files: "Files",
     documents: "Documents",
     invoices: "Invoices",
     subscriptions: "Subscriptions",
@@ -580,6 +581,23 @@ export const en = {
     manual: "Manual",
     letter: "Letter",
     other: "Other",
+  },
+  files: {
+    summary_one: "{{count}} file · {{size}}",
+    summary_other: "{{count}} files · {{size}}",
+    downloadFolder: "Download folder",
+    downloadAll: "Download everything",
+    zipping: "Preparing the ZIP…",
+    zipFailed: "The ZIP couldn't be made. Try again in a moment.",
+    breadcrumb: "Folder",
+    empty:
+      "Nothing here yet. Photos, documents and Inbox files show up as folders as you add them.",
+    gone: "This folder is empty or no longer exists.",
+    backToTop: "Back to all files",
+    encrypted: "Encrypted",
+    homyServer: "Homy server",
+    unreadable: "This file can't be read right now: its storage may be unreachable.",
+    download: "Download",
   },
   inbox: {
     scan: "Take a photo",

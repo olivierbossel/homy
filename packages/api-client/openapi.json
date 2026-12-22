@@ -2391,6 +2391,121 @@
         }
       }
     },
+    "/api/files/tree": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "A folder of the Files view: its sub-folders and files.",
+        "operationId": "files_tree",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A folder, like `Photos/Family/2026`; empty for the top.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tree"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/zip": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "A folder and everything in it as a ZIP, streamed. Encrypted files are decrypted. A file that\ncan't be read (its storage is down) is left out and named in `Missing files.txt`.",
+        "operationId": "files_zip",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A folder, like `Photos/Family/2026`; empty for the top.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/{id}/content": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "One file of the Files view.",
+        "operationId": "files_download",
+        "parameters": [
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File bytes",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/folders": {
       "get": {
         "tags": [
@@ -7398,6 +7513,15 @@
           }
         }
       },
+      "FileKind": {
+        "type": "string",
+        "description": "What a file is in Homy.",
+        "enum": [
+          "photo",
+          "document",
+          "inbox"
+        ]
+      },
       "FileRequest": {
         "type": "object",
         "description": "Where to file an item. Fields default to what was extracted.",
@@ -10816,6 +10940,132 @@
             "type": "integer",
             "format": "int64",
             "description": "Transactions without a category in the whole household (transfers excluded)."
+          }
+        }
+      },
+      "Tree": {
+        "type": "object",
+        "required": [
+          "path",
+          "folders",
+          "files",
+          "total_files",
+          "total_bytes"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TreeFile"
+            }
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TreeFolder"
+            }
+          },
+          "path": {
+            "type": "string"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_files": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TreeFile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "size",
+          "mime",
+          "encrypted",
+          "kind",
+          "item_id"
+        ],
+        "properties": {
+          "encrypted": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The photo, document or inbox item it belongs to."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FileKind"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "storage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The storage it is on; `null` for the Homy server."
+          }
+        }
+      },
+      "TreeFolder": {
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "files",
+          "bytes",
+          "encrypted",
+          "storages"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "encrypted": {
+            "type": "boolean",
+            "description": "Every file in it is encrypted."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "storages": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Where its files are: storage names, `null` for the Homy server."
           }
         }
       },
