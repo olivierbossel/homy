@@ -14,31 +14,16 @@ if (existsSync(envFile)) {
     if (m && env[m[1]] === undefined) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
 }
-if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not set (see .env.example)");
-const url = new URL(env.DATABASE_URL);
+if (!env.DATABASE_URL && !process.env.E2E_DATABASE_URL)
+  throw new Error("DATABASE_URL is not set (see .env.example)");
+// CI passes its own database; locally we create `homy_e2e` in the compose Postgres.
+const own = process.env.E2E_DATABASE_URL;
+const url = new URL(own ?? env.DATABASE_URL);
 const db = "homy_e2e";
-url.pathname = `/${db}`;
+if (!own) url.pathname = `/${db}`;
 
-try {
-  execFileSync(
-    "docker",
-    [
-      "compose",
-      "exec",
-      "-T",
-      "db",
-      "psql",
-      "-U",
-      url.username,
-      "-d",
-      "postgres",
-      "-tc",
-      `SELECT 1 FROM pg_database WHERE datname = '${db}'`,
-    ],
-    { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
-  )
-    .toString()
-    .trim() === "1" ||
+if (!own)
+  try {
     execFileSync(
       "docker",
       [
@@ -51,15 +36,34 @@ try {
         url.username,
         "-d",
         "postgres",
-        "-c",
-        `CREATE DATABASE ${db}`,
+        "-tc",
+        `SELECT 1 FROM pg_database WHERE datname = '${db}'`,
       ],
-      { cwd: root, stdio: "inherit" },
-    );
-} catch (e) {
-  console.error("Could not create the e2e database. Is `docker compose up -d db` running?");
-  throw e;
-}
+      { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
+    )
+      .toString()
+      .trim() === "1" ||
+      execFileSync(
+        "docker",
+        [
+          "compose",
+          "exec",
+          "-T",
+          "db",
+          "psql",
+          "-U",
+          url.username,
+          "-d",
+          "postgres",
+          "-c",
+          `CREATE DATABASE ${db}`,
+        ],
+        { cwd: root, stdio: "inherit" },
+      );
+  } catch (e) {
+    console.error("Could not create the e2e database. Is `docker compose up -d db` running?");
+    throw e;
+  }
 
 const child = spawn(
   "cargo",
