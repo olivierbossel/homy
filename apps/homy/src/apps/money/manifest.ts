@@ -1,6 +1,7 @@
 import { Wallet } from "lucide-react";
 import type { AppManifest } from "@/lib/modules";
 import { MoneyPage } from "./page";
+import { MoneyPreferencesPanel } from "./preferences";
 import { MONEY_SECTIONS } from "./sections";
 import { MoneyToday } from "./today";
 
@@ -12,4 +13,5 @@ export const manifest: AppManifest = {
   Page: MoneyPage,
   dock: true,
   today: { title: "today.toPay", Widget: MoneyToday, primary: true },
+  preferences: MoneyPreferencesPanel,
 };

@@ -1460,6 +1460,16 @@ export const fr: Messages = {
       title: "Réglages des alertes",
       hint: "Ce que Homy vous signale dans vos finances. Vos alertes ne sont visibles que par vous.",
       which: "Me signaler",
+      saved: "Enregistré",
+      kindHint: {
+        category_spike: "Une catégorie bien au-dessus de son mois habituel.",
+        new_recurring:
+          "Une entreprise qui vous prélève chaque mois et n'est pas encore dans les charges récurrentes.",
+        price_increase: "Un abonnement ou un prélèvement régulier qui coûte plus qu'avant.",
+        double_charge: "Le même montant à la même entreprise deux fois en quelques jours.",
+        large_transaction: "Tout paiement d'au moins le montant ci-dessous.",
+        low_balance: "Un compte qui va passer sous le seuil d'alerte fixé dans la prévision.",
+      },
       kind: {
         category_spike: "Des dépenses inhabituelles dans une catégorie",
         new_recurring: "Un nouveau prélèvement qui revient chaque mois",

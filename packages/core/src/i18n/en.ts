@@ -1425,6 +1425,15 @@ export const en = {
       title: "Alert settings",
       hint: "What Homy points out in your money. Only you see your alerts.",
       which: "Tell me about",
+      saved: "Saved",
+      kindHint: {
+        category_spike: "A category well above its usual month.",
+        new_recurring: "A company that charges you every month and isn't in Recurring yet.",
+        price_increase: "A subscription or regular charge that costs more than before.",
+        double_charge: "The same amount to the same company twice within a few days.",
+        large_transaction: "Any payment of at least the amount below.",
+        low_balance: "An account heading below the warning balance you set in the forecast.",
+      },
       kind: {
         category_spike: "Unusual spending in a category",
         new_recurring: "A new charge that comes every month",

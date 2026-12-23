@@ -50,12 +50,12 @@ test("alerts point out a large payment, and can be dismissed or turned off", asy
   await page.getByRole("menuitem", { name: "Dismiss" }).click();
   await expect(page.getByText("Nothing unusual in your money.")).toBeVisible();
 
-  // Large payments turned off: a new one isn't pointed out.
-  await page.getByRole("button", { name: "Alert settings" }).click();
-  const dialog = page.getByRole("dialog", { name: "Alert settings" });
-  await dialog.getByLabel("Large payments").click();
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  // Large payments turned off in Settings → Money: a new one isn't pointed out.
+  await page.getByRole("link", { name: "Alert settings" }).click();
+  await expect(page).toHaveURL(/\/settings\/money$/);
+  await page.getByLabel("Large payments").click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  await page.goto("/money");
   await spend(owner.token, acc.json.id, daysFromNow(0), -180_000, "Interdiscount");
   await page.reload();
   await expect(page.getByText("Nothing unusual in your money.")).toBeVisible();

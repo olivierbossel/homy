@@ -5,20 +5,16 @@ import {
   formatDate,
   formatMoney,
   type MoneyAlert,
-  type MoneySettings,
   parseMoney,
   toDate,
   useCategories,
-  useCurrentHousehold,
   useDismissAlert,
   useForecast,
   useMoneyAlerts,
-  useMoneySettings,
   useMonthReview,
-  useSetMoneySettings,
   useUpdateAccount,
 } from "@homy/core";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, BellRing, CircleAlert, EyeOff, Settings2, TrendingDown } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,7 +33,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
@@ -140,7 +135,6 @@ export function AlertsList({ limit }: { limit?: number }) {
 /** Alerts, with the member's alert settings. */
 export function AlertsCard() {
   const { t } = useTranslation();
-  const [settings, setSettings] = useState(false);
   return (
     <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-alerts">
       <header className="mb-3 flex items-center gap-3">
@@ -153,18 +147,16 @@ export function AlertsCard() {
         <h2 id="money-alerts" className="flex-1 font-medium">
           {t("insights.alerts")}
         </h2>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-9 rounded-full text-muted-foreground"
+        <Link
+          to="/settings/$section"
+          params={{ section: "money" }}
           aria-label={t("insights.settings.title")}
-          onClick={() => setSettings(true)}
+          className="grid size-9 place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground"
         >
           <Settings2 className="size-4" />
-        </Button>
+        </Link>
       </header>
       <AlertsList />
-      <SettingsDialog open={settings} onClose={() => setSettings(false)} />
     </section>
   );
 }
@@ -434,108 +426,5 @@ export function ReviewCard() {
         </p>
       )}
     </section>
-  );
-}
-
-const KINDS = [
-  "category_spike",
-  "new_recurring",
-  "price_increase",
-  "double_charge",
-  "large_transaction",
-  "low_balance",
-] as const;
-
-function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useTranslation();
-  const current = useMoneySettings().data;
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("insights.settings.title")}</DialogTitle>
-          <DialogDescription>{t("insights.settings.hint")}</DialogDescription>
-        </DialogHeader>
-        {current ? (
-          <SettingsForm key={JSON.stringify(current)} current={current} onClose={onClose} />
-        ) : (
-          <Skeleton className="h-48 rounded-2xl" />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SettingsForm({ current, onClose }: { current: MoneySettings; onClose: () => void }) {
-  const { t } = useTranslation();
-  const ids = useId();
-  const save = useSetMoneySettings();
-  const currency = useCurrentHousehold()?.currency ?? "CHF";
-  const [s, setS] = useState<MoneySettings>(current);
-  const [large, setLarge] = useState(amountText(current.large_minor, currency));
-  const toggle = (k: keyof MoneySettings, label: string, hint?: string) => (
-    <div key={k} className="flex items-start justify-between gap-4">
-      <div className="grid gap-0.5">
-        <Label htmlFor={`${ids}-${k}`}>{label}</Label>
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      </div>
-      <Switch
-        id={`${ids}-${k}`}
-        checked={!!s[k]}
-        onCheckedChange={(v) => setS((p) => ({ ...p, [k]: v }))}
-      />
-    </div>
-  );
-  const submit = () => {
-    const v = parseMoney(large, currency);
-    if (v === null || v <= 0) return toast.error(t("validation.required"));
-    save.mutate(
-      { ...s, large_minor: v },
-      { onSuccess: onClose, onError: (e) => toast.error(errorMessage(e, t)) },
-    );
-  };
-  return (
-    <>
-      <form
-        className="grid gap-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <fieldset className="grid gap-3">
-          <legend className="mb-2 text-sm font-medium">{t("insights.settings.which")}</legend>
-          {KINDS.map((k) => toggle(k, t(`insights.settings.kind.${k}`)))}
-        </fieldset>
-        <div className="grid gap-2">
-          <Label htmlFor={`${ids}-large`}>
-            {t("insights.settings.large")} ({currency})
-          </Label>
-          <Input
-            id={`${ids}-large`}
-            inputMode="decimal"
-            value={large}
-            disabled={!s.large_transaction}
-            onChange={(e) => setLarge(e.target.value)}
-            className="h-11 rounded-xl"
-          />
-        </div>
-        <fieldset className="grid gap-3 border-t border-border/60 pt-4">
-          <legend className="sr-only">{t("insights.settings.chat")}</legend>
-          {toggle("push_alerts", t("insights.settings.push"), t("insights.settings.pushHint"))}
-          {toggle(
-            "monthly_review",
-            t("insights.settings.review"),
-            t("insights.settings.reviewHint"),
-          )}
-        </fieldset>
-        <button type="submit" hidden />
-      </form>
-      <DialogFooter>
-        <Button className="rounded-full px-5" disabled={save.isPending} onClick={submit}>
-          {t("subs.save")}
-        </Button>
-      </DialogFooter>
-    </>
   );
 }
