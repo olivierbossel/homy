@@ -29,9 +29,13 @@ tar -C "$work/x" -xzf "$work/pg.tar.gz"
 pg="$work/x/$name"
 
 echo "building pgvector $PGVECTOR_VERSION"
-git clone -q --depth 1 --branch "$PGVECTOR_VERSION" https://github.com/pgvector/pgvector.git "$work/pgvector"
-# Portable code: no -march=native in a binary that runs on other machines.
-make -s -C "$work/pgvector" PG_CONFIG="$pg/bin/pg_config" OPTFLAGS=""
+git -c advice.detachedHead=false clone -q --depth 1 --branch "$PGVECTOR_VERSION" https://github.com/pgvector/pgvector.git "$work/pgvector"
+# Portable code: no -march=native in a binary that runs on other machines. No JIT bitcode
+# (with_llvm=no): it needs the clang Postgres was built with, and only serves the optional JIT.
+# On macOS, pg_config carries the SDK path of the machine that built Postgres: use this one's.
+sysroot=()
+if [ "$(uname)" = Darwin ]; then sysroot=(PG_SYSROOT="$(xcrun --show-sdk-path)"); fi
+make -s -C "$work/pgvector" PG_CONFIG="$pg/bin/pg_config" OPTFLAGS="" with_llvm=no "${sysroot[@]}"
 ext=so; [ -f "$work/pgvector/vector.dylib" ] && ext=dylib
 cp "$work/pgvector/vector.$ext" "$pg/lib/"
 cp "$work/pgvector/vector.control" "$pg/share/extension/"

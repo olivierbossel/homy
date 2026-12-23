@@ -97,9 +97,16 @@ async fn the_built_in_database_lives_with_the_server() {
     pool.close().await;
     drop(pg);
 
-    // A cluster from another Postgres major is refused before anything changes.
+    // A cluster from another Postgres major is refused before anything changes. (The lock is
+    // still held by the forgotten guard above, so it is handed over again.)
     std::fs::write(layout.data.join("PG_VERSION"), "16\n").unwrap();
-    let err = Embedded::start(&data_dir, rt).await.unwrap_err();
+    let lock = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&layout.lock)
+        .unwrap();
+    let err = Embedded::start_locked(&data_dir, rt, lock)
+        .await
+        .unwrap_err();
     assert!(matches!(err, EmbeddedError::Version { .. }), "{err}");
     let _ = std::fs::remove_dir_all(&data_dir);
 }
