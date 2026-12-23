@@ -52,11 +52,13 @@ The app talks to the plugin through the `PhoneBackupAdapter` of `packages/core`
 ```sh
 pnpm test:ios-plugin         # XCTest: what to send, chunks, SHA-256 (runs on a Mac)
 pnpm test:android-plugin     # JUnit: the same rules on Android (after one `pnpm android:build`)
+pnpm test:android-plugin:jvm # the same JUnit tests of Plan.kt on a plain JVM, no Android build
 pnpm e2e -- phone-backup     # the Phone backup screen with the fake phone
 ```
 
-CI runs the iOS tests in their own `ios-plugin` workflow, only when the plugin's iOS code changes.
-It doesn't block `ci`: macOS runners are often unavailable. Run it by hand from the Actions tab
+CI runs the iOS tests in their own `ios-plugin` workflow, and the Android tests of `Plan.kt` (on a
+plain JVM, `jvm-tests/`) in `android-plugin`, each only when that platform's plugin code changes.
+They don't block `ci`: macOS runners are often unavailable. Run either by hand from the Actions tab
 (workflow_dispatch) when needed.
 
 ### Checklist on real devices

@@ -1,0 +1,38 @@
+name: android-plugin
+
+# What Phone backup decides on Android (Plan.kt), on a plain JVM: no Android SDK, NDK or Tauri
+# build. Kept out of `ci` like ios-plugin, and runs only when the plugin's Android code changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/homy/src-tauri/plugins/homy-photos/android/**
+      - .github/workflows/android-plugin.yml
+  pull_request:
+    paths:
+      - apps/homy/src-tauri/plugins/homy-photos/android/**
+      - .github/workflows/android-plugin.yml
+  workflow_dispatch:
+
+concurrency:
+  group: android-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  junit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: >-
+          apps/homy/src-tauri/gen/android/gradlew
+          -p apps/homy/src-tauri/plugins/homy-photos/android/jvm-tests test
