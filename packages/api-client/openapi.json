@@ -15488,6 +15488,7 @@
           "name",
           "currency",
           "role",
+          "profile",
           "apps",
           "my_apps",
           "apps_setup_done"
@@ -15520,6 +15521,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile",
+            "description": "My profile in the household: a guest's role is always member."
           },
           "role": {
             "$ref": "#/components/schemas/Role"

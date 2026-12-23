@@ -5908,6 +5908,8 @@ export interface components {
              */
             my_apps: components["schemas"]["AppId"][];
             name: string;
+            /** @description My profile in the household: a guest's role is always member. */
+            profile: components["schemas"]["Profile"];
             role: components["schemas"]["Role"];
         };
         /** @enum {string} */

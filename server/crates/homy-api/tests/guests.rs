@@ -88,6 +88,9 @@ async fn guests_get_calendar_and_lists_until_their_last_day(db: PgPool) {
     assert_eq!(me.status, 200);
     let mine = &me.json["households"][0]["my_apps"];
     assert_eq!(mine, &json!(["calendar", "shopping"]));
+    // The household list says guest, so the switcher can show it (the role stays member).
+    assert_eq!(me.json["households"][0]["profile"], "guest");
+    assert_eq!(me.json["households"][0]["role"], "member");
     let policy = format!("/api/households/current/members/{guest_id}/policy");
     let p = send(&app, "GET", &policy, Some(&t), None).await;
     assert_eq!(p.json["profile"], "guest");
