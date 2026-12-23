@@ -23,6 +23,7 @@ import {
   useAlbums,
   useAttachMotion,
   useCreateAlbum,
+  useCurrentHousehold,
   useDefaultSpace,
   useDeleteAlbum,
   useDeletePhoto,
@@ -48,6 +49,7 @@ import {
   ChevronRight,
   Clock,
   Download,
+  Expand,
   Film,
   FolderInput,
   FolderPlus,
@@ -56,9 +58,11 @@ import {
   Loader2,
   Lock,
   MoreHorizontal,
+  Pencil,
   Play,
   Radio,
   Search,
+  Shrink,
   Trash2,
   Upload,
   Users,
@@ -68,6 +72,7 @@ import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { PrivateMark, SpaceFilterTabs } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,6 +96,7 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./albums";
+import { CompressDialog } from "./compression";
 import {
   AnalysisNote,
   DuplicatesView,
@@ -141,7 +147,9 @@ export function PhotosPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [albumDialog, setAlbumDialog] = useState<AlbumDialogState>(null);
   const [filing, setFiling] = useState<string[] | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // The photos a delete waits to be confirmed for: the selection, or one from its menu.
+  const [deleting, setDeleting] = useState<string[] | null>(null);
+  const [compressing, setCompressing] = useState<{ id: string; name: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [view, setView] = useState<View>("photos");
   const [text, setText] = useState("");
@@ -191,6 +199,24 @@ export function PhotosPage() {
   const addToAlbum = useAddToAlbum();
   const filePhotos = useFilePhotos();
   const del = useDeletePhoto();
+  const delAlbum = useDeleteAlbum();
+  const move = useMovePhoto();
+  const ownership = useOwnership();
+  const role = useCurrentHousehold()?.role;
+  const manager = role === "owner" || role === "admin";
+  const fetchFile = useDownloadPhoto();
+  const downloadPhoto = async (p: Photo) => {
+    try {
+      const compatible = prefs?.download === "compatible";
+      const blob = await fetchFile(p.id, compatible);
+      const href = URL.createObjectURL(blob);
+      const name = compatible ? downloadName(p.filename, blob.type) : p.filename;
+      Object.assign(document.createElement("a"), { href, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+    } catch (e) {
+      toast.error(errorMessage(e, t));
+    }
+  };
   const items = shown.data?.items ?? [];
   // A link asks for a photo: open it in the lightbox once the timeline has it.
   const linked = useOpenParam("/photos");
@@ -326,17 +352,103 @@ export function PhotosPage() {
       return next;
     });
 
-  const deleteSelected = async () => {
-    for (const id of selected) {
+  const deleteConfirmed = async () => {
+    for (const id of deleting ?? []) {
       try {
         await del.mutateAsync(id);
       } catch (err) {
         toast.error(errorMessage(err, t));
       }
     }
-    setConfirmDelete(false);
+    setDeleting(null);
     setSelecting(false);
   };
+
+  // What a photo's context menu (right click, long press) offers.
+  const photoActions = (p: Photo, i: number): ItemActions => {
+    const family = ownership(p.owner_id) === "family";
+    return [
+      { label: t("itemMenu.open"), icon: Expand, onSelect: () => setOpenIndex(i) },
+      {
+        label: t("photos.download"),
+        icon: Download,
+        onSelect: () => void downloadPhoto(p),
+      },
+      !p.awaiting_approval && {
+        label: family ? t("spaces.moveToMine") : t("spaces.moveToFamily"),
+        icon: family ? Lock : Users,
+        onSelect: () =>
+          move.mutate(
+            { id: p.id, space: family ? "mine" : "family" },
+            {
+              onSuccess: (r) =>
+                toast.success(r.awaiting_approval ? t("spaces.askedToShare") : t("spaces.moved")),
+              onError: (e) => toast.error(errorMessage(e, t)),
+            },
+          ),
+      },
+      albums.length > 0 && {
+        label: t("photos.addToAlbum"),
+        icon: FolderPlus,
+        items: albumOptions(albums).map(({ album: a, path }) => ({
+          label: path,
+          onSelect: () =>
+            addToAlbum.mutate(
+              { id: a.id, photo_ids: [p.id] },
+              {
+                onSuccess: () => toast.success(t("photos.addedToAlbum", { name: a.name })),
+                onError: (e) => toast.error(errorMessage(e, t)),
+              },
+            ),
+        })),
+      },
+      { label: t("photos.moveToAlbum"), icon: FolderInput, onSelect: () => setFiling([p.id]) },
+      manager &&
+        !p.compressed &&
+        p.status === "ready" && {
+          label: t("itemMenu.compress"),
+          icon: Shrink,
+          onSelect: () => setCompressing({ id: p.id, name: p.filename }),
+        },
+      {
+        label: t("photos.delete"),
+        icon: Trash2,
+        destructive: true,
+        separated: true,
+        onSelect: () => setDeleting([p.id]),
+      },
+    ];
+  };
+
+  // What an album's context menu offers.
+  const albumActions = (a: Album): ItemActions => [
+    { label: t("itemMenu.open"), icon: Expand, onSelect: () => setAlbumId(a.id) },
+    {
+      label: t("photos.editAlbum"),
+      icon: Pencil,
+      onSelect: () => setAlbumDialog({ mode: "edit", album: a }),
+    },
+    {
+      label: t("photos.newSubAlbum"),
+      icon: FolderPlus,
+      onSelect: () => setAlbumDialog({ mode: "new", parentId: a.id }),
+    },
+    {
+      label: t("photos.deleteAlbum"),
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      onSelect: () =>
+        delAlbum.mutate(a.id, {
+          onSuccess: () => {
+            if (albumId === a.id || trail.some((x) => x.id === a.id))
+              setAlbumId(a.parent_id ?? undefined);
+            toast.success(t("photos.deleteAlbumHint"));
+          },
+          onError: (e) => toast.error(errorMessage(e, t)),
+        }),
+    },
+  ];
 
   let index = 0;
   const filtered = space !== "all" || !!albumId;
@@ -534,13 +646,17 @@ export function PhotosPage() {
               {t("photos.timeline")}
             </Chip>
             {topAlbums(albums).map((a) => (
-              <Chip key={a.id} active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
-                {a.name}
-                <PrivateMark ownerId={a.owner_id} className="text-current opacity-70" />
-                {(a.photo_count > 0 || a.album_count === 0) && (
-                  <span className="tabular-nums opacity-60">{a.photo_count}</span>
-                )}
-              </Chip>
+              <ItemMenu key={a.id} actions={albumActions(a)}>
+                <span className="contents">
+                  <Chip active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
+                    {a.name}
+                    <PrivateMark ownerId={a.owner_id} className="text-current opacity-70" />
+                    {(a.photo_count > 0 || a.album_count === 0) && (
+                      <span className="tabular-nums opacity-60">{a.photo_count}</span>
+                    )}
+                  </Chip>
+                </span>
+              </ItemMenu>
             ))}
             {album && (
               <DropdownMenu>
@@ -607,7 +723,11 @@ export function PhotosPage() {
               className="grid grid-cols-2 gap-3 px-1 sm:grid-cols-3 lg:grid-cols-5"
             >
               {children.map((a) => (
-                <AlbumTile key={a.id} album={a} onOpen={() => setAlbumId(a.id)} />
+                <ItemMenu key={a.id} actions={albumActions(a)}>
+                  <div>
+                    <AlbumTile album={a} onOpen={() => setAlbumId(a.id)} />
+                  </div>
+                </ItemMenu>
               ))}
             </section>
           )}
@@ -669,14 +789,16 @@ export function PhotosPage() {
                     {list.map((p) => {
                       const i = index++;
                       return (
-                        <li key={p.id}>
-                          <Thumb
-                            photo={p}
-                            selecting={selecting}
-                            selected={selected.has(p.id)}
-                            onClick={() => (selecting ? toggle(p.id) : setOpenIndex(i))}
-                          />
-                        </li>
+                        <ItemMenu key={p.id} actions={photoActions(p, i)} disabled={selecting}>
+                          <li>
+                            <Thumb
+                              photo={p}
+                              selecting={selecting}
+                              selected={selected.has(p.id)}
+                              onClick={() => (selecting ? toggle(p.id) : setOpenIndex(i))}
+                            />
+                          </li>
+                        </ItemMenu>
                       );
                     })}
                   </ul>
@@ -735,7 +857,7 @@ export function PhotosPage() {
             <Button
               variant="ghost"
               className="h-9 rounded-full px-3 text-destructive"
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => setDeleting([...selected])}
             >
               <Trash2 />
               {t("photos.delete")}
@@ -791,25 +913,22 @@ export function PhotosPage() {
         onClose={() => setFiling(null)}
         onDone={() => setSelecting(false)}
       />
-      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+      <CompressDialog item={compressing} onClose={() => setCompressing(null)} />
+      <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>{t("photos.deleteConfirm", { count: selected.size })}</DialogTitle>
+            <DialogTitle>{t("photos.deleteConfirm", { count: deleting?.length ?? 0 })}</DialogTitle>
             <DialogDescription className="sr-only">{t("photos.delete")}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button
-              variant="ghost"
-              className="rounded-full"
-              onClick={() => setConfirmDelete(false)}
-            >
+            <Button variant="ghost" className="rounded-full" onClick={() => setDeleting(null)}>
               {t("photos.cancel")}
             </Button>
             <Button
               variant="destructive"
               className="rounded-full px-6"
               disabled={del.isPending}
-              onClick={() => void deleteSelected()}
+              onClick={() => void deleteConfirmed()}
             >
               {t("photos.delete")}
             </Button>

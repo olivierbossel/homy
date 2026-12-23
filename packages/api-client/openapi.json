@@ -2904,6 +2904,49 @@
         }
       }
     },
+    "/api/documents/sources/{target}/{entry_id}": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "The document an entry (a bill, a transaction, a subscription, an event) comes from.",
+        "operationId": "entry_source",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EntryTarget"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No source document the member can see"
+          }
+        }
+      }
+    },
     "/api/documents/{id}": {
       "get": {
         "tags": [
@@ -2992,6 +3035,156 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/entries": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "What a document gave in other apps, and what it could still give (for the apps that are on).",
+        "operationId": "list_entries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEntries"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Make an entry in another app from a document: a bill, an expense (or attach the receipt to a\ntransaction), a subscription or an appointment.",
+        "operationId": "create_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryLink"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That app is turned off"
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/entries/{target}/dismiss": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Stop suggesting this kind of entry for the document.",
+        "operationId": "dismiss_entry",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EntryTarget"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/entries/{target}/{entry_id}": {
+      "delete": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Unlink an entry from its document; the entry stays.",
+        "operationId": "unlink_entry",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EntryTarget"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           }
         }
       }
@@ -6194,6 +6387,34 @@
         }
       }
     },
+    "/api/photos/{id}/compress": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Compress one photo or video now with the household's compression settings, even when the\nhousehold stores originals. The original is replaced (owner and admins).",
+        "operationId": "compress_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/photos/{id}/details": {
       "get": {
         "tags": [
@@ -9160,6 +9381,26 @@
           }
         }
       },
+      "Appointment": {
+        "type": "object",
+        "description": "An appointment or deadline a letter sets.",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "YYYY-MM-DD or empty."
+          },
+          "location": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "description": "HH:MM (24 h) or empty for the whole day."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Approval": {
         "type": "object",
         "description": "A document or photo waiting to go to the Family.",
@@ -9345,6 +9586,15 @@
           }
         }
       },
+      "AutoEntries": {
+        "type": "string",
+        "description": "When a document becomes an entry in another app without a member asking.",
+        "enum": [
+          "off",
+          "exact",
+          "confident"
+        ]
+      },
       "AutoTags": {
         "type": "object",
         "properties": {
@@ -9418,6 +9668,51 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "BillEntry": {
+        "type": "object",
+        "description": "A bill to pay.",
+        "required": [
+          "payee",
+          "amount_minor",
+          "currency"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "exact": {
+            "type": "boolean",
+            "description": "From a Swiss QR-bill: exact, not read by the AI."
+          },
+          "iban": {
+            "type": "string"
+          },
+          "issue_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
           }
         }
       },
@@ -10655,6 +10950,118 @@
           }
         ]
       },
+      "DocumentEntries": {
+        "type": "object",
+        "required": [
+          "suggestions",
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryLink"
+            },
+            "description": "Entries made from it, in apps that are on."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentEntry"
+            },
+            "description": "What the document could still give, for the apps that are on."
+          }
+        }
+      },
+      "DocumentEntry": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillEntry"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "target"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "bill"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseEntry"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "target"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "expense"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionEntry"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "target"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "subscription"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventEntry"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "target"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "event"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "An entry a document could give, or one to create."
+      },
       "DocumentPage": {
         "type": "object",
         "required": [
@@ -10722,6 +11129,20 @@
         "type": "object",
         "description": "The household's Documents settings.",
         "properties": {
+          "entries": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Entries"
+              }
+            ],
+            "default": {
+              "auto": "exact",
+              "bills": true,
+              "expenses": true,
+              "subscriptions": true,
+              "events": true
+            }
+          },
           "filing": {
             "oneOf": [
               {
@@ -10846,6 +11267,91 @@
           }
         }
       },
+      "Entries": {
+        "type": "object",
+        "description": "Entries in other apps that documents give.",
+        "properties": {
+          "auto": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AutoEntries"
+              }
+            ],
+            "default": "exact"
+          },
+          "bills": {
+            "type": "boolean",
+            "description": "Bills from invoices (Invoices).",
+            "default": true
+          },
+          "events": {
+            "type": "boolean",
+            "description": "Appointments from letters (Calendar).",
+            "default": true
+          },
+          "expenses": {
+            "type": "boolean",
+            "description": "Expenses from receipts (Accounts).",
+            "default": true
+          },
+          "subscriptions": {
+            "type": "boolean",
+            "description": "Subscriptions from contracts (Subscriptions).",
+            "default": true
+          }
+        }
+      },
+      "EntryLink": {
+        "type": "object",
+        "description": "An entry the document is the source of.",
+        "required": [
+          "target",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target": {
+            "$ref": "#/components/schemas/EntryTarget"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "EntryTarget": {
+        "type": "string",
+        "description": "The kind of entry a document gives.",
+        "enum": [
+          "bill",
+          "expense",
+          "subscription",
+          "event"
+        ]
+      },
       "ErrorBody": {
         "type": "object",
         "required": [
@@ -10959,6 +11465,40 @@
           }
         }
       },
+      "EventEntry": {
+        "type": "object",
+        "description": "An appointment or deadline in the calendar.",
+        "required": [
+          "title",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "location": {
+            "type": "string"
+          },
+          "time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`HH:MM`; none for the whole day."
+          },
+          "title": {
+            "type": "string"
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA time zone of `time` (the member's); UTC when absent."
+          }
+        }
+      },
       "EventSettings": {
         "type": "object",
         "description": "How photos taken together are grouped into events.",
@@ -10980,6 +11520,66 @@
           "on": {
             "type": "boolean",
             "default": true
+          }
+        }
+      },
+      "ExpenseEntry": {
+        "type": "object",
+        "description": "An expense: the receipt attached to a transaction already there, or a new one.",
+        "required": [
+          "amount_minor",
+          "currency",
+          "booked_on"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account of a new transaction."
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was paid, positive, in the account's currency."
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "matched": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MatchedTransaction",
+                "description": "In a suggestion: the transaction that matches the receipt."
+              }
+            ]
+          },
+          "payee": {
+            "type": "string"
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Attach the receipt to this transaction rather than create one."
           }
         }
       },
@@ -11033,6 +11633,14 @@
         "type": "object",
         "description": "What the reader found in a file.",
         "properties": {
+          "appointment": {
+            "$ref": "#/components/schemas/Appointment",
+            "description": "For a letter that sets an appointment or a deadline."
+          },
+          "category": {
+            "type": "string",
+            "description": "For a receipt: its expense category, from the household's list, or empty."
+          },
           "confidence": {
             "type": "number",
             "format": "float"
@@ -11065,6 +11673,10 @@
           "qr_bill": {
             "type": "boolean",
             "description": "Payment data comes from a Swiss QR-bill (exact, not guessed)."
+          },
+          "recurring": {
+            "$ref": "#/components/schemas/Recurring",
+            "description": "For a contract or policy that is paid regularly."
           },
           "summary": {
             "type": "string"
@@ -12892,6 +13504,41 @@
           }
         }
       },
+      "MatchedTransaction": {
+        "type": "object",
+        "description": "A bank transaction a receipt matches.",
+        "required": [
+          "id",
+          "booked_on",
+          "amount_minor",
+          "currency",
+          "payee",
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payee": {
+            "type": "string"
+          }
+        }
+      },
       "Me": {
         "type": "object",
         "required": [
@@ -14263,7 +14910,8 @@
           "filename",
           "mime",
           "size_bytes",
-          "created_at"
+          "created_at",
+          "compressed"
         ],
         "properties": {
           "awaiting_approval": {
@@ -14276,6 +14924,10 @@
               "null"
             ],
             "description": "A sentence describing it (when a provider describes photos)."
+          },
+          "compressed": {
+            "type": "boolean",
+            "description": "Compressed already, or tried and kept as it was: compressing it again does nothing."
           },
           "created_at": {
             "type": "string",
@@ -15002,6 +15654,41 @@
           "payload": {
             "type": "string",
             "description": "The text content of a Swiss QR-bill code."
+          }
+        }
+      },
+      "Recurring": {
+        "type": "object",
+        "description": "A regular payment a contract sets.",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "format": "double",
+            "description": "Amount per interval in major units; 0 when unknown."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD or empty."
+          },
+          "interval": {
+            "type": "string",
+            "description": "`week`, `month`, `quarter`, `year`, or empty."
+          },
+          "name": {
+            "type": "string",
+            "description": "What is paid for, e.g. \"Swisscom inOne\"."
+          },
+          "notice_days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days of notice to cancel; 0 when unknown."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD or empty."
           }
         }
       },
@@ -15759,6 +16446,53 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "SubscriptionEntry": {
+        "type": "object",
+        "description": "A subscription a contract starts.",
+        "required": [
+          "name",
+          "amount_minor",
+          "currency",
+          "interval"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "anchor_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "interval": {
+            "type": "string",
+            "description": "`week`, `month`, `quarter` or `year`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "notice_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },

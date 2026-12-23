@@ -105,7 +105,8 @@ pub fn worker(state: &AppState) -> Worker {
                 let s = s.clone();
                 async move {
                     let id = id_from(&job, "photo_id")?;
-                    photos::compression::compress(&s.db, &s.storage, id)
+                    let force = job.payload["force"].as_bool().unwrap_or(false);
+                    photos::compression::compress_with(&s.db, &s.storage, id, force)
                         .await
                         .map(|_| ())
                         .map_err(|e| e.to_string())

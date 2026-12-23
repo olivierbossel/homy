@@ -45,6 +45,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(compression_status))
         .routes(routes!(estimate_compression))
         .routes(routes!(compress_library))
+        .routes(routes!(compress_photo))
 }
 
 /// Guests look; members name people and sort faces, or only admins when the household says so.
@@ -312,4 +313,19 @@ async fn compress_library(
         StatusCode::ACCEPTED,
         Json(compression::status(&s.db, a.household_id).await?),
     ))
+}
+
+/// Compress one photo or video now with the household's compression settings, even when the
+/// household stores originals. The original is replaced (owner and admins).
+#[utoipa::path(post, path = "/photos/{id}/compress", tag = "photos",
+    params(("id" = Uuid, Path)),
+    responses((status = 202), (status = 409)))]
+async fn compress_photo(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    a.require(Role::Admin)?;
+    compression::request(&s.db, a.household_id, id).await?;
+    Ok(StatusCode::ACCEPTED)
 }

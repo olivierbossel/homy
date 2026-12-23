@@ -13,6 +13,7 @@ import { Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { Choice, Group, NumberField, Toggle } from "@/components/settings-fields";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,7 +23,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/errors";
 import { personName } from "./insights";
-import { Choice, Group, NumberField, Toggle } from "./settings";
 
 const NONE = "none";
 const DEFAULT = "default";

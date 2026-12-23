@@ -21,10 +21,11 @@ import {
   useTickChore,
   useUpdateChore,
 } from "@homy/core";
-import { Check, Clock, ListChecks, Pencil, PiggyBank, Plus, Trash2, X } from "lucide-react";
+import { Check, Clock, ListChecks, Pencil, PiggyBank, Plus, Trash2, Undo2, X } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -232,70 +233,94 @@ function ChoreRow({
   const canTick =
     parent || (mine && (!status || (status === "pending" && chore.done?.done_by === me)));
 
+  const archive = useArchiveChore();
   const toggle = () =>
     tick.mutate(
       { id: chore.id, done: !status },
       { onError: (e) => toast.error(errorMessage(e, t)) },
     );
+  // What the chore's context menu (right click, long press) offers.
+  const actions: ItemActions = [
+    canTick && {
+      label: status ? t("chores.undo") : t("chores.done"),
+      icon: status ? Undo2 : Check,
+      onSelect: toggle,
+    },
+    parent && { label: t("chores.edit"), icon: Pencil, onSelect: onEdit },
+    parent && {
+      label: t("chores.remove"),
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      // Awaited: the row unmounts once the board refetches, dropping `mutate` callbacks.
+      onSelect: () =>
+        archive
+          .mutateAsync(chore.id)
+          .then(() => toast.success(t("chores.removed")))
+          .catch((e) => toast.error(errorMessage(e, t))),
+    },
+  ];
 
   return (
-    <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
-      <button
-        type="button"
-        aria-pressed={status === "approved" ? true : status === "pending" ? "mixed" : false}
-        aria-label={t("chores.markDone", { title: chore.title })}
-        disabled={!canTick || tick.isPending}
-        onClick={toggle}
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-full ring-1 ring-border transition",
-          status === "approved" && "bg-primary text-primary-foreground ring-primary",
-          status === "pending" && "bg-accent text-foreground",
-          status === "rejected" && "text-muted-foreground",
-          canTick && !tick.isPending && "hover:bg-accent",
-          !canTick && "cursor-default",
-        )}
-      >
-        {status === "approved" && <Check className="size-4" />}
-        {status === "pending" && <Clock className="size-4" />}
-        {status === "rejected" && <X className="size-4" />}
-      </button>
-      <span className="min-w-0 flex-1">
-        <span
+    <ItemMenu actions={actions}>
+      <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
+        <button
+          type="button"
+          aria-pressed={status === "approved" ? true : status === "pending" ? "mixed" : false}
+          aria-label={t("chores.markDone", { title: chore.title })}
+          disabled={!canTick || tick.isPending}
+          onClick={toggle}
           className={cn(
-            "block truncate font-medium",
-            status === "approved" && "text-muted-foreground line-through",
+            "flex size-8 shrink-0 items-center justify-center rounded-full ring-1 ring-border transition",
+            status === "approved" && "bg-primary text-primary-foreground ring-primary",
+            status === "pending" && "bg-accent text-foreground",
+            status === "rejected" && "text-muted-foreground",
+            canTick && !tick.isPending && "hover:bg-accent",
+            !canTick && "cursor-default",
           )}
         >
-          {chore.title}
+          {status === "approved" && <Check className="size-4" />}
+          {status === "pending" && <Clock className="size-4" />}
+          {status === "rejected" && <X className="size-4" />}
+        </button>
+        <span className="min-w-0 flex-1">
+          <span
+            className={cn(
+              "block truncate font-medium",
+              status === "approved" && "text-muted-foreground line-through",
+            )}
+          >
+            {chore.title}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {[
+              chore.assignee_name ?? t("chores.anyone"),
+              chore.reward_minor > 0 &&
+                formatMoney(chore.reward_minor, chore.currency, i18n.language),
+              status === "pending" && t("chores.waiting"),
+              status === "rejected" && t("chores.rejected"),
+              status === "approved" &&
+                chore.done &&
+                chore.done.done_by !== chore.assignee_id &&
+                t("chores.doneBy", { name: chore.done.done_by_name }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
         </span>
-        <span className="text-sm text-muted-foreground">
-          {[
-            chore.assignee_name ?? t("chores.anyone"),
-            chore.reward_minor > 0 &&
-              formatMoney(chore.reward_minor, chore.currency, i18n.language),
-            status === "pending" && t("chores.waiting"),
-            status === "rejected" && t("chores.rejected"),
-            status === "approved" &&
-              chore.done &&
-              chore.done.done_by !== chore.assignee_id &&
-              t("chores.doneBy", { name: chore.done.done_by_name }),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-      </span>
-      {parent && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          aria-label={`${t("chores.edit")}: ${chore.title}`}
-          onClick={onEdit}
-        >
-          <Pencil />
-        </Button>
-      )}
-    </li>
+        {parent && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label={`${t("chores.edit")}: ${chore.title}`}
+            onClick={onEdit}
+          >
+            <Pencil />
+          </Button>
+        )}
+      </li>
+    </ItemMenu>
   );
 }
 

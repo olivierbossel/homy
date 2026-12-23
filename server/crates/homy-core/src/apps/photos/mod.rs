@@ -86,6 +86,8 @@ pub struct Photo {
     pub caption: Option<String>,
     /// `document`, `receipt` or `screenshot` when analysis found it is one.
     pub document_kind: Option<String>,
+    /// Compressed already, or tried and kept as it was: compressing it again does nothing.
+    pub compressed: bool,
 }
 
 impl Photo {
@@ -99,7 +101,8 @@ macro_rules! columns {
     () => {
         "p.id, p.kind, p.duration_ms, p.owner_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, \
          p.status, p.taken_at, p.width, p.height, f.filename, f.mime, f.size_bytes, p.created_at, \
-         p.home_album_id, p.place_city, p.place_country, p.caption, p.document_kind"
+         p.home_album_id, p.place_city, p.place_country, p.caption, p.document_kind, \
+         (p.compression IS NOT NULL) AS compressed"
     };
 }
 /// The columns of a [`Photo`], from `photos p` joined to `files f`.

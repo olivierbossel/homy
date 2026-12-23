@@ -19,9 +19,11 @@ import {
   useRetryInboxItem,
 } from "@homy/core";
 import {
+  Archive,
   Bot,
   Camera,
   CheckCircle2,
+  Expand,
   FileText,
   Images,
   Inbox as InboxIcon,
@@ -32,10 +34,11 @@ import {
   TriangleAlert,
   Upload,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { FilePreview } from "@/components/file-preview";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,6 +91,33 @@ export function InboxPage() {
   }, [desktop, current, items]);
 
   const { sendFiles, pending } = useSendFiles();
+  const dismiss = useDismissInboxItem();
+  const retry = useRetryInboxItem();
+  const del = useDeleteInboxItem();
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const closeIf = (id: string) => () => setSelected((s) => (s === id ? null : s));
+  // What an item's context menu (right click, long press) offers.
+  const itemActions = (item: InboxItem): ItemActions => [
+    { label: t("itemMenu.open"), icon: Expand, onSelect: () => setSelected(item.id) },
+    item.status === "failed" || item.error
+      ? {
+          label: t("inbox.retry"),
+          icon: RotateCcw,
+          onSelect: () => retry.mutate(item.id, { onError }),
+        }
+      : {
+          label: t("inbox.dismiss"),
+          icon: Archive,
+          onSelect: () => dismiss.mutate(item.id, { onSuccess: closeIf(item.id), onError }),
+        },
+    {
+      label: t("inbox.delete"),
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      onSelect: () => del.mutate(item.id, { onSuccess: closeIf(item.id), onError }),
+    },
+  ];
 
   const waiting = (inbox.data?.counts.review ?? 0) + (inbox.data?.counts.processing ?? 0);
 
@@ -162,12 +192,13 @@ export function InboxPage() {
         <div className="grid gap-4 lg:grid-cols-[minmax(18rem,24rem)_1fr]">
           <ul className="panel h-fit divide-y divide-border/60 overflow-hidden">
             {items.map((item) => (
-              <QueueRow
-                key={item.id}
-                item={item}
-                active={desktop && item.id === current?.id}
-                onClick={() => setSelected(item.id)}
-              />
+              <ItemMenu key={item.id} actions={itemActions(item)}>
+                <QueueRow
+                  item={item}
+                  active={desktop && item.id === current?.id}
+                  onClick={() => setSelected(item.id)}
+                />
+              </ItemMenu>
             ))}
           </ul>
           {desktop && (
@@ -227,15 +258,16 @@ function QueueRow({
   item,
   active,
   onClick,
+  ...li
 }: {
   item: InboxItem;
   active: boolean;
   onClick: () => void;
-}) {
+} & ComponentProps<"li">) {
   const { t, i18n } = useTranslation();
   const money = extractionMoney(item.extraction);
   return (
-    <li>
+    <li {...li}>
       <button
         type="button"
         onClick={onClick}

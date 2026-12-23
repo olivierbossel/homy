@@ -37,8 +37,8 @@ test("the owner turns compression on, estimates, and compresses the library", as
   } = await household([{ name: "Sam" }]);
   await addGradient(owner, "one.png");
   await addGradient(member, "two.png");
-  const before = await status(owner);
-  expect(before.waiting).toBe(2);
+  // Both are waiting once processed.
+  await expect.poll(async () => (await status(owner)).waiting, { timeout: 30_000 }).toBe(2);
 
   const page = await signedIn(browser, owner);
   await openPhotos(page);

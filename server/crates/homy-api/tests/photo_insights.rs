@@ -1234,3 +1234,54 @@ async fn compressed_storage_replaces_originals_and_remembers_them(db: PgPool) {
     assert!(how(new).await["saved"].as_i64().unwrap() > 0);
     assert_eq!(how(small).await["kept"], "larger");
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn one_photo_is_compressed_on_request_while_the_library_stays_original(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    let original = big_jpeg(2600, 1300);
+    let one = upload(&app, &owner, &original, "one.jpg", "family").await;
+    let two = upload(&app, &owner, &big_jpeg(1600, 1200), "two.jpg", "family").await;
+    drain(&state, 20).await;
+
+    let path = format!("/api/photos/{one}/compress");
+    let r = send(&app, "POST", &path, Some(&ana), None).await;
+    assert_eq!(r.status, 403);
+    let r = send(&app, "POST", &path, Some(&owner), None).await;
+    assert_eq!(r.status, 202, "{:?}", r.json);
+    drain(&state, 20).await;
+
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{one}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["compressed"], true, "{:?}", r.json);
+    assert!(r.json["size_bytes"].as_i64().unwrap() < original.len() as i64);
+    // The other photo stays original: the household still stores originals.
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{two}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["compressed"], false);
+    // Asking again changes nothing.
+    let r = send(&app, "POST", &path, Some(&owner), None).await;
+    assert_eq!(r.status, 409);
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/photos/{}/compress", uuid::Uuid::now_v7()),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404);
+}

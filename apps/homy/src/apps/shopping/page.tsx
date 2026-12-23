@@ -15,10 +15,22 @@ import {
   useStaples,
   useUpdateShoppingItem,
 } from "@homy/core";
-import { Check, Loader2, MoreHorizontal, Pencil, Plus, ShoppingBasket, Trash2 } from "lucide-react";
+import {
+  Check,
+  Expand,
+  ListRestart,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  ShoppingBasket,
+  Store,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PrivateMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -110,22 +122,51 @@ export function ShoppingPage() {
       {all.length > 1 && (
         <nav className="flex gap-2 overflow-x-auto px-1 pb-1" aria-label={t("nav.shopping")}>
           {all.map((l) => (
-            <button
+            <ItemMenu
               key={l.id}
-              type="button"
-              onClick={() => setListId(l.id)}
-              aria-current={l.id === current?.id}
-              className={cn(
-                "flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm ring-1 ring-border transition",
-                l.id === current?.id
-                  ? "bg-primary text-primary-foreground ring-primary"
-                  : "bg-card hover:bg-accent",
-              )}
+              actions={[
+                { label: t("itemMenu.open"), icon: Expand, onSelect: () => setListId(l.id) },
+                {
+                  label: t("shopping.rename"),
+                  icon: Pencil,
+                  onSelect: () =>
+                    setListDialog({
+                      mode: "rename",
+                      id: l.id,
+                      name: l.name,
+                      space: l.owner_id ? "mine" : "family",
+                    }),
+                },
+                {
+                  label: t("shopping.deleteList"),
+                  icon: Trash2,
+                  destructive: true,
+                  separated: true,
+                  onSelect: () => {
+                    setListId(l.id);
+                    setConfirmDelete(true);
+                  },
+                },
+              ]}
             >
-              {l.name}
-              <PrivateMark ownerId={l.owner_id} className="text-current opacity-70" />
-              {l.open_count > 0 && <span className="tabular-nums opacity-70">{l.open_count}</span>}
-            </button>
+              <button
+                type="button"
+                onClick={() => setListId(l.id)}
+                aria-current={l.id === current?.id}
+                className={cn(
+                  "flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm ring-1 ring-border transition",
+                  l.id === current?.id
+                    ? "bg-primary text-primary-foreground ring-primary"
+                    : "bg-card hover:bg-accent",
+                )}
+              >
+                {l.name}
+                <PrivateMark ownerId={l.owner_id} className="text-current opacity-70" />
+                {l.open_count > 0 && (
+                  <span className="tabular-nums opacity-70">{l.open_count}</span>
+                )}
+              </button>
+            </ItemMenu>
           ))}
         </nav>
       )}
@@ -330,47 +371,85 @@ function Staples({ listId }: { listId: string }) {
 function ItemRow({ item, onEdit }: { item: ShoppingItem; onEdit: () => void }) {
   const { t } = useTranslation();
   const update = useUpdateShoppingItem();
+  const del = useDeleteShoppingItem();
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const toggle = () =>
-    update.mutate(
-      { id: item.id, listId: item.list_id, checked: !item.checked },
-      { onError: (e) => toast.error(errorMessage(e, t)) },
-    );
+    update.mutate({ id: item.id, listId: item.list_id, checked: !item.checked }, { onError });
+  // What the item's context menu (right click, long press) and "…" button offer.
+  const actions: ItemActions = [
+    {
+      label: item.checked ? t("shopping.backOnList") : t("shopping.toBasket"),
+      icon: item.checked ? ListRestart : Check,
+      onSelect: toggle,
+    },
+    { label: t("itemMenu.edit"), icon: Pencil, onSelect: onEdit },
+    {
+      label: t("shopping.moveToAisle"),
+      icon: Store,
+      items: AISLES.map((a) => ({
+        label: t(`shopping.aisles.${a}`),
+        disabled: a === item.aisle,
+        onSelect: () => update.mutate({ id: item.id, listId: item.list_id, aisle: a }, { onError }),
+      })),
+    },
+    {
+      label: t("shopping.delete"),
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      // Awaited: the row unmounts once the list refetches, dropping `mutate` callbacks.
+      onSelect: () =>
+        del
+          .mutateAsync(item.id)
+          .then(() => toast.success(t("shopping.removed", { name: item.name })))
+          .catch(onError),
+    },
+  ];
   return (
-    <div className="flex items-center gap-1 rounded-2xl pr-2 transition hover:bg-accent/60">
-      <button
-        type="button"
-        aria-pressed={item.checked}
-        aria-label={item.name}
-        onClick={toggle}
-        className="grid size-12 shrink-0 place-items-center"
-      >
-        <span
-          className={cn(
-            "grid size-6 place-items-center rounded-full ring-2 transition",
-            item.checked
-              ? "bg-primary text-primary-foreground ring-primary"
-              : "ring-border hover:ring-foreground/40",
-          )}
+    <ItemMenu actions={actions}>
+      <div className="flex items-center gap-1 rounded-2xl pr-2 transition hover:bg-accent/60">
+        <button
+          type="button"
+          aria-pressed={item.checked}
+          aria-label={item.name}
+          onClick={toggle}
+          className="grid size-12 shrink-0 place-items-center"
         >
-          {item.checked && <Check className="size-3.5" strokeWidth={3} />}
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={onEdit}
-        className="flex min-w-0 flex-1 items-baseline gap-2 py-3 text-left"
-      >
-        <span className={cn("truncate", item.checked && "text-muted-foreground line-through")}>
-          {item.name}
-        </span>
-        {item.quantity && (
-          <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
-            {item.quantity}
+          <span
+            className={cn(
+              "grid size-6 place-items-center rounded-full ring-2 transition",
+              item.checked
+                ? "bg-primary text-primary-foreground ring-primary"
+                : "ring-border hover:ring-foreground/40",
+            )}
+          >
+            {item.checked && <Check className="size-3.5" strokeWidth={3} />}
           </span>
-        )}
-        {item.note && <span className="truncate text-sm text-muted-foreground">· {item.note}</span>}
-      </button>
-    </div>
+        </button>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="flex min-w-0 flex-1 items-baseline gap-2 py-3 text-left"
+        >
+          <span className={cn("truncate", item.checked && "text-muted-foreground line-through")}>
+            {item.name}
+          </span>
+          {item.quantity && (
+            <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
+              {item.quantity}
+            </span>
+          )}
+          {item.note && (
+            <span className="truncate text-sm text-muted-foreground">· {item.note}</span>
+          )}
+        </button>
+        <ItemMenuButton
+          actions={actions}
+          label={t("itemMenu.actions", { name: item.name })}
+          className="size-9 text-muted-foreground"
+        />
+      </div>
+    </ItemMenu>
   );
 }
 

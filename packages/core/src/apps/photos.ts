@@ -642,6 +642,22 @@ export function useCompressLibrary() {
   });
 }
 
+/** Compress one photo or video now, with the household's settings, even when the household
+ * stores originals (owner and admins). Runs in the background; the original is replaced. */
+export function useCompressPhoto() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST("/api/photos/{id}/compress", { params: { path: { id } } })),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: [...photoKeys.all(hid), "compression"] });
+      qc.invalidateQueries({ queryKey: ["households", hid, "activity"] });
+    },
+  });
+}
+
 export type PhotoPreferences = Schemas["PhotoPreferences"];
 export type MyPhotos = Schemas["MyPhotos"];
 

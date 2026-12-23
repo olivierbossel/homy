@@ -4,6 +4,7 @@ import {
   formatBytes,
   type PhotoSettings,
   useCompressLibrary,
+  useCompressPhoto,
   useEstimateCompression,
   usePhotoCompression,
 } from "@homy/core";
@@ -11,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { Choice, Group, NumberField } from "@/components/settings-fields";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +23,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/errors";
-import { Choice, Group, NumberField } from "./settings";
 
 const ORIGINAL = "original";
 
@@ -257,5 +258,50 @@ function LibraryCard({ compression }: { compression: Compression }) {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Confirm compressing one photo or video now, with the household's Storage settings. */
+export function CompressDialog({
+  item,
+  onClose,
+}: {
+  item: { id: string; name: string } | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const compress = useCompressPhoto();
+  return (
+    <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="break-words">
+            {t("itemMenu.compressTitle", { name: item?.name ?? "" })}
+          </DialogTitle>
+          <DialogDescription>{t("itemMenu.compressBody")}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t("photos.cancel")}
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={compress.isPending}
+            onClick={() =>
+              item &&
+              compress.mutate(item.id, {
+                onSuccess: () => {
+                  toast.success(t("itemMenu.compressing"));
+                  onClose();
+                },
+                onError: (e) => toast.error(errorMessage(e, t)),
+              })
+            }
+          >
+            {t("itemMenu.compressConfirm")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

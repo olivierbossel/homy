@@ -21,6 +21,7 @@ import {
   CalendarDays,
   Copy,
   Download,
+  Expand,
   FileText,
   Loader2,
   Mail,
@@ -39,6 +40,7 @@ import {
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -83,6 +85,42 @@ export function ContactsPage() {
   const exportVcard = useExportVcard();
   const fileRef = useRef<HTMLInputElement>(null);
   const items = list.data ?? [];
+  const update = useUpdateContact();
+  const del = useDeleteContact();
+  const [deleting, setDeleting] = useState<Contact | null>(null);
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+
+  // What a contact's context menu (right click, long press) offers.
+  const contactActions = (c: Contact): ItemActions => [
+    {
+      label: t("itemMenu.open"),
+      icon: Expand,
+      onSelect: () => setOpen({ id: c.id, edit: false }),
+    },
+    { label: t("contacts.edit"), icon: Pencil, onSelect: () => setOpen({ id: c.id, edit: true }) },
+    !!c.phones[0] && {
+      label: t("contacts.call"),
+      icon: Phone,
+      onSelect: () => window.open(`tel:${c.phones[0]?.replace(/\s/g, "")}`, "_self"),
+    },
+    !!c.emails[0] && {
+      label: t("contacts.email"),
+      icon: Mail,
+      onSelect: () => window.open(`mailto:${c.emails[0]}`, "_self"),
+    },
+    {
+      label: c.favorite ? t("contacts.unfavorite") : t("contacts.favorite"),
+      icon: Star,
+      onSelect: () => update.mutate({ id: c.id, favorite: !c.favorite }, { onError }),
+    },
+    {
+      label: t("contacts.delete"),
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      onSelect: () => setDeleting(c),
+    },
+  ];
 
   // `?open=<id>` from the calendar, the assistant or elsewhere opens that contact.
   const linked = useOpenParam("/contacts");
@@ -217,9 +255,11 @@ export function ContactsPage() {
                 </h2>
                 <ul className="grid lg:grid-cols-2">
                   {cs.map((c) => (
-                    <li key={c.id}>
-                      <ContactRow c={c} onOpen={() => setOpen({ id: c.id, edit: false })} />
-                    </li>
+                    <ItemMenu key={c.id} actions={contactActions(c)}>
+                      <li>
+                        <ContactRow c={c} onOpen={() => setOpen({ id: c.id, edit: false })} />
+                      </li>
+                    </ItemMenu>
                   ))}
                 </ul>
               </div>
@@ -232,6 +272,28 @@ export function ContactsPage() {
       </section>
 
       <ContactSheet open={open} setOpen={setOpen} />
+      <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("contacts.deleteConfirm", { name: deleting?.name ?? "" })}</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" className="rounded-full" onClick={() => setDeleting(null)}>
+              {t("contacts.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              className="rounded-full"
+              disabled={del.isPending}
+              onClick={() =>
+                deleting && del.mutate(deleting.id, { onSuccess: () => setDeleting(null), onError })
+              }
+            >
+              {t("contacts.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

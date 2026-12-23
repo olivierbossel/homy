@@ -1,0 +1,189 @@
+import type { LucideIcon } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
+import { type ReactElement, useRef } from "react";
+import { cn } from "@/lib/utils";
+import { Button } from "./ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "./ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+
+/** One thing a member can do to an item, shown in its context menu and its "…" menu. */
+export interface ItemAction {
+  label: string;
+  icon?: LucideIcon;
+  onSelect?: () => void;
+  /** Red, for actions that remove something. */
+  destructive?: boolean;
+  disabled?: boolean;
+  /** A line above it, to set it apart (delete, usually). */
+  separated?: boolean;
+  /** A submenu instead of an action (an album to add to…). */
+  items?: ItemAction[];
+}
+
+/** Actions with `false`, `null` or `undefined` left out, so callers can write `cond && {…}`. */
+export type ItemActions = (ItemAction | false | null | undefined)[];
+
+const shown = (actions: ItemActions) => actions.filter((a): a is ItemAction => !!a);
+
+/**
+ * Wrap an item so right click (desktop) or a long press (touch screens) opens a menu of its
+ * actions. The child must accept a ref and props (a button, a li, a div…). Keyboard and
+ * screen-reader users reach the same actions with `ItemMenuButton` or the item's own buttons.
+ */
+export function ItemMenu({
+  actions,
+  children,
+  disabled,
+}: {
+  actions: ItemActions;
+  children: ReactElement;
+  disabled?: boolean;
+}) {
+  const list = shown(actions);
+  // A long press ends with a click on the item: it mustn't also open it.
+  const openedAt = useRef(0);
+  if (disabled || list.length === 0) return children;
+  return (
+    <ContextMenu
+      modal={false}
+      onOpenChange={(open) => {
+        if (open) openedAt.current = Date.now();
+      }}
+    >
+      {/* No iOS image callout or text selection on a long press. */}
+      <ContextMenuTrigger
+        asChild
+        className="[-webkit-touch-callout:none]"
+        onClickCapture={(e) => {
+          if (Date.now() - openedAt.current < 1000) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent className="min-w-48">
+        <ContextItems actions={list} />
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+function ContextItems({ actions }: { actions: ItemAction[] }) {
+  return actions.map((a) => <ContextEntry key={a.label} action={a} />);
+}
+
+function ContextEntry({ action: a }: { action: ItemAction }) {
+  const Icon = a.icon;
+  const sub = a.items && shown(a.items);
+  return (
+    <>
+      {a.separated && <ContextMenuSeparator />}
+      {sub ? (
+        <ContextMenuSub>
+          <ContextMenuSubTrigger disabled={a.disabled || sub.length === 0}>
+            {Icon && <Icon />}
+            {a.label}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="max-h-80">
+            <ContextItems actions={sub} />
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      ) : (
+        <ContextMenuItem
+          variant={a.destructive ? "destructive" : "default"}
+          disabled={a.disabled}
+          onSelect={a.onSelect}
+        >
+          {Icon && <Icon />}
+          {a.label}
+        </ContextMenuItem>
+      )}
+    </>
+  );
+}
+
+/** The same actions behind a "…" button, for keyboard and screen-reader users. */
+export function ItemMenuButton({
+  actions,
+  label,
+  className,
+}: {
+  actions: ItemActions;
+  /** What the button is for, e.g. "Actions for Milk". */
+  label: string;
+  className?: string;
+}) {
+  const list = shown(actions);
+  if (list.length === 0) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          className={cn("shrink-0 rounded-full", className)}
+        >
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownItems actions={list} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function DropdownItems({ actions }: { actions: ItemAction[] }) {
+  return actions.map((a) => <DropdownEntry key={a.label} action={a} />);
+}
+
+function DropdownEntry({ action: a }: { action: ItemAction }) {
+  const Icon = a.icon;
+  const sub = a.items && shown(a.items);
+  return (
+    <>
+      {a.separated && <DropdownMenuSeparator />}
+      {sub ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger disabled={a.disabled || sub.length === 0}>
+            {Icon && <Icon />}
+            {a.label}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="max-h-80">
+            <DropdownItems actions={sub} />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : (
+        <DropdownMenuItem
+          variant={a.destructive ? "destructive" : "default"}
+          disabled={a.disabled}
+          onSelect={a.onSelect}
+        >
+          {Icon && <Icon />}
+          {a.label}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+}

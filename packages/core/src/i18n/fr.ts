@@ -1353,6 +1353,7 @@ export const fr: Messages = {
     tagsHint: "Séparées par des virgules",
     notes: "Notes",
     favorite: "Favori",
+    unfavorite: "Retirer des favoris",
     edit: "Modifier",
     save: "Enregistrer",
     create: "Ajouter",
@@ -1405,6 +1406,10 @@ export const fr: Messages = {
     aisle: "Rayon",
     aisleHint: "Homy retient le rayon pour cet article.",
     delete: "Retirer",
+    toBasket: "Mettre dans le panier",
+    backOnList: "Remettre sur la liste",
+    moveToAisle: "Rayon",
+    removed: "« {{name}} » retiré",
     aisles: {
       produce: "Fruits & légumes",
       bakery: "Boulangerie",
@@ -1672,6 +1677,21 @@ export const fr: Messages = {
     videoConversionHint:
       "Faire une copie lisible par tous les navigateurs des vidéos d'iPhone (HEVC). Utilise le processeur du serveur.",
     offInPhotos: "Désactivé dans les réglages de Photos",
+  },
+  itemMenu: {
+    actions: "Actions pour {{name}}",
+    open: "Ouvrir",
+    download: "Télécharger",
+    edit: "Modifier",
+    rename: "Renommer",
+    delete: "Supprimer",
+    compress: "Compresser",
+    compressTitle: "Compresser « {{name}} » ?",
+    compressBody:
+      "Il est réencodé selon les choix de Stockage des réglages de Photos, et gardé seulement s'il devient plus léger. L'original est remplacé, sans retour possible.",
+    compressConfirm: "Compresser et remplacer",
+    compressing: "Compression en arrière-plan",
+    showInPhotos: "Voir dans Photos",
   },
   compression: {
     title: "Stockage",

@@ -73,6 +73,52 @@ pub enum Outcome {
 /// Compress one photo or video with the household's settings and replace its file. A file that
 /// can't be compressed is marked so it isn't tried again, and the error is returned.
 pub async fn compress(db: &PgPool, storage: &Stores, id: Uuid) -> Result<Outcome> {
+    compress_with(db, storage, id, false).await
+}
+
+/// Ask for one photo or video to be compressed now, with the household's compression settings,
+/// even when the household stores originals (owner and admins choose it from the photo's menu).
+pub async fn request(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+    let row: Option<(String, String, bool)> = sqlx::query_as(
+        "SELECT kind, status, compression IS NOT NULL FROM photos
+         WHERE id = $1 AND household_id = $2",
+    )
+    .bind(id)
+    .bind(household_id)
+    .fetch_optional(db)
+    .await?;
+    let Some((kind, status, done)) = row else {
+        return Err(Error::not_found("photo"));
+    };
+    if done {
+        return Err(Error::Conflict("this photo is already compressed".into()));
+    }
+    if status != "ready" {
+        return Err(Error::Conflict(
+            "this photo is still being processed".into(),
+        ));
+    }
+    if kind == "video" && !video::available() {
+        return Err(Error::validation(
+            "this server can't compress videos (no ffmpeg)",
+        ));
+    }
+    homy_jobs::enqueue(
+        db,
+        homy_jobs::NewJob::new(COMPRESS_JOB, json!({ "photo_id": id, "force": true }))
+            .household(household_id),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Compress one photo; `force` does it even when the household stores originals.
+pub async fn compress_with(
+    db: &PgPool,
+    storage: &Stores,
+    id: Uuid,
+    force: bool,
+) -> Result<Outcome> {
     let row: Option<Row> = sqlx::query_as(
         "SELECT p.household_id, p.file_id, p.kind, p.owner_id, p.created_by, p.preview_file_id,
                 p.video_file_id, f.sha256, f.size_bytes, f.filename, f.mime
@@ -86,7 +132,8 @@ pub async fn compress(db: &PgPool, storage: &Stores, id: Uuid) -> Result<Outcome
         return Ok(Outcome::Skipped);
     };
     let c = settings::get(db, row.household_id).await?.compression;
-    if c.mode != StorageMode::Compressed || (row.kind == "video" && !video::available()) {
+    if (!force && c.mode != StorageMode::Compressed) || (row.kind == "video" && !video::available())
+    {
         return Ok(Outcome::Skipped);
     }
     let original = files::content(db, storage, row.household_id, row.file_id).await?;

@@ -1078,6 +1078,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/sources/{target}/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The document an entry (a bill, a transaction, a subscription, an event) comes from. */
+        get: operations["entry_source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}": {
         parameters: {
             query?: never;
@@ -1092,6 +1109,61 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_document"];
+        trace?: never;
+    };
+    "/api/documents/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a document gave in other apps, and what it could still give (for the apps that are on). */
+        get: operations["list_entries"];
+        put?: never;
+        /**
+         * Make an entry in another app from a document: a bill, an expense (or attach the receipt to a
+         *     transaction), a subscription or an appointment.
+         */
+        post: operations["create_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/entries/{target}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop suggesting this kind of entry for the document. */
+        post: operations["dismiss_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/entries/{target}/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unlink an entry from its document; the entry stays. */
+        delete: operations["unlink_entry"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/documents/{id}/file": {
@@ -2363,6 +2435,26 @@ export interface paths {
         patch: operations["update_photo"];
         trace?: never;
     };
+    "/api/photos/{id}/compress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compress one photo or video now with the household's compression settings, even when the
+         *     household stores originals. The original is replaced (owner and admins).
+         */
+        post: operations["compress_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/{id}/details": {
         parameters: {
             query?: never;
@@ -3385,6 +3477,15 @@ export interface components {
             id: components["schemas"]["AppId"];
             requires: components["schemas"]["AppId"][];
         };
+        /** @description An appointment or deadline a letter sets. */
+        Appointment: {
+            /** @description YYYY-MM-DD or empty. */
+            date?: string;
+            location?: string;
+            /** @description HH:MM (24 h) or empty for the whole day. */
+            time?: string;
+            title?: string;
+        };
         /** @description A document or photo waiting to go to the Family. */
         Approval: {
             /** Format: uuid */
@@ -3450,6 +3551,11 @@ export interface components {
             token: string;
             user: components["schemas"]["User"];
         };
+        /**
+         * @description When a document becomes an entry in another app without a member asking.
+         * @enum {string}
+         */
+        AutoEntries: "off" | "exact" | "confident";
         AutoTags: {
             /**
              * @description Tag who issued the document (`swisscom`).
@@ -3490,6 +3596,21 @@ export interface components {
             size_bytes: number;
             /** Format: date-time */
             taken_at?: string | null;
+        };
+        /** @description A bill to pay. */
+        BillEntry: {
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            /** Format: date */
+            due_date?: string | null;
+            /** @description From a Swiss QR-bill: exact, not read by the AI. */
+            exact?: boolean;
+            iban?: string;
+            /** Format: date */
+            issue_date?: string | null;
+            payee: string;
+            reference?: string;
         };
         BudgetLine: {
             /** Format: uuid */
@@ -3981,6 +4102,26 @@ export interface components {
             /** @description Extracted text (first 20 000 characters). */
             content_text: string;
         };
+        DocumentEntries: {
+            /** @description Entries made from it, in apps that are on. */
+            links: components["schemas"]["EntryLink"][];
+            /** @description What the document could still give, for the apps that are on. */
+            suggestions: components["schemas"]["DocumentEntry"][];
+        };
+        /** @description An entry a document could give, or one to create. */
+        DocumentEntry: (components["schemas"]["BillEntry"] & {
+            /** @enum {string} */
+            target: "bill";
+        }) | (components["schemas"]["ExpenseEntry"] & {
+            /** @enum {string} */
+            target: "expense";
+        }) | (components["schemas"]["SubscriptionEntry"] & {
+            /** @enum {string} */
+            target: "subscription";
+        }) | (components["schemas"]["EventEntry"] & {
+            /** @enum {string} */
+            target: "event";
+        });
         DocumentPage: {
             items: components["schemas"]["Document"][];
             /** Format: int64 */
@@ -4007,6 +4148,16 @@ export interface components {
         };
         /** @description The household's Documents settings. */
         DocumentSettings: {
+            /**
+             * @default {
+             *       "auto": "exact",
+             *       "bills": true,
+             *       "expenses": true,
+             *       "subscriptions": true,
+             *       "events": true
+             *     }
+             */
+            entries: components["schemas"]["Entries"];
             /**
              * @default {
              *       "preset": "standard",
@@ -4065,6 +4216,48 @@ export interface components {
             hevc: boolean;
             webp: boolean;
         };
+        /** @description Entries in other apps that documents give. */
+        Entries: {
+            /** @default exact */
+            auto: components["schemas"]["AutoEntries"];
+            /**
+             * @description Bills from invoices (Invoices).
+             * @default true
+             */
+            bills: boolean;
+            /**
+             * @description Appointments from letters (Calendar).
+             * @default true
+             */
+            events: boolean;
+            /**
+             * @description Expenses from receipts (Accounts).
+             * @default true
+             */
+            expenses: boolean;
+            /**
+             * @description Subscriptions from contracts (Subscriptions).
+             * @default true
+             */
+            subscriptions: boolean;
+        };
+        /** @description An entry the document is the source of. */
+        EntryLink: {
+            /** Format: int64 */
+            amount_minor?: number | null;
+            currency?: string | null;
+            /** Format: date */
+            date?: string | null;
+            /** Format: uuid */
+            id: string;
+            target: components["schemas"]["EntryTarget"];
+            title: string;
+        };
+        /**
+         * @description The kind of entry a document gives.
+         * @enum {string}
+         */
+        EntryTarget: "bill" | "expense" | "subscription" | "event";
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -4105,6 +4298,17 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description An appointment or deadline in the calendar. */
+        EventEntry: {
+            /** Format: date */
+            date: string;
+            location?: string;
+            /** @description `HH:MM`; none for the whole day. */
+            time?: string | null;
+            title: string;
+            /** @description IANA time zone of `time` (the member's); UTC when absent. */
+            tz?: string | null;
+        };
         /** @description How photos taken together are grouped into events. */
         EventSettings: {
             /**
@@ -4121,6 +4325,31 @@ export interface components {
             min_photos: number;
             /** @default true */
             on: boolean;
+        };
+        /** @description An expense: the receipt attached to a transaction already there, or a new one. */
+        ExpenseEntry: {
+            /**
+             * Format: uuid
+             * @description The account of a new transaction.
+             */
+            account_id?: string | null;
+            /**
+             * Format: int64
+             * @description What was paid, positive, in the account's currency.
+             */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: uuid */
+            category_id?: string | null;
+            currency: string;
+            matched?: null | components["schemas"]["MatchedTransaction"];
+            payee?: string;
+            /**
+             * Format: uuid
+             * @description Attach the receipt to this transaction rather than create one.
+             */
+            transaction_id?: string | null;
         };
         /** @description Which key to export: a storage's, or the household's key for private spaces. */
         ExportKey: {
@@ -4142,6 +4371,10 @@ export interface components {
         ExternalStorage: "off" | "admins" | "owners";
         /** @description What the reader found in a file. */
         Extraction: {
+            /** @description For a letter that sets an appointment or a deadline. */
+            appointment?: components["schemas"]["Appointment"];
+            /** @description For a receipt: its expense category, from the household's list, or empty. */
+            category?: string;
             /** Format: float */
             confidence?: number;
             /** @description Document date, YYYY-MM-DD or empty. */
@@ -4156,6 +4389,8 @@ export interface components {
             people?: string[];
             /** @description Payment data comes from a Swiss QR-bill (exact, not guessed). */
             qr_bill?: boolean;
+            /** @description For a contract or policy that is paid regularly. */
+            recurring?: components["schemas"]["Recurring"];
             summary?: string;
             tags?: string[];
             text?: string;
@@ -4772,6 +5007,18 @@ export interface components {
             email: string;
             password: string;
         };
+        /** @description A bank transaction a receipt matches. */
+        MatchedTransaction: {
+            account: string;
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            payee: string;
+        };
         Me: {
             /** @description Whether I may create a household on this installation. */
             can_create_households: boolean;
@@ -5279,6 +5526,8 @@ export interface components {
             awaiting_approval: boolean;
             /** @description A sentence describing it (when a provider describes photos). */
             caption?: string | null;
+            /** @description Compressed already, or tried and kept as it was: compressing it again does nothing. */
+            compressed: boolean;
             /** Format: date-time */
             created_at: string;
             /** @description `document`, `receipt` or `screenshot` when analysis found it is one. */
@@ -5608,6 +5857,28 @@ export interface components {
             /** @description The text content of a Swiss QR-bill code. */
             payload: string;
         };
+        /** @description A regular payment a contract sets. */
+        Recurring: {
+            /**
+             * Format: double
+             * @description Amount per interval in major units; 0 when unknown.
+             */
+            amount?: number;
+            currency?: string;
+            /** @description YYYY-MM-DD or empty. */
+            end_date?: string;
+            /** @description `week`, `month`, `quarter`, `year`, or empty. */
+            interval?: string;
+            /** @description What is paid for, e.g. "Swisscom inOne". */
+            name?: string;
+            /**
+             * Format: int64
+             * @description Days of notice to cancel; 0 when unknown.
+             */
+            notice_days?: number;
+            /** @description YYYY-MM-DD or empty. */
+            start_date?: string;
+        };
         RegisterInput: {
             email: string;
             /** @description Name of the household to create. Ignored when `invite_code` is given. */
@@ -5905,6 +6176,21 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             url: string;
+        };
+        /** @description A subscription a contract starts. */
+        SubscriptionEntry: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            anchor_date?: string | null;
+            currency: string;
+            /** Format: date */
+            ends_on?: string | null;
+            /** @description `week`, `month`, `quarter` or `year`. */
+            interval: string;
+            name: string;
+            /** Format: int32 */
+            notice_days?: number | null;
         };
         SubscriptionSuggestion: {
             /**
@@ -8437,6 +8723,35 @@ export interface operations {
             };
         };
     };
+    entry_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target: components["schemas"]["EntryTarget"];
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description No source document the member can see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_document: {
         parameters: {
             query?: never;
@@ -8499,6 +8814,100 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Document"];
                 };
+            };
+        };
+    };
+    list_entries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEntries"];
+                };
+            };
+        };
+    };
+    create_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentEntry"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryLink"];
+                };
+            };
+            /** @description That app is turned off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dismiss_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target: components["schemas"]["EntryTarget"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unlink_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target: components["schemas"]["EntryTarget"];
+                id: string;
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10826,6 +11235,31 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Photo"];
                 };
+            };
+        };
+    };
+    compress_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

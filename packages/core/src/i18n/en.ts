@@ -1321,6 +1321,7 @@ export const en = {
     tagsHint: "Separate with commas",
     notes: "Notes",
     favorite: "Favourite",
+    unfavorite: "Remove from favourites",
     edit: "Edit",
     save: "Save",
     create: "Add contact",
@@ -1372,6 +1373,10 @@ export const en = {
     aisle: "Aisle",
     aisleHint: "Homy remembers the aisle for this item.",
     delete: "Remove",
+    toBasket: "Put in the basket",
+    backOnList: "Back on the list",
+    moveToAisle: "Aisle",
+    removed: "“{{name}}” removed",
     aisles: {
       produce: "Fruit & vegetables",
       bakery: "Bakery",
@@ -1631,6 +1636,21 @@ export const en = {
     videoConversionHint:
       "Make a copy every browser plays of iPhone (HEVC) videos. Uses the server's CPU.",
     offInPhotos: "Off in Photos settings",
+  },
+  itemMenu: {
+    actions: "Actions for {{name}}",
+    open: "Open",
+    download: "Download",
+    edit: "Edit",
+    rename: "Rename",
+    delete: "Delete",
+    compress: "Compress",
+    compressTitle: "Compress “{{name}}”?",
+    compressBody:
+      "It's re-encoded with the Storage choices in Photos settings and kept only if it gets smaller. The original is replaced and can't be brought back.",
+    compressConfirm: "Compress and replace",
+    compressing: "Compressing in the background",
+    showInPhotos: "Show in Photos",
   },
   compression: {
     title: "Storage",

@@ -66,7 +66,7 @@ test("browse the household's files as folders and download one as a ZIP", async 
   await list.getByRole("button", { name: new RegExp(`^${year}`) }).click();
   await list.getByRole("button", { name: new RegExp(`^${month}`) }).click();
   await expect(page).toHaveURL(/path=shared%2FPhotos|path=shared\/Photos/);
-  await list.getByRole("button", { name: /garden\.png/ }).click();
+  await list.getByRole("button", { name: /^garden\.png/ }).click();
   const dialog = page.getByRole("dialog", { name: "garden.png" });
   await expect(dialog.getByText(/Homy server/)).toBeVisible();
   await expect(dialog.locator("img")).toBeVisible();
@@ -93,7 +93,7 @@ test("browse the household's files as folders and download one as a ZIP", async 
   await expect(anaList.getByRole("button", { name: /^shared/ })).toBeVisible();
   await anaList.getByRole("button", { name: /^Ana/ }).click();
   await anaList.getByRole("button", { name: /^Documents/ }).click();
-  await expect(anaList.getByRole("button", { name: /diary\.txt/ })).toBeVisible();
+  await expect(anaList.getByRole("button", { name: /^diary\.txt/ })).toBeVisible();
   await anaPage.goto("/files");
   const [all] = await Promise.all([
     anaPage.waitForEvent("download"),

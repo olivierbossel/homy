@@ -3,6 +3,8 @@ import {
   type FilesFolder,
   formatBytes,
   splitFilesPath,
+  useAppEnabled,
+  useCurrentHousehold,
   useFilesDownload,
   useFilesTree,
 } from "@homy/core";
@@ -10,6 +12,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ChevronRight,
   Download,
+  Expand,
   FileText,
   Folder,
   FolderTree,
@@ -17,11 +20,14 @@ import {
   Image as ImageIcon,
   Inbox,
   Lock,
+  Shrink,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { CompressDialog } from "@/apps/photos/compression";
 import { FilePreview } from "@/components/file-preview";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,22 +58,62 @@ export function FilesPage() {
   const download = useFilesDownload();
   const [zipping, setZipping] = useState(false);
   const [open, setOpen] = useState<FilesFile | null>(null);
+  const [compressing, setCompressing] = useState<{ id: string; name: string } | null>(null);
+  const role = useCurrentHousehold()?.role;
+  const manager = role === "owner" || role === "admin";
+  const photosOn = useAppEnabled("photos");
   const segments = splitFilesPath(path);
   const go = (p: string) => void navigate({ to: "/files", search: p ? { path: p } : {} });
   const size = (n: number) => formatBytes(n, i18n.language);
   // A folder that no longer exists (moved, or out of reach) leads back to the top.
   const missing = tree.isError && path !== "";
 
-  const zip = async () => {
+  const zipOf = async (folder: string, name: string) => {
     setZipping(true);
     try {
-      save(await download.zip(path), `${segments.at(-1) ?? "Homy"}.zip`);
+      save(await download.zip(folder), `${name}.zip`);
     } catch {
       toast.error(t("files.zipFailed"));
     } finally {
       setZipping(false);
     }
   };
+  const zip = () => zipOf(path, segments.at(-1) ?? "Homy");
+  const saveFile = async (f: FilesFile) => {
+    try {
+      save(await download.file(f.id), f.name);
+    } catch {
+      toast.error(t("files.unreadable"));
+    }
+  };
+
+  // What a folder's and a file's context menu (right click, long press) offer.
+  const folderActions = (f: FilesFolder): ItemActions => [
+    { label: t("itemMenu.open"), icon: Expand, onSelect: () => go(f.path) },
+    f.files > 0 && {
+      label: t("files.downloadFolder"),
+      icon: Download,
+      disabled: zipping,
+      onSelect: () => void zipOf(f.path, f.name),
+    },
+  ];
+  const fileActions = (f: FilesFile): ItemActions => [
+    { label: t("itemMenu.open"), icon: Expand, onSelect: () => setOpen(f) },
+    { label: t("files.download"), icon: Download, onSelect: () => void saveFile(f) },
+    f.kind === "photo" &&
+      photosOn && {
+        label: t("itemMenu.showInPhotos"),
+        icon: ImageIcon,
+        onSelect: () => void navigate({ to: "/photos", search: { open: f.item_id } }),
+      },
+    f.kind === "photo" &&
+      photosOn &&
+      manager && {
+        label: t("itemMenu.compress"),
+        icon: Shrink,
+        onSelect: () => setCompressing({ id: f.item_id, name: f.name }),
+      },
+  ];
 
   const data = tree.data;
   const empty = data && data.folders.length === 0 && data.files.length === 0;
@@ -146,16 +192,21 @@ export function FilesPage() {
         ) : (
           <ul className="grid" data-testid="files-list">
             {data?.folders.map((f) => (
-              <FolderRow key={f.path} folder={f} size={size} onOpen={() => go(f.path)} />
+              <ItemMenu key={f.path} actions={folderActions(f)}>
+                <FolderRow folder={f} size={size} onOpen={() => go(f.path)} />
+              </ItemMenu>
             ))}
             {data?.files.map((f) => (
-              <FileRow key={f.path} file={f} size={size} onOpen={() => setOpen(f)} />
+              <ItemMenu key={f.path} actions={fileActions(f)}>
+                <FileRow file={f} size={size} onOpen={() => setOpen(f)} actions={fileActions(f)} />
+              </ItemMenu>
             ))}
           </ul>
         )}
       </section>
 
       <FileDialog file={open} onClose={() => setOpen(null)} size={size} />
+      <CompressDialog item={compressing} onClose={() => setCompressing(null)} />
     </div>
   );
 }
@@ -183,15 +234,16 @@ function FolderRow({
   folder,
   size,
   onOpen,
+  ...li
 }: {
   folder: FilesFolder;
   size: (n: number) => string;
   onOpen: () => void;
-}) {
+} & ComponentProps<"li">) {
   const { t } = useTranslation();
   const storages = folder.storages.filter((s): s is string => !!s);
   return (
-    <li>
+    <li {...li}>
       <button
         type="button"
         onClick={onOpen}
@@ -218,18 +270,22 @@ function FileRow({
   file,
   size,
   onOpen,
+  actions,
+  ...li
 }: {
   file: FilesFile;
   size: (n: number) => string;
   onOpen: () => void;
-}) {
+  actions: ItemActions;
+} & ComponentProps<"li">) {
+  const { t } = useTranslation();
   const Icon = KIND_ICON[file.kind];
   return (
-    <li>
+    <li {...li} className="flex items-center gap-1">
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
       >
         <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{file.name}</span>
@@ -238,6 +294,7 @@ function FileRow({
           {size(file.size)}
         </span>
       </button>
+      <ItemMenuButton actions={actions} label={t("itemMenu.actions", { name: file.name })} />
     </li>
   );
 }
