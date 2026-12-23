@@ -165,6 +165,9 @@ export function PhotosPage() {
   const mine = usePhotoPreferences().data;
   const prefs = mine?.preferences;
   const target: Space = space === "all" ? (mine?.upload_space ?? defaultSpace) : space;
+  // Until the member's choice is known, send no space: the server applies it (never Family by
+  // mistake right after the page opens).
+  const uploadTo: Space | undefined = space === "all" ? mine?.upload_space : space;
   const [slideshow, setSlideshow] = useState(false);
   // The page opens on the member's chosen view, once their preferences are known.
   const [started, setStarted] = useState(false);
@@ -331,7 +334,7 @@ export function PhotosPage() {
     const added: string[] = [];
     for (const { file, motion } of items) {
       try {
-        const p = await upload.mutateAsync({ file, filename: file.name, space: target });
+        const p = await upload.mutateAsync({ file, filename: file.name, space: uploadTo });
         added.push(p.id);
         if (motion)
           await attachMotion.mutateAsync({ id: p.id, file: motion, filename: motion.name });
