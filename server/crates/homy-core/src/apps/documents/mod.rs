@@ -1,6 +1,7 @@
 //! Household documents: blobs, folders, tags, indexing and hybrid search.
 
 pub mod chunks;
+pub mod entries;
 pub mod filing;
 pub mod scans;
 pub mod settings;
@@ -995,6 +996,12 @@ pub async fn index(
     // Its kind, date and reading are final now: into its folder, then on to its storage.
     filing::file(db, document_id).await?;
     crate::storage::place::relayout_item(db, household_id, "documents", document_id).await?;
+
+    // Entries the household lets documents make on their own (a QR-bill's bill…). A refusal
+    // leaves them as suggestions; it doesn't fail the reading.
+    if let Err(e) = entries::auto(db, household_id, document_id).await {
+        tracing::warn!(%document_id, "automatic entries: {e}");
+    }
 
     // Apps that react to a document being read.
     let _extraction = x;

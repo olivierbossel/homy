@@ -46,6 +46,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { SourceDocumentLink } from "@/components/source-document-link";
 import { PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -807,6 +808,7 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
                   className="min-h-16 rounded-xl"
                 />
               </div>
+              {id && <SourceDocumentLink target="event" id={id} />}
               <div className="col-span-2 flex flex-wrap gap-2">
                 <Button type="submit" className="h-11 rounded-full px-6" disabled={busy}>
                   {busy && <Loader2 className="animate-spin" />}

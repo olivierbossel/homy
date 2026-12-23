@@ -16,11 +16,13 @@ export function useOpenParam(path: string): OpenParam | null {
   const search = useRouterState({
     select: (s) => s.location.search as { open?: string; date?: string },
   });
+  // A page still mounted while the router moves to another one must not take its `?open`.
+  const here = useRouterState({ select: (s) => s.location.pathname === path });
   const [taken, setTaken] = useState<OpenParam | null>(null);
   useEffect(() => {
-    if (!search.open) return;
+    if (!here || !search.open) return;
     setTaken({ id: search.open, date: search.date });
     void navigate({ to: path, replace: true });
-  }, [search.open, search.date, navigate, path]);
+  }, [here, search.open, search.date, navigate, path]);
   return taken;
 }

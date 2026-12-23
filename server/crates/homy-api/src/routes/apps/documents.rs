@@ -10,6 +10,7 @@ use homy_core::{
     documents::{
         self, Document, DocumentDetail, DocumentPage, DocumentQuery, Folder, NewDocument,
         NewFolder, TagCount, UpdateDocument, UpdateFolder,
+        entries::{self, DocumentEntries, Entry, Link, Target},
         scans::{self, FinishScan, PageImage, Scan, ScanPage, UpdateScanPage},
         settings::{self as doc_settings, DocumentPreferences, DocumentSettings},
     },
@@ -44,6 +45,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_document_preferences, set_document_preferences))
         .routes(routes!(unfile_document))
         .routes(routes!(organize_documents))
+        .routes(routes!(list_entries, create_entry))
+        .routes(routes!(dismiss_entry))
+        .routes(routes!(unlink_entry))
+        .routes(routes!(entry_source))
 }
 
 /// Multipart upload form.
@@ -475,4 +480,67 @@ struct Organized {
 async fn organize_documents(State(s): State<AppState>, a: Auth) -> Result<Json<Organized>> {
     let moved = documents::organize(&s.db, &a.viewer()).await?;
     Ok(Json(Organized { moved }))
+}
+
+/// What a document gave in other apps, and what it could still give (for the apps that are on).
+#[utoipa::path(get, path = "/documents/{id}/entries", tag = "documents",
+    responses((status = 200, body = DocumentEntries)))]
+async fn list_entries(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<DocumentEntries>> {
+    Ok(Json(entries::list(&s.db, &a.viewer(), id).await?))
+}
+
+/// Make an entry in another app from a document: a bill, an expense (or attach the receipt to a
+/// transaction), a subscription or an appointment.
+#[utoipa::path(post, path = "/documents/{id}/entries", tag = "documents", request_body = Entry,
+    responses((status = 201, body = Link), (status = 409, description = "That app is turned off")))]
+async fn create_entry(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(entry): Json<Entry>,
+) -> Result<(StatusCode, Json<Link>)> {
+    let link = entries::create(&s.db, &a.viewer(), id, entry).await?;
+    Ok((StatusCode::CREATED, Json(link)))
+}
+
+/// Stop suggesting this kind of entry for the document.
+#[utoipa::path(post, path = "/documents/{id}/entries/{target}/dismiss", tag = "documents",
+    params(("target" = Target, Path,)), responses((status = 204)))]
+async fn dismiss_entry(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, target)): Path<(Uuid, Target)>,
+) -> Result<StatusCode> {
+    entries::dismiss(&s.db, &a.viewer(), id, target).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Unlink an entry from its document; the entry stays.
+#[utoipa::path(delete, path = "/documents/{id}/entries/{target}/{entry_id}", tag = "documents",
+    params(("target" = Target, Path,)), responses((status = 204)))]
+async fn unlink_entry(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, target, entry_id)): Path<(Uuid, Target, Uuid)>,
+) -> Result<StatusCode> {
+    entries::unlink(&s.db, &a.viewer(), id, target, entry_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The document an entry (a bill, a transaction, a subscription, an event) comes from.
+#[utoipa::path(get, path = "/documents/sources/{target}/{entry_id}", tag = "documents",
+    params(("target" = Target, Path,)),
+    responses((status = 200, body = Document), (status = 404, description = "No source document the member can see")))]
+async fn entry_source(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((target, entry_id)): Path<(Target, Uuid)>,
+) -> Result<Json<Document>> {
+    Ok(Json(
+        entries::source(&s.db, &a.viewer(), target, entry_id).await?,
+    ))
 }

@@ -92,6 +92,7 @@ export function DocumentSettingsPanel() {
   const { t } = useTranslation();
   const role = useCurrentHousehold()?.role;
   const canEdit = role === "owner" || role === "admin";
+  const apps: readonly string[] = useCurrentHousehold()?.apps ?? [];
   const saved = useDocumentSettings().data;
   const save = useSetDocumentSettings();
   const organize = useOrganizeDocuments();
@@ -173,6 +174,44 @@ export function DocumentSettingsPanel() {
           </Button>
           <p className="text-sm text-muted-foreground">{t("docs.organizeHint")}</p>
         </div>
+      </Group>
+
+      <Group title={t("docSettings.entries")}>
+        <Choice
+          label={t("docSettings.entriesAuto")}
+          hint={t("docSettings.entriesAutoHint")}
+          value={s.entries.auto}
+          disabled={!canEdit}
+          onChange={(v) =>
+            update({
+              ...s,
+              entries: { ...s.entries, auto: v as DocumentSettings["entries"]["auto"] },
+            })
+          }
+          options={(["off", "exact", "confident"] as const).map((a) => [
+            a,
+            t(`docSettings.entriesAutos.${a}`),
+          ])}
+        />
+        {(
+          [
+            ["bills", "entriesBills", "invoices"],
+            ["expenses", "entriesExpenses", "accounts"],
+            ["subscriptions", "entriesSubscriptions", "subscriptions"],
+            ["events", "entriesEvents", "calendar"],
+          ] as const
+        )
+          .filter(([, , app]) => apps.includes(app))
+          .map(([k, key]) => (
+            <Toggle
+              key={k}
+              label={t(`docSettings.${key}`)}
+              hint={t(`docSettings.${key}Hint`)}
+              checked={s.entries[k]}
+              disabled={!canEdit}
+              onChange={(v) => update({ ...s, entries: { ...s.entries, [k]: v } })}
+            />
+          ))}
       </Group>
 
       <Group title={t("docSettings.tags")}>

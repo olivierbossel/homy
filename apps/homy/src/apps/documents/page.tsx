@@ -100,6 +100,7 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
+import { DocumentEntries } from "./entries";
 import { Scanner } from "./scanner";
 import { DocumentSettingsButton } from "./settings";
 
@@ -1171,6 +1172,8 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
                 </Button>
               </div>
             )}
+
+            <DocumentEntries documentId={d.id} />
 
             <form
               className="grid gap-4 sm:grid-cols-2"

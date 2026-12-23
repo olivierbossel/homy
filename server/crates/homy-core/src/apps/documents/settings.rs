@@ -81,12 +81,53 @@ impl Default for AutoTags {
     }
 }
 
+/// When a document becomes an entry in another app without a member asking.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum AutoEntries {
+    /// Only suggested.
+    Off,
+    /// Only when the data is exact: a Swiss QR-bill.
+    #[default]
+    Exact,
+    /// Also when the AI is sure (confidence of at least 0.9).
+    Confident,
+}
+
+/// Entries in other apps that documents give.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct Entries {
+    pub auto: AutoEntries,
+    /// Bills from invoices (Invoices).
+    pub bills: bool,
+    /// Expenses from receipts (Accounts).
+    pub expenses: bool,
+    /// Subscriptions from contracts (Subscriptions).
+    pub subscriptions: bool,
+    /// Appointments from letters (Calendar).
+    pub events: bool,
+}
+
+impl Default for Entries {
+    fn default() -> Self {
+        Self {
+            auto: AutoEntries::Exact,
+            bills: true,
+            expenses: true,
+            subscriptions: true,
+            events: true,
+        }
+    }
+}
+
 /// The household's Documents settings.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
 pub struct DocumentSettings {
     pub filing: Filing,
     pub tags: AutoTags,
+    pub entries: Entries,
     /// Say so when an uploaded file is already in Documents.
     pub warn_duplicates: bool,
     /// Colour mode of newly scanned pages, unless a member chose their own.
@@ -98,6 +139,7 @@ impl Default for DocumentSettings {
         Self {
             filing: Filing::default(),
             tags: AutoTags::default(),
+            entries: Entries::default(),
             warn_duplicates: true,
             scan_mode: Mode::Auto,
         }

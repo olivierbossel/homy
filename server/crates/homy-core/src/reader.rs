@@ -83,6 +83,55 @@ pub struct Extraction {
     /// For a document of kind `other`: the existing folder that fits it, or empty.
     #[serde(default)]
     pub folder: String,
+    /// For a receipt: its expense category, from the household's list, or empty.
+    #[serde(default)]
+    pub category: String,
+    /// For a contract or policy that is paid regularly.
+    #[serde(default)]
+    pub recurring: Recurring,
+    /// For a letter that sets an appointment or a deadline.
+    #[serde(default)]
+    pub appointment: Appointment,
+}
+
+/// A regular payment a contract sets.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct Recurring {
+    /// What is paid for, e.g. "Swisscom inOne".
+    #[serde(default)]
+    pub name: String,
+    /// Amount per interval in major units; 0 when unknown.
+    #[serde(default)]
+    pub amount: f64,
+    #[serde(default)]
+    pub currency: String,
+    /// `week`, `month`, `quarter`, `year`, or empty.
+    #[serde(default)]
+    pub interval: String,
+    /// YYYY-MM-DD or empty.
+    #[serde(default)]
+    pub start_date: String,
+    /// Days of notice to cancel; 0 when unknown.
+    #[serde(default)]
+    pub notice_days: i64,
+    /// YYYY-MM-DD or empty.
+    #[serde(default)]
+    pub end_date: String,
+}
+
+/// An appointment or deadline a letter sets.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct Appointment {
+    #[serde(default)]
+    pub title: String,
+    /// YYYY-MM-DD or empty.
+    #[serde(default)]
+    pub date: String,
+    /// HH:MM (24 h) or empty for the whole day.
+    #[serde(default)]
+    pub time: String,
+    #[serde(default)]
+    pub location: String,
 }
 
 impl Extraction {
@@ -241,7 +290,62 @@ async fn ocr_image(models: &Models, model_id: &str, bytes: Bytes, mime: String) 
     }
 }
 
-fn extraction_schema() -> Value {
+/// The extraction's JSON schema: entries for other apps only when those apps are on.
+fn extraction_schema(hints: &Hints) -> Value {
+    let mut schema = base_schema();
+    let mut add = |name: &str, value: Value| {
+        schema["properties"][name] = value;
+        if let Some(r) = schema["required"].as_array_mut() {
+            r.push(json!(name));
+        }
+    };
+    if hints.categories.is_some() {
+        add(
+            "category",
+            json!({ "type": "string", "description": "Only for receipts: the expense category from the list given, else empty" }),
+        );
+    }
+    if hints.recurring {
+        add(
+            "recurring",
+            json!({
+                "type": "object",
+                "description": "Only for contracts and policies paid regularly (subscription, insurance premium, rent); otherwise empty strings and 0",
+                "properties": {
+                    "name": { "type": "string", "description": "What is paid for, e.g. \"Swisscom inOne\"" },
+                    "amount": { "type": "number", "description": "Amount per interval, major units" },
+                    "currency": { "type": "string", "description": "ISO 4217" },
+                    "interval": { "type": "string", "enum": ["", "week", "month", "quarter", "year"] },
+                    "start_date": { "type": "string", "description": "YYYY-MM-DD or empty" },
+                    "notice_days": { "type": "integer", "description": "Days of notice to cancel, 0 if unknown" },
+                    "end_date": { "type": "string", "description": "YYYY-MM-DD or empty" }
+                },
+                "required": ["name", "amount", "currency", "interval", "start_date", "notice_days", "end_date"],
+                "additionalProperties": false
+            }),
+        );
+    }
+    if hints.appointment {
+        add(
+            "appointment",
+            json!({
+                "type": "object",
+                "description": "Only when the document sets an appointment or a deadline for the household; otherwise empty strings",
+                "properties": {
+                    "title": { "type": "string", "description": "Short, e.g. \"Dentist – Dr Rossi\"" },
+                    "date": { "type": "string", "description": "YYYY-MM-DD or empty" },
+                    "time": { "type": "string", "description": "HH:MM, 24 h, or empty for the whole day" },
+                    "location": { "type": "string" }
+                },
+                "required": ["title", "date", "time", "location"],
+                "additionalProperties": false
+            }),
+        );
+    }
+    schema
+}
+
+fn base_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
@@ -318,6 +422,12 @@ struct Hints {
     tags: Vec<String>,
     members: Vec<String>,
     folders: Vec<String>,
+    /// Expense categories, when a receipt can become an expense.
+    categories: Option<Vec<String>>,
+    /// Ask for a contract's regular payment.
+    recurring: bool,
+    /// Ask for an appointment a letter sets.
+    appointment: bool,
 }
 
 /// The household's most used document tags, for the AI to reuse.
@@ -537,10 +647,28 @@ impl Reader<'_> {
             );
         }
         folders.truncate(KNOWN_FOLDERS);
+        let wanted = crate::documents::entries::wanted(self.db, self.household_id).await?;
+        let categories = if wanted.expense {
+            crate::apps::accounts::ensure_categories(self.db, self.household_id).await?;
+            Some(
+                sqlx::query_scalar(
+                    "SELECT name FROM categories WHERE household_id = $1 AND kind = 'expense'
+                     ORDER BY lower(name)",
+                )
+                .bind(self.household_id)
+                .fetch_all(self.db)
+                .await?,
+            )
+        } else {
+            None
+        };
         Ok(Hints {
             tags,
             members,
             folders,
+            categories,
+            recurring: wanted.subscription,
+            appointment: wanted.event,
         })
     }
 
@@ -570,6 +698,12 @@ impl Reader<'_> {
                 hints.folders.join(" | ")
             ));
         }
+        if let Some(c) = hints.categories.as_ref().filter(|c| !c.is_empty()) {
+            instructions.push_str(&format!(
+                "Expense categories (for `category`): {}\n",
+                c.join(", ")
+            ));
+        }
         let mut attachments = Vec::new();
         match input {
             AiInput::Text(text) => instructions.push_str(&format!(
@@ -584,7 +718,7 @@ impl Reader<'_> {
         let request = ExtractRequest {
             system: SYSTEM.into(),
             instructions,
-            schema: extraction_schema(),
+            schema: extraction_schema(hints),
             attachments,
         };
         match provider.extract(&request).await {
@@ -602,6 +736,8 @@ impl Reader<'_> {
                 x.issuer = truncate(x.issuer.trim(), 200).to_string();
                 x.people.truncate(5);
                 x.folder = truncate(x.folder.trim(), 500).to_string();
+                x.category = truncate(x.category.trim(), 80).to_string();
+                x.recurring.currency = x.recurring.currency.trim().to_uppercase();
                 Ok(Ok((x, out.usage)))
             }
             Err(homy_ai::AiError::Unsupported(m)) => Ok(Err(m)),

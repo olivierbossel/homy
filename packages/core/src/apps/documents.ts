@@ -10,6 +10,10 @@ export type Folder = Schemas["Folder"];
 export type DocumentSettings = Schemas["DocumentSettings"];
 export type DocumentPreferences = Schemas["DocumentPreferences"];
 export type DocumentSort = Schemas["DocumentSort"];
+export type DocumentEntries = Schemas["DocumentEntries"];
+export type DocumentEntry = Schemas["DocumentEntry"];
+export type EntryLink = Schemas["EntryLink"];
+export type EntryTarget = Schemas["EntryTarget"];
 
 export interface DocumentFilters {
   q?: string;
@@ -56,6 +60,9 @@ const docKeys = {
   tags: (hid: string | null) => ["documents", hid, "tags"] as const,
   settings: (hid: string | null) => ["documents", hid, "settings"] as const,
   preferences: (hid: string | null) => ["documents", hid, "preferences"] as const,
+  entries: (hid: string | null, id: string) => ["documents", hid, "entries", id] as const,
+  source: (hid: string | null, target: EntryTarget, id: string) =>
+    ["documents", hid, "source", target, id] as const,
 };
 
 function clean(f: DocumentFilters) {
@@ -382,6 +389,109 @@ export function useSetDocumentPreferences() {
     mutationFn: async (body: DocumentPreferences) =>
       unwrap(await api.PUT("/api/documents/preferences", { body })),
     onSuccess: (data) => qc.setQueryData(docKeys.preferences(hid), data),
+  });
+}
+
+/** Where each kind of entry lives in the app's queries, refreshed when an entry is made. */
+const entryQueries: Record<EntryTarget, string[]> = {
+  bill: ["invoices", "calendar"],
+  expense: ["transactions", "accounts", "budget"],
+  subscription: ["subscriptions", "calendar"],
+  event: ["calendar"],
+};
+
+/** What a document gave in other apps, and what it could still give. */
+export function useDocumentEntries(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: docKeys.entries(hid, id ?? ""),
+    enabled: !!id,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/documents/{id}/entries", { params: { path: { id: id ?? "" } } })),
+  });
+}
+
+function useRefreshEntries() {
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return (documentId: string, target: EntryTarget) => {
+    qc.invalidateQueries({ queryKey: docKeys.entries(hid, documentId) });
+    qc.invalidateQueries({ queryKey: ["documents", hid, "source"] });
+    for (const k of entryQueries[target]) qc.invalidateQueries({ queryKey: [k, hid] });
+  };
+}
+
+/** Make an entry in another app from a document (as suggested, or edited). */
+export function useCreateDocumentEntry() {
+  const api = useApi();
+  const refresh = useRefreshEntries();
+  return useMutation({
+    mutationFn: async ({ documentId, entry }: { documentId: string; entry: DocumentEntry }) =>
+      unwrap(
+        await api.POST("/api/documents/{id}/entries", {
+          params: { path: { id: documentId } },
+          body: entry,
+        }),
+      ),
+    onSuccess: (_, { documentId, entry }) => refresh(documentId, entry.target),
+  });
+}
+
+/** Stop suggesting this kind of entry for a document. */
+export function useDismissDocumentEntry() {
+  const api = useApi();
+  const refresh = useRefreshEntries();
+  return useMutation({
+    mutationFn: async ({ documentId, target }: { documentId: string; target: EntryTarget }) =>
+      unwrap(
+        await api.POST("/api/documents/{id}/entries/{target}/dismiss", {
+          params: { path: { id: documentId, target } },
+        }),
+      ),
+    onSuccess: (_, { documentId, target }) => refresh(documentId, target),
+  });
+}
+
+/** Unlink an entry from its document; the entry stays. */
+export function useUnlinkDocumentEntry() {
+  const api = useApi();
+  const refresh = useRefreshEntries();
+  return useMutation({
+    mutationFn: async ({
+      documentId,
+      target,
+      entryId,
+    }: {
+      documentId: string;
+      target: EntryTarget;
+      entryId: string;
+    }) =>
+      unwrap(
+        await api.DELETE("/api/documents/{id}/entries/{target}/{entry_id}", {
+          params: { path: { id: documentId, target, entry_id: entryId } },
+        }),
+      ),
+    onSuccess: (_, { documentId, target }) => refresh(documentId, target),
+  });
+}
+
+/** The document an entry (a bill, a transaction, a subscription, an event) comes from, or `null`
+ * when it has none the member can see (or Documents is off). */
+export function useEntrySource(target: EntryTarget, id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("documents");
+  return useQuery({
+    queryKey: docKeys.source(hid, target, id ?? ""),
+    enabled: on && !!id,
+    retry: false,
+    queryFn: async () => {
+      const r = await api.GET("/api/documents/sources/{target}/{entry_id}", {
+        params: { path: { target, entry_id: id ?? "" } },
+      });
+      return r.response.status === 404 ? null : unwrap(r);
+    },
   });
 }
 
