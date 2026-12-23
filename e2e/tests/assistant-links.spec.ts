@@ -76,7 +76,7 @@ test("a chip under the answer opens the bill the assistant found", async ({ brow
     const chips = sheet.getByRole("list", { name: "Open what Homy found" });
     await chips.getByRole("button", { name: "Swisscom" }).click();
 
-    await expect(page).toHaveURL(/\/invoices$/);
+    await expect(page).toHaveURL(/\/money\/bills$/);
     const bill = page.getByRole("dialog", { name: "Swisscom" });
     await expect(bill).toBeVisible();
     await expect(bill.getByText("CHF 89.50")).toBeVisible();

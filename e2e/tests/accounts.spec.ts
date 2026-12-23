@@ -55,13 +55,13 @@ test("add an account and a transaction, and see the balance", async ({ browser }
   );
   await expect(card).toContainText("CHF 2,500.00");
 
-  // A newer balance, entered by hand, replaces it.
+  // A balance entered by hand for the same day replaces it.
   await page.getByRole("button", { name: "Save: Everyday" }).click();
   await sheet.getByLabel("Balance", { exact: true }).fill("2474.90");
   await sheet.getByRole("button", { name: "Add", exact: true }).click();
   const balances = sheet.getByRole("list", { name: "Balances" });
-  await expect(balances.getByRole("listitem")).toHaveCount(2);
-  await expect(balances.getByRole("listitem").first()).toContainText("CHF 2,474.90");
+  await expect(balances.getByRole("listitem")).toHaveCount(1);
+  await expect(balances.getByRole("listitem")).toContainText("CHF 2,474.90");
   await page.keyboard.press("Escape");
   await expect(card).toContainText("CHF 2,474.90");
 });
