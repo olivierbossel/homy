@@ -479,6 +479,8 @@ pub async fn birthday_items(
                 currency: None,
                 age: (b.year() != NO_YEAR).then(|| year - b.year()),
                 owner_id: None,
+                calendar_id: None,
+                color: None,
             });
         }
     }

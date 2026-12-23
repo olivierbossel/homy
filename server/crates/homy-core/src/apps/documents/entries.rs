@@ -771,6 +771,7 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
                     notes: String::new(),
                     rrule: None,
                     space: None,
+                    calendar_id: None,
                 },
             )
             .await?;

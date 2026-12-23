@@ -1,10 +1,15 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { localTimeZone } from "../format";
+import { useCurrentHousehold } from "../hooks/households";
 import { useApi, useSession } from "../provider";
 import type { SpaceFilter } from "../spaces";
 import { useAppEnabled } from "./index";
 
+export type Calendar = Schemas["Calendar"];
+export type NewCalendar = Schemas["NewCalendar"];
+export type UpdateCalendar = Schemas["UpdateCalendar"];
+export type AgentAccess = Schemas["AgentAccess"];
 export type CalendarEvent = Schemas["Event"];
 export type Occurrence = Schemas["Occurrence"];
 export type NewEvent = Schemas["NewEvent"];
@@ -25,9 +30,65 @@ export function rruleOf(repeat: Repeat): string | null {
   return repeat === "none" ? null : `FREQ=${repeat.toUpperCase()}`;
 }
 
+/** Calendar colors (as the server stores them) and their hues; the app draws them with the
+ * per-theme `--cal-*` lightness and chroma tokens. */
+export const CALENDAR_COLORS = {
+  violet: 295,
+  blue: 250,
+  teal: 195,
+  green: 150,
+  amber: 80,
+  orange: 50,
+  red: 25,
+  pink: 350,
+} as const;
+export type CalendarColor = keyof typeof CALENDAR_COLORS;
+
+export function calendarHue(color: string | null | undefined): number {
+  return CALENDAR_COLORS[(color ?? "violet") as CalendarColor] ?? CALENDAR_COLORS.violet;
+}
+
+export const AGENT_ACCESS = ["none", "read", "write"] as const;
+
 export const calendarKeys = {
   all: (hid: string | null) => ["calendar", hid] as const,
 };
+
+/** The calendars I can see: the Family's, then my own. */
+export function useCalendars() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("calendar");
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "calendars"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/calendars")),
+  });
+}
+
+/** Whether I may create and change Family calendars: the owner and admins. */
+export function useCanManageFamilyCalendars(): boolean {
+  const role = useCurrentHousehold()?.role;
+  return role === "owner" || role === "admin";
+}
+
+export function useCreateCalendar() {
+  return useCalendarMutation(async (api, body: NewCalendar) =>
+    unwrap(await api.POST("/api/calendars", { body })),
+  );
+}
+
+export function useUpdateCalendar() {
+  return useCalendarMutation(async (api, { id, ...body }: UpdateCalendar & { id: string }) =>
+    unwrap(await api.PATCH("/api/calendars/{id}", { params: { path: { id } }, body })),
+  );
+}
+
+export function useDeleteCalendar() {
+  return useCalendarMutation(async (api, id: string) =>
+    unwrap(await api.DELETE("/api/calendars/{id}", { params: { path: { id } } })),
+  );
+}
 
 /** Calendar items between two days (inclusive, `YYYY-MM-DD`) in the device's time zone. */
 export function useCalendar(from: string, to: string, space: SpaceFilter = "all") {
@@ -96,18 +157,24 @@ export function useSkipOccurrence() {
 }
 
 export function useImportIcs() {
-  return useCalendarMutation(async (api, { file, filename }: { file: Blob; filename: string }) => {
-    const form = new FormData();
-    form.append("tz", localTimeZone());
-    form.append("file", file, filename);
-    return unwrap(
-      await api.POST("/api/events/import", {
-        // biome-ignore lint/suspicious/noExplicitAny: multipart body is sent as FormData
-        body: form as any,
-        bodySerializer: (b) => b as unknown as FormData,
-      }),
-    );
-  });
+  return useCalendarMutation(
+    async (
+      api,
+      { file, filename, calendarId }: { file: Blob; filename: string; calendarId?: string },
+    ) => {
+      const form = new FormData();
+      form.append("tz", localTimeZone());
+      if (calendarId) form.append("calendar_id", calendarId);
+      form.append("file", file, filename);
+      return unwrap(
+        await api.POST("/api/events/import", {
+          // biome-ignore lint/suspicious/noExplicitAny: multipart body is sent as FormData
+          body: form as any,
+          bodySerializer: (b) => b as unknown as FormData,
+        }),
+      );
+    },
+  );
 }
 
 export function useCalendarFeed() {

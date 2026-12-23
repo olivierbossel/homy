@@ -113,6 +113,11 @@
   --warning-foreground: oklch(0.5 0.12 60);
   --event: oklch(0.93 0.045 295);
   --event-ink: oklch(0.55 0.13 295);
+  /* Calendar colors: hue from the calendar, lightness and chroma from the theme. */
+  --cal-bg-l: 0.93;
+  --cal-bg-c: 0.045;
+  --cal-ink-l: 0.55;
+  --cal-ink-c: 0.13;
 
   --background: var(--ground);
   --foreground: oklch(0.2 0.01 260);
@@ -175,6 +180,10 @@
   --warning-foreground: oklch(0.8 0.13 75);
   --event: oklch(0.36 0.07 295);
   --event-ink: oklch(0.76 0.11 295);
+  --cal-bg-l: 0.36;
+  --cal-bg-c: 0.07;
+  --cal-ink-l: 0.76;
+  --cal-ink-c: 0.11;
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 13%);
   --sidebar-foreground: oklch(0.96 0.003 260);

@@ -58,7 +58,8 @@ test("a private event is only in its owner's calendar", async ({ browser }) => {
   // The empty calendar has a second "New event" button; use the header one.
   await page.getByRole("button", { name: "New event" }).first().click();
   await page.getByLabel("Title").fill("Therapy");
-  await page.getByRole("button", { name: "Mine" }).click();
+  await page.getByRole("combobox", { name: "Calendar" }).click();
+  await page.getByRole("option", { name: "Personal" }).click();
   await expect(page.getByText("Only you can see it.")).toBeVisible();
   await page.getByRole("button", { name: "Add event" }).click();
   await expect(page.getByText("Therapy").filter({ visible: true }).first()).toBeVisible();

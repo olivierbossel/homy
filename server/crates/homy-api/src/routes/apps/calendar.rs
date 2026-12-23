@@ -11,7 +11,9 @@ use homy_core::{
     calendar::{
         self, Event, FeedStatus, FeedToken, IcsImportResult, NewEvent, Occurrence, RangeQuery,
         SkipOccurrence, UpdateEvent,
+        calendars::{self as cals, Calendar, NewCalendar, UpdateCalendar},
     },
+    households::Role,
     spaces::Space,
 };
 use serde::Deserialize;
@@ -25,6 +27,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
         .merge(import)
+        .routes(routes!(list_calendars, create_calendar))
+        .routes(routes!(update_calendar, delete_calendar))
         .routes(routes!(list_events, create_event))
         .routes(routes!(get_event, update_event, delete_event))
         .routes(routes!(skip_event_occurrence))
@@ -34,6 +38,51 @@ pub fn router() -> OpenApiRouter<AppState> {
             revoke_calendar_feed
         ))
         .routes(routes!(calendar_feed_ics))
+}
+
+/// The calendars the member can see: the Family's and their own.
+#[utoipa::path(get, path = "/calendars", tag = "calendar",
+    responses((status = 200, body = Vec<Calendar>)))]
+async fn list_calendars(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Calendar>>> {
+    Ok(Json(cals::list(&s.db, &a.viewer()).await?))
+}
+
+/// Create a calendar. Family calendars are for the owner and admins.
+#[utoipa::path(post, path = "/calendars", tag = "calendar", request_body = NewCalendar,
+    responses((status = 201, body = Calendar), (status = 403)))]
+async fn create_calendar(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewCalendar>,
+) -> Result<(StatusCode, Json<Calendar>)> {
+    let c = cals::create(&s.db, &a.viewer(), a.role >= Role::Admin, input).await?;
+    Ok((StatusCode::CREATED, Json(c)))
+}
+
+/// Change a calendar, or hide it from the member's view.
+#[utoipa::path(patch, path = "/calendars/{id}", tag = "calendar", request_body = UpdateCalendar,
+    responses((status = 200, body = Calendar), (status = 403)))]
+async fn update_calendar(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateCalendar>,
+) -> Result<Json<Calendar>> {
+    Ok(Json(
+        cals::update(&s.db, &a.viewer(), a.role >= Role::Admin, id, input).await?,
+    ))
+}
+
+/// Delete a calendar and its events.
+#[utoipa::path(delete, path = "/calendars/{id}", tag = "calendar",
+    responses((status = 204), (status = 403)))]
+async fn delete_calendar(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    cals::delete(&s.db, &a.viewer(), a.role >= Role::Admin, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Calendar items (event occurrences, bills due, renewals) between two days.
@@ -110,6 +159,8 @@ struct IcsForm {
     file: Vec<u8>,
     /// IANA time zone for floating times (default UTC).
     tz: Option<String>,
+    /// The calendar to import into (default: the Family's default calendar).
+    calendar_id: Option<Uuid>,
 }
 
 /// Import an .ics file; events with a known UID are updated.
@@ -123,8 +174,22 @@ async fn import_events(
 ) -> Result<Json<IcsImportResult>> {
     let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
     let tz = up.field("tz").unwrap_or_else(|| "UTC".into());
+    let calendar_id = up
+        .field("calendar_id")
+        .filter(|c| !c.is_empty())
+        .map(|c| Uuid::parse_str(&c))
+        .transpose()
+        .map_err(|_| homy_core::Error::validation("invalid calendar id"))?;
     Ok(Json(
-        calendar::import_ics(&s.db, &a.viewer(), &up.bytes, &tz, Space::Family).await?,
+        calendar::import_ics(
+            &s.db,
+            &a.viewer(),
+            &up.bytes,
+            &tz,
+            calendar_id,
+            Space::Family,
+        )
+        .await?,
     ))
 }
 

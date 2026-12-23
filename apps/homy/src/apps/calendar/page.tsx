@@ -1,4 +1,5 @@
 import {
+  type Calendar,
   type CalendarEvent,
   feedUrl,
   formatDate,
@@ -13,6 +14,7 @@ import {
   type SpaceFilter,
   useCalendar,
   useCalendarFeed,
+  useCalendars,
   useCreateEvent,
   useDefaultSpace,
   useDeleteEvent,
@@ -47,7 +49,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
+import { PrivateMark, SpaceFilterTabs } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -80,6 +82,7 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
+import { CalendarList, CalendarPicker, CalendarSettingsSheet, calStyle } from "./calendars";
 
 // ---------------------------------------------------------------- date helpers (local days)
 
@@ -145,6 +148,14 @@ export function CalendarPage() {
   const [space, setSpace] = useState<SpaceFilter>("all");
   const fileRef = useRef<HTMLInputElement>(null);
   const importIcs = useImportIcs();
+  // The calendar the next .ics import goes to (the Family default when none).
+  const importInto = useRef<string | undefined>(undefined);
+  const [settingsOf, setSettingsOf] = useState<Calendar | null>(null);
+  const calendars = useCalendars();
+  // Keep the open settings in step with the list after each change.
+  const settings = settingsOf
+    ? (calendars.data?.find((c) => c.id === settingsOf.id) ?? null)
+    : null;
 
   const grid = useMemo(() => monthGrid(selected), [selected]);
   const from = grid[0] ?? today;
@@ -174,7 +185,7 @@ export function CalendarPage() {
 
   const onImport = (file: File) =>
     importIcs.mutate(
-      { file, filename: file.name },
+      { file, filename: file.name, calendarId: importInto.current },
       {
         onSuccess: (r) => toast.success(t("calendar.importDone", r)),
         onError: (e) => toast.error(errorMessage(e, t)),
@@ -208,7 +219,10 @@ export function CalendarPage() {
           <Button
             variant="outline"
             className="h-11 rounded-full max-md:w-11 max-md:px-0 md:px-5"
-            onClick={() => fileRef.current?.click()}
+            onClick={() => {
+              importInto.current = undefined;
+              fileRef.current?.click();
+            }}
             disabled={importIcs.isPending}
             aria-label={t("calendar.import")}
           >
@@ -311,16 +325,26 @@ export function CalendarPage() {
           </div>
         </section>
 
-        <DayAgenda
-          day={selected}
-          items={byDay.get(selected) ?? []}
-          loading={range.isLoading}
-          onOpen={openItem}
-          onAdd={() => setOpen({ event: { starts_at: selected } })}
-        />
+        <div className="grid content-start gap-4">
+          <DayAgenda
+            day={selected}
+            items={byDay.get(selected) ?? []}
+            loading={range.isLoading}
+            onOpen={openItem}
+            onAdd={() => setOpen({ event: { starts_at: selected } })}
+          />
+          <CalendarList
+            onSettings={setSettingsOf}
+            onImport={(c) => {
+              importInto.current = c.id;
+              fileRef.current?.click();
+            }}
+          />
+        </div>
       </div>
 
       <EventSheet open={open} onClose={() => setOpen(null)} />
+      <CalendarSettingsSheet c={settings} onClose={() => setSettingsOf(null)} />
       <FeedDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
     </div>
   );
@@ -379,12 +403,13 @@ function DayCell({
           {items.slice(0, 4).map((o) => (
             <span
               key={o.id}
+              style={calStyle(o.color)}
               className={cn(
                 "size-1.5 rounded-full",
                 o.kind === "event" && o.owner_id
-                  ? "ring-1 ring-event-ink ring-inset"
+                  ? "ring-1 ring-(--cal-ink) ring-inset"
                   : o.kind === "event"
-                    ? "bg-event-ink"
+                    ? "bg-(--cal-ink)"
                     : o.kind === "cancel_by"
                       ? "bg-warning"
                       : "bg-muted-foreground",
@@ -397,13 +422,14 @@ function DayCell({
         {shown.map((o) => (
           <span
             key={o.id}
+            style={calStyle(o.color)}
             className={cn(
               "flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
               o.kind !== "event"
                 ? "text-muted-foreground"
                 : o.owner_id
-                  ? "text-foreground ring-1 ring-event-ink/40 ring-inset"
-                  : "bg-event text-foreground",
+                  ? "text-foreground ring-1 ring-(--cal-ink)/40 ring-inset"
+                  : "bg-(--cal-bg) text-foreground",
             )}
           >
             {kindIcon(o.kind)}
@@ -445,6 +471,13 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex items-center gap-1.5 truncate font-medium">
+          {o.kind === "event" && (
+            <span
+              aria-hidden
+              style={calStyle(o.color)}
+              className="size-2.5 shrink-0 rounded-full bg-(--cal-ink)"
+            />
+          )}
           <span className="truncate">{o.title}</span>
           <PrivateMark ownerId={o.owner_id} />
           {o.recurring && o.kind === "event" && (
@@ -549,10 +582,21 @@ type Form = {
   repeat: Repeat | "custom";
   location: string;
   notes: string;
-  space: Space;
+  calendarId: string;
 };
 
-function formFrom(ev: Partial<CalendarEvent>, defaultSpace: Space): Form {
+/** The default calendar of a space, from the list. */
+function defaultCalendar(cals: Calendar[] | undefined, space: Space): string {
+  const list = cals ?? [];
+  const mine = space === "mine";
+  return (
+    list.find((c) => c.is_default && !!c.owner_id === mine)?.id ??
+    list.find((c) => c.is_default)?.id ??
+    ""
+  );
+}
+
+function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
   // A new event only carries the selected day in `starts_at`.
   if (!ev.id) {
     const day = ev.starts_at ?? isoDay();
@@ -566,7 +610,7 @@ function formFrom(ev: Partial<CalendarEvent>, defaultSpace: Space): Form {
       repeat: "none",
       location: "",
       notes: "",
-      space: defaultSpace,
+      calendarId: defaultCal,
     };
   }
   const s = localParts(ev.starts_at ?? "");
@@ -584,7 +628,7 @@ function formFrom(ev: Partial<CalendarEvent>, defaultSpace: Space): Form {
     repeat: repeatOf(ev.rrule),
     location: ev.location ?? "",
     notes: ev.notes ?? "",
-    space: ev.owner_id ? "mine" : "family",
+    calendarId: ev.calendar_id ?? defaultCal,
   };
 }
 
@@ -600,13 +644,22 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   const skip = useSkipOccurrence();
   const [confirm, setConfirm] = useState(false);
   const defaultSpace = useDefaultSpace();
-  const [f, setF] = useState<Form>(() => formFrom({}, defaultSpace));
+  const cals = useCalendars().data;
+  const defaultCal = defaultCalendar(cals, defaultSpace);
+  const [f, setF] = useState<Form>(() => formFrom({}, defaultCal));
 
+  // Reset the form when another event opens; not when the calendars load, which would drop
+  // what the member already typed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: defaultCal is read, not watched
   useEffect(() => {
     if (!open) return;
-    if (!id) setF(formFrom(open.event ?? {}, defaultSpace));
-    else if (existing) setF(formFrom(existing, defaultSpace));
-  }, [open, id, existing, defaultSpace]);
+    if (!id) setF(formFrom(open.event ?? {}, defaultCal));
+    else if (existing) setF(formFrom(existing, defaultCal));
+  }, [open, id, existing]);
+  // A new event opened before the calendars loaded gets the default once they do.
+  useEffect(() => {
+    if (defaultCal) setF((prev) => (prev.calendarId ? prev : { ...prev, calendarId: defaultCal }));
+  }, [defaultCal]);
 
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const busy = create.isPending || update.isPending;
@@ -647,13 +700,18 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
           id: existing.id,
           ...body,
           ...(rrule === undefined ? {} : { rrule }),
-          ...(f.space !== (existing.owner_id ? "mine" : "family") && { space: f.space }),
+          ...(f.calendarId &&
+            f.calendarId !== existing.calendar_id && { calendar_id: f.calendarId }),
         },
         { onSuccess: onClose, onError },
       );
     else
       create.mutate(
-        { ...body, rrule: rrule ?? null, space: f.space },
+        {
+          ...body,
+          rrule: rrule ?? null,
+          ...(f.calendarId ? { calendar_id: f.calendarId } : { space: defaultSpace }),
+        },
         { onSuccess: onClose, onError },
       );
   };
@@ -794,10 +852,10 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
                 )}
               </div>
               <div className="col-span-2">{input("location", t("calendar.location"))}</div>
-              <SpacePicker
+              <CalendarPicker
                 className="col-span-2"
-                value={f.space}
-                onChange={(space) => setF({ ...f, space })}
+                value={f.calendarId}
+                onChange={(calendarId) => setF({ ...f, calendarId })}
               />
               <div className="col-span-2 grid gap-2">
                 <Label htmlFor={`${ids}-notes`}>{t("calendar.notes")}</Label>

@@ -354,6 +354,7 @@ pub async fn build(
                 to: last,
                 tz: Some(tz.name().to_string()),
                 space: None,
+                calendars: None,
             },
         )
         .await?;

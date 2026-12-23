@@ -258,6 +258,7 @@ pub async fn detach(
         "documents",
         "inbox_items",
         "events",
+        "calendars",
         "shopping_lists",
         "folders",
         "accounts",
