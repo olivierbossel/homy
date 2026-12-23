@@ -64,9 +64,7 @@ impl Target {
     /// The app that holds this kind of entry: the one place to change when apps merge.
     pub fn app(self) -> AppId {
         match self {
-            Target::Bill => AppId::Invoices,
-            Target::Expense => AppId::Accounts,
-            Target::Subscription => AppId::Subscriptions,
+            Target::Bill | Target::Expense | Target::Subscription => AppId::Money,
             Target::Event => AppId::Calendar,
         }
     }
@@ -231,7 +229,7 @@ pub async fn list(db: &PgPool, v: &Viewer, document_id: Uuid) -> Result<Document
     super::get_document(db, v, document_id).await?;
     let apps = apps::enabled(db, v.household_id).await?;
     let links = links(db, v.household_id, document_id, apps).await?;
-    let suggestions = suggest(db, v.household_id, document_id, apps, &links).await?;
+    let suggestions = suggest(db, v, document_id, apps, &links).await?;
     Ok(DocumentEntries { suggestions, links })
 }
 
@@ -293,7 +291,7 @@ async fn links(
 /// household, not linked yet and not dismissed.
 async fn suggest(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     document_id: Uuid,
     apps: AppSet,
     links: &[Link],
@@ -303,14 +301,18 @@ async fn suggest(
         chrono::DateTime<Utc>,
         Option<Json<Extraction>>,
         Vec<String>,
-    ) = sqlx::query_as(
-        "SELECT kind, created_at, reading, dismissed_entries FROM documents
+    ) = {
+        let household_id = v.household_id;
+        sqlx::query_as(
+            "SELECT kind, created_at, reading, dismissed_entries FROM documents
          WHERE id = $1 AND household_id = $2",
-    )
-    .bind(document_id)
-    .bind(household_id)
-    .fetch_one(db)
-    .await?;
+        )
+        .bind(document_id)
+        .bind(household_id)
+        .fetch_one(db)
+        .await?
+    };
+    let household_id = v.household_id;
     let Some(Json(x)) = reading else {
         return Ok(Vec::new());
     };
@@ -329,7 +331,7 @@ async fn suggest(
         out.push(Entry::Bill(e));
     }
     if open(Target::Expense)
-        && let Some(e) = expense(db, household_id, &kind, &x, &currency, created).await?
+        && let Some(e) = expense(db, v, &kind, &x, &currency, created).await?
     {
         out.push(Entry::Expense(e));
     }
@@ -387,10 +389,10 @@ fn bill(kind: &str, x: &Extraction, currency: &str) -> Option<BillEntry> {
 }
 
 /// A receipt with an amount: the matching transaction if there is one, else a new expense on the
-/// household's first everyday account.
+/// first everyday account. Only accounts the member sees are considered.
 async fn expense(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     kind: &str,
     x: &Extraction,
     currency: &str,
@@ -402,28 +404,34 @@ async fn expense(
     let currency = currency_or(&x.money.currency, currency);
     let amount = money::from_major(x.money.amount, &currency);
     let booked_on = x.date().unwrap_or_else(|| created.date_naive());
-    let matched: Option<(Uuid, NaiveDate, i64, String, String, String)> = sqlx::query_as(
+    let household_id = v.household_id;
+    let matched: Option<(Uuid, NaiveDate, i64, String, String, String)> = sqlx::query_as(&format!(
         "SELECT t.id, t.booked_on, t.amount_minor, t.currency,
                 coalesce(nullif(t.payee, ''), t.description), a.name
          FROM transactions t JOIN accounts a ON a.id = t.account_id
          WHERE t.household_id = $1 AND t.document_id IS NULL AND t.amount_minor = $2
            AND t.currency = $3 AND t.booked_on BETWEEN $4 - $5::int AND $4 + $5::int
+           AND t.{}
          ORDER BY abs(t.booked_on - $4), t.booked_on
          LIMIT 1",
-    )
+        accounts::visible_accounts(6)
+    ))
     .bind(household_id)
     .bind(-amount)
     .bind(&currency)
     .bind(booked_on)
     .bind(MATCH_DAYS as i32)
+    .bind(v.bind())
     .fetch_optional(db)
     .await?;
-    let account_id: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM accounts WHERE household_id = $1 AND currency = $2
+    let account_id: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT id FROM accounts WHERE household_id = $1 AND currency = $2 AND {}
          ORDER BY (kind IN ('checking', 'credit_card', 'cash')) DESC, created_at LIMIT 1",
-    )
+        Viewer::sql("owner_id", 3)
+    ))
     .bind(household_id)
     .bind(&currency)
+    .bind(v.bind())
     .fetch_optional(db)
     .await?;
     let category_id: Option<Uuid> = if x.category.is_empty() {
@@ -569,11 +577,14 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
         }
         Entry::Expense(e) => match e.transaction_id {
             Some(t) => {
-                let row: Option<(Option<Uuid>,)> = sqlx::query_as(
-                    "SELECT document_id FROM transactions WHERE id = $1 AND household_id = $2",
-                )
-                .bind(t)
+                let row: Option<(Option<Uuid>,)> = sqlx::query_as(&format!(
+                    "SELECT document_id FROM transactions
+                     WHERE id = $2 AND household_id = $1 AND {}",
+                    accounts::visible_accounts(3)
+                ))
                 .bind(household_id)
+                .bind(t)
+                .bind(v.bind())
                 .fetch_optional(db)
                 .await?;
                 match row {
@@ -596,7 +607,7 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
                     .ok_or_else(|| Error::validation("an expense needs an account"))?;
                 let t = accounts::create_transaction(
                     db,
-                    household_id,
+                    v,
                     accounts::NewTransaction {
                         account_id: account,
                         booked_on: e.booked_on,

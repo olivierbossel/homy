@@ -298,14 +298,14 @@ async fn a_contract_suggests_a_subscription_unless_dismissed_or_off(db: PgPool) 
     .await;
     assert_eq!(r.status, 200);
 
-    // With Subscriptions off there is nothing to suggest, and creating is refused.
+    // With Money off there is nothing to suggest, and creating is refused.
     let doc2 = read_as(&app, &state, &t, "contrat-2.txt", x).await;
     let apps = send(&app, "GET", "/api/me", Some(&t), None).await.json;
     let on: Vec<Value> = apps["households"][0]["apps"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|a| *a != "subscriptions")
+        .filter(|a| *a != "money")
         .cloned()
         .collect();
     let r = send(

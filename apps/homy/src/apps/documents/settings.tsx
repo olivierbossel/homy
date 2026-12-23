@@ -195,9 +195,9 @@ export function DocumentSettingsPanel() {
         />
         {(
           [
-            ["bills", "entriesBills", "invoices"],
-            ["expenses", "entriesExpenses", "accounts"],
-            ["subscriptions", "entriesSubscriptions", "subscriptions"],
+            ["bills", "entriesBills", "money"],
+            ["expenses", "entriesExpenses", "money"],
+            ["subscriptions", "entriesSubscriptions", "money"],
             ["events", "entriesEvents", "calendar"],
           ] as const
         )

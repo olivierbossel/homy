@@ -42,11 +42,11 @@ const icons: Record<EntryTarget, typeof Receipt> = {
 function entryLink(l: EntryLink): { to: string; search?: Record<string, string> } {
   switch (l.target) {
     case "bill":
-      return { to: "/invoices", search: { open: l.id } };
+      return { to: "/money/bills", search: { open: l.id } };
     case "expense":
-      return { to: "/accounts" };
+      return { to: "/money/accounts" };
     case "subscription":
-      return { to: "/subscriptions" };
+      return { to: "/money/recurring" };
     case "event":
       return {
         to: "/calendar",

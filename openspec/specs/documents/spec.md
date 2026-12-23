@@ -248,9 +248,9 @@ Each member SHALL have their own preferences:
 
 ### Requirement: Entries from documents
 Once a document is read, it SHALL suggest the entries it could give in the apps that are on:
-- an invoice with an amount: a bill (Invoices)
-- a receipt with an amount: an expense (Accounts)
-- a contract or policy with a regular amount and interval: a subscription (Subscriptions)
+- an invoice with an amount: a bill (Money)
+- a receipt with an amount: an expense on an account the member sees (Money)
+- a contract or policy with a regular amount and interval: a subscription (Money)
 - a document that sets an appointment or deadline: an event (Calendar)
 
 Each suggestion SHALL be pre-filled from the reading and editable. A member SHALL add it or
@@ -262,7 +262,7 @@ see. Creating an entry in an app that is off SHALL answer 409.
 
 #### Scenario: An invoice becomes a bill
 - **WHEN** a member adds the bill an invoice suggests, with the amount changed
-- **THEN** a bill with that amount is created in Invoices, linked to the document, and the suggestion is gone
+- **THEN** a bill with that amount is created in Money, linked to the document, and the suggestion is gone
 
 #### Scenario: A receipt meets its bank transaction
 - **WHEN** a receipt of CHF 54.20 dated 2 December is read and the account has an unlinked transaction of −54.20 on 3 December
@@ -277,7 +277,7 @@ see. Creating an entry in an app that is off SHALL answer 409.
 - **THEN** an event at 13:30 UTC is created in Calendar, linked to the letter
 
 #### Scenario: App off
-- **WHEN** Subscriptions is off
+- **WHEN** Money is off
 - **THEN** contracts suggest no subscription and creating one from a document answers 409
 
 ### Requirement: Automatic entries
