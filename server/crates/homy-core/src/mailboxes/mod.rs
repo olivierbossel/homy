@@ -4,6 +4,7 @@
 pub mod imap;
 pub mod oauth;
 
+use crate::models::Models;
 use crate::{
     Error, Result, Stores,
     ai::AiDefaults,
@@ -583,6 +584,7 @@ pub async fn poll(
     db: &PgPool,
     stores: &Stores,
     ai: &AiDefaults,
+    models: Option<&Models>,
     max_bytes: usize,
     id: Uuid,
 ) -> Result<Checked> {
@@ -617,7 +619,7 @@ pub async fn poll(
     } else {
         kinds(ctx.apps)
     };
-    match read_new(db, stores, ai, max_bytes, id, &row, &ctx, &on).await {
+    match read_new(db, stores, ai, models, max_bytes, id, &row, &ctx, &on).await {
         Ok(done) => {
             sqlx::query(
                 "UPDATE mailboxes SET last_error = NULL, last_checked_at = now() WHERE id = $1",
@@ -667,6 +669,7 @@ async fn read_new(
     db: &PgPool,
     stores: &Stores,
     ai: &AiDefaults,
+    models: Option<&Models>,
     max_bytes: usize,
     id: Uuid,
     row: &Row,
@@ -716,7 +719,19 @@ async fn read_new(
     .await
     .map_err(|_| Problem::Mail("the mail server didn't answer in time".into()))?
     .map_err(Problem::Mail)?;
-    let result = read_session(db, stores, ai, max_bytes, id, row, ctx, on, &mut session).await;
+    let result = read_session(
+        db,
+        stores,
+        ai,
+        models,
+        max_bytes,
+        id,
+        row,
+        ctx,
+        on,
+        &mut session,
+    )
+    .await;
     imap::logout(session).await;
     result
 }
@@ -726,6 +741,7 @@ async fn read_session(
     db: &PgPool,
     stores: &Stores,
     ai: &AiDefaults,
+    models: Option<&Models>,
     max_bytes: usize,
     id: Uuid,
     row: &Row,
@@ -766,7 +782,7 @@ async fn read_session(
         let raw = imap::fetch(session, uid).await.map_err(Problem::Mail)?;
         if let Some(raw) = raw
             && handle(
-                db, stores, ai, max_bytes, id, row, ctx, on, uid, validity, &raw,
+                db, stores, ai, models, max_bytes, id, row, ctx, on, uid, validity, &raw,
             )
             .await?
         {
@@ -892,6 +908,7 @@ async fn handle(
     db: &PgPool,
     stores: &Stores,
     ai: &AiDefaults,
+    models: Option<&Models>,
     max_bytes: usize,
     mailbox_id: Uuid,
     row: &Row,
@@ -930,7 +947,8 @@ async fn handle(
     let Some(record) = claimed else {
         return Ok(false);
     };
-    let (status, done, error) = match to_app(db, stores, ai, ctx, &monitor.kind, &msg).await {
+    let (status, done, error) = match to_app(db, stores, ai, models, ctx, &monitor.kind, &msg).await
+    {
         Ok(done) if done.is_empty() => ("ignored", done, None),
         Ok(done) => ("handled", done, None),
         Err(e) => ("failed", Handled::default(), Some(e.to_string())),
@@ -971,13 +989,14 @@ async fn to_app(
     db: &PgPool,
     stores: &Stores,
     ai: &AiDefaults,
+    models: Option<&Models>,
     ctx: &AuthContext,
     kind: &str,
     msg: &Parsed,
 ) -> Result<Handled> {
     match kind {
         "bank_statements" => Ok(Handled {
-            statements: bank::from_email(db, stores, ai, ctx, msg).await?,
+            statements: bank::from_email(db, stores, ai, models, ctx, msg).await?,
             ..Default::default()
         }),
         "bills" | "documents" => Ok(Handled {

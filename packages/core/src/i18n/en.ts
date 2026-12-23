@@ -1079,7 +1079,7 @@ export const en = {
     monitorsHint: "Leave the filters empty to pick up every message with an attachment.",
     kind_bank_statements: "Bank statements",
     kind_bank_statements_hint:
-      "Statements and notices from your bank (PDF, camt, CSV or OFX) update your accounts in Money. The balance the bank states is the account's balance.",
+      "Statements and notices from any bank (PDF, camt, CSV or OFX) update your accounts in Money. The balance the bank states is the account's balance. Scanned PDFs are read when “Text in scans” uses a model on this server, in Settings → AI.",
     kind_bills: "Bills",
     kind_bills_hint: "PDF and photo bills go to your inbox, then to Money.",
     kind_documents: "Documents",

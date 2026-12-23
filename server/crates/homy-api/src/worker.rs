@@ -98,7 +98,7 @@ pub fn worker(state: &AppState) -> Worker {
                 let s = s.clone();
                 async move {
                     let id = id_from(&job, "mailbox_id")?;
-                    mailboxes::poll(&s.db, &s.storage, &s.config.ai, s.config.max_upload_bytes, id)
+                    mailboxes::poll(&s.db, &s.storage, &s.config.ai, Some(&s.models), s.config.max_upload_bytes, id)
                         .await
                         .map(|c| {
                             if c.read > 0 {

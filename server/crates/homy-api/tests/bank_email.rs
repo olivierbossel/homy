@@ -162,7 +162,9 @@ async fn statements_by_email_set_the_balance(db: PgPool) {
     assert_eq!(mine.len(), 1, "{mine:?}");
     let acc = &mine[0];
     assert_eq!(acc["iban"], "CH93 0076 2011 6238 5295 7");
-    assert_eq!(acc["name"], "Account ···2957");
+    // The bank's name comes from the email when the IBAN doesn't say.
+    assert_eq!(acc["name"], "PostFinance ···2957");
+    assert_eq!(acc["institution"], "PostFinance");
     assert!(!acc["owner_id"].is_null(), "private to the member");
     assert_eq!(acc["balance_minor"], 250000);
     assert_eq!(acc["balance_as_of"], "2026-12-10");
@@ -278,4 +280,90 @@ async fn a_pdf_statement_can_be_imported_by_hand(db: PgPool) {
     assert_eq!(r["balance"]["balance_minor"], -12050);
     assert_eq!(r["balance"]["source"], "statement");
     assert!(!r["balance"]["source_document_id"].is_null());
+}
+
+const N26_CAMT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><Stmt>
+<Acct><Id><IBAN>DE12100110012345678901</IBAN></Id><Ccy>EUR</Ccy></Acct>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">812.40</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-10</Dt></Dt></Bal>
+<Ntry><Amt Ccy="EUR">12.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-12-09</Dt></BookgDt><AcctSvcrRef>N1</AcctSvcrRef></Ntry>
+</Stmt></BkToCstmrStmt></Document>"#;
+
+const REVOLUT_CSV: &str =
+    "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+CARD_PAYMENT,Current,2026-12-02 10:01:22,2026-12-03 09:00:00,Coop,-23.40,0.00,CHF,COMPLETED,976.60
+CARD_PAYMENT,Current,2026-12-04 11:00:00,,Amazon,-99.00,0.00,CHF,REVERTED,976.60
+";
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn statements_from_any_bank(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    ai_off(&app, &t).await;
+    let imap = FakeImap::start("me@example.com", "app-pass").await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/mailboxes",
+        Some(&t),
+        Some(json!({
+            "address": imap.user, "host": "127.0.0.1", "port": imap.port, "tls": false,
+            "password": imap.password, "lookback_days": 0,
+            "monitors": [{"kind": "bank_statements"}],
+        })),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let id = r.json["id"].as_str().unwrap().to_string();
+    drain(&state, 50).await;
+    let today = chrono::Utc::now().date_naive();
+
+    // A German bank's camt: named from its IBAN, in euros.
+    imap.deliver(
+        mail_with(
+            "n1",
+            "N26 <no-reply@n26.com>",
+            "Kontoauszug",
+            &[("statement.xml", "application/xml", N26_CAMT.as_bytes())],
+        ),
+        today,
+    );
+    // A CSV export without any account number: an account named after the sender's bank.
+    imap.deliver(
+        mail_with(
+            "r1",
+            "no-reply@revolut.com",
+            "Your statement",
+            &[("statement.csv", "text/csv", REVOLUT_CSV.as_bytes())],
+        ),
+        today,
+    );
+    check(&app, &state, &t, &id).await;
+    let mut mine = accounts(&app, &t).await;
+    mine.sort_by_key(|a| a["name"].as_str().unwrap().to_string());
+    assert_eq!(mine.len(), 2, "{mine:?}");
+    assert_eq!(mine[0]["name"], "N26 ···8901");
+    assert_eq!(mine[0]["currency"], "EUR");
+    assert_eq!(mine[0]["balance_minor"], 81240);
+    assert_eq!(mine[1]["name"], "Revolut");
+    assert_eq!(mine[1]["institution"], "Revolut");
+    // The reverted payment never moved money.
+    assert_eq!(mine[1]["transaction_count"], 1);
+
+    // The next export from the same bank goes to the same account.
+    let next = REVOLUT_CSV.replace("2026-12-02 10:01:22", "2026-12-12 10:01:22");
+    imap.deliver(
+        mail_with(
+            "r2",
+            "Revolut <no-reply@revolut.com>",
+            "Your statement",
+            &[("statement.csv", "text/csv", next.as_bytes())],
+        ),
+        today,
+    );
+    check(&app, &state, &t, &id).await;
+    let mine = accounts(&app, &t).await;
+    assert_eq!(mine.len(), 2, "{mine:?}");
+    let revolut = mine.iter().find(|a| a["name"] == "Revolut").unwrap();
+    assert_eq!(revolut["transaction_count"], 2);
 }

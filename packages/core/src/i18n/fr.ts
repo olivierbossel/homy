@@ -1109,7 +1109,7 @@ export const fr: Messages = {
     monitorsHint: "Laissez les filtres vides pour récupérer chaque message avec une pièce jointe.",
     kind_bank_statements: "Relevés bancaires",
     kind_bank_statements_hint:
-      "Les relevés et avis de votre banque (PDF, camt, CSV ou OFX) mettent à jour vos comptes dans Finances. Le solde indiqué par la banque est le solde du compte.",
+      "Les relevés et avis de n'importe quelle banque (PDF, camt, CSV ou OFX) mettent à jour vos comptes dans Finances. Le solde indiqué par la banque est le solde du compte. Les PDF scannés sont lus quand « Texte des scans » utilise un modèle de ce serveur, dans Réglages → IA.",
     kind_bills: "Factures",
     kind_bills_hint:
       "Les factures en PDF ou en photo vont dans votre boîte de réception, puis dans Finances.",

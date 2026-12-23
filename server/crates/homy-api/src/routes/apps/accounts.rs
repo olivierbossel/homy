@@ -156,11 +156,14 @@ async fn import_statement(
             &s.db,
             &s.storage,
             &s.config.ai,
+            // Scans need local text recognition, which takes too long for a request.
+            None,
             &a,
             Some(account),
             &up.filename,
             up.bytes,
             chrono::Utc::now().date_naive(),
+            None,
         )
         .await?;
         return Ok(Json(r));
