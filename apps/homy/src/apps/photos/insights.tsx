@@ -19,11 +19,24 @@ import {
   useUpdatePerson,
 } from "@homy/core";
 import { cn } from "cn";
-import { CalendarDays, Copy, MapPin, ScanFace, UserRound } from "lucide-react";
+import {
+  CalendarDays,
+  Copy,
+  Expand,
+  Eye,
+  EyeOff,
+  MapPin,
+  Merge,
+  Pencil,
+  ScanFace,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -140,8 +153,32 @@ export function PeopleView({ onOpen }: { onOpen: (p: Person) => void }) {
   const people = usePeople(showHidden);
   const analysis = usePhotoAnalysis().data;
   const [naming, setNaming] = useState<Person | null>(null);
+  const [merging, setMerging] = useState<Person | null>(null);
   const canManage = useCanManagePeople();
+  const update = useUpdatePerson();
   const list = people.data ?? [];
+  // What a person's context menu (right click, long press) offers.
+  const personActions = (p: Person): ItemActions => [
+    { label: t("itemMenu.open"), icon: Expand, onSelect: () => onOpen(p) },
+    canManage && {
+      label: p.name ? t("photos.renamePerson") : t("photos.namePerson"),
+      icon: Pencil,
+      onSelect: () => setNaming(p),
+    },
+    canManage && { label: t("photos.mergeInto"), icon: Merge, onSelect: () => setMerging(p) },
+    canManage && {
+      label: p.hidden ? t("photos.showPerson") : t("photos.hidePerson"),
+      icon: p.hidden ? Eye : EyeOff,
+      onSelect: () =>
+        update.mutate(
+          { id: p.id, hidden: !p.hidden },
+          {
+            onSuccess: (r) => r.hidden && toast.success(t("photos.personHidden")),
+            onError: (e) => toast.error(errorMessage(e, t)),
+          },
+        ),
+    },
+  ];
   if (people.isLoading) return <Loading round />;
   if (list.length === 0 && !showHidden) {
     return (
@@ -156,39 +193,38 @@ export function PeopleView({ onOpen }: { onOpen: (p: Person) => void }) {
     <div className="grid gap-4 pb-24">
       <ul className="grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4 lg:grid-cols-6">
         {list.map((p) => (
-          <li
-            key={p.id}
-            className={cn("grid justify-items-center gap-2", p.hidden && "opacity-50")}
-          >
-            <button
-              type="button"
-              onClick={() => onOpen(p)}
-              aria-label={`${personName(t, p)}, ${t("photos.personPhotos", { count: p.photos })}`}
-              className="rounded-full outline-none transition hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <FaceCrop
-                photoId={p.cover_photo_id}
-                box={p.cover_box}
-                className="size-24 sm:size-28"
-              />
-            </button>
-            {p.name ? (
-              <span className="max-w-full truncate text-sm font-medium">{p.name}</span>
-            ) : !canManage ? (
-              <span className="text-sm text-muted-foreground">{t("photos.someone")}</span>
-            ) : (
+          <ItemMenu key={p.id} actions={personActions(p)}>
+            <li className={cn("grid justify-items-center gap-2", p.hidden && "opacity-50")}>
               <button
                 type="button"
-                className="rounded text-sm text-primary hover:underline"
-                onClick={() => setNaming(p)}
+                onClick={() => onOpen(p)}
+                aria-label={`${personName(t, p)}, ${t("photos.personPhotos", { count: p.photos })}`}
+                className="rounded-full outline-none transition hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {t("photos.unnamed")}
+                <FaceCrop
+                  photoId={p.cover_photo_id}
+                  box={p.cover_box}
+                  className="size-24 sm:size-28"
+                />
               </button>
-            )}
-            <span className="-mt-1.5 text-xs text-muted-foreground tabular-nums">
-              {t("photos.personPhotos", { count: p.photos })}
-            </span>
-          </li>
+              {p.name ? (
+                <span className="max-w-full truncate text-sm font-medium">{p.name}</span>
+              ) : !canManage ? (
+                <span className="text-sm text-muted-foreground">{t("photos.someone")}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="rounded text-sm text-primary hover:underline"
+                  onClick={() => setNaming(p)}
+                >
+                  {t("photos.unnamed")}
+                </button>
+              )}
+              <span className="-mt-1.5 text-xs text-muted-foreground tabular-nums">
+                {t("photos.personPhotos", { count: p.photos })}
+              </span>
+            </li>
+          </ItemMenu>
         ))}
       </ul>
       <Button
@@ -200,6 +236,11 @@ export function PeopleView({ onOpen }: { onOpen: (p: Person) => void }) {
         {showHidden ? t("photos.hideHidden") : t("photos.showHidden")}
       </Button>
       <NameDialog person={naming} onClose={() => setNaming(null)} />
+      <MergeDialog
+        person={merging}
+        onClose={() => setMerging(null)}
+        onMerged={() => setMerging(null)}
+      />
     </div>
   );
 }
@@ -509,10 +550,11 @@ function Duplicates({ group }: { group: DuplicateGroup }) {
   const del = useDeletePhoto();
   const [busy, setBusy] = useState(false);
   const [best, ...rest] = group.photos;
-  const keepBest = async () => {
+  const keepBest = () => keepOnly(best);
+  const keepOnly = async (keep: Photo | undefined) => {
     setBusy(true);
     let n = 0;
-    for (const p of rest) {
+    for (const p of group.photos.filter((x) => x !== keep)) {
       try {
         await del.mutateAsync(p.id);
         n++;
@@ -534,17 +576,38 @@ function Duplicates({ group }: { group: DuplicateGroup }) {
     <li className="panel grid gap-3 p-3 sm:p-4">
       <ul className="flex gap-2 overflow-x-auto">
         {group.photos.map((p) => (
-          <li key={p.id} className="grid w-28 shrink-0 gap-1 sm:w-36">
-            <span className="relative block aspect-square overflow-hidden rounded-xl">
-              <Cover photoId={p.id} />
-              {p === best && (
-                <span className="absolute top-1.5 left-1.5 rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">
-                  {t("photos.best")}
-                </span>
-              )}
-            </span>
-            <span className="truncate text-xs text-muted-foreground tabular-nums">{detail(p)}</span>
-          </li>
+          <ItemMenu
+            key={p.id}
+            disabled={busy}
+            actions={[
+              { label: t("photos.keepOnly"), icon: Copy, onSelect: () => void keepOnly(p) },
+              {
+                label: t("photos.delete"),
+                icon: Trash2,
+                destructive: true,
+                separated: true,
+                onSelect: () =>
+                  del
+                    .mutateAsync(p.id)
+                    .then(() => toast.success(t("photos.duplicatesDeleted", { count: 1 })))
+                    .catch((e) => toast.error(errorMessage(e, t))),
+              },
+            ]}
+          >
+            <li className="grid w-28 shrink-0 gap-1 sm:w-36">
+              <span className="relative block aspect-square overflow-hidden rounded-xl">
+                <Cover photoId={p.id} />
+                {p === best && (
+                  <span className="absolute top-1.5 left-1.5 rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">
+                    {t("photos.best")}
+                  </span>
+                )}
+              </span>
+              <span className="truncate text-xs text-muted-foreground tabular-nums">
+                {detail(p)}
+              </span>
+            </li>
+          </ItemMenu>
         ))}
       </ul>
       <Button

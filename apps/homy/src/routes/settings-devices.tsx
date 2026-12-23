@@ -7,10 +7,11 @@ import {
   useDevices,
   usePhoneAdapter,
 } from "@homy/core";
-import { Loader2, Smartphone, Tablet } from "lucide-react";
+import { Loader2, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ItemMenu } from "@/components/item-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,7 +50,19 @@ function DeviceList() {
       ) : (
         <ul className="grid gap-2" aria-label={t("settings.devices")}>
           {devices.data.map((d) => (
-            <DeviceRow key={d.id} device={d} onForget={() => setForget(d)} />
+            <ItemMenu
+              key={d.id}
+              actions={[
+                {
+                  label: t("settings.forgetDevice"),
+                  icon: Trash2,
+                  destructive: true,
+                  onSelect: () => setForget(d),
+                },
+              ]}
+            >
+              <DeviceRow device={d} onForget={() => setForget(d)} />
+            </ItemMenu>
           ))}
         </ul>
       )}
@@ -58,12 +71,16 @@ function DeviceList() {
   );
 }
 
-function DeviceRow({ device: d, onForget }: { device: Device; onForget: () => void }) {
+function DeviceRow({
+  device: d,
+  onForget,
+  ...li
+}: { device: Device; onForget: () => void } & React.ComponentProps<"li">) {
   const { t, i18n } = useTranslation();
   const state = deviceState(d);
   const Icon = d.platform === "ios" && /ipad/i.test(d.name) ? Tablet : Smartphone;
   return (
-    <li className="flex items-center gap-3 rounded-xl px-3 py-3 ring-1 ring-border">
+    <li {...li} className="flex items-center gap-3 rounded-xl px-3 py-3 ring-1 ring-border">
       <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">

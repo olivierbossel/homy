@@ -8,9 +8,10 @@ import {
   usePauseJobs,
   useRetryJob,
 } from "@homy/core";
-import { AlertCircle, Check, Loader2, Pause, RotateCw, X } from "lucide-react";
+import { AlertCircle, Check, Copy, Loader2, Pause, RotateCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ItemMenu } from "@/components/item-menu";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/errors";
@@ -141,11 +142,12 @@ function JobRow({
   job,
   kinds,
   children,
+  ...li
 }: {
   job: JobItem;
   kinds: Record<string, string>;
   children?: React.ReactNode;
-}) {
+} & React.ComponentProps<"li">) {
   const { t } = useTranslation();
   const when = useWhen();
   const status = job.status;
@@ -165,7 +167,7 @@ function JobRow({
         : t("activity.waitingSince", { time: when(job.created_at) })
       : when(job.updated_at);
   return (
-    <li className="flex items-start gap-3 py-3">
+    <li {...li} className="flex items-start gap-3 py-3">
       <span
         className={`mt-0.5 grid size-5 shrink-0 place-items-center ${status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
         role="img"
@@ -233,35 +235,64 @@ function FailuresSection({ kinds }: { kinds: Record<string, string> }) {
         <>
           <ul className="-my-3 divide-y divide-border" aria-label={t("activity.failures")}>
             {jobs.map((j) => (
-              <JobRow key={j.id} job={j} kinds={kinds}>
-                <div className="flex shrink-0 gap-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="rounded-full"
-                    disabled={retry.isPending}
-                    aria-label={`${t("activity.retry")}: ${kinds[j.kind] ?? j.kind}`}
-                    onClick={() =>
+              <ItemMenu
+                key={j.id}
+                actions={[
+                  {
+                    label: t("activity.retry"),
+                    icon: RotateCw,
+                    onSelect: () =>
                       retry.mutate(j.id, {
                         onSuccess: () => toast.success(t("activity.retried")),
                         onError,
-                      })
-                    }
-                  >
-                    <RotateCw /> <span className="max-sm:sr-only">{t("activity.retry")}</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="rounded-full"
-                    disabled={dismiss.isPending}
-                    aria-label={`${t("activity.dismiss")}: ${kinds[j.kind] ?? j.kind}`}
-                    onClick={() => dismiss.mutate(j.id, { onError })}
-                  >
-                    <X />
-                  </Button>
-                </div>
-              </JobRow>
+                      }),
+                  },
+                  !!j.last_error && {
+                    label: t("activity.copyError"),
+                    icon: Copy,
+                    onSelect: () =>
+                      void navigator.clipboard
+                        .writeText(j.last_error ?? "")
+                        .then(() => toast.success(t("activity.copied"))),
+                  },
+                  {
+                    label: t("activity.dismiss"),
+                    icon: X,
+                    separated: true,
+                    onSelect: () => dismiss.mutate(j.id, { onError }),
+                  },
+                ]}
+              >
+                <JobRow job={j} kinds={kinds}>
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      disabled={retry.isPending}
+                      aria-label={`${t("activity.retry")}: ${kinds[j.kind] ?? j.kind}`}
+                      onClick={() =>
+                        retry.mutate(j.id, {
+                          onSuccess: () => toast.success(t("activity.retried")),
+                          onError,
+                        })
+                      }
+                    >
+                      <RotateCw /> <span className="max-sm:sr-only">{t("activity.retry")}</span>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="rounded-full"
+                      disabled={dismiss.isPending}
+                      aria-label={`${t("activity.dismiss")}: ${kinds[j.kind] ?? j.kind}`}
+                      onClick={() => dismiss.mutate(j.id, { onError })}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                </JobRow>
+              </ItemMenu>
             ))}
           </ul>
           {jobs.length > 1 && (

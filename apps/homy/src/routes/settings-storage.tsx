@@ -39,6 +39,7 @@ import {
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ItemMenu } from "@/components/item-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -167,99 +168,114 @@ function LocationCard({ location: l, onEdit }: { location: StorageLocation; onEd
   const [confirm, setConfirm] = useState(false);
   const Icon = KIND_ICONS[l.kind as StorageKind] ?? Server;
   const down = l.status === "unreachable";
+  const recheck = () => check.mutate(l.id, { onError: (err) => toast.error(errorMessage(err, t)) });
   return (
-    <div className="flex flex-wrap items-start gap-4 rounded-2xl p-4 ring-1 ring-border">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary">
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <div className="grid min-w-0 flex-1 gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{l.name}</span>
-          <span className="text-sm text-muted-foreground">
-            {t(`storage.kind_${l.kind as StorageKind}`)}
+    <>
+      <ItemMenu
+        actions={[
+          { label: t("storage.check"), icon: RefreshCw, onSelect: recheck },
+          { label: t("storage.edit"), icon: Pencil, onSelect: onEdit },
+          {
+            label: t("storage.remove"),
+            icon: Trash2,
+            destructive: true,
+            separated: true,
+            onSelect: () => setConfirm(true),
+          },
+        ]}
+      >
+        <div className="flex flex-wrap items-start gap-4 rounded-2xl p-4 ring-1 ring-border">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary">
+            <Icon className="size-5" aria-hidden />
           </span>
-          <Badge
-            variant={down ? "destructive" : "secondary"}
-            className="rounded-full"
-            data-testid="storage-status"
-          >
-            {down && <AlertTriangle aria-hidden />}
-            {t(down ? "storage.unreachable" : "storage.ok")}
-          </Badge>
-          {l.encrypted && (
-            <Badge variant="outline" className="rounded-full">
-              <Lock aria-hidden /> {t("storage.encrypted")}
-            </Badge>
-          )}
-        </div>
-        <p className="truncate text-sm text-muted-foreground">{describe(l)}</p>
-        <p className="text-sm text-muted-foreground">
-          {t("storage.files", { count: l.files, size: formatBytes(l.bytes, i18n.language) })}
-          {l.checked_at &&
-            ` · ${t("storage.checked", {
-              when: formatDate(l.checked_at, i18n.language, {
-                day: "numeric",
-                month: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
-            })}`}
-        </p>
-        {down && l.last_error && <p className="text-sm text-destructive">{l.last_error}</p>}
-      </div>
-      <div className="flex gap-1">
-        {l.encrypted && (
-          <ExportKey
-            locationId={l.id}
-            name={l.name}
-            trigger={(open) => (
-              <Button
-                variant="ghost"
-                size="icon"
+          <div className="grid min-w-0 flex-1 gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{l.name}</span>
+              <span className="text-sm text-muted-foreground">
+                {t(`storage.kind_${l.kind as StorageKind}`)}
+              </span>
+              <Badge
+                variant={down ? "destructive" : "secondary"}
                 className="rounded-full"
-                aria-label={t("storage.exportKey")}
-                title={t("storage.exportKey")}
-                onClick={open}
+                data-testid="storage-status"
               >
-                <KeyRound />
-              </Button>
+                {down && <AlertTriangle aria-hidden />}
+                {t(down ? "storage.unreachable" : "storage.ok")}
+              </Badge>
+              {l.encrypted && (
+                <Badge variant="outline" className="rounded-full">
+                  <Lock aria-hidden /> {t("storage.encrypted")}
+                </Badge>
+              )}
+            </div>
+            <p className="truncate text-sm text-muted-foreground">{describe(l)}</p>
+            <p className="text-sm text-muted-foreground">
+              {t("storage.files", { count: l.files, size: formatBytes(l.bytes, i18n.language) })}
+              {l.checked_at &&
+                ` · ${t("storage.checked", {
+                  when: formatDate(l.checked_at, i18n.language, {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                })}`}
+            </p>
+            {down && l.last_error && <p className="text-sm text-destructive">{l.last_error}</p>}
+          </div>
+          <div className="flex gap-1">
+            {l.encrypted && (
+              <ExportKey
+                locationId={l.id}
+                name={l.name}
+                trigger={(open) => (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="rounded-full"
+                    aria-label={t("storage.exportKey")}
+                    title={t("storage.exportKey")}
+                    onClick={open}
+                  >
+                    <KeyRound />
+                  </Button>
+                )}
+              />
             )}
-          />
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          aria-label={t("storage.check")}
-          title={t("storage.check")}
-          disabled={check.isPending}
-          onClick={() =>
-            check.mutate(l.id, { onError: (err) => toast.error(errorMessage(err, t)) })
-          }
-        >
-          <RefreshCw className={cn(check.isPending && "animate-spin")} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          aria-label={t("storage.edit")}
-          title={t("storage.edit")}
-          onClick={onEdit}
-        >
-          <Pencil />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="rounded-full"
-          aria-label={t("storage.remove")}
-          title={t("storage.remove")}
-          onClick={() => setConfirm(true)}
-        >
-          <Trash2 />
-        </Button>
-      </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              aria-label={t("storage.check")}
+              title={t("storage.check")}
+              disabled={check.isPending}
+              onClick={recheck}
+            >
+              <RefreshCw className={cn(check.isPending && "animate-spin")} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              aria-label={t("storage.edit")}
+              title={t("storage.edit")}
+              onClick={onEdit}
+            >
+              <Pencil />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              aria-label={t("storage.remove")}
+              title={t("storage.remove")}
+              onClick={() => setConfirm(true)}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+        </div>
+      </ItemMenu>
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent>
           <DialogHeader>
@@ -307,7 +323,7 @@ function LocationCard({ location: l, onEdit }: { location: StorageLocation; onEd
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
 

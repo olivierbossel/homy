@@ -32,12 +32,14 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  Settings2,
   Trash2,
   UserPlus,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ItemMenu } from "@/components/item-menu";
 import { initials } from "@/components/shell/nav";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -429,57 +431,80 @@ function MembersSettings() {
         <ul className="divide-y divide-border">
           {members.data?.map((m) => {
             const manageable = isOwner && m.role !== "owner";
+            const removable = canManage && m.user_id !== me?.user.id;
             return (
-              <li key={m.user_id} className="flex items-center gap-3 py-3">
-                <Avatar className="size-9">
-                  <AvatarFallback>{initials(m.name)}</AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{m.name}</p>
-                  <p className="truncate text-sm text-muted-foreground">{m.email}</p>
-                </div>
-                {m.profile === "child" && (
-                  <Badge variant="outline" className="rounded-full">
-                    {t("members.child")}
+              <ItemMenu
+                key={m.user_id}
+                disabled={!manageable && !removable}
+                actions={[
+                  manageable && {
+                    label: t("members.manage"),
+                    icon: Settings2,
+                    onSelect: () => setOpen(m),
+                  },
+                  removable && {
+                    label: t("settings.remove"),
+                    icon: Trash2,
+                    destructive: true,
+                    separated: true,
+                    onSelect: () =>
+                      remove.mutate(m.user_id, { onError: (e) => toast.error(errorMessage(e, t)) }),
+                  },
+                ]}
+              >
+                <li className="flex items-center gap-3 py-3">
+                  <Avatar className="size-9">
+                    <AvatarFallback>{initials(m.name)}</AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{m.name}</p>
+                    <p className="truncate text-sm text-muted-foreground">{m.email}</p>
+                  </div>
+                  {m.profile === "child" && (
+                    <Badge variant="outline" className="rounded-full">
+                      {t("members.child")}
+                    </Badge>
+                  )}
+                  {m.profile === "guest" && (
+                    <Badge variant="outline" className="rounded-full">
+                      {!m.access_until
+                        ? t("members.guest")
+                        : m.access_until < isoDay()
+                          ? t("members.guestEnded")
+                          : t("members.guestUntil", {
+                              date: formatDate(m.access_until, i18n.language),
+                            })}
+                    </Badge>
+                  )}
+                  <Badge variant="secondary" className="rounded-full">
+                    {t(`roles.${m.role}`)}
                   </Badge>
-                )}
-                {m.profile === "guest" && (
-                  <Badge variant="outline" className="rounded-full">
-                    {!m.access_until
-                      ? t("members.guest")
-                      : m.access_until < isoDay()
-                        ? t("members.guestEnded")
-                        : t("members.guestUntil", {
-                            date: formatDate(m.access_until, i18n.language),
-                          })}
-                  </Badge>
-                )}
-                <Badge variant="secondary" className="rounded-full">
-                  {t(`roles.${m.role}`)}
-                </Badge>
-                {manageable && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="ml-2 rounded-full"
-                    onClick={() => setOpen(m)}
-                  >
-                    {t("members.manage")} <ChevronRight />
-                  </Button>
-                )}
-                {canManage && m.user_id !== me?.user.id && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="rounded-full text-destructive hover:text-destructive"
-                    onClick={() =>
-                      remove.mutate(m.user_id, { onError: (e) => toast.error(errorMessage(e, t)) })
-                    }
-                  >
-                    {t("settings.remove")}
-                  </Button>
-                )}
-              </li>
+                  {manageable && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="ml-2 rounded-full"
+                      onClick={() => setOpen(m)}
+                    >
+                      {t("members.manage")} <ChevronRight />
+                    </Button>
+                  )}
+                  {removable && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="rounded-full text-destructive hover:text-destructive"
+                      onClick={() =>
+                        remove.mutate(m.user_id, {
+                          onError: (e) => toast.error(errorMessage(e, t)),
+                        })
+                      }
+                    >
+                      {t("settings.remove")}
+                    </Button>
+                  )}
+                </li>
+              </ItemMenu>
             );
           })}
         </ul>

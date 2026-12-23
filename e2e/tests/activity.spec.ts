@@ -65,8 +65,11 @@ test("the owner sees a failed job, retries it, then dismisses it", async ({ brow
   await expect(page.getByText("No failures.")).toBeVisible();
   await expect.poll(() => failures(owner), { timeout: 40_000 }).toBe(1);
 
+  // A right click on the failure offers the same actions.
   await page.reload();
-  await list.getByRole("button", { name: "Dismiss: Reading scans and files" }).click();
+  await list.getByText("broken.png").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Copy the error" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Dismiss" }).click();
   await expect(page.getByText("No failures.")).toBeVisible();
   await expect(page.getByRole("link", { name: /background job failed/ })).toHaveCount(0);
   await expect(

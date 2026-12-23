@@ -1,5 +1,9 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { api, household, pngOf, signedIn, upload } from "./helpers";
+import { admin, api, household, pngOf, signedIn, upload } from "./helpers";
+import { addPhoto, analysed, BLUE, ORANGE, openPhotos, useFaces } from "./photo-helpers";
 
 /** The menu a right click or a long press opened. */
 const menu = (page: Page) => page.getByRole("menu");
@@ -208,4 +212,115 @@ test("inbox: right click to delete an item", async ({ browser }) => {
   await flyer.click({ button: "right" });
   await menu(page).getByRole("menuitem", { name: "Delete" }).click();
   await expect(page.getByText("Inbox zero")).toBeVisible();
+});
+
+test("photos: right click a person to name and hide them", async ({ browser }) => {
+  const { owner } = await household();
+  await useFaces(owner);
+  await addPhoto(owner, "lea-1.png", ORANGE);
+  await addPhoto(owner, "lea-2.png", ORANGE);
+  await addPhoto(owner, "tom-1.png", BLUE);
+  await addPhoto(owner, "tom-2.png", BLUE);
+  await analysed(owner);
+
+  const page = await signedIn(browser, owner);
+  await openPhotos(page);
+  await page.getByRole("tab", { name: "People" }).click();
+  await expect(page.getByRole("button", { name: "Someone, 2 photos" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Someone, 2 photos" }).first().click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Name this person" }).click();
+  const dialog = page.getByRole("dialog", { name: "Name this person" });
+  await dialog.getByLabel("Name").fill("Léa");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Named Léa")).toBeVisible();
+
+  await page.getByRole("button", { name: "Léa, 2 photos" }).click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Hide from People" }).click();
+  await expect(page.getByText("Hidden from People")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Léa, 2 photos" })).toHaveCount(0);
+});
+
+test("photos: right click a duplicate to keep only that one", async ({ browser }) => {
+  const { owner } = await household();
+  const scene = (x: number, y: number): [number, number, number] =>
+    x < 0.5 ? [230, 200 - 100 * y, 120] : [40, 60 + 80 * y, 90];
+  for (const [name, w, h] of [
+    ["big.png", 240, 180],
+    ["small.png", 120, 90],
+  ] as const) {
+    const r = await upload(
+      "/api/photos",
+      owner.token,
+      { name, type: "image/png", bytes: pngOf(w, h, scene) },
+      { space: "family" },
+    );
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+  }
+  await analysed(owner);
+
+  const page = await signedIn(browser, owner);
+  await openPhotos(page);
+  await page.getByRole("tab", { name: "Duplicates" }).click();
+  const copies = page.getByRole("listitem").getByRole("listitem");
+  await expect(copies).toHaveCount(2);
+  await copies.filter({ hasNotText: "Best" }).click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Keep only this one" }).click();
+  await expect(page.getByText("1 duplicate deleted")).toBeVisible();
+  const left = (await api("GET", "/api/photos", owner.token)).json.items.map(
+    (p: { filename: string }) => p.filename,
+  );
+  expect(left).toEqual(["small.png"]);
+});
+
+test("settings: right click a member, a phone and a storage", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const [ana] = members;
+  await api("POST", "/api/devices", owner.token, { name: "Nora's iPhone", platform: "ios" });
+  await api("PATCH", `/api/instance/users/${owner.id}`, await admin(), { is_admin: true });
+  const page = await signedIn(browser, owner);
+
+  // Members: remove one.
+  await page.goto("/settings?tab=members");
+  await page.getByText(ana.email).click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Remove" }).click();
+  await expect(page.getByText(ana.email)).toHaveCount(0);
+  // Nothing to do on yourself: no menu.
+  await page
+    .getByRole("tabpanel", { name: "Members" })
+    .getByText(owner.email)
+    .click({ button: "right" });
+  await expect(menu(page)).toHaveCount(0);
+
+  // Phones: forget one, after confirming.
+  await page.goto("/settings?tab=devices");
+  await page.getByText("Nora's iPhone").click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Forget" }).click();
+  await page
+    .getByRole("dialog", { name: "Forget Nora's iPhone?" })
+    .getByRole("button", { name: "Forget" })
+    .click();
+  await expect(page.getByText("Device forgotten")).toBeVisible();
+
+  // Storage: test it, then remove it.
+  const dir = join(
+    fileURLToPath(new URL("../.data/storages", import.meta.url)),
+    `menu-${Date.now().toString(36)}`,
+  );
+  mkdirSync(dir, { recursive: true });
+  const r = await api("POST", "/api/storage/locations", owner.token, {
+    name: "Attic disk",
+    settings: { kind: "folder", path: dir },
+  });
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+  await page.goto("/settings?tab=storage");
+  await page.getByText("Attic disk", { exact: true }).click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Test now" }).click();
+  await expect(page.getByTestId("storage-status")).toHaveText("Connected");
+  await page.getByText("Attic disk", { exact: true }).click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Remove" }).click();
+  await page
+    .getByRole("dialog", { name: "Remove “Attic disk”?" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await expect(page.getByText("Attic disk", { exact: true })).toHaveCount(0);
 });
