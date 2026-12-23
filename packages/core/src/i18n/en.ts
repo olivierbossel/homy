@@ -276,6 +276,7 @@ export const en = {
       "photo.thumbnail": "Photo thumbnails",
       "photo.analyze": "Photo analysis",
       "photos.analyze": "Photo library analysis",
+      "photos.faces_back": "Finding a member’s faces again",
       "photo.compress": "Photo compression",
       "photos.compress": "Photo library compression",
       "inbox.process": "Reading scans and files",

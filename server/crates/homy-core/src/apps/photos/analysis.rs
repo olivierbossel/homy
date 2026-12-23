@@ -26,6 +26,8 @@ pub const ANALYZE_JOB: &str = "photo.analyze";
 /// Job kind that analyses a household's photos not yet analysed with its current choices, a
 /// batch at a time.
 pub const BACKFILL_JOB: &str = "photos.analyze";
+/// Job kind that finds a member's faces again after they let face recognition back in.
+pub const FACES_BACK_JOB: &str = "photos.faces_back";
 const BATCH: i64 = 20;
 /// Longest side of the image the models read.
 const ANALYZE_SIZE: u32 = 1280;
@@ -233,31 +235,7 @@ async fn analyze_with(
     if todo.is_empty() && row.phash.is_some() {
         return Ok(());
     }
-    // The image: a HEIC's JPEG preview, a video's poster, else the original.
-    let source = match (row.kind.as_str(), row.preview_file_id) {
-        (_, Some(p)) => Some(p),
-        ("video", None) => None,
-        _ => Some(row.file_id),
-    };
-    let img = match source {
-        Some(file) => {
-            let f = files::content(db, storage, row.household_id, file).await?;
-            tokio::task::spawn_blocking(move || {
-                let exif = super::read_exif(&f.bytes);
-                super::upright(&f.bytes, &f.mime, exif.as_ref()).map(|i| {
-                    if i.width().max(i.height()) > ANALYZE_SIZE {
-                        i.thumbnail(ANALYZE_SIZE, ANALYZE_SIZE)
-                    } else {
-                        i
-                    }
-                })
-            })
-            .await
-            .map_err(Error::internal)?
-            .ok()
-        }
-        None => None,
-    };
+    let img = image(db, storage, &row).await?;
     let mut done = Map::new();
     let Some(img) = img else {
         // Nothing to look at: don't try again with these choices.
@@ -520,6 +498,177 @@ async fn faces(
     Ok(())
 }
 
+/// The image the models read: a HEIC's JPEG preview, a video's poster, else the original, upright
+/// and at most [`ANALYZE_SIZE`]. `None` when there is nothing to look at.
+async fn image(db: &PgPool, storage: &Stores, row: &Row) -> Result<Option<DynamicImage>> {
+    let source = match (row.kind.as_str(), row.preview_file_id) {
+        (_, Some(p)) => p,
+        ("video", None) => return Ok(None),
+        _ => row.file_id,
+    };
+    let f = files::content(db, storage, row.household_id, source).await?;
+    Ok(tokio::task::spawn_blocking(move || {
+        let exif = super::read_exif(&f.bytes);
+        super::upright(&f.bytes, &f.mime, exif.as_ref()).map(|i| {
+            if i.width().max(i.height()) > ANALYZE_SIZE {
+                i.thumbnail(ANALYZE_SIZE, ANALYZE_SIZE)
+            } else {
+                i
+            }
+        })
+    })
+    .await
+    .map_err(Error::internal)?
+    .ok())
+}
+
+/// Find a member's faces again once they let face recognition back in: the faces that matched
+/// their signature were dropped while they kept out, so the photos analysed with that model are
+/// read again, a batch at a time, and the faces like the signature are added to their person.
+/// Other faces are left as they are. The signature is cleared at the end.
+pub async fn faces_back_batch(
+    db: &PgPool,
+    storage: &Stores,
+    m: &Models,
+    person: Uuid,
+    after: Option<Uuid>,
+) -> Result<usize> {
+    let me: Option<(Uuid, bool, Option<Vector>, Option<String>)> = sqlx::query_as(
+        "SELECT household_id, opted_out, signature, signature_model FROM people WHERE id = $1",
+    )
+    .bind(person)
+    .fetch_optional(db)
+    .await?;
+    // Gone, out again, or nothing to look for.
+    let Some((household_id, false, Some(signature), Some(model))) = me else {
+        return Ok(0);
+    };
+    let Some(spec) = m.ready(&model) else {
+        // The model is gone: no photo can be read with it again.
+        return clear_signature(db, person).await.map(|()| 0);
+    };
+    let signature = signature.to_vec();
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM photos
+         WHERE household_id = $1 AND status = 'ready' AND analysis->>'faces' = $2
+           AND ($3::uuid IS NULL OR id > $3)
+         ORDER BY id LIMIT $4",
+    )
+    .bind(household_id)
+    .bind(format!("local:{model}"))
+    .bind(after)
+    .bind(BATCH)
+    .fetch_all(db)
+    .await?;
+    for &id in &ids {
+        let row: Option<Row> = sqlx::query_as(
+            "SELECT household_id, status, kind, file_id, preview_file_id, analysis, phash,
+                    created_by
+             FROM photos WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+        let Some(row) = row else { continue };
+        let Some(img) = image(db, storage, &row).await? else {
+            continue;
+        };
+        let found = match m.runtime.faces(spec, &img, FACE_MIN_SCORE).await {
+            Ok(f) => f,
+            Err(e) => {
+                tracing::warn!(photo = %id, model, "finding faces again: {e}");
+                continue;
+            }
+        };
+        let (w, h) = (img.width() as f32, img.height() as f32);
+        let mut tx = db.begin().await?;
+        super::people::lock(&mut tx, household_id).await?;
+        let kept: Vec<Vec<f32>> =
+            sqlx::query_scalar("SELECT box FROM photo_faces WHERE photo_id = $1")
+                .bind(id)
+                .fetch_all(&mut *tx)
+                .await?;
+        for f in found {
+            let [x1, y1, x2, y2] = f.detection.bbox;
+            let (x1, y1, x2, y2) = (x1.max(0.0), y1.max(0.0), x2.min(w), y2.min(h));
+            if x2 - x1 < FACE_MIN_PX || y2 - y1 < FACE_MIN_PX {
+                continue;
+            }
+            let bx = vec![x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h];
+            let theirs = cosine_distance(&f.embedding, &signature) < super::people::SAME_PERSON;
+            if !theirs || kept.iter().any(|k| overlap(k, &bx) > 0.5) {
+                continue;
+            }
+            sqlx::query(
+                "INSERT INTO photo_faces
+                     (id, household_id, photo_id, model, box, score, embedding, person_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(new_id())
+            .bind(household_id)
+            .bind(id)
+            .bind(&spec.id)
+            .bind(bx)
+            .bind(f.detection.score)
+            .bind(Vector::from(f.embedding))
+            .bind(person)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+    }
+    match ids.last() {
+        Some(&last) if ids.len() as i64 == BATCH => {
+            homy_jobs::enqueue(
+                db,
+                homy_jobs::NewJob::new(
+                    FACES_BACK_JOB,
+                    json!({ "person_id": person, "after": last }),
+                )
+                .household(household_id),
+            )
+            .await?;
+        }
+        _ => clear_signature(db, person).await?,
+    }
+    Ok(ids.len())
+}
+
+/// Forget the signature of a member who let face recognition back in (not one out again).
+async fn clear_signature(db: &PgPool, person: Uuid) -> Result<()> {
+    sqlx::query(
+        "UPDATE people SET signature = NULL, signature_model = NULL WHERE id = $1 AND NOT opted_out",
+    )
+    .bind(person)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+fn cosine_distance(a: &[f32], b: &[f32]) -> f64 {
+    let (mut dot, mut na, mut nb) = (0f64, 0f64, 0f64);
+    for (x, y) in a.iter().zip(b) {
+        let (x, y) = (*x as f64, *y as f64);
+        dot += x * y;
+        na += x * x;
+        nb += y * y;
+    }
+    if na == 0.0 || nb == 0.0 {
+        return 1.0;
+    }
+    1.0 - dot / (na.sqrt() * nb.sqrt())
+}
+
+/// How much two `[x, y, w, h]` boxes overlap: intersection over union.
+fn overlap(a: &[f32], b: &[f32]) -> f32 {
+    let (ax2, ay2, bx2, by2) = (a[0] + a[2], a[1] + a[3], b[0] + b[2], b[1] + b[3]);
+    let iw = (ax2.min(bx2) - a[0].max(b[0])).max(0.0);
+    let ih = (ay2.min(by2) - a[1].max(b[1])).max(0.0);
+    let inter = iw * ih;
+    let union = a[2] * a[3] + b[2] * b[3] - inter;
+    if union <= 0.0 { 0.0 } else { inter / union }
+}
+
 /// Tags, a caption and document detection from a provider, in one call.
 async fn describe(
     db: &PgPool,
@@ -670,4 +819,25 @@ pub async fn status(db: &PgPool, d: &AiDefaults, m: &Models, v: &Viewer) -> Resu
         faces,
         people,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cosine_distance_of_same_and_opposite() {
+        assert!(cosine_distance(&[1.0, 2.0], &[2.0, 4.0]).abs() < 1e-9);
+        assert!((cosine_distance(&[1.0, 0.0], &[-1.0, 0.0]) - 2.0).abs() < 1e-9);
+        assert_eq!(cosine_distance(&[0.0, 0.0], &[1.0, 0.0]), 1.0);
+    }
+
+    #[test]
+    fn overlap_of_boxes() {
+        let a = [0.1, 0.1, 0.2, 0.2];
+        assert!((overlap(&a, &a) - 1.0).abs() < 1e-6);
+        assert_eq!(overlap(&a, &[0.5, 0.5, 0.1, 0.1]), 0.0);
+        let half = overlap(&a, &[0.2, 0.1, 0.2, 0.2]);
+        assert!((half - 1.0 / 3.0).abs() < 1e-6);
+    }
 }

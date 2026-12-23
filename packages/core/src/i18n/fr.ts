@@ -284,6 +284,7 @@ export const fr: Messages = {
       "photo.thumbnail": "Vignettes des photos",
       "photo.analyze": "Analyse des photos",
       "photos.analyze": "Analyse de la photothèque",
+      "photos.faces_back": "Retrouver le visage d’un membre",
       "photo.compress": "Compression des photos",
       "photos.compress": "Compression de la photothèque",
       "inbox.process": "Lecture des scans et fichiers",

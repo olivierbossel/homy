@@ -135,6 +135,20 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(photos::analysis::FACES_BACK_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let person = id_from(&job, "person_id")?;
+                    let after = job.payload["after"].as_str().and_then(|a| a.parse().ok());
+                    photos::analysis::faces_back_batch(&s.db, &s.storage, &s.models, person, after)
+                        .await
+                        .map(|n| tracing::info!(%person, read = n, "faces found again"))
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .handler(photos::compression::COMPRESS_JOB, {
             let s = state.clone();
             move |job: Job| {
