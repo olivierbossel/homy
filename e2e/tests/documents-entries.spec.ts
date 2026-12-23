@@ -71,6 +71,24 @@ const readings: Record<string, object> = {
       start_date: "2027-01-01",
     },
   },
+  "polices.txt": {
+    ...empty,
+    kind: "insurance",
+    title: "Vos polices Vaudoise",
+    issuer: "Vaudoise",
+    date: "2026-12-10",
+    confidence: 0.8,
+    recurrings: [
+      {
+        ...empty.recurring,
+        name: "Vaudoise ménage",
+        amount: 312,
+        currency: "CHF",
+        interval: "year",
+      },
+      { ...empty.recurring, name: "Vaudoise RC", amount: 128, currency: "CHF", interval: "year" },
+    ],
+  },
   "rdv.txt": {
     ...empty,
     kind: "medical",
@@ -236,6 +254,31 @@ test("Money's sheets open the document an entry came from", async ({ browser }) 
     .click();
   await page.getByRole("link", { name: "Open document" }).click();
   await expect(page.getByRole("dialog", { name: /^Swisscom/ })).toBeVisible();
+});
+
+test("a letter about two policies suggests both, and each is added on its own", async ({
+  browser,
+}) => {
+  const { owner } = await household([]);
+  await useOllama(owner.token, await fakeAi());
+  await read(owner.token, "polices.txt");
+  const page = await signedIn(browser, owner);
+
+  const sheet = await openDocument(page, /^Vos polices Vaudoise/);
+  const policies = sheet.getByRole("form", { name: "Subscription" });
+  await expect(policies).toHaveCount(2);
+  await expect(policies.nth(0).getByLabel("Name")).toHaveValue("Vaudoise ménage");
+  await expect(policies.nth(1).getByLabel("Name")).toHaveValue("Vaudoise RC");
+
+  await policies.nth(1).getByRole("button", { name: "Add the subscription" }).click();
+  await expect(page.getByText("Subscription added")).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "Open Vaudoise RC" })).toBeVisible();
+  await expect(policies).toHaveCount(1);
+  await expect(policies.getByLabel("Name")).toHaveValue("Vaudoise ménage");
+
+  await policies.getByRole("button", { name: "Not needed" }).click();
+  await expect(policies).toHaveCount(0);
+  await expect(sheet.getByRole("link", { name: "Open Vaudoise RC" })).toBeVisible();
 });
 
 test("a member says no to a suggestion; only admins choose what is made on its own", async ({

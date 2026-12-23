@@ -507,15 +507,23 @@ async fn create_entry(
     Ok((StatusCode::CREATED, Json(link)))
 }
 
-/// Stop suggesting this kind of entry for the document.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct DismissParams {
+    /// The suggestion (e.g. `event:1`); every suggestion of the kind when absent.
+    key: Option<String>,
+}
+
+/// Stop suggesting an entry for the document: one suggestion, or this whole kind of entry.
 #[utoipa::path(post, path = "/documents/{id}/entries/{target}/dismiss", tag = "documents",
-    params(("target" = Target, Path,)), responses((status = 204)))]
+    params(("target" = Target, Path,), DismissParams), responses((status = 204)))]
 async fn dismiss_entry(
     State(s): State<AppState>,
     a: Auth,
     Path((id, target)): Path<(Uuid, Target)>,
+    Query(q): Query<DismissParams>,
 ) -> Result<StatusCode> {
-    entries::dismiss(&s.db, &a.viewer(), id, target).await?;
+    entries::dismiss(&s.db, &a.viewer(), id, target, q.key.as_deref()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

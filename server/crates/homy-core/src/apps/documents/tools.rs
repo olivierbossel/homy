@@ -64,7 +64,8 @@ pub fn tools() -> Vec<ToolSpec> {
             "document_entries",
             "What a document gave in other apps (bills, expenses, subscriptions, appointments) and \
              what it could still give: suggestions read from it, ready to add with \
-             add_document_entry. Amounts are in minor units (cents).",
+             add_document_entry. A document can suggest several subscriptions or appointments, \
+             each with its own key (e.g. \"event:1\"). Amounts are in minor units (cents).",
             obj(json!({"id": {"type": "string"}}), &["id"]),
         ),
         spec(
@@ -77,6 +78,7 @@ pub fn tools() -> Vec<ToolSpec> {
                 json!({
                     "id": {"type": "string", "description": "The document"},
                     "target": {"type": "string", "enum": ["bill", "expense", "subscription", "event"]},
+                    "key": {"type": "string", "description": "Which suggestion, from document_entries (e.g. \"event:1\"); the first of the target when left out"},
                     "title": {"type": "string", "description": "Payee (bill, expense), name (subscription) or title (event)"},
                     "amount": {"type": "number", "description": "In major units, e.g. 84.50"},
                     "date": {"type": "string", "description": "YYYY-MM-DD: due date (bill), day paid (expense), first payment (subscription) or day (event)"},
@@ -94,7 +96,8 @@ pub fn tools() -> Vec<ToolSpec> {
             obj(
                 json!({
                     "id": {"type": "string"},
-                    "target": {"type": "string", "enum": ["bill", "expense", "subscription", "event"]}
+                    "target": {"type": "string", "enum": ["bill", "expense", "subscription", "event"]},
+                    "key": {"type": "string", "description": "Which suggestion (e.g. \"event:1\"); every suggestion of the target when left out"}
                 }),
                 &["id", "target"],
             ),
@@ -111,12 +114,16 @@ struct EntriesInput {
 struct TargetInput {
     id: String,
     target: String,
+    #[serde(default)]
+    key: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct AddEntryInput {
     id: String,
     target: String,
+    #[serde(default)]
+    key: Option<String>,
     title: Option<String>,
     amount: Option<f64>,
     date: Option<String>,
@@ -366,7 +373,10 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 .await?
                 .suggestions
                 .into_iter()
-                .find(|e| e.target() == target)
+                .find(|e| {
+                    e.target() == target
+                        && i.key.as_deref().is_none_or(|k| k.trim().is_empty() || e.key() == k.trim())
+                })
                 .ok_or_else(|| {
                     Error::validation(format!(
                         "this document suggests no {} (already added, dismissed, or not read as one)",
@@ -383,8 +393,9 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
         "dismiss_document_entry" => {
             let i: TargetInput = parse(input)?;
             let id = parse_id(&i.id)?;
-            entries::dismiss(ctx.db, &ctx.viewer, id, Target::parse(&i.target)?).await?;
-            Ok(json!({"dismissed": i.target}))
+            let key = i.key.as_deref().map(str::trim).filter(|k| !k.is_empty());
+            entries::dismiss(ctx.db, &ctx.viewer, id, Target::parse(&i.target)?, key).await?;
+            Ok(json!({"dismissed": key.unwrap_or(&i.target)}))
         }
         other => Err(Error::validation(format!("unknown tool: {other}"))),
     }

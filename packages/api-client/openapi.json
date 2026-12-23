@@ -3227,7 +3227,7 @@
         "tags": [
           "documents"
         ],
-        "summary": "Stop suggesting this kind of entry for the document.",
+        "summary": "Stop suggesting an entry for the document: one suggestion, or this whole kind of entry.",
         "operationId": "dismiss_entry",
         "parameters": [
           {
@@ -3236,6 +3236,15 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/EntryTarget"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "description": "The suggestion (e.g. `event:1`); every suggestion of the kind when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -10211,6 +10220,10 @@
             ],
             "format": "date"
           },
+          "key": {
+            "type": "string",
+            "description": "Which of the document's suggestions this is (`event:1`): once added, that one isn't\nsuggested again while the others stay."
+          },
           "payee": {
             "type": "string"
           },
@@ -11980,6 +11993,10 @@
             "type": "string",
             "format": "date"
           },
+          "key": {
+            "type": "string",
+            "description": "Which of the document's suggestions this is (`event:1`): once added, that one isn't\nsuggested again while the others stay."
+          },
           "location": {
             "type": "string"
           },
@@ -12062,6 +12079,10 @@
           "currency": {
             "type": "string"
           },
+          "key": {
+            "type": "string",
+            "description": "Which of the document's suggestions this is (`event:1`): once added, that one isn't\nsuggested again while the others stay."
+          },
           "matched": {
             "oneOf": [
               {
@@ -12138,7 +12159,14 @@
         "properties": {
           "appointment": {
             "$ref": "#/components/schemas/Appointment",
-            "description": "For a letter that sets an appointment or a deadline."
+            "description": "For a letter that sets an appointment or a deadline (older readings; see\n[`Extraction::appointments`])."
+          },
+          "appointments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Appointment"
+            },
+            "description": "Each appointment or deadline the document sets."
           },
           "category": {
             "type": "string",
@@ -12179,7 +12207,14 @@
           },
           "recurring": {
             "$ref": "#/components/schemas/Recurring",
-            "description": "For a contract or policy that is paid regularly."
+            "description": "For a contract or policy that is paid regularly. Older readings hold one here; newer\nones use `recurrings` (see [`Extraction::payments`])."
+          },
+          "recurrings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Recurring"
+            },
+            "description": "Each regular payment the document sets: a letter can cover several policies."
           },
           "summary": {
             "type": "string"
@@ -17446,6 +17481,10 @@
           "interval": {
             "type": "string",
             "description": "`week`, `month`, `quarter` or `year`."
+          },
+          "key": {
+            "type": "string",
+            "description": "Which of the document's suggestions this is (`event:1`): once added, that one isn't\nsuggested again while the others stay."
           },
           "name": {
             "type": "string"

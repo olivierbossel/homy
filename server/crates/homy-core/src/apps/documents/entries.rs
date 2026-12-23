@@ -11,7 +11,7 @@ use super::settings::{self, AutoEntries};
 use crate::apps::{self, AppId, AppSet};
 use crate::apps::{accounts, calendar, invoices, subscriptions};
 use crate::money;
-use crate::reader::Extraction;
+use crate::reader::{Appointment, Extraction, Recurring};
 use crate::spaces::Viewer;
 use crate::{Error, Result};
 use chrono::{Duration, NaiveDate, NaiveTime, TimeZone, Utc};
@@ -103,6 +103,10 @@ pub struct BillEntry {
     /// From a Swiss QR-bill: exact, not read by the AI.
     #[serde(default)]
     pub exact: bool,
+    /// Which of the document's suggestions this is (`event:1`): once added, that one isn't
+    /// suggested again while the others stay.
+    #[serde(default)]
+    pub key: String,
 }
 
 /// A bank transaction a receipt matches.
@@ -133,6 +137,10 @@ pub struct ExpenseEntry {
     /// In a suggestion: the transaction that matches the receipt.
     #[serde(default)]
     pub matched: Option<MatchedTransaction>,
+    /// Which of the document's suggestions this is (`event:1`): once added, that one isn't
+    /// suggested again while the others stay.
+    #[serde(default)]
+    pub key: String,
 }
 
 /// A subscription a contract starts.
@@ -146,6 +154,10 @@ pub struct SubscriptionEntry {
     pub anchor_date: Option<NaiveDate>,
     pub notice_days: Option<i32>,
     pub ends_on: Option<NaiveDate>,
+    /// Which of the document's suggestions this is (`event:1`): once added, that one isn't
+    /// suggested again while the others stay.
+    #[serde(default)]
+    pub key: String,
 }
 
 /// An appointment or deadline in the calendar.
@@ -159,6 +171,10 @@ pub struct EventEntry {
     pub location: String,
     /// IANA time zone of `time` (the member's); UTC when absent.
     pub tz: Option<String>,
+    /// Which of the document's suggestions this is (`event:1`): once added, that one isn't
+    /// suggested again while the others stay.
+    #[serde(default)]
+    pub key: String,
 }
 
 /// An entry a document could give, or one to create.
@@ -173,6 +189,26 @@ pub enum Entry {
 }
 
 impl Entry {
+    /// Which suggestion this is; empty for an entry that isn't one.
+    pub fn key(&self) -> &str {
+        match self {
+            Entry::Bill(e) => &e.key,
+            Entry::Expense(e) => &e.key,
+            Entry::Subscription(e) => &e.key,
+            Entry::Event(e) => &e.key,
+        }
+    }
+
+    fn with_key(mut self, key: String) -> Self {
+        match &mut self {
+            Entry::Bill(e) => e.key = key,
+            Entry::Expense(e) => e.key = key,
+            Entry::Subscription(e) => e.key = key,
+            Entry::Event(e) => e.key = key,
+        }
+        self
+    }
+
     pub fn target(&self) -> Target {
         match self {
             Entry::Bill(_) => Target::Bill,
@@ -287,8 +323,11 @@ async fn links(
     Ok(out)
 }
 
-/// What the document's reading could still give: one entry per app that is on, wanted by the
-/// household, not linked yet and not dismissed.
+/// What the document's reading could still give, for the apps that are on and wanted by the
+/// household: a bill and an expense (one each, until one is linked), and a subscription per
+/// regular payment and an event per appointment read. Each has a key (`event:1`); one added or
+/// dismissed is settled, the others stay. A whole kind dismissed before keys (`event`), or linked
+/// before keys, is settled as a whole.
 async fn suggest(
     db: &PgPool,
     v: &Viewer,
@@ -318,11 +357,14 @@ async fn suggest(
     };
     let s = settings::get(db, household_id).await?.entries;
     let open = |t: Target| {
+        let keyed = dismissed.iter().any(|d| key_target(d) == Some(t));
+        let single = matches!(t, Target::Bill | Target::Expense);
         apps.contains(t.app())
             && t.wanted(&s)
             && !dismissed.iter().any(|d| d == t.as_str())
-            && !links.iter().any(|l| l.target == t)
+            && !(links.iter().any(|l| l.target == t) && (single || !keyed))
     };
+    let settled = |key: &str| dismissed.iter().any(|d| d == key);
     let currency = household_currency(db, household_id).await?;
     let mut out = Vec::new();
     if open(Target::Bill)
@@ -335,16 +377,31 @@ async fn suggest(
     {
         out.push(Entry::Expense(e));
     }
-    if open(Target::Subscription)
-        && let Some(e) = subscription(&kind, &x, &currency)
-    {
-        out.push(Entry::Subscription(e));
+    if open(Target::Subscription) {
+        for (i, r) in x.payments().into_iter().enumerate() {
+            if let Some(e) = subscription(&kind, r, &x, &currency) {
+                out.push(Entry::Subscription(e).with_key(format!("subscription:{i}")));
+            }
+        }
     }
-    if open(Target::Event)
-        && let Some(e) = event(&x)
-    {
-        out.push(Entry::Event(e));
+    if open(Target::Event) {
+        for (i, a) in x.appointments().into_iter().enumerate() {
+            if let Some(e) = event(a, &x) {
+                out.push(Entry::Event(e).with_key(format!("event:{i}")));
+            }
+        }
     }
+    let out = out
+        .into_iter()
+        .map(|e| match e.key() {
+            "" => {
+                let key = format!("{}:0", e.target().as_str());
+                e.with_key(key)
+            }
+            _ => e,
+        })
+        .filter(|e| !settled(e.key()))
+        .collect();
     Ok(out)
 }
 
@@ -355,6 +412,38 @@ async fn household_currency(db: &PgPool, household_id: Uuid) -> Result<String> {
             .fetch_one(db)
             .await?,
     )
+}
+
+/// The kind of entry a suggestion's key names (`event:1`), when it is a key.
+fn key_target(key: &str) -> Option<Target> {
+    let (t, i) = key.split_once(':')?;
+    i.parse::<u8>().ok()?;
+    Target::parse(t).ok()
+}
+
+/// A key for this kind of entry, or none.
+fn checked_key(key: &str, target: Target) -> Result<Option<&str>> {
+    let key = key.trim();
+    if key.is_empty() {
+        return Ok(None);
+    }
+    if key_target(key) != Some(target) {
+        return Err(Error::validation("unknown suggestion"));
+    }
+    Ok(Some(key))
+}
+
+/// Settle a suggestion (or a whole kind): it isn't suggested again.
+async fn settle(db: &PgPool, document_id: Uuid, key: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE documents SET dismissed_entries = array_append(dismissed_entries, $2)
+         WHERE id = $1 AND NOT ($2 = ANY(dismissed_entries))",
+    )
+    .bind(document_id)
+    .bind(key)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 fn date(s: &str) -> Option<NaiveDate> {
@@ -377,6 +466,7 @@ fn bill(kind: &str, x: &Extraction, currency: &str) -> Option<BillEntry> {
         .to_string();
     let currency = currency_or(&x.money.currency, currency);
     Some(BillEntry {
+        key: String::new(),
         payee,
         amount_minor: money::from_major(x.money.amount, &currency),
         currency,
@@ -454,6 +544,7 @@ async fn expense(
         .unwrap_or_default()
         .to_string();
     Ok(Some(ExpenseEntry {
+        key: String::new(),
         transaction_id: matched.as_ref().map(|m| m.0),
         account_id,
         amount_minor: amount,
@@ -475,8 +566,12 @@ async fn expense(
 }
 
 /// A contract or policy paid at a known interval.
-fn subscription(kind: &str, x: &Extraction, currency: &str) -> Option<SubscriptionEntry> {
-    let r = &x.recurring;
+fn subscription(
+    kind: &str,
+    r: &Recurring,
+    x: &Extraction,
+    currency: &str,
+) -> Option<SubscriptionEntry> {
     let interval = r.interval.trim();
     if !["contract", "insurance", "other"].contains(&kind)
         || r.amount <= 0.0
@@ -493,6 +588,7 @@ fn subscription(kind: &str, x: &Extraction, currency: &str) -> Option<Subscripti
         .collect();
     let currency = currency_or(&r.currency, currency);
     Some(SubscriptionEntry {
+        key: String::new(),
         name,
         amount_minor: money::from_major(r.amount, &currency),
         currency,
@@ -504,8 +600,7 @@ fn subscription(kind: &str, x: &Extraction, currency: &str) -> Option<Subscripti
 }
 
 /// An appointment with a date.
-fn event(x: &Extraction) -> Option<EventEntry> {
-    let a = &x.appointment;
+fn event(a: &Appointment, x: &Extraction) -> Option<EventEntry> {
     let date = date(&a.date)?;
     let title = [&a.title, &x.title]
         .into_iter()
@@ -515,6 +610,7 @@ fn event(x: &Extraction) -> Option<EventEntry> {
         .take(200)
         .collect();
     Some(EventEntry {
+        key: String::new(),
         title,
         date,
         time: parse_time(&a.time).map(|t| t.format("%H:%M").to_string()),
@@ -533,6 +629,7 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
     let household_id = v.household_id;
     super::get_document(db, v, document_id).await?;
     let target = entry.target();
+    let key = checked_key(entry.key(), target)?.map(str::to_string);
     if !apps::enabled(db, household_id)
         .await?
         .contains(target.app())
@@ -681,6 +778,9 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
             ev.id
         }
     };
+    if let Some(key) = &key {
+        settle(db, document_id, key).await?;
+    }
     let apps = apps::enabled(db, household_id).await?;
     links(db, household_id, document_id, apps)
         .await?
@@ -701,18 +801,18 @@ async fn link(db: &PgPool, target: Target, id: Uuid, document_id: Uuid) -> Resul
     Ok(())
 }
 
-/// Don't suggest this kind of entry for the document again.
-pub async fn dismiss(db: &PgPool, v: &Viewer, document_id: Uuid, target: Target) -> Result<()> {
+/// Don't suggest this entry (`key`, e.g. `event:1`) again, or without a key, this whole kind of
+/// entry.
+pub async fn dismiss(
+    db: &PgPool,
+    v: &Viewer,
+    document_id: Uuid,
+    target: Target,
+    key: Option<&str>,
+) -> Result<()> {
     super::get_document(db, v, document_id).await?;
-    sqlx::query(
-        "UPDATE documents SET dismissed_entries = array_append(dismissed_entries, $2)
-         WHERE id = $1 AND NOT ($2 = ANY(dismissed_entries))",
-    )
-    .bind(document_id)
-    .bind(target.as_str())
-    .execute(db)
-    .await?;
-    Ok(())
+    let key = checked_key(key.unwrap_or_default(), target)?.unwrap_or(target.as_str());
+    settle(db, document_id, key).await
 }
 
 /// The entry stays; it is no longer linked to the document.
@@ -837,35 +937,36 @@ mod tests {
             notice_days: 60,
             ..Default::default()
         };
-        let s = subscription("contract", &e, "CHF").unwrap();
+        let s = subscription("contract", &e.recurring, &e, "CHF").unwrap();
         assert_eq!((s.name.as_str(), s.amount_minor), ("Swisscom", 5990));
         assert_eq!(s.notice_days, Some(60));
         e.recurring.interval = String::new();
-        assert!(subscription("contract", &e, "CHF").is_none());
+        assert!(subscription("contract", &e.recurring, &e, "CHF").is_none());
         e.recurring.interval = "month".into();
-        assert!(subscription("receipt", &e, "CHF").is_none());
+        assert!(subscription("receipt", &e.recurring, &e, "CHF").is_none());
     }
 
     #[test]
     fn events_need_a_date() {
         let mut e = x();
-        assert!(event(&e).is_none());
+        assert!(event(&e.appointment, &e).is_none());
         e.appointment = Appointment {
             title: "Dentist".into(),
             date: "2027-01-12".into(),
             time: "14:30".into(),
             location: "Rue du Marché 4".into(),
         };
-        let ev = event(&e).unwrap();
+        let ev = event(&e.appointment, &e).unwrap();
         assert_eq!(ev.time.as_deref(), Some("14:30"));
         e.appointment.time = "afternoon".into();
-        assert_eq!(event(&e).unwrap().time, None);
+        assert_eq!(event(&e.appointment, &e).unwrap().time, None);
     }
 
     #[test]
     fn what_is_created_on_its_own() {
         let b = |exact| {
             Entry::Bill(BillEntry {
+                key: String::new(),
                 payee: "x".into(),
                 amount_minor: 1,
                 currency: "CHF".into(),
@@ -881,6 +982,7 @@ mod tests {
         assert!(automatic(&b(false), AutoEntries::Confident, 0.95));
         assert!(!automatic(&b(true), AutoEntries::Off, 1.0));
         let ev = Entry::Event(EventEntry {
+            key: String::new(),
             title: "x".into(),
             date: NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
             time: None,
@@ -888,5 +990,38 @@ mod tests {
             tz: None,
         });
         assert!(!automatic(&ev, AutoEntries::Confident, 1.0));
+    }
+
+    #[test]
+    fn readings_old_and_new_give_their_payments_and_appointments() {
+        let mut e = x();
+        // An older reading: one of each.
+        e.recurring.name = "Ménage".into();
+        assert_eq!(e.payments().len(), 1);
+        assert_eq!(e.appointments().len(), 1);
+        // A newer one: its lists.
+        e.recurrings = vec![
+            Recurring {
+                name: "Ménage".into(),
+                ..Default::default()
+            },
+            Recurring {
+                name: "RC".into(),
+                ..Default::default()
+            },
+        ];
+        let names: Vec<&str> = e.payments().iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["Ménage", "RC"]);
+    }
+
+    #[test]
+    fn keys_name_a_kind_of_entry() {
+        assert_eq!(key_target("event:1"), Some(Target::Event));
+        assert_eq!(key_target("subscription:0"), Some(Target::Subscription));
+        assert_eq!(key_target("event"), None);
+        assert_eq!(key_target("event:x"), None);
+        assert_eq!(key_target("nope:1"), None);
+        assert!(checked_key("event:1", Target::Bill).is_err());
+        assert_eq!(checked_key(" ", Target::Bill).unwrap(), None);
     }
 }

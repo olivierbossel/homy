@@ -117,7 +117,7 @@ export function DocumentEntries({ documentId }: { documentId: string }) {
         </ul>
       )}
       {data.suggestions.map((s) => (
-        <Suggestion key={s.target} documentId={documentId} entry={s} />
+        <Suggestion key={s.key || s.target} documentId={documentId} entry={s} />
       ))}
     </section>
   );
@@ -172,7 +172,7 @@ function Suggestion({ documentId, entry }: { documentId: string; entry: Document
           disabled={dismiss.isPending}
           onClick={() =>
             dismiss.mutate(
-              { documentId, target: e.target },
+              { documentId, target: e.target, key: e.key || undefined },
               { onError: (err) => toast.error(errorMessage(err, t)) },
             )
           }

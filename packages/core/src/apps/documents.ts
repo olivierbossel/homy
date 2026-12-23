@@ -443,10 +443,19 @@ export function useDismissDocumentEntry() {
   const api = useApi();
   const refresh = useRefreshEntries();
   return useMutation({
-    mutationFn: async ({ documentId, target }: { documentId: string; target: EntryTarget }) =>
+    /** `key` dismisses one suggestion (`event:1`); without it, every one of `target`. */
+    mutationFn: async ({
+      documentId,
+      target,
+      key,
+    }: {
+      documentId: string;
+      target: EntryTarget;
+      key?: string;
+    }) =>
       unwrap(
         await api.POST("/api/documents/{id}/entries/{target}/dismiss", {
-          params: { path: { id: documentId, target } },
+          params: { path: { id: documentId, target }, query: key ? { key } : {} },
         }),
       ),
     onSuccess: (_, { documentId, target }) => refresh(documentId, target),

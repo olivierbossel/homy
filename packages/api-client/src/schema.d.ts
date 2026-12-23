@@ -1178,7 +1178,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop suggesting this kind of entry for the document. */
+        /** Stop suggesting an entry for the document: one suggestion, or this whole kind of entry. */
         post: operations["dismiss_entry"];
         delete?: never;
         options?: never;
@@ -3799,6 +3799,11 @@ export interface components {
             iban?: string;
             /** Format: date */
             issue_date?: string | null;
+            /**
+             * @description Which of the document's suggestions this is (`event:1`): once added, that one isn't
+             *     suggested again while the others stay.
+             */
+            key?: string;
             payee: string;
             reference?: string;
         };
@@ -4492,6 +4497,11 @@ export interface components {
         EventEntry: {
             /** Format: date */
             date: string;
+            /**
+             * @description Which of the document's suggestions this is (`event:1`): once added, that one isn't
+             *     suggested again while the others stay.
+             */
+            key?: string;
             location?: string;
             /** @description `HH:MM`; none for the whole day. */
             time?: string | null;
@@ -4533,6 +4543,11 @@ export interface components {
             /** Format: uuid */
             category_id?: string | null;
             currency: string;
+            /**
+             * @description Which of the document's suggestions this is (`event:1`): once added, that one isn't
+             *     suggested again while the others stay.
+             */
+            key?: string;
             matched?: null | components["schemas"]["MatchedTransaction"];
             payee?: string;
             /**
@@ -4561,8 +4576,13 @@ export interface components {
         ExternalStorage: "off" | "admins" | "owners";
         /** @description What the reader found in a file. */
         Extraction: {
-            /** @description For a letter that sets an appointment or a deadline. */
+            /**
+             * @description For a letter that sets an appointment or a deadline (older readings; see
+             *     [`Extraction::appointments`]).
+             */
             appointment?: components["schemas"]["Appointment"];
+            /** @description Each appointment or deadline the document sets. */
+            appointments?: components["schemas"]["Appointment"][];
             /** @description For a receipt: its expense category, from the household's list, or empty. */
             category?: string;
             /** Format: float */
@@ -4579,8 +4599,13 @@ export interface components {
             people?: string[];
             /** @description Payment data comes from a Swiss QR-bill (exact, not guessed). */
             qr_bill?: boolean;
-            /** @description For a contract or policy that is paid regularly. */
+            /**
+             * @description For a contract or policy that is paid regularly. Older readings hold one here; newer
+             *     ones use `recurrings` (see [`Extraction::payments`]).
+             */
             recurring?: components["schemas"]["Recurring"];
+            /** @description Each regular payment the document sets: a letter can cover several policies. */
+            recurrings?: components["schemas"]["Recurring"][];
             summary?: string;
             tags?: string[];
             text?: string;
@@ -6522,6 +6547,11 @@ export interface components {
             ends_on?: string | null;
             /** @description `week`, `month`, `quarter` or `year`. */
             interval: string;
+            /**
+             * @description Which of the document's suggestions this is (`event:1`): once added, that one isn't
+             *     suggested again while the others stay.
+             */
+            key?: string;
             name: string;
             /** Format: int32 */
             notice_days?: number | null;
@@ -9281,7 +9311,10 @@ export interface operations {
     };
     dismiss_entry: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The suggestion (e.g. `event:1`); every suggestion of the kind when absent. */
+                key?: string;
+            };
             header?: never;
             path: {
                 target: components["schemas"]["EntryTarget"];

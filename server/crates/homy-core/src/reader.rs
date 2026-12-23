@@ -86,12 +86,45 @@ pub struct Extraction {
     /// For a receipt: its expense category, from the household's list, or empty.
     #[serde(default)]
     pub category: String,
-    /// For a contract or policy that is paid regularly.
+    /// For a contract or policy that is paid regularly. Older readings hold one here; newer
+    /// ones use `recurrings` (see [`Extraction::payments`]).
     #[serde(default)]
     pub recurring: Recurring,
-    /// For a letter that sets an appointment or a deadline.
+    /// For a letter that sets an appointment or a deadline (older readings; see
+    /// [`Extraction::appointments`]).
     #[serde(default)]
     pub appointment: Appointment,
+    /// Each regular payment the document sets: a letter can cover several policies.
+    #[serde(default)]
+    pub recurrings: Vec<Recurring>,
+    /// Each appointment or deadline the document sets.
+    #[serde(default)]
+    pub appointments: Vec<Appointment>,
+}
+
+/// Most regular payments or appointments read from one document.
+pub const MAX_PER_KIND: usize = 5;
+
+impl Extraction {
+    /// The regular payments the document sets, from a newer reading's list or an older one's
+    /// single payment.
+    pub fn payments(&self) -> Vec<&Recurring> {
+        if self.recurrings.is_empty() {
+            vec![&self.recurring]
+        } else {
+            self.recurrings.iter().take(MAX_PER_KIND).collect()
+        }
+    }
+
+    /// The appointments the document sets, from a newer reading's list or an older one's single
+    /// appointment.
+    pub fn appointments(&self) -> Vec<&Appointment> {
+        if self.appointments.is_empty() {
+            vec![&self.appointment]
+        } else {
+            self.appointments.iter().take(MAX_PER_KIND).collect()
+        }
+    }
 }
 
 /// A regular payment a contract sets.
@@ -345,10 +378,13 @@ fn extraction_schema(hints: &Hints) -> Value {
     }
     if hints.recurring {
         add(
-            "recurring",
+            "recurrings",
             json!({
+                "type": "array",
+                "maxItems": MAX_PER_KIND,
+                "description": "Each regular payment the document sets, for contracts and policies (subscription, insurance premium, rent): one per policy or contract when it covers several; empty otherwise",
+                "items": {
                 "type": "object",
-                "description": "Only for contracts and policies paid regularly (subscription, insurance premium, rent); otherwise empty strings and 0",
                 "properties": {
                     "name": { "type": "string", "description": "What is paid for, e.g. \"Swisscom inOne\"" },
                     "amount": { "type": "number", "description": "Amount per interval, major units" },
@@ -360,15 +396,19 @@ fn extraction_schema(hints: &Hints) -> Value {
                 },
                 "required": ["name", "amount", "currency", "interval", "start_date", "notice_days", "end_date"],
                 "additionalProperties": false
+                }
             }),
         );
     }
     if hints.appointment {
         add(
-            "appointment",
+            "appointments",
             json!({
+                "type": "array",
+                "maxItems": MAX_PER_KIND,
+                "description": "Each appointment or deadline the document sets for the household; empty otherwise",
+                "items": {
                 "type": "object",
-                "description": "Only when the document sets an appointment or a deadline for the household; otherwise empty strings",
                 "properties": {
                     "title": { "type": "string", "description": "Short, e.g. \"Dentist – Dr Rossi\"" },
                     "date": { "type": "string", "description": "YYYY-MM-DD or empty" },
@@ -377,6 +417,7 @@ fn extraction_schema(hints: &Hints) -> Value {
                 },
                 "required": ["title", "date", "time", "location"],
                 "additionalProperties": false
+                }
             }),
         );
     }
@@ -784,6 +825,11 @@ impl Reader<'_> {
                 x.folder = truncate(x.folder.trim(), 500).to_string();
                 x.category = truncate(x.category.trim(), 80).to_string();
                 x.recurring.currency = x.recurring.currency.trim().to_uppercase();
+                x.recurrings.truncate(MAX_PER_KIND);
+                for r in &mut x.recurrings {
+                    r.currency = r.currency.trim().to_uppercase();
+                }
+                x.appointments.truncate(MAX_PER_KIND);
                 Ok(Ok((x, out.usage)))
             }
             Err(homy_ai::AiError::Unsupported(m)) => Ok(Err(m)),

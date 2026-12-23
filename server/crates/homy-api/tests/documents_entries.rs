@@ -593,3 +593,119 @@ async fn the_assistant_only_uses_accounts_the_member_sees(db: PgPool) {
     assert!(!err, "{v}");
     assert_eq!(v["created"]["amount_minor"], -1250);
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_letter_with_two_policies_and_two_dates_suggests_each(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let mut x = reading("insurance", 0.8);
+    let premium = |name: &str, amount: f64| {
+        json!({ "name": name, "amount": amount, "currency": "CHF", "interval": "year",
+                "start_date": "2027-01-01", "notice_days": 90, "end_date": "" })
+    };
+    x["recurrings"] = json!([
+        premium("Vaudoise ménage", 312.0),
+        premium("Vaudoise RC", 128.0)
+    ]);
+    x["appointments"] = json!([
+        { "title": "Visite de l'expert", "date": "2027-01-12", "time": "10:00", "location": "" },
+        { "title": "Renouvellement", "date": "2027-11-30", "time": "", "location": "" }
+    ]);
+    let doc = read_as(&app, &state, &t, "polices.txt", x).await;
+    let keys = |e: &Value| -> Vec<String> {
+        e["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["key"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let e = entries(&app, &t, &doc).await;
+    assert_eq!(
+        keys(&e),
+        ["subscription:0", "subscription:1", "event:0", "event:1"]
+    );
+    assert_eq!(e["suggestions"][1]["name"], "Vaudoise RC");
+    assert_eq!(e["suggestions"][1]["amount_minor"], 12800);
+
+    // Adding one policy leaves the other suggested.
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/documents/{doc}/entries"),
+        Some(&t),
+        Some(e["suggestions"][0].clone()),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let e = entries(&app, &t, &doc).await;
+    assert_eq!(keys(&e), ["subscription:1", "event:0", "event:1"]);
+    assert_eq!(e["links"].as_array().unwrap().len(), 1);
+
+    // One appointment dismissed, by its key; a key of another kind is refused.
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/documents/{doc}/entries/event/dismiss?key=event:0"),
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 204);
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/documents/{doc}/entries/bill/dismiss?key=event:1"),
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 400);
+    let mut wrong = e["suggestions"][0].clone();
+    wrong["key"] = json!("event:1");
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/documents/{doc}/entries"),
+        Some(&t),
+        Some(wrong),
+    )
+    .await;
+    assert_eq!(r.status, 400);
+    assert_eq!(
+        keys(&entries(&app, &t, &doc).await),
+        ["subscription:1", "event:1"]
+    );
+
+    // The assistant adds the other policy and the other appointment by their keys.
+    let tok = send(
+        &app,
+        "POST",
+        "/api/tokens",
+        Some(&t),
+        Some(json!({"name": "agent"})),
+    )
+    .await;
+    let agent = tok.json["secret"].as_str().unwrap().to_string();
+    let (err, v) = tool(
+        &app,
+        &agent,
+        "add_document_entry",
+        json!({"id": doc, "target": "event", "key": "event:1"}),
+    )
+    .await;
+    assert!(!err, "{v}");
+    assert_eq!(v["created"]["title"], "Renouvellement");
+    let (err, v) = tool(
+        &app,
+        &agent,
+        "add_document_entry",
+        json!({"id": doc, "target": "subscription", "key": "subscription:1"}),
+    )
+    .await;
+    assert!(!err, "{v}");
+    assert_eq!(v["created"]["title"], "Vaudoise RC");
+    let e = entries(&app, &t, &doc).await;
+    assert_eq!(e["suggestions"], json!([]));
+    assert_eq!(e["links"].as_array().unwrap().len(), 3);
+}
