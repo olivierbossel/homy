@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accountType="ch.homy"
+    android:icon="@drawable/homy_calendar_account"
+    android:smallIcon="@drawable/homy_calendar_account"
+    android:label="@string/homy_calendar_account" />

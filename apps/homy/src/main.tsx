@@ -1,4 +1,11 @@
-import { HomyProvider, initI18n, PhoneBackupProvider, usePhoneBackupSession } from "@homy/core";
+import {
+  CalendarDeviceProvider,
+  HomyProvider,
+  initI18n,
+  PhoneBackupProvider,
+  useCalendarDeviceSession,
+  usePhoneBackupSession,
+} from "@homy/core";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -7,6 +14,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { initialLanguage, saveLanguage } from "@/lib/language";
 import { initTheme } from "@/lib/theme";
+import { detectCalendarDevice } from "@/platform/calendar-device";
 import { detectPhone } from "@/platform/phone-backup";
 import { webStorage } from "@/platform/storage";
 import { router } from "@/router";
@@ -29,20 +37,29 @@ function PhoneSession() {
   return null;
 }
 
+/** Signing out removes the Homy calendar account from the phone. */
+function CalendarDeviceSession() {
+  useCalendarDeviceSession();
+  return null;
+}
+
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("missing #root");
 const root = createRoot(rootEl);
-void detectPhone().then((phone) =>
+void Promise.all([detectPhone(), detectCalendarDevice()]).then(([phone, calendarDevice]) =>
   root.render(
     <StrictMode>
       <I18nextProvider i18n={i18n}>
         <HomyProvider storage={webStorage} defaultServerUrl={defaultServer}>
           <PhoneBackupProvider adapter={phone}>
-            <PhoneSession />
-            <TooltipProvider>
-              <RouterProvider router={router} />
-              <Toaster position="top-center" />
-            </TooltipProvider>
+            <CalendarDeviceProvider adapter={calendarDevice}>
+              <PhoneSession />
+              <CalendarDeviceSession />
+              <TooltipProvider>
+                <RouterProvider router={router} />
+                <Toaster position="top-center" />
+              </TooltipProvider>
+            </CalendarDeviceProvider>
           </PhoneBackupProvider>
         </HomyProvider>
       </I18nextProvider>

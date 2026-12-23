@@ -1,0 +1,12 @@
+[package]
+name = "tauri-plugin-homy-calendar"
+version = "0.1.0"
+description = "Homy calendars on Android: a system account that syncs CalDAV both ways"
+edition = "2024"
+links = "tauri-plugin-homy-calendar"
+
+[dependencies]
+tauri = { version = "2" }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

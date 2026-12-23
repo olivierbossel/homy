@@ -13,11 +13,12 @@ use homy_core::{
         self, Event, FeedStatus, FeedToken, IcsImportResult, NewEvent, Occurrence, RangeQuery,
         SkipOccurrence, UpdateEvent,
         calendars::{self as cals, Calendar, NewCalendar, UpdateCalendar},
+        profiles,
     },
     households::Role,
     spaces::Space,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -41,6 +42,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(calendar_feed_ics))
         .routes(routes!(list_app_passwords, create_app_password))
         .routes(routes!(revoke_app_password))
+        .routes(routes!(create_device_profile))
+        .routes(routes!(device_profile))
 }
 
 /// The calendars the member can see: the Family's and their own.
@@ -254,6 +257,62 @@ async fn revoke_app_password(
 ) -> Result<StatusCode> {
     auth::revoke_app_password(&s.db, &a, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, ToSchema)]
+struct NewDeviceProfile {
+    /// The device, e.g. "Ana's iPhone"; it names the app password.
+    name: String,
+    /// The address the app reaches this server at; the device uses the same one.
+    server_url: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DeviceProfileLink {
+    /// Path of the profile on this server, to open in the system browser. Works once, for 15
+    /// minutes, without a session.
+    path: String,
+}
+
+/// A one-use link to an Apple configuration profile that adds my calendars to an iPhone, iPad or
+/// Mac.
+#[utoipa::path(post, path = "/calendar/devices/profile", tag = "calendar",
+    request_body = NewDeviceProfile, responses((status = 201, body = DeviceProfileLink)))]
+async fn create_device_profile(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewDeviceProfile>,
+) -> Result<(StatusCode, Json<DeviceProfileLink>)> {
+    let token = profiles::create_link(&s.db, &a, &input.name, &input.server_url).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(DeviceProfileLink {
+            path: format!("/api/calendar/profile/{token}.mobileconfig"),
+        }),
+    ))
+}
+
+/// The configuration profile behind a link; makes its app password. No session needed.
+#[utoipa::path(get, path = "/calendar/profile/{file}", tag = "calendar",
+    responses((status = 200, content_type = "application/x-apple-aspen-config", body = String),
+        (status = 404)))]
+async fn device_profile(
+    State(s): State<AppState>,
+    Path(file): Path<String>,
+) -> Result<impl IntoResponse> {
+    let token = file.strip_suffix(".mobileconfig").unwrap_or(&file);
+    let body = profiles::redeem(&s.db, token).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/x-apple-aspen-config"),
+            (header::CACHE_CONTROL, "no-store"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"homy-calendars.mobileconfig\"",
+            ),
+        ],
+        body,
+    ))
 }
 
 /// Send due event reminders to linked chats every minute, for as long as the server runs.

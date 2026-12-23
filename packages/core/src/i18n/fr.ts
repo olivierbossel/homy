@@ -1569,6 +1569,28 @@ export const fr: Messages = {
       family: "Famille",
       mine: "Moi",
     },
+    device: {
+      title: "Cet appareil",
+      offer: "Ajouter les calendriers Homy à cet appareil ({{device}})",
+      offerHint: "Voyez-les et modifiez-les dans le calendrier de l’appareil, avec les rappels.",
+      add: "Ajouter les calendriers",
+      addTo: "Ajouter à cet appareil ({{device}})",
+      dismiss: "Plus tard",
+      appleHint:
+        "Homy ouvre un profil avec votre compte de calendrier. Installez-le dans Réglages (sur Mac, Réglages Système → Confidentialité et sécurité → Profils).",
+      androidHint:
+        "Ajoute un compte Homy à Android : toutes les apps de calendrier affichent vos calendriers.",
+      opened: "Profil ouvert. Installez-le pour terminer.",
+      connected: "Sur ce téléphone",
+      connectedHint: "Synchronisé avec {{account}}.",
+      lastSync: "Dernière synchronisation le {{date}}",
+      syncNow: "Synchroniser",
+      remove: "Retirer de ce téléphone",
+      removed: "Calendriers Homy retirés de ce téléphone",
+      added: "Calendriers Homy ajoutés à ce téléphone",
+      permission:
+        "Autorisez l’accès au calendrier dans les réglages Android pour ajouter les calendriers Homy.",
+    },
     sync: {
       button: "Synchroniser",
       title: "Synchroniser avec vos appareils",

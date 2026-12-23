@@ -1341,6 +1341,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tauri-plugin-homy-calendar",
  "tauri-plugin-homy-photos",
  "tauri-plugin-opener",
 ]
@@ -3167,6 +3168,14 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
+]
+
+[[package]]
+name = "tauri-plugin-homy-calendar"
+version = "0.1.0"
+dependencies = [
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

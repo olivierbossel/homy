@@ -3,6 +3,7 @@
 pub mod calendars;
 pub mod dav;
 pub mod ics;
+pub mod profiles;
 pub mod reminders;
 pub mod tools;
 

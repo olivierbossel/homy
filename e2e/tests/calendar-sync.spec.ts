@@ -32,8 +32,12 @@ test("a member connects a device with an app password and revokes it", async ({ 
   const dialog = page.getByRole("dialog", { name: "Sync with your devices" });
 
   // The CalDAV details a device asks for.
-  await expect(dialog.getByRole("textbox", { name: "Server", exact: true })).toHaveValue(`${API_URL}/dav/`);
-  await expect(dialog.getByRole("textbox", { name: "User name", exact: true })).toHaveValue(owner.email);
+  await expect(dialog.getByRole("textbox", { name: "Server", exact: true })).toHaveValue(
+    `${API_URL}/dav/`,
+  );
+  await expect(dialog.getByRole("textbox", { name: "User name", exact: true })).toHaveValue(
+    owner.email,
+  );
   await expect(dialog.getByText("No app password yet.")).toBeVisible();
 
   // One app password per device; the secret shows once and signs a device in.

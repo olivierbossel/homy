@@ -674,3 +674,123 @@ async fn reminders_go_to_chats_once(db: PgPool) {
         1
     );
 }
+
+/// GET a path without a session; status and body.
+async fn get_plain(app: &Router, path: &str) -> (u16, String) {
+    let (status, _ct, body) = send_raw(
+        app,
+        Request::builder().uri(path).body(Body::empty()).unwrap(),
+    )
+    .await;
+    (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn apple_profile_links_work_once(db: PgPool) {
+    let app = test_app(db.clone());
+    let t = owner(&app).await;
+    let new = |server: &str| json!({"name": "Ana's iPhone", "server_url": server});
+
+    // The server address must be http(s).
+    let r = send(
+        &app,
+        "POST",
+        "/api/calendar/devices/profile",
+        Some(&t),
+        Some(new("homy.local")),
+    )
+    .await;
+    assert_eq!(r.status, 400);
+
+    let r = send(
+        &app,
+        "POST",
+        "/api/calendar/devices/profile",
+        Some(&t),
+        Some(new("https://homy.example.org:8443/")),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let path = r.json["path"].as_str().unwrap().to_string();
+    assert!(path.starts_with("/api/calendar/profile/") && path.ends_with(".mobileconfig"));
+    let passwords = send(&app, "GET", "/api/calendar/app-passwords", Some(&t), None).await;
+    assert_eq!(
+        passwords.json.as_array().unwrap().len(),
+        0,
+        "made on download"
+    );
+
+    // Opened without a session: a CalDAV account with a working app password.
+    let (status, body) = get_plain(&app, &path).await;
+    assert_eq!(status, 200);
+    assert!(body.contains("<string>com.apple.caldav.account</string>"));
+    assert!(body.contains("<string>homy.example.org</string>"));
+    assert!(body.contains("<integer>8443</integer>"));
+    assert!(body.contains("<string>owner@example.com</string>"));
+    let secret = body
+        .split("<key>CalDAVPassword</key>")
+        .nth(1)
+        .and_then(|s| s.split("<string>").nth(1))
+        .and_then(|s| s.split("</string>").next())
+        .unwrap()
+        .to_string();
+    let r = dav(
+        &app,
+        "PROPFIND",
+        "/dav/",
+        &("owner@example.com".into(), secret),
+        &[("depth", "0")],
+        "",
+    )
+    .await;
+    assert_eq!(r.status, 207);
+    let passwords = send(&app, "GET", "/api/calendar/app-passwords", Some(&t), None).await;
+    assert_eq!(passwords.json[0]["name"], "Ana's iPhone");
+
+    // Once only.
+    assert_eq!(get_plain(&app, &path).await.0, 404);
+    assert_eq!(
+        get_plain(&app, "/api/calendar/profile/hcp_nope.mobileconfig")
+            .await
+            .0,
+        404
+    );
+
+    // Expired links and links of a member without Calendar don't work either.
+    let r = send(
+        &app,
+        "POST",
+        "/api/calendar/devices/profile",
+        Some(&t),
+        Some(new("https://homy.example.org")),
+    )
+    .await;
+    let expired = r.json["path"].as_str().unwrap().to_string();
+    sqlx::query("UPDATE calendar_profile_links SET expires_at = now() - interval '1 minute' WHERE used_at IS NULL")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(get_plain(&app, &expired).await.0, 404);
+
+    let r = send(
+        &app,
+        "POST",
+        "/api/calendar/devices/profile",
+        Some(&t),
+        Some(new("https://homy.example.org")),
+    )
+    .await;
+    let off = r.json["path"].as_str().unwrap().to_string();
+    let r = send(
+        &app,
+        "PUT",
+        "/api/households/current/apps",
+        Some(&t),
+        Some(json!({"enabled": ["contacts"]})),
+    )
+    .await;
+    assert!(r.status < 300, "{:?}", r.json);
+    assert_eq!(get_plain(&app, &off).await.0, 404);
+    let passwords = send(&app, "GET", "/api/calendar/app-passwords", Some(&t), None).await;
+    assert_eq!(passwords.status, 404, "Calendar is off");
+}

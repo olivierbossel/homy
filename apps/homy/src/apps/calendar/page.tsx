@@ -78,7 +78,7 @@ import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { CalendarList, CalendarPicker, CalendarSettingsSheet, calStyle } from "./calendars";
 import { RemindersField } from "./reminders";
-import { SyncDialog } from "./sync";
+import { DeviceOffer, SyncDialog } from "./sync";
 
 // ---------------------------------------------------------------- date helpers (local days)
 
@@ -322,6 +322,7 @@ export function CalendarPage() {
         </section>
 
         <div className="grid content-start gap-4">
+          <DeviceOffer />
           <DayAgenda
             day={selected}
             items={byDay.get(selected) ?? []}
