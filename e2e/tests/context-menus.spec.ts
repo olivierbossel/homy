@@ -154,8 +154,12 @@ test("files: right click a photo to compress it or show it in Photos", async ({ 
     })
     .toBe(true);
 
+  // The compressed photo is a JPEG now.
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^garden\.jpg/ })).toBeVisible();
+
   // Keyboard users get the same actions from the row's "…" button.
-  await page.getByRole("button", { name: "Actions for garden.png" }).click();
+  await page.getByRole("button", { name: "Actions for garden.jpg" }).click();
   await page.getByRole("menuitem", { name: "Show in Photos" }).click();
   await expect(page).toHaveURL(/\/photos/);
   await expect(page.getByRole("dialog")).toBeVisible();
