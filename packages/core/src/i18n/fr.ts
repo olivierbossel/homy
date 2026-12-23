@@ -830,6 +830,12 @@ export const fr: Messages = {
       invoices_other: "{{count}} factures",
       subscriptions_one: "{{count}} abonnement",
       subscriptions_other: "{{count}} abonnements",
+      budgets_one: "{{count}} budget mensuel",
+      budgets_other: "{{count}} budgets mensuels",
+      budget_months_one: "{{count}} budget d’un mois",
+      budget_months_other: "{{count}} budgets d’un mois",
+      budget_items_one: "{{count}} dépense prévue",
+      budget_items_other: "{{count}} dépenses prévues",
       assistant_conversations_one: "{{count}} conversation",
       assistant_conversations_other: "{{count}} conversations",
     },
@@ -837,7 +843,8 @@ export const fr: Messages = {
   spaces: {
     newSpace: "Nouvel espace…",
     newSpaceTitle: "Nouvel espace",
-    newSpaceHint: "Donnez-lui un nom et choisissez qui en fait partie. Seules ces personnes verront ce qu’il contient.",
+    newSpaceHint:
+      "Donnez-lui un nom et choisissez qui en fait partie. Seules ces personnes verront ce qu’il contient.",
     newSpacePlaceholder: "Parents",
     roleOf: "Ce que {{name}} peut faire",
     created: "Espace créé",

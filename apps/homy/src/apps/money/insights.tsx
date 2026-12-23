@@ -158,7 +158,8 @@ export function AlertsCard() {
           <Settings2 className="size-4" />
         </Link>
       </header>
-      <AlertsList space={useViewSpace()[0]} />
+      {/* Alerts are things to act on: every space, whichever the overview shows. */}
+      <AlertsList />
     </section>
   );
 }
