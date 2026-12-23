@@ -6440,6 +6440,298 @@
         }
       }
     },
+    "/api/scans": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Start a scan: pages are added one photo at a time, then saved as one PDF document.",
+        "operationId": "create_scan",
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{id}": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "operationId": "get_scan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Throw a scan away with its photos.",
+        "operationId": "delete_scan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/scans/{id}/finish": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Save the pages as one PDF document; the scan is closed.",
+        "operationId": "finish_scan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishScan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{id}/pages": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Add a photo as the scan's last page. The page outline is found in it.",
+        "operationId": "add_scan_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanPhotoForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{id}/pages/{page_id}": {
+      "delete": {
+        "tags": [
+          "documents"
+        ],
+        "operationId": "delete_scan_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Move a page's corners, turn it, change its colour mode or its position.",
+        "operationId": "update_scan_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateScanPage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scans/{id}/pages/{page_id}/image": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "A page's photo or the preview of the finished page, as JPEG.",
+        "operationId": "scan_page_image",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`preview` (the finished page, default) or `photo` (the upright photo).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which picture of a page.",
+              "enum": [
+                "photo",
+                "preview"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JPEG",
+            "content": {
+              "image/jpeg": {}
+            }
+          }
+        }
+      }
+    },
     "/api/shopping/items/{id}": {
       "delete": {
         "tags": [
@@ -10428,6 +10720,42 @@
           }
         }
       },
+      "FinishScan": {
+        "type": "object",
+        "description": "Where the finished document goes.",
+        "properties": {
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "`mine` or `family` (default: the member's preference)."
+              }
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Folder": {
         "type": "object",
         "required": [
@@ -12186,6 +12514,17 @@
           }
         }
       },
+      "Mode": {
+        "type": "string",
+        "description": "How a page is rendered.",
+        "enum": [
+          "auto",
+          "color",
+          "gray",
+          "bw",
+          "original"
+        ]
+      },
       "ModelCapability": {
         "type": "string",
         "description": "What a local model can be used for.",
@@ -13823,6 +14162,24 @@
           }
         }
       },
+      "Point": {
+        "type": "object",
+        "description": "A corner, as a fraction of the image's width (`x`) and height (`y`), from the top left.",
+        "required": [
+          "x",
+          "y"
+        ],
+        "properties": {
+          "x": {
+            "type": "number",
+            "format": "float"
+          },
+          "y": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
       "Preferences": {
         "type": "object",
         "description": "A member's own settings; they follow them across devices and into chat.",
@@ -14038,6 +14395,101 @@
           },
           "rule": {
             "$ref": "#/components/schemas/CategoryRule"
+          }
+        }
+      },
+      "Scan": {
+        "type": "object",
+        "required": [
+          "id",
+          "pages",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScanPage"
+            }
+          }
+        }
+      },
+      "ScanPage": {
+        "type": "object",
+        "required": [
+          "id",
+          "ord",
+          "width",
+          "height",
+          "corners",
+          "detected",
+          "rotation",
+          "mode",
+          "version"
+        ],
+        "properties": {
+          "corners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "The page's corners as fractions of the photo, clockwise from the top left."
+          },
+          "detected": {
+            "type": "boolean",
+            "description": "Whether the page outline was found (otherwise the corners are the whole photo)."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "ord": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Position in the document, from 0."
+          },
+          "rotation": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Clockwise quarter turns applied after straightening: 0, 90, 180 or 270."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Changes with every edit; previews are cached by it."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Size of the stored photo."
+          }
+        }
+      },
+      "ScanPhotoForm": {
+        "type": "object",
+        "description": "A photo for a scan.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary"
           }
         }
       },
@@ -15836,6 +16288,46 @@
               "null"
             ],
             "description": "Only for children."
+          }
+        }
+      },
+      "UpdateScanPage": {
+        "type": "object",
+        "description": "A change to a page; absent fields stay as they are.",
+        "properties": {
+          "corners": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            }
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Mode"
+              }
+            ]
+          },
+          "ord": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Move the page to this position (from 0)."
+          },
+          "rotation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
