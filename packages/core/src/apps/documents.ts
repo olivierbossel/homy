@@ -2,10 +2,14 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi, useSession } from "../provider";
 import type { Space, SpaceFilter } from "../spaces";
+import { useAppEnabled } from "./index";
 
 export type Document = Schemas["Document"];
 export type DocumentDetail = Schemas["DocumentDetail"];
 export type Folder = Schemas["Folder"];
+export type DocumentSettings = Schemas["DocumentSettings"];
+export type DocumentPreferences = Schemas["DocumentPreferences"];
+export type DocumentSort = Schemas["DocumentSort"];
 
 export interface DocumentFilters {
   q?: string;
@@ -13,6 +17,8 @@ export interface DocumentFilters {
   tag?: string;
   kind?: string;
   space?: SpaceFilter;
+  /** Order without a search: document date (default), date added or title. */
+  sort?: DocumentSort;
   limit?: number;
   offset?: number;
 }
@@ -31,6 +37,12 @@ export const documentKinds = [
   "warranty",
   "manual",
   "letter",
+  "payslip",
+  "prescription",
+  "vehicle",
+  "school",
+  "travel",
+  "recipe",
   "other",
 ] as const;
 export type DocumentKind = (typeof documentKinds)[number];
@@ -42,6 +54,8 @@ const docKeys = {
   file: (hid: string | null, id: string) => ["documents", hid, "file", id] as const,
   folders: (hid: string | null) => ["documents", hid, "folders"] as const,
   tags: (hid: string | null) => ["documents", hid, "tags"] as const,
+  settings: (hid: string | null) => ["documents", hid, "settings"] as const,
+  preferences: (hid: string | null) => ["documents", hid, "preferences"] as const,
 };
 
 function clean(f: DocumentFilters) {
@@ -223,6 +237,151 @@ export function useDeleteTag() {
     mutationFn: async (tag: string) =>
       unwrap(await api.DELETE("/api/tags/{tag}", { params: { path: { tag } } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: docKeys.all(hid) }),
+  });
+}
+
+/** Take a document out of the folder Homy filed it in; it stays where the member leaves it. */
+export function useUnfileDocument() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST("/api/documents/{id}/unfile", { params: { path: { id } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: docKeys.all(hid) }),
+  });
+}
+
+/** File every unfiled document the member can see by the household's rules. */
+export function useOrganizeDocuments() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/documents/organize")),
+    onSuccess: () => qc.invalidateQueries({ queryKey: docKeys.all(hid) }),
+  });
+}
+
+/** Move a document into a folder (or out of any, with `null`), as its member's choice. */
+export function useMoveDocument() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({ id, folder_id }: { id: string; folder_id: string | null }) =>
+      unwrap(
+        await api.PATCH("/api/documents/{id}", { params: { path: { id } }, body: { folder_id } }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: docKeys.all(hid) }),
+  });
+}
+
+/** A folder's full path ("Finance/Taxes/2026"), from the folder list. */
+export function folderPath(folders: readonly Folder[], id: string | null | undefined): string {
+  const parts: string[] = [];
+  let f = folders.find((x) => x.id === id);
+  // A cycle can't happen on the server; the bound keeps a stale list from looping anyway.
+  for (let i = 0; f && i < 32; i++) {
+    parts.unshift(f.name);
+    const parent = f.parent_id;
+    f = parent ? folders.find((x) => x.id === parent) : undefined;
+  }
+  return parts.join("/");
+}
+
+/**
+ * The folder the Standard preset gives each kind, as the server files it (`filing::standard`):
+ * the placeholder of the household's rules. `{year}`, `{person}` and `{issuer}` come from the
+ * document.
+ */
+export const standardFolders: Record<"en" | "fr", Partial<Record<DocumentKind, string>>> = {
+  en: {
+    invoice: "Bills/{year}",
+    receipt: "Bills/{year}",
+    statement: "Finance/Bank/{year}",
+    tax: "Finance/Taxes/{year}",
+    payslip: "Finance/Payslips/{person}",
+    contract: "Contracts/{issuer}",
+    insurance: "Insurance/{issuer}",
+    id: "Identity/{person}",
+    certificate: "Identity/{person}/Certificates",
+    medical: "Health/{person}",
+    prescription: "Health/{person}/Prescriptions",
+    warranty: "Purchases/Warranties",
+    manual: "Purchases/Manuals",
+    letter: "Letters/{year}",
+    vehicle: "Vehicles",
+    school: "Work & school/{person}",
+    travel: "Travel/{year}",
+    recipe: "Recipes",
+  },
+  fr: {
+    invoice: "Factures/{year}",
+    receipt: "Factures/{year}",
+    statement: "Finances/Banque/{year}",
+    tax: "Finances/Impôts/{year}",
+    payslip: "Finances/Salaires/{person}",
+    contract: "Contrats/{issuer}",
+    insurance: "Assurances/{issuer}",
+    id: "Identité/{person}",
+    certificate: "Identité/{person}/Certificats",
+    medical: "Santé/{person}",
+    prescription: "Santé/{person}/Ordonnances",
+    warranty: "Achats/Garanties",
+    manual: "Achats/Modes d’emploi",
+    letter: "Courrier/{year}",
+    vehicle: "Véhicules",
+    school: "Travail et école/{person}",
+    travel: "Voyages/{year}",
+    recipe: "Recettes",
+  },
+};
+
+/** The household's Documents settings: filing, tags, duplicates and the scan mode. */
+export function useDocumentSettings() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("documents");
+  return useQuery({
+    queryKey: docKeys.settings(hid),
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/documents/settings")),
+  });
+}
+
+/** Change the household's Documents settings (owner and admins). */
+export function useSetDocumentSettings() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (body: DocumentSettings) =>
+      unwrap(await api.PUT("/api/documents/settings", { body })),
+    onSuccess: (data) => qc.setQueryData(docKeys.settings(hid), data),
+  });
+}
+
+/** My own Documents preferences: chat filing, scanner and how the list looks. */
+export function useDocumentPreferences() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("documents");
+  return useQuery({
+    queryKey: docKeys.preferences(hid),
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/documents/preferences")),
+  });
+}
+
+export function useSetDocumentPreferences() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (body: DocumentPreferences) =>
+      unwrap(await api.PUT("/api/documents/preferences", { body })),
+    onSuccess: (data) => qc.setQueryData(docKeys.preferences(hid), data),
   });
 }
 

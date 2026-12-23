@@ -2708,6 +2708,21 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "Without search words: `date` (default), `added` or `title`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How the document list is sorted.",
+              "enum": [
+                "date",
+                "added",
+                "title"
+              ]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2762,6 +2777,126 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/organize": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "File the documents the member can see that aren't in a folder yet, by the household's rules.",
+        "operationId": "organize_documents",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organized"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/preferences": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "The member's own Documents preferences.",
+        "operationId": "get_document_preferences",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPreferences"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "documents"
+        ],
+        "operationId": "set_document_preferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentPreferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPreferences"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/settings": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "The household's Documents settings.",
+        "operationId": "get_document_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Change the household's Documents settings (owner and admins).",
+        "operationId": "set_document_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSettings"
                 }
               }
             }
@@ -2894,6 +3029,41 @@
             "content": {
               "application/octet-stream": {}
             }
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/unfile": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Undo an automatic filing: the document leaves its folder and stays where it is from then on.",
+        "operationId": "unfile_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not filed automatically"
           }
         }
       }
@@ -9175,6 +9345,33 @@
           }
         }
       },
+      "AutoTags": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "boolean",
+            "description": "Tag who issued the document (`swisscom`).",
+            "default": true
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Most tags added to one document (1 to 10).",
+            "default": 5,
+            "minimum": 0
+          },
+          "prefer_known": {
+            "type": "boolean",
+            "description": "Ask the AI to reuse the household's tags.",
+            "default": true
+          },
+          "year": {
+            "type": "boolean",
+            "description": "Tag the document's year (`2026`).",
+            "default": false
+          }
+        }
+      },
       "BackedUp": {
         "type": "object",
         "required": [
@@ -9517,6 +9714,14 @@
             "$ref": "#/components/schemas/WhatsappStatus"
           }
         }
+      },
+      "ChatFiling": {
+        "type": "string",
+        "description": "What happens to photos of documents a member sends in a chat or to the Inbox.",
+        "enum": [
+          "auto",
+          "review"
+        ]
       },
       "Chore": {
         "type": "object",
@@ -10327,10 +10532,15 @@
           "mime",
           "size_bytes",
           "awaiting_approval",
+          "auto_filed",
           "created_at",
           "updated_at"
         ],
         "properties": {
+          "auto_filed": {
+            "type": "boolean",
+            "description": "Put in its folder by the household's rules (the move can be undone)."
+          },
           "awaiting_approval": {
             "type": "boolean",
             "description": "Waiting for a guardian to share it with the Family."
@@ -10345,6 +10555,17 @@
               "null"
             ],
             "format": "date"
+          },
+          "duplicate_of": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DuplicateOf",
+                "description": "After an upload: the document that already holds the same file, when the household asks\nto be told."
+              }
+            ]
           },
           "filename": {
             "type": "string"
@@ -10453,6 +10674,105 @@
           }
         }
       },
+      "DocumentPreferences": {
+        "type": "object",
+        "description": "A member's own Documents preferences.",
+        "properties": {
+          "auto_crop": {
+            "type": "boolean",
+            "description": "Look for each page's outline (off: the whole photo is the page).",
+            "default": true
+          },
+          "chat_filing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChatFiling"
+              }
+            ],
+            "default": "auto"
+          },
+          "scan_mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Mode",
+                "description": "Colour mode of pages this member scans; `None` uses the household's."
+              }
+            ],
+            "default": null
+          },
+          "show_folders": {
+            "type": "boolean",
+            "description": "Show the folder tree next to the list.",
+            "default": true
+          },
+          "sort": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentSort"
+              }
+            ],
+            "default": "date"
+          }
+        }
+      },
+      "DocumentSettings": {
+        "type": "object",
+        "description": "The household's Documents settings.",
+        "properties": {
+          "filing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Filing"
+              }
+            ],
+            "default": {
+              "preset": "standard",
+              "rules": {},
+              "create_folders": true,
+              "language": "en"
+            }
+          },
+          "scan_mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mode",
+                "description": "Colour mode of newly scanned pages, unless a member chose their own."
+              }
+            ],
+            "default": "auto"
+          },
+          "tags": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AutoTags"
+              }
+            ],
+            "default": {
+              "issuer": true,
+              "year": false,
+              "max": 5,
+              "prefer_known": true
+            }
+          },
+          "warn_duplicates": {
+            "type": "boolean",
+            "description": "Say so when an uploaded file is already in Documents.",
+            "default": true
+          }
+        }
+      },
+      "DocumentSort": {
+        "type": "string",
+        "description": "How the document list is sorted.",
+        "enum": [
+          "date",
+          "added",
+          "title"
+        ]
+      },
       "DownloadFormat": {
         "type": "string",
         "description": "What Download gives.",
@@ -10473,6 +10793,23 @@
               "$ref": "#/components/schemas/Photo"
             },
             "description": "Best first: the largest image, then the largest file."
+          }
+        }
+      },
+      "DuplicateOf": {
+        "type": "object",
+        "description": "Another document with the same file.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -10704,6 +11041,10 @@
             "type": "string",
             "description": "Document date, YYYY-MM-DD or empty."
           },
+          "folder": {
+            "type": "string",
+            "description": "For a document of kind `other`: the existing folder that fits it, or empty."
+          },
           "issuer": {
             "type": "string",
             "description": "Who sent or issued it (a company, an office, a person), or empty."
@@ -10713,6 +11054,13 @@
           },
           "money": {
             "$ref": "#/components/schemas/Money"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Household members the document is about (as the AI was given their names)."
           },
           "qr_bill": {
             "type": "boolean",
@@ -10965,6 +11313,43 @@
           }
         }
       },
+      "Filing": {
+        "type": "object",
+        "properties": {
+          "create_folders": {
+            "type": "boolean",
+            "description": "Create the folders a rule names when they don't exist yet.",
+            "default": true
+          },
+          "language": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FolderLanguage"
+              }
+            ],
+            "default": "en"
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset"
+              }
+            ],
+            "default": "standard"
+          },
+          "rules": {
+            "type": "object",
+            "description": "Rules that replace the preset's, by kind: a path such as `Finance/Taxes/{year}`, or an\nempty string to leave that kind where it is. Placeholders: `{year}`, `{person}`, `{issuer}`.",
+            "default": {},
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "FinishScan": {
         "type": "object",
         "description": "Where the finished document goes.",
@@ -11036,6 +11421,14 @@
             "format": "uuid"
           }
         }
+      },
+      "FolderLanguage": {
+        "type": "string",
+        "description": "Folder names are in this language.",
+        "enum": [
+          "en",
+          "fr"
+        ]
       },
       "ForgetAssets": {
         "type": "object",
@@ -13704,6 +14097,20 @@
           }
         }
       },
+      "Organized": {
+        "type": "object",
+        "required": [
+          "moved"
+        ],
+        "properties": {
+          "moved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Documents that went into a folder.",
+            "minimum": 0
+          }
+        }
+      },
       "PauseJobs": {
         "type": "object",
         "required": [
@@ -14494,6 +14901,15 @@
             "description": "IANA time zone, e.g. Europe/Zurich."
           }
         }
+      },
+      "Preset": {
+        "type": "string",
+        "description": "A set of filing rules.",
+        "enum": [
+          "standard",
+          "minimal",
+          "off"
+        ]
       },
       "Profile": {
         "type": "string",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlightSnippet, scanCornersValid } from "./documents";
+import { highlightSnippet, scanCornersValid, folderPath, type Folder } from "./documents";
 
 describe("highlightSnippet", () => {
   it("marks words that start with a query word", () => {
@@ -42,5 +42,26 @@ describe("scanCornersValid", () => {
     expect(scanCornersValid([...page].reverse())).toBe(false);
     expect(scanCornersValid([{ x: -0.1, y: 0 }, tr, br, bl])).toBe(false);
     expect(scanCornersValid(page.slice(0, 3))).toBe(false);
+  });
+});
+
+describe("folderPath", () => {
+  const f = (id: string, name: string, parent_id: string | null) =>
+    ({ id, name, parent_id, document_count: 0 }) as unknown as Folder;
+  const folders = [f("a", "Finance", null), f("b", "Taxes", "a"), f("c", "2026", "b")];
+
+  it("joins a folder's ancestors", () => {
+    expect(folderPath(folders, "c")).toBe("Finance/Taxes/2026");
+    expect(folderPath(folders, "a")).toBe("Finance");
+  });
+
+  it("is empty for no folder or one it doesn't know", () => {
+    expect(folderPath(folders, null)).toBe("");
+    expect(folderPath(folders, "zz")).toBe("");
+  });
+
+  it("stops on a cycle in a stale list", () => {
+    const loop = [f("x", "X", "y"), f("y", "Y", "x")];
+    expect(folderPath(loop, "x").split("/").length).toBe(32);
   });
 });

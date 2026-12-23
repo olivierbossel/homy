@@ -2,6 +2,8 @@ import {
   type Document,
   type DocumentKind,
   documentKinds,
+  type Folder,
+  folderPath,
   formatBytes,
   formatDate,
   highlightSnippet,
@@ -14,22 +16,31 @@ import {
   useDeleteTag,
   useDocument,
   useDocumentFile,
+  useDocumentPreferences,
   useDocuments,
   useFolders,
+  useMoveDocument,
   useRenameTag,
   useTags,
+  useUnfileDocument,
   useUpdateDocument,
   useUpdateFolder,
   useUploadDocument,
 } from "@homy/core";
 import {
+  ChevronRight,
   Download,
   File as FileIcon,
   FileText,
+  Folder as FolderIcon,
+  FolderInput,
+  FolderMinus,
+  FolderOpen,
   FolderPlus,
   ImageIcon,
   Loader2,
   MoreHorizontal,
+  Pencil,
   ScanLine,
   Search,
   Tags,
@@ -43,6 +54,16 @@ import { canPreview, FilePreview } from "@/components/file-preview";
 import { AwaitingMark, PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import {
   Dialog,
   DialogContent,
@@ -80,6 +101,10 @@ import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { Scanner } from "./scanner";
+import { DocumentSettingsButton } from "./settings";
+
+/** What a dragged document carries, so folders take it and the page's file drop ignores it. */
+const DOC_DRAG = "application/x-homy-document";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -106,26 +131,31 @@ export function DocumentsPage() {
   const defaultSpace = useDefaultSpace();
   const target: Space = space === "all" ? defaultSpace : space;
   const [openId, setOpenId] = useState<string | null>(null);
-  // A link (the assistant, a contact) asks for a document.
+  // A link (the assistant, a contact, Settings → Apps) asks for a document or the settings.
   const linked = useOpenParam("/documents");
   useEffect(() => {
-    if (linked) setOpenId(linked.id);
+    if (linked && linked.id !== "settings") setOpenId(linked.id);
   }, [linked]);
   const [dragging, setDragging] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [folderDialog, setFolderDialog] = useState<{ id?: string; name: string } | null>(null);
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const [deleting, setDeleting] = useState<Document | null>(null);
+  const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
 
+  const prefs = useDocumentPreferences().data;
+  const showTree = prefs?.show_folders ?? true;
   const search = useDebounced(q.trim(), 250);
-  const docs = useDocuments({ q: search, folder_id: folderId, tag, space });
+  const docs = useDocuments({ q: search, folder_id: folderId, tag, space, sort: prefs?.sort });
   const folders = useFolders().data ?? [];
   const tags = useTags().data ?? [];
   const upload = useUploadDocument();
+  const move = useMoveDocument();
   const deleteFolder = useDeleteFolder();
+  const deleteDoc = useDeleteDocument();
 
   const currentFolder = folders.find((f) => f.id === folderId);
-  const childFolders = folders.filter((f) => (f.parent_id ?? undefined) === folderId);
   const breadcrumb = useMemo(() => {
     const path = [];
     let f = currentFolder;
@@ -144,7 +174,7 @@ export function DocumentsPage() {
     let ok = 0;
     for (const file of list) {
       try {
-        await upload.mutateAsync({
+        const doc = await upload.mutateAsync({
           file,
           filename: file.name,
           folder_id: folderId,
@@ -152,6 +182,11 @@ export function DocumentsPage() {
           space: target,
         });
         ok++;
+        const same = doc.duplicate_of;
+        if (same)
+          toast.info(t("docs.duplicate", { title: same.title }), {
+            action: { label: t("docs.openDuplicate"), onClick: () => setOpenId(same.id) },
+          });
       } catch (err) {
         toast.error(`${file.name}: ${errorMessage(err, t)}`);
       }
@@ -175,6 +210,44 @@ export function DocumentsPage() {
     }
     setDragging(dragDepth.current > 0);
   };
+
+  /** Put a document in a folder (or none), as the member's choice. */
+  const moveTo = (id: string, folder: string | null) =>
+    move.mutate(
+      { id, folder_id: folder },
+      {
+        onSuccess: () =>
+          toast.success(
+            folder ? t("docs.moved", { path: folderPath(folders, folder) }) : t("docs.movedOut"),
+          ),
+        onError: (err) => toast.error(errorMessage(err, t)),
+      },
+    );
+
+  const removeFolder = (f: Folder) =>
+    deleteFolder.mutate(f.id, {
+      onSuccess: () => {
+        if (folderId === f.id || breadcrumb.some((b) => b.id === f.id))
+          setFolderId(f.parent_id ?? undefined);
+        toast.success(t("docs.deleteFolderHint"));
+      },
+      onError: (err) => toast.error(errorMessage(err, t)),
+    });
+
+  const tree = (onPicked?: () => void) => (
+    <FolderTree
+      folders={folders}
+      current={folderId}
+      onSelect={(id) => {
+        setFolderId(id);
+        onPicked?.();
+      }}
+      onDropDocument={moveTo}
+      onNew={(parentId) => setFolderDialog({ name: "", parentId })}
+      onRename={(f) => setFolderDialog({ id: f.id, name: f.name })}
+      onDelete={removeFolder}
+    />
+  );
 
   const items = docs.data?.items ?? [];
   const filtered = !!(search || folderId || tag || space !== "all");
@@ -209,6 +282,7 @@ export function DocumentsPage() {
           }}
         />
         <div className="flex gap-2">
+          <DocumentSettingsButton initiallyOpen={linked?.id === "settings"} />
           {/* Icons only on a phone, where the title takes the width. */}
           <Button
             variant="secondary"
@@ -237,158 +311,171 @@ export function DocumentsPage() {
         />
       </header>
 
-      <div className="panel grid gap-4 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <SpaceFilterTabs value={space} onChange={setSpace} />
-          <div className="relative min-w-56 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t("docs.search")}
-              aria-label={t("docs.search")}
-              className="h-11 rounded-full pl-10"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip active={!folderId} onClick={() => setFolderId(undefined)}>
-            {t("docs.all")}
-          </Chip>
-          {breadcrumb.map((f) => (
-            <Chip key={f.id} active={f.id === folderId} onClick={() => setFolderId(f.id)}>
-              {f.name}
-            </Chip>
-          ))}
-          {currentFolder && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-9 rounded-full"
-                  aria-label={currentFolder.name}
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem
-                  onSelect={() =>
-                    setFolderDialog({ id: currentFolder.id, name: currentFolder.name })
-                  }
-                >
-                  {t("docs.rename")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() =>
-                    deleteFolder.mutate(currentFolder.id, {
-                      onSuccess: () => {
-                        setFolderId(currentFolder.parent_id ?? undefined);
-                        toast.success(t("docs.deleteFolderHint"));
-                      },
-                      onError: (err) => toast.error(errorMessage(err, t)),
-                    })
-                  }
-                >
-                  {t("docs.deleteFolder")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {childFolders.length > 0 && <span className="mx-1 h-5 w-px bg-border" aria-hidden />}
-          {childFolders.map((f) => (
-            <Chip key={f.id} onClick={() => setFolderId(f.id)} muted>
-              {f.name}
-              <span className="tabular-nums text-muted-foreground">{f.document_count}</span>
-            </Chip>
-          ))}
-          <Button
-            variant="ghost"
-            className="h-9 rounded-full px-3 text-muted-foreground"
-            onClick={() => setFolderDialog({ name: "" })}
+      <div className={cn("grid items-start gap-4", showTree && "lg:grid-cols-[17rem_1fr]")}>
+        {showTree && (
+          <nav
+            aria-label={t("docs.folders")}
+            className="panel sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto p-3 lg:block"
           >
-            <FolderPlus />
-            {t("docs.newFolder")}
-          </Button>
-        </div>
-
-        {tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {tags.slice(0, 12).map((tc) => (
-              <button
-                key={tc.tag}
-                type="button"
-                onClick={() => setTag(tag === tc.tag ? undefined : tc.tag)}
-                aria-pressed={tag === tc.tag}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-xs transition-colors",
-                  tag === tc.tag
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground hover:bg-accent",
-                )}
-              >
-                #{tc.tag}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setManagingTags(true)}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <Tags className="size-3.5" />
-              {t("docs.manageTags")}
-            </button>
-          </div>
+            {tree()}
+          </nav>
         )}
-      </div>
 
-      <section className="panel overflow-hidden" aria-busy={docs.isFetching}>
-        {docs.isLoading ? (
-          <div className="grid gap-3 p-5">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-14 rounded-2xl" />
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          filtered ? (
-            <p className="px-6 py-14 text-center text-muted-foreground">{t("docs.noResults")}</p>
-          ) : (
-            <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-              <span className="tile size-14" style={tileStyle("documents")}>
-                <FileText className="size-6" strokeWidth={1.5} />
-              </span>
-              <div>
-                <p className="text-lg font-medium">{t("docs.emptyTitle")}</p>
-                <p className="mx-auto mt-1 max-w-sm text-muted-foreground">{t("docs.emptyBody")}</p>
+        <div className="grid min-w-0 gap-4">
+          <div className="panel grid gap-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-3">
+              <SpaceFilterTabs value={space} onChange={setSpace} />
+              <div className="relative min-w-56 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder={t("docs.search")}
+                  aria-label={t("docs.search")}
+                  className="h-11 rounded-full pl-10"
+                />
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
               <Button
-                variant="outline"
-                className="h-11 rounded-full px-5"
-                onClick={() => inputRef.current?.click()}
+                variant="secondary"
+                className={cn("h-9 rounded-full px-3.5", showTree && "lg:hidden")}
+                onClick={() => setFoldersOpen(true)}
               >
-                <Upload />
-                {t("docs.upload")}
+                <FolderOpen />
+                {t("docs.folders")}
+              </Button>
+              <Chip active={!folderId} onClick={() => setFolderId(undefined)}>
+                {t("docs.all")}
+              </Chip>
+              {breadcrumb.map((f) => (
+                <Chip key={f.id} active={f.id === folderId} onClick={() => setFolderId(f.id)}>
+                  {f.name}
+                </Chip>
+              ))}
+              {currentFolder && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-9 rounded-full"
+                      aria-label={currentFolder.name}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        setFolderDialog({ id: currentFolder.id, name: currentFolder.name })
+                      }
+                    >
+                      {t("docs.rename")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => removeFolder(currentFolder)}
+                    >
+                      {t("docs.deleteFolder")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <Button
+                variant="ghost"
+                className="h-9 rounded-full px-3 text-muted-foreground"
+                onClick={() => setFolderDialog({ name: "", parentId: folderId })}
+              >
+                <FolderPlus />
+                {t("docs.newFolder")}
               </Button>
             </div>
-          )
-        ) : (
-          <ul className="divide-y divide-border/60">
-            {items.map((d) => (
-              <DocumentRow
-                key={d.id}
-                doc={d}
-                query={search}
-                locale={i18n.language}
-                onOpen={() => setOpenId(d.id)}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+
+            {tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {tags.slice(0, 12).map((tc) => (
+                  <button
+                    key={tc.tag}
+                    type="button"
+                    onClick={() => setTag(tag === tc.tag ? undefined : tc.tag)}
+                    aria-pressed={tag === tc.tag}
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-xs transition-colors",
+                      tag === tc.tag
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-secondary text-secondary-foreground hover:bg-accent",
+                    )}
+                  >
+                    #{tc.tag}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setManagingTags(true)}
+                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Tags className="size-3.5" />
+                  {t("docs.manageTags")}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <section className="panel overflow-hidden" aria-busy={docs.isFetching}>
+            {docs.isLoading ? (
+              <div className="grid gap-3 p-5">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-14 rounded-2xl" />
+                ))}
+              </div>
+            ) : items.length === 0 ? (
+              filtered ? (
+                <p className="px-6 py-14 text-center text-muted-foreground">
+                  {t("docs.noResults")}
+                </p>
+              ) : (
+                <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
+                  <span className="tile size-14" style={tileStyle("documents")}>
+                    <FileText className="size-6" strokeWidth={1.5} />
+                  </span>
+                  <div>
+                    <p className="text-lg font-medium">{t("docs.emptyTitle")}</p>
+                    <p className="mx-auto mt-1 max-w-sm text-muted-foreground">
+                      {t("docs.emptyBody")}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="h-11 rounded-full px-5"
+                    onClick={() => inputRef.current?.click()}
+                  >
+                    <Upload />
+                    {t("docs.upload")}
+                  </Button>
+                </div>
+              )
+            ) : (
+              <ul className="divide-y divide-border/60">
+                {items.map((d) => (
+                  <DocumentRow
+                    key={d.id}
+                    doc={d}
+                    folders={folders}
+                    query={search}
+                    locale={i18n.language}
+                    onOpen={() => setOpenId(d.id)}
+                    onMove={(folder) => moveTo(d.id, folder)}
+                    onDelete={() => setDeleting(d)}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
 
       {dragging && (
         <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-[1.75rem] border-2 border-dashed border-primary/40 bg-background/70 backdrop-blur-sm">
@@ -399,6 +486,19 @@ export function DocumentsPage() {
         </div>
       )}
 
+      <Sheet open={foldersOpen} onOpenChange={setFoldersOpen}>
+        <SheetContent
+          side="left"
+          className="gap-0 overflow-y-auto data-[side=left]:w-[85vw] data-[side=left]:sm:max-w-sm"
+        >
+          <SheetHeader className="border-b border-border p-6">
+            <SheetTitle>{t("docs.folders")}</SheetTitle>
+            <SheetDescription className="sr-only">{t("docs.folders")}</SheetDescription>
+          </SheetHeader>
+          <div className="p-3">{tree(() => setFoldersOpen(false))}</div>
+        </SheetContent>
+      </Sheet>
+
       <DocumentSheet id={openId} onClose={() => setOpenId(null)} />
       <TagManager
         open={managingTags}
@@ -408,23 +508,247 @@ export function DocumentsPage() {
       />
       <FolderDialog
         state={folderDialog}
-        parentId={folderId}
-        space={currentFolder ? undefined : target}
+        space={folderDialog?.parentId ? undefined : target}
         onClose={() => setFolderDialog(null)}
         onCreated={(id) => setFolderId(id)}
       />
+      <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("docs.delete")}</DialogTitle>
+            <DialogDescription>
+              {t("docs.deleteConfirm", { title: deleting?.title })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" className="rounded-full" onClick={() => setDeleting(null)}>
+              {t("docs.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              className="rounded-full"
+              disabled={deleteDoc.isPending}
+              onClick={() =>
+                deleting &&
+                deleteDoc.mutate(deleting.id, {
+                  onSuccess: () => setDeleting(null),
+                  onError: (err) => toast.error(errorMessage(err, t)),
+                })
+              }
+            >
+              {t("docs.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/**
+ * The household's folders as a tree: pick one to list what it holds, drop a document on it to
+ * move the document there, right click (or long press) for its actions.
+ */
+function FolderTree({
+  folders,
+  current,
+  onSelect,
+  onDropDocument,
+  onNew,
+  onRename,
+  onDelete,
+}: {
+  folders: Folder[];
+  current?: string;
+  onSelect: (id: string | undefined) => void;
+  onDropDocument: (documentId: string, folderId: string | null) => void;
+  onNew: (parentId?: string) => void;
+  onRename: (f: Folder) => void;
+  onDelete: (f: Folder) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const children = useMemo(() => {
+    const m = new Map<string | null, Folder[]>();
+    for (const f of folders) {
+      const list = m.get(f.parent_id ?? null) ?? [];
+      list.push(f);
+      m.set(f.parent_id ?? null, list);
+    }
+    for (const list of m.values())
+      list.sort((a, b) => a.name.localeCompare(b.name, i18n.language, { numeric: true }));
+    return m;
+  }, [folders, i18n.language]);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  // The folder being shown keeps its ancestors open.
+  useEffect(() => {
+    if (!current) return;
+    setOpen((prev) => {
+      const next = new Set(prev);
+      let f = folders.find((x) => x.id === current);
+      while (f?.parent_id) {
+        next.add(f.parent_id);
+        const parent = f.parent_id;
+        f = folders.find((x) => x.id === parent);
+      }
+      return next;
+    });
+  }, [current, folders]);
+  const toggle = (id: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const node = (f: Folder, depth: number): React.ReactNode => {
+    const kids = children.get(f.id) ?? [];
+    const expanded = open.has(f.id);
+    return (
+      <li key={f.id}>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <div>
+              <TreeRow
+                label={f.name}
+                count={f.document_count}
+                depth={depth}
+                active={current === f.id}
+                expanded={kids.length ? expanded : undefined}
+                onToggle={() => toggle(f.id)}
+                onSelect={() => onSelect(f.id)}
+                onDropDocument={(id) => onDropDocument(id, f.id)}
+              />
+            </div>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem onSelect={() => onSelect(f.id)}>
+              <FolderOpen />
+              {t("docs.open")}
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => onNew(f.id)}>
+              <FolderPlus />
+              {t("docs.newSubfolder")}
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => onRename(f)}>
+              <Pencil />
+              {t("docs.rename")}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem variant="destructive" onSelect={() => onDelete(f)}>
+              <Trash2 />
+              {t("docs.deleteFolder")}
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+        {expanded && kids.length > 0 && <ul>{kids.map((k) => node(k, depth + 1))}</ul>}
+      </li>
+    );
+  };
+
+  return (
+    <div className="grid gap-1">
+      <TreeRow
+        label={t("docs.allDocuments")}
+        depth={0}
+        active={!current}
+        onSelect={() => onSelect(undefined)}
+        onDropDocument={(id) => onDropDocument(id, null)}
+      />
+      <ul>{(children.get(null) ?? []).map((f) => node(f, 0))}</ul>
+      <Button
+        variant="ghost"
+        className="mt-1 h-9 justify-start rounded-xl px-3 text-muted-foreground"
+        onClick={() => onNew(current)}
+      >
+        <FolderPlus />
+        {t("docs.newFolder")}
+      </Button>
+    </div>
+  );
+}
+
+function TreeRow({
+  label,
+  count,
+  depth,
+  active,
+  expanded,
+  onToggle,
+  onSelect,
+  onDropDocument,
+}: {
+  label: string;
+  count?: number;
+  depth: number;
+  active: boolean;
+  /** `undefined`: nothing inside to show. */
+  expanded?: boolean;
+  onToggle?: () => void;
+  onSelect: () => void;
+  onDropDocument: (documentId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [over, setOver] = useState(false);
+  const takes = (e: DragEvent) => e.dataTransfer.types.includes(DOC_DRAG);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; moving stays reachable from the document's menu
+    <div
+      className={cn(
+        "flex items-center gap-1 rounded-xl pr-1 transition-colors",
+        active ? "bg-primary text-primary-foreground" : "hover:bg-accent",
+        over && "ring-2 ring-primary",
+      )}
+      style={{ paddingLeft: `${depth * 0.875}rem` }}
+      onDragOver={(e) => {
+        if (!takes(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        if (!takes(e)) return;
+        e.preventDefault();
+        setOver(false);
+        onDropDocument(e.dataTransfer.getData(DOC_DRAG));
+      }}
+    >
+      {expanded === undefined ? (
+        <span className="size-7 shrink-0" aria-hidden />
+      ) : (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-label={t(expanded ? "docs.collapse" : "docs.expand", { name: label })}
+          className="grid size-7 shrink-0 place-items-center rounded-lg opacity-70 hover:opacity-100"
+        >
+          <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-current={active ? "true" : undefined}
+        className="flex h-9 min-w-0 flex-1 items-center gap-2 text-left text-sm"
+      >
+        <FolderIcon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
+        <span className="truncate">{label}</span>
+        {count !== undefined && count > 0 && (
+          <span className="ml-auto text-xs tabular-nums opacity-70">{count}</span>
+        )}
+      </button>
     </div>
   );
 }
 
 function Chip({
   active,
-  muted,
   onClick,
   children,
 }: {
   active?: boolean;
-  muted?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -435,11 +759,7 @@ function Chip({
       aria-pressed={active}
       className={cn(
         "inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm transition-colors",
-        active
-          ? "bg-primary text-primary-foreground"
-          : muted
-            ? "bg-transparent ring-1 ring-border hover:bg-accent"
-            : "bg-secondary hover:bg-accent",
+        active ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
       )}
     >
       {children}
@@ -449,67 +769,123 @@ function Chip({
 
 function DocumentRow({
   doc,
+  folders,
   query,
   locale,
   onOpen,
+  onMove,
+  onDelete,
 }: {
   doc: Document;
+  folders: Folder[];
   query?: string;
   locale: string;
   onOpen: () => void;
+  onMove: (folderId: string | null) => void;
+  onDelete: () => void;
 }) {
   const { t } = useTranslation();
   const Icon = fileIcon(doc.mime);
   const date = doc.doc_date ?? doc.created_at;
+  const targets = useMemo(
+    () =>
+      folders
+        .filter((f) => f.id !== doc.folder_id)
+        .map((f) => ({ id: f.id, path: folderPath(folders, f.id) }))
+        .sort((a, b) => a.path.localeCompare(b.path, locale, { numeric: true })),
+    [folders, doc.folder_id, locale],
+  );
   return (
-    <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 focus-visible:outline-none sm:px-5"
-      >
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
-          <Icon className="size-5" strokeWidth={1.5} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="truncate font-medium">{doc.title}</span>
-            {doc.awaiting_approval ? (
-              <AwaitingMark label />
-            ) : (
-              <PrivateMark ownerId={doc.owner_id} />
-            )}
-            {doc.status === "pending" && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                <Loader2 className="size-3 animate-spin" />
-                {t("docs.reading")}
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <li>
+          <button
+            type="button"
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData(DOC_DRAG, doc.id);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onClick={onOpen}
+            className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 focus-visible:outline-none sm:px-5"
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
+              <Icon className="size-5" strokeWidth={1.5} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="truncate font-medium">{doc.title}</span>
+                {doc.awaiting_approval ? (
+                  <AwaitingMark label />
+                ) : (
+                  <PrivateMark ownerId={doc.owner_id} />
+                )}
+                {doc.status === "pending" && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                    <Loader2 className="size-3 animate-spin" />
+                    {t("docs.reading")}
+                  </span>
+                )}
+              </span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                <span>{t(`kinds.${doc.kind}`)}</span>
+                <span aria-hidden>·</span>
+                <span className="tabular-nums">{formatDate(date, locale)}</span>
+                <span aria-hidden className="hidden sm:inline">
+                  ·
+                </span>
+                <span className="hidden tabular-nums sm:inline">
+                  {formatBytes(doc.size_bytes, locale)}
+                </span>
+              </span>
+              {doc.snippet && <Snippet text={doc.snippet} page={doc.page} query={query ?? ""} />}
+            </span>
+            {doc.tags.length > 0 && (
+              <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">
+                {doc.tags.slice(0, 3).map((tg) => (
+                  <Badge key={tg} variant="secondary" className="rounded-full font-normal">
+                    #{tg}
+                  </Badge>
+                ))}
               </span>
             )}
-          </span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-            <span>{t(`kinds.${doc.kind}`)}</span>
-            <span aria-hidden>·</span>
-            <span className="tabular-nums">{formatDate(date, locale)}</span>
-            <span aria-hidden className="hidden sm:inline">
-              ·
-            </span>
-            <span className="hidden tabular-nums sm:inline">
-              {formatBytes(doc.size_bytes, locale)}
-            </span>
-          </span>
-          {doc.snippet && <Snippet text={doc.snippet} page={doc.page} query={query ?? ""} />}
-        </span>
-        {doc.tags.length > 0 && (
-          <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">
-            {doc.tags.slice(0, 3).map((tg) => (
-              <Badge key={tg} variant="secondary" className="rounded-full font-normal">
-                #{tg}
-              </Badge>
-            ))}
-          </span>
+          </button>
+        </li>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="max-w-72">
+        <ContextMenuItem onSelect={onOpen}>
+          <FileText />
+          {t("docs.open")}
+        </ContextMenuItem>
+        {targets.length > 0 && (
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <FolderInput />
+              {t("docs.moveTo")}
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
+              {targets.map((f) => (
+                <ContextMenuItem key={f.id} onSelect={() => onMove(f.id)}>
+                  <FolderIcon />
+                  <span className="truncate">{f.path}</span>
+                </ContextMenuItem>
+              ))}
+            </ContextMenuSubContent>
+          </ContextMenuSub>
         )}
-      </button>
-    </li>
+        {doc.folder_id && (
+          <ContextMenuItem onSelect={() => onMove(null)}>
+            <FolderMinus />
+            {t("docs.removeFromFolder")}
+          </ContextMenuItem>
+        )}
+        <ContextMenuSeparator />
+        <ContextMenuItem variant="destructive" onSelect={onDelete}>
+          <Trash2 />
+          {t("docs.delete")}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -718,6 +1094,7 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
   const doc = useDocument(id);
   const folders = useFolders().data ?? [];
   const update = useUpdateDocument();
+  const unfile = useUnfileDocument();
   const del = useDeleteDocument();
   const file = useDocumentFile(id, false);
   const [confirm, setConfirm] = useState(false);
@@ -767,6 +1144,33 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
         {d && (
           <div className="grid gap-6 px-6 pb-8">
             <Preview id={d.id} mime={d.mime} text={d.content_text} />
+
+            {d.auto_filed && d.folder_id && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-secondary/60 px-4 py-3 text-sm">
+                <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">
+                    {t("docs.filedIn", { path: folderPath(folders, d.folder_id) })}
+                  </span>
+                  <span className="block text-muted-foreground">{t("docs.filedBy")}</span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={unfile.isPending}
+                  onClick={() => {
+                    const path = folderPath(folders, d.folder_id);
+                    unfile.mutate(d.id, {
+                      onSuccess: () => toast.success(t("docs.unfiled", { path })),
+                      onError: (err) => toast.error(errorMessage(err, t)),
+                    });
+                  }}
+                >
+                  {t("docs.undoFiling")}
+                </Button>
+              </div>
+            )}
 
             <form
               className="grid gap-4 sm:grid-cols-2"
@@ -850,11 +1254,16 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">{t("docs.noFolder")}</SelectItem>
-                    {folders.map((f) => (
-                      <SelectItem key={f.id} value={f.id}>
-                        {f.name}
-                      </SelectItem>
-                    ))}
+                    {folders
+                      .map((f) => ({ id: f.id, path: folderPath(folders, f.id) }))
+                      .sort((a, b) =>
+                        a.path.localeCompare(b.path, i18n.language, { numeric: true }),
+                      )
+                      .map((f) => (
+                        <SelectItem key={f.id} value={f.id}>
+                          {f.path}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -952,15 +1361,21 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
   );
 }
 
+interface FolderDialogState {
+  /** The folder renamed; none for a new folder. */
+  id?: string;
+  name: string;
+  /** Where a new folder goes; none for the top level. */
+  parentId?: string;
+}
+
 function FolderDialog({
   state,
-  parentId,
   space,
   onClose,
   onCreated,
 }: {
-  state: { id?: string; name: string } | null;
-  parentId?: string;
+  state: FolderDialogState | null;
   /** Space of a new top-level folder; a subfolder follows its parent. */
   space?: Space;
   onClose: () => void;
@@ -985,7 +1400,7 @@ function FolderDialog({
               rename.mutate({ id: state.id, name }, { ...done, onSuccess: onClose });
             } else {
               create.mutate(
-                { name, parent_id: parentId ?? null, space: space ?? null },
+                { name, parent_id: state?.parentId ?? null, space: space ?? null },
                 {
                   ...done,
                   onSuccess: (f) => {

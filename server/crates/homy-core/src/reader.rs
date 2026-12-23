@@ -77,6 +77,12 @@ pub struct Extraction {
     /// Payment data comes from a Swiss QR-bill (exact, not guessed).
     #[serde(default)]
     pub qr_bill: bool,
+    /// Household members the document is about (as the AI was given their names).
+    #[serde(default)]
+    pub people: Vec<String>,
+    /// For a document of kind `other`: the existing folder that fits it, or empty.
+    #[serde(default)]
+    pub folder: String,
 }
 
 impl Extraction {
@@ -247,6 +253,8 @@ fn extraction_schema() -> Value {
             "summary": { "type": "string", "description": "One sentence: what this is and what (if anything) the household must do" },
             "text": { "type": "string", "description": "Full transcription of the text; empty when the text was given to you" },
             "confidence": { "type": "number", "description": "0-1: how sure you are of kind and key fields" },
+            "people": { "type": "array", "items": { "type": "string" }, "description": "Household members this document is about (names from the list given), or []" },
+            "folder": { "type": "string", "description": "Only when kind is other: the existing folder path from the list given that clearly fits, else empty" },
             "money": {
                 "type": "object",
                 "description": "For invoices, bills and receipts; otherwise empty strings and 0",
@@ -262,7 +270,7 @@ fn extraction_schema() -> Value {
                 "additionalProperties": false
             }
         },
-        "required": ["kind", "title", "issuer", "date", "tags", "summary", "text", "confidence", "money"],
+        "required": ["kind", "title", "issuer", "date", "tags", "summary", "text", "confidence", "people", "folder", "money"],
         "additionalProperties": false
     })
 }
@@ -299,6 +307,17 @@ pub fn apply_qr(x: &mut Extraction, q: &QrBill, ai_read: bool) {
         x.summary = q.message.clone();
     }
     x.confidence = if ai_read { x.confidence.max(0.95) } else { 1.0 };
+}
+
+/// Folders offered to the AI for documents of no known kind.
+const KNOWN_FOLDERS: usize = 150;
+
+/// What the AI is told about the household.
+#[derive(Debug, Default)]
+struct Hints {
+    tags: Vec<String>,
+    members: Vec<String>,
+    folders: Vec<String>,
 }
 
 /// The household's most used document tags, for the AI to reuse.
@@ -444,8 +463,8 @@ impl Reader<'_> {
             };
             match (provider, input) {
                 (Some(p), Some(input)) => {
-                    let tags = known_tags(self.db, self.household_id).await?;
-                    match self.classify(p.as_ref(), &f.filename, input, &tags).await {
+                    let hints = self.hints().await?;
+                    match self.classify(p.as_ref(), &f.filename, input, &hints).await {
                         Ok(Ok((e, usage))) => {
                             ai::record(
                                 self.db,
@@ -488,18 +507,67 @@ impl Reader<'_> {
         Ok(reading)
     }
 
+    /// Tags to reuse (when the household wants them reused), members and folders.
+    async fn hints(&self) -> Result<Hints> {
+        let settings = crate::documents::settings::get(self.db, self.household_id).await?;
+        let tags = if settings.tags.prefer_known {
+            known_tags(self.db, self.household_id).await?
+        } else {
+            Vec::new()
+        };
+        let members: Vec<String> = sqlx::query_scalar(
+            "SELECT u.name FROM household_members m JOIN users u ON u.id = m.user_id
+             WHERE m.household_id = $1 ORDER BY m.joined_at",
+        )
+        .bind(self.household_id)
+        .fetch_all(self.db)
+        .await?;
+        let mut folders: Vec<String> =
+            crate::documents::filing::paths(self.db, self.household_id, None)
+                .await?
+                .into_iter()
+                .map(|(_, p)| p)
+                .collect();
+        if let Some(u) = self.uploader {
+            folders.extend(
+                crate::documents::filing::paths(self.db, self.household_id, Some(u))
+                    .await?
+                    .into_iter()
+                    .map(|(_, p)| p),
+            );
+        }
+        folders.truncate(KNOWN_FOLDERS);
+        Ok(Hints {
+            tags,
+            members,
+            folders,
+        })
+    }
+
     async fn classify(
         &self,
         provider: &dyn homy_ai::AiProvider,
         filename: &str,
         input: AiInput,
-        tags: &[String],
+        hints: &Hints,
     ) -> Result<std::result::Result<(Extraction, homy_ai::Usage), String>> {
         let mut instructions = format!("File name: {filename}\n");
-        if !tags.is_empty() {
+        if !hints.tags.is_empty() {
             instructions.push_str(&format!(
                 "Tags the household already uses (prefer these when they fit): {}\n",
-                tags.join(", ")
+                hints.tags.join(", ")
+            ));
+        }
+        if !hints.members.is_empty() {
+            instructions.push_str(&format!(
+                "Household members (for `people`): {}\n",
+                hints.members.join(", ")
+            ));
+        }
+        if !hints.folders.is_empty() {
+            instructions.push_str(&format!(
+                "Existing folders (for `folder`): {}\n",
+                hints.folders.join(" | ")
             ));
         }
         let mut attachments = Vec::new();
@@ -532,6 +600,8 @@ impl Reader<'_> {
                 x.confidence = x.confidence.clamp(0.0, 1.0);
                 x.money.currency = x.money.currency.trim().to_uppercase();
                 x.issuer = truncate(x.issuer.trim(), 200).to_string();
+                x.people.truncate(5);
+                x.folder = truncate(x.folder.trim(), 500).to_string();
                 Ok(Ok((x, out.usage)))
             }
             Err(homy_ai::AiError::Unsupported(m)) => Ok(Err(m)),

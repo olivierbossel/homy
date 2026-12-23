@@ -1,7 +1,9 @@
 //! Household documents: blobs, folders, tags, indexing and hybrid search.
 
 pub mod chunks;
+pub mod filing;
 pub mod scans;
+pub mod settings;
 pub mod tools;
 
 use crate::ai::{self, AiDefaults};
@@ -9,11 +11,11 @@ use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
 use crate::models::Models;
 use crate::new_id;
-use crate::reader::{self, MIN_TEXT, Options, Reader};
+use crate::reader::{self, Extraction, MIN_TEXT, Options, Reader};
 use crate::spaces::{self, Scope, Space, SpaceFilter, Viewer};
 use crate::storage::Stores;
 use bytes::Bytes;
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 use sqlx::types::Json;
@@ -39,11 +41,24 @@ pub const KINDS: &[&str] = &[
     "warranty",
     "manual",
     "letter",
+    "payslip",
+    "prescription",
+    "vehicle",
+    "school",
+    "travel",
+    "recipe",
     "other",
 ];
 
 /// Passages embedded in one request.
 const EMBED_BATCH: usize = 32;
+
+/// Another document with the same file.
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+pub struct DuplicateOf {
+    pub id: Uuid,
+    pub title: String,
+}
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct Document {
@@ -63,8 +78,14 @@ pub struct Document {
     pub owner_id: Option<Uuid>,
     /// Waiting for a guardian to share it with the Family.
     pub awaiting_approval: bool,
+    /// Put in its folder by the household's rules (the move can be undone).
+    pub auto_filed: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// After an upload: the document that already holds the same file, when the household asks
+    /// to be told.
+    #[sqlx(skip)]
+    pub duplicate_of: Option<DuplicateOf>,
     /// With a search: the passage that matched best.
     #[sqlx(skip)]
     pub snippet: Option<String>,
@@ -98,6 +119,9 @@ pub struct DocumentQuery {
     /// `all` (default), `mine` or `family`.
     #[param(inline)]
     pub space: Option<SpaceFilter>,
+    /// Without search words: `date` (default), `added` or `title`.
+    #[param(inline)]
+    pub sort: Option<settings::DocumentSort>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -175,7 +199,8 @@ pub struct TagCount {
 
 const SELECT: &str = "SELECT d.id, d.folder_id, d.title, d.kind, d.doc_date, d.notes, d.tags, \
      d.status, f.filename, f.mime, f.size_bytes, d.owner_id, \
-     (d.family_requested_at IS NOT NULL) AS awaiting_approval, d.created_at, d.updated_at \
+     (d.family_requested_at IS NOT NULL) AS awaiting_approval, d.auto_filed, d.created_at, \
+     d.updated_at \
      FROM documents d JOIN files f ON f.id = d.file_id";
 
 /// Trim, lowercase, dedupe; at most 20 tags of 40 characters.
@@ -261,8 +286,8 @@ pub async fn upload(
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, tags, created_by,
-                                owner_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                                owner_id, folder_set_by_member, tags_set_by_member)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $4 IS NOT NULL, cardinality($7) > 0)",
     )
     .bind(doc_id)
     .bind(household_id)
@@ -282,7 +307,29 @@ pub async fn upload(
     .await?;
     tx.commit().await?;
     spaces::set_awaiting(db, "documents", doc_id, awaiting).await?;
-    get_document(db, v, doc_id).await
+    let mut doc = get_document(db, v, doc_id).await?;
+    if settings::get(db, household_id).await?.warn_duplicates {
+        doc.duplicate_of = duplicate_of(db, v, doc_id).await?;
+    }
+    Ok(doc)
+}
+
+/// Another document the member can see with the same bytes.
+async fn duplicate_of(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Option<DuplicateOf>> {
+    Ok(sqlx::query_as(&format!(
+        "SELECT o.id, o.title FROM documents d
+         JOIN files f ON f.id = d.file_id
+         JOIN files g ON g.household_id = f.household_id AND g.sha256 = f.sha256
+         JOIN documents o ON o.file_id = g.id AND o.id <> d.id
+         WHERE d.id = $1 AND d.household_id = $2 AND {}
+         ORDER BY o.created_at LIMIT 1",
+        Viewer::sql("o.owner_id", 3)
+    ))
+    .bind(id)
+    .bind(v.household_id)
+    .bind(v.bind())
+    .fetch_optional(db)
+    .await?)
 }
 
 pub async fn get_document(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Document> {
@@ -335,7 +382,10 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateDocument) ->
             doc_date = CASE WHEN $5 THEN $6 ELSE doc_date END,
             notes = coalesce($7, notes),
             tags = coalesce($8, tags),
-            folder_id = CASE WHEN $9 THEN $10 ELSE folder_id END
+            tags_set_by_member = tags_set_by_member OR $8 IS NOT NULL,
+            folder_id = CASE WHEN $9 THEN $10 ELSE folder_id END,
+            folder_set_by_member = folder_set_by_member OR $9,
+            auto_filed = auto_filed AND NOT $9
          WHERE id = $1 AND household_id = $2",
     )
     .bind(id)
@@ -442,9 +492,16 @@ pub async fn list(
         .filter(|q| !q.is_empty());
 
     let Some(q) = q else {
+        let order = match query.sort.unwrap_or_default() {
+            settings::DocumentSort::Date => {
+                "coalesce(d.doc_date, d.created_at::date) DESC, d.created_at DESC"
+            }
+            settings::DocumentSort::Added => "d.created_at DESC",
+            settings::DocumentSort::Title => "lower(d.title), d.created_at DESC",
+        };
         let items = sqlx::query_as::<_, Document>(&format!(
             "{SELECT} WHERE {}
-             ORDER BY coalesce(d.doc_date, d.created_at::date) DESC, d.created_at DESC
+             ORDER BY {order}
              LIMIT $5 OFFSET $6",
             filters(7)
         ))
@@ -827,14 +884,16 @@ pub async fn index(
         mime: String,
         doc_date: Option<NaiveDate>,
         tags: Vec<String>,
+        tags_set_by_member: bool,
         file_id: Uuid,
         content_text: String,
         created_by: Option<Uuid>,
         imported: bool,
     }
     let row: Option<IndexRow> = sqlx::query_as(
-        "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags, d.file_id,
-                d.content_text, d.created_by, f.import_id IS NOT NULL AS imported
+        "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags,
+                d.tags_set_by_member, d.file_id, d.content_text, d.created_by,
+                f.import_id IS NOT NULL AS imported
          FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id = $1",
     )
     .bind(document_id)
@@ -889,10 +948,15 @@ pub async fn index(
         .filter(|_| auto_title)
         .map(|x| reader::truncate(x.title.trim(), 200).to_string())
         .filter(|t| !t.is_empty());
-    let new_tags = x
-        .filter(|x| row.tags.is_empty() && !x.tags.is_empty())
-        .map(|x| normalize_tags(x.tags.iter().take(5).cloned()));
     let new_date = x.and_then(|x| x.date());
+    let settings = settings::get(db, household_id).await?;
+    let new_tags = if row.tags_set_by_member {
+        None
+    } else {
+        let year = row.doc_date.or(new_date).map(|d| d.year().to_string());
+        let auto = auto_tags(&settings, x, year);
+        Some(merge_tags(&row.tags, auto, settings.tags.max)).filter(|t| *t != row.tags)
+    };
     // Only replace the kind when the member left it as "other".
     let new_kind = x
         .map(|x| x.kind.clone())
@@ -901,7 +965,7 @@ pub async fn index(
     sqlx::query(
         "UPDATE documents SET content_text = $2, status = 'indexed',
             title = coalesce($3, title),
-            tags = CASE WHEN cardinality(tags) = 0 THEN coalesce($4, tags) ELSE tags END,
+            tags = CASE WHEN tags_set_by_member THEN tags ELSE coalesce($4, tags) END,
             doc_date = coalesce(doc_date, $5),
             kind = CASE WHEN kind = 'other' THEN coalesce($6, kind) ELSE kind END,
             reading = coalesce($7, reading)
@@ -928,8 +992,115 @@ pub async fn index(
         reading.paged,
     )
     .await?;
-    // Its title is final now: on to its storage.
-    crate::storage::place::relayout_item(db, household_id, "documents", document_id).await
+    // Its kind, date and reading are final now: into its folder, then on to its storage.
+    filing::file(db, document_id).await?;
+    crate::storage::place::relayout_item(db, household_id, "documents", document_id).await?;
+
+    // Apps that react to a document being read.
+    let _extraction = x;
+    Ok(())
+}
+
+/// Tags the household adds on its own: who issued the document, its year, then the AI's.
+fn auto_tags(
+    s: &settings::DocumentSettings,
+    x: Option<&Extraction>,
+    year: Option<String>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(x) = x
+        && s.tags.issuer
+        && !x.issuer.trim().is_empty()
+    {
+        out.push(x.issuer.clone());
+    }
+    if s.tags.year {
+        out.extend(year);
+    }
+    if let Some(x) = x {
+        out.extend(x.tags.iter().cloned());
+    }
+    out
+}
+
+/// A document's tags plus automatic ones, up to `max` (tags already there always stay).
+fn merge_tags(current: &[String], new: Vec<String>, max: u8) -> Vec<String> {
+    let keep = current.len().max(max as usize);
+    let mut tags = normalize_tags(current.iter().cloned().chain(new));
+    tags.truncate(keep);
+    tags
+}
+
+/// Add tags to a document unless a member chose its tags, within the household's limit.
+pub async fn add_auto_tags(db: &PgPool, document_id: Uuid, tags: &[&str]) -> Result<()> {
+    let row: Option<(Uuid, Vec<String>, bool)> = sqlx::query_as(
+        "SELECT household_id, tags, tags_set_by_member FROM documents WHERE id = $1",
+    )
+    .bind(document_id)
+    .fetch_optional(db)
+    .await?;
+    let Some((household_id, current, by_member)) = row else {
+        return Ok(());
+    };
+    if by_member {
+        return Ok(());
+    }
+    let max = settings::get(db, household_id).await?.tags.max;
+    let merged = merge_tags(&current, tags.iter().map(|t| t.to_string()).collect(), max);
+    if merged != current {
+        sqlx::query("UPDATE documents SET tags = $2 WHERE id = $1 AND NOT tags_set_by_member")
+            .bind(document_id)
+            .bind(merged)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Put an automatically filed document back outside any folder; it then stays where it is.
+pub async fn unfile(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Document> {
+    spaces::visible_owner(db, v, "documents", id).await?;
+    let changed = sqlx::query(
+        "UPDATE documents SET folder_id = NULL, auto_filed = false, folder_set_by_member = true
+         WHERE id = $1 AND household_id = $2 AND auto_filed",
+    )
+    .bind(id)
+    .bind(v.household_id)
+    .execute(db)
+    .await?
+    .rows_affected();
+    if changed == 0 {
+        return Err(Error::Conflict(
+            "this document wasn't filed automatically".into(),
+        ));
+    }
+    crate::storage::place::relayout_item(db, v.household_id, "documents", id).await?;
+    get_document(db, v, id).await
+}
+
+/// File every document of the household that isn't in a folder yet and wasn't placed by a
+/// member, by the current rules. Returns how many moved.
+pub async fn organize(db: &PgPool, v: &Viewer) -> Result<u64> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT d.id FROM documents d
+         WHERE d.household_id = $1 AND d.folder_id IS NULL AND NOT d.folder_set_by_member
+           AND d.status = 'indexed' AND {}",
+        Viewer::sql("d.owner_id", 2)
+    ))
+    .bind(v.household_id)
+    .bind(v.bind())
+    .fetch_all(db)
+    .await?;
+    let mut moved = 0;
+    for id in ids {
+        if filing::file(db, id).await?.is_some() {
+            moved += 1;
+        }
+    }
+    if moved > 0 {
+        crate::storage::place::relayout_documents(db, v.household_id).await?;
+    }
+    Ok(moved)
 }
 
 /// Replace a document's passages, embedded when the household has an embedder.

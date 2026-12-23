@@ -215,9 +215,16 @@ pub async fn add_page(
         )));
     }
     let mime = mime.unwrap_or_default();
+    let user_id = member(v)?;
+    let prefs = super::settings::preferences(db, v.household_id, user_id).await?;
+    let mode = match prefs.scan_mode {
+        Some(m) => m,
+        None => super::settings::get(db, v.household_id).await?.scan_mode,
+    };
+    let auto_crop = prefs.auto_crop;
     let (photo, corners, w, h) = tokio::task::spawn_blocking(move || {
         let img = load_photo(&bytes, &mime)?;
-        let corners = scan::detect(&img);
+        let corners = if auto_crop { scan::detect(&img) } else { None };
         Ok::<_, String>((
             scan::jpeg(&img, PHOTO_QUALITY),
             corners,
@@ -236,9 +243,9 @@ pub async fn add_page(
         .await
         .map_err(Error::internal)?;
     sqlx::query(
-        "INSERT INTO scan_pages (id, scan_id, ord, width, height, corners, detected)
+        "INSERT INTO scan_pages (id, scan_id, ord, width, height, corners, detected, mode)
          VALUES ($1, $2, (SELECT coalesce(max(ord) + 1, 0) FROM scan_pages WHERE scan_id = $2),
-                 $3, $4, $5, $6)",
+                 $3, $4, $5, $6, $7)",
     )
     .bind(id)
     .bind(scan_id)
@@ -246,6 +253,7 @@ pub async fn add_page(
     .bind(h as i32)
     .bind(Json(corners.unwrap_or(scan::FULL).to_vec()))
     .bind(corners.is_some())
+    .bind(mode.as_str())
     .execute(db)
     .await?;
     page(db, scan_id, id).await
@@ -400,10 +408,10 @@ pub fn pdf(pages: Vec<(DynamicImage, Corners, i32, Mode)>) -> Vec<u8> {
 
 /// Turn a photo of a page into a one-page scanned PDF, when a page outline is found in it.
 /// `None` for anything else (a screenshot, a photo without a clear page). Blocking.
-pub fn photo_to_pdf(bytes: &[u8], mime: &str) -> Option<Vec<u8>> {
+pub fn photo_to_pdf(bytes: &[u8], mime: &str, mode: Mode) -> Option<Vec<u8>> {
     let img = load_photo(bytes, mime).ok()?;
     let corners = scan::detect(&img)?;
-    Some(pdf(vec![(img, corners, 0, Mode::Auto)]))
+    Some(pdf(vec![(img, corners, 0, mode)]))
 }
 
 /// Save the pages as one PDF document and close the scan.

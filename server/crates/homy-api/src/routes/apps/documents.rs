@@ -11,7 +11,9 @@ use homy_core::{
         self, Document, DocumentDetail, DocumentPage, DocumentQuery, Folder, NewDocument,
         NewFolder, TagCount, UpdateDocument, UpdateFolder,
         scans::{self, FinishScan, PageImage, Scan, ScanPage, UpdateScanPage},
+        settings::{self as doc_settings, DocumentPreferences, DocumentSettings},
     },
+    households::Role,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -38,6 +40,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(update_scan_page, delete_scan_page))
         .routes(routes!(scan_page_image))
         .routes(routes!(finish_scan))
+        .routes(routes!(get_document_settings, set_document_settings))
+        .routes(routes!(get_document_preferences, set_document_preferences))
+        .routes(routes!(unfile_document))
+        .routes(routes!(organize_documents))
 }
 
 /// Multipart upload form.
@@ -396,4 +402,77 @@ async fn finish_scan(
 ) -> Result<(StatusCode, Json<Document>)> {
     let doc = scans::finish(&s.db, &s.storage, &a.viewer(), id, input).await?;
     Ok((StatusCode::CREATED, Json(doc)))
+}
+
+/// The household's Documents settings.
+#[utoipa::path(get, path = "/documents/settings", tag = "documents",
+    responses((status = 200, body = DocumentSettings)))]
+async fn get_document_settings(
+    State(s): State<AppState>,
+    a: Auth,
+) -> Result<Json<DocumentSettings>> {
+    Ok(Json(doc_settings::get(&s.db, a.household_id).await?))
+}
+
+/// Change the household's Documents settings (owner and admins).
+#[utoipa::path(put, path = "/documents/settings", tag = "documents", request_body = DocumentSettings,
+    responses((status = 200, body = DocumentSettings)))]
+async fn set_document_settings(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<DocumentSettings>,
+) -> Result<Json<DocumentSettings>> {
+    a.require(Role::Admin)?;
+    doc_settings::set(&s.db, a.household_id, &input).await?;
+    Ok(Json(doc_settings::get(&s.db, a.household_id).await?))
+}
+
+/// The member's own Documents preferences.
+#[utoipa::path(get, path = "/documents/preferences", tag = "documents",
+    responses((status = 200, body = DocumentPreferences)))]
+async fn get_document_preferences(
+    State(s): State<AppState>,
+    a: Auth,
+) -> Result<Json<DocumentPreferences>> {
+    Ok(Json(
+        doc_settings::preferences(&s.db, a.household_id, a.user_id).await?,
+    ))
+}
+
+#[utoipa::path(put, path = "/documents/preferences", tag = "documents",
+    request_body = DocumentPreferences, responses((status = 200, body = DocumentPreferences)))]
+async fn set_document_preferences(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<DocumentPreferences>,
+) -> Result<Json<DocumentPreferences>> {
+    doc_settings::set_preferences(&s.db, a.household_id, a.user_id, &input).await?;
+    Ok(Json(
+        doc_settings::preferences(&s.db, a.household_id, a.user_id).await?,
+    ))
+}
+
+/// Undo an automatic filing: the document leaves its folder and stays where it is from then on.
+#[utoipa::path(post, path = "/documents/{id}/unfile", tag = "documents",
+    responses((status = 200, body = Document), (status = 409, description = "Not filed automatically")))]
+async fn unfile_document(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Document>> {
+    Ok(Json(documents::unfile(&s.db, &a.viewer(), id).await?))
+}
+
+#[derive(serde::Serialize, ToSchema)]
+struct Organized {
+    /// Documents that went into a folder.
+    moved: u64,
+}
+
+/// File the documents the member can see that aren't in a folder yet, by the household's rules.
+#[utoipa::path(post, path = "/documents/organize", tag = "documents",
+    responses((status = 200, body = Organized)))]
+async fn organize_documents(State(s): State<AppState>, a: Auth) -> Result<Json<Organized>> {
+    let moved = documents::organize(&s.db, &a.viewer()).await?;
+    Ok(Json(Organized { moved }))
 }

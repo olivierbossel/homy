@@ -1026,6 +1026,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/organize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** File the documents the member can see that aren't in a folder yet, by the household's rules. */
+        post: operations["organize_documents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's own Documents preferences. */
+        get: operations["get_document_preferences"];
+        put: operations["set_document_preferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household's Documents settings. */
+        get: operations["get_document_settings"];
+        /** Change the household's Documents settings (owner and admins). */
+        put: operations["set_document_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}": {
         parameters: {
             query?: never;
@@ -1053,6 +1105,23 @@ export interface paths {
         get: operations["download_file"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/unfile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo an automatic filing: the document leaves its folder and stays where it is from then on. */
+        post: operations["unfile_document"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3381,6 +3450,29 @@ export interface components {
             token: string;
             user: components["schemas"]["User"];
         };
+        AutoTags: {
+            /**
+             * @description Tag who issued the document (`swisscom`).
+             * @default true
+             */
+            issuer: boolean;
+            /**
+             * Format: int32
+             * @description Most tags added to one document (1 to 10).
+             * @default 5
+             */
+            max: number;
+            /**
+             * @description Ask the AI to reuse the household's tags.
+             * @default true
+             */
+            prefer_known: boolean;
+            /**
+             * @description Tag the document's year (`2026`).
+             * @default false
+             */
+            year: boolean;
+        };
         BackedUp: {
             items: components["schemas"]["BackedUpAsset"][];
             /**
@@ -3511,6 +3603,11 @@ export interface components {
             telegram: components["schemas"]["TelegramStatus"];
             whatsapp: components["schemas"]["WhatsappStatus"];
         };
+        /**
+         * @description What happens to photos of documents a member sends in a chat or to the Inbox.
+         * @enum {string}
+         */
+        ChatFiling: "auto" | "review";
         Chore: {
             /**
              * Format: uuid
@@ -3842,12 +3939,15 @@ export interface components {
             dismissed: number;
         };
         Document: {
+            /** @description Put in its folder by the household's rules (the move can be undone). */
+            auto_filed: boolean;
             /** @description Waiting for a guardian to share it with the Family. */
             awaiting_approval: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date */
             doc_date?: string | null;
+            duplicate_of?: null | components["schemas"]["DuplicateOf"];
             filename: string;
             /** Format: uuid */
             folder_id?: string | null;
@@ -3886,6 +3986,58 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @description A member's own Documents preferences. */
+        DocumentPreferences: {
+            /**
+             * @description Look for each page's outline (off: the whole photo is the page).
+             * @default true
+             */
+            auto_crop: boolean;
+            /** @default auto */
+            chat_filing: components["schemas"]["ChatFiling"];
+            /** @default null */
+            scan_mode: null | components["schemas"]["Mode"];
+            /**
+             * @description Show the folder tree next to the list.
+             * @default true
+             */
+            show_folders: boolean;
+            /** @default date */
+            sort: components["schemas"]["DocumentSort"];
+        };
+        /** @description The household's Documents settings. */
+        DocumentSettings: {
+            /**
+             * @default {
+             *       "preset": "standard",
+             *       "rules": {},
+             *       "create_folders": true,
+             *       "language": "en"
+             *     }
+             */
+            filing: components["schemas"]["Filing"];
+            /** @default auto */
+            scan_mode: components["schemas"]["Mode"];
+            /**
+             * @default {
+             *       "issuer": true,
+             *       "year": false,
+             *       "max": 5,
+             *       "prefer_known": true
+             *     }
+             */
+            tags: components["schemas"]["AutoTags"];
+            /**
+             * @description Say so when an uploaded file is already in Documents.
+             * @default true
+             */
+            warn_duplicates: boolean;
+        };
+        /**
+         * @description How the document list is sorted.
+         * @enum {string}
+         */
+        DocumentSort: "date" | "added" | "title";
         /**
          * @description What Download gives.
          * @enum {string}
@@ -3894,6 +4046,12 @@ export interface components {
         DuplicateGroup: {
             /** @description Best first: the largest image, then the largest file. */
             photos: components["schemas"]["Photo"][];
+        };
+        /** @description Another document with the same file. */
+        DuplicateOf: {
+            /** Format: uuid */
+            id: string;
+            title: string;
         };
         /**
          * @description Which version of an edited photo the phone sends.
@@ -3988,10 +4146,14 @@ export interface components {
             confidence?: number;
             /** @description Document date, YYYY-MM-DD or empty. */
             date?: string;
+            /** @description For a document of kind `other`: the existing folder that fits it, or empty. */
+            folder?: string;
             /** @description Who sent or issued it (a company, an office, a person), or empty. */
             issuer?: string;
             kind?: string;
             money?: components["schemas"]["Money"];
+            /** @description Household members the document is about (as the AI was given their names). */
+            people?: string[];
             /** @description Payment data comes from a Swiss QR-bill (exact, not guessed). */
             qr_bill?: boolean;
             summary?: string;
@@ -4071,6 +4233,25 @@ export interface components {
              */
             filed: number;
         };
+        Filing: {
+            /**
+             * @description Create the folders a rule names when they don't exist yet.
+             * @default true
+             */
+            create_folders: boolean;
+            /** @default en */
+            language: components["schemas"]["FolderLanguage"];
+            /** @default standard */
+            preset: components["schemas"]["Preset"];
+            /**
+             * @description Rules that replace the preset's, by kind: a path such as `Finance/Taxes/{year}`, or an
+             *     empty string to leave that kind where it is. Placeholders: `{year}`, `{person}`, `{issuer}`.
+             * @default {}
+             */
+            rules: {
+                [key: string]: string;
+            };
+        };
         /** @description Where the finished document goes. */
         FinishScan: {
             /** Format: uuid */
@@ -4093,6 +4274,11 @@ export interface components {
             /** Format: uuid */
             parent_id?: string | null;
         };
+        /**
+         * @description Folder names are in this language.
+         * @enum {string}
+         */
+        FolderLanguage: "en" | "fr";
         ForgetAssets: {
             /** @description Assets the phone no longer has (it freed them). */
             local_ids: string[];
@@ -5019,6 +5205,13 @@ export interface components {
             starts_at: string;
             title: string;
         };
+        Organized: {
+            /**
+             * Format: int64
+             * @description Documents that went into a folder.
+             */
+            moved: number;
+        };
         PauseJobs: {
             paused: boolean;
         };
@@ -5375,6 +5568,11 @@ export interface components {
             /** @description IANA time zone, e.g. Europe/Zurich. */
             time_zone?: string | null;
         };
+        /**
+         * @description A set of filing rules.
+         * @enum {string}
+         */
+        Preset: "standard" | "minimal" | "off";
         /**
          * @description Adults manage themselves; children are supervised by the owner and admins; guests (a
          *     babysitter, grandparents) only see the Family calendar and lists, until a date.
@@ -8092,6 +8290,8 @@ export interface operations {
                 kind?: string;
                 /** @description `all` (default), `mine` or `family`. */
                 space?: "all" | "mine" | "family";
+                /** @description Without search words: `date` (default), `added` or `title`. */
+                sort?: "date" | "added" | "title";
                 limit?: number;
                 offset?: number;
             };
@@ -8130,6 +8330,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Document"];
+                };
+            };
+        };
+    };
+    organize_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organized"];
+                };
+            };
+        };
+    };
+    get_document_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPreferences"];
+                };
+            };
+        };
+    };
+    set_document_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentPreferences"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPreferences"];
+                };
+            };
+        };
+    };
+    get_document_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSettings"];
+                };
+            };
+        };
+    };
+    set_document_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSettings"];
                 };
             };
         };
@@ -8221,6 +8524,34 @@ export interface operations {
                 content: {
                     "application/octet-stream": unknown;
                 };
+            };
+        };
+    };
+    unfile_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Not filed automatically */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

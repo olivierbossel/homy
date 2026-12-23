@@ -283,11 +283,21 @@ pub async fn process(
     let note = reading.note.clone();
     // A photo of paperwork (the AI says it isn't a photo, or without AI it has text) becomes a
     // scanned PDF, when Documents is on and the page's outline is found.
+    // The sender's choices: scanning, and whether their items may be filed on their own.
+    let prefs = match uploader {
+        Some(u) => documents::settings::preferences(db, household_id, u).await?,
+        None => documents::settings::DocumentPreferences::default(),
+    };
+    let scan_mode = match prefs.scan_mode {
+        Some(m) => m,
+        None => documents::settings::get(db, household_id).await?.scan_mode,
+    };
     let paperwork = match &reading.extraction {
         Some(x) => x.kind != PHOTO_KIND,
         None => reading.text().chars().count() >= MIN_TEXT,
     };
     let mime = if paperwork
+        && prefs.auto_crop
         && photos::IMAGE_TYPES.contains(&mime.as_str())
         && apps::enabled(db, household_id)
             .await?
@@ -303,6 +313,7 @@ pub async fn process(
             bytes,
             &mime,
             &filename,
+            scan_mode,
         )
         .await?
         .unwrap_or(mime)
@@ -347,6 +358,8 @@ pub async fn process(
     } else {
         None
     };
+    // A member who reviews everything keeps their items in the Inbox.
+    let target = target.filter(|_| prefs.chat_filing == documents::settings::ChatFiling::Auto);
     if let Some(target) = target {
         file(
             db,
@@ -374,12 +387,14 @@ async fn scan_photo(
     bytes: Bytes,
     mime: &str,
     filename: &str,
+    mode: crate::scan::Mode,
 ) -> Result<Option<String>> {
     let m = mime.to_string();
-    let pdf =
-        tokio::task::spawn_blocking(move || crate::documents::scans::photo_to_pdf(&bytes, &m))
-            .await
-            .map_err(Error::internal)?;
+    let pdf = tokio::task::spawn_blocking(move || {
+        crate::documents::scans::photo_to_pdf(&bytes, &m, mode)
+    })
+    .await
+    .map_err(Error::internal)?;
     let Some(pdf) = pdf else {
         return Ok(None);
     };
@@ -553,8 +568,9 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, doc_date, notes,
-                                tags, content_text, created_by, owner_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+                                tags, content_text, created_by, owner_id, reading,
+                                folder_set_by_member, tags_set_by_member)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $4 IS NOT NULL, $14)",
     )
     .bind(doc_id)
     .bind(household_id)
@@ -568,6 +584,8 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     .bind(&x.text)
     .bind(user_id.or(sender))
     .bind(owner)
+    .bind(Json(&x))
+    .bind(req.tags.is_some())
     .execute(&mut *tx)
     .await?;
     // The file follows the document into its space.
