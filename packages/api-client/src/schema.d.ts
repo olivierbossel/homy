@@ -622,6 +622,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calendar/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My connected calendar accounts. */
+        get: operations["list_calendar_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/accounts/caldav": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect a CalDAV account (Nextcloud, iCloud, Fastmail, another Homy…). */
+        post: operations["connect_caldav"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/accounts/ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subscribe to an ICS link: a read-only calendar, read again every 15 minutes. */
+        post: operations["add_ics_calendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect an account: its calendars leave Homy; nothing changes on the provider. */
+        delete: operations["delete_calendar_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/accounts/{id}/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The calendars of one of my accounts, and which are already in Homy. */
+        get: operations["account_calendars"];
+        put?: never;
+        /** Add a calendar of an account to Homy, as mine or the Family's. */
+        post: operations["add_account_calendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/accounts/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync an account's calendars now. */
+        post: operations["sync_account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/answer/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The page an outside guest opens from an invitation email. No session needed. */
+        get: operations["guest_answer_page"];
+        put?: never;
+        /** An outside guest answers from the answer page. No session needed. */
+        post: operations["guest_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/app-passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My app passwords for calendar apps (CalDAV), without their secrets. */
+        get: operations["list_app_passwords"];
+        put?: never;
+        /** Create an app password: sign in to CalDAV with your email and it. Shown once. */
+        post: operations["create_app_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/app-passwords/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revoke_app_password"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/devices/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A one-use link to an Apple configuration profile that adds my calendars to an iPhone, iPad or
+         *     Mac.
+         */
+        post: operations["create_device_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calendar/feed": {
         parameters: {
             query?: never;
@@ -654,6 +829,183 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upcoming events the member was invited to and hasn't answered. */
+        get: operations["list_invitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The meeting providers the member can add a link with. */
+        get: operations["meeting_options"];
+        put?: never;
+        /** Create a meeting link (Jitsi, Google Meet, Teams or Zoom). */
+        post: operations["create_meeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where Google and Microsoft send the browser back. No session needed. */
+        get: operations["oauth_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/oauth/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The page the system browser lands on after a sign-in started from the desktop or phone app:
+         *     it tells the member to go back to Homy. No session needed.
+         */
+        get: operations["oauth_done"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/oauth/{provider}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start connecting a Google (`google`) or Microsoft (`microsoft`) account. */
+        post: operations["oauth_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/profile/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The configuration profile behind a link; makes its app password. No session needed. */
+        get: operations["device_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which providers this server can connect to. */
+        get: operations["calendar_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household's Calendar settings: which meeting providers are offered. */
+        get: operations["get_calendar_settings"];
+        /** Change the household's Calendar settings (owner and admins). */
+        put: operations["set_calendar_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The calendars the member can see: the Family's and their own. */
+        get: operations["list_calendars"];
+        put?: never;
+        /** Create a calendar. Family calendars are for the owner and admins. */
+        post: operations["create_calendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendars/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a calendar and its events. */
+        delete: operations["delete_calendar"];
+        options?: never;
+        head?: never;
+        /** Change a calendar, or hide it from the member's view. */
+        patch: operations["update_calendar"];
         trace?: never;
     };
     "/api/categories": {
@@ -1338,6 +1690,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_event"];
+        trace?: never;
+    };
+    "/api/events/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer an invitation: accepted, tentative or declined. */
+        post: operations["answer_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/events/{id}/skip": {
@@ -3796,11 +4165,23 @@ export interface components {
             /** @description Free text: items separated by commas, semicolons or new lines, e.g. `lait, 2 kg pommes`. */
             text: string;
         };
+        AddRemoteCalendar: {
+            color?: string | null;
+            /** @description Defaults to the remote calendar's name. */
+            name?: string | null;
+            remote_id: string;
+            space?: null | components["schemas"]["Space"];
+        };
         AddResult: {
             added: components["schemas"]["ShoppingItem"][];
             /** @description Names skipped because they are already on the list. */
             skipped: string[];
         };
+        /**
+         * @description What agents (the assistant, MCP clients and chat channels) may do with a calendar.
+         * @enum {string}
+         */
+        AgentAccess: "none" | "read" | "write";
         /** @description A provider the household registered. Its API key is never returned. */
         AiProviderInfo: {
             base_url?: string | null;
@@ -3939,6 +4320,10 @@ export interface components {
              * @description Photos in the library, including those still being processed.
              */
             total: number;
+        };
+        Answer: {
+            /** @description `accepted`, `tentative` or `declined`. */
+            answer: string;
         };
         ApiToken: {
             /** Format: date-time */
@@ -4219,6 +4604,86 @@ export interface components {
             amount_minor: number;
             /** Format: uuid */
             category_id: string;
+        };
+        Calendar: {
+            /**
+             * Format: uuid
+             * @description The external account it comes from (`None` for a calendar on Homy).
+             */
+            account_id?: string | null;
+            /** @description `none`, `read` or `write`. */
+            agent_access: string;
+            /** @description One of `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red`, `pink`. */
+            color: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Reminders (minutes before) new events get when they don't name their own. */
+            default_reminders: number[];
+            /** @description Hidden from the requesting member's view. */
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The calendar events of its space go to when no calendar is named. It can't be deleted. */
+            is_default: boolean;
+            name: string;
+            /**
+             * Format: uuid
+             * @description The member whose own calendar it is; `None` for a Family calendar.
+             */
+            owner_id?: string | null;
+            /** Format: int32 */
+            position: number;
+            /**
+             * @description Nobody can change its events in Homy: an ICS link, or a provider calendar this account
+             *     can only read.
+             */
+            read_only: boolean;
+            /** @description `local`, or where an external calendar comes from (`caldav`, `google`, `microsoft`, `ics`). */
+            source: string;
+            /** @description Why the last sync failed, if it did. */
+            sync_error?: string | null;
+            /**
+             * Format: date-time
+             * @description When it last synced with its provider.
+             */
+            synced_at?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A connected account. */
+        CalendarAccount: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description An email or a host. */
+            display: string;
+            /** Format: uuid */
+            id: string;
+            last_error?: string | null;
+            /** @description `caldav`, `google`, `microsoft` or `ics`. */
+            provider: string;
+            /** @description `ok`, `error`, or `reauth` (sign in again). */
+            status: string;
+        };
+        CalendarProviders: {
+            /** @description Invitations are emailed (the server has a mail server set up). */
+            email: boolean;
+            google: boolean;
+            microsoft: boolean;
+            /** @description Zoom meeting links can be connected. */
+            zoom: boolean;
+        };
+        /** @description The Calendar app's household settings. */
+        CalendarSettings: {
+            /**
+             * @default {
+             *       "jitsi": true,
+             *       "jitsi_url": "https://meet.jit.si",
+             *       "google_meet": true,
+             *       "teams": true,
+             *       "zoom": true
+             *     }
+             */
+            meetings: components["schemas"]["MeetingSettings"];
         };
         /**
          * @description Something Homy does with AI. Each one is set separately.
@@ -4548,6 +5013,13 @@ export interface components {
             /** @description The space its photos go to. */
             space: components["schemas"]["Space"];
         };
+        DeviceProfileLink: {
+            /**
+             * @description Path of the profile on this server, to open in the system browser. Works once, for 15
+             *     minutes, without a session.
+             */
+            path: string;
+        };
         /** @description How a device backs up. Unset fields take their default. */
         DeviceSettings: {
             /**
@@ -4823,6 +5295,8 @@ export interface components {
         };
         Event: {
             all_day: boolean;
+            /** Format: uuid */
+            calendar_id: string;
             /** Format: date-time */
             created_at: string;
             /**
@@ -4832,17 +5306,40 @@ export interface components {
             ends_at: string;
             /** @description Start times of skipped occurrences. */
             exdates: string[];
+            guests: components["schemas"]["Guest"][];
             /** Format: uuid */
             id: string;
             location: string;
+            /** @description The video meeting link. */
+            meeting_url?: string | null;
             notes: string;
+            /** @description Who invited the guests (set once the event has guests). */
+            organizer_email?: string | null;
+            organizer_name: string;
             /**
              * Format: uuid
              * @description The member whose own calendar holds it; `None` for the Family calendar.
              */
             owner_id?: string | null;
+            /**
+             * Format: uuid
+             * @description For a changed occurrence of a series (from a calendar app): the series.
+             */
+            parent_id?: string | null;
+            /**
+             * Format: date-time
+             * @description For a changed occurrence: the start of the occurrence it replaces.
+             */
+            recurrence_id?: string | null;
+            /** @description Minutes before the start at which to remind. */
+            reminders: number[];
             /** @description RFC 5545 RRULE value (without `RRULE:`), e.g. `FREQ=WEEKLY;BYDAY=FR`. */
             rrule?: string | null;
+            /**
+             * Format: int32
+             * @description Bumped when guests need to hear about a change.
+             */
+            sequence: number;
             /** @description `homy` or `ics`. */
             source: string;
             /** Format: date-time */
@@ -5132,6 +5629,20 @@ export interface components {
          * @enum {string}
          */
         Grouping: "day" | "month" | "year";
+        /** @description A guest and their answer: `needs-action`, `accepted`, `tentative` or `declined`. */
+        Guest: {
+            email: string;
+            name?: string;
+            partstat: string;
+            /**
+             * Format: uuid
+             * @description The household member with this email.
+             */
+            user_id?: string | null;
+        };
+        GuestAnswer: {
+            answer: string;
+        };
         Health: {
             database: string;
             /** @description No account exists yet: the first one to register sets the server up. */
@@ -5190,6 +5701,11 @@ export interface components {
             storage_bytes: number;
         };
         IcsForm: {
+            /**
+             * Format: uuid
+             * @description The calendar to import into (default: the Family's default calendar).
+             */
+            calendar_id?: string | null;
             /**
              * Format: binary
              * @description An iCalendar (.ics) file.
@@ -5709,6 +6225,35 @@ export interface components {
             supervised: string[];
             user: components["schemas"]["User"];
         };
+        MeetingLink: {
+            provider: string;
+            url: string;
+        };
+        /** @description A provider as the member sees it in the event editor. */
+        MeetingOption: {
+            /** @description What's missing: `account` (connect one), `server` (not set up on this server). */
+            needs?: string | null;
+            /** @description `jitsi`, `google_meet`, `teams` or `zoom`. */
+            provider: string;
+            /** @description The member can create a link now. */
+            ready: boolean;
+        };
+        /** @description Which meeting providers members may use. */
+        MeetingSettings: {
+            /** @default true */
+            google_meet: boolean;
+            /** @default true */
+            jitsi: boolean;
+            /**
+             * @description The Jitsi server rooms are made on.
+             * @default https://meet.jit.si
+             */
+            jitsi_url: string;
+            /** @default true */
+            teams: boolean;
+            /** @default true */
+            zoom: boolean;
+        };
         Member: {
             /**
              * Format: date
@@ -6067,6 +6612,10 @@ export interface components {
             parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
         };
+        NewAppPassword: {
+            /** @description Which device or app it is for, e.g. "Ana's iPhone". */
+            name: string;
+        };
         /** @description A phone asset sent through a complete upload. */
         NewAsset: {
             /** @description The phone folder it is in: its rule says where it goes. */
@@ -6108,6 +6657,21 @@ export interface components {
             repeat?: string | null;
             spread?: boolean;
         };
+        NewCaldavAccount: {
+            password: string;
+            /** @description The server, or any address of the account on it. */
+            url: string;
+            username: string;
+        };
+        NewCalendar: {
+            agent_access?: null | components["schemas"]["AgentAccess"];
+            /** @description Defaults to `violet`. */
+            color?: string | null;
+            /** @description Minutes before; defaults to none. */
+            default_reminders?: number[] | null;
+            name: string;
+            space?: null | components["schemas"]["Space"];
+        };
         NewCategory: {
             color?: string;
             /** @description `expense` (default), `income` or `transfer`. */
@@ -6142,6 +6706,12 @@ export interface components {
             name: string;
             platform: string;
         };
+        NewDeviceProfile: {
+            /** @description The device, e.g. "Ana's iPhone"; it names the app password. */
+            name: string;
+            /** @description The address the app reaches this server at; the device uses the same one. */
+            server_url: string;
+        };
         NewEntry: {
             /**
              * Format: int64
@@ -6157,12 +6727,23 @@ export interface components {
         NewEvent: {
             all_day?: boolean;
             /**
+             * Format: uuid
+             * @description The calendar it goes to. Without one, the default calendar of `space`.
+             */
+            calendar_id?: string | null;
+            /**
              * Format: date-time
              * @description Defaults to `starts_at` (+1 day for all-day events).
              */
             ends_at?: string | null;
+            /** @description Guests: household members or anyone by email. */
+            guests?: components["schemas"]["NewGuest"][];
             location?: string;
+            /** @description A video meeting link (from `POST /calendar/meetings` or pasted). */
+            meeting_url?: string | null;
             notes?: string;
+            /** @description Minutes before the start; defaults to the calendar's default reminders. */
+            reminders?: number[] | null;
             rrule?: string | null;
             space?: null | components["schemas"]["Space"];
             /** Format: date-time */
@@ -6176,6 +6757,17 @@ export interface components {
             /** Format: uuid */
             parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
+        };
+        NewGuest: {
+            email: string;
+            name?: string;
+        };
+        NewIcsCalendar: {
+            color?: string | null;
+            name: string;
+            space?: null | components["schemas"]["Space"];
+            /** @description `https://` or `webcal://` link to an `.ics` file. */
+            url: string;
         };
         NewImport: {
             /** @description Deleting an item in Homy also deletes its file on the storage. */
@@ -6243,6 +6835,15 @@ export interface components {
             /** @description Defaults to the address. */
             username?: string | null;
         };
+        NewMeeting: {
+            /** Format: date-time */
+            ends_at?: string | null;
+            /** @description `jitsi`, `google_meet`, `teams` or `zoom`. */
+            provider: string;
+            /** Format: date-time */
+            starts_at?: string | null;
+            title?: string;
+        };
         NewRule: {
             /** Format: uuid */
             category_id: string;
@@ -6307,6 +6908,26 @@ export interface components {
             /** @description Microsoft only: `common`, `consumers`, `organizations` or a tenant id. */
             tenant: string;
         };
+        OAuthStart: {
+            /**
+             * Format: uuid
+             * @description Sign an existing account in again.
+             */
+            account_id?: string | null;
+            /** @description Where to send the member once connected (the app's Calendar page). */
+            return_to: string;
+            /**
+             * @description The address the app reaches this server at; the provider sends the browser back to
+             *     `<server_url>/api/calendar/oauth/callback`, which must be registered with it.
+             */
+            server_url: string;
+            /** @description Microsoft: also allow creating Teams meetings (work and school accounts). */
+            teams?: boolean;
+        };
+        OAuthUrl: {
+            /** @description The provider's sign-in page, to open in the browser. */
+            url: string;
+        };
         /** @description One item on the calendar: an event occurrence or a money date. */
         Occurrence: {
             /**
@@ -6317,6 +6938,13 @@ export interface components {
             all_day: boolean;
             /** Format: int64 */
             amount_minor?: number | null;
+            /**
+             * Format: uuid
+             * @description For events, their calendar.
+             */
+            calendar_id?: string | null;
+            /** @description For events, their calendar's color. */
+            color?: string | null;
             currency?: string | null;
             /**
              * Format: date
@@ -6332,6 +6960,8 @@ export interface components {
             ends_at: string;
             /** @description Stable per occurrence. */
             id: string;
+            /** @description An event the member is a guest of, in a calendar they don't see. */
+            invited?: boolean;
             /** @description `event`, `invoice`, `renewal`, `cancel_by` or `birthday`. */
             kind: string;
             location: string;
@@ -6786,6 +7416,16 @@ export interface components {
             invite_code?: string | null;
             name: string;
             password: string;
+        };
+        /** @description A calendar of an account, and the Homy calendar it was added as. */
+        RemoteCalendarEntry: {
+            /** Format: uuid */
+            calendar_id?: string | null;
+            /** @description The nearest Homy color. */
+            color: string;
+            name: string;
+            remote_id: string;
+            writable: boolean;
         };
         RenameTag: {
             /** @description The new name; an existing tag's name merges the two. */
@@ -7373,6 +8013,17 @@ export interface components {
             repeat?: string | null;
             spread?: boolean | null;
         };
+        UpdateCalendar: {
+            agent_access?: null | components["schemas"]["AgentAccess"];
+            color?: string | null;
+            default_reminders?: number[] | null;
+            /** @description Hide it from (or show it in) the requesting member's view. */
+            hidden?: boolean | null;
+            name?: string | null;
+            /** Format: int32 */
+            position?: number | null;
+            space?: null | components["schemas"]["Space"];
+        };
         UpdateCategory: {
             color?: string | null;
             kind?: string | null;
@@ -7426,10 +8077,20 @@ export interface components {
         /** @description Partial update; `rrule: null` makes the event non-recurring. */
         UpdateEvent: {
             all_day?: boolean | null;
+            /**
+             * Format: uuid
+             * @description Move it to another calendar.
+             */
+            calendar_id?: string | null;
             /** Format: date-time */
             ends_at?: string | null;
+            /** @description Replace the guests. */
+            guests?: components["schemas"]["NewGuest"][] | null;
             location?: string | null;
+            /** @description Set or (`null`) remove the meeting link. */
+            meeting_url?: string | null;
             notes?: string | null;
+            reminders?: number[] | null;
             rrule?: string | null;
             space?: null | components["schemas"]["Space"];
             /** Format: date-time */
@@ -8746,6 +9407,309 @@ export interface operations {
             };
         };
     };
+    list_calendar_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAccount"][];
+                };
+            };
+        };
+    };
+    connect_caldav: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCaldavAccount"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarAccount"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_ics_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewIcsCalendar"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_calendar_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    account_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteCalendarEntry"][];
+                };
+            };
+        };
+    };
+    add_account_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddRemoteCalendar"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+        };
+    };
+    sync_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    guest_answer_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    guest_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["GuestAnswer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_app_passwords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiToken"][];
+                };
+            };
+        };
+    };
+    create_app_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAppPassword"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiToken"];
+                };
+            };
+        };
+    };
+    revoke_app_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_device_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDeviceProfile"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceProfileLink"];
+                };
+            };
+        };
+    };
     calendar_feed_status: {
         parameters: {
             query?: never;
@@ -8821,6 +9785,352 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"][];
+                };
+            };
+        };
+    };
+    meeting_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingOption"][];
+                };
+            };
+        };
+    };
+    create_meeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMeeting"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oauth_callback: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oauth_done: {
+        parameters: {
+            query?: {
+                calendarAccount?: string;
+                calendarError?: string;
+                meetingAccount?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    oauth_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthUrl"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    device_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-apple-aspen-config": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    calendar_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarProviders"];
+                };
+            };
+        };
+    };
+    get_calendar_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSettings"];
+                };
+            };
+        };
+    };
+    set_calendar_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"][];
+                };
+            };
+        };
+    };
+    create_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCalendar"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCalendar"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10199,6 +11509,8 @@ export interface operations {
                 tz?: string;
                 /** @description `all` (default), `mine` or `family`. Bills, renewals and birthdays belong to the Family. */
                 space?: "all" | "mine" | "family";
+                /** @description Only these calendars (comma-separated ids). Calendars the member hid are always left out. */
+                calendars?: string;
             };
             header?: never;
             path?: never;
@@ -10324,6 +11636,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Event"];
                 };
+            };
+        };
+    };
+    answer_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Answer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

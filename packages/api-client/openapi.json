@@ -1558,6 +1558,407 @@
         }
       }
     },
+    "/api/calendar/accounts": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "My connected calendar accounts.",
+        "operationId": "list_calendar_accounts",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarAccount"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/accounts/caldav": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Connect a CalDAV account (Nextcloud, iCloud, Fastmail, another Homy…).",
+        "operationId": "connect_caldav",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCaldavAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/accounts/ics": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Subscribe to an ICS link: a read-only calendar, read again every 15 minutes.",
+        "operationId": "add_ics_calendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewIcsCalendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/accounts/{id}": {
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Disconnect an account: its calendars leave Homy; nothing changes on the provider.",
+        "operationId": "delete_calendar_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/accounts/{id}/calendars": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The calendars of one of my accounts, and which are already in Homy.",
+        "operationId": "account_calendars",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteCalendarEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Add a calendar of an account to Homy, as mine or the Family's.",
+        "operationId": "add_account_calendar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRemoteCalendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/accounts/{id}/sync": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Sync an account's calendars now.",
+        "operationId": "sync_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/answer/{token}": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The page an outside guest opens from an invitation email. No session needed.",
+        "operationId": "guest_answer_page",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "An outside guest answers from the answer page. No session needed.",
+        "operationId": "guest_answer",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/app-passwords": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "My app passwords for calendar apps (CalDAV), without their secrets.",
+        "operationId": "list_app_passwords",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiToken"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Create an app password: sign in to CalDAV with your email and it. Shown once.",
+        "operationId": "create_app_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAppPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/app-passwords/{id}": {
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "revoke_app_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/devices/profile": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "A one-use link to an Apple configuration profile that adds my calendars to an iPhone, iPad or\nMac.",
+        "operationId": "create_device_profile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDeviceProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceProfileLink"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/calendar/feed": {
       "get": {
         "tags": [
@@ -1637,6 +2038,455 @@
             }
           },
           "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/invitations": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Upcoming events the member was invited to and hasn't answered.",
+        "operationId": "list_invitations",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/meetings": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The meeting providers the member can add a link with.",
+        "operationId": "meeting_options",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MeetingOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Create a meeting link (Jitsi, Google Meet, Teams or Zoom).",
+        "operationId": "create_meeting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMeeting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/oauth/callback": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Where Google and Microsoft send the browser back. No session needed.",
+        "operationId": "oauth_callback",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/oauth/done": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The page the system browser lands on after a sign-in started from the desktop or phone app:\nit tells the member to go back to Homy. No session needed.",
+        "operationId": "oauth_done",
+        "parameters": [
+          {
+            "name": "calendarAccount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "calendarError",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "meetingAccount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/oauth/{provider}/start": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Start connecting a Google (`google`) or Microsoft (`microsoft`) account.",
+        "operationId": "oauth_start",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthUrl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/profile/{file}": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The configuration profile behind a link; makes its app password. No session needed.",
+        "operationId": "device_profile",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/x-apple-aspen-config": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendar/providers": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Which providers this server can connect to.",
+        "operationId": "calendar_providers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarProviders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/settings": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The household's Calendar settings: which meeting providers are offered.",
+        "operationId": "get_calendar_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Change the household's Calendar settings (owner and admins).",
+        "operationId": "set_calendar_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendars": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The calendars the member can see: the Family's and their own.",
+        "operationId": "list_calendars",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Calendar"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Create a calendar. Family calendars are for the owner and admins.",
+        "operationId": "create_calendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCalendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/calendars/{id}": {
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Delete a calendar and its events.",
+        "operationId": "delete_calendar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Change a calendar, or hide it from the member's view.",
+        "operationId": "update_calendar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCalendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            }
+          },
+          "403": {
             "description": ""
           }
         }
@@ -3620,6 +4470,15 @@
                 "family"
               ]
             }
+          },
+          {
+            "name": "calendars",
+            "in": "query",
+            "description": "Only these calendars (comma-separated ids). Calendars the member hid are always left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3786,6 +4645,51 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/events/{id}/answer": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Answer an invitation: accepted, tentative or declined.",
+        "operationId": "answer_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Answer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -10184,6 +11088,41 @@
           }
         }
       },
+      "AddRemoteCalendar": {
+        "type": "object",
+        "required": [
+          "remote_id"
+        ],
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to the remote calendar's name."
+          },
+          "remote_id": {
+            "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Mine by default; Family needs the owner or an admin."
+              }
+            ]
+          }
+        }
+      },
       "AddResult": {
         "type": "object",
         "required": [
@@ -10205,6 +11144,15 @@
             "description": "Names skipped because they are already on the list."
           }
         }
+      },
+      "AgentAccess": {
+        "type": "string",
+        "description": "What agents (the assistant, MCP clients and chat channels) may do with a calendar.",
+        "enum": [
+          "none",
+          "read",
+          "write"
+        ]
       },
       "AiProviderInfo": {
         "type": "object",
@@ -10561,6 +11509,18 @@
             "type": "integer",
             "format": "int64",
             "description": "Photos in the library, including those still being processed."
+          }
+        }
+      },
+      "Answer": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "`accepted`, `tentative` or `declined`."
           }
         }
       },
@@ -11184,6 +12144,191 @@
           "category_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "Calendar": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "source",
+          "agent_access",
+          "is_default",
+          "position",
+          "default_reminders",
+          "hidden",
+          "read_only",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The external account it comes from (`None` for a calendar on Homy)."
+          },
+          "agent_access": {
+            "type": "string",
+            "description": "`none`, `read` or `write`."
+          },
+          "color": {
+            "type": "string",
+            "description": "One of `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red`, `pink`."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "default_reminders": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Reminders (minutes before) new events get when they don't name their own."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden from the requesting member's view."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "The calendar events of its space go to when no calendar is named. It can't be deleted."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member whose own calendar it is; `None` for a Family calendar."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "Nobody can change its events in Homy: an ICS link, or a provider calendar this account\ncan only read."
+          },
+          "source": {
+            "type": "string",
+            "description": "`local`, or where an external calendar comes from (`caldav`, `google`, `microsoft`, `ics`)."
+          },
+          "sync_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last sync failed, if it did."
+          },
+          "synced_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it last synced with its provider."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CalendarAccount": {
+        "type": "object",
+        "description": "A connected account.",
+        "required": [
+          "id",
+          "provider",
+          "display",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "display": {
+            "type": "string",
+            "description": "An email or a host."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "description": "`caldav`, `google`, `microsoft` or `ics`."
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok`, `error`, or `reauth` (sign in again)."
+          }
+        }
+      },
+      "CalendarProviders": {
+        "type": "object",
+        "required": [
+          "google",
+          "microsoft",
+          "zoom",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "boolean",
+            "description": "Invitations are emailed (the server has a mail server set up)."
+          },
+          "google": {
+            "type": "boolean"
+          },
+          "microsoft": {
+            "type": "boolean"
+          },
+          "zoom": {
+            "type": "boolean",
+            "description": "Zoom meeting links can be connected."
+          }
+        }
+      },
+      "CalendarSettings": {
+        "type": "object",
+        "description": "The Calendar app's household settings.",
+        "properties": {
+          "meetings": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeetingSettings"
+              }
+            ],
+            "default": {
+              "jitsi": true,
+              "jitsi_url": "https://meet.jit.si",
+              "google_meet": true,
+              "teams": true,
+              "zoom": true
+            }
           }
         }
       },
@@ -12068,6 +13213,18 @@
           }
         }
       },
+      "DeviceProfileLink": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the profile on this server, to open in the system browser. Works once, for 15\nminutes, without a session."
+          }
+        }
+      },
       "DeviceSettings": {
         "type": "object",
         "description": "How a device backs up. Unset fields take their default.",
@@ -12766,12 +13923,21 @@
           "notes",
           "exdates",
           "source",
+          "calendar_id",
+          "reminders",
+          "organizer_name",
+          "sequence",
+          "guests",
           "created_at",
           "updated_at"
         ],
         "properties": {
           "all_day": {
             "type": "boolean"
+          },
+          "calendar_id": {
+            "type": "string",
+            "format": "uuid"
           },
           "created_at": {
             "type": "string",
@@ -12790,6 +13956,12 @@
             },
             "description": "Start times of skipped occurrences."
           },
+          "guests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Guest"
+            }
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12797,7 +13969,24 @@
           "location": {
             "type": "string"
           },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video meeting link."
+          },
           "notes": {
+            "type": "string"
+          },
+          "organizer_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who invited the guests (set once the event has guests)."
+          },
+          "organizer_name": {
             "type": "string"
           },
           "owner_id": {
@@ -12808,12 +13997,41 @@
             "format": "uuid",
             "description": "The member whose own calendar holds it; `None` for the Family calendar."
           },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For a changed occurrence of a series (from a calendar app): the series."
+          },
+          "recurrence_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For a changed occurrence: the start of the occurrence it replaces."
+          },
+          "reminders": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Minutes before the start at which to remind."
+          },
           "rrule": {
             "type": [
               "string",
               "null"
             ],
             "description": "RFC 5545 RRULE value (without `RRULE:`), e.g. `FREQ=WEEKLY;BYDAY=FR`."
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Bumped when guests need to hear about a change."
           },
           "source": {
             "type": "string",
@@ -13538,6 +14756,44 @@
           "year"
         ]
       },
+      "Guest": {
+        "type": "object",
+        "description": "A guest and their answer: `needs-action`, `accepted`, `tentative` or `declined`.",
+        "required": [
+          "email",
+          "partstat"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "partstat": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The household member with this email."
+          }
+        }
+      },
+      "GuestAnswer": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -13695,6 +14951,14 @@
           "file"
         ],
         "properties": {
+          "calendar_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The calendar to import into (default: the Family's default calendar)."
+          },
           "file": {
             "type": "string",
             "format": "binary",
@@ -15296,6 +16560,73 @@
           }
         }
       },
+      "MeetingLink": {
+        "type": "object",
+        "required": [
+          "provider",
+          "url"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "MeetingOption": {
+        "type": "object",
+        "description": "A provider as the member sees it in the event editor.",
+        "required": [
+          "provider",
+          "ready"
+        ],
+        "properties": {
+          "needs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What's missing: `account` (connect one), `server` (not set up on this server)."
+          },
+          "provider": {
+            "type": "string",
+            "description": "`jitsi`, `google_meet`, `teams` or `zoom`."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "The member can create a link now."
+          }
+        }
+      },
+      "MeetingSettings": {
+        "type": "object",
+        "description": "Which meeting providers members may use.",
+        "properties": {
+          "google_meet": {
+            "type": "boolean",
+            "default": true
+          },
+          "jitsi": {
+            "type": "boolean",
+            "default": true
+          },
+          "jitsi_url": {
+            "type": "string",
+            "description": "The Jitsi server rooms are made on.",
+            "default": "https://meet.jit.si"
+          },
+          "teams": {
+            "type": "boolean",
+            "default": true
+          },
+          "zoom": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -16145,6 +17476,18 @@
           }
         }
       },
+      "NewAppPassword": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Which device or app it is for, e.g. \"Ana's iPhone\"."
+          }
+        }
+      },
       "NewAsset": {
         "type": "object",
         "description": "A phone asset sent through a complete upload.",
@@ -16244,6 +17587,77 @@
           },
           "spread": {
             "type": "boolean"
+          }
+        }
+      },
+      "NewCaldavAccount": {
+        "type": "object",
+        "required": [
+          "url",
+          "username",
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The server, or any address of the account on it."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "NewCalendar": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "agent_access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentAccess",
+                "description": "Defaults to `read`."
+              }
+            ]
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to `violet`."
+          },
+          "default_reminders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Minutes before; defaults to none."
+          },
+          "name": {
+            "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to the Family space."
+              }
+            ]
           }
         }
       },
@@ -16373,6 +17787,23 @@
           }
         }
       },
+      "NewDeviceProfile": {
+        "type": "object",
+        "required": [
+          "name",
+          "server_url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The device, e.g. \"Ana's iPhone\"; it names the app password."
+          },
+          "server_url": {
+            "type": "string",
+            "description": "The address the app reaches this server at; the device uses the same one."
+          }
+        }
+      },
       "NewEntry": {
         "type": "object",
         "required": [
@@ -16411,6 +17842,14 @@
           "all_day": {
             "type": "boolean"
           },
+          "calendar_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The calendar it goes to. Without one, the default calendar of `space`."
+          },
           "ends_at": {
             "type": [
               "string",
@@ -16419,11 +17858,36 @@
             "format": "date-time",
             "description": "Defaults to `starts_at` (+1 day for all-day events)."
           },
+          "guests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewGuest"
+            },
+            "description": "Guests: household members or anyone by email."
+          },
           "location": {
             "type": "string"
           },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A video meeting link (from `POST /calendar/meetings` or pasted)."
+          },
           "notes": {
             "type": "string"
+          },
+          "reminders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Minutes before the start; defaults to the calendar's default reminders."
           },
           "rrule": {
             "type": [
@@ -16438,7 +17902,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the Family calendar."
+                "description": "Defaults to the Family space."
               }
             ]
           },
@@ -16484,6 +17948,52 @@
                 "description": "Defaults to the Family space."
               }
             ]
+          }
+        }
+      },
+      "NewGuest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "NewIcsCalendar": {
+        "type": "object",
+        "required": [
+          "url",
+          "name"
+        ],
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "`https://` or `webcal://` link to an `.ics` file."
           }
         }
       },
@@ -16698,6 +18208,35 @@
           }
         }
       },
+      "NewMeeting": {
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string",
+            "description": "`jitsi`, `google_meet`, `teams` or `zoom`."
+          },
+          "starts_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "NewRule": {
         "type": "object",
         "required": [
@@ -16885,6 +18424,47 @@
           }
         }
       },
+      "OAuthStart": {
+        "type": "object",
+        "required": [
+          "server_url",
+          "return_to"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Sign an existing account in again."
+          },
+          "return_to": {
+            "type": "string",
+            "description": "Where to send the member once connected (the app's Calendar page)."
+          },
+          "server_url": {
+            "type": "string",
+            "description": "The address the app reaches this server at; the provider sends the browser back to\n`<server_url>/api/calendar/oauth/callback`, which must be registered with it."
+          },
+          "teams": {
+            "type": "boolean",
+            "description": "Microsoft: also allow creating Teams meetings (work and school accounts)."
+          }
+        }
+      },
+      "OAuthUrl": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The provider's sign-in page, to open in the browser."
+          }
+        }
+      },
       "Occurrence": {
         "type": "object",
         "description": "One item on the calendar: an event occurrence or a money date.",
@@ -16920,6 +18500,21 @@
             ],
             "format": "int64"
           },
+          "calendar_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For events, their calendar."
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For events, their calendar's color."
+          },
           "currency": {
             "type": [
               "string",
@@ -16943,6 +18538,10 @@
           "id": {
             "type": "string",
             "description": "Stable per occurrence."
+          },
+          "invited": {
+            "type": "boolean",
+            "description": "An event the member is a guest of, in a calendar they don't see."
           },
           "kind": {
             "type": "string",
@@ -17960,6 +19559,38 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "RemoteCalendarEntry": {
+        "type": "object",
+        "description": "A calendar of an account, and the Homy calendar it was added as.",
+        "required": [
+          "remote_id",
+          "name",
+          "color",
+          "writable"
+        ],
+        "properties": {
+          "calendar_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "color": {
+            "type": "string",
+            "description": "The nearest Homy color."
+          },
+          "name": {
+            "type": "string"
+          },
+          "remote_id": {
+            "type": "string"
+          },
+          "writable": {
+            "type": "boolean"
           }
         }
       },
@@ -19548,6 +21179,68 @@
           }
         }
       },
+      "UpdateCalendar": {
+        "type": "object",
+        "properties": {
+          "agent_access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentAccess"
+              }
+            ]
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_reminders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hide it from (or show it in) the requesting member's view."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it, with its events, to the member's own space or to the Family's."
+              }
+            ]
+          }
+        }
+      },
       "UpdateCategory": {
         "type": "object",
         "properties": {
@@ -19791,6 +21484,14 @@
               "null"
             ]
           },
+          "calendar_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Move it to another calendar."
+          },
           "ends_at": {
             "type": [
               "string",
@@ -19798,17 +21499,44 @@
             ],
             "format": "date-time"
           },
+          "guests": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NewGuest"
+            },
+            "description": "Replace the guests."
+          },
           "location": {
             "type": [
               "string",
               "null"
             ]
           },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set or (`null`) remove the meeting link."
+          },
           "notes": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "reminders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "rrule": {
             "type": [
@@ -19823,7 +21551,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Move it to the member's own calendar or to the Family's."
+                "description": "Move it to the default calendar of the member's own space or of the Family's."
               }
             ]
           },
