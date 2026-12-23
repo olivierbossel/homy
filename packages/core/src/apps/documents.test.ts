@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlightSnippet, scanCornersValid, folderPath, type Folder } from "./documents";
+import { type Folder, folderPath, highlightSnippet, scanCornersValid } from "./documents";
 
 describe("highlightSnippet", () => {
   it("marks words that start with a query word", () => {
