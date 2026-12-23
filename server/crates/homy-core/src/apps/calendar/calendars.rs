@@ -71,6 +71,15 @@ pub struct Calendar {
     pub default_reminders: Vec<i32>,
     /// Hidden from the requesting member's view.
     pub hidden: bool,
+    /// The external account it comes from (`None` for a calendar on Homy).
+    pub account_id: Option<Uuid>,
+    /// Nobody can change its events in Homy: an ICS link, or a provider calendar this account
+    /// can only read.
+    pub read_only: bool,
+    /// When it last synced with its provider.
+    pub synced_at: Option<DateTime<Utc>>,
+    /// Why the last sync failed, if it did.
+    pub sync_error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -82,6 +91,11 @@ impl Calendar {
 
     pub fn space(&self) -> Space {
         Space::of(self.owner_id)
+    }
+
+    /// Nobody can change its events in Homy.
+    pub fn read_only(&self) -> bool {
+        self.read_only || self.source == "ics"
     }
 }
 
@@ -138,7 +152,9 @@ fn check_color(c: &str) -> Result<&str> {
 }
 
 const COLUMNS: &str = "c.id, c.name, c.color, c.owner_id, c.source, c.agent_access, c.is_default, \
-                       c.position, c.default_reminders, (h.user_id IS NOT NULL) AS hidden, c.created_at, c.updated_at";
+                       c.position, c.default_reminders, (h.user_id IS NOT NULL) AS hidden, c.account_id, \
+                       (c.read_only OR c.source = 'ics') AS read_only, c.synced_at, c.sync_error, \
+                       c.created_at, c.updated_at";
 
 /// The default calendar of a space (`owner` `None` for Family), made if missing.
 pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Option<Uuid>) -> Result<Uuid> {
@@ -226,10 +242,51 @@ pub async fn for_event(
         }
     };
     let cal = get(db, v, id).await?;
-    if cal.source == "ics" {
+    if cal.read_only() {
         return Err(Error::validation("this calendar is read-only"));
     }
     Ok(cal)
+}
+
+/// Calendar colors as hex, for clients and providers.
+pub const HEX: &[(&str, &str)] = &[
+    ("violet", "#8E6CD8"),
+    ("blue", "#3B82F6"),
+    ("teal", "#14B8A6"),
+    ("green", "#22C55E"),
+    ("amber", "#F59E0B"),
+    ("orange", "#F97316"),
+    ("red", "#EF4444"),
+    ("pink", "#EC4899"),
+];
+
+pub fn hex_of(color: &str) -> &'static str {
+    HEX.iter()
+        .find(|(n, _)| *n == color)
+        .map(|(_, h)| *h)
+        .unwrap_or("#8E6CD8")
+}
+
+/// The Homy color nearest to `#rrggbb` (or `#rrggbbaa`), if it is one.
+pub fn nearest_color(hex: &str) -> Option<&'static str> {
+    let rgb = |h: &str| -> Option<(i32, i32, i32)> {
+        let h = h.trim().trim_start_matches('#');
+        let p = |i: usize| i32::from_str_radix(h.get(i..i + 2)?, 16).ok();
+        Some((p(0)?, p(2)?, p(4)?))
+    };
+    let (r, g, b) = rgb(hex)?;
+    HEX.iter()
+        .filter_map(|(n, h)| {
+            let (r2, g2, b2) = rgb(h)?;
+            Some((n, (r - r2).pow(2) + (g - g2).pow(2) + (b - b2).pow(2)))
+        })
+        .min_by_key(|(_, d)| *d)
+        .map(|(n, _)| *n)
+}
+
+/// A provider's color as a Homy color; violet when there is none.
+pub fn color_from_hex(hex: Option<&str>) -> &'static str {
+    hex.and_then(nearest_color).unwrap_or("violet")
 }
 
 /// Create a calendar; a Family one needs a `manager` (the owner or an admin).

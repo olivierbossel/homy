@@ -236,6 +236,120 @@ export function useRevokeAppPassword() {
   );
 }
 
+// ---------------------------------------------------------------- external calendars
+
+export type CalendarAccount = Schemas["CalendarAccount"];
+export type RemoteCalendarEntry = Schemas["RemoteCalendarEntry"];
+export type NewCaldavAccount = Schemas["NewCaldavAccount"];
+export type NewIcsCalendar = Schemas["NewIcsCalendar"];
+export type AddRemoteCalendar = Schemas["AddRemoteCalendar"];
+export type OAuthProvider = "google" | "microsoft";
+
+/** Which sign-in providers this server is set up for (Google and Microsoft need app keys). */
+export function useCalendarProviders() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("calendar");
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "providers"],
+    enabled: on,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => unwrap(await api.GET("/api/calendar/providers")),
+  });
+}
+
+/** My connected accounts (CalDAV, Google, Microsoft, ICS links). */
+export function useCalendarAccounts() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("calendar");
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "accounts"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/calendar/accounts")),
+  });
+}
+
+/** The calendars of one account, and which of them are already in Homy. */
+export function useRemoteCalendars(accountId: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "accounts", accountId, "calendars"],
+    enabled: !!accountId,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/calendar/accounts/{id}/calendars", {
+          params: { path: { id: accountId ?? "" } },
+        }),
+      ),
+  });
+}
+
+export function useConnectCaldav() {
+  return useCalendarMutation(async (api, body: NewCaldavAccount) =>
+    unwrap(await api.POST("/api/calendar/accounts/caldav", { body })),
+  );
+}
+
+export function useAddIcsCalendar() {
+  return useCalendarMutation(async (api, body: NewIcsCalendar) =>
+    unwrap(await api.POST("/api/calendar/accounts/ics", { body })),
+  );
+}
+
+export function useAddRemoteCalendar() {
+  return useCalendarMutation(
+    async (api, { accountId, ...body }: AddRemoteCalendar & { accountId: string }) =>
+      unwrap(
+        await api.POST("/api/calendar/accounts/{id}/calendars", {
+          params: { path: { id: accountId } },
+          body,
+        }),
+      ),
+  );
+}
+
+export function useSyncCalendarAccount() {
+  return useCalendarMutation(async (api, id: string) =>
+    unwrap(await api.POST("/api/calendar/accounts/{id}/sync", { params: { path: { id } } })),
+  );
+}
+
+/** Disconnect an account; its calendars and their events leave Homy. */
+export function useDeleteCalendarAccount() {
+  return useCalendarMutation(async (api, id: string) =>
+    unwrap(await api.DELETE("/api/calendar/accounts/{id}", { params: { path: { id } } })),
+  );
+}
+
+/** Start a Google or Microsoft sign-in: returns the provider's page to open. */
+export function useStartCalendarOAuth() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async ({
+      provider,
+      ...body
+    }: {
+      provider: OAuthProvider;
+      server_url: string;
+      return_to: string;
+      account_id?: string | null;
+    }) =>
+      unwrap(
+        await api.POST("/api/calendar/oauth/{provider}/start", {
+          params: { path: { provider } },
+          body,
+        }),
+      ),
+  });
+}
+
+/** Where the provider sends the browser back when sign-in happens outside the app. */
+export function oauthDoneUrl(serverUrl: string): string {
+  return `${serverUrl.replace(/\/$/, "")}/api/calendar/oauth/done`;
+}
+
 // ---------------------------------------------------------------- reminders
 
 /** Reminder presets, in minutes before the event starts. */

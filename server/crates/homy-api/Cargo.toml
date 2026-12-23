@@ -44,5 +44,6 @@ chrono-tz = "0.10.4"
 http-body-util = "0.1"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 qrcode = "0.15.0"
+reqwest = { version = "0.13", features = ["json"] }
 sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }

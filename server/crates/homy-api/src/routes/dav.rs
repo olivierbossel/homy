@@ -30,41 +30,7 @@ const CS: &str = "http://calendarserver.org/ns/";
 const ICAL: &str = "http://apple.com/ns/ical/";
 const SYNC_PREFIX: &str = "http://homy.app/ns/sync/";
 
-/// Calendar colors as hex, for clients (`calendar-color`).
-const HEX: &[(&str, &str)] = &[
-    ("violet", "#8E6CD8"),
-    ("blue", "#3B82F6"),
-    ("teal", "#14B8A6"),
-    ("green", "#22C55E"),
-    ("amber", "#F59E0B"),
-    ("orange", "#F97316"),
-    ("red", "#EF4444"),
-    ("pink", "#EC4899"),
-];
-
-fn hex_of(color: &str) -> &'static str {
-    HEX.iter()
-        .find(|(n, _)| *n == color)
-        .map(|(_, h)| *h)
-        .unwrap_or("#8E6CD8")
-}
-
-/// The named color nearest to a client's `#RRGGBB[AA]`.
-fn color_of(hex: &str) -> Option<&'static str> {
-    let rgb = |h: &str| -> Option<(i32, i32, i32)> {
-        let h = h.trim().trim_start_matches('#');
-        let p = |i: usize| i32::from_str_radix(h.get(i..i + 2)?, 16).ok();
-        Some((p(0)?, p(2)?, p(4)?))
-    };
-    let (r, g, b) = rgb(hex)?;
-    HEX.iter()
-        .filter_map(|(n, h)| {
-            let (r2, g2, b2) = rgb(h)?;
-            Some((n, (r - r2).pow(2) + (g - g2).pow(2) + (b - b2).pow(2)))
-        })
-        .min_by_key(|(_, d)| *d)
-        .map(|(n, _)| *n)
-}
+use homy_core::calendar::calendars::{hex_of, nearest_color as color_of};
 
 // ---------------------------------------------------------------- entry points
 
@@ -596,7 +562,7 @@ impl Req<'_> {
             }
             Target::Calendar { cal, .. } if is(n, DAV, "current-user-privilege-set") => {
                 let mut p = String::from("<d:current-user-privilege-set><d:privilege><d:read/></d:privilege><d:privilege><d:read-current-user-privilege-set/></d:privilege>");
-                if cal.source != "ics" {
+                if !cal.read_only() {
                     p.push_str("<d:privilege><d:write-content/></d:privilege><d:privilege><d:bind/></d:privilege><d:privilege><d:unbind/></d:privilege>");
                     if self.can_edit(cal) {
                         p.push_str("<d:privilege><d:write/></d:privilege><d:privilege><d:write-properties/></d:privilege>");
@@ -863,7 +829,7 @@ impl Req<'_> {
         match path {
             Path::Object(seg, name) => {
                 let cal = self.calendar(seg).await?;
-                if cal.source == "ics" {
+                if cal.read_only() {
                     return Err(Error::Forbidden("this calendar is read-only".into()));
                 }
                 dav::delete(&self.s.db, cal.id, name, &self.pre()).await?;

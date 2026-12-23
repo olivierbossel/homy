@@ -103,7 +103,7 @@ async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Resul
                 })?
         }
     };
-    if cal.access() != AgentAccess::Write || cal.source == "ics" {
+    if cal.access() != AgentAccess::Write || cal.read_only() {
         return Err(Error::Forbidden(format!(
             "the assistant can only read the calendar {}",
             cal.name
@@ -300,7 +300,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 "id": c.id,
                 "name": c.name,
                 "space": if c.owner_id.is_some() { "mine" } else { "family" },
-                "access": if c.source == "ics" { "read" } else { c.access().as_str() },
+                "access": if c.read_only() { "read" } else { c.access().as_str() },
                 "default": c.is_default,
             })).collect::<Vec<_>>()}))
         }

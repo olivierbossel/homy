@@ -3,23 +3,30 @@ import {
   type AgentAccess,
   CALENDAR_COLORS,
   type Calendar,
+  type CalendarAccount,
   type CalendarColor,
   calendarHue,
   type Space,
+  useAddIcsCalendar,
+  useCalendarAccounts,
+  useCalendarProviders,
   useCalendars,
   useCanManageFamilyCalendars,
   useCreateCalendar,
   useDeleteCalendar,
+  useSyncCalendarAccount,
   useUpdateCalendar,
 } from "@homy/core";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  AlertCircle,
   Bot,
   Eye,
   EyeOff,
   Loader2,
   Lock,
-  MoreHorizontal,
   Plus,
+  RefreshCw,
   Settings2,
   Trash2,
   Upload,
@@ -28,15 +35,9 @@ import {
 import { type CSSProperties, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
 import {
   Dialog,
   DialogContent,
@@ -45,13 +46,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -73,6 +67,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { CaldavConnect, ExternalSection, IcsFields, OAuthConnect, RemotePicker } from "./external";
 import { RemindersField } from "./reminders";
 
 /** CSS variables `--cal-bg` and `--cal-ink` for a calendar color, themed by `--cal-*` tokens. */
@@ -112,6 +107,22 @@ export function CalendarList({ onSettings, onImport }: Actions) {
   const { t } = useTranslation();
   const cals = useCalendars();
   const [creating, setCreating] = useState(false);
+  const [returned, setReturned] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const search = useRouterState({
+    select: (s) => s.location.search as { calendarAccount?: string; calendarError?: string },
+  });
+  // Back from Google's or Microsoft's sign-in page: pick the new account's calendars.
+  useEffect(() => {
+    if (!search.calendarAccount && !search.calendarError) return;
+    if (search.calendarError)
+      toast.error(t("calendar.external.error", { error: search.calendarError }));
+    if (search.calendarAccount) {
+      setReturned(search.calendarAccount);
+      setCreating(true);
+    }
+    void navigate({ to: "/calendar", replace: true });
+  }, [search.calendarAccount, search.calendarError, navigate, t]);
   const family = (cals.data ?? []).filter((c) => !c.owner_id);
   const mine = (cals.data ?? []).filter((c) => c.owner_id);
 
@@ -154,7 +165,14 @@ export function CalendarList({ onSettings, onImport }: Actions) {
             ),
         )
       )}
-      <NewCalendarDialog open={creating} onClose={() => setCreating(false)} />
+      <NewCalendarDialog
+        open={creating}
+        accountId={returned}
+        onClose={() => {
+          setCreating(false);
+          setReturned(null);
+        }}
+      />
     </section>
   );
 }
@@ -162,6 +180,7 @@ export function CalendarList({ onSettings, onImport }: Actions) {
 function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
   const { t } = useTranslation();
   const update = useUpdateCalendar();
+  const sync = useSyncCalendarAccount();
   const [deleting, setDeleting] = useState(false);
   const canEdit = useCanEdit(c);
   const toggle = () =>
@@ -169,87 +188,83 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
       { id: c.id, hidden: !c.hidden },
       { onError: (e) => toast.error(errorMessage(e, t)) },
     );
-  const items = (
-    Item: typeof DropdownMenuItem | typeof ContextMenuItem,
-    Sep: typeof DropdownMenuSeparator | typeof ContextMenuSeparator,
-  ) => (
-    <>
-      <Item onSelect={() => onSettings(c)}>
-        <Settings2 />
-        {t("calendar.calendars.settings")}
-      </Item>
-      <Item onSelect={toggle}>
-        {c.hidden ? <Eye /> : <EyeOff />}
-        {c.hidden ? t("calendar.calendars.show") : t("calendar.calendars.hide")}
-      </Item>
-      {c.source === "local" && (
-        <Item onSelect={() => onImport(c)}>
-          <Upload />
-          {t("calendar.calendars.importInto")}
-        </Item>
-      )}
-      {canEdit && !c.is_default && (
-        <>
-          <Sep />
-          <Item variant="destructive" onSelect={() => setDeleting(true)}>
-            <Trash2 />
-            {t("calendar.calendars.delete")}
-          </Item>
-        </>
-      )}
-    </>
-  );
+  const actions: ItemActions = [
+    { label: t("calendar.calendars.settings"), icon: Settings2, onSelect: () => onSettings(c) },
+    {
+      label: c.hidden ? t("calendar.calendars.show") : t("calendar.calendars.hide"),
+      icon: c.hidden ? Eye : EyeOff,
+      onSelect: toggle,
+    },
+    !!c.account_id && {
+      label: t("calendar.external.syncNow"),
+      icon: RefreshCw,
+      disabled: sync.isPending,
+      onSelect: () => {
+        if (!c.account_id) return;
+        sync.mutate(c.account_id, {
+          onSuccess: () => toast.success(t("calendar.external.synced")),
+          onError: (e) => toast.error(errorMessage(e, t)),
+        });
+      },
+    },
+    c.source === "local" && {
+      label: t("calendar.calendars.importInto"),
+      icon: Upload,
+      onSelect: () => onImport(c),
+    },
+    canEdit &&
+      !c.is_default && {
+        label: t("calendar.calendars.delete"),
+        icon: Trash2,
+        destructive: true,
+        separated: true,
+        onSelect: () => setDeleting(true),
+      },
+  ];
 
   return (
     <li>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <div
-            className="group flex items-center gap-1 rounded-2xl pr-1 transition hover:bg-accent"
-            data-testid="calendar-row"
+      <ItemMenu actions={actions}>
+        <div
+          className="group flex items-center gap-1 rounded-2xl pr-1 transition hover:bg-accent"
+          data-testid="calendar-row"
+        >
+          <button
+            type="button"
+            onClick={toggle}
+            aria-pressed={!c.hidden}
+            aria-label={`${c.name}: ${c.hidden ? t("calendar.calendars.hidden") : t("calendar.calendars.shown")}`}
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
           >
-            <button
-              type="button"
-              onClick={toggle}
-              aria-pressed={!c.hidden}
-              aria-label={`${c.name}: ${c.hidden ? t("calendar.calendars.hidden") : t("calendar.calendars.shown")}`}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
-            >
-              <span
-                style={calStyle(c.color)}
-                aria-hidden
-                className={cn(
-                  "grid size-4 shrink-0 place-items-center rounded-[5px] ring-[1.5px] ring-(--cal-ink) ring-inset",
-                  !c.hidden && "bg-(--cal-ink)",
-                )}
-              />
-              <span className={cn("truncate", c.hidden && "text-muted-foreground")}>{c.name}</span>
-              {c.agent_access !== "none" && (
-                <Bot
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                  aria-label={t(`calendar.calendars.accessShort.${c.agent_access}`)}
-                />
+            <span
+              style={calStyle(c.color)}
+              aria-hidden
+              className={cn(
+                "grid size-4 shrink-0 place-items-center rounded-[5px] ring-[1.5px] ring-(--cal-ink) ring-inset",
+                !c.hidden && "bg-(--cal-ink)",
               )}
-            </button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0 rounded-full opacity-70 group-hover:opacity-100"
-                  aria-label={`${t("calendar.calendars.more")}: ${c.name}`}
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {items(DropdownMenuItem, DropdownMenuSeparator)}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </ContextMenuTrigger>
-        <ContextMenuContent>{items(ContextMenuItem, ContextMenuSeparator)}</ContextMenuContent>
-      </ContextMenu>
+            />
+            <span className={cn("truncate", c.hidden && "text-muted-foreground")}>{c.name}</span>
+            {c.sync_error && (
+              <AlertCircle
+                className="size-3.5 shrink-0 text-destructive"
+                aria-label={t("calendar.external.syncError", { error: c.sync_error })}
+              />
+            )}
+            {c.agent_access !== "none" && (
+              <Bot
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-label={t(`calendar.calendars.accessShort.${c.agent_access}`)}
+              />
+            )}
+          </button>
+          <ItemMenuButton
+            actions={actions}
+            label={`${t("calendar.calendars.more")}: ${c.name}`}
+            className="size-8 opacity-70 group-hover:opacity-100"
+          />
+        </div>
+      </ItemMenu>
       <DeleteCalendarDialog c={deleting ? c : null} onClose={() => setDeleting(false)} />
     </li>
   );
@@ -355,105 +370,158 @@ function AccessPicker({
   );
 }
 
-const SOURCES = ["local", "caldav", "google", "microsoft", "ics"] as const;
+const SOURCES = ["local", "ics", "caldav", "google", "microsoft"] as const;
+type Source = (typeof SOURCES)[number];
 
-function NewCalendarDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function NewCalendarDialog({
+  open,
+  accountId,
+  onClose,
+}: {
+  open: boolean;
+  /** An account just connected (back from sign-in): open on its calendars. */
+  accountId?: string | null;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const ids = useId();
   const manager = useCanManageFamilyCalendars();
+  const providers = useCalendarProviders().data;
+  const accounts = useCalendarAccounts().data;
   const create = useCreateCalendar();
+  const addIcs = useAddIcsCalendar();
+  const [source, setSource] = useState<Source>("local");
+  const [account, setAccount] = useState<CalendarAccount | null>(null);
   const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
   const [color, setColor] = useState<CalendarColor>("blue");
   const [space, setSpace] = useState<Space>(manager ? "family" : "mine");
   const [access, setAccess] = useState<AgentAccess>("read");
 
   useEffect(() => {
     if (!open) return;
+    setSource("local");
+    setAccount(null);
     setName("");
+    setUrl("");
     setColor("blue");
     setSpace(manager ? "family" : "mine");
     setAccess("read");
   }, [open, manager]);
+  // Back from sign-in: show that account's calendars once the accounts load.
+  useEffect(() => {
+    if (!open || !accountId) return;
+    const a = accounts?.find((x) => x.id === accountId);
+    if (a) {
+      setSource(a.provider as Source);
+      setAccount(a);
+    }
+  }, [open, accountId, accounts]);
+
+  const unavailable = (s: Source) =>
+    (s === "google" || s === "microsoft") && providers ? !providers[s] : false;
 
   const submit = () => {
-    if (!name.trim()) {
+    if (!name.trim() || (source === "ics" && !url.trim())) {
       toast.error(t("validation.required"));
       return;
     }
-    create.mutate(
-      { name, color, space, agent_access: access },
-      {
-        onSuccess: () => {
-          toast.success(t("calendar.calendars.created"));
-          onClose();
-        },
-        onError: (e) => toast.error(errorMessage(e, t)),
+    const done = {
+      onSuccess: () => {
+        toast.success(
+          source === "ics" ? t("calendar.external.subscribed") : t("calendar.calendars.created"),
+        );
+        onClose();
       },
-    );
+      onError: (e: unknown) => toast.error(errorMessage(e, t)),
+    };
+    if (source === "ics") addIcs.mutate({ url, name, color, space }, done);
+    else create.mutate({ name, color, space, agent_access: access }, done);
   };
+  const busy = create.isPending || addIcs.isPending;
+  const external = source === "caldav" || source === "google" || source === "microsoft";
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t("calendar.calendars.new")}</DialogTitle>
+          <DialogTitle>
+            {account
+              ? t("calendar.external.pick", { account: account.display })
+              : t("calendar.calendars.new")}
+          </DialogTitle>
         </DialogHeader>
-        <form
-          className="grid gap-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <div className="grid gap-2">
-            <Label htmlFor={`${ids}-source`}>{t("calendar.calendars.source")}</Label>
-            <Select value="local">
-              <SelectTrigger id={`${ids}-source`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SOURCES.map((s) => (
-                  <SelectItem key={s} value={s} disabled={s !== "local"}>
-                    {t(`calendar.calendars.sources.${s}`)}
-                    {s !== "local" && (
-                      <span className="text-muted-foreground">
-                        · {t("calendar.calendars.soon")}
-                      </span>
-                    )}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {account ? (
+          <RemotePicker account={account} onDone={onClose} />
+        ) : (
+          <div className="grid gap-5">
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-source`}>{t("calendar.calendars.source")}</Label>
+              <Select value={source} onValueChange={(v) => setSource(v as Source)}>
+                <SelectTrigger id={`${ids}-source`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SOURCES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {t(`calendar.calendars.sources.${s}`)}
+                      {unavailable(s) && (
+                        <span className="text-muted-foreground">
+                          · {t("calendar.external.notConfigured")}
+                        </span>
+                      )}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {source === "caldav" && <CaldavConnect onConnected={setAccount} onCancel={onClose} />}
+            {(source === "google" || source === "microsoft") && (
+              <OAuthConnect provider={source} onPick={setAccount} onCancel={onClose} />
+            )}
+            {!external && (
+              <form
+                className="grid gap-5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submit();
+                }}
+              >
+                {source === "ics" && <IcsFields url={url} onUrl={setUrl} />}
+                <div className="grid gap-2">
+                  <Label htmlFor={`${ids}-name`}>{t("calendar.calendars.name")}</Label>
+                  <Input
+                    id={`${ids}-name`}
+                    value={name}
+                    autoFocus={source === "local"}
+                    onChange={(e) => setName(e.target.value)}
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+                <ColorPicker value={color} onChange={setColor} />
+                {manager ? (
+                  <SpacePicker value={space} onChange={setSpace} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    {t("spaces.mineHint")} {t("calendar.calendars.familyOnlyAdmins")}
+                  </p>
+                )}
+                {source === "local" && <AccessPicker value={access} onChange={setAccess} />}
+                <DialogFooter>
+                  <Button type="button" variant="ghost" className="rounded-full" onClick={onClose}>
+                    {t("calendar.cancel")}
+                  </Button>
+                  <Button type="submit" className="rounded-full" disabled={busy}>
+                    {busy && <Loader2 className="animate-spin" />}
+                    {source === "ics"
+                      ? t("calendar.external.subscribe")
+                      : t("calendar.calendars.create")}
+                  </Button>
+                </DialogFooter>
+              </form>
+            )}
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor={`${ids}-name`}>{t("calendar.calendars.name")}</Label>
-            <Input
-              id={`${ids}-name`}
-              value={name}
-              autoFocus
-              onChange={(e) => setName(e.target.value)}
-              className="h-11 rounded-xl"
-            />
-          </div>
-          <ColorPicker value={color} onChange={setColor} />
-          {manager ? (
-            <SpacePicker value={space} onChange={setSpace} />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {t("spaces.mineHint")} {t("calendar.calendars.familyOnlyAdmins")}
-            </p>
-          )}
-          <AccessPicker value={access} onChange={setAccess} />
-          <DialogFooter>
-            <Button type="button" variant="ghost" className="rounded-full" onClick={onClose}>
-              {t("calendar.cancel")}
-            </Button>
-            <Button type="submit" className="rounded-full" disabled={create.isPending}>
-              {create.isPending && <Loader2 className="animate-spin" />}
-              {t("calendar.calendars.create")}
-            </Button>
-          </DialogFooter>
-        </form>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -491,7 +559,13 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
           <SheetDescription>
             {c?.is_default
               ? t("calendar.calendars.defaultHint")
-              : c && t(`calendar.calendars.sources.${c.source}`)}
+              : c &&
+                [
+                  t(`calendar.calendars.sources.${c.source}`),
+                  c.read_only && t("calendar.external.readOnly"),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
           </SheetDescription>
         </SheetHeader>
         {c && (
@@ -501,6 +575,7 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
                 {t("calendar.calendars.familyOnlyAdmins")}
               </p>
             )}
+            <ExternalSection c={c} onDisconnected={onClose} />
             <form
               className="grid gap-2"
               onSubmit={(e) => {
@@ -540,13 +615,15 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
               disabled={!canEdit}
               onChange={(agent_access) => save({ id: c.id, agent_access })}
             />
-            <RemindersField
-              label={t("calendar.reminders.defaults")}
-              hint={t("calendar.reminders.defaultsHint")}
-              value={c.default_reminders}
-              disabled={!canEdit}
-              onChange={(default_reminders) => save({ id: c.id, default_reminders })}
-            />
+            {!c.read_only && (
+              <RemindersField
+                label={t("calendar.reminders.defaults")}
+                hint={t("calendar.reminders.defaultsHint")}
+                value={c.default_reminders}
+                disabled={!canEdit}
+                onChange={(default_reminders) => save({ id: c.id, default_reminders })}
+              />
+            )}
             <Button
               variant="outline"
               className="h-11 w-fit rounded-full px-5"
@@ -593,7 +670,7 @@ export function CalendarPicker({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const cals = (useCalendars().data ?? []).filter((c) => c.source !== "ics");
+  const cals = (useCalendars().data ?? []).filter((c) => !c.read_only);
   const groups = [
     { key: "family", list: cals.filter((c) => !c.owner_id) },
     { key: "mine", list: cals.filter((c) => c.owner_id) },

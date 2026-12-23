@@ -195,6 +195,35 @@ reach into the server's own network.
 Admins can also connect a folder on the server itself (a mounted disk, or an SMB share mounted
 on the host) if it is under one of the folders in `HOMY_STORAGE_ROOTS`.
 
+## Calendar accounts
+Members can add calendars from other services in **Calendar → New calendar**: an `.ics` link
+(read only), any CalDAV server (Nextcloud, iCloud, Fastmail…), Google Calendar and
+Microsoft 365 / Outlook. Homy syncs them every 15 minutes, and when someone opens the calendar.
+Their passwords and sign-in tokens are encrypted with the server key (`HOMY_SECRET_KEY`).
+
+Google and Microsoft need an OAuth app of your own:
+- **Google**: in the Google Cloud console, turn on the *Google Calendar API* and the *CalDAV
+  API*. Create an OAuth client of type *Web application* with the redirect URI
+  `https://<your homy address>/api/calendar/oauth/callback`. Set `HOMY_GOOGLE_CLIENT_ID` and
+  `HOMY_GOOGLE_CLIENT_SECRET`.
+- **Microsoft**: in Microsoft Entra, register an app for *accounts in any organizational
+  directory and personal Microsoft accounts*, with the same redirect URI (platform *Web*) and the
+  delegated permissions `Calendars.ReadWrite`, `User.Read` and `offline_access`. Create a client
+  secret, then set `HOMY_MICROSOFT_CLIENT_ID` and `HOMY_MICROSOFT_CLIENT_SECRET`.
+
+Instead of these variables, an installation admin can register the clients in
+**Installation → Email sign-in**; mail and calendars then share them. Register both redirect
+URIs (`/api/mailboxes/oauth/callback` and `/api/calendar/oauth/callback`) and turn on the
+calendar APIs and permissions above. When `HOMY_PUBLIC_URL` is set, it is the address used in
+the redirect URI.
+
+Without either, Google and Microsoft show as "Not set up on this server". Microsoft events that
+changed one occurrence of a repeating event keep the series' time in Homy.
+
+Homy fetches the CalDAV and `.ics` addresses members give it. On a shared server, turn off
+**Installation → Allow storages, mail and calendar servers on private networks** so those
+addresses can't reach into the server's own network.
+
 ## Backups
 
 `deploy/backup.sh` writes one archive with:
@@ -259,6 +288,8 @@ before the upgrade, with the previous version.
 | `HOMY_OLLAMA_URL` | `http://localhost:11434` | Ollama address. |
 | `HOMY_EMBED_MODEL` | `nomic-embed-text` | Embeddings model (Ollama). |
 | `HOMY_MODEL_CATALOG` | built in | A JSON catalog of models to download in Installation → Models, replacing the built-in one. |
+| `HOMY_GOOGLE_CLIENT_ID`, `HOMY_GOOGLE_CLIENT_SECRET` | | OAuth app for Google Calendar accounts (see [Calendar accounts](#calendar-accounts)). |
+| `HOMY_MICROSOFT_CLIENT_ID`, `HOMY_MICROSOFT_CLIENT_SECRET` | | OAuth app for Microsoft 365 / Outlook calendars. |
 | `HOMY_JOB_RETRY_SECS` | `30` | How long a failed background job waits before its first retry; each next retry waits twice as long, up to an hour. Failures, pauses and retries are in Settings → Activity. |
 | `HOMY_S3_BUCKET`, `HOMY_S3_REGION`, `HOMY_S3_ENDPOINT`, `HOMY_S3_ACCESS_KEY_ID`, `HOMY_S3_SECRET_ACCESS_KEY` | | Store files in S3-compatible storage. |
 | `HOMY_SECRET_KEY` | generated into `$HOMY_DATA_DIR/secret.key` | 32 bytes, base64 or hex. Encrypts the credentials of connected storages and AI provider keys. |

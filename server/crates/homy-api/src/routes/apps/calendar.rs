@@ -14,6 +14,10 @@ use homy_core::{
         SkipOccurrence, UpdateEvent,
         calendars::{self as cals, Calendar, NewCalendar, UpdateCalendar},
         profiles,
+        providers::{
+            self, Account, AddRemoteCalendar, Availability, NewCaldavAccount, NewIcsCalendar,
+            OAuthStart, RemoteCalendarEntry,
+        },
     },
     households::Role,
     spaces::Space,
@@ -44,12 +48,29 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(revoke_app_password))
         .routes(routes!(create_device_profile))
         .routes(routes!(device_profile))
+        .routes(routes!(calendar_providers))
+        .routes(routes!(list_calendar_accounts))
+        .routes(routes!(connect_caldav))
+        .routes(routes!(add_ics_calendar))
+        .routes(routes!(delete_calendar_account))
+        .routes(routes!(account_calendars, add_account_calendar))
+        .routes(routes!(sync_account))
+        .routes(routes!(oauth_start))
+        .routes(routes!(oauth_callback))
+        .routes(routes!(oauth_done))
 }
 
 /// The calendars the member can see: the Family's and their own.
 #[utoipa::path(get, path = "/calendars", tag = "calendar",
     responses((status = 200, body = Vec<Calendar>)))]
 async fn list_calendars(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Calendar>>> {
+    // Opening the calendar refreshes external calendars that are a few minutes old.
+    let (st, v) = (s.clone(), a.viewer());
+    tokio::spawn(async move {
+        let _ =
+            providers::refresh_stale(&st.db, &st.config.calendar_providers, st.storage.key(), &v)
+                .await;
+    });
     Ok(Json(cals::list(&s.db, &a.viewer()).await?))
 }
 
@@ -313,6 +334,236 @@ async fn device_profile(
         ],
         body,
     ))
+}
+
+// ---------------------------------------------------------------- external calendars
+
+/// Which providers this server can connect to.
+#[utoipa::path(get, path = "/calendar/providers", tag = "calendar",
+    responses((status = 200, body = Availability)))]
+async fn calendar_providers(State(s): State<AppState>, _a: Auth) -> Result<Json<Availability>> {
+    Ok(Json(
+        providers::availability(&s.db, &s.config.calendar_providers).await?,
+    ))
+}
+
+/// My connected calendar accounts.
+#[utoipa::path(get, path = "/calendar/accounts", tag = "calendar",
+    responses((status = 200, body = Vec<Account>)))]
+async fn list_calendar_accounts(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Account>>> {
+    Ok(Json(providers::list_accounts(&s.db, &a).await?))
+}
+
+/// Connect a CalDAV account (Nextcloud, iCloud, Fastmail, another Homy…).
+#[utoipa::path(post, path = "/calendar/accounts/caldav", tag = "calendar",
+    request_body = NewCaldavAccount, responses((status = 201, body = Account), (status = 400)))]
+async fn connect_caldav(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewCaldavAccount>,
+) -> Result<(StatusCode, Json<Account>)> {
+    let acc = providers::connect_caldav(
+        &s.db,
+        &s.config.calendar_providers,
+        s.storage.key(),
+        &a,
+        input,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(acc)))
+}
+
+/// Subscribe to an ICS link: a read-only calendar, read again every 15 minutes.
+#[utoipa::path(post, path = "/calendar/accounts/ics", tag = "calendar",
+    request_body = NewIcsCalendar, responses((status = 201, body = Calendar), (status = 400)))]
+async fn add_ics_calendar(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewIcsCalendar>,
+) -> Result<(StatusCode, Json<Calendar>)> {
+    let manager = a.role >= Role::Admin;
+    let cal = providers::add_ics(
+        &s.db,
+        &s.config.calendar_providers,
+        s.storage.key(),
+        &a,
+        manager,
+        input,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(cal)))
+}
+
+/// Disconnect an account: its calendars leave Homy; nothing changes on the provider.
+#[utoipa::path(delete, path = "/calendar/accounts/{id}", tag = "calendar",
+    responses((status = 204)))]
+async fn delete_calendar_account(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    providers::delete_account(&s.db, &a, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The calendars of one of my accounts, and which are already in Homy.
+#[utoipa::path(get, path = "/calendar/accounts/{id}/calendars", tag = "calendar",
+    responses((status = 200, body = Vec<RemoteCalendarEntry>)))]
+async fn account_calendars(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<RemoteCalendarEntry>>> {
+    Ok(Json(
+        providers::remote_calendars(&s.db, &s.config.calendar_providers, s.storage.key(), &a, id)
+            .await?,
+    ))
+}
+
+/// Add a calendar of an account to Homy, as mine or the Family's.
+#[utoipa::path(post, path = "/calendar/accounts/{id}/calendars", tag = "calendar",
+    request_body = AddRemoteCalendar, responses((status = 201, body = Calendar)))]
+async fn add_account_calendar(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<AddRemoteCalendar>,
+) -> Result<(StatusCode, Json<Calendar>)> {
+    let manager = a.role >= Role::Admin;
+    let cal = providers::add_remote(
+        &s.db,
+        &s.config.calendar_providers,
+        s.storage.key(),
+        &a,
+        manager,
+        id,
+        input,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(cal)))
+}
+
+/// Sync an account's calendars now.
+#[utoipa::path(post, path = "/calendar/accounts/{id}/sync", tag = "calendar",
+    responses((status = 204)))]
+async fn sync_account(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    providers::sync_account(&s.db, &s.config.calendar_providers, s.storage.key(), &a, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize, ToSchema)]
+struct OAuthUrl {
+    /// The provider's sign-in page, to open in the browser.
+    url: String,
+}
+
+/// Start connecting a Google (`google`) or Microsoft (`microsoft`) account.
+#[utoipa::path(post, path = "/calendar/oauth/{provider}/start", tag = "calendar",
+    request_body = OAuthStart, responses((status = 200, body = OAuthUrl), (status = 400)))]
+async fn oauth_start(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(provider): Path<String>,
+    Json(mut input): Json<OAuthStart>,
+) -> Result<Json<OAuthUrl>> {
+    // The address registered with Google and Microsoft, when the server knows it.
+    if let Some(public) = &s.config.public_url {
+        input.server_url = public.clone();
+    }
+    let url = providers::oauth_start(
+        &s.db,
+        &s.config.calendar_providers,
+        s.storage.key(),
+        &a,
+        &provider,
+        input,
+    )
+    .await?;
+    Ok(Json(OAuthUrl { url }))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct OAuthCallback {
+    state: String,
+    code: Option<String>,
+    error: Option<String>,
+}
+
+/// Where Google and Microsoft send the browser back. No session needed.
+#[utoipa::path(get, path = "/calendar/oauth/callback", tag = "calendar", params(OAuthCallback),
+    responses((status = 303), (status = 404)))]
+async fn oauth_callback(
+    State(s): State<AppState>,
+    Query(q): Query<OAuthCallback>,
+) -> Result<impl IntoResponse> {
+    let to = providers::oauth_finish(
+        &s.db,
+        &s.config.calendar_providers,
+        s.storage.key(),
+        &q.state,
+        q.code.as_deref(),
+        q.error.as_deref(),
+    )
+    .await?;
+    Ok(axum::response::Redirect::to(&to))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct OAuthDone {
+    #[serde(rename = "calendarAccount")]
+    calendar_account: Option<String>,
+    #[serde(rename = "calendarError")]
+    calendar_error: Option<String>,
+}
+
+/// The page the system browser lands on after a sign-in started from the desktop or phone app:
+/// it tells the member to go back to Homy. No session needed.
+#[utoipa::path(get, path = "/calendar/oauth/done", tag = "calendar", params(OAuthDone),
+    responses((status = 200, content_type = "text/html", body = String)))]
+async fn oauth_done(Query(q): Query<OAuthDone>) -> impl IntoResponse {
+    let (title, body) = match (&q.calendar_account, &q.calendar_error) {
+        (_, Some(e)) => ("Not connected", html_escape(e)),
+        (Some(_), None) => (
+            "Account connected",
+            "Go back to Homy to pick the calendars to add.".to_string(),
+        ),
+        _ => ("Homy", String::new()),
+    };
+    axum::response::Html(format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+         <title>{title}</title></head>\
+         <body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1.5rem;line-height:1.5\">\
+         <h1 style=\"font-weight:500\">{title}</h1><p>{body}</p></body></html>"
+    ))
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Sync external calendars that are due, every minute.
+pub fn schedule_external_sync(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            let p = &state.config.calendar_providers;
+            if let Err(e) = providers::run_due(&state.db, p, state.storage.key()).await {
+                tracing::warn!("external calendar sync: {e}");
+            }
+        }
+    })
 }
 
 /// Send due event reminders to linked chats every minute, for as long as the server runs.

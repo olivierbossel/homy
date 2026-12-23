@@ -238,9 +238,24 @@ pub async fn put(
     body: &str,
     pre: &Preconditions,
 ) -> Result<Put> {
-    if cal.source == "ics" {
+    if cal.read_only() {
         return Err(Error::Forbidden("this calendar is read-only".into()));
     }
+    let mut tx = db.begin().await?;
+    let put = put_in(&mut tx, v, cal, name, body, pre).await?;
+    tx.commit().await?;
+    Ok(put)
+}
+
+/// [`put`] inside a transaction, without the read-only check (external calendar sync uses it).
+pub async fn put_in(
+    tx: &mut sqlx::PgConnection,
+    v: &Viewer,
+    cal: &Calendar,
+    name: &str,
+    body: &str,
+    pre: &Preconditions,
+) -> Result<Put> {
     let obj = crate::ics::parse_object(body, chrono_tz::UTC).map_err(Error::validation)?;
     let Some(master) = obj.events.first().filter(|e| e.recurrence_id.is_none()) else {
         return Err(Error::validation("the object has no event series"));
@@ -249,7 +264,6 @@ pub async fn put(
         return Err(Error::validation("all events of an object share one UID"));
     }
     let uid: String = master.uid.chars().take(500).collect();
-    let mut tx = db.begin().await?;
     let existing: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM events
          WHERE calendar_id = $1 AND dav_name = $2 AND parent_id IS NULL FOR UPDATE",
@@ -259,7 +273,7 @@ pub async fn put(
     .fetch_optional(&mut *tx)
     .await?;
     let cur_tag = match existing {
-        Some(_) => current_etag(&mut tx, cal.id, name).await?,
+        Some(_) => current_etag(&mut *tx, cal.id, name).await?,
         None => None,
     };
     check_pre(pre, cur_tag.as_deref())?;
@@ -313,7 +327,7 @@ pub async fn put(
         None => {
             let id = new_id();
             insert(
-                &mut tx,
+                &mut *tx,
                 v,
                 cal,
                 id,
@@ -333,7 +347,7 @@ pub async fn put(
         let cf = fields(child);
         let craw = child.raw.join("\r\n");
         insert(
-            &mut tx,
+            &mut *tx,
             v,
             cal,
             new_id(),
@@ -347,10 +361,9 @@ pub async fn put(
         )
         .await?;
     }
-    let tag = current_etag(&mut tx, cal.id, name)
+    let tag = current_etag(&mut *tx, cal.id, name)
         .await?
         .unwrap_or_else(|| etag(0));
-    tx.commit().await?;
     Ok(if existing.is_some() {
         Put::Updated(tag)
     } else {

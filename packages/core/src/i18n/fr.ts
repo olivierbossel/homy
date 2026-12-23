@@ -538,9 +538,9 @@ export const fr: Messages = {
     externalOwners: "Les propriétaires des foyers",
     externalAdmins: "Seulement les admins",
     externalOff: "Personne : les fichiers restent sur ce serveur",
-    privateNetworks: "Autoriser les stockages et serveurs de messagerie sur un réseau privé",
+    privateNetworks: "Autoriser les stockages, serveurs de messagerie et de calendrier sur un réseau privé",
     privateNetworksHint:
-      "Permet de connecter un NAS ou un serveur de messagerie du réseau de la maison. Désactivez-le sur un serveur partagé, pour que personne n’accède au réseau du serveur lui-même.",
+      "Permet de connecter un NAS, un serveur de messagerie ou de calendrier du réseau de la maison. Désactivez-le sur un serveur partagé, pour que personne n’accède au réseau du serveur lui-même.",
     saved: "Enregistré",
   },
   storage: {
@@ -1138,7 +1138,7 @@ export const fr: Messages = {
     anySender: "{{kind}} · tout expéditeur",
     admin: {
       title: "Connexion des adresses e-mail",
-      hint: "Permettez aux membres de connecter Gmail et Outlook avec « Se connecter avec Google / Microsoft ». Créez un client OAuth chez chaque fournisseur, enregistrez l'URI de redirection ci-dessous, et collez son identifiant et son secret.",
+      hint: "Permettez aux membres de connecter Gmail et Outlook avec « Se connecter avec Google / Microsoft ». Créez un client OAuth chez chaque fournisseur, enregistrez l'URI de redirection ci-dessous, et collez son identifiant et son secret. Les mêmes clients connectent les calendriers Google et Microsoft : enregistrez aussi <serveur>/api/calendar/oauth/callback et autorisez l’accès au calendrier (voir la documentation d’auto-hébergement).",
       redirect: "URI de redirection",
       googleHelp:
         "Console Google Cloud → API et services → Identifiants → Client OAuth (Web). Publiez l'application : en mode « test », l'accès s'arrête après 7 jours.",
@@ -1530,7 +1530,6 @@ export const fr: Messages = {
         microsoft: "Microsoft 365",
         ics: "Abonnement (lien .ics)",
       },
-      soon: "Bientôt",
       calendar: "Calendrier",
       settings: "Réglages du calendrier",
       show: "Afficher",
@@ -1568,6 +1567,56 @@ export const fr: Messages = {
       importInto: "Importer un .ics dans ce calendrier",
       family: "Famille",
       mine: "Moi",
+    },
+    external: {
+      url: "Adresse",
+      icsUrlHint:
+        "Un lien https:// ou webcal:// vers un fichier .ics. Homy le rafraîchit toutes les 15 minutes ; ses événements ne peuvent pas être modifiés.",
+      caldavUrlHint:
+        "Le serveur, ou l’adresse de votre compte dessus (Nextcloud, iCloud, Fastmail…).",
+      username: "Nom d’utilisateur",
+      password: "Mot de passe",
+      passwordHint:
+        "Utilisez un mot de passe d’application si le service en propose (iCloud, Fastmail).",
+      connect: "Connecter",
+      connected: "Compte connecté",
+      subscribe: "S’abonner",
+      subscribed: "Abonnement ajouté",
+      signIn: "Continuer avec {{provider}}",
+      signInHint:
+        "Vous vous connectez sur la page de {{provider}}, puis revenez ici pour choisir les calendriers.",
+      signInBrowser: "Connectez-vous dans votre navigateur, puis revenez dans Homy.",
+      signInAgain: "Se reconnecter",
+      notConfigured: "Pas configuré sur ce serveur",
+      notConfiguredHint:
+        "L’administrateur du serveur doit ajouter les clés d’application {{provider}} (voir la documentation).",
+      useAccount: "Utiliser un compte connecté",
+      orNew: "Ou en connecter un autre",
+      pick: "Calendriers de {{account}}",
+      pickHint:
+        "Choisissez les calendriers à afficher dans Homy. Les événements modifiés dans Homy sont renvoyés à {{account}}.",
+      add: "Ajouter",
+      added: "Ajouté",
+      addedToast: "« {{name}} » ajouté",
+      readOnly: "Lecture seule",
+      none: "Ce compte n’a aucun calendrier.",
+      done: "Terminé",
+      account: "Compte",
+      lastSync: "Synchronisé {{date}}",
+      neverSynced: "Pas encore synchronisé",
+      syncNow: "Synchroniser",
+      syncing: "Synchronisation…",
+      synced: "Synchronisé",
+      syncError: "La dernière synchronisation a échoué : {{error}}",
+      reauth: "{{account}} demande de vous reconnecter.",
+      disconnect: "Déconnecter le compte",
+      disconnectConfirm: "Déconnecter {{account}} ?",
+      disconnectHint:
+        "Ses calendriers quittent Homy avec leurs événements. Rien ne change sur {{account}}.",
+      disconnected: "Compte déconnecté",
+      readOnlyEvent:
+        "Cet événement vient d’un calendrier en lecture seule : il ne peut pas être modifié ici.",
+      error: "Impossible de connecter le compte : {{error}}",
     },
     device: {
       title: "Cet appareil",

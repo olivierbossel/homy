@@ -36,6 +36,9 @@ pub struct Config {
     /// `HOMY_PUBLIC_URL`: the address people reach Homy at, for sign-in redirects (Google,
     /// Microsoft). Unset: the request's own origin.
     pub public_url: Option<String>,
+    /// External calendar providers: Google and Microsoft OAuth clients
+    /// (`HOMY_GOOGLE_CLIENT_ID`/`_SECRET`, `HOMY_MICROSOFT_CLIENT_ID`/`_SECRET`).
+    pub calendar_providers: homy_core::calendar::providers::Providers,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -128,7 +131,9 @@ impl Config {
                 .ok_or_else(|| ConfigError::Invalid("HOMY_JOB_RETRY_SECS", v.clone()))?,
             None => 30,
         };
+        let calendar_providers = homy_core::calendar::providers::Providers::from_env(&get);
         Ok(Self {
+            calendar_providers,
             database_url,
             bind,
             allowed_origins,
