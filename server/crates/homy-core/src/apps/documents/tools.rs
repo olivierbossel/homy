@@ -169,12 +169,16 @@ async fn corrected(ctx: &ToolCtx<'_>, mut e: Entry, i: &AddEntryInput) -> Result
                 .map(str::trim)
                 .filter(|n| !n.is_empty())
             {
-                let (id, currency): (uuid::Uuid, String) = sqlx::query_as(
+                // Only an account the member sees: the Family's or their own.
+                let (id, currency): (uuid::Uuid, String) = sqlx::query_as(&format!(
                     "SELECT id, currency FROM accounts
-                     WHERE household_id = $1 AND lower(name) = lower($2) AND NOT archived",
-                )
+                     WHERE household_id = $1 AND lower(name) = lower($2) AND NOT archived
+                       AND {}",
+                    crate::spaces::Viewer::sql("owner_id", 3)
+                ))
                 .bind(ctx.household_id)
                 .bind(name)
+                .bind(ctx.viewer.bind())
                 .fetch_optional(ctx.db)
                 .await?
                 .ok_or_else(|| Error::validation(format!("no account named {name}")))?;

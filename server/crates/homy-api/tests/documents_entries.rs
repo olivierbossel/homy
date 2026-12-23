@@ -530,3 +530,66 @@ async fn the_assistant_adds_and_dismisses_entries(db: PgPool) {
     assert!(!err, "{v}");
     assert_eq!(entries(&app, &t, &doc2).await["suggestions"], json!([]));
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn the_assistant_only_uses_accounts_the_member_sees(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let inv = send(
+        &app,
+        "POST",
+        "/api/households/current/invites",
+        Some(&t),
+        Some(json!({"role": "member"})),
+    )
+    .await;
+    let ana = register(&app, "ana@example.com", inv.json["code"].as_str()).await;
+    let ana = ana.json["token"].as_str().unwrap().to_string();
+    let r = send(
+        &app,
+        "POST",
+        "/api/accounts",
+        Some(&ana),
+        Some(json!({
+            "name": "Épargne Ana", "kind": "savings", "opening_balance_minor": 0, "space": "mine"
+        })),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let r = send(&app, "POST", "/api/accounts", Some(&t), Some(json!({
+        "name": "Compte commun", "kind": "checking", "opening_balance_minor": 0, "space": "family"
+    }))).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let tok = send(
+        &app,
+        "POST",
+        "/api/tokens",
+        Some(&t),
+        Some(json!({"name": "agent"})),
+    )
+    .await;
+    let agent = tok.json["secret"].as_str().unwrap().to_string();
+    let mut x = reading("receipt", 0.8);
+    x["issuer"] = json!("Coop");
+    x["money"]["amount"] = json!(12.5);
+    x["money"]["currency"] = json!("CHF");
+    let doc = read_as(&app, &state, &t, "ticket.txt", x).await;
+
+    let (err, v) = tool(
+        &app,
+        &agent,
+        "add_document_entry",
+        json!({"id": doc, "target": "expense", "account": "Épargne Ana"}),
+    )
+    .await;
+    assert!(err, "{v}");
+    let (err, v) = tool(
+        &app,
+        &agent,
+        "add_document_entry",
+        json!({"id": doc, "target": "expense", "account": "Compte commun"}),
+    )
+    .await;
+    assert!(!err, "{v}");
+    assert_eq!(v["created"]["amount_minor"], -1250);
+}
