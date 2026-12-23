@@ -5,11 +5,8 @@ use common::*;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const ALL: [&str; 10] = [
-    "invoices",
-    "subscriptions",
-    "budget",
-    "accounts",
+const ALL: [&str; 7] = [
+    "money",
     "documents",
     "calendar",
     "contacts",
@@ -59,15 +56,15 @@ async fn owner_chooses_apps_and_disabled_apps_are_hidden_but_kept(db: PgPool) {
     assert_eq!(h["apps_setup_done"], false);
 
     let catalog = send(&app, "GET", "/api/apps/catalog", Some(&t), None).await;
-    assert_eq!(catalog.json.as_array().unwrap().len(), 10);
-    let budget = catalog
-        .json
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["id"] == "budget")
-        .unwrap();
-    assert_eq!(budget["requires"], json!(["accounts"]));
+    assert_eq!(catalog.json.as_array().unwrap().len(), 7);
+    assert!(
+        catalog
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["requires"] == json!([]))
+    );
 
     // Some data in Shopping.
     let r = send(
@@ -80,7 +77,7 @@ async fn owner_chooses_apps_and_disabled_apps_are_hidden_but_kept(db: PgPool) {
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
 
-    // Only the owner chooses, and Budget needs Accounts.
+    // Only the owner chooses; the ids of the apps merged into Money are unknown.
     let admin = member(&app, &t, "admin@example.com", "admin").await;
     let kid = member(&app, &t, "kid@example.com", "member").await;
     assert_eq!(
@@ -91,7 +88,8 @@ async fn owner_chooses_apps_and_disabled_apps_are_hidden_but_kept(db: PgPool) {
         set_apps(&app, &kid, all_but(&["shopping"])).await.status,
         403
     );
-    assert_eq!(set_apps(&app, &t, all_but(&["accounts"])).await.status, 400);
+    let r = set_apps(&app, &t, json!(["documents", "accounts"])).await;
+    assert!(r.status == 400 || r.status == 422, "{}", r.status);
     let r = set_apps(&app, &t, json!(["documents", "nope"])).await;
     assert!(r.status == 400 || r.status == 422, "{}", r.status);
 
@@ -170,8 +168,8 @@ async fn assistant_tools_and_calendar_follow_apps(db: PgPool) {
     let r = send(&app, "GET", range, Some(&t), None).await;
     assert!(kinds(&r).contains(&"invoice".to_string()));
 
-    // Invoices off: no bill tools, no bill due dates on the calendar.
-    assert_eq!(set_apps(&app, &t, all_but(&["invoices"])).await.status, 200);
+    // Money off: no bill tools, no bill due dates on the calendar.
+    assert_eq!(set_apps(&app, &t, all_but(&["money"])).await.status, 200);
     let r = send(&app, "POST", "/mcp", Some(&agent), Some(list)).await;
     let tools = names(&r);
     assert!(!tools.iter().any(|n| n.contains("bill")), "{tools:?}");
@@ -214,7 +212,7 @@ async fn assistant_tools_and_calendar_follow_apps(db: PgPool) {
     let get_feed = || Request::get(&path).body(Body::empty()).unwrap();
     assert_eq!(send_raw(&app, get_feed()).await.0, 200);
     assert_eq!(
-        set_apps(&app, &t, all_but(&["invoices", "calendar"]))
+        set_apps(&app, &t, all_but(&["money", "calendar"]))
             .await
             .status,
         200
@@ -226,7 +224,7 @@ async fn assistant_tools_and_calendar_follow_apps(db: PgPool) {
 async fn inbox_files_only_into_apps_that_are_on(db: PgPool) {
     let (app, state) = test_app_with_state(db, &[("HOMY_AI_PROVIDER", "off")]);
     let t = owner(&app).await;
-    assert_eq!(set_apps(&app, &t, all_but(&["invoices"])).await.status, 200);
+    assert_eq!(set_apps(&app, &t, all_but(&["money"])).await.status, 200);
 
     let b = "homyboundary";
     let mut body = format!(

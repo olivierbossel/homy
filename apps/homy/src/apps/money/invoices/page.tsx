@@ -60,6 +60,7 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
+import { MoneyHeader } from "../header";
 
 /** "Due in 3 days" / "Overdue · 2 days ago" / "Paid 3 Dec 2026". */
 export function dueLabel(inv: Invoice, t: TFunction, locale: string) {
@@ -91,7 +92,7 @@ export function InvoicesPage() {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<Invoice | "new" | null>(null);
   // A link asks for a bill: open it once loaded.
-  const linked = useOpenParam("/invoices");
+  const linked = useOpenParam("/money/bills");
   const linkedBill = useInvoice(linked?.id ?? null).data;
   useEffect(() => {
     if (linkedBill) setOpen(linkedBill);
@@ -112,13 +113,12 @@ export function InvoicesPage() {
 
   return (
     <div className="grid gap-4">
-      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <h1 className="text-4xl font-light tracking-tight">{t("nav.invoices")}</h1>
+      <MoneyHeader>
         <Button className="h-11 rounded-full px-5" onClick={() => setOpen("new")}>
           <Plus />
           {t("invoices.new")}
         </Button>
-      </header>
+      </MoneyHeader>
 
       <section className="panel flex flex-wrap items-end justify-between gap-6 p-6 sm:p-8">
         <div className="flex items-center gap-4">

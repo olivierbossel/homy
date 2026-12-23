@@ -508,10 +508,8 @@ async fn linked_items(
     tz: Tz,
 ) -> Result<Vec<Occurrence>> {
     let mut out = Vec::new();
-    if apps.contains(AppId::Invoices) {
+    if apps.contains(AppId::Money) {
         out.extend(bill_dates(db, household_id, from, to, tz).await?);
-    }
-    if apps.contains(AppId::Subscriptions) {
         out.extend(subscription_dates(db, household_id, from, to, tz).await?);
     }
     if apps.contains(AppId::Contacts) {

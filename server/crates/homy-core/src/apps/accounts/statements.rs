@@ -1,4 +1,4 @@
-//! Bank statement parsing: ISO 20022 camt.053, OFX and CSV. Pure functions, no I/O.
+//! Bank statement parsing: ISO 20022 camt.053/052/054, OFX and CSV. Pure functions, no I/O.
 
 use chrono::NaiveDate;
 
@@ -14,9 +14,26 @@ pub struct StatementLine {
     pub reference: String,
 }
 
+/// The balance a statement states at the end of a day: the truth for the account's balance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatedBalance {
+    pub as_of: NaiveDate,
+    pub amount_minor: i64,
+}
+
+/// What a statement file holds: its lines, and the closing balance and account when stated.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Statement {
+    pub lines: Vec<StatementLine>,
+    pub balance: Option<StatedBalance>,
+    /// IBAN (or account number) of the account, without spaces.
+    pub account: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    Camt053,
+    /// ISO 20022 camt.053 (statement), camt.052 (report) or camt.054 (notification).
+    Camt,
     Ofx,
     Csv,
 }
@@ -27,8 +44,8 @@ pub fn detect(text: &str) -> Format {
         .take(4000)
         .collect::<String>()
         .to_ascii_uppercase();
-    if head.contains("BKTOCSTMRSTMT") || head.contains("CAMT.053") {
-        Format::Camt053
+    if head.contains("BKTOCSTMR") || head.contains("CAMT.05") {
+        Format::Camt
     } else if head.contains("<OFX>") || head.contains("OFXHEADER") {
         Format::Ofx
     } else {
@@ -37,12 +54,16 @@ pub fn detect(text: &str) -> Format {
 }
 
 /// Parse a statement of any supported format. `digits` is the account currency's minor digits.
-pub fn parse(text: &str, digits: u32) -> Result<Vec<StatementLine>, String> {
+/// Fails when the file has neither lines nor a closing balance.
+pub fn parse(text: &str, digits: u32) -> Result<Statement, String> {
     let text = text.trim_start_matches('\u{feff}');
     match detect(text) {
-        Format::Camt053 => parse_camt053(text, digits),
+        Format::Camt => parse_camt(text, digits),
         Format::Ofx => parse_ofx(text, digits),
-        Format::Csv => parse_csv(text, digits),
+        Format::Csv => parse_csv(text, digits).map(|lines| Statement {
+            lines,
+            ..Default::default()
+        }),
     }
 }
 
@@ -176,8 +197,60 @@ fn text_at(n: roxmltree::Node, names: &[&str]) -> Option<String> {
         .filter(|t| !t.is_empty())
 }
 
-pub fn parse_camt053(text: &str, digits: u32) -> Result<Vec<StatementLine>, String> {
-    let doc = roxmltree::Document::parse(text).map_err(|e| format!("invalid camt.053 XML: {e}"))?;
+/// The closing balance of a camt statement or report: the latest `CLBD` (booked) balance, or
+/// failing that the latest `CLAV` (available) one.
+fn camt_balance(doc: &roxmltree::Document, digits: u32) -> Option<StatedBalance> {
+    let mut found: Vec<(u8, StatedBalance)> = Vec::new();
+    for bal in doc
+        .descendants()
+        .filter(|n| n.is_element() && n.tag_name().name() == "Bal")
+    {
+        let code = text_at(bal, &["Tp", "CdOrPrtry", "Cd"]).unwrap_or_default();
+        let rank = match code.as_str() {
+            "CLBD" => 0,
+            "CLAV" => 1,
+            _ => continue,
+        };
+        let Some(mut amount) = child(bal, "Amt")
+            .and_then(|a| a.text())
+            .and_then(|t| parse_amount(t, digits))
+        else {
+            continue;
+        };
+        if text_at(bal, &["CdtDbtInd"]).as_deref() == Some("DBIT") {
+            amount = -amount.abs();
+        }
+        let Some(as_of) = text_at(bal, &["Dt", "Dt"])
+            .or_else(|| text_at(bal, &["Dt", "DtTm"]))
+            .and_then(|d| parse_date(&d))
+        else {
+            continue;
+        };
+        found.push((
+            rank,
+            StatedBalance {
+                as_of,
+                amount_minor: amount,
+            },
+        ));
+    }
+    let best = found.iter().map(|(r, _)| *r).min()?;
+    found
+        .into_iter()
+        .filter(|(r, _)| *r == best)
+        .map(|(_, b)| b)
+        .max_by_key(|b| b.as_of)
+}
+
+/// Parse an ISO 20022 camt.053 statement, camt.052 report or camt.054 notification.
+pub fn parse_camt(text: &str, digits: u32) -> Result<Statement, String> {
+    let doc = roxmltree::Document::parse(text).map_err(|e| format!("invalid camt XML: {e}"))?;
+    let account = doc
+        .descendants()
+        .find(|n| n.is_element() && n.tag_name().name() == "Acct")
+        .and_then(|a| text_at(a, &["Id", "IBAN"]).or_else(|| text_at(a, &["Id", "Othr", "Id"])))
+        .map(|a| a.split_whitespace().collect::<String>().to_uppercase());
+    let balance = camt_balance(&doc, digits);
     let mut out = Vec::new();
     for entry in doc
         .descendants()
@@ -220,10 +293,14 @@ pub fn parse_camt053(text: &str, digits: u32) -> Result<Vec<StatementLine>, Stri
                 .unwrap_or_default(),
         });
     }
-    if out.is_empty() {
-        return Err("no booked entries found in the camt.053 file".into());
+    if out.is_empty() && balance.is_none() {
+        return Err("no entries or balance found in the camt file".into());
     }
-    Ok(out)
+    Ok(Statement {
+        lines: out,
+        balance,
+        account,
+    })
 }
 
 // ---------------------------------------------------------------- OFX
@@ -247,9 +324,27 @@ fn decode_entities(s: &str) -> String {
         .replace("&quot;", "\"")
 }
 
-pub fn parse_ofx(text: &str, digits: u32) -> Result<Vec<StatementLine>, String> {
+/// The `LEDGERBAL` block of an OFX file: the booked balance and its date.
+fn ofx_balance(text: &str, digits: u32) -> Option<StatedBalance> {
+    let upper = text.to_ascii_uppercase();
+    let start = upper.find("<LEDGERBAL>")?;
+    let end = upper[start..]
+        .find("</LEDGERBAL>")
+        .map(|e| start + e)
+        .unwrap_or(text.len());
+    let block = &text[start..end];
+    Some(StatedBalance {
+        amount_minor: ofx_tag(block, "BALAMT").and_then(|a| parse_amount(&a, digits))?,
+        as_of: ofx_tag(block, "DTASOF").and_then(|d| parse_date(&d))?,
+    })
+}
+
+pub fn parse_ofx(text: &str, digits: u32) -> Result<Statement, String> {
     let upper = text.to_ascii_uppercase();
     let currency = ofx_tag(text, "CURDEF");
+    let balance = ofx_balance(text, digits);
+    let account =
+        ofx_tag(text, "ACCTID").map(|a| a.split_whitespace().collect::<String>().to_uppercase());
     let mut out = Vec::new();
     let mut pos = 0;
     while let Some(i) = upper[pos..].find("<STMTTRN>") {
@@ -287,10 +382,14 @@ pub fn parse_ofx(text: &str, digits: u32) -> Result<Vec<StatementLine>, String> 
             reference: ofx_tag(block, "FITID").unwrap_or_default(),
         });
     }
-    if out.is_empty() {
-        return Err("no transactions found in the OFX file".into());
+    if out.is_empty() && balance.is_none() {
+        return Err("no transactions or balance found in the OFX file".into());
     }
-    Ok(out)
+    Ok(Statement {
+        lines: out,
+        balance,
+        account,
+    })
 }
 
 // ---------------------------------------------------------------- CSV
@@ -650,7 +749,7 @@ mod tests {
                    Datum;Buchungstext;Belastung;Gutschrift;Valuta\n\
                    03.12.2026;Kartenzahlung MIGROS LAUSANNE 02.12.2026;45.10;;03.12.2026\n\
                    25.11.2026;Lohn ACME SA;;6'500.00;25.11.2026\n";
-        let lines = parse(csv, 2).unwrap();
+        let lines = parse(csv, 2).unwrap().lines;
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].amount_minor, -4510);
         assert_eq!(lines[0].booked_on, d("2026-12-03"));
@@ -674,7 +773,9 @@ mod tests {
             <BANKTRANLIST>\n<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261201\n<TRNAMT>-22.90\n<FITID>A1\n<NAME>NETFLIX\n</STMTTRN>\n\
             <STMTTRN>\n<TRNTYPE>CREDIT\n<DTPOSTED>20261125120000\n<TRNAMT>6500.00\n<FITID>A2\n<NAME>ACME SA\n<MEMO>Salaire novembre\n</STMTTRN>\n\
             </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>";
-        let lines = parse(ofx, 2).unwrap();
+        let st = parse(ofx, 2).unwrap();
+        assert_eq!(st.balance, None);
+        let lines = st.lines;
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].amount_minor, -2290);
         assert_eq!(lines[0].reference, "A1");
@@ -692,7 +793,7 @@ mod tests {
 <Ntry><Amt Ccy="CHF">500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-12-20</Dt></BookgDt>
 <AddtlNtryInf>Virement compte épargne</AddtlNtryInf></Ntry>
 </Stmt></BkToCstmrStmt></Document>"#;
-        let lines = parse(xml, 2).unwrap();
+        let lines = parse(xml, 2).unwrap().lines;
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].amount_minor, -18450);
         assert_eq!(
@@ -701,6 +802,52 @@ mod tests {
         );
         assert_eq!(lines[0].reference, "REF1");
         assert_eq!(lines[1].amount_minor, 50000);
+    }
+
+    #[test]
+    fn camt053_closing_balance_and_iban() {
+        let xml = r#"<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><Stmt>
+<Acct><Id><IBAN>CH93 0076 2011 6238 5295 7</IBAN></Id></Acct>
+<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="CHF">900.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-11-30</Dt></Dt></Bal>
+<Bal><Tp><CdOrPrtry><Cd>CLAV</Cd></CdOrPrtry></Tp><Amt Ccy="CHF">1.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-31</Dt></Dt></Bal>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="CHF">1'215.50</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-20</Dt></Dt></Bal>
+<Ntry><Amt Ccy="CHF">184.50</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-12-19</Dt></BookgDt></Ntry>
+</Stmt></BkToCstmrStmt></Document>"#;
+        let st = parse(xml, 2).unwrap();
+        assert_eq!(st.account.as_deref(), Some("CH9300762011623852957"));
+        assert_eq!(
+            st.balance,
+            Some(StatedBalance {
+                as_of: d("2026-12-20"),
+                amount_minor: 121550
+            })
+        );
+        assert_eq!(st.lines.len(), 1);
+    }
+
+    #[test]
+    fn balance_only_and_overdrawn() {
+        // A camt.052 report without entries still gives the balance, here negative.
+        let xml = r#"<Document><BkToCstmrAcctRpt><Rpt>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">42.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Dt><DtTm>2026-12-21T08:00:00</DtTm></Dt></Bal>
+</Rpt></BkToCstmrAcctRpt></Document>"#;
+        let st = parse(xml, 2).unwrap();
+        assert!(st.lines.is_empty());
+        assert_eq!(st.balance.unwrap().amount_minor, -4200);
+        assert_eq!(st.balance.unwrap().as_of, d("2026-12-21"));
+        assert!(parse("<Document><BkToCstmrStmt/></Document>", 2).is_err());
+
+        let ofx = "<OFX><STMTRS><CURDEF>CHF<BANKACCTFROM><ACCTID>12-345-6</ACCTID></BANKACCTFROM>\
+            <LEDGERBAL><BALAMT>-15.20<DTASOF>20261222</LEDGERBAL></STMTRS></OFX>";
+        let st = parse(ofx, 2).unwrap();
+        assert_eq!(st.account.as_deref(), Some("12-345-6"));
+        assert_eq!(
+            st.balance,
+            Some(StatedBalance {
+                as_of: d("2026-12-22"),
+                amount_minor: -1520
+            })
+        );
     }
 
     #[test]

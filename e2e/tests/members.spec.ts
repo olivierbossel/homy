@@ -16,25 +16,25 @@ async function openMember(page: Page, name: string) {
   return sheet;
 }
 
-test("the owner turns Invoices off for one member", async ({ browser }) => {
+test("the owner turns Money off for one member", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }, { name: "Tom Keller" }]);
   const [ana, tom] = members;
 
   const page = await signedIn(browser, owner);
   const sheet = await openMember(page, "Ana Keller");
-  const invoices = sheet.getByRole("switch", { name: /^Invoices/ });
+  const invoices = sheet.getByRole("switch", { name: /^Money/ });
   await expect(invoices).toBeChecked();
   await invoices.click();
   await expect(invoices).not.toBeChecked();
   await expect.poll(async () => (await api("GET", `/api/invoices`, ana.token)).status).toBe(404);
 
-  // Ana no longer has Invoices: not in her nav, and its page says it is off.
+  // Ana no longer has Money: not in her nav, and its pages say it is off.
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/");
   await expect(nav(anaPage).getByRole("link", { name: "Calendar" })).toBeVisible();
-  await expect(nav(anaPage).getByRole("link", { name: "Invoices" })).toHaveCount(0);
+  await expect(nav(anaPage).getByRole("link", { name: "Money" })).toHaveCount(0);
   await anaPage.goto("/invoices");
-  await expect(anaPage.getByText("Invoices is turned off")).toBeVisible();
+  await expect(anaPage.getByText("Money is turned off")).toBeVisible();
   await expect(anaPage.getByText("Ask the household owner to turn it back on.")).toBeVisible();
 
   // Only Ana: Tom and the owner keep it.
@@ -54,8 +54,7 @@ test("a child profile turns the money apps off for that member", async ({ browse
     "true",
   );
   await expect(sheet.getByText(/Children get the money apps off/)).toBeVisible();
-  for (const app of ["Invoices", "Subscriptions", "Budget", "Accounts"])
-    await expect(sheet.getByRole("switch", { name: new RegExp(`^${app}`) })).not.toBeChecked();
+  await expect(sheet.getByRole("switch", { name: /^Money/ })).not.toBeChecked();
   await expect(sheet.getByRole("switch", { name: /^Calendar/ })).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(
@@ -65,8 +64,7 @@ test("a child profile turns the money apps off for that member", async ({ browse
   const leoPage = await signedIn(browser, leo);
   await leoPage.goto("/");
   await expect(nav(leoPage).getByRole("link", { name: "Shopping" })).toBeVisible();
-  for (const app of ["Invoices", "Subscriptions", "Budget", "Accounts"])
-    await expect(nav(leoPage).getByRole("link", { name: app })).toHaveCount(0);
+  await expect(nav(leoPage).getByRole("link", { name: "Money" })).toHaveCount(0);
   for (const path of ["/api/invoices", "/api/subscriptions"])
     expect((await api("GET", path, leo.token)).status, path).toBe(404);
 });

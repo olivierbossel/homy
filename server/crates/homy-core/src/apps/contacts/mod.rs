@@ -325,11 +325,9 @@ pub async fn activity(
     today: NaiveDate,
 ) -> Result<ContactActivity> {
     let mut a = all_activity(db, v, id, today).await?;
-    if !apps.contains(AppId::Invoices) {
+    if !apps.contains(AppId::Money) {
         a.invoices.clear();
         a.paid_last_year.clear();
-    }
-    if !apps.contains(AppId::Subscriptions) {
         a.subscriptions.clear();
     }
     if !apps.contains(AppId::Documents) {

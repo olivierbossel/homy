@@ -37,6 +37,40 @@ export interface paths {
         patch: operations["update_account"];
         trace?: never;
     };
+    "/api/accounts/{id}/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The balances of an account, latest first: the latest is the account's balance. */
+        get: operations["list_balances"];
+        put?: never;
+        /** Enter the balance of an account on a day (for accounts without statements). */
+        post: operations["add_balance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/{id}/balances/{balance_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_balance"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/{id}/import": {
         parameters: {
             query?: never;
@@ -46,7 +80,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import a bank statement (camt.053, OFX or CSV; detected automatically). */
+        /**
+         * Import a bank statement (camt, OFX or CSV; detected automatically). Its closing balance,
+         *     when stated, becomes the account's balance.
+         */
         post: operations["import_statement"];
         delete?: never;
         options?: never;
@@ -1078,23 +1115,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/documents/sources/{target}/{entry_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The document an entry (a bill, a transaction, a subscription, an event) comes from. */
-        get: operations["entry_source"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/documents/{id}": {
         parameters: {
             query?: never;
@@ -1109,61 +1129,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_document"];
-        trace?: never;
-    };
-    "/api/documents/{id}/entries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** What a document gave in other apps, and what it could still give (for the apps that are on). */
-        get: operations["list_entries"];
-        put?: never;
-        /**
-         * Make an entry in another app from a document: a bill, an expense (or attach the receipt to a
-         *     transaction), a subscription or an appointment.
-         */
-        post: operations["create_entry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/documents/{id}/entries/{target}/dismiss": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Stop suggesting this kind of entry for the document. */
-        post: operations["dismiss_entry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/documents/{id}/entries/{target}/{entry_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Unlink an entry from its document; the entry stays. */
-        delete: operations["unlink_entry"];
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/documents/{id}/file": {
@@ -1724,6 +1689,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instance/mail-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The installation's Google and Microsoft clients for email sign-in (admins). */
+        get: operations["mail_sign_in"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/mail-sign-in/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_mail_sign_in"];
+        post?: never;
+        delete: operations["remove_mail_sign_in"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/instance/models": {
         parameters: {
             query?: never;
@@ -1918,6 +1916,92 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reopen_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailboxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My email addresses, the kinds I can monitor and the sign-in providers. */
+        get: operations["list_mailboxes"];
+        put?: never;
+        /** Connect an address over IMAP; the connection is tested first. */
+        post: operations["create_mailbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailboxes/oauth/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start "Sign in with Google / Microsoft"; open the returned page. */
+        post: operations["start_mailbox_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailboxes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_mailbox"];
+        options?: never;
+        head?: never;
+        /** Change what an address monitors, its folder or password, or pause it. */
+        patch: operations["update_mailbox"];
+        trace?: never;
+    };
+    "/api/mailboxes/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check an address now. */
+        post: operations["check_mailbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mailboxes/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 50 messages picked up from an address. */
+        get: operations["mailbox_messages"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2433,26 +2517,6 @@ export interface paths {
         head?: never;
         /** Move a photo between the member's own space and the Family space. */
         patch: operations["update_photo"];
-        trace?: never;
-    };
-    "/api/photos/{id}/compress": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Compress one photo or video now with the household's compression settings, even when the
-         *     household stores originals. The original is replaced (owner and admins).
-         */
-        post: operations["compress_photo"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/photos/{id}/details": {
@@ -3301,11 +3365,16 @@ export interface components {
         };
         Account: {
             archived: boolean;
+            /** Format: date */
+            balance_as_of?: string | null;
             /**
              * Format: int64
-             * @description Opening balance plus every transaction.
+             * @description The latest balance the bank stated (or a member entered), as of `balance_as_of`; `None`
+             *     until there is one. Never computed from transactions.
              */
-            balance_minor: number;
+            balance_minor?: number | null;
+            /** @description `statement`, `manual` or `opening`. */
+            balance_source?: string | null;
             /** Format: date-time */
             created_at: string;
             currency: string;
@@ -3318,14 +3387,43 @@ export interface components {
             /** Format: date */
             last_booked_on?: string | null;
             name: string;
+            /**
+             * Format: uuid
+             * @description The member whose own account it is; `None` for a Family account.
+             */
+            owner_id?: string | null;
             /** Format: int64 */
-            opening_balance_minor: number;
-            /** Format: date */
-            opening_date?: string | null;
+            since_balance_count: number;
+            /**
+             * Format: int64
+             * @description Sum and count of the transactions booked after `balance_as_of` (all of them without a
+             *     balance). Shown next to the balance, never added to it.
+             */
+            since_balance_minor: number;
             /** Format: int64 */
             transaction_count: number;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description A balance of an account on a day. */
+        AccountBalance: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            as_of: string;
+            /** Format: int64 */
+            balance_minor: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `statement`, `manual` or `opening`. */
+            source: string;
+            /**
+             * Format: uuid
+             * @description The statement document it was read from.
+             */
+            source_document_id?: string | null;
         };
         /** @description The household's background work. */
         Activity: {
@@ -3471,20 +3569,11 @@ export interface components {
          * @description An app a household can turn on or off. Order is the navigation order.
          * @enum {string}
          */
-        AppId: "invoices" | "subscriptions" | "budget" | "accounts" | "documents" | "calendar" | "contacts" | "shopping" | "photos" | "chores";
+        AppId: "money" | "documents" | "calendar" | "contacts" | "shopping" | "photos" | "chores";
         /** @description One entry of the app catalog. */
         AppInfo: {
             id: components["schemas"]["AppId"];
             requires: components["schemas"]["AppId"][];
-        };
-        /** @description An appointment or deadline a letter sets. */
-        Appointment: {
-            /** @description YYYY-MM-DD or empty. */
-            date?: string;
-            location?: string;
-            /** @description HH:MM (24 h) or empty for the whole day. */
-            time?: string;
-            title?: string;
         };
         /** @description A document or photo waiting to go to the Family. */
         Approval: {
@@ -3551,11 +3640,6 @@ export interface components {
             token: string;
             user: components["schemas"]["User"];
         };
-        /**
-         * @description When a document becomes an entry in another app without a member asking.
-         * @enum {string}
-         */
-        AutoEntries: "off" | "exact" | "confident";
         AutoTags: {
             /**
              * @description Tag who issued the document (`swisscom`).
@@ -3596,21 +3680,6 @@ export interface components {
             size_bytes: number;
             /** Format: date-time */
             taken_at?: string | null;
-        };
-        /** @description A bill to pay. */
-        BillEntry: {
-            /** Format: int64 */
-            amount_minor: number;
-            currency: string;
-            /** Format: date */
-            due_date?: string | null;
-            /** @description From a Swiss QR-bill: exact, not read by the AI. */
-            exact?: boolean;
-            iban?: string;
-            /** Format: date */
-            issue_date?: string | null;
-            payee: string;
-            reference?: string;
         };
         BudgetLine: {
             /** Format: uuid */
@@ -4102,26 +4171,6 @@ export interface components {
             /** @description Extracted text (first 20 000 characters). */
             content_text: string;
         };
-        DocumentEntries: {
-            /** @description Entries made from it, in apps that are on. */
-            links: components["schemas"]["EntryLink"][];
-            /** @description What the document could still give, for the apps that are on. */
-            suggestions: components["schemas"]["DocumentEntry"][];
-        };
-        /** @description An entry a document could give, or one to create. */
-        DocumentEntry: (components["schemas"]["BillEntry"] & {
-            /** @enum {string} */
-            target: "bill";
-        }) | (components["schemas"]["ExpenseEntry"] & {
-            /** @enum {string} */
-            target: "expense";
-        }) | (components["schemas"]["SubscriptionEntry"] & {
-            /** @enum {string} */
-            target: "subscription";
-        }) | (components["schemas"]["EventEntry"] & {
-            /** @enum {string} */
-            target: "event";
-        });
         DocumentPage: {
             items: components["schemas"]["Document"][];
             /** Format: int64 */
@@ -4148,16 +4197,6 @@ export interface components {
         };
         /** @description The household's Documents settings. */
         DocumentSettings: {
-            /**
-             * @default {
-             *       "auto": "exact",
-             *       "bills": true,
-             *       "expenses": true,
-             *       "subscriptions": true,
-             *       "events": true
-             *     }
-             */
-            entries: components["schemas"]["Entries"];
             /**
              * @default {
              *       "preset": "standard",
@@ -4216,48 +4255,6 @@ export interface components {
             hevc: boolean;
             webp: boolean;
         };
-        /** @description Entries in other apps that documents give. */
-        Entries: {
-            /** @default exact */
-            auto: components["schemas"]["AutoEntries"];
-            /**
-             * @description Bills from invoices (Invoices).
-             * @default true
-             */
-            bills: boolean;
-            /**
-             * @description Appointments from letters (Calendar).
-             * @default true
-             */
-            events: boolean;
-            /**
-             * @description Expenses from receipts (Accounts).
-             * @default true
-             */
-            expenses: boolean;
-            /**
-             * @description Subscriptions from contracts (Subscriptions).
-             * @default true
-             */
-            subscriptions: boolean;
-        };
-        /** @description An entry the document is the source of. */
-        EntryLink: {
-            /** Format: int64 */
-            amount_minor?: number | null;
-            currency?: string | null;
-            /** Format: date */
-            date?: string | null;
-            /** Format: uuid */
-            id: string;
-            target: components["schemas"]["EntryTarget"];
-            title: string;
-        };
-        /**
-         * @description The kind of entry a document gives.
-         * @enum {string}
-         */
-        EntryTarget: "bill" | "expense" | "subscription" | "event";
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -4298,17 +4295,6 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description An appointment or deadline in the calendar. */
-        EventEntry: {
-            /** Format: date */
-            date: string;
-            location?: string;
-            /** @description `HH:MM`; none for the whole day. */
-            time?: string | null;
-            title: string;
-            /** @description IANA time zone of `time` (the member's); UTC when absent. */
-            tz?: string | null;
-        };
         /** @description How photos taken together are grouped into events. */
         EventSettings: {
             /**
@@ -4325,31 +4311,6 @@ export interface components {
             min_photos: number;
             /** @default true */
             on: boolean;
-        };
-        /** @description An expense: the receipt attached to a transaction already there, or a new one. */
-        ExpenseEntry: {
-            /**
-             * Format: uuid
-             * @description The account of a new transaction.
-             */
-            account_id?: string | null;
-            /**
-             * Format: int64
-             * @description What was paid, positive, in the account's currency.
-             */
-            amount_minor: number;
-            /** Format: date */
-            booked_on: string;
-            /** Format: uuid */
-            category_id?: string | null;
-            currency: string;
-            matched?: null | components["schemas"]["MatchedTransaction"];
-            payee?: string;
-            /**
-             * Format: uuid
-             * @description Attach the receipt to this transaction rather than create one.
-             */
-            transaction_id?: string | null;
         };
         /** @description Which key to export: a storage's, or the household's key for private spaces. */
         ExportKey: {
@@ -4371,10 +4332,6 @@ export interface components {
         ExternalStorage: "off" | "admins" | "owners";
         /** @description What the reader found in a file. */
         Extraction: {
-            /** @description For a letter that sets an appointment or a deadline. */
-            appointment?: components["schemas"]["Appointment"];
-            /** @description For a receipt: its expense category, from the household's list, or empty. */
-            category?: string;
             /** Format: float */
             confidence?: number;
             /** @description Document date, YYYY-MM-DD or empty. */
@@ -4389,8 +4346,6 @@ export interface components {
             people?: string[];
             /** @description Payment data comes from a Swiss QR-bill (exact, not guessed). */
             qr_bill?: boolean;
-            /** @description For a contract or policy that is paid regularly. */
-            recurring?: components["schemas"]["Recurring"];
             summary?: string;
             tags?: string[];
             text?: string;
@@ -4631,6 +4586,7 @@ export interface components {
         ImportResult: {
             /** @description Whether AI categorisation was queued for the rest. */
             ai_queued: boolean;
+            balance?: null | components["schemas"]["AccountBalance"];
             /**
              * Format: int64
              * @description Categorised by rules during the import.
@@ -5007,17 +4963,55 @@ export interface components {
             email: string;
             password: string;
         };
-        /** @description A bank transaction a receipt matches. */
-        MatchedTransaction: {
-            account: string;
-            /** Format: int64 */
-            amount_minor: number;
-            /** Format: date */
-            booked_on: string;
-            currency: string;
+        MailSignIn: {
+            clients: components["schemas"]["OAuthClient"][];
+            /** @description The redirect URI to register with Google and Microsoft. */
+            redirect_uri: string;
+        };
+        Mailbox: {
+            address: string;
+            /** Format: date-time */
+            created_at: string;
+            folder: string;
+            host: string;
             /** Format: uuid */
             id: string;
-            payee: string;
+            /** Format: date-time */
+            last_checked_at?: string | null;
+            last_error?: string | null;
+            /** Format: int32 */
+            lookback_days: number;
+            monitors: components["schemas"]["Monitor"][];
+            paused: boolean;
+            /** Format: int32 */
+            port: number;
+            /** @description `imap`, `google` or `microsoft`. */
+            provider: string;
+            tls: boolean;
+            username: string;
+        };
+        MailboxMessage: {
+            /** Format: date-time */
+            created_at: string;
+            error?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Inbox items made from the attachments. */
+            items: string[];
+            kind: string;
+            sender: string;
+            /** Format: date-time */
+            sent_at?: string | null;
+            /** @description `handled`, `ignored` (nothing to pick up) or `failed`. */
+            status: string;
+            subject: string;
+        };
+        Mailboxes: {
+            /** @description The kinds this member can monitor. */
+            kinds: string[];
+            mailboxes: components["schemas"]["Mailbox"][];
+            /** @description Providers this installation can sign in with (`google`, `microsoft`). */
+            sign_in: components["schemas"]["Provider"][];
         };
         Me: {
             /** @description Whether I may create a household on this installation. */
@@ -5159,6 +5153,14 @@ export interface components {
             payee?: string;
             reference?: string;
         };
+        Monitor: {
+            /** @description Comma-separated words, one of which must be in the sender's address or name. Empty: any. */
+            from?: string;
+            /** @description `bills` or `documents`. */
+            kind: string;
+            /** @description Comma-separated words, one of which must be in the subject. Empty: any. */
+            subject?: string;
+        };
         MonthCount: {
             /** Format: int64 */
             count: number;
@@ -5199,16 +5201,20 @@ export interface components {
             upload_space: components["schemas"]["Space"];
         };
         NewAccount: {
+            /** Format: date */
+            balance_as_of?: string | null;
+            /**
+             * Format: int64
+             * @description The current balance, recorded as a manual balance as of `balance_as_of` (today).
+             */
+            balance_minor?: number | null;
             /** @description Defaults to the household currency. */
             currency?: string | null;
             iban?: string;
             institution?: string;
             kind?: string | null;
             name: string;
-            /** Format: int64 */
-            opening_balance_minor?: number;
-            /** Format: date */
-            opening_date?: string | null;
+            space?: null | components["schemas"]["Space"];
         };
         NewAlbum: {
             name: string;
@@ -5235,6 +5241,15 @@ export interface components {
             /** Format: uuid */
             upload_id: string;
             version?: string;
+        };
+        NewBalance: {
+            /**
+             * Format: date
+             * @description Defaults to today.
+             */
+            as_of?: string | null;
+            /** Format: int64 */
+            balance_minor: number;
         };
         NewCategory: {
             color?: string;
@@ -5353,6 +5368,24 @@ export interface components {
             root?: string | null;
             settings: components["schemas"]["LocationSettings"];
         };
+        NewMailbox: {
+            address: string;
+            folder?: string | null;
+            host: string;
+            /** Format: int32 */
+            lookback_days?: number;
+            monitors?: components["schemas"]["Monitor"][];
+            password: string;
+            /** Format: int32 */
+            port?: number | null;
+            /**
+             * @description Defaults to true, except for a server on this machine (a mail bridge), which is the only
+             *     place a connection without TLS may go.
+             */
+            tls?: boolean | null;
+            /** @description Defaults to the address. */
+            username?: string | null;
+        };
         NewRule: {
             /** Format: uuid */
             category_id: string;
@@ -5367,6 +5400,8 @@ export interface components {
              */
             anchor_date?: string | null;
             category?: string;
+            /** Format: uuid */
+            category_id?: string | null;
             /** @description Defaults to the household currency. */
             currency?: string | null;
             /** Format: date */
@@ -5408,6 +5443,12 @@ export interface components {
              * @description The whole file's size in bytes.
              */
             size: number;
+        };
+        OAuthClient: {
+            client_id: string;
+            provider: components["schemas"]["Provider"];
+            /** @description Microsoft only: `common`, `consumers`, `organizations` or a tenant id. */
+            tenant: string;
         };
         /** @description One item on the calendar: an event occurrence or a money date. */
         Occurrence: {
@@ -5526,8 +5567,6 @@ export interface components {
             awaiting_approval: boolean;
             /** @description A sentence describing it (when a provider describes photos). */
             caption?: string | null;
-            /** @description Compressed already, or tried and kept as it was: compressing it again does nothing. */
-            compressed: boolean;
             /** Format: date-time */
             created_at: string;
             /** @description `document`, `receipt` or `screenshot` when analysis found it is one. */
@@ -5836,6 +5875,8 @@ export interface components {
             total: number;
         };
         /** @enum {string} */
+        Provider: "google" | "microsoft";
+        /** @enum {string} */
         ProviderKind: "claude" | "openai" | "ollama" | "compatible" | "off";
         QrBill: {
             /**
@@ -5856,28 +5897,6 @@ export interface components {
         QrPayload: {
             /** @description The text content of a Swiss QR-bill code. */
             payload: string;
-        };
-        /** @description A regular payment a contract sets. */
-        Recurring: {
-            /**
-             * Format: double
-             * @description Amount per interval in major units; 0 when unknown.
-             */
-            amount?: number;
-            currency?: string;
-            /** @description YYYY-MM-DD or empty. */
-            end_date?: string;
-            /** @description `week`, `month`, `quarter`, `year`, or empty. */
-            interval?: string;
-            /** @description What is paid for, e.g. "Swisscom inOne". */
-            name?: string;
-            /**
-             * Format: int64
-             * @description Days of notice to cancel; 0 when unknown.
-             */
-            notice_days?: number;
-            /** @description YYYY-MM-DD or empty. */
-            start_date?: string;
         };
         RegisterInput: {
             email: string;
@@ -6015,6 +6034,11 @@ export interface components {
              */
             person_id?: string | null;
         };
+        SetOAuthClient: {
+            client_id: string;
+            client_secret: string;
+            tenant?: string | null;
+        };
         SetPrivateEncryption: {
             enabled: boolean;
         };
@@ -6061,6 +6085,10 @@ export interface components {
             /** Format: int32 */
             position: number;
         };
+        SignInUrl: {
+            /** @description Open this page; it comes back to Homy, which adds the address. */
+            url: string;
+        };
         /** @enum {string} */
         Signup: "open" | "invite_only";
         SkipOccurrence: {
@@ -6103,6 +6131,11 @@ export interface components {
             /** Format: int32 */
             times: number;
         };
+        StartSignIn: {
+            /** Format: int32 */
+            lookback_days?: number;
+            monitors?: components["schemas"]["Monitor"][];
+        };
         /**
          * @description Which photos the page opens on.
          * @enum {string}
@@ -6111,7 +6144,7 @@ export interface components {
         StatementForm: {
             /**
              * Format: binary
-             * @description A camt.053 XML, OFX or CSV statement.
+             * @description A camt.053/052/054 XML, OFX or CSV statement.
              */
             file: string;
         };
@@ -6148,7 +6181,13 @@ export interface components {
              * @description Last day to cancel before a renewal, from `notice_days`.
              */
             cancel_by?: string | null;
+            /** @description Free text from before categories; `category_id` replaces it. */
             category: string;
+            /**
+             * Format: uuid
+             * @description A Money category (the same as transactions and the budget).
+             */
+            category_id?: string | null;
             /** Format: date-time */
             created_at: string;
             currency: string;
@@ -6176,21 +6215,6 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             url: string;
-        };
-        /** @description A subscription a contract starts. */
-        SubscriptionEntry: {
-            /** Format: int64 */
-            amount_minor: number;
-            /** Format: date */
-            anchor_date?: string | null;
-            currency: string;
-            /** Format: date */
-            ends_on?: string | null;
-            /** @description `week`, `month`, `quarter` or `year`. */
-            interval: string;
-            name: string;
-            /** Format: int32 */
-            notice_days?: number | null;
         };
         SubscriptionSuggestion: {
             /**
@@ -6352,10 +6376,7 @@ export interface components {
             institution?: string | null;
             kind?: string | null;
             name?: string | null;
-            /** Format: int64 */
-            opening_balance_minor?: number | null;
-            /** Format: date */
-            opening_date?: string | null;
+            space?: null | components["schemas"]["Space"];
         };
         UpdateAlbum: {
             name?: string | null;
@@ -6497,6 +6518,13 @@ export interface components {
             root?: string | null;
             settings?: null | components["schemas"]["LocationSettings"];
         };
+        UpdateMailbox: {
+            folder?: string | null;
+            monitors?: components["schemas"]["Monitor"][] | null;
+            /** @description A new password (IMAP addresses); the connection is tested first. */
+            password?: string | null;
+            paused?: boolean | null;
+        };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
         };
@@ -6557,6 +6585,11 @@ export interface components {
             /** Format: date */
             anchor_date?: string | null;
             category?: string | null;
+            /**
+             * Format: uuid
+             * @description `null` clears the category.
+             */
+            category_id?: string | null;
             currency?: string | null;
             /** Format: date */
             ends_on?: string | null;
@@ -6780,6 +6813,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Account"];
                 };
+            };
+        };
+    };
+    list_balances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountBalance"][];
+                };
+            };
+        };
+    };
+    add_balance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewBalance"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountBalance"];
+                };
+            };
+        };
+    };
+    delete_balance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                balance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -8723,35 +8822,6 @@ export interface operations {
             };
         };
     };
-    entry_source: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target: components["schemas"]["EntryTarget"];
-                entry_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Document"];
-                };
-            };
-            /** @description No source document the member can see */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     get_document: {
         parameters: {
             query?: never;
@@ -8814,100 +8884,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Document"];
                 };
-            };
-        };
-    };
-    list_entries: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocumentEntries"];
-                };
-            };
-        };
-    };
-    create_entry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DocumentEntry"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EntryLink"];
-                };
-            };
-            /** @description That app is turned off */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    dismiss_entry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target: components["schemas"]["EntryTarget"];
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    unlink_entry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target: components["schemas"]["EntryTarget"];
-                id: string;
-                entry_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -10021,6 +9997,91 @@ export interface operations {
             };
         };
     };
+    mail_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailSignIn"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_mail_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOAuthClient"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_mail_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     instance_models: {
         parameters: {
             query?: never;
@@ -10419,6 +10480,211 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Invoice"];
                 };
+            };
+        };
+    };
+    list_mailboxes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mailboxes"];
+                };
+            };
+        };
+    };
+    create_mailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMailbox"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mailbox"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_mailbox_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartSignIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInUrl"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_mailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_mailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMailbox"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mailbox"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_mailbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mailbox_messages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxMessage"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11235,31 +11501,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Photo"];
                 };
-            };
-        };
-    };
-    compress_photo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

@@ -39,7 +39,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     .map_err(|_| Error::validation("month must be YYYY-MM"))?,
                 None => budget::month_start(today),
             };
-            let b = budget::month(ctx.db, ctx.household_id, month, today).await?;
+            let b = budget::month(ctx.db, &ctx.viewer, month, today).await?;
             let names: HashMap<Uuid, String> = accounts::list_categories(ctx.db, ctx.household_id)
                 .await?
                 .into_iter()
@@ -69,7 +69,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
 /// This month's budget for the assistant's overview.
 pub async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
     let today = ctx.today();
-    let month = budget::month(ctx.db, ctx.household_id, budget::month_start(today), today).await?;
+    let month = budget::month(ctx.db, &ctx.viewer, budget::month_start(today), today).await?;
     Ok(json!({
         "planned": amount(month.planned_minor, &month.currency),
         "spent": amount(month.spent_minor, &month.currency),

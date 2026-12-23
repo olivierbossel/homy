@@ -54,7 +54,7 @@ async fn get_budget(
     Query(p): Query<MonthParams>,
 ) -> Result<Json<BudgetMonth>> {
     Ok(Json(
-        budget::month(&s.db, a.household_id, p.month()?, p.today()).await?,
+        budget::month(&s.db, &a.viewer(), p.month()?, p.today()).await?,
     ))
 }
 
@@ -67,7 +67,7 @@ async fn budget_suggestions(
     Query(p): Query<MonthParams>,
 ) -> Result<Json<Vec<BudgetSuggestion>>> {
     Ok(Json(
-        budget::suggestions(&s.db, a.household_id, p.month()?).await?,
+        budget::suggestions(&s.db, &a.viewer(), p.month()?).await?,
     ))
 }
 
@@ -80,7 +80,7 @@ async fn budget_history(
     Query(p): Query<MonthParams>,
 ) -> Result<Json<Vec<MonthTotals>>> {
     Ok(Json(
-        budget::history(&s.db, a.household_id, p.month()?, p.months.unwrap_or(6)).await?,
+        budget::history(&s.db, &a.viewer(), p.month()?, p.months.unwrap_or(6)).await?,
     ))
 }
 

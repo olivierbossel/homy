@@ -12,9 +12,11 @@ import {
   createRouter,
   Navigate,
   Outlet,
+  redirect,
   useRouterState,
 } from "@tanstack/react-router";
 import { allApps } from "@/apps";
+import { OLD_MONEY_PATHS } from "@/apps/money/sections";
 import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
 import { AppShell } from "@/components/shell/app-shell";
@@ -114,11 +116,23 @@ const routeTree = root.addChildren([
         typeof s.path === "string" && s.path ? { path: s.path } : {},
     }),
     // App routes always exist; a turned-off app says so instead of its page.
-    ...allApps.map((m) =>
+    ...allApps.flatMap((m) =>
+      [m.path, ...(m.sections ?? []).map((s) => `${m.path}/${s}`)].map((path) =>
+        createRoute({
+          getParentRoute: () => app,
+          path,
+          component: () => <AppRoute id={m.id} />,
+        }),
+      ),
+    ),
+    // The four apps Money replaced: old links and bookmarks land in Money.
+    ...Object.entries(OLD_MONEY_PATHS).map(([path, to]) =>
       createRoute({
         getParentRoute: () => app,
-        path: m.path,
-        component: () => <AppRoute id={m.id} />,
+        path,
+        beforeLoad: ({ location }) => {
+          throw redirect({ to, search: location.search as never, replace: true });
+        },
       }),
     ),
   ]),

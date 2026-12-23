@@ -34,7 +34,8 @@ async fn account(app: &Router, t: &str, name: &str, kind: &str, opening: i64) ->
         "/api/accounts",
         Some(t),
         Some(json!({
-            "name": name, "kind": kind, "opening_balance_minor": opening
+            "name": name, "kind": kind, "space": "family",
+            "balance_minor": opening, "balance_as_of": "2026-11-01"
         })),
     )
     .await;
@@ -90,10 +91,14 @@ async fn import_dedupe_balance_rules_transfers(db: PgPool) {
         None,
     )
     .await;
+    // A CSV states no balance: the one entered stays the balance, movements since are apart.
+    assert_eq!(acc.json["balance_minor"], 100000);
+    assert_eq!(acc.json["balance_as_of"], "2026-11-01");
     assert_eq!(
-        acc.json["balance_minor"],
-        100000 - 4510 - 1820 - 450 - 450 + 650000 - 50000
+        acc.json["since_balance_minor"],
+        -4510 - 1820 - 450 - 450 + 650000 - 50000
     );
+    assert_eq!(acc.json["since_balance_count"], 6);
     assert_eq!(acc.json["transaction_count"], 6);
 
     // The savings side arrives a day later as OFX: it pairs as a transfer.
@@ -317,4 +322,185 @@ async fn categories_crud_and_scope(db: PgPool) {
     )
     .await;
     assert_eq!(x.status, 404);
+}
+
+const CAMT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><Stmt>
+<Acct><Id><IBAN>CH9300762011623852957</IBAN></Id></Acct>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="CHF">2500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-10</Dt></Dt></Bal>
+<Ntry><Amt Ccy="CHF">80.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-12-09</Dt></BookgDt><AcctSvcrRef>R1</AcctSvcrRef></Ntry>
+</Stmt></BkToCstmrStmt></Document>"#;
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn statement_balance_is_the_truth(db: PgPool) {
+    let app = test_app(db);
+    let t = owner(&app).await;
+    let acc = account(&app, &t, "Compte", "checking", 99_900).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/transactions",
+        Some(&t),
+        Some(json!({
+            "account_id": acc, "booked_on": "2026-12-12", "amount_minor": -1500, "payee": "Kiosk"
+        })),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+
+    let (s, r) = import(&app, &t, &acc, "statement.xml", CAMT).await;
+    assert_eq!(s, 200, "{r:?}");
+    assert_eq!(r["format"], "camt");
+    assert_eq!(r["balance"]["balance_minor"], 250000);
+    assert_eq!(r["balance"]["source"], "statement");
+
+    // The bank's figure, not the entered balance plus transactions.
+    let a = send(&app, "GET", &format!("/api/accounts/{acc}"), Some(&t), None).await;
+    assert_eq!(a.json["balance_minor"], 250000);
+    assert_eq!(a.json["balance_as_of"], "2026-12-10");
+    assert_eq!(a.json["balance_source"], "statement");
+    assert_eq!(a.json["since_balance_minor"], -1500);
+    assert_eq!(a.json["since_balance_count"], 1);
+
+    // A balance entered by hand for a later day takes over; deleting it goes back.
+    let m = send(
+        &app,
+        "POST",
+        &format!("/api/accounts/{acc}/balances"),
+        Some(&t),
+        Some(json!({"balance_minor": 248500, "as_of": "2026-12-12"})),
+    )
+    .await;
+    assert_eq!(m.status, 201, "{:?}", m.json);
+    let a = send(&app, "GET", &format!("/api/accounts/{acc}"), Some(&t), None).await;
+    assert_eq!(a.json["balance_minor"], 248500);
+    assert_eq!(a.json["since_balance_count"], 0);
+    let list = send(
+        &app,
+        "GET",
+        &format!("/api/accounts/{acc}/balances"),
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(list.json.as_array().unwrap().len(), 3);
+    let d = send(
+        &app,
+        "DELETE",
+        &format!(
+            "/api/accounts/{acc}/balances/{}",
+            m.json["id"].as_str().unwrap()
+        ),
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(d.status, 204);
+    let a = send(&app, "GET", &format!("/api/accounts/{acc}"), Some(&t), None).await;
+    assert_eq!(a.json["balance_minor"], 250000);
+
+    // A statement with only a balance is accepted.
+    let only = CAMT
+        .replace("2026-12-10", "2026-12-20")
+        .replace("2500.00", "2400.00");
+    let only =
+        only.split("<Ntry>").next().unwrap().to_string() + "</Stmt></BkToCstmrStmt></Document>";
+    let (s, r) = import(&app, &t, &acc, "balance.xml", &only).await;
+    assert_eq!(s, 200, "{r:?}");
+    assert_eq!(r["imported"], 0);
+    let a = send(&app, "GET", &format!("/api/accounts/{acc}"), Some(&t), None).await;
+    assert_eq!(a.json["balance_minor"], 240000);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn private_accounts(db: PgPool) {
+    let app = test_app(db);
+    let t = owner(&app).await;
+    let inv = send(
+        &app,
+        "POST",
+        "/api/households/current/invites",
+        Some(&t),
+        Some(json!({"role": "member"})),
+    )
+    .await;
+    let ana = register(&app, "ana@example.com", inv.json["code"].as_str())
+        .await
+        .json["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let r = send(
+        &app,
+        "POST",
+        "/api/accounts",
+        Some(&ana),
+        Some(json!({
+            "name": "Mine", "space": "mine", "balance_minor": 5000
+        })),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let mine = r.json["id"].as_str().unwrap().to_string();
+    assert!(r.json["owner_id"].is_string());
+    let family = account(&app, &ana, "Joint", "checking", 0).await;
+    for (acc, amount) in [(&mine, -700), (&family, -300)] {
+        let groceries = category_id(&app, &ana, "groceries").await;
+        let r = send(
+            &app,
+            "POST",
+            "/api/transactions",
+            Some(&ana),
+            Some(json!({
+                "account_id": acc, "booked_on": "2026-12-05", "amount_minor": amount,
+                "payee": "Coop", "category_id": groceries
+            })),
+        )
+        .await;
+        assert_eq!(r.status, 201, "{:?}", r.json);
+    }
+
+    // The owner sees the Joint account only, and only its spending.
+    let list = send(&app, "GET", "/api/accounts", Some(&t), None).await;
+    let names: Vec<_> = list
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["name"].clone())
+        .collect();
+    assert_eq!(names, vec![json!("Joint")]);
+    assert_eq!(
+        send(
+            &app,
+            "GET",
+            &format!("/api/accounts/{mine}"),
+            Some(&t),
+            None
+        )
+        .await
+        .status,
+        404
+    );
+    let tx = send(&app, "GET", "/api/transactions", Some(&t), None).await;
+    assert_eq!(tx.json["total"], 1);
+    let b = send(&app, "GET", "/api/budget?month=2026-12", Some(&t), None).await;
+    assert_eq!(b.json["spent_minor"], 300, "{:?}", b.json);
+    let b = send(&app, "GET", "/api/budget?month=2026-12", Some(&ana), None).await;
+    assert_eq!(b.json["spent_minor"], 1000);
+
+    // Moving it to the Family shares it.
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/accounts/{mine}"),
+        Some(&ana),
+        Some(json!({"space": "family"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert!(r.json["owner_id"].is_null());
+    let list = send(&app, "GET", "/api/accounts", Some(&t), None).await;
+    assert_eq!(list.json.as_array().unwrap().len(), 2);
 }

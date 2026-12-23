@@ -160,5 +160,5 @@ test("switching households on a phone", async ({ browser }) => {
   await expect(page.getByRole("menuitem", { name: "New household…" })).toBeVisible();
   await page.getByRole("menuitem", { name: /Keller/ }).click();
   await expect(switcher(page, "Keller")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Invoices" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Money" })).toBeVisible();
 });

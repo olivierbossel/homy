@@ -36,9 +36,9 @@ test("a new owner signs up, picks apps, signs out and back in", async ({ browser
   await page.getByLabel("Household name").fill("Brunner");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  // First run: everything is preselected; the owner turns Invoices off.
+  // First run: everything is preselected; the owner turns Money off.
   await expect(page.getByRole("heading", { name: "Choose your apps" })).toBeVisible();
-  const invoices = page.getByRole("switch", { name: /^Invoices/ });
+  const invoices = page.getByRole("switch", { name: /^Money/ });
   await expect(invoices).toBeChecked();
   await invoices.click();
   await expect(invoices).not.toBeChecked();
@@ -46,7 +46,7 @@ test("a new owner signs up, picks apps, signs out and back in", async ({ browser
 
   await expect(page.getByRole("heading", { name: greeting })).toBeVisible();
   await expect(nav(page).getByRole("link", { name: "Calendar" })).toBeVisible();
-  await expect(nav(page).getByRole("link", { name: "Invoices" })).toHaveCount(0);
+  await expect(nav(page).getByRole("link", { name: "Money" })).toHaveCount(0);
 
   // Sign out from the user menu, then back in.
   await page.getByRole("button", { name: "Mia Brunner" }).click();
@@ -63,7 +63,7 @@ test("a new owner signs up, picks apps, signs out and back in", async ({ browser
   await page.getByRole("button", { name: "Sign in" }).click();
   // The app picker is done once: straight to Today with the same apps.
   await expect(page.getByRole("heading", { name: greeting })).toBeVisible();
-  await expect(nav(page).getByRole("link", { name: "Invoices" })).toHaveCount(0);
+  await expect(nav(page).getByRole("link", { name: "Money" })).toHaveCount(0);
 });
 
 test("a member joins the household with an invite code", async ({ browser }) => {

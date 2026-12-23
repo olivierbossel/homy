@@ -47,7 +47,7 @@ export function InvoicesToday() {
           return (
             <li key={inv.id}>
               <Link
-                to="/invoices"
+                to="/money/bills"
                 className="flex items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-accent/60"
               >
                 <span className="min-w-0 flex-1">

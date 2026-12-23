@@ -375,7 +375,7 @@ pub async fn build(
         section(&mut sections, w.calendar, lines, w);
     }
 
-    if apps.contains(AppId::Invoices) {
+    if apps.contains(AppId::Money) {
         let horizon = today + Days::new(if weekly { 7 } else { 2 });
         let s = invoices::summary(db, household_id, today).await?;
         let lines = s

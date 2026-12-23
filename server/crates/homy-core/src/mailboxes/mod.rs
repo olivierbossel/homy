@@ -33,7 +33,7 @@ const AFTER_ERROR_MINUTES: i32 = 60;
 
 /// A kind of message to pick up, and the app that handles it. The order is the priority when a
 /// message matches several monitors.
-pub const KINDS: &[(&str, AppId)] = &[("bills", AppId::Invoices), ("documents", AppId::Documents)];
+pub const KINDS: &[(&str, AppId)] = &[("bills", AppId::Money), ("documents", AppId::Documents)];
 
 /// The kinds a member can monitor with these apps.
 pub fn kinds(apps: AppSet) -> Vec<&'static str> {
@@ -1018,13 +1018,8 @@ mod tests {
     #[test]
     fn kinds_follow_apps() {
         assert_eq!(kinds(AppSet::all()), vec!["bills", "documents"]);
-        assert_eq!(
-            kinds(AppSet::all().without(&["invoices"])),
-            vec!["documents"]
-        );
-        assert!(
-            check_monitors(&[m("bills", "", "")], AppSet::all().without(&["invoices"])).is_err()
-        );
+        assert_eq!(kinds(AppSet::all().without(&["money"])), vec!["documents"]);
+        assert!(check_monitors(&[m("bills", "", "")], AppSet::all().without(&["money"])).is_err());
         assert!(check_monitors(&[m("photos", "", "")], AppSet::all()).is_err());
     }
 

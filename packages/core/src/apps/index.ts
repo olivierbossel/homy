@@ -8,10 +8,7 @@ export type AppId = Schemas["AppId"];
 
 /** Every app a household can turn on, in navigation order (matches the server's `AppId::ALL`). */
 export const APP_IDS: readonly AppId[] = [
-  "invoices",
-  "subscriptions",
-  "budget",
-  "accounts",
+  "money",
   "documents",
   "calendar",
   "contacts",
@@ -21,9 +18,7 @@ export const APP_IDS: readonly AppId[] = [
 ];
 
 /** Apps that must be on for an app to work. */
-export const APP_REQUIRES: Partial<Record<AppId, AppId[]>> = {
-  budget: ["accounts"],
-};
+export const APP_REQUIRES: Partial<Record<AppId, AppId[]>> = {};
 
 /** Apps that stop working without `id`. */
 export function dependentsOf(id: AppId): AppId[] {

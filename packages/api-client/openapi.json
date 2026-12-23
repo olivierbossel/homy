@@ -154,12 +154,120 @@
         }
       }
     },
+    "/api/accounts/{id}/balances": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The balances of an account, latest first: the latest is the account's balance.",
+        "operationId": "list_balances",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountBalance"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Enter the balance of an account on a day (for accounts without statements).",
+        "operationId": "add_balance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBalance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountBalance"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accounts/{id}/balances/{balance_id}": {
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "delete_balance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "balance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/accounts/{id}/import": {
       "post": {
         "tags": [
           "accounts"
         ],
-        "summary": "Import a bank statement (camt.053, OFX or CSV; detected automatically).",
+        "summary": "Import a bank statement (camt, OFX or CSV; detected automatically). Its closing balance,\nwhen stated, becomes the account's balance.",
         "operationId": "import_statement",
         "parameters": [
           {
@@ -2904,49 +3012,6 @@
         }
       }
     },
-    "/api/documents/sources/{target}/{entry_id}": {
-      "get": {
-        "tags": [
-          "documents"
-        ],
-        "summary": "The document an entry (a bill, a transaction, a subscription, an event) comes from.",
-        "operationId": "entry_source",
-        "parameters": [
-          {
-            "name": "target",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/EntryTarget"
-            }
-          },
-          {
-            "name": "entry_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Document"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No source document the member can see"
-          }
-        }
-      }
-    },
     "/api/documents/{id}": {
       "get": {
         "tags": [
@@ -3035,156 +3100,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/documents/{id}/entries": {
-      "get": {
-        "tags": [
-          "documents"
-        ],
-        "summary": "What a document gave in other apps, and what it could still give (for the apps that are on).",
-        "operationId": "list_entries",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DocumentEntries"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "documents"
-        ],
-        "summary": "Make an entry in another app from a document: a bill, an expense (or attach the receipt to a\ntransaction), a subscription or an appointment.",
-        "operationId": "create_entry",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DocumentEntry"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EntryLink"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "That app is turned off"
-          }
-        }
-      }
-    },
-    "/api/documents/{id}/entries/{target}/dismiss": {
-      "post": {
-        "tags": [
-          "documents"
-        ],
-        "summary": "Stop suggesting this kind of entry for the document.",
-        "operationId": "dismiss_entry",
-        "parameters": [
-          {
-            "name": "target",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/EntryTarget"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/documents/{id}/entries/{target}/{entry_id}": {
-      "delete": {
-        "tags": [
-          "documents"
-        ],
-        "summary": "Unlink an entry from its document; the entry stays.",
-        "operationId": "unlink_entry",
-        "parameters": [
-          {
-            "name": "target",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/EntryTarget"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "entry_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
           }
         }
       }
@@ -4653,6 +4568,93 @@
         }
       }
     },
+    "/api/instance/mail-sign-in": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "The installation's Google and Microsoft clients for email sign-in (admins).",
+        "operationId": "mail_sign_in",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailSignIn"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/mail-sign-in/{provider}": {
+      "put": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "set_mail_sign_in",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOAuthClient"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "remove_mail_sign_in",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/instance/models": {
       "get": {
         "tags": [
@@ -5197,6 +5199,248 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/mailboxes": {
+      "get": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "My email addresses, the kinds I can monitor and the sign-in providers.",
+        "operationId": "list_mailboxes",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mailboxes"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "Connect an address over IMAP; the connection is tested first.",
+        "operationId": "create_mailbox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMailbox"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mailbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/mailboxes/oauth/{provider}": {
+      "post": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "Start \"Sign in with Google / Microsoft\"; open the returned page.",
+        "operationId": "start_mailbox_sign_in",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInUrl"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/mailboxes/{id}": {
+      "delete": {
+        "tags": [
+          "mailboxes"
+        ],
+        "operationId": "delete_mailbox",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "Change what an address monitors, its folder or password, or pause it.",
+        "operationId": "update_mailbox",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMailbox"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mailbox"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/mailboxes/{id}/check": {
+      "post": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "Check an address now.",
+        "operationId": "check_mailbox",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/mailboxes/{id}/messages": {
+      "get": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "The last 50 messages picked up from an address.",
+        "operationId": "mailbox_messages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MailboxMessage"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -6383,34 +6627,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/photos/{id}/compress": {
-      "post": {
-        "tags": [
-          "photos"
-        ],
-        "summary": "Compress one photo or video now with the household's compression settings, even when the\nhousehold stores originals. The original is replaced (owner and admins).",
-        "operationId": "compress_photo",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": ""
-          },
-          "409": {
-            "description": ""
           }
         }
       }
@@ -8896,9 +9112,9 @@
           "institution",
           "iban",
           "currency",
-          "opening_balance_minor",
           "archived",
-          "balance_minor",
+          "since_balance_minor",
+          "since_balance_count",
           "transaction_count",
           "created_at",
           "updated_at"
@@ -8907,10 +9123,27 @@
           "archived": {
             "type": "boolean"
           },
+          "balance_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
           "balance_minor": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Opening balance plus every transaction."
+            "description": "The latest balance the bank stated (or a member entered), as of `balance_as_of`; `None`\nuntil there is one. Never computed from transactions."
+          },
+          "balance_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`statement`, `manual` or `opening`."
           },
           "created_at": {
             "type": "string",
@@ -8943,16 +9176,22 @@
           "name": {
             "type": "string"
           },
-          "opening_balance_minor": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "opening_date": {
+          "owner_id": {
             "type": [
               "string",
               "null"
             ],
-            "format": "date"
+            "format": "uuid",
+            "description": "The member whose own account it is; `None` for a Family account."
+          },
+          "since_balance_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since_balance_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sum and count of the transactions booked after `balance_as_of` (all of them without a\nbalance). Shown next to the balance, never added to it."
           },
           "transaction_count": {
             "type": "integer",
@@ -8961,6 +9200,52 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "AccountBalance": {
+        "type": "object",
+        "description": "A balance of an account on a day.",
+        "required": [
+          "id",
+          "account_id",
+          "as_of",
+          "balance_minor",
+          "source",
+          "created_at"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "description": "`statement`, `manual` or `opening`."
+          },
+          "source_document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The statement document it was read from."
           }
         }
       },
@@ -9350,10 +9635,7 @@
         "type": "string",
         "description": "An app a household can turn on or off. Order is the navigation order.",
         "enum": [
-          "invoices",
-          "subscriptions",
-          "budget",
-          "accounts",
+          "money",
           "documents",
           "calendar",
           "contacts",
@@ -9378,26 +9660,6 @@
             "items": {
               "$ref": "#/components/schemas/AppId"
             }
-          }
-        }
-      },
-      "Appointment": {
-        "type": "object",
-        "description": "An appointment or deadline a letter sets.",
-        "properties": {
-          "date": {
-            "type": "string",
-            "description": "YYYY-MM-DD or empty."
-          },
-          "location": {
-            "type": "string"
-          },
-          "time": {
-            "type": "string",
-            "description": "HH:MM (24 h) or empty for the whole day."
-          },
-          "title": {
-            "type": "string"
           }
         }
       },
@@ -9586,15 +9848,6 @@
           }
         }
       },
-      "AutoEntries": {
-        "type": "string",
-        "description": "When a document becomes an entry in another app without a member asking.",
-        "enum": [
-          "off",
-          "exact",
-          "confident"
-        ]
-      },
       "AutoTags": {
         "type": "object",
         "properties": {
@@ -9668,51 +9921,6 @@
               "null"
             ],
             "format": "date-time"
-          }
-        }
-      },
-      "BillEntry": {
-        "type": "object",
-        "description": "A bill to pay.",
-        "required": [
-          "payee",
-          "amount_minor",
-          "currency"
-        ],
-        "properties": {
-          "amount_minor": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "currency": {
-            "type": "string"
-          },
-          "due_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "exact": {
-            "type": "boolean",
-            "description": "From a Swiss QR-bill: exact, not read by the AI."
-          },
-          "iban": {
-            "type": "string"
-          },
-          "issue_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "payee": {
-            "type": "string"
-          },
-          "reference": {
-            "type": "string"
           }
         }
       },
@@ -10950,118 +11158,6 @@
           }
         ]
       },
-      "DocumentEntries": {
-        "type": "object",
-        "required": [
-          "suggestions",
-          "links"
-        ],
-        "properties": {
-          "links": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EntryLink"
-            },
-            "description": "Entries made from it, in apps that are on."
-          },
-          "suggestions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DocumentEntry"
-            },
-            "description": "What the document could still give, for the apps that are on."
-          }
-        }
-      },
-      "DocumentEntry": {
-        "oneOf": [
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BillEntry"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "target"
-                ],
-                "properties": {
-                  "target": {
-                    "type": "string",
-                    "enum": [
-                      "bill"
-                    ]
-                  }
-                }
-              }
-            ]
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ExpenseEntry"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "target"
-                ],
-                "properties": {
-                  "target": {
-                    "type": "string",
-                    "enum": [
-                      "expense"
-                    ]
-                  }
-                }
-              }
-            ]
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SubscriptionEntry"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "target"
-                ],
-                "properties": {
-                  "target": {
-                    "type": "string",
-                    "enum": [
-                      "subscription"
-                    ]
-                  }
-                }
-              }
-            ]
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/EventEntry"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "target"
-                ],
-                "properties": {
-                  "target": {
-                    "type": "string",
-                    "enum": [
-                      "event"
-                    ]
-                  }
-                }
-              }
-            ]
-          }
-        ],
-        "description": "An entry a document could give, or one to create."
-      },
       "DocumentPage": {
         "type": "object",
         "required": [
@@ -11129,20 +11225,6 @@
         "type": "object",
         "description": "The household's Documents settings.",
         "properties": {
-          "entries": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Entries"
-              }
-            ],
-            "default": {
-              "auto": "exact",
-              "bills": true,
-              "expenses": true,
-              "subscriptions": true,
-              "events": true
-            }
-          },
           "filing": {
             "oneOf": [
               {
@@ -11267,91 +11349,6 @@
           }
         }
       },
-      "Entries": {
-        "type": "object",
-        "description": "Entries in other apps that documents give.",
-        "properties": {
-          "auto": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/AutoEntries"
-              }
-            ],
-            "default": "exact"
-          },
-          "bills": {
-            "type": "boolean",
-            "description": "Bills from invoices (Invoices).",
-            "default": true
-          },
-          "events": {
-            "type": "boolean",
-            "description": "Appointments from letters (Calendar).",
-            "default": true
-          },
-          "expenses": {
-            "type": "boolean",
-            "description": "Expenses from receipts (Accounts).",
-            "default": true
-          },
-          "subscriptions": {
-            "type": "boolean",
-            "description": "Subscriptions from contracts (Subscriptions).",
-            "default": true
-          }
-        }
-      },
-      "EntryLink": {
-        "type": "object",
-        "description": "An entry the document is the source of.",
-        "required": [
-          "target",
-          "id",
-          "title"
-        ],
-        "properties": {
-          "amount_minor": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "currency": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "target": {
-            "$ref": "#/components/schemas/EntryTarget"
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
-      "EntryTarget": {
-        "type": "string",
-        "description": "The kind of entry a document gives.",
-        "enum": [
-          "bill",
-          "expense",
-          "subscription",
-          "event"
-        ]
-      },
       "ErrorBody": {
         "type": "object",
         "required": [
@@ -11465,40 +11462,6 @@
           }
         }
       },
-      "EventEntry": {
-        "type": "object",
-        "description": "An appointment or deadline in the calendar.",
-        "required": [
-          "title",
-          "date"
-        ],
-        "properties": {
-          "date": {
-            "type": "string",
-            "format": "date"
-          },
-          "location": {
-            "type": "string"
-          },
-          "time": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`HH:MM`; none for the whole day."
-          },
-          "title": {
-            "type": "string"
-          },
-          "tz": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "IANA time zone of `time` (the member's); UTC when absent."
-          }
-        }
-      },
       "EventSettings": {
         "type": "object",
         "description": "How photos taken together are grouped into events.",
@@ -11520,66 +11483,6 @@
           "on": {
             "type": "boolean",
             "default": true
-          }
-        }
-      },
-      "ExpenseEntry": {
-        "type": "object",
-        "description": "An expense: the receipt attached to a transaction already there, or a new one.",
-        "required": [
-          "amount_minor",
-          "currency",
-          "booked_on"
-        ],
-        "properties": {
-          "account_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The account of a new transaction."
-          },
-          "amount_minor": {
-            "type": "integer",
-            "format": "int64",
-            "description": "What was paid, positive, in the account's currency."
-          },
-          "booked_on": {
-            "type": "string",
-            "format": "date"
-          },
-          "category_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "currency": {
-            "type": "string"
-          },
-          "matched": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/MatchedTransaction",
-                "description": "In a suggestion: the transaction that matches the receipt."
-              }
-            ]
-          },
-          "payee": {
-            "type": "string"
-          },
-          "transaction_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "Attach the receipt to this transaction rather than create one."
           }
         }
       },
@@ -11633,14 +11536,6 @@
         "type": "object",
         "description": "What the reader found in a file.",
         "properties": {
-          "appointment": {
-            "$ref": "#/components/schemas/Appointment",
-            "description": "For a letter that sets an appointment or a deadline."
-          },
-          "category": {
-            "type": "string",
-            "description": "For a receipt: its expense category, from the household's list, or empty."
-          },
           "confidence": {
             "type": "number",
             "format": "float"
@@ -11673,10 +11568,6 @@
           "qr_bill": {
             "type": "boolean",
             "description": "Payment data comes from a Swiss QR-bill (exact, not guessed)."
-          },
-          "recurring": {
-            "$ref": "#/components/schemas/Recurring",
-            "description": "For a contract or policy that is paid regularly."
           },
           "summary": {
             "type": "string"
@@ -12368,6 +12259,17 @@
           "ai_queued": {
             "type": "boolean",
             "description": "Whether AI categorisation was queued for the rest."
+          },
+          "balance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountBalance",
+                "description": "The closing balance the statement states, recorded as the account's balance."
+              }
+            ]
           },
           "categorized": {
             "type": "integer",
@@ -13504,38 +13406,184 @@
           }
         }
       },
-      "MatchedTransaction": {
+      "MailSignIn": {
         "type": "object",
-        "description": "A bank transaction a receipt matches.",
         "required": [
-          "id",
-          "booked_on",
-          "amount_minor",
-          "currency",
-          "payee",
-          "account"
+          "clients",
+          "redirect_uri"
         ],
         "properties": {
-          "account": {
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OAuthClient"
+            }
+          },
+          "redirect_uri": {
+            "type": "string",
+            "description": "The redirect URI to register with Google and Microsoft."
+          }
+        }
+      },
+      "Mailbox": {
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "address",
+          "host",
+          "port",
+          "tls",
+          "username",
+          "folder",
+          "monitors",
+          "lookback_days",
+          "paused",
+          "created_at"
+        ],
+        "properties": {
+          "address": {
             "type": "string"
           },
-          "amount_minor": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "booked_on": {
+          "created_at": {
             "type": "string",
-            "format": "date"
+            "format": "date-time"
           },
-          "currency": {
+          "folder": {
+            "type": "string"
+          },
+          "host": {
             "type": "string"
           },
           "id": {
             "type": "string",
             "format": "uuid"
           },
-          "payee": {
+          "last_checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lookback_days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "monitors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Monitor"
+            }
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "provider": {
+            "type": "string",
+            "description": "`imap`, `google` or `microsoft`."
+          },
+          "tls": {
+            "type": "boolean"
+          },
+          "username": {
             "type": "string"
+          }
+        }
+      },
+      "MailboxMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "sender",
+          "subject",
+          "kind",
+          "status",
+          "items",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Inbox items made from the attachments."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "`handled`, `ignored` (nothing to pick up) or `failed`."
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "Mailboxes": {
+        "type": "object",
+        "required": [
+          "mailboxes",
+          "kinds",
+          "sign_in"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds this member can monitor."
+          },
+          "mailboxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mailbox"
+            }
+          },
+          "sign_in": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Provider"
+            },
+            "description": "Providers this installation can sign in with (`google`, `microsoft`)."
           }
         }
       },
@@ -13894,6 +13942,26 @@
           }
         }
       },
+      "Monitor": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Comma-separated words, one of which must be in the sender's address or name. Empty: any."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`bills` or `documents`."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Comma-separated words, one of which must be in the subject. Empty: any."
+          }
+        }
+      },
       "MonthCount": {
         "type": "object",
         "required": [
@@ -13988,6 +14056,21 @@
           "name"
         ],
         "properties": {
+          "balance_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The current balance, recorded as a manual balance as of `balance_as_of` (today)."
+          },
           "currency": {
             "type": [
               "string",
@@ -14010,16 +14093,16 @@
           "name": {
             "type": "string"
           },
-          "opening_balance_minor": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "opening_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to the member's default space."
+              }
+            ]
           }
         }
       },
@@ -14095,6 +14178,26 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "NewBalance": {
+        "type": "object",
+        "required": [
+          "balance_minor"
+        ],
+        "properties": {
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Defaults to today."
+          },
+          "balance_minor": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -14493,6 +14596,62 @@
           }
         }
       },
+      "NewMailbox": {
+        "type": "object",
+        "required": [
+          "address",
+          "host",
+          "password"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host": {
+            "type": "string"
+          },
+          "lookback_days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "monitors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Monitor"
+            }
+          },
+          "password": {
+            "type": "string"
+          },
+          "port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "tls": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Defaults to true, except for a server on this machine (a mail bridge), which is the only\nplace a connection without TLS may go."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to the address."
+          }
+        }
+      },
       "NewRule": {
         "type": "object",
         "required": [
@@ -14530,6 +14689,13 @@
           },
           "category": {
             "type": "string"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "currency": {
             "type": [
@@ -14650,6 +14816,26 @@
             "type": "integer",
             "format": "int64",
             "description": "The whole file's size in bytes."
+          }
+        }
+      },
+      "OAuthClient": {
+        "type": "object",
+        "required": [
+          "provider",
+          "client_id",
+          "tenant"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "tenant": {
+            "type": "string",
+            "description": "Microsoft only: `common`, `consumers`, `organizations` or a tenant id."
           }
         }
       },
@@ -14910,8 +15096,7 @@
           "filename",
           "mime",
           "size_bytes",
-          "created_at",
-          "compressed"
+          "created_at"
         ],
         "properties": {
           "awaiting_approval": {
@@ -14924,10 +15109,6 @@
               "null"
             ],
             "description": "A sentence describing it (when a provider describes photos)."
-          },
-          "compressed": {
-            "type": "boolean",
-            "description": "Compressed already, or tried and kept as it was: compressing it again does nothing."
           },
           "created_at": {
             "type": "string",
@@ -15590,6 +15771,13 @@
           }
         }
       },
+      "Provider": {
+        "type": "string",
+        "enum": [
+          "google",
+          "microsoft"
+        ]
+      },
       "ProviderKind": {
         "type": "string",
         "enum": [
@@ -15654,41 +15842,6 @@
           "payload": {
             "type": "string",
             "description": "The text content of a Swiss QR-bill code."
-          }
-        }
-      },
-      "Recurring": {
-        "type": "object",
-        "description": "A regular payment a contract sets.",
-        "properties": {
-          "amount": {
-            "type": "number",
-            "format": "double",
-            "description": "Amount per interval in major units; 0 when unknown."
-          },
-          "currency": {
-            "type": "string"
-          },
-          "end_date": {
-            "type": "string",
-            "description": "YYYY-MM-DD or empty."
-          },
-          "interval": {
-            "type": "string",
-            "description": "`week`, `month`, `quarter`, `year`, or empty."
-          },
-          "name": {
-            "type": "string",
-            "description": "What is paid for, e.g. \"Swisscom inOne\"."
-          },
-          "notice_days": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Days of notice to cancel; 0 when unknown."
-          },
-          "start_date": {
-            "type": "string",
-            "description": "YYYY-MM-DD or empty."
           }
         }
       },
@@ -16043,6 +16196,27 @@
           }
         }
       },
+      "SetOAuthClient": {
+        "type": "object",
+        "required": [
+          "client_id",
+          "client_secret"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "client_secret": {
+            "type": "string"
+          },
+          "tenant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "SetPrivateEncryption": {
         "type": "object",
         "required": [
@@ -16162,6 +16336,18 @@
           }
         }
       },
+      "SignInUrl": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Open this page; it comes back to Homy, which adds the address."
+          }
+        }
+      },
       "Signup": {
         "type": "string",
         "enum": [
@@ -16254,6 +16440,21 @@
           }
         }
       },
+      "StartSignIn": {
+        "type": "object",
+        "properties": {
+          "lookback_days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "monitors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Monitor"
+            }
+          }
+        }
+      },
       "StartView": {
         "type": "string",
         "description": "Which photos the page opens on.",
@@ -16272,7 +16473,7 @@
           "file": {
             "type": "string",
             "format": "binary",
-            "description": "A camt.053 XML, OFX or CSV statement."
+            "description": "A camt.053/052/054 XML, OFX or CSV statement."
           }
         }
       },
@@ -16383,7 +16584,16 @@
             "description": "Last day to cancel before a renewal, from `notice_days`."
           },
           "category": {
-            "type": "string"
+            "type": "string",
+            "description": "Free text from before categories; `category_id` replaces it."
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A Money category (the same as transactions and the budget)."
           },
           "created_at": {
             "type": "string",
@@ -16446,53 +16656,6 @@
           },
           "url": {
             "type": "string"
-          }
-        }
-      },
-      "SubscriptionEntry": {
-        "type": "object",
-        "description": "A subscription a contract starts.",
-        "required": [
-          "name",
-          "amount_minor",
-          "currency",
-          "interval"
-        ],
-        "properties": {
-          "amount_minor": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "anchor_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "currency": {
-            "type": "string"
-          },
-          "ends_on": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "interval": {
-            "type": "string",
-            "description": "`week`, `month`, `quarter` or `year`."
-          },
-          "name": {
-            "type": "string"
-          },
-          "notice_days": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
           }
         }
       },
@@ -16966,19 +17129,16 @@
               "null"
             ]
           },
-          "opening_balance_minor": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "opening_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it to the member's own space or to the Family's."
+              }
+            ]
           }
         }
       },
@@ -17587,6 +17747,39 @@
           }
         }
       },
+      "UpdateMailbox": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitors": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Monitor"
+            }
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new password (IMAP addresses); the connection is tested first."
+          },
+          "paused": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "UpdateMemberInput": {
         "type": "object",
         "required": [
@@ -17793,6 +17986,14 @@
               "string",
               "null"
             ]
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` clears the category."
           },
           "currency": {
             "type": [

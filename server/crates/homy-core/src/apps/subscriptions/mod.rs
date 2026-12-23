@@ -2,9 +2,9 @@
 
 pub mod tools;
 
-use crate::apps::{AppId, AppSet};
 use crate::error::{Error, Result};
 use crate::invoices::double_option;
+use crate::spaces::Viewer;
 use crate::{money, new_id};
 use chrono::{DateTime, Days, Months, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -133,6 +133,7 @@ struct Row {
     notice_days: Option<i32>,
     ends_on: Option<NaiveDate>,
     category: String,
+    category_id: Option<Uuid>,
     url: String,
     notes: String,
     created_at: DateTime<Utc>,
@@ -153,7 +154,10 @@ pub struct Subscription {
     pub status: String,
     pub notice_days: Option<i32>,
     pub ends_on: Option<NaiveDate>,
+    /// Free text from before categories; `category_id` replaces it.
     pub category: String,
+    /// A Money category (the same as transactions and the budget).
+    pub category_id: Option<Uuid>,
     pub url: String,
     pub notes: String,
     /// Next billing date on or after the requested day (active subscriptions only).
@@ -199,6 +203,7 @@ impl Row {
             notice_days: self.notice_days,
             ends_on: self.ends_on,
             category: self.category,
+            category_id: self.category_id,
             url: self.url,
             notes: self.notes,
             created_at: self.created_at,
@@ -224,6 +229,7 @@ pub struct NewSubscription {
     pub ends_on: Option<NaiveDate>,
     #[serde(default)]
     pub category: String,
+    pub category_id: Option<Uuid>,
     #[serde(default)]
     pub url: String,
     #[serde(default)]
@@ -247,6 +253,10 @@ pub struct UpdateSubscription {
     #[schema(value_type = Option<NaiveDate>)]
     pub ends_on: Option<Option<NaiveDate>>,
     pub category: Option<String>,
+    /// `null` clears the category.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub category_id: Option<Option<Uuid>>,
     pub url: Option<String>,
     pub notes: Option<String>,
 }
@@ -338,7 +348,7 @@ fn check_amount(a: i64) -> Result<()> {
 // ---------------------------------------------------------------- queries
 
 const COLUMNS: &str = "id, name, amount_minor, currency, interval, interval_count, anchor_date, status, \
-     notice_days, ends_on, category, url, notes, created_at, updated_at";
+     notice_days, ends_on, category, category_id, url, notes, created_at, updated_at";
 
 async fn row(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Row> {
     sqlx::query_as::<_, Row>(&format!(
@@ -388,11 +398,15 @@ pub async fn create(
             c
         }
     };
+    if let Some(c) = input.category_id {
+        crate::accounts::check_category(db, household_id, c).await?;
+    }
     let id = new_id();
     sqlx::query(
         "INSERT INTO subscriptions (id, household_id, name, amount_minor, currency, interval,
-            interval_count, anchor_date, status, notice_days, ends_on, category, url, notes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+            interval_count, anchor_date, status, notice_days, ends_on, category, url, notes, created_by,
+            category_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
     )
     .bind(id)
     .bind(household_id)
@@ -409,6 +423,7 @@ pub async fn create(
     .bind(input.url.trim())
     .bind(input.notes.trim())
     .bind(user_id)
+    .bind(input.category_id)
     .execute(db)
     .await?;
     get(db, household_id, id, today).await
@@ -473,6 +488,9 @@ pub async fn update(
     if let Some(Some(n)) = input.notice_days {
         check_notice(n)?;
     }
+    if let Some(Some(c)) = input.category_id {
+        crate::accounts::check_category(db, household_id, c).await?;
+    }
     let currency = input.currency.as_deref().map(money::currency).transpose()?;
     sqlx::query(
         "UPDATE subscriptions SET
@@ -487,7 +505,8 @@ pub async fn update(
             ends_on = CASE WHEN $12 THEN $13 ELSE ends_on END,
             category = coalesce($14, category),
             url = coalesce($15, url),
-            notes = coalesce($16, notes)
+            notes = coalesce($16, notes),
+            category_id = CASE WHEN $17 THEN $18 ELSE category_id END
          WHERE id = $1 AND household_id = $2",
     )
     .bind(id)
@@ -506,6 +525,8 @@ pub async fn update(
     .bind(input.category.map(|s| s.trim().to_string()))
     .bind(input.url.map(|s| s.trim().to_string()))
     .bind(input.notes.map(|s| s.trim().to_string()))
+    .bind(input.category_id.is_some())
+    .bind(input.category_id.flatten())
     .execute(db)
     .await?;
     get(db, household_id, id, today).await
@@ -598,16 +619,16 @@ fn classify_gap(days: i64) -> Option<&'static str> {
     }
 }
 
-/// Untracked payees whose bills recur at a regular interval with stable amounts. Bills are
-/// looked at when Invoices is on, bank charges when Accounts is on.
+/// Untracked payees whose bills or bank charges (of the accounts the viewer sees) recur at a
+/// regular interval with stable amounts.
 pub async fn suggestions(
     db: &PgPool,
-    household_id: Uuid,
-    apps: AppSet,
+    v: &Viewer,
     today: NaiveDate,
 ) -> Result<Vec<SubscriptionSuggestion>> {
+    let household_id = v.household_id;
     let since = today.checked_sub_months(Months::new(18)).unwrap_or(today);
-    let bills = sqlx::query_as::<_, BillRow>(
+    let bills = sqlx::query_as::<_, BillRow>(&format!(
         "WITH charges AS (
            SELECT 'invoice' AS src, trim(payee) AS payee, amount_minor, currency,
                   coalesce(issue_date, due_date, created_at::date) AS day
@@ -616,7 +637,7 @@ pub async fn suggestions(
            SELECT 'transaction', trim(coalesce(nullif(payee, ''), description)), -amount_minor,
                   currency, booked_on
            FROM transactions
-           WHERE household_id = $1 AND amount_minor < 0 AND transfer_id IS NULL
+           WHERE household_id = $1 AND amount_minor < 0 AND transfer_id IS NULL AND {}
          )
          SELECT c.src, c.payee, c.amount_minor, c.currency, c.day FROM charges c
          WHERE c.day >= $2 AND c.payee <> ''
@@ -627,15 +648,13 @@ pub async fn suggestions(
                     OR lower(c.payee) LIKE lower(s.name) || '%'
                     OR similarity(s.name, c.payee) > 0.5))
          ORDER BY lower(c.payee), c.currency, c.src, c.day",
-    )
+        crate::accounts::visible_accounts(3)
+    ))
     .bind(household_id)
     .bind(since)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let bills = bills.into_iter().filter(|b| match b.src.as_str() {
-        "invoice" => apps.contains(AppId::Invoices),
-        _ => apps.contains(AppId::Accounts),
-    });
 
     // Bills and their bank payments are analysed separately so their dates don't interleave.
     let mut groups: BTreeMap<(String, String, String), Vec<BillRow>> = BTreeMap::new();

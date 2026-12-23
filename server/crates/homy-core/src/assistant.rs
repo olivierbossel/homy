@@ -198,7 +198,7 @@ async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
         "apps_on": ctx.apps.iter().map(AppId::as_str).collect::<Vec<_>>(),
     });
     for app in ctx.apps.iter() {
-        if let Some((key, v)) = apps::overview(app, ctx).await? {
+        for (key, v) in apps::overview(app, ctx).await? {
             out[key] = v;
         }
     }

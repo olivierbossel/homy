@@ -76,7 +76,7 @@ test("a guest sees the Family calendar and lists, nothing else", async ({ browse
   await page.goto("/");
   await expect(nav(page).getByRole("link", { name: "Calendar" })).toBeVisible();
   await expect(nav(page).getByRole("link", { name: "Shopping" })).toBeVisible();
-  for (const name of ["Inbox", "Invoices", "Documents", "Photos", "Budget", "Contacts"])
+  for (const name of ["Inbox", "Money", "Documents", "Photos", "Contacts"])
     await expect(nav(page).getByRole("link", { name })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "To review" })).toHaveCount(0);
 

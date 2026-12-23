@@ -95,10 +95,10 @@ async fn owner_sets_a_child_profile_and_apps_follow_the_member(db: PgPool) {
         r.json["disabled_apps"]
             .as_array()
             .unwrap()
-            .contains(&json!("invoices"))
+            .contains(&json!("money"))
     );
 
-    // Invoices is gone for the child only.
+    // Money is gone for the child only.
     assert_eq!(
         send(&app, "GET", "/api/invoices", Some(&kid), None)
             .await
@@ -113,13 +113,8 @@ async fn owner_sets_a_child_profile_and_apps_follow_the_member(db: PgPool) {
     );
     let me = send(&app, "GET", "/api/me", Some(&kid), None).await;
     let h = &me.json["households"][0];
-    assert!(h["apps"].as_array().unwrap().contains(&json!("invoices")));
-    assert!(
-        !h["my_apps"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("invoices"))
-    );
+    assert!(h["apps"].as_array().unwrap().contains(&json!("money")));
+    assert!(!h["my_apps"].as_array().unwrap().contains(&json!("money")));
     assert!(
         h["my_apps"]
             .as_array()

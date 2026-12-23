@@ -4,6 +4,7 @@ pub mod tools;
 
 use crate::accounts;
 use crate::error::{Error, Result};
+use crate::spaces::Viewer;
 use crate::{money, new_id};
 use chrono::{Datelike, Months, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -73,22 +74,24 @@ async fn currency(db: &PgPool, household_id: Uuid) -> Result<String> {
     Ok(c)
 }
 
+/// The month's plan and spending, over the accounts the viewer sees.
 pub async fn month(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     month: NaiveDate,
     today: NaiveDate,
 ) -> Result<BudgetMonth> {
+    let household_id = v.household_id;
     accounts::ensure_categories(db, household_id).await?;
     let start = month_start(month);
     let end = next_month(start);
     let currency = currency(db, household_id).await?;
-    let lines = sqlx::query_as::<_, BudgetLine>(
+    let lines = sqlx::query_as::<_, BudgetLine>(&format!(
         "WITH spent AS (
            SELECT t.category_id, (-sum(t.amount_minor))::bigint AS spent
            FROM transactions t JOIN categories c ON c.id = t.category_id AND c.kind = 'expense'
            WHERE t.household_id = $1 AND t.currency = $2 AND t.transfer_id IS NULL
-             AND t.booked_on >= $3 AND t.booked_on < $4
+             AND t.booked_on >= $3 AND t.booked_on < $4 AND t.{}
            GROUP BY t.category_id
          )
          SELECT coalesce(b.category_id, s.category_id) AS category_id,
@@ -96,25 +99,29 @@ pub async fn month(
          FROM (SELECT category_id, amount_minor FROM budgets WHERE household_id = $1) b
          FULL JOIN spent s ON s.category_id = b.category_id
          ORDER BY b.amount_minor IS NULL, coalesce(s.spent, 0) DESC",
-    )
+        accounts::visible_accounts(5)
+    ))
     .bind(household_id)
     .bind(&currency)
     .bind(start)
     .bind(end)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let (uncategorized, income): (i64, i64) = sqlx::query_as(
+    let (uncategorized, income): (i64, i64) = sqlx::query_as(&format!(
         "SELECT coalesce(-sum(amount_minor) FILTER (WHERE amount_minor < 0 AND t.category_id IS NULL), 0)::bigint,
                 coalesce(sum(amount_minor) FILTER (WHERE amount_minor > 0
                     AND (t.category_id IS NULL OR c.kind = 'income')), 0)::bigint
          FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
          WHERE t.household_id = $1 AND t.currency = $2 AND t.transfer_id IS NULL
-           AND t.booked_on >= $3 AND t.booked_on < $4",
-    )
+           AND t.booked_on >= $3 AND t.booked_on < $4 AND t.{}",
+        accounts::visible_accounts(5)
+    ))
     .bind(household_id)
     .bind(&currency)
     .bind(start)
     .bind(end)
+    .bind(v.bind())
     .fetch_one(db)
     .await?;
     let planned: i64 = lines.iter().filter_map(|l| l.planned_minor).sum();
@@ -194,41 +201,45 @@ pub async fn remove(db: &PgPool, household_id: Uuid, category_id: Uuid) -> Resul
 
 pub async fn suggestions(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     today: NaiveDate,
 ) -> Result<Vec<BudgetSuggestion>> {
+    let household_id = v.household_id;
     let currency = currency(db, household_id).await?;
     let unit = 10_i64.pow(money::currency_digits(&currency));
     let end = month_start(today);
     let start = end - Months::new(3);
-    Ok(sqlx::query_as::<_, BudgetSuggestion>(
+    Ok(sqlx::query_as::<_, BudgetSuggestion>(&format!(
         "SELECT t.category_id,
                 (ceil((-sum(t.amount_minor))::numeric / 3 / $5) * $5)::bigint AS amount_minor
          FROM transactions t JOIN categories c ON c.id = t.category_id AND c.kind = 'expense'
          WHERE t.household_id = $1 AND t.currency = $2 AND t.transfer_id IS NULL
-           AND t.booked_on >= $3 AND t.booked_on < $4
+           AND t.booked_on >= $3 AND t.booked_on < $4 AND t.{}
          GROUP BY t.category_id HAVING sum(t.amount_minor) < 0
          ORDER BY amount_minor DESC",
-    )
+        accounts::visible_accounts(6)
+    ))
     .bind(household_id)
     .bind(&currency)
     .bind(start)
     .bind(end)
     .bind(unit)
+    .bind(v.bind())
     .fetch_all(db)
     .await?)
 }
 
 pub async fn history(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     until: NaiveDate,
     months: u32,
 ) -> Result<Vec<MonthTotals>> {
+    let household_id = v.household_id;
     let currency = currency(db, household_id).await?;
     let last = month_start(until);
     let first = last - Months::new(months.clamp(1, 24) - 1);
-    Ok(sqlx::query_as::<_, MonthTotals>(
+    Ok(sqlx::query_as::<_, MonthTotals>(&format!(
         "SELECT m::date AS month,
                 coalesce(-sum(t.amount_minor) FILTER (WHERE t.amount_minor < 0 AND t.category_id IS NULL
                     OR c.kind = 'expense'), 0)::bigint AS spent_minor,
@@ -237,13 +248,16 @@ pub async fn history(
          FROM generate_series($3::date, $4::date, interval '1 month') m
          LEFT JOIN transactions t ON t.household_id = $1 AND t.currency = $2 AND t.transfer_id IS NULL
               AND t.booked_on >= m::date AND t.booked_on < (m + interval '1 month')::date
+              AND t.{}
          LEFT JOIN categories c ON c.id = t.category_id
          GROUP BY m ORDER BY m",
-    )
+        accounts::visible_accounts(5)
+    ))
     .bind(household_id)
     .bind(&currency)
     .bind(first)
     .bind(last)
+    .bind(v.bind())
     .fetch_all(db)
     .await?)
 }

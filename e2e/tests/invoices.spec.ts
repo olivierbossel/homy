@@ -82,8 +82,9 @@ test("overdue and upcoming bills are on Today", async ({ browser }) => {
   await expect(card.getByRole("link", { name: /Helsana/ })).toContainText("Due in 2 days");
 
   await overdue.click();
-  await expect(page).toHaveURL(/\/invoices$/);
-  await expect(page.getByRole("heading", { name: "Invoices" })).toBeVisible();
+  await expect(page).toHaveURL(/\/money\/bills$/);
+  await expect(page.getByRole("heading", { name: "Money" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Bills" })).toHaveAttribute("aria-current", "page");
 });
 
 test("a member with the money apps off doesn't see them", async ({ browser }) => {
@@ -96,7 +97,7 @@ test("a member with the money apps off doesn't see them", async ({ browser }) =>
     due_date: day(1),
   });
   const r = await api("PATCH", `/api/households/current/members/${ana.id}/policy`, owner.token, {
-    disabled_apps: ["invoices", "subscriptions", "budget", "accounts"],
+    disabled_apps: ["money"],
   });
   expect(r.status, JSON.stringify(r.json)).toBe(200);
   expect((await api("GET", "/api/invoices", ana.token)).status).toBe(404);
@@ -105,16 +106,15 @@ test("a member with the money apps off doesn't see them", async ({ browser }) =>
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Modules" }).filter({ visible: true });
   await expect(nav.getByRole("link", { name: "Documents" })).toBeVisible();
-  for (const app of ["Invoices", "Subscriptions", "Budget", "Accounts"])
-    await expect(nav.getByRole("link", { name: app })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Money" })).toHaveCount(0);
   await expect(page.getByText("Swisscom")).toHaveCount(0);
 
   await page.goto("/invoices");
-  await expect(page.getByRole("heading", { name: "Invoices is turned off" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Money is turned off" })).toBeVisible();
   await expect(page.getByText("Ask the household owner to turn it back on.")).toBeVisible();
   await expect(page.getByText("Swisscom")).toHaveCount(0);
   await page.goto("/budget");
-  await expect(page.getByRole("heading", { name: "Budget is turned off" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Money is turned off" })).toBeVisible();
 
   // The owner still has them.
   const ownerPage = await signedIn(browser, owner);

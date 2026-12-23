@@ -17,7 +17,7 @@ test("add an account and a transaction, and see the balance", async ({ browser }
   const sheet = page.getByRole("dialog");
   await sheet.getByLabel("Name").fill("Everyday");
   await sheet.getByLabel("Bank").fill("PostFinance");
-  await sheet.getByLabel("Opening balance").fill("2500");
+  await sheet.getByLabel("Current balance").fill("2500");
   await expect(sheet.getByLabel("Currency")).toHaveValue("CHF");
   await sheet.getByRole("button", { name: "Add account" }).click();
   await expect(sheet).toBeHidden();
@@ -41,8 +41,9 @@ test("add an account and a transaction, and see the balance", async ({ browser }
   const row = page.getByRole("listitem").filter({ hasText: "Coop Pully" });
   await expect(row).toContainText("− CHF 45.10");
   await expect(row.getByRole("combobox", { name: "Category" })).toHaveText("Groceries");
-  await expect(card).toContainText("CHF 2,454.90");
-  await expect(page.getByRole("button", { name: /^All accounts/ })).toContainText("CHF 2,454.90");
+  // The balance is the one stated (here by the member): transactions never change it.
+  await expect(card).toContainText("CHF 2,500.00");
+  await expect(page.getByRole("button", { name: /^All accounts/ })).toContainText("CHF 2,500.00");
 
   // Money in.
   await page.getByRole("button", { name: "Add transaction" }).click();
@@ -52,6 +53,16 @@ test("add an account and a transaction, and see the balance", async ({ browser }
   await expect(page.getByRole("listitem").filter({ hasText: "Refund" })).toContainText(
     "+ CHF 20.00",
   );
+  await expect(card).toContainText("CHF 2,500.00");
+
+  // A newer balance, entered by hand, replaces it.
+  await page.getByRole("button", { name: "Save: Everyday" }).click();
+  await sheet.getByLabel("Balance", { exact: true }).fill("2474.90");
+  await sheet.getByRole("button", { name: "Add", exact: true }).click();
+  const balances = sheet.getByRole("list", { name: "Balances" });
+  await expect(balances.getByRole("listitem")).toHaveCount(2);
+  await expect(balances.getByRole("listitem").first()).toContainText("CHF 2,474.90");
+  await page.keyboard.press("Escape");
   await expect(card).toContainText("CHF 2,474.90");
 });
 
@@ -59,7 +70,8 @@ test("import a CSV statement and sort its transactions", async ({ browser }) => 
   const { owner } = await household();
   const acc = await api("POST", "/api/accounts", owner.token, {
     name: "Everyday",
-    opening_balance_minor: 100_000,
+    balance_minor: 100_000,
+    balance_as_of: "2020-01-31",
   });
   expect(acc.status).toBe(201);
   const csv = [
@@ -78,8 +90,10 @@ test("import a CSV statement and sort its transactions", async ({ browser }) => 
   await expect(page.getByText("2 imported, 0 already there")).toBeVisible();
   await expect(dialog).toBeHidden();
 
+  // A CSV states no balance: the last one stays, with what moved since next to it.
   const card = page.getByRole("button", { name: /^Everyday/ });
-  await expect(card).toContainText("CHF 7,417.60");
+  await expect(card).toContainText("CHF 1,000.00");
+  await expect(card).toContainText("+ CHF 6,417.60 in 2 movements since");
   const salary = page.getByRole("listitem").filter({ hasText: /Acme/i });
   const pizza = page.getByRole("listitem").filter({ hasText: /Mario/i });
   await expect(salary).toContainText("+ CHF 6,500.00");
@@ -89,7 +103,7 @@ test("import a CSV statement and sort its transactions", async ({ browser }) => 
   await page.getByRole("button", { name: "Import statement" }).click();
   await page.locator('input[type=file][accept*=".ofx"]').setInputFiles(file);
   await expect(page.getByText("0 imported, 2 already there")).toBeVisible();
-  await expect(card).toContainText("CHF 7,417.60");
+  await expect(card).toContainText("in 2 movements since");
 
   // Sort them from the list.
   const toSort = page.getByRole("button", { name: /to sort$/ });

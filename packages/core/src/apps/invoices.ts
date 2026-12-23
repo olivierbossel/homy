@@ -42,7 +42,7 @@ export function useInvoiceSummary() {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const today = isoDay();
-  const on = useAppEnabled("invoices");
+  const on = useAppEnabled("money");
   return useQuery({
     queryKey: invoiceKeys.summary(hid, today),
     enabled: on,

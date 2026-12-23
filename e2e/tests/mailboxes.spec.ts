@@ -78,7 +78,7 @@ test("a member connects an address and bills from a sender reach their inbox", a
   await expect(page.getByTestId("mailbox")).toHaveCount(0);
 });
 
-test("a child can only pick up documents; Invoices is off for them", async ({ browser }) => {
+test("a child can only pick up documents; Money is off for them", async ({ browser }) => {
   const { members } = await household([{ name: "Leo Keller", child: true }]);
   const page = await signedIn(browser, members[0]);
   await page.goto("/settings?tab=email");

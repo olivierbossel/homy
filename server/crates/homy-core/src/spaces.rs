@@ -230,6 +230,7 @@ pub(crate) async fn visible_owner(
             "inbox_items" => "inbox item",
             "photos" => "photo",
             "albums" => "album",
+            "accounts" => "account",
             _ => "item",
         })),
     }

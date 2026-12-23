@@ -86,7 +86,7 @@ async fn subscription_suggestions(
     Query(t): Query<Today>,
 ) -> Result<Json<Vec<SubscriptionSuggestion>>> {
     Ok(Json(
-        subscriptions::suggestions(&s.db, a.household_id, a.apps, t.day()).await?,
+        subscriptions::suggestions(&s.db, &a.viewer(), t.day()).await?,
     ))
 }
 

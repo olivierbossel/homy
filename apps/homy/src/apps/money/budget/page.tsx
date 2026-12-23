@@ -45,6 +45,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
+import { MoneyHeader } from "../header";
 
 function monthLabel(key: string, locale: string, short = false) {
   return new Intl.DateTimeFormat(locale, {
@@ -116,8 +117,7 @@ export function BudgetPage() {
 
   return (
     <div className="grid gap-4">
-      <header className="flex flex-wrap items-end justify-between gap-3 px-2 pt-4 pb-2 lg:pt-10">
-        <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.budget")}</h1>
+      <MoneyHeader>
         <div className="flex items-center gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
           <Button
             variant="ghost"
@@ -141,7 +141,7 @@ export function BudgetPage() {
             <ChevronRight />
           </Button>
         </div>
-      </header>
+      </MoneyHeader>
 
       {accounts && accounts.length === 0 ? (
         <section className="panel grid justify-items-center gap-4 px-6 py-14 text-center">
@@ -149,7 +149,7 @@ export function BudgetPage() {
             <PiggyBank strokeWidth={1.75} />
           </span>
           <p className="max-w-md text-muted-foreground">{t("budget.noAccounts")}</p>
-          <Link to="/accounts" className="text-sm font-medium underline underline-offset-4">
+          <Link to="/money/accounts" className="text-sm font-medium underline underline-offset-4">
             {t("nav.accounts")}
           </Link>
         </section>
@@ -272,7 +272,7 @@ export function BudgetPage() {
                 {b.uncategorized_minor > 0 && (
                   <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
                     <Link
-                      to="/accounts"
+                      to="/money/accounts"
                       className="min-w-0 flex-1 truncate text-muted-foreground underline-offset-4 hover:underline"
                     >
                       {t("budget.uncategorized")}

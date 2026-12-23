@@ -6,6 +6,7 @@ pub mod tools;
 use crate::ai::{self, AiDefaults};
 use crate::error::{Error, Result};
 use crate::invoices::double_option;
+use crate::spaces::{self, Space, Viewer};
 use crate::{money, new_id};
 use chrono::{DateTime, NaiveDate, Utc};
 use homy_ai::ExtractRequest;
@@ -68,11 +69,19 @@ pub struct Account {
     pub institution: String,
     pub iban: String,
     pub currency: String,
-    pub opening_balance_minor: i64,
-    pub opening_date: Option<NaiveDate>,
     pub archived: bool,
-    /// Opening balance plus every transaction.
-    pub balance_minor: i64,
+    /// The member whose own account it is; `None` for a Family account.
+    pub owner_id: Option<Uuid>,
+    /// The latest balance the bank stated (or a member entered), as of `balance_as_of`; `None`
+    /// until there is one. Never computed from transactions.
+    pub balance_minor: Option<i64>,
+    pub balance_as_of: Option<NaiveDate>,
+    /// `statement`, `manual` or `opening`.
+    pub balance_source: Option<String>,
+    /// Sum and count of the transactions booked after `balance_as_of` (all of them without a
+    /// balance). Shown next to the balance, never added to it.
+    pub since_balance_minor: i64,
+    pub since_balance_count: i64,
     pub transaction_count: i64,
     pub last_booked_on: Option<NaiveDate>,
     pub created_at: DateTime<Utc>,
@@ -89,9 +98,11 @@ pub struct NewAccount {
     pub iban: String,
     /// Defaults to the household currency.
     pub currency: Option<String>,
-    #[serde(default)]
-    pub opening_balance_minor: i64,
-    pub opening_date: Option<NaiveDate>,
+    /// The current balance, recorded as a manual balance as of `balance_as_of` (today).
+    pub balance_minor: Option<i64>,
+    pub balance_as_of: Option<NaiveDate>,
+    /// Defaults to the member's default space.
+    pub space: Option<Space>,
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]
@@ -100,11 +111,30 @@ pub struct UpdateAccount {
     pub kind: Option<String>,
     pub institution: Option<String>,
     pub iban: Option<String>,
-    pub opening_balance_minor: Option<i64>,
-    #[serde(default, deserialize_with = "double_option")]
-    #[schema(value_type = Option<NaiveDate>)]
-    pub opening_date: Option<Option<NaiveDate>>,
     pub archived: Option<bool>,
+    /// Move it to the member's own space or to the Family's.
+    pub space: Option<Space>,
+}
+
+/// A balance of an account on a day.
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+pub struct AccountBalance {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    pub as_of: NaiveDate,
+    pub balance_minor: i64,
+    /// `statement`, `manual` or `opening`.
+    pub source: String,
+    /// The statement document it was read from.
+    pub source_document_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewBalance {
+    pub balance_minor: i64,
+    /// Defaults to today.
+    pub as_of: Option<NaiveDate>,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
@@ -231,6 +261,8 @@ pub struct ImportResult {
     pub categorized: i64,
     /// Transactions paired as transfers.
     pub transfers: i64,
+    /// The closing balance the statement states, recorded as the account's balance.
+    pub balance: Option<AccountBalance>,
     /// Whether AI categorisation was queued for the rest.
     pub ai_queued: bool,
 }
@@ -285,7 +317,7 @@ async fn household_currency(db: &PgPool, household_id: Uuid) -> Result<String> {
     Ok(c)
 }
 
-async fn check_category<'e, E: PgExecutor<'e>>(
+pub(crate) async fn check_category<'e, E: PgExecutor<'e>>(
     e: E,
     household_id: Uuid,
     id: Uuid,
@@ -303,73 +335,112 @@ async fn check_category<'e, E: PgExecutor<'e>>(
 // ================================================================ accounts
 
 const ACCOUNT_SELECT: &str = "SELECT a.id, a.name, a.kind, a.institution, a.iban, a.currency,
-        a.opening_balance_minor, a.opening_date, a.archived,
-        (a.opening_balance_minor + coalesce(sum(t.amount_minor), 0))::bigint AS balance_minor,
+        a.archived, a.owner_id,
+        b.balance_minor, b.as_of AS balance_as_of, b.source AS balance_source,
+        coalesce(sum(t.amount_minor) FILTER (WHERE b.as_of IS NULL OR t.booked_on > b.as_of), 0)::bigint
+          AS since_balance_minor,
+        count(t.id) FILTER (WHERE b.as_of IS NULL OR t.booked_on > b.as_of) AS since_balance_count,
         count(t.id) AS transaction_count, max(t.booked_on) AS last_booked_on,
         a.created_at, a.updated_at
-     FROM accounts a LEFT JOIN transactions t ON t.account_id = a.id";
+     FROM accounts a
+     LEFT JOIN LATERAL (SELECT balance_minor, as_of, source FROM account_balances
+                         WHERE account_id = a.id ORDER BY as_of DESC, created_at DESC LIMIT 1) b ON true
+     LEFT JOIN transactions t ON t.account_id = a.id";
+const ACCOUNT_GROUP: &str = "GROUP BY a.id, b.balance_minor, b.as_of, b.source";
 
-pub async fn list_accounts(db: &PgPool, household_id: Uuid) -> Result<Vec<Account>> {
+/// SQL true for rows whose `account_id` is an account the viewer sees; `$1` is the household
+/// and `$n` the viewer ([`Viewer::bind`]).
+pub fn visible_accounts(n: usize) -> String {
+    format!(
+        "account_id IN (SELECT id FROM accounts WHERE household_id = $1 AND {})",
+        Viewer::sql("owner_id", n)
+    )
+}
+
+/// The accounts the viewer sees: the Family's and their own (and their supervised children's).
+pub async fn list_accounts(db: &PgPool, v: &Viewer) -> Result<Vec<Account>> {
     Ok(sqlx::query_as::<_, Account>(&format!(
-        "{ACCOUNT_SELECT} WHERE a.household_id = $1 GROUP BY a.id ORDER BY a.archived, a.created_at"
+        "{ACCOUNT_SELECT} WHERE a.household_id = $1 AND {} {ACCOUNT_GROUP}
+         ORDER BY a.archived, a.owner_id IS NOT NULL, a.created_at",
+        Viewer::sql("a.owner_id", 2)
     ))
-    .bind(household_id)
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_all(db)
     .await?)
 }
 
-pub async fn get_account(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Account> {
+pub async fn get_account(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Account> {
     sqlx::query_as::<_, Account>(&format!(
-        "{ACCOUNT_SELECT} WHERE a.id = $1 AND a.household_id = $2 GROUP BY a.id"
+        "{ACCOUNT_SELECT} WHERE a.id = $1 AND a.household_id = $2 AND {} {ACCOUNT_GROUP}",
+        Viewer::sql("a.owner_id", 3)
     ))
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| Error::not_found("account"))
 }
 
-pub async fn create_account(
-    db: &PgPool,
-    household_id: Uuid,
-    user_id: Uuid,
-    input: NewAccount,
-) -> Result<Account> {
+pub async fn create_account(db: &PgPool, v: &Viewer, input: NewAccount) -> Result<Account> {
     let name = clean_name(&input.name, "name")?;
     let kind = input.kind.unwrap_or_else(|| "checking".into());
     check_account_kind(&kind)?;
     let currency = match &input.currency {
         Some(c) => money::currency(c)?,
-        None => household_currency(db, household_id).await?,
+        None => household_currency(db, v.household_id).await?,
+    };
+    let space = match input.space {
+        Some(s) => s,
+        None => spaces::default_space(db, v.user_id).await?,
     };
     let id = new_id();
+    let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO accounts (id, household_id, name, kind, institution, iban, currency,
-            opening_balance_minor, opening_date, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            owner_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
     .bind(name)
     .bind(kind)
     .bind(input.institution.trim())
     .bind(crate::invoices::clean_iban(&input.iban))
     .bind(currency)
-    .bind(input.opening_balance_minor)
-    .bind(input.opening_date)
-    .bind(user_id)
-    .execute(db)
+    .bind(v.owner_for(space))
+    .bind(v.user_id)
+    .execute(&mut *tx)
     .await?;
-    get_account(db, household_id, id).await
+    if let Some(balance) = input.balance_minor {
+        record_balance(
+            &mut *tx,
+            v.household_id,
+            id,
+            Stated {
+                as_of: input
+                    .balance_as_of
+                    .unwrap_or_else(|| Utc::now().date_naive()),
+                balance_minor: balance,
+                source: "manual",
+                document_id: None,
+                by: v.user_id,
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    get_account(db, v, id).await
 }
 
 pub async fn update_account(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     id: Uuid,
     input: UpdateAccount,
 ) -> Result<Account> {
-    get_account(db, household_id, id).await?;
+    get_account(db, v, id).await?;
     let name = input
         .name
         .as_deref()
@@ -384,46 +455,142 @@ pub async fn update_account(
             kind = coalesce($4, kind),
             institution = coalesce($5, institution),
             iban = coalesce($6, iban),
-            opening_balance_minor = coalesce($7, opening_balance_minor),
-            opening_date = CASE WHEN $8 THEN $9 ELSE opening_date END,
-            archived = coalesce($10, archived)
+            archived = coalesce($7, archived)
          WHERE id = $1 AND household_id = $2",
     )
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
     .bind(name)
     .bind(input.kind)
     .bind(input.institution.map(|s| s.trim().to_string()))
     .bind(input.iban.as_deref().map(crate::invoices::clean_iban))
-    .bind(input.opening_balance_minor)
-    .bind(input.opening_date.is_some())
-    .bind(input.opening_date.flatten())
     .bind(input.archived)
     .execute(db)
     .await?;
-    get_account(db, household_id, id).await
+    if let Some(space) = input.space {
+        spaces::move_owner(db, v, "accounts", id, space).await?;
+    }
+    get_account(db, v, id).await
 }
 
-pub async fn delete_account(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+pub async fn delete_account(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    get_account(db, v, id).await?;
     let mut tx = db.begin().await?;
     // Unpair transfers whose other side lives in this account.
     sqlx::query(
         "UPDATE transactions SET transfer_id = NULL WHERE household_id = $1 AND transfer_id IN
            (SELECT transfer_id FROM transactions WHERE account_id = $2 AND transfer_id IS NOT NULL)",
     )
-    .bind(household_id)
+    .bind(v.household_id)
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    let r = sqlx::query("DELETE FROM accounts WHERE id = $1 AND household_id = $2")
+    sqlx::query("DELETE FROM accounts WHERE id = $1 AND household_id = $2")
         .bind(id)
-        .bind(household_id)
+        .bind(v.household_id)
         .execute(&mut *tx)
         .await?;
-    if r.rows_affected() == 0 {
-        return Err(Error::not_found("account"));
-    }
     tx.commit().await?;
+    Ok(())
+}
+
+// ================================================================ balances
+
+/// A balance to record.
+pub struct Stated {
+    pub as_of: NaiveDate,
+    pub balance_minor: i64,
+    /// `statement`, `manual` or `opening`.
+    pub source: &'static str,
+    pub document_id: Option<Uuid>,
+    pub by: Option<Uuid>,
+}
+
+const BALANCE_COLUMNS: &str =
+    "id, account_id, as_of, balance_minor, source, source_document_id, created_at";
+
+/// Record the balance of an account on a day; a later record for the same day replaces it.
+pub async fn record_balance<'e, E: PgExecutor<'e>>(
+    e: E,
+    household_id: Uuid,
+    account_id: Uuid,
+    b: Stated,
+) -> Result<AccountBalance> {
+    Ok(sqlx::query_as::<_, AccountBalance>(&format!(
+        "INSERT INTO account_balances (id, household_id, account_id, as_of, balance_minor, source,
+            source_document_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (account_id, as_of) DO UPDATE SET balance_minor = EXCLUDED.balance_minor,
+            source = EXCLUDED.source,
+            source_document_id = coalesce(EXCLUDED.source_document_id, account_balances.source_document_id),
+            created_by = EXCLUDED.created_by, created_at = now()
+         RETURNING {BALANCE_COLUMNS}"
+    ))
+    .bind(new_id())
+    .bind(household_id)
+    .bind(account_id)
+    .bind(b.as_of)
+    .bind(b.balance_minor)
+    .bind(b.source)
+    .bind(b.document_id)
+    .bind(b.by)
+    .fetch_one(e)
+    .await?)
+}
+
+/// The balances of an account, latest first.
+pub async fn list_balances(
+    db: &PgPool,
+    v: &Viewer,
+    account_id: Uuid,
+) -> Result<Vec<AccountBalance>> {
+    get_account(db, v, account_id).await?;
+    Ok(sqlx::query_as::<_, AccountBalance>(&format!(
+        "SELECT {BALANCE_COLUMNS} FROM account_balances WHERE account_id = $1
+         ORDER BY as_of DESC, created_at DESC LIMIT 500"
+    ))
+    .bind(account_id)
+    .fetch_all(db)
+    .await?)
+}
+
+/// A balance a member enters by hand, for an account without statements.
+pub async fn add_balance(
+    db: &PgPool,
+    v: &Viewer,
+    account_id: Uuid,
+    input: NewBalance,
+) -> Result<AccountBalance> {
+    get_account(db, v, account_id).await?;
+    let as_of = input.as_of.unwrap_or_else(|| Utc::now().date_naive());
+    if as_of > Utc::now().date_naive() + chrono::Duration::days(1) {
+        return Err(Error::validation("a balance cannot be in the future"));
+    }
+    record_balance(
+        db,
+        v.household_id,
+        account_id,
+        Stated {
+            as_of,
+            balance_minor: input.balance_minor,
+            source: "manual",
+            document_id: None,
+            by: v.user_id,
+        },
+    )
+    .await
+}
+
+pub async fn delete_balance(db: &PgPool, v: &Viewer, account_id: Uuid, id: Uuid) -> Result<()> {
+    get_account(db, v, account_id).await?;
+    let r = sqlx::query("DELETE FROM account_balances WHERE id = $1 AND account_id = $2")
+        .bind(id)
+        .bind(account_id)
+        .execute(db)
+        .await?;
+    if r.rows_affected() == 0 {
+        return Err(Error::not_found("balance"));
+    }
     Ok(())
 }
 
@@ -637,12 +804,14 @@ async fn apply_rules<'e, E: PgExecutor<'e>>(
 const TX_COLUMNS: &str = "id, account_id, booked_on, amount_minor, currency, description, payee, \
      category_id, categorized_by, notes, transfer_id, created_at, updated_at";
 
-pub async fn get_transaction(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Transaction> {
+pub async fn get_transaction(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Transaction> {
     sqlx::query_as::<_, Transaction>(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions WHERE id = $1 AND household_id = $2"
+        "SELECT {TX_COLUMNS} FROM transactions WHERE household_id = $1 AND id = $2 AND {}",
+        visible_accounts(3)
     ))
+    .bind(v.household_id)
     .bind(id)
-    .bind(household_id)
+    .bind(v.bind())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| Error::not_found("transaction"))
@@ -650,21 +819,29 @@ pub async fn get_transaction(db: &PgPool, household_id: Uuid, id: Uuid) -> Resul
 
 pub async fn list_transactions(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     q: TransactionQuery,
 ) -> Result<TransactionPage> {
+    let household_id = v.household_id;
     let search = q.q.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    let filters = "household_id = $1
+    // The viewer is the last parameter: $10 for the page, $8 for the count.
+    let filters = |n: usize| {
+        format!(
+            "household_id = $1 AND {}
         AND ($2::uuid IS NULL OR account_id = $2)
         AND ($3::uuid IS NULL OR category_id = $3)
         AND (NOT $4 OR (category_id IS NULL AND transfer_id IS NULL))
         AND ($5::text IS NULL OR payee ILIKE '%' || $5 || '%' OR description ILIKE '%' || $5 || '%'
              OR notes ILIKE '%' || $5 || '%')
         AND ($6::date IS NULL OR booked_on >= $6)
-        AND ($7::date IS NULL OR booked_on <= $7)";
+        AND ($7::date IS NULL OR booked_on <= $7)",
+            visible_accounts(n)
+        )
+    };
     let items = sqlx::query_as::<_, Transaction>(&format!(
-        "SELECT {TX_COLUMNS} FROM transactions WHERE {filters}
-         ORDER BY booked_on DESC, created_at DESC, id LIMIT $8 OFFSET $9"
+        "SELECT {TX_COLUMNS} FROM transactions WHERE {}
+         ORDER BY booked_on DESC, created_at DESC, id LIMIT $8 OFFSET $9",
+        filters(10)
     ))
     .bind(household_id)
     .bind(q.account_id)
@@ -675,10 +852,12 @@ pub async fn list_transactions(
     .bind(q.to)
     .bind(q.limit.unwrap_or(100).clamp(1, 500))
     .bind(q.offset.unwrap_or(0).max(0))
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     let (total,): (i64,) = sqlx::query_as(&format!(
-        "SELECT count(*) FROM transactions WHERE {filters}"
+        "SELECT count(*) FROM transactions WHERE {}",
+        filters(8)
     ))
     .bind(household_id)
     .bind(q.account_id)
@@ -687,13 +866,16 @@ pub async fn list_transactions(
     .bind(&search)
     .bind(q.from)
     .bind(q.to)
+    .bind(v.bind())
     .fetch_one(db)
     .await?;
-    let (uncategorized,): (i64,) = sqlx::query_as(
+    let (uncategorized,): (i64,) = sqlx::query_as(&format!(
         "SELECT count(*) FROM transactions
-         WHERE household_id = $1 AND category_id IS NULL AND transfer_id IS NULL",
-    )
+         WHERE household_id = $1 AND category_id IS NULL AND transfer_id IS NULL AND {}",
+        visible_accounts(2)
+    ))
     .bind(household_id)
+    .bind(v.bind())
     .fetch_one(db)
     .await?;
     Ok(TransactionPage {
@@ -705,10 +887,11 @@ pub async fn list_transactions(
 
 pub async fn create_transaction(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     input: NewTransaction,
 ) -> Result<Transaction> {
-    let account = get_account(db, household_id, input.account_id).await?;
+    let household_id = v.household_id;
+    let account = get_account(db, v, input.account_id).await?;
     if let Some(c) = input.category_id {
         check_category(db, household_id, c).await?;
     }
@@ -747,16 +930,17 @@ pub async fn create_transaction(
     if input.category_id.is_none() {
         apply_rules(db, household_id, Some(&[id])).await?;
     }
-    get_transaction(db, household_id, id).await
+    get_transaction(db, v, id).await
 }
 
 pub async fn update_transaction(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     id: Uuid,
     input: UpdateTransaction,
 ) -> Result<Transaction> {
-    let current = get_transaction(db, household_id, id).await?;
+    let household_id = v.household_id;
+    let current = get_transaction(db, v, id).await?;
     let mut tx = db.begin().await?;
     let mut leaves_transfer = false;
     if let Some(Some(c)) = input.category_id {
@@ -820,11 +1004,12 @@ pub async fn update_transaction(
             .await?;
         }
     }
-    get_transaction(db, household_id, id).await
+    get_transaction(db, v, id).await
 }
 
-pub async fn delete_transaction(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
-    let current = get_transaction(db, household_id, id).await?;
+pub async fn delete_transaction(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    let household_id = v.household_id;
+    let current = get_transaction(db, v, id).await?;
     let mut tx = db.begin().await?;
     if let Some(t) = current.transfer_id {
         sqlx::query("UPDATE transactions SET transfer_id = NULL WHERE household_id = $1 AND transfer_id = $2")
@@ -858,22 +1043,33 @@ fn line_hash(line: &StatementLine, occurrence: usize) -> String {
     format!("{:x}", Sha256::digest(key.as_bytes()))
 }
 
-/// Import a bank statement into an account.
+/// Where an imported statement came from.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ImportSource {
+    /// The statement saved as a document.
+    pub document_id: Option<Uuid>,
+}
+
+/// Import a bank statement into an account: its lines become transactions (duplicates skipped)
+/// and its closing balance, when stated, becomes the account's balance.
 pub async fn import(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     account_id: Uuid,
     bytes: &[u8],
+    source: ImportSource,
 ) -> Result<ImportResult> {
-    let account = get_account(db, household_id, account_id).await?;
+    let household_id = v.household_id;
+    let account = get_account(db, v, account_id).await?;
     let text = statements::decode(bytes);
     let format = match statements::detect(text.trim_start_matches('\u{feff}')) {
-        statements::Format::Camt053 => "camt053",
+        statements::Format::Camt => "camt",
         statements::Format::Ofx => "ofx",
         statements::Format::Csv => "csv",
     };
-    let lines = statements::parse(&text, money::currency_digits(&account.currency))
+    let statement = statements::parse(&text, money::currency_digits(&account.currency))
         .map_err(Error::validation)?;
+    let lines = statement.lines;
     ensure_categories(db, household_id).await?;
 
     let mut seen: HashMap<String, usize> = HashMap::new();
@@ -912,6 +1108,24 @@ pub async fn import(
             None => duplicates += 1,
         }
     }
+    let balance = match statement.balance {
+        Some(b) => Some(
+            record_balance(
+                &mut *tx,
+                household_id,
+                account_id,
+                Stated {
+                    as_of: b.as_of,
+                    balance_minor: b.amount_minor,
+                    source: "statement",
+                    document_id: source.document_id,
+                    by: v.user_id,
+                },
+            )
+            .await?,
+        ),
+        None => None,
+    };
     let transfers = pair_transfers(&mut tx, household_id).await?;
     let categorized = apply_rules(&mut *tx, household_id, Some(&new_ids)).await?;
     let (left,): (i64,) = sqlx::query_as(
@@ -937,6 +1151,7 @@ pub async fn import(
         duplicates,
         categorized: categorized as i64,
         transfers: transfers as i64,
+        balance,
         ai_queued,
     })
 }

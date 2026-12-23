@@ -546,7 +546,7 @@ function Activity({ id }: { id: string }) {
           icon={<Receipt />}
           title={t("contacts.activity.bills")}
           note={paid ? t("contacts.activity.paidYear", { amount: paid }) : undefined}
-          to="/invoices"
+          to="/money/bills"
         >
           {a.invoices.slice(0, 5).map((i) => (
             <Line
@@ -559,7 +559,7 @@ function Activity({ id }: { id: string }) {
         </Group>
       )}
       {a.subscriptions.length > 0 && (
-        <Group icon={<Repeat />} title={t("contacts.activity.subscriptions")} to="/subscriptions">
+        <Group icon={<Repeat />} title={t("contacts.activity.subscriptions")} to="/money/recurring">
           {a.subscriptions.map((s) => (
             <Line key={s.id} left={s.name} right={formatMoney(s.amount_minor, s.currency, loc)} />
           ))}

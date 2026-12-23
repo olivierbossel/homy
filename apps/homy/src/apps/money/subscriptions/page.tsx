@@ -10,6 +10,7 @@ import {
   type SubscriptionStatus,
   type SubscriptionSuggestion,
   subscriptionIntervals,
+  useCategories,
   useCreateSubscription,
   useCurrentHousehold,
   useDeleteSubscription,
@@ -54,6 +55,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
+import { CategorySelect } from "../accounts/page";
+import { MoneyHeader } from "../header";
 
 export function intervalLabel(t: TFunction, interval: string, count: number) {
   return count > 1 ? t(`subs.everyN.${interval}`, { count }) : t(`subs.everyOne.${interval}`);
@@ -82,8 +85,7 @@ export function SubscriptionsPage() {
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.subscriptions")}</h1>
+      <MoneyHeader>
         <Button
           className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
           onClick={() => setOpen({})}
@@ -92,7 +94,7 @@ export function SubscriptionsPage() {
           <Plus />
           <span className="max-sm:sr-only">{t("subs.new")}</span>
         </Button>
-      </header>
+      </MoneyHeader>
 
       <section className="panel flex flex-wrap items-end justify-between gap-6 p-6 sm:p-8">
         <div className="flex items-center gap-4">
@@ -309,6 +311,7 @@ function SubscriptionSheet({
   const update = useUpdateSubscription();
   const del = useDeleteSubscription();
   const [confirm, setConfirm] = useState(false);
+  const categories = useCategories().data ?? [];
   const existing = draft?.id ? (draft as Subscription) : null;
   const [f, setF] = useState({
     name: "",
@@ -319,7 +322,7 @@ function SubscriptionSheet({
     anchor: "",
     notice: "",
     endsOn: "",
-    category: "",
+    categoryId: null as string | null,
     url: "",
     notes: "",
   });
@@ -336,7 +339,7 @@ function SubscriptionSheet({
       anchor: draft.anchor_date ?? "",
       notice: draft.notice_days != null ? String(draft.notice_days) : "",
       endsOn: draft.ends_on ?? "",
-      category: draft.category ?? "",
+      categoryId: draft.category_id ?? null,
       url: draft.url ?? "",
       notes: draft.notes ?? "",
     });
@@ -362,7 +365,7 @@ function SubscriptionSheet({
       anchor_date: f.anchor || undefined,
       notice_days: notice,
       ends_on: f.endsOn || null,
-      category: f.category,
+      category_id: f.categoryId,
       url: f.url,
       notes: f.notes,
     };
@@ -371,7 +374,7 @@ function SubscriptionSheet({
   };
 
   const input = (
-    key: keyof typeof f,
+    key: Exclude<keyof typeof f, "categoryId">,
     label: string,
     props: React.ComponentProps<"input"> = {},
     hint?: string,
@@ -494,7 +497,15 @@ function SubscriptionSheet({
               t("subs.noticeHint"),
             )}
             {input("endsOn", t("subs.endsOn"), { type: "date" })}
-            {input("category", t("subs.category"))}
+            <div className="grid content-start gap-2">
+              <Label htmlFor={`${ids}-category`}>{t("subs.category")}</Label>
+              <CategorySelect
+                id={`${ids}-category`}
+                value={f.categoryId}
+                categories={categories.filter((c) => c.kind === "expense")}
+                onChange={(categoryId) => setF({ ...f, categoryId })}
+              />
+            </div>
             {input("url", t("subs.url"), { type: "url", placeholder: "https://" })}
             <div className="grid gap-2 col-span-2">
               <Label htmlFor={`${ids}-notes`}>{t("subs.notes")}</Label>

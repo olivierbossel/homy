@@ -7,9 +7,9 @@ use axum::{
 use homy_core::{
     Result,
     accounts::{
-        self, Account, Category, CategoryRule, ImportResult, NewAccount, NewCategory, NewRule,
-        NewTransaction, Transaction, TransactionPage, TransactionQuery, UpdateAccount,
-        UpdateCategory, UpdateTransaction,
+        self, Account, AccountBalance, Category, CategoryRule, ImportResult, NewAccount,
+        NewBalance, NewCategory, NewRule, NewTransaction, Transaction, TransactionPage,
+        TransactionQuery, UpdateAccount, UpdateCategory, UpdateTransaction,
     },
 };
 use serde::Serialize;
@@ -26,6 +26,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(import)
         .routes(routes!(list_accounts, create_account))
         .routes(routes!(get_account, update_account, delete_account))
+        .routes(routes!(list_balances, add_balance))
+        .routes(routes!(delete_balance))
         .routes(routes!(list_transactions, create_transaction))
         .routes(routes!(categorize_transactions))
         .routes(routes!(
@@ -44,7 +46,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[utoipa::path(get, path = "/accounts", tag = "accounts",
     responses((status = 200, body = Vec<Account>)))]
 async fn list_accounts(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Account>>> {
-    Ok(Json(accounts::list_accounts(&s.db, a.household_id).await?))
+    Ok(Json(accounts::list_accounts(&s.db, &a.viewer()).await?))
 }
 
 #[utoipa::path(post, path = "/accounts", tag = "accounts", request_body = NewAccount,
@@ -54,7 +56,7 @@ async fn create_account(
     a: Auth,
     Json(input): Json<NewAccount>,
 ) -> Result<(StatusCode, Json<Account>)> {
-    let acc = accounts::create_account(&s.db, a.household_id, a.user_id, input).await?;
+    let acc = accounts::create_account(&s.db, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(acc)))
 }
 
@@ -65,9 +67,7 @@ async fn get_account(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Account>> {
-    Ok(Json(
-        accounts::get_account(&s.db, a.household_id, id).await?,
-    ))
+    Ok(Json(accounts::get_account(&s.db, &a.viewer(), id).await?))
 }
 
 #[utoipa::path(patch, path = "/accounts/{id}", tag = "accounts", request_body = UpdateAccount,
@@ -79,7 +79,7 @@ async fn update_account(
     Json(input): Json<UpdateAccount>,
 ) -> Result<Json<Account>> {
     Ok(Json(
-        accounts::update_account(&s.db, a.household_id, id, input).await?,
+        accounts::update_account(&s.db, &a.viewer(), id, input).await?,
     ))
 }
 
@@ -90,19 +90,55 @@ async fn delete_account(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    accounts::delete_account(&s.db, a.household_id, id).await?;
+    accounts::delete_account(&s.db, &a.viewer(), id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The balances of an account, latest first: the latest is the account's balance.
+#[utoipa::path(get, path = "/accounts/{id}/balances", tag = "accounts",
+    responses((status = 200, body = Vec<AccountBalance>)))]
+async fn list_balances(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<AccountBalance>>> {
+    Ok(Json(accounts::list_balances(&s.db, &a.viewer(), id).await?))
+}
+
+/// Enter the balance of an account on a day (for accounts without statements).
+#[utoipa::path(post, path = "/accounts/{id}/balances", tag = "accounts", request_body = NewBalance,
+    responses((status = 201, body = AccountBalance)))]
+async fn add_balance(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<NewBalance>,
+) -> Result<(StatusCode, Json<AccountBalance>)> {
+    let b = accounts::add_balance(&s.db, &a.viewer(), id, input).await?;
+    Ok((StatusCode::CREATED, Json(b)))
+}
+
+#[utoipa::path(delete, path = "/accounts/{id}/balances/{balance_id}", tag = "accounts",
+    responses((status = 204)))]
+async fn delete_balance(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, balance_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode> {
+    accounts::delete_balance(&s.db, &a.viewer(), id, balance_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(ToSchema)]
 #[allow(dead_code)]
 struct StatementForm {
-    /// A camt.053 XML, OFX or CSV statement.
+    /// A camt.053/052/054 XML, OFX or CSV statement.
     #[schema(value_type = String, format = Binary)]
     file: Vec<u8>,
 }
 
-/// Import a bank statement (camt.053, OFX or CSV; detected automatically).
+/// Import a bank statement (camt, OFX or CSV; detected automatically). Its closing balance,
+/// when stated, becomes the account's balance.
 #[utoipa::path(post, path = "/accounts/{id}/import", tag = "accounts",
     request_body(content = StatementForm, content_type = "multipart/form-data"),
     responses((status = 200, body = ImportResult)))]
@@ -114,7 +150,7 @@ async fn import_statement(
 ) -> Result<Json<ImportResult>> {
     let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
     Ok(Json(
-        accounts::import(&s.db, a.household_id, id, &up.bytes).await?,
+        accounts::import(&s.db, &a.viewer(), id, &up.bytes, Default::default()).await?,
     ))
 }
 
@@ -128,7 +164,7 @@ async fn list_transactions(
     Query(q): Query<TransactionQuery>,
 ) -> Result<Json<TransactionPage>> {
     Ok(Json(
-        accounts::list_transactions(&s.db, a.household_id, q).await?,
+        accounts::list_transactions(&s.db, &a.viewer(), q).await?,
     ))
 }
 
@@ -139,7 +175,7 @@ async fn create_transaction(
     a: Auth,
     Json(input): Json<NewTransaction>,
 ) -> Result<(StatusCode, Json<Transaction>)> {
-    let t = accounts::create_transaction(&s.db, a.household_id, input).await?;
+    let t = accounts::create_transaction(&s.db, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(t)))
 }
 
@@ -159,7 +195,7 @@ async fn get_transaction(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Transaction>> {
     Ok(Json(
-        accounts::get_transaction(&s.db, a.household_id, id).await?,
+        accounts::get_transaction(&s.db, &a.viewer(), id).await?,
     ))
 }
 
@@ -172,7 +208,7 @@ async fn update_transaction(
     Json(input): Json<UpdateTransaction>,
 ) -> Result<Json<Transaction>> {
     Ok(Json(
-        accounts::update_transaction(&s.db, a.household_id, id, input).await?,
+        accounts::update_transaction(&s.db, &a.viewer(), id, input).await?,
     ))
 }
 
@@ -182,7 +218,7 @@ async fn delete_transaction(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    accounts::delete_transaction(&s.db, a.household_id, id).await?;
+    accounts::delete_transaction(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

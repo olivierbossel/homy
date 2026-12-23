@@ -247,7 +247,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
         "PUT",
         "/api/households/current/apps",
         Some(&t),
-        Some(json!({"enabled": ["invoices"]})),
+        Some(json!({"enabled": ["money"]})),
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);

@@ -96,6 +96,7 @@
     oklch(0.84 0.08 320)
   );
   --tile-chores: radial-gradient(120% 120% at 20% 10%, oklch(0.94 0.06 160), oklch(0.84 0.09 180));
+  --tile-money: radial-gradient(120% 120% at 20% 10%, oklch(0.94 0.06 130), oklch(0.82 0.11 155));
   --tile-ink: oklch(0.22 0.02 40);
   --ground: oklch(0.935 0.005 255);
   --glow-warm: oklch(0.86 0.09 45 / 55%);

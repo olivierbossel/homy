@@ -25,7 +25,7 @@ pub const KINDS: &[(&str, Option<AppId>)] = &[
     (compression::LIBRARY_JOB, Some(AppId::Photos)),
     ("inbox.process", None),
     ("document.index", Some(AppId::Documents)),
-    ("transactions.categorize", Some(AppId::Accounts)),
+    ("transactions.categorize", Some(AppId::Money)),
     ("storage.place", None),
     ("storage.import_scan", None),
     ("storage.delete", None),

@@ -1,23 +1,17 @@
 import { APP_IDS, type AppId, useEnabledApps, useIsGuest } from "@homy/core";
 import { useMemo } from "react";
 import { type AppManifest, coreModules, type ModuleDef } from "@/lib/modules";
-import { manifest as accounts } from "./accounts/manifest";
-import { manifest as budget } from "./budget/manifest";
 import { manifest as calendar } from "./calendar/manifest";
 import { manifest as chores } from "./chores/manifest";
 import { manifest as contacts } from "./contacts/manifest";
 import { manifest as documents } from "./documents/manifest";
-import { manifest as invoices } from "./invoices/manifest";
+import { manifest as money } from "./money/manifest";
 import { manifest as photos } from "./photos/manifest";
 import { manifest as shopping } from "./shopping/manifest";
-import { manifest as subscriptions } from "./subscriptions/manifest";
 
 /** Every app, keyed by id. */
 export const appManifests: Record<AppId, AppManifest> = {
-  invoices,
-  subscriptions,
-  budget,
-  accounts,
+  money,
   documents,
   calendar,
   contacts,

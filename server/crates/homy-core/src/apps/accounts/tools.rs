@@ -49,7 +49,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 .collect();
             let page = accounts::list_transactions(
                 ctx.db,
-                ctx.household_id,
+                &ctx.viewer,
                 accounts::TransactionQuery {
                     q: i.query,
                     from: i.from,

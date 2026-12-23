@@ -237,10 +237,7 @@ async fn other_households_and_apps_that_are_off_are_hidden(db: PgPool) {
 
     // Photos off: its jobs disappear from the page and the badge.
     let apps: Vec<&str> = [
-        "invoices",
-        "subscriptions",
-        "budget",
-        "accounts",
+        "money",
         "documents",
         "calendar",
         "contacts",

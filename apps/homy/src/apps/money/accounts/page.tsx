@@ -2,6 +2,7 @@ import {
   type Account,
   type AccountKind,
   accountKinds,
+  balanceTotals,
   type Category,
   categoryName,
   currencyDigits,
@@ -9,20 +10,25 @@ import {
   formatMoney,
   isoDay,
   parseMoney,
+  type Space,
   type Transaction,
+  useAccountBalances,
   useAccounts,
+  useAddBalance,
   useCategories,
   useCategorize,
   useCreateAccount,
   useCreateTransaction,
   useCurrentHousehold,
   useDeleteAccount,
+  useDeleteBalance,
   useDeleteTransaction,
   useImportStatement,
   useTransactions,
   useUpdateAccount,
   useUpdateTransaction,
 } from "@homy/core";
+import type { TFunction } from "i18next";
 import {
   ArrowLeftRight,
   FileUp,
@@ -37,6 +43,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { PrivateMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -70,6 +77,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
+import { MoneyHeader } from "../header";
 
 const NONE = "__none__";
 
@@ -91,18 +99,17 @@ export function AccountsPage() {
   const main = useCurrentHousehold()?.currency ?? "CHF";
   const list = accounts.data ?? [];
   const active = list.filter((a) => !a.archived);
-  const totals = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const a of active) m.set(a.currency, (m.get(a.currency) ?? 0) + a.balance_minor);
-    return [...m.entries()].sort(([a], [b]) =>
-      a === main ? -1 : b === main ? 1 : a.localeCompare(b),
-    );
-  }, [active, main]);
+  const totals = useMemo(
+    () =>
+      balanceTotals(active).totals.sort(([a], [b]) =>
+        a === main ? -1 : b === main ? 1 : a.localeCompare(b),
+      ),
+    [active, main],
+  );
 
   return (
     <div className="grid gap-4">
-      <header className="flex items-end justify-between gap-3 px-2 pt-4 pb-2 lg:pt-10">
-        <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.accounts")}</h1>
+      <MoneyHeader>
         <div className="flex shrink-0 gap-2">
           {list.length > 0 && (
             <Button
@@ -124,7 +131,7 @@ export function AccountsPage() {
             <span className="max-sm:sr-only">{t("accounts.new")}</span>
           </Button>
         </div>
-      </header>
+      </MoneyHeader>
 
       {accounts.isLoading ? (
         <Skeleton className="h-36 rounded-3xl" />
@@ -155,10 +162,15 @@ export function AccountsPage() {
               onSelect={() => setSelected(a.id)}
               onEdit={() => setEditing(a)}
               title={a.name}
+              ownerId={a.owner_id}
               subtitle={[t(`accounts.kinds.${a.kind}`), a.institution].filter(Boolean).join(" · ")}
-              amounts={[[a.currency, a.balance_minor]]}
+              amounts={
+                a.balance_minor === null || a.balance_minor === undefined
+                  ? []
+                  : [[a.currency, a.balance_minor]]
+              }
               muted={a.archived}
-              lastDate={a.last_booked_on ? formatDate(a.last_booked_on, i18n.language) : undefined}
+              note={balanceNote(a, t, i18n.language)}
             />
           ))}
         </div>
@@ -183,13 +195,30 @@ export function AccountsPage() {
   );
 }
 
+/** When the balance was stated, and what moved since (never added to it). */
+function balanceNote(a: Account, t: TFunction, locale: string): string {
+  if (a.balance_minor === null || a.balance_minor === undefined) return t("accounts.noBalance");
+  const parts = a.balance_as_of
+    ? [t("accounts.asOf", { date: formatDate(a.balance_as_of, locale) })]
+    : [];
+  if (a.since_balance_count > 0)
+    parts.push(
+      t("accounts.since", {
+        count: a.since_balance_count,
+        amount: signedMoney(a.since_balance_minor, a.currency, locale),
+      }),
+    );
+  return parts.join(" · ");
+}
+
 function AccountCard({
   title,
   subtitle,
   amounts,
   active,
   muted,
-  lastDate,
+  note,
+  ownerId,
   onSelect,
   onEdit,
 }: {
@@ -198,7 +227,8 @@ function AccountCard({
   amounts: [string, number][];
   active: boolean;
   muted?: boolean;
-  lastDate?: string;
+  note?: string;
+  ownerId?: string | null;
   onSelect: () => void;
   onEdit?: () => void;
 }) {
@@ -217,7 +247,10 @@ function AccountCard({
         className="block w-full text-left"
         aria-pressed={active}
       >
-        <span className="block truncate pr-8 font-medium">{title}</span>
+        <span className="flex items-center gap-1.5 pr-8 font-medium">
+          <span className="truncate">{title}</span>
+          <PrivateMark ownerId={ownerId} />
+        </span>
         <span className="block truncate text-sm text-muted-foreground">{subtitle || " "}</span>
         <span className="numeral mt-4 block text-2xl tabular-nums">
           {amounts.length === 0
@@ -229,11 +262,7 @@ function AccountCard({
             + {formatMoney(v, c, i18n.language)}
           </span>
         ))}
-        {lastDate && (
-          <span className="mt-1 block text-xs text-muted-foreground">
-            {t("accounts.lastActivity", { date: lastDate })}
-          </span>
-        )}
+        {note && <span className="mt-1 block text-xs text-muted-foreground">{note}</span>}
       </button>
       {onEdit && (
         <Button
@@ -399,7 +428,7 @@ function Transactions({ accountId, accounts }: { accountId: string | null; accou
   );
 }
 
-function CategorySelect({
+export function CategorySelect({
   value,
   categories,
   onChange,
@@ -635,7 +664,7 @@ function TransactionSheet({
           )}
           {isNew && (
             <div className="grid gap-2">
-              <Label htmlFor={`${ids}-acc`}>{t("nav.accounts")}</Label>
+              <Label htmlFor={`${ids}-acc`}>{t("money.section.accounts")}</Label>
               <Select value={f.account} onValueChange={(v) => setF({ ...f, account: v })}>
                 <SelectTrigger id={`${ids}-acc`} className="w-full">
                   <SelectValue />
@@ -770,18 +799,19 @@ function AccountSheet({
     institution: "",
     iban: "",
     currency,
-    opening: "",
+    balance: "",
+    space: "family" as Space,
   });
   useEffect(() => {
     if (!open) return;
-    const c = account?.currency ?? currency;
     setF({
       name: account?.name ?? "",
       kind: (account?.kind as AccountKind) ?? "checking",
       institution: account?.institution ?? "",
       iban: account?.iban ?? "",
-      currency: c,
-      opening: account ? toMajor(account.opening_balance_minor, c) : "",
+      currency: account?.currency ?? currency,
+      balance: "",
+      space: account?.owner_id ? "mine" : "family",
     });
   }, [account, open, currency]);
 
@@ -791,17 +821,19 @@ function AccountSheet({
       toast.error(t("validation.required"));
       return;
     }
-    const negative = f.opening.trim().startsWith("-");
-    const opening = parseMoney(f.opening.replace(/^-/, ""), f.currency) ?? 0;
     const body = {
       name: f.name,
       kind: f.kind,
       institution: f.institution,
       iban: f.iban,
-      opening_balance_minor: negative ? -opening : opening,
+      space: f.space,
     };
     if (account) update.mutate({ id: account.id, ...body }, { onSuccess: onClose, onError });
-    else create.mutate({ ...body, currency: f.currency }, { onSuccess: onClose, onError });
+    else
+      create.mutate(
+        { ...body, currency: f.currency, balance_minor: signedAmount(f.balance, f.currency) },
+        { onSuccess: onClose, onError },
+      );
   };
   const field = (key: keyof typeof f, label: string, props: React.ComponentProps<"input"> = {}) => (
     <div className="grid content-start gap-2">
@@ -854,15 +886,26 @@ function AccountSheet({
           <div className="col-span-2">
             {field("iban", t("accounts.iban"), { className: "h-11 rounded-xl font-mono text-sm" })}
           </div>
-          {field("opening", t("accounts.opening"), { inputMode: "decimal", placeholder: "0.00" })}
+          {!account &&
+            field("balance", t("accounts.currentBalance"), {
+              inputMode: "decimal",
+              placeholder: "0.00",
+            })}
           {field("currency", t("accounts.currency"), {
             maxLength: 3,
             disabled: !!account,
             className: "h-11 rounded-xl uppercase",
           })}
-          <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
-            {t("accounts.openingHint")}
-          </p>
+          {!account && (
+            <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
+              {t("accounts.balanceHint")}
+            </p>
+          )}
+          <SpacePicker
+            className="col-span-2"
+            value={f.space}
+            onChange={(space) => setF({ ...f, space })}
+          />
           <div className="col-span-2 flex flex-wrap gap-2">
             <Button
               type="submit"
@@ -900,6 +943,7 @@ function AccountSheet({
             )}
           </div>
         </form>
+        {account && <Balances account={account} />}
         <Dialog open={confirm} onOpenChange={setConfirm}>
           <DialogContent>
             <DialogHeader>
@@ -940,6 +984,105 @@ function AccountSheet({
   );
 }
 
+/** "-12.50" → -1250; empty or unreadable → undefined. */
+function signedAmount(text: string, currency: string): number | undefined {
+  const negative = text.trim().startsWith("-");
+  const v = parseMoney(text.trim().replace(/^-/, ""), currency);
+  if (v === null || v === undefined) return undefined;
+  return negative ? -v : v;
+}
+
+/** The balances recorded for an account, and entering one by hand. */
+function Balances({ account }: { account: Account }) {
+  const { t, i18n } = useTranslation();
+  const ids = useId();
+  const balances = useAccountBalances(account.id).data ?? [];
+  const add = useAddBalance();
+  const del = useDeleteBalance();
+  const [amount, setAmount] = useState("");
+  const [day, setDay] = useState(isoDay());
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  const submit = () => {
+    const balance = signedAmount(amount, account.currency);
+    if (balance === undefined) {
+      toast.error(t("validation.required"));
+      return;
+    }
+    add.mutate(
+      { accountId: account.id, balance_minor: balance, as_of: day },
+      { onSuccess: () => setAmount(""), onError },
+    );
+  };
+  return (
+    <section className="grid gap-3 border-t border-border/60 px-6 pt-6 pb-8">
+      <div>
+        <h3 className="font-medium">{t("accounts.balances")}</h3>
+        <p className="text-sm text-muted-foreground">{t("accounts.balancesHint")}</p>
+      </div>
+      <form
+        className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <div className="grid gap-2">
+          <Label htmlFor={`${ids}-amount`}>{t("accounts.balance")}</Label>
+          <Input
+            id={`${ids}-amount`}
+            inputMode="decimal"
+            placeholder="0.00"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="h-11 rounded-xl"
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={`${ids}-day`}>{t("accounts.balanceDate")}</Label>
+          <Input
+            id={`${ids}-day`}
+            type="date"
+            value={day}
+            max={isoDay()}
+            onChange={(e) => setDay(e.target.value)}
+            className="h-11 rounded-xl"
+          />
+        </div>
+        <Button type="submit" className="h-11 rounded-full px-5" disabled={add.isPending}>
+          {add.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
+          {t("accounts.addBalance")}
+        </Button>
+      </form>
+      {balances.length > 0 && (
+        <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]" aria-label={t("accounts.balances")}>
+          {balances.slice(0, 12).map((b) => (
+            <li key={b.id} className="flex items-center gap-3 rounded-2xl px-2 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm">{formatDate(b.as_of, i18n.language)}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {t(`accounts.balanceSource.${b.source}`)}
+                </span>
+              </span>
+              <span className="numeral tabular-nums">
+                {formatMoney(b.balance_minor, account.currency, i18n.language)}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-full text-muted-foreground"
+                aria-label={t("accounts.deleteBalance")}
+                onClick={() => del.mutate({ accountId: account.id, id: b.id }, { onError })}
+              >
+                <Trash2 />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function ImportDialog({
   open,
   onOpenChange,
@@ -951,7 +1094,7 @@ function ImportDialog({
   accounts: Account[];
   defaultAccount: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const ids = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const importer = useImportStatement();
@@ -969,7 +1112,21 @@ function ImportDialog({
           toast.success(
             t("accounts.imported", { imported: r.imported, duplicates: r.duplicates }),
             {
-              description: r.ai_queued ? t("accounts.importedAi") : undefined,
+              description:
+                [
+                  r.balance &&
+                    t("accounts.importedBalance", {
+                      amount: formatMoney(
+                        r.balance.balance_minor,
+                        accounts.find((a) => a.id === account)?.currency,
+                        i18n.language,
+                      ),
+                      date: formatDate(r.balance.as_of, i18n.language),
+                    }),
+                  r.ai_queued && t("accounts.importedAi"),
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined,
             },
           );
           onOpenChange(false);
@@ -987,7 +1144,7 @@ function ImportDialog({
           <DialogDescription>{t("accounts.importHint")}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2">
-          <Label htmlFor={`${ids}-acc`}>{t("nav.accounts")}</Label>
+          <Label htmlFor={`${ids}-acc`}>{t("money.section.accounts")}</Label>
           <Select value={account} onValueChange={setAccount}>
             <SelectTrigger id={`${ids}-acc`} className="w-full">
               <SelectValue />

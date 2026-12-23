@@ -349,7 +349,7 @@ pub async fn process(
         && photos::IMAGE_TYPES.contains(&mime.as_str());
     let confident_document =
         confident && !MONEY_KINDS.contains(&x.kind.as_str()) && x.kind != PHOTO_KIND;
-    let target = if is_qr_bill && apps.contains(AppId::Invoices) {
+    let target = if is_qr_bill && apps.contains(AppId::Money) {
         Some("invoice")
     } else if confident_photo && apps.contains(AppId::Photos) {
         Some("photo")
@@ -458,7 +458,7 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     // Bills keep their file as a (core) document row; filing a plain document needs Documents.
     let apps = apps::enabled(db, household_id).await?;
     let app = if as_invoice {
-        AppId::Invoices
+        AppId::Money
     } else {
         AppId::Documents
     };

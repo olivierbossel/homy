@@ -23,7 +23,7 @@ export function useBudget(month: string) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const today = isoDay();
-  const on = useAppEnabled("budget");
+  const on = useAppEnabled("money");
   return useQuery({
     queryKey: ["budget", hid, "month", month, today],
     enabled: on,

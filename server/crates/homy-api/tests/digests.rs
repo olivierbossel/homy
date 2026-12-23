@@ -186,7 +186,7 @@ async fn digests_are_built_per_member_and_sent_once(db: PgPool) {
         "PATCH",
         &format!("/api/households/current/members/{ana_id}/policy"),
         Some(&t),
-        Some(json!({"disabled_apps": ["invoices"]})),
+        Some(json!({"disabled_apps": ["money"]})),
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);

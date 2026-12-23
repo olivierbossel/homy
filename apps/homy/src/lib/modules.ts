@@ -15,6 +15,8 @@ export interface ModuleDef {
 export interface AppManifest extends ModuleDef {
   id: AppId;
   Page: ComponentType;
+  /** Sub-pages at `<path>/<section>`, all shown by `Page`. */
+  sections?: readonly string[];
   /** A card on Today. */
   today?: {
     /** i18n key of the card title. */

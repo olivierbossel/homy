@@ -69,12 +69,7 @@ impl Default for MemberPolicy {
 }
 
 /// The money apps a child does not need.
-pub const MONEY_APPS: [AppId; 4] = [
-    AppId::Invoices,
-    AppId::Subscriptions,
-    AppId::Budget,
-    AppId::Accounts,
-];
+pub const MONEY_APPS: [AppId; 1] = [AppId::Money];
 
 impl MemberPolicy {
     /// Defaults applied when a member becomes a child.
@@ -265,6 +260,7 @@ pub async fn detach(
         "events",
         "shopping_lists",
         "folders",
+        "accounts",
     ] {
         sqlx::query(&format!(
             "DELETE FROM {table} WHERE household_id = $1 AND owner_id = $2"
@@ -711,7 +707,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(p.profile, Profile::Child);
-        assert!(p.disabled_apps.contains(&AppId::Invoices));
+        assert!(p.disabled_apps.contains(&AppId::Money));
         assert!(!p.assistant_can_write);
         assert_eq!(p.ai_monthly_messages, Some(10));
         assert_eq!(p.ai_monthly_scans, Some(50));

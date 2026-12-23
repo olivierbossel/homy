@@ -13,6 +13,7 @@ export type Transaction = Schemas["Transaction"];
 export type Category = Schemas["Category"];
 export type CategoryRule = Schemas["CategoryRule"];
 export type ImportResult = Schemas["ImportResult"];
+export type AccountBalance = Schemas["AccountBalance"];
 export const accountKinds = [
   "checking",
   "savings",
@@ -82,7 +83,67 @@ export function useDeleteAccount() {
   );
 }
 
-/** Upload a camt.053 / OFX / CSV statement into an account. */
+/** The balances recorded for an account, latest first. */
+export function useAccountBalances(accountId: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: ["accounts", hid, "balances", accountId],
+    enabled: accountId !== null,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/accounts/{id}/balances", {
+          params: { path: { id: accountId ?? "" } },
+        }),
+      ),
+  });
+}
+
+/** Enter an account's balance on a day (for accounts without statements). */
+export function useAddBalance() {
+  return useMoneyMutation(
+    async (api, { accountId, ...body }: Schemas["NewBalance"] & { accountId: string }) =>
+      unwrap(
+        await api.POST("/api/accounts/{id}/balances", {
+          params: { path: { id: accountId } },
+          body,
+        }),
+      ),
+  );
+}
+
+export function useDeleteBalance() {
+  return useMoneyMutation(async (api, { accountId, id }: { accountId: string; id: string }) =>
+    unwrap(
+      await api.DELETE("/api/accounts/{id}/balances/{balance_id}", {
+        params: { path: { id: accountId, balance_id: id } },
+      }),
+    ),
+  );
+}
+
+/**
+ * What the accounts hold per currency, from their stated balances (archived accounts and loans'
+ * debts included as they are signed). Accounts without a balance are counted in `unknown`.
+ */
+export function balanceTotals(accounts: readonly Account[]): {
+  totals: [currency: string, minor: number][];
+  unknown: number;
+} {
+  const sums = new Map<string, number>();
+  let unknown = 0;
+  for (const a of accounts) {
+    if (a.archived) continue;
+    if (a.balance_minor === null || a.balance_minor === undefined) {
+      unknown += 1;
+      continue;
+    }
+    sums.set(a.currency, (sums.get(a.currency) ?? 0) + a.balance_minor);
+  }
+  return { totals: [...sums.entries()], unknown };
+}
+
+/** Upload a camt / OFX / CSV statement into an account. */
 export function useImportStatement() {
   return useMoneyMutation(
     async (

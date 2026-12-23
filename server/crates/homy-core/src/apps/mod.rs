@@ -10,6 +10,7 @@ pub mod chores;
 pub mod contacts;
 pub mod documents;
 pub mod invoices;
+pub mod money;
 pub mod photos;
 pub mod shopping;
 pub mod subscriptions;
@@ -30,10 +31,8 @@ use uuid::Uuid;
 )]
 #[serde(rename_all = "lowercase")]
 pub enum AppId {
-    Invoices,
-    Subscriptions,
-    Budget,
-    Accounts,
+    /// Accounts, transactions, budget, bills and recurring charges.
+    Money,
     Documents,
     Calendar,
     Contacts,
@@ -43,11 +42,8 @@ pub enum AppId {
 }
 
 impl AppId {
-    pub const ALL: [AppId; 10] = [
-        AppId::Invoices,
-        AppId::Subscriptions,
-        AppId::Budget,
-        AppId::Accounts,
+    pub const ALL: [AppId; 7] = [
+        AppId::Money,
         AppId::Documents,
         AppId::Calendar,
         AppId::Contacts,
@@ -58,10 +54,7 @@ impl AppId {
 
     pub fn as_str(self) -> &'static str {
         match self {
-            AppId::Invoices => "invoices",
-            AppId::Subscriptions => "subscriptions",
-            AppId::Budget => "budget",
-            AppId::Accounts => "accounts",
+            AppId::Money => "money",
             AppId::Documents => "documents",
             AppId::Calendar => "calendar",
             AppId::Contacts => "contacts",
@@ -73,11 +66,8 @@ impl AppId {
 
     /// Apps that must be on for this one to work.
     pub fn requires(self) -> &'static [AppId] {
-        match self {
-            // Spending is computed from Accounts transactions.
-            AppId::Budget => &[AppId::Accounts],
-            _ => &[],
-        }
+        // No app depends on another today; links between apps show only when both are on.
+        &[]
     }
 }
 
@@ -187,10 +177,7 @@ impl FromIterator<AppId> for AppSet {
 /// The assistant tools an app brings.
 pub fn tools(app: AppId) -> Vec<ToolSpec> {
     match app {
-        AppId::Invoices => invoices::tools::tools(),
-        AppId::Subscriptions => subscriptions::tools::tools(),
-        AppId::Budget => budget::tools::tools(),
-        AppId::Accounts => accounts::tools::tools(),
+        AppId::Money => money::tools(),
         AppId::Documents => documents::tools::tools(),
         AppId::Calendar => calendar::tools::tools(),
         AppId::Contacts => contacts::tools::tools(),
@@ -228,10 +215,7 @@ pub fn tool_owner(name: &str) -> Option<AppId> {
 /// Run one of `app`'s tools.
 pub async fn call_tool(app: AppId, ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> {
     match app {
-        AppId::Invoices => invoices::tools::call(ctx, name, input).await,
-        AppId::Subscriptions => subscriptions::tools::call(ctx, name, input).await,
-        AppId::Budget => budget::tools::call(ctx, name, input).await,
-        AppId::Accounts => accounts::tools::call(ctx, name, input).await,
+        AppId::Money => money::call_tool(ctx, name, input).await,
         AppId::Documents => documents::tools::call(ctx, name, input).await,
         AppId::Calendar => calendar::tools::call(ctx, name, input).await,
         AppId::Contacts => contacts::tools::call(ctx, name, input).await,
@@ -241,19 +225,17 @@ pub async fn call_tool(app: AppId, ctx: &ToolCtx<'_>, name: &str, input: Value) 
     }
 }
 
-/// What an app adds to the assistant's overview, under a key, if anything.
-pub async fn overview(app: AppId, ctx: &ToolCtx<'_>) -> Result<Option<(&'static str, Value)>> {
+/// What an app adds to the assistant's overview, under one key per entry.
+pub async fn overview(app: AppId, ctx: &ToolCtx<'_>) -> Result<Vec<(&'static str, Value)>> {
     Ok(match app {
-        AppId::Invoices => Some(("bills", invoices::tools::overview(ctx).await?)),
-        AppId::Subscriptions => Some(("subscriptions", subscriptions::tools::overview(ctx).await?)),
-        AppId::Budget => Some(("budget_this_month", budget::tools::overview(ctx).await?)),
-        AppId::Calendar => Some(("next_7_days", calendar::tools::overview(ctx).await?)),
-        AppId::Shopping => Some((
+        AppId::Money => money::overview(ctx).await?,
+        AppId::Calendar => vec![("next_7_days", calendar::tools::overview(ctx).await?)],
+        AppId::Shopping => vec![(
             "shopping_items_to_buy",
             shopping::tools::overview(ctx).await?,
-        )),
-        AppId::Chores => Some(("chores", chores::tools::overview(ctx).await?)),
-        AppId::Accounts | AppId::Documents | AppId::Contacts | AppId::Photos => None,
+        )],
+        AppId::Chores => vec![("chores", chores::tools::overview(ctx).await?)],
+        AppId::Documents | AppId::Contacts | AppId::Photos => vec![],
     })
 }
 
@@ -301,25 +283,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn member_set_drops_dependents() {
-        let s = AppSet::all().without(&["accounts", "invoices"]);
-        assert!(!s.contains(AppId::Accounts));
-        assert!(!s.contains(AppId::Budget));
-        assert!(!s.contains(AppId::Invoices));
-        assert!(s.contains(AppId::Calendar));
+    fn member_set() {
+        let s = AppSet::all().without(&["money", "calendar"]);
+        assert!(!s.contains(AppId::Money));
+        assert!(!s.contains(AppId::Calendar));
+        assert!(s.contains(AppId::Shopping));
         assert_eq!(AppSet::none().without::<&str>(&[]), AppSet::none());
     }
 
     #[test]
-    fn disabled_roundtrip_and_requirements() {
-        let set = AppSet::from_disabled(&["shopping", "nope"]);
+    fn disabled_roundtrip() {
+        // Ids of apps that no longer exist (the four that became Money) are ignored.
+        let set = AppSet::from_disabled(&["shopping", "nope", "budget"]);
         assert!(!set.contains(AppId::Shopping));
-        assert!(set.contains(AppId::Budget));
+        assert!(set.contains(AppId::Money));
         assert_eq!(set.disabled(), vec!["shopping"]);
         assert!(set.validate().is_ok());
-
-        let bad = AppSet::from_disabled(&["accounts"]);
-        assert!(bad.validate().is_err());
-        assert!(bad.require(AppId::Accounts).is_err());
+        assert!(
+            AppSet::from_disabled(&["money"])
+                .require(AppId::Money)
+                .is_err()
+        );
     }
 }

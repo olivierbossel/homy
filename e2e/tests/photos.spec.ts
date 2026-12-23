@@ -140,7 +140,7 @@ test("Photos turned off for a child disappears from their navigation", async ({ 
   const { owner, members } = await household([{ name: "Léo Keller", child: true }]);
   const [leo] = members;
   await api("PATCH", `/api/households/current/members/${leo.id}/policy`, owner.token, {
-    disabled_apps: ["invoices", "subscriptions", "budget", "accounts", "photos"],
+    disabled_apps: ["money", "photos"],
   });
   const page = await signedIn(browser, leo);
   await page.goto("/");

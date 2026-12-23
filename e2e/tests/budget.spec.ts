@@ -11,7 +11,7 @@ function today() {
 async function seed(owner: Member, key: string) {
   const account = await api("POST", "/api/accounts", owner.token, {
     name: "Everyday",
-    opening_balance_minor: 300_000,
+    balance_minor: 300_000,
   });
   expect(account.status, JSON.stringify(account.json)).toBe(201);
   const categories = (await api("GET", "/api/categories", owner.token)).json;

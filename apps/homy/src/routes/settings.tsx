@@ -80,7 +80,7 @@ export function SettingsPage() {
   const owner = role === "owner";
   const manager = owner || role === "admin";
   // Categories sort transactions and plan the budget.
-  const categories = apps.includes("accounts") || apps.includes("budget");
+  const categories = apps.includes("money");
   const devices = usePhoneBackupAvailable();
   return (
     <div className="grid gap-4">

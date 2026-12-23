@@ -79,13 +79,16 @@ type ItemLink = AssistantMessage["results"][number]["links"][number];
 
 /** The app that shows each kind of item. */
 const LINK_APP: Record<string, AppId> = {
-  bill: "invoices",
+  bill: "money",
   event: "calendar",
   document: "documents",
   photo: "photos",
   contact: "contacts",
   list: "shopping",
 };
+
+/** Where an item opens when it is not on its app's main page. */
+const LINK_PATH: Record<string, string> = { bill: "/money/bills" };
 
 /** For each exchange, the items its tools found, keyed by the exchange's last answer. */
 function linksByAnswer(messages: AssistantMessage[]): Map<string, ItemLink[]> {
@@ -132,7 +135,7 @@ function LinkChips({ links }: { links: ItemLink[] }) {
             onClick={() => {
               close(false);
               void navigate({
-                to: app.path,
+                to: LINK_PATH[l.kind] ?? app.path,
                 search: (l.date ? { open: l.id, date: l.date } : { open: l.id }) as never,
               });
             }}

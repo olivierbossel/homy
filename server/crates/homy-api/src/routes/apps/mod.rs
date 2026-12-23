@@ -27,10 +27,10 @@ fn app(id: AppId, router: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .merge(app(AppId::Invoices, invoices::router()))
-        .merge(app(AppId::Subscriptions, subscriptions::router()))
-        .merge(app(AppId::Budget, budget::router()))
-        .merge(app(AppId::Accounts, accounts::router()))
+        .merge(app(AppId::Money, invoices::router()))
+        .merge(app(AppId::Money, subscriptions::router()))
+        .merge(app(AppId::Money, budget::router()))
+        .merge(app(AppId::Money, accounts::router()))
         .merge(app(AppId::Documents, documents::router()))
         .merge(app(AppId::Calendar, calendar::router()))
         .merge(app(AppId::Contacts, contacts::router()))

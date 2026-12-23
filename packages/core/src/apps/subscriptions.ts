@@ -31,7 +31,7 @@ export function useSubscriptionSummary() {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const today = isoDay();
-  const on = useAppEnabled("subscriptions");
+  const on = useAppEnabled("money");
   return useQuery({
     queryKey: [...subKeys.all(hid), "summary", today],
     enabled: on,

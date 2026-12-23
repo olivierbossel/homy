@@ -257,8 +257,8 @@ async fn addresses_are_private_and_follow_apps(db: PgPool) {
         );
     }
 
-    // Invoices off: bills are no longer offered nor picked up.
-    let r = send(&app, "PUT", "/api/households/current/apps", Some(&t), Some(json!({"enabled": ["subscriptions", "budget", "accounts", "documents", "calendar", "contacts", "shopping", "photos", "chores"]}))).await;
+    // Money off: bills are no longer offered nor picked up.
+    let r = send(&app, "PUT", "/api/households/current/apps", Some(&t), Some(json!({"enabled": ["documents", "calendar", "contacts", "shopping", "photos", "chores"]}))).await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     let r = send(&app, "GET", "/api/mailboxes", Some(&ann), None).await;
     assert_eq!(r.json["kinds"], json!(["documents"]));

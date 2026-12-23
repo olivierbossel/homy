@@ -165,10 +165,10 @@ export function CalendarPage() {
   }, [range.data]);
 
   const openItem = (o: Occurrence) => {
-    if (o.kind === "invoice") navigate({ to: "/invoices" });
+    if (o.kind === "invoice") navigate({ to: "/money/bills" });
     else if (o.kind === "birthday")
       navigate({ to: "/contacts", search: { open: o.ref_id } as never });
-    else if (o.kind !== "event") navigate({ to: "/subscriptions" });
+    else if (o.kind !== "event") navigate({ to: "/money/recurring" });
     else setOpen({ event: { id: o.ref_id }, occurrence: o });
   };
 
