@@ -14,8 +14,10 @@ item in status `processing`, with a processing job queued for it.
 - **THEN** an inbox item with source `agent` and status `processing` is created
 
 ### Requirement: Read and classify incoming files
-When AI is configured, processing SHALL extract a classification, metadata, the text and any
-amounts due. When AI is off, the item SHALL go to `review` without suggestions.
+Processing SHALL use the household's reader. When AI is configured, it SHALL extract a
+classification, the issuer, metadata, the text and any amounts due. A Swiss QR-bill SHALL give
+exact payment data with or without AI. When AI is off and there is no QR-bill, the item SHALL go to
+`review` without suggestions.
 
 #### Scenario: AI off
 - **WHEN** an item is processed and AI is off
@@ -24,6 +26,10 @@ amounts due. When AI is off, the item SHALL go to `review` without suggestions.
 #### Scenario: Confident non-money document
 - **WHEN** the extraction has confidence ≥ 0.9 and its kind is not invoice or receipt
 - **THEN** the item is filed as a document automatically
+
+#### Scenario: Text read locally
+- **WHEN** `document_text` uses a local OCR model and a photo with enough text arrives
+- **THEN** only its text is sent to the AI to classify it
 
 ### Requirement: Review and file
 Members SHALL file an item as a document or as an invoice, with corrected metadata. They SHALL
