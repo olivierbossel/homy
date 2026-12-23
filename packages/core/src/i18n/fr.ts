@@ -2408,7 +2408,7 @@ export const fr: Messages = {
   pocket: {
     balance: "Solde",
     noChildren:
-      "L’argent de poche est pour les enfants. Donnez le profil enfant à un membre dans Réglages → Membres.",
+      "L’argent de poche est pour les enfants. Donnez le profil enfant à un membre dans Réglages du foyer → Membres.",
     allowance: "Argent de poche régulier",
     allowanceEvery: "{{amount}} chaque {{every}}",
     allowanceNone: "Pas de versement régulier",

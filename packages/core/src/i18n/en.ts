@@ -2344,7 +2344,7 @@ export const en = {
   pocket: {
     balance: "Balance",
     noChildren:
-      "Pocket money is for children. Give a member the child profile in Settings → Members.",
+      "Pocket money is for children. Give a member the child profile in Household settings → Members.",
     allowance: "Allowance",
     allowanceEvery: "{{amount}} every {{every}}",
     allowanceNone: "No allowance",
