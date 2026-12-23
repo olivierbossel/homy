@@ -178,6 +178,9 @@ pub struct Reading {
     pub extraction: Option<Extraction>,
     /// Why the AI didn't read the file, to show the member.
     pub note: Option<String>,
+    /// A scan Homy made, again with the text read on it laid invisibly over each page, so PDF
+    /// viewers can select and search it. Only for Homy's own scans read with the local OCR.
+    pub searchable: Option<Bytes>,
 }
 
 impl Reading {
@@ -265,8 +268,43 @@ fn render_pdf(bytes: &[u8], max_pages: usize) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// A scan Homy made, rebuilt with the lines read on each page (in the rendered page's pixels,
+/// with that rendering's width) as its text layer. `None` for other PDFs. Blocking.
+fn searchable(pdf: &[u8], lines: Vec<Option<(homy_models::ocr::OcrPage, u32)>>) -> Option<Vec<u8>> {
+    use crate::scan::pdf::{self, TextBox};
+    let mut pages = pdf::parse(pdf)?;
+    for (page, read) in pages.iter_mut().zip(lines) {
+        let Some((ocr, width)) = read else { continue };
+        let k = page.width as f32 / width.max(1) as f32;
+        page.text = ocr
+            .lines
+            .into_iter()
+            .map(|l| TextBox {
+                text: l.text,
+                bbox: l.bbox.map(|v| v * k),
+            })
+            .collect();
+    }
+    pages
+        .iter()
+        .any(|p| !p.text.is_empty())
+        .then(|| pdf::build(&pages))
+}
+
 /// Read the text in one image with a local OCR model.
 async fn ocr_image(models: &Models, model_id: &str, bytes: Bytes, mime: String) -> Option<String> {
+    ocr_lines(models, model_id, bytes, mime)
+        .await
+        .map(|(page, _)| page.text())
+}
+
+/// Read the lines of text in one image, where each one is, and the image's width.
+async fn ocr_lines(
+    models: &Models,
+    model_id: &str,
+    bytes: Bytes,
+    mime: String,
+) -> Option<(homy_models::ocr::OcrPage, u32)> {
     let spec = models.ready(model_id)?;
     let img = tokio::task::spawn_blocking(move || {
         let exif = crate::photos::read_exif(&bytes);
@@ -282,7 +320,7 @@ async fn ocr_image(models: &Models, model_id: &str, bytes: Bytes, mime: String) 
         }
     };
     match models.runtime.ocr(spec, &img).await {
-        Ok(page) => Some(page.text()),
+        Ok(page) => Some((page, img.width())),
         Err(e) => {
             tracing::warn!("OCR failed: {e}");
             None
@@ -516,14 +554,22 @@ impl Reader<'_> {
                     .await
                     .unwrap_or_default();
                 let mut pages = Vec::new();
+                let mut lines = Vec::new();
                 for png in images {
-                    let text = ocr_image(self.models, model, Bytes::from(png), "image/png".into())
-                        .await
-                        .unwrap_or_default();
-                    pages.push(text);
+                    let read =
+                        ocr_lines(self.models, model, Bytes::from(png), "image/png".into()).await;
+                    pages.push(read.as_ref().map(|(p, _)| p.text()).unwrap_or_default());
+                    lines.push(read);
                 }
                 if chars(&pages) > chars(&reading.pages) {
                     reading.pages = pages;
+                    let bytes = f.bytes.clone();
+                    reading.searchable =
+                        tokio::task::spawn_blocking(move || searchable(&bytes, lines))
+                            .await
+                            .ok()
+                            .flatten()
+                            .map(Bytes::from);
                 }
             }
         } else if f.mime.starts_with("text/") || f.mime == "application/json" {

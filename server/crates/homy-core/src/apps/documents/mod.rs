@@ -866,6 +866,43 @@ pub async fn delete_tag(db: &PgPool, v: &Viewer, tag: &str) -> Result<u64> {
 
 // ---------- reading ----------
 
+/// Replace a scanned document's file with the same scan carrying its text layer.
+async fn searchable_scan(
+    db: &PgPool,
+    storage: &Stores,
+    document_id: Uuid,
+    filename: &str,
+    old: Uuid,
+    pdf: Bytes,
+) -> Result<()> {
+    let (household_id, created_by, owner): (Uuid, Option<Uuid>, Option<Uuid>) =
+        sqlx::query_as("SELECT household_id, created_by, owner_id FROM files WHERE id = $1")
+            .bind(old)
+            .fetch_one(db)
+            .await?;
+    let new = crate::files::store(
+        db,
+        storage,
+        household_id,
+        created_by,
+        owner,
+        filename,
+        Some("application/pdf"),
+        pdf,
+    )
+    .await?;
+    let swapped = sqlx::query("UPDATE documents SET file_id = $3 WHERE id = $1 AND file_id = $2")
+        .bind(document_id)
+        .bind(old)
+        .bind(new)
+        .execute(db)
+        .await?
+        .rows_affected();
+    // A file that changed meanwhile stays; the copy made here goes.
+    let gone = if swapped == 1 { old } else { new };
+    crate::files::release(db, storage, gone).await?;
+    crate::storage::place::relayout_item(db, household_id, "documents", document_id).await
+}
 /// Read a document, fill the metadata the member left empty with what the reader found, cut its
 /// text into passages and embed them. With `reindex`, only the passages are rebuilt from the text
 /// already read (no AI). Idempotent.
@@ -942,6 +979,11 @@ pub async fn index(
         },
     )
     .await?;
+    // A scan Homy made gets its text layer, so it can be searched outside Homy too. Files of an
+    // imported folder are the member's own and stay as they are.
+    if let Some(pdf) = reading.searchable.clone().filter(|_| !row.imported) {
+        searchable_scan(db, storage, document_id, &row.filename, row.file_id, pdf).await?;
+    }
     let text = reading.text();
 
     let x = reading.extraction.as_ref();

@@ -400,6 +400,7 @@ pub fn pdf(pages: Vec<(DynamicImage, Corners, i32, Mode)>) -> Vec<u8> {
                 width: page.width(),
                 height: page.height(),
                 gray: matches!(page, DynamicImage::ImageLuma8(_)),
+                text: Vec::new(),
             }
         })
         .collect();
