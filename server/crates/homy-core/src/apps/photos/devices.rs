@@ -456,12 +456,13 @@ pub async fn set_folders(
 // ---------------------------------------------------------------- assets
 
 /// A photo the member can see that holds a file with this content, or held it before it was
-/// compressed.
+/// compressed (its file, or a Live Photo's motion).
 async fn find_content(db: &PgPool, v: &Viewer, sha256: &str) -> Result<Option<(Uuid, Uuid)>> {
     Ok(sqlx::query_as(&format!(
         "SELECT p.id, f.id FROM photos p JOIN files f ON f.id IN (p.file_id, p.motion_file_id)
          WHERE p.household_id = $1
-           AND (f.sha256 = $2 OR (f.id = p.file_id AND p.original_sha256 = $2)) AND {}
+           AND (f.sha256 = $2 OR (f.id = p.file_id AND p.original_sha256 = $2)
+                OR (f.id = p.motion_file_id AND p.compression->>'motion_sha256' = $2)) AND {}
          ORDER BY p.created_at LIMIT 1",
         Viewer::sql("p.owner_id", 3)
     ))
