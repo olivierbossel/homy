@@ -18,6 +18,8 @@ context: |
   - IDs: UUID v7. Timestamps: timestamptz, UTC.
   - Conventional commits, one commit per openspec change.
   - Every feature ships with end-to-end tests (Playwright, e2e/) covering its main UI flows.
+  - Items a member acts on have a context menu (right click, long press on touch) with their
+    actions, also reachable without it.
 
 rules:
   proposal:

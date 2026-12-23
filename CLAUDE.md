@@ -56,3 +56,8 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
   `DESIGN.md` (impeccable). Surfaces use `.panel`, module icons use `.tile` + `tileStyle(id)`.
   Add shadcn components with `pnpm dlx shadcn@latest add <name>` from `apps/homy`.
 - Strings: add to both `packages/core/src/i18n/en.ts` and `fr.ts`.
+- Context menus: every item a member acts on (a file, a photo, an album, a shopping item, a
+  document, an invoice…) opens a context menu with its actions, by right click on desktop and long
+  press on touch screens (shadcn `context-menu`). It repeats the item's main actions (open, rename,
+  move, share, compress, delete…) so a member reaches any of them in one gesture; the same actions
+  stay reachable without it (buttons or a "…" menu) for keyboard and screen-reader users.
