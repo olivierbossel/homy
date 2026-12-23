@@ -9,7 +9,7 @@ use axum::{
 };
 use homy_core::{
     Result,
-    spaces::{self, FormerSpace, Space, SpaceInfo},
+    spaces::{self, FormerSpace, NewSpaceMember, Space, SpaceInfo},
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(list_spaces))
+        .routes(routes!(list_spaces, create_space))
         .routes(routes!(space_for))
         .routes(routes!(rename_space, delete_space))
         .routes(routes!(set_space_member, remove_space_member))
@@ -34,6 +34,25 @@ pub fn router() -> OpenApiRouter<AppState> {
     responses((status = 200, body = Vec<SpaceInfo>)))]
 async fn list_spaces(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<SpaceInfo>>> {
     Ok(Json(spaces::list(&s.db, &a.viewer()).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewSpace {
+    pub name: String,
+    /// The other members and their role; the caller is always in, with `edit`.
+    pub members: Vec<NewSpaceMember>,
+}
+
+/// Create a named shared space up front, such as "Parents", before anything is in it.
+#[utoipa::path(post, path = "/spaces", tag = "spaces", request_body = NewSpace,
+    responses((status = 201, body = SpaceInfo), (status = 400)))]
+async fn create_space(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewSpace>,
+) -> Result<(StatusCode, Json<SpaceInfo>)> {
+    let space = spaces::create(&s.db, &a.viewer(), &input.name, &input.members).await?;
+    Ok((StatusCode::CREATED, Json(space)))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

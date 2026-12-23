@@ -48,8 +48,15 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
     match name {
         "money_overview" => {
             let accounts = accounts::list_accounts(ctx.db, &ctx.viewer).await?;
-            let month =
-                budget::month(ctx.db, &ctx.viewer, budget::month_start(today), today).await?;
+            let space = budget::tools::budget_space(ctx, None).await?;
+            let month = budget::month(
+                ctx.db,
+                &ctx.viewer,
+                space,
+                budget::month_start(today),
+                today,
+            )
+            .await?;
             let settings = insights::settings(ctx.db, ctx.household_id, ctx.user_id).await?;
             let alerts = insights::alerts(ctx.db, &ctx.viewer, today, &settings).await?;
             let lang = crate::digests::locale(ctx.db, ctx.household_id, ctx.user_id)

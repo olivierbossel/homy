@@ -162,6 +162,8 @@ pub struct UncategorizedSpending {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BudgetMonth {
+    /// The space whose budget this is.
+    pub space_id: Uuid,
     /// First day of the month.
     pub month: NaiveDate,
     pub currency: String,
@@ -223,13 +225,13 @@ async fn currency(db: &PgPool, household_id: Uuid) -> Result<String> {
     Ok(c)
 }
 
-/// Every category's plan.
-async fn plans(db: &PgPool, household_id: Uuid) -> Result<HashMap<Uuid, Plan>> {
+/// Every category's plan in `space`.
+async fn plans(db: &PgPool, space: Uuid) -> Result<HashMap<Uuid, Plan>> {
     let mut plans: HashMap<Uuid, Plan> = HashMap::new();
     let base: Vec<(Uuid, i64, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT category_id, amount_minor, rollover_since FROM budgets WHERE household_id = $1",
+        "SELECT category_id, amount_minor, rollover_since FROM budgets WHERE space_id = $1",
     )
-    .bind(household_id)
+    .bind(space)
     .fetch_all(db)
     .await?;
     for (c, amount, since) in base {
@@ -238,9 +240,9 @@ async fn plans(db: &PgPool, household_id: Uuid) -> Result<HashMap<Uuid, Plan>> {
         p.rollover_since = since;
     }
     let overrides: Vec<(Uuid, NaiveDate, i64)> = sqlx::query_as(
-        "SELECT category_id, month, amount_minor FROM budget_months WHERE household_id = $1",
+        "SELECT category_id, month, amount_minor FROM budget_months WHERE space_id = $1",
     )
-    .bind(household_id)
+    .bind(space)
     .fetch_all(db)
     .await?;
     for (c, m, amount) in overrides {
@@ -248,9 +250,9 @@ async fn plans(db: &PgPool, household_id: Uuid) -> Result<HashMap<Uuid, Plan>> {
     }
     let items: Vec<ItemPlan> = sqlx::query_as(
         "SELECT category_id, amount_minor, month, repeat, spread, starts
-         FROM budget_items WHERE household_id = $1",
+         FROM budget_items WHERE space_id = $1",
     )
-    .bind(household_id)
+    .bind(space)
     .fetch_all(db)
     .await?;
     for i in items {
@@ -259,20 +261,23 @@ async fn plans(db: &PgPool, household_id: Uuid) -> Result<HashMap<Uuid, Plan>> {
     Ok(plans)
 }
 
-/// The month's plan and spending, over the accounts the viewer sees.
+/// The month's plan of `space` and the spending on that space's accounts. The caller checked
+/// that the viewer sees `space` ([`Viewer::view_space`]).
 pub async fn month(
     db: &PgPool,
     v: &Viewer,
+    space: Uuid,
     month: NaiveDate,
     today: NaiveDate,
 ) -> Result<BudgetMonth> {
+    let v = &v.narrow(space);
     let household_id = v.household_id;
     accounts::ensure_categories(db, household_id).await?;
     let start = month_start(month);
     let end = next_month(start);
     let from = start - Months::new(ROLLOVER_MONTHS);
     let currency = currency(db, household_id).await?;
-    let plans = plans(db, household_id).await?;
+    let plans = plans(db, space).await?;
 
     // Spending per expense category and month, from a year back (for rollover and last month).
     let rows: Vec<(Uuid, NaiveDate, i64)> = sqlx::query_as(&format!(
@@ -390,6 +395,7 @@ pub async fn month(
         .sum();
     let spent: i64 = lines.iter().map(|l| l.spent_minor).sum::<i64>() + uncategorized;
     Ok(BudgetMonth {
+        space_id: space,
         month: start,
         currency,
         lines,
@@ -423,7 +429,8 @@ async fn expense_category(db: &PgPool, household_id: Uuid, category_id: Uuid) ->
 /// Set a category's monthly amount, and turn rollover on (from `today`'s month) or off.
 pub async fn set(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
+    space: Uuid,
     category_id: Uuid,
     input: SetBudget,
     today: NaiveDate,
@@ -431,11 +438,13 @@ pub async fn set(
     if input.amount_minor < 0 {
         return Err(Error::validation("amount cannot be negative"));
     }
+    v.require_edit(space)?;
+    let household_id = v.household_id;
     expense_category(db, household_id, category_id).await?;
     sqlx::query(
-        "INSERT INTO budgets (id, household_id, category_id, amount_minor, rollover_since)
-         VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN $6::date END)
-         ON CONFLICT (category_id) DO UPDATE SET amount_minor = EXCLUDED.amount_minor,
+        "INSERT INTO budgets (id, household_id, category_id, amount_minor, rollover_since, space_id)
+         VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN $6::date END, $8)
+         ON CONFLICT (space_id, category_id) DO UPDATE SET amount_minor = EXCLUDED.amount_minor,
              rollover_since = CASE
                  WHEN $7::bool IS NULL THEN budgets.rollover_since
                  WHEN $7 THEN coalesce(budgets.rollover_since, $6::date)
@@ -448,6 +457,7 @@ pub async fn set(
     .bind(input.rollover.unwrap_or(false))
     .bind(month_start(today))
     .bind(input.rollover)
+    .bind(space)
     .execute(db)
     .await?;
     Ok(())
@@ -455,14 +465,15 @@ pub async fn set(
 
 /// Stop planning a category monthly: its amount, month amounts and rollover go (planned items
 /// stay).
-pub async fn remove(db: &PgPool, household_id: Uuid, category_id: Uuid) -> Result<()> {
-    sqlx::query("DELETE FROM budgets WHERE household_id = $1 AND category_id = $2")
-        .bind(household_id)
+pub async fn remove(db: &PgPool, v: &Viewer, space: Uuid, category_id: Uuid) -> Result<()> {
+    v.require_edit(space)?;
+    sqlx::query("DELETE FROM budgets WHERE space_id = $1 AND category_id = $2")
+        .bind(space)
         .bind(category_id)
         .execute(db)
         .await?;
-    sqlx::query("DELETE FROM budget_months WHERE household_id = $1 AND category_id = $2")
-        .bind(household_id)
+    sqlx::query("DELETE FROM budget_months WHERE space_id = $1 AND category_id = $2")
+        .bind(space)
         .bind(category_id)
         .execute(db)
         .await?;
@@ -472,7 +483,8 @@ pub async fn remove(db: &PgPool, household_id: Uuid, category_id: Uuid) -> Resul
 /// A different amount for one month.
 pub async fn set_month(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
+    space: Uuid,
     category_id: Uuid,
     month: NaiveDate,
     amount_minor: i64,
@@ -480,17 +492,20 @@ pub async fn set_month(
     if amount_minor < 0 {
         return Err(Error::validation("amount cannot be negative"));
     }
-    expense_category(db, household_id, category_id).await?;
+    v.require_edit(space)?;
+    expense_category(db, v.household_id, category_id).await?;
     sqlx::query(
-        "INSERT INTO budget_months (id, household_id, category_id, month, amount_minor)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (category_id, month) DO UPDATE SET amount_minor = EXCLUDED.amount_minor",
+        "INSERT INTO budget_months (id, household_id, category_id, month, amount_minor, space_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (space_id, category_id, month)
+         DO UPDATE SET amount_minor = EXCLUDED.amount_minor",
     )
     .bind(new_id())
-    .bind(household_id)
+    .bind(v.household_id)
     .bind(category_id)
     .bind(month_start(month))
     .bind(amount_minor)
+    .bind(space)
     .execute(db)
     .await?;
     Ok(())
@@ -499,14 +514,16 @@ pub async fn set_month(
 /// Back to the monthly amount for that month.
 pub async fn clear_month(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
+    space: Uuid,
     category_id: Uuid,
     month: NaiveDate,
 ) -> Result<()> {
+    v.require_edit(space)?;
     sqlx::query(
-        "DELETE FROM budget_months WHERE household_id = $1 AND category_id = $2 AND month = $3",
+        "DELETE FROM budget_months WHERE space_id = $1 AND category_id = $2 AND month = $3",
     )
-    .bind(household_id)
+    .bind(space)
     .bind(category_id)
     .bind(month_start(month))
     .execute(db)
@@ -519,6 +536,8 @@ pub async fn clear_month(
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct BudgetItem {
     pub id: Uuid,
+    /// The space whose budget plans it.
+    pub space_id: Uuid,
     pub category_id: Uuid,
     pub name: String,
     pub amount_minor: i64,
@@ -555,7 +574,8 @@ pub struct UpdateBudgetItem {
     pub spread: Option<bool>,
 }
 
-const ITEM_COLUMNS: &str = "id, category_id, name, amount_minor, month, repeat, spread, starts";
+const ITEM_COLUMNS: &str =
+    "id, space_id, category_id, name, amount_minor, month, repeat, spread, starts";
 
 fn clean_item(name: &str, amount: i64, repeat: &str) -> Result<String> {
     let name = name.trim();
@@ -579,21 +599,25 @@ fn starts(month: NaiveDate, spread: bool, today: NaiveDate) -> NaiveDate {
     if spread { now.min(due) } else { due }
 }
 
-pub async fn list_items(db: &PgPool, household_id: Uuid) -> Result<Vec<BudgetItem>> {
+/// The planned costs of `space` (the caller checked the viewer sees it).
+pub async fn list_items(db: &PgPool, space: Uuid) -> Result<Vec<BudgetItem>> {
     Ok(sqlx::query_as::<_, BudgetItem>(&format!(
-        "SELECT {ITEM_COLUMNS} FROM budget_items WHERE household_id = $1 ORDER BY month, name"
+        "SELECT {ITEM_COLUMNS} FROM budget_items WHERE space_id = $1 ORDER BY month, name"
     ))
-    .bind(household_id)
+    .bind(space)
     .fetch_all(db)
     .await?)
 }
 
-async fn get_item(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<BudgetItem> {
+/// A planned cost in a space the viewer sees (404 otherwise).
+async fn get_item(db: &PgPool, v: &Viewer, id: Uuid) -> Result<BudgetItem> {
     sqlx::query_as::<_, BudgetItem>(&format!(
-        "SELECT {ITEM_COLUMNS} FROM budget_items WHERE id = $1 AND household_id = $2"
+        "SELECT {ITEM_COLUMNS} FROM budget_items WHERE id = $1 AND household_id = $2 AND {}",
+        Viewer::sql("space_id", 3)
     ))
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| Error::not_found("planned cost"))
@@ -601,19 +625,21 @@ async fn get_item(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<BudgetIte
 
 pub async fn add_item(
     db: &PgPool,
-    household_id: Uuid,
-    user_id: Uuid,
+    v: &Viewer,
+    space: Uuid,
     input: NewBudgetItem,
     today: NaiveDate,
 ) -> Result<BudgetItem> {
+    v.require_edit(space)?;
+    let household_id = v.household_id;
     let repeat = input.repeat.unwrap_or_else(|| "once".into());
     let name = clean_item(&input.name, input.amount_minor, &repeat)?;
     expense_category(db, household_id, input.category_id).await?;
     let id = new_id();
     sqlx::query(
         "INSERT INTO budget_items (id, household_id, category_id, name, amount_minor, month,
-                                   repeat, spread, starts, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                                   repeat, spread, starts, created_by, space_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(id)
     .bind(household_id)
@@ -624,20 +650,23 @@ pub async fn add_item(
     .bind(&repeat)
     .bind(input.spread)
     .bind(starts(input.month, input.spread, today))
-    .bind(user_id)
+    .bind(v.user_id)
+    .bind(space)
     .execute(db)
     .await?;
-    get_item(db, household_id, id).await
+    get_item(db, v, id).await
 }
 
 pub async fn update_item(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     id: Uuid,
     input: UpdateBudgetItem,
     today: NaiveDate,
 ) -> Result<BudgetItem> {
-    let cur = get_item(db, household_id, id).await?;
+    let household_id = v.household_id;
+    let cur = get_item(db, v, id).await?;
+    v.require_edit(cur.space_id)?;
     let repeat = input.repeat.unwrap_or(cur.repeat.clone());
     let amount = input.amount_minor.unwrap_or(cur.amount_minor);
     let name = clean_item(input.name.as_deref().unwrap_or(&cur.name), amount, &repeat)?;
@@ -669,26 +698,27 @@ pub async fn update_item(
     .bind(start)
     .execute(db)
     .await?;
-    get_item(db, household_id, id).await
+    get_item(db, v, id).await
 }
 
-pub async fn delete_item(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
-    let r = sqlx::query("DELETE FROM budget_items WHERE id = $1 AND household_id = $2")
+pub async fn delete_item(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    let cur = get_item(db, v, id).await?;
+    v.require_edit(cur.space_id)?;
+    sqlx::query("DELETE FROM budget_items WHERE id = $1")
         .bind(id)
-        .bind(household_id)
         .execute(db)
         .await?;
-    if r.rows_affected() == 0 {
-        return Err(Error::not_found("planned cost"));
-    }
     Ok(())
 }
 
+/// From the spending on `space`'s accounts.
 pub async fn suggestions(
     db: &PgPool,
     v: &Viewer,
+    space: Uuid,
     today: NaiveDate,
 ) -> Result<Vec<BudgetSuggestion>> {
+    let v = &v.narrow(space);
     let household_id = v.household_id;
     let currency = currency(db, household_id).await?;
     let unit = 10_i64.pow(money::currency_digits(&currency));
@@ -714,12 +744,15 @@ pub async fn suggestions(
     .await?)
 }
 
+/// Spending and income on `space`'s accounts.
 pub async fn history(
     db: &PgPool,
     v: &Viewer,
+    space: Uuid,
     until: NaiveDate,
     months: u32,
 ) -> Result<Vec<MonthTotals>> {
+    let v = &v.narrow(space);
     let household_id = v.household_id;
     let currency = currency(db, household_id).await?;
     let last = month_start(until);

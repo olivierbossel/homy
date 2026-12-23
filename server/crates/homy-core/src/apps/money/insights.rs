@@ -807,12 +807,14 @@ pub struct MonthReview {
     pub largest: Vec<ReviewPayment>,
 }
 
-pub async fn review(db: &PgPool, v: &Viewer, month: NaiveDate) -> Result<MonthReview> {
+/// The month of `space`: its budget and the spending on its accounts.
+pub async fn review(db: &PgPool, v: &Viewer, space: Uuid, month: NaiveDate) -> Result<MonthReview> {
+    let v = &v.narrow(space);
     let month = month_start(month);
     let end = month_end(month);
     let prev = month - Months::new(1);
-    let now = budget::month(db, v, month, end).await?;
-    let before = budget::month(db, v, prev, month_end(prev)).await?;
+    let now = budget::month(db, v, space, month, end).await?;
+    let before = budget::month(db, v, space, prev, month_end(prev)).await?;
     let cats = accounts::list_categories(db, v.household_id).await?;
     let previous: HashMap<Uuid, i64> = before
         .lines
@@ -1147,7 +1149,9 @@ async fn notify(
     if s.monthly_review && today.day() <= 3 && local.hour() >= 9 {
         let month = month_start(today) - Months::new(1);
         let key = format!("review:{}", month.format("%Y-%m"));
-        let r = review(db, &v, month).await?;
+        // The review of the member's default space, as the app opens it.
+        let space = v.view_space(db, None).await?;
+        let r = review(db, &v, space, month).await?;
         if let Some(text) = review_text(&r, &lang)
             && !claim(db, hid, uid, &[key]).await?.is_empty()
             && digests::deliver(db, apis, hid, uid, &text).await? > 0

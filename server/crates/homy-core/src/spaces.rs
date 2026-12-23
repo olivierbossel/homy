@@ -1161,6 +1161,119 @@ pub async fn purge(
     Ok(())
 }
 
+// ---------- Scoped views and named spaces ----------
+
+impl Viewer {
+    /// The one space a scoped view (a budget, the Money overview) reads: `space`, or the member's
+    /// default space when absent. 404 when the member doesn't see it.
+    pub async fn view_space(&self, db: &PgPool, space: Option<Space>) -> Result<Uuid> {
+        let space = match space {
+            Some(s) => s,
+            None => default_space(db, self.user_id).await?,
+        };
+        let id = match space {
+            Space::Family => self.family(db).await?,
+            Space::Mine => match self.personal() {
+                Some(id) => id,
+                None => self.family(db).await?,
+            },
+            Space::Id(id) => id,
+        };
+        if !self.can_see(id) {
+            return Err(Error::not_found("space"));
+        }
+        Ok(id)
+    }
+
+    /// The same member seeing only `space`, with the role they have there: queries that filter
+    /// with [`Viewer::sql`] then count that space alone.
+    pub fn narrow(&self, space: Uuid) -> Viewer {
+        let editable = self.can_edit(space);
+        let mut v = self.clone();
+        let a = v.access.get_or_insert_with(Access::default);
+        a.visible = vec![space];
+        a.editable = if editable { vec![space] } else { Vec::new() };
+        v
+    }
+}
+
+/// A member of a space being created.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct NewSpaceMember {
+    pub user_id: Uuid,
+    /// `edit` (default) or `read`.
+    #[serde(default = "edit_role")]
+    pub role: String,
+}
+
+fn edit_role() -> String {
+    "edit".into()
+}
+
+/// Create a named shared space up front ("Parents"), before anything is in it. The caller is
+/// always in it, with `edit`. Several named spaces may have the same people; sharing an item with
+/// a set of members ([`for_members`]) keeps finding the oldest one.
+pub async fn create(
+    db: &PgPool,
+    viewer: &Viewer,
+    name: &str,
+    members: &[NewSpaceMember],
+) -> Result<SpaceInfo> {
+    let me = viewer
+        .user_id
+        .ok_or_else(|| Error::validation("only members create spaces"))?;
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(Error::validation("a name has 1 to 80 characters"));
+    }
+    let all = household_users(db, viewer.household_id).await?;
+    let mut rows: Vec<(Uuid, &str)> = vec![(me, "edit")];
+    for m in members {
+        if !matches!(m.role.as_str(), "edit" | "read") {
+            return Err(Error::validation("role is edit or read"));
+        }
+        if !all.iter().any(|(id, _)| *id == m.user_id) {
+            return Err(Error::validation(format!("{} is not a member", m.user_id)));
+        }
+        if !rows.iter().any(|(u, _)| *u == m.user_id) {
+            rows.push((m.user_id, m.role.as_str()));
+        }
+    }
+    if rows.len() < 2 {
+        return Err(Error::validation(
+            "a shared space needs at least one other member",
+        ));
+    }
+    let mut tx = db.begin().await?;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO spaces (household_id, kind, name, created_by)
+         VALUES ($1, 'shared', $2, $3) RETURNING id",
+    )
+    .bind(viewer.household_id)
+    .bind(name)
+    .bind(me)
+    .fetch_one(&mut *tx)
+    .await?;
+    for (user_id, role) in &rows {
+        sqlx::query(
+            "INSERT INTO space_members (space_id, user_id, role, added_by) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(id)
+        .bind(user_id)
+        .bind(role)
+        .bind(me)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    let mut v = viewer.clone();
+    if let Some(a) = v.access.as_mut() {
+        a.visible.push(id);
+        a.editable.push(id);
+    }
+    get(db, &v, id).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

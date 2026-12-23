@@ -1,6 +1,6 @@
 //! Assistant tools of the Budget app.
 
-use crate::assistant::{ToolCtx, amount, obj, parse, spec};
+use crate::assistant::{ToolCtx, amount, obj, parse, space_schema, spec, tool_space};
 use crate::error::{Error, Result};
 use crate::{accounts, budget};
 use chrono::NaiveDate;
@@ -16,9 +16,14 @@ pub const WRITES: &[&str] = &[];
 pub fn tools() -> Vec<ToolSpec> {
     vec![spec(
         "budget",
-        "Monthly budget: planned and spent per category, income, and days elapsed.",
+        "Monthly budget of one space: planned and spent per category, income, and days \
+         elapsed. Each space (mine, family, a shared space) has its own budget, counted over its \
+         own accounts; default the member's default space.",
         obj(
-            json!({"month": {"type": "string", "description": "YYYY-MM; default this month"}}),
+            json!({
+                "month": {"type": "string", "description": "YYYY-MM; default this month"},
+                "space": space_schema()
+            }),
             &[],
         ),
     )]
@@ -27,6 +32,16 @@ pub fn tools() -> Vec<ToolSpec> {
 #[derive(Deserialize)]
 struct BudgetInput {
     month: Option<String>,
+    space: Option<String>,
+}
+
+/// The space a budget tool reads: the one the member named, or their default space.
+pub(crate) async fn budget_space(ctx: &ToolCtx<'_>, word: Option<&str>) -> Result<Uuid> {
+    let space = match word.map(str::trim).filter(|w| !w.is_empty()) {
+        Some(w) => Some(tool_space(ctx, w).await?),
+        None => None,
+    };
+    ctx.viewer.view_space(ctx.db, space).await
 }
 
 pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> {
@@ -39,7 +54,8 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     .map_err(|_| Error::validation("month must be YYYY-MM"))?,
                 None => budget::month_start(today),
             };
-            let b = budget::month(ctx.db, &ctx.viewer, month, today).await?;
+            let space = budget_space(ctx, i.space.as_deref()).await?;
+            let b = budget::month(ctx.db, &ctx.viewer, space, month, today).await?;
             let names: HashMap<Uuid, String> = accounts::list_categories(ctx.db, ctx.household_id)
                 .await?
                 .into_iter()
@@ -47,6 +63,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 .collect();
             let c = &b.currency;
             Ok(json!({
+                "space": ctx.viewer.word(space),
                 "month": b.month.format("%Y-%m").to_string(),
                 "planned": amount(b.planned_minor, c),
                 "spent_in_budgeted_categories": amount(b.spent_planned_minor, c),
@@ -69,8 +86,17 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
 /// This month's budget for the assistant's overview.
 pub async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
     let today = ctx.today();
-    let month = budget::month(ctx.db, &ctx.viewer, budget::month_start(today), today).await?;
+    let space = budget_space(ctx, None).await?;
+    let month = budget::month(
+        ctx.db,
+        &ctx.viewer,
+        space,
+        budget::month_start(today),
+        today,
+    )
+    .await?;
     Ok(json!({
+        "space": ctx.viewer.word(space),
         "planned": amount(month.planned_minor, &month.currency),
         "spent": amount(month.spent_minor, &month.currency),
         "income": amount(month.income_minor, &month.currency),

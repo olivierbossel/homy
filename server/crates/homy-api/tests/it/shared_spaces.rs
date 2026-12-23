@@ -464,3 +464,204 @@ async fn the_assistant_keeps_to_the_members_spaces(db: PgPool) {
     let (text, _) = tool(&app, &dad, "list_bills", json!({})).await;
     assert!(text.contains("Watchmaker"), "{text}");
 }
+
+async fn category(app: &Router, t: &str, key: &str) -> String {
+    let c = send(app, "GET", "/api/categories", Some(t), None).await;
+    items(&c.json).iter().find(|c| c["key"] == key).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+async fn spend(app: &Router, t: &str, space: &str, name: &str, amount: i64, cat: &str) {
+    let r = send(
+        app,
+        "POST",
+        "/api/accounts",
+        Some(t),
+        Some(json!({"name": name, "space": space})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let acc = r.json["id"].as_str().unwrap().to_string();
+    let r = send(
+        app,
+        "POST",
+        "/api/transactions",
+        Some(t),
+        Some(json!({
+            "account_id": acc, "booked_on": "2026-12-05", "amount_minor": amount,
+            "description": "x", "category_id": cat
+        })),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn named_spaces_created_up_front(db: PgPool) {
+    let app = test_app(db);
+    let [(mom, _), (_dad, dad_id), (_lea, _)] = household(&app).await;
+
+    let r = send(
+        &app,
+        "POST",
+        "/api/spaces",
+        Some(&mom),
+        Some(json!({"name": " Parents ", "members": [{"user_id": dad_id, "role": "read"}]})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_eq!(r.json["kind"], "shared");
+    assert_eq!(r.json["name"], "Parents");
+    assert_eq!(r.json["role"], "edit");
+    let roles: Vec<_> = r.json["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["role"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(roles.len(), 2);
+    assert!(roles.contains(&"read".to_string()));
+    let parents = r.json["id"].as_str().unwrap().to_string();
+
+    // A second space for the same people is its own space; sharing with Dad keeps the oldest.
+    let r = send(
+        &app,
+        "POST",
+        "/api/spaces",
+        Some(&mom),
+        Some(json!({"name": "Taxes", "members": [{"user_id": dad_id}]})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_ne!(r.json["id"], parents.as_str());
+    let r = send(
+        &app,
+        "POST",
+        "/api/spaces/for",
+        Some(&mom),
+        Some(json!({"members": [dad_id]})),
+    )
+    .await;
+    assert_eq!(r.json["id"], parents.as_str());
+
+    for bad in [
+        json!({"name": "Alone", "members": []}),
+        json!({"name": "  ", "members": [{"user_id": dad_id}]}),
+        json!({"name": "Odd", "members": [{"user_id": dad_id, "role": "owner"}]}),
+        json!({"name": "Stranger", "members": [{"user_id": uuid::Uuid::new_v4()}]}),
+    ] {
+        let r = send(&app, "POST", "/api/spaces", Some(&mom), Some(bad.clone())).await;
+        assert_eq!(r.status, 400, "{bad} {:?}", r.json);
+    }
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn each_space_has_its_own_budget(db: PgPool) {
+    let app = test_app(db);
+    let [(mom, _), (dad, dad_id), (lea, _)] = household(&app).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/spaces",
+        Some(&mom),
+        Some(json!({"name": "Parents", "members": [{"user_id": dad_id, "role": "read"}]})),
+    )
+    .await;
+    let parents = r.json["id"].as_str().unwrap().to_string();
+    let groceries = category(&app, &mom, "groceries").await;
+    spend(&app, &mom, &parents, "Parents' account", -500, &groceries).await;
+    spend(&app, &mom, "family", "Joint", -300, &groceries).await;
+    spend(&app, &lea, "mine", "Léa's", -40, &groceries).await;
+
+    let r = send(
+        &app,
+        "PUT",
+        &format!("/api/budget/{groceries}?space={parents}"),
+        Some(&mom),
+        Some(json!({"amount_minor": 1000})),
+    )
+    .await;
+    assert_eq!(r.status, 204, "{:?}", r.json);
+
+    // Mom and Dad see the same Parents budget, counted on the Parents account only.
+    let url = format!("/api/budget?month=2026-12&space={parents}");
+    for t in [&mom, &dad] {
+        let b = send(&app, "GET", &url, Some(t), None).await;
+        assert_eq!(b.status, 200, "{:?}", b.json);
+        assert_eq!(b.json["space_id"], parents.as_str());
+        assert_eq!(b.json["spent_minor"], 500);
+        assert_eq!(b.json["planned_minor"], 1000);
+    }
+    // Léa isn't in it; Dad only reads it.
+    assert_eq!(send(&app, "GET", &url, Some(&lea), None).await.status, 404);
+    let r = send(
+        &app,
+        "PUT",
+        &format!("/api/budget/{groceries}?space={parents}"),
+        Some(&dad),
+        Some(json!({"amount_minor": 1})),
+    )
+    .await;
+    assert_eq!(r.status, 403);
+
+    // The Family budget is the same for everyone, and has no Parents plan.
+    for t in [&mom, &dad, &lea] {
+        let b = send(&app, "GET", "/api/budget?month=2026-12", Some(t), None).await;
+        assert_eq!(b.json["spent_minor"], 300, "{:?}", b.json);
+        assert_eq!(b.json["planned_minor"], 0);
+    }
+    let b = send(
+        &app,
+        "GET",
+        "/api/budget?month=2026-12&space=mine",
+        Some(&lea),
+        None,
+    )
+    .await;
+    assert_eq!(b.json["spent_minor"], 40);
+
+    // Planned costs belong to the space too.
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/budget/items?space={parents}"),
+        Some(&mom),
+        Some(json!({"category_id": groceries, "name": "Party", "amount_minor": 9000, "month": "2027-01-01"})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_eq!(r.json["space_id"], parents.as_str());
+    let item = r.json["id"].as_str().unwrap().to_string();
+    let path = format!("/api/budget/items/{item}");
+    let r = send(
+        &app,
+        "PATCH",
+        &path,
+        Some(&dad),
+        Some(json!({"amount_minor": 1})),
+    )
+    .await;
+    assert_eq!(r.status, 403);
+    assert_eq!(
+        send(&app, "DELETE", &path, Some(&lea), None).await.status,
+        404
+    );
+    let r = send(&app, "GET", "/api/budget/items", Some(&mom), None).await;
+    assert!(items(&r.json).is_empty(), "Family has no planned costs");
+
+    // Totals follow the space; lists can be filtered by one.
+    let nw = format!("/api/money/net-worth?space={parents}");
+    assert_eq!(send(&app, "GET", &nw, Some(&lea), None).await.status, 404);
+    assert_eq!(send(&app, "GET", &nw, Some(&dad), None).await.status, 200);
+    let f = send(
+        &app,
+        "GET",
+        &format!("/api/money/forecast?space={parents}"),
+        Some(&dad),
+        None,
+    )
+    .await;
+    assert_eq!(f.status, 200, "{:?}", f.json);
+}

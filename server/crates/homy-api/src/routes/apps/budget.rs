@@ -11,6 +11,7 @@ use homy_core::{
         self, BudgetItem, BudgetMonth, BudgetSuggestion, MonthTotals, NewBudgetItem, SetBudget,
         SetBudgetMonth, UpdateBudgetItem,
     },
+    spaces::Space,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -42,6 +43,15 @@ struct MonthParams {
     today: Option<NaiveDate>,
     /// History length in months (default 6).
     months: Option<u32>,
+    /// Whose budget: `mine`, `family` or a space id; the member's default space when absent.
+    space: Option<Space>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct SpaceParams {
+    /// Whose budget: `mine`, `family` or a space id; the member's default space when absent.
+    space: Option<Space>,
 }
 
 impl MonthParams {
@@ -63,8 +73,9 @@ async fn get_budget(
     a: Auth,
     Query(p): Query<MonthParams>,
 ) -> Result<Json<BudgetMonth>> {
+    let space = a.view_space(&s.db, p.space).await?;
     Ok(Json(
-        budget::month(&s.db, &a.viewer(), p.month()?, p.today()).await?,
+        budget::month(&s.db, &a.viewer(), space, p.month()?, p.today()).await?,
     ))
 }
 
@@ -76,8 +87,9 @@ async fn budget_suggestions(
     a: Auth,
     Query(p): Query<MonthParams>,
 ) -> Result<Json<Vec<BudgetSuggestion>>> {
+    let space = a.view_space(&s.db, p.space).await?;
     Ok(Json(
-        budget::suggestions(&s.db, &a.viewer(), p.month()?).await?,
+        budget::suggestions(&s.db, &a.viewer(), space, p.month()?).await?,
     ))
 }
 
@@ -89,49 +101,59 @@ async fn budget_history(
     a: Auth,
     Query(p): Query<MonthParams>,
 ) -> Result<Json<Vec<MonthTotals>>> {
+    let space = a.view_space(&s.db, p.space).await?;
+    let months = p.months.unwrap_or(6);
     Ok(Json(
-        budget::history(&s.db, &a.viewer(), p.month()?, p.months.unwrap_or(6)).await?,
+        budget::history(&s.db, &a.viewer(), space, p.month()?, months).await?,
     ))
 }
 
 /// Set a category's monthly amount; `rollover` carries what is left into the next months.
 #[utoipa::path(put, path = "/budget/{category_id}", tag = "budget", request_body = SetBudget,
-    responses((status = 204)))]
+    params(SpaceParams), responses((status = 204), (status = 403)))]
 async fn set_budget(
     State(s): State<AppState>,
     a: Auth,
     Path(category_id): Path<Uuid>,
+    Query(q): Query<SpaceParams>,
     Json(input): Json<SetBudget>,
 ) -> Result<StatusCode> {
     let today = Utc::now().date_naive();
-    budget::set(&s.db, a.household_id, category_id, input, today).await?;
+    let space = a.view_space(&s.db, q.space).await?;
+    budget::set(&s.db, &a.viewer(), space, category_id, input, today).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Stop planning a category monthly (its month amounts too; planned costs stay).
-#[utoipa::path(delete, path = "/budget/{category_id}", tag = "budget", responses((status = 204)))]
+#[utoipa::path(delete, path = "/budget/{category_id}", tag = "budget", params(SpaceParams),
+    responses((status = 204), (status = 403)))]
 async fn remove_budget(
     State(s): State<AppState>,
     a: Auth,
     Path(category_id): Path<Uuid>,
+    Query(q): Query<SpaceParams>,
 ) -> Result<StatusCode> {
-    budget::remove(&s.db, a.household_id, category_id).await?;
+    let space = a.view_space(&s.db, q.space).await?;
+    budget::remove(&s.db, &a.viewer(), space, category_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// A different amount for one month (`YYYY-MM`).
 #[utoipa::path(put, path = "/budget/{category_id}/months/{month}", tag = "budget",
-    request_body = SetBudgetMonth, responses((status = 204)))]
+    request_body = SetBudgetMonth, params(SpaceParams), responses((status = 204), (status = 403)))]
 async fn set_budget_month(
     State(s): State<AppState>,
     a: Auth,
     Path((category_id, month)): Path<(Uuid, String)>,
+    Query(q): Query<SpaceParams>,
     Json(input): Json<SetBudgetMonth>,
 ) -> Result<StatusCode> {
     let month = parse_month(&month)?;
+    let space = a.view_space(&s.db, q.space).await?;
     budget::set_month(
         &s.db,
-        a.household_id,
+        &a.viewer(),
+        space,
         category_id,
         month,
         input.amount_minor,
@@ -142,33 +164,42 @@ async fn set_budget_month(
 
 /// Back to the monthly amount for that month.
 #[utoipa::path(delete, path = "/budget/{category_id}/months/{month}", tag = "budget",
-    responses((status = 204)))]
+    params(SpaceParams), responses((status = 204), (status = 403)))]
 async fn clear_budget_month(
     State(s): State<AppState>,
     a: Auth,
     Path((category_id, month)): Path<(Uuid, String)>,
+    Query(q): Query<SpaceParams>,
 ) -> Result<StatusCode> {
     let month = parse_month(&month)?;
-    budget::clear_month(&s.db, a.household_id, category_id, month).await?;
+    let space = a.view_space(&s.db, q.space).await?;
+    budget::clear_month(&s.db, &a.viewer(), space, category_id, month).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Yearly and one-off costs planned in the budget.
-#[utoipa::path(get, path = "/budget/items", tag = "budget",
+#[utoipa::path(get, path = "/budget/items", tag = "budget", params(SpaceParams),
     responses((status = 200, body = Vec<BudgetItem>)))]
-async fn list_budget_items(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<BudgetItem>>> {
-    Ok(Json(budget::list_items(&s.db, a.household_id).await?))
+async fn list_budget_items(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(q): Query<SpaceParams>,
+) -> Result<Json<Vec<BudgetItem>>> {
+    let space = a.view_space(&s.db, q.space).await?;
+    Ok(Json(budget::list_items(&s.db, space).await?))
 }
 
 #[utoipa::path(post, path = "/budget/items", tag = "budget", request_body = NewBudgetItem,
-    responses((status = 201, body = BudgetItem)))]
+    params(SpaceParams), responses((status = 201, body = BudgetItem), (status = 403)))]
 async fn add_budget_item(
     State(s): State<AppState>,
     a: Auth,
+    Query(q): Query<SpaceParams>,
     Json(input): Json<NewBudgetItem>,
 ) -> Result<(StatusCode, Json<BudgetItem>)> {
     let today = Utc::now().date_naive();
-    let item = budget::add_item(&s.db, a.household_id, a.user_id, input, today).await?;
+    let space = a.view_space(&s.db, q.space).await?;
+    let item = budget::add_item(&s.db, &a.viewer(), space, input, today).await?;
     Ok((StatusCode::CREATED, Json(item)))
 }
 
@@ -182,7 +213,7 @@ async fn update_budget_item(
 ) -> Result<Json<BudgetItem>> {
     let today = Utc::now().date_naive();
     Ok(Json(
-        budget::update_item(&s.db, a.household_id, id, input, today).await?,
+        budget::update_item(&s.db, &a.viewer(), id, input, today).await?,
     ))
 }
 
@@ -192,6 +223,6 @@ async fn delete_budget_item(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    budget::delete_item(&s.db, a.household_id, id).await?;
+    budget::delete_item(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

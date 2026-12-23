@@ -487,8 +487,19 @@ async fn private_accounts(db: PgPool) {
     assert_eq!(tx.json["total"], 1);
     let b = send(&app, "GET", "/api/budget?month=2026-12", Some(&t), None).await;
     assert_eq!(b.json["spent_minor"], 300, "{:?}", b.json);
+    // Each space has its own budget: the Family's counts the Joint account for both of them,
+    // Ana's own counts her own account.
     let b = send(&app, "GET", "/api/budget?month=2026-12", Some(&ana), None).await;
-    assert_eq!(b.json["spent_minor"], 1000);
+    assert_eq!(b.json["spent_minor"], 300);
+    let b = send(
+        &app,
+        "GET",
+        "/api/budget?month=2026-12&space=mine",
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert_eq!(b.json["spent_minor"], 700);
 
     // Moving it to the Family shares it.
     let r = send(

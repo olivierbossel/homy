@@ -160,6 +160,8 @@ pub struct NetWorthQuery {
     /// How many months to show, this one included (default 12).
     pub months: Option<u32>,
     pub today: Option<NaiveDate>,
+    /// Whose net worth: `mine`, `family` or a space id; the member's default space when absent.
+    pub space: Option<homy_core::spaces::Space>,
 }
 
 /// Net worth at the end of each month, from the balances banks stated.
@@ -170,8 +172,10 @@ async fn net_worth(
     a: Auth,
     Query(q): Query<NetWorthQuery>,
 ) -> Result<Json<NetWorth>> {
+    let space = a.view_space(&s.db, q.space).await?;
+    let v = a.viewer().narrow(space);
     Ok(Json(
-        networth::net_worth(&s.db, &a.viewer(), today(q.today), q.months.unwrap_or(12)).await?,
+        networth::net_worth(&s.db, &v, today(q.today), q.months.unwrap_or(12)).await?,
     ))
 }
 

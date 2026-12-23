@@ -10,6 +10,7 @@ use chrono::NaiveDate;
 use homy_core::{
     Error, Result,
     apps::money::insights::{self, Alert, Forecast, MoneySettings, MonthReview},
+    spaces::Space,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -29,6 +30,8 @@ pub fn router() -> OpenApiRouter<AppState> {
 pub struct Today {
     /// The client's local date (defaults to today in UTC).
     pub today: Option<NaiveDate>,
+    /// Only this space (`mine`, `family` or a space id); every space the member sees when absent.
+    pub space: Option<Space>,
 }
 
 fn today(q: &Today) -> NaiveDate {
@@ -44,9 +47,8 @@ async fn money_forecast(
     a: Auth,
     Query(q): Query<Today>,
 ) -> Result<Json<Forecast>> {
-    Ok(Json(
-        insights::forecast(&s.db, &a.viewer(), today(&q)).await?,
-    ))
+    let v = a.viewer_in(&s.db, q.space).await?;
+    Ok(Json(insights::forecast(&s.db, &v, today(&q)).await?))
 }
 
 /// What stands out in the member's money, newest first, without the ones they dismissed.
@@ -58,8 +60,9 @@ async fn money_alerts(
     Query(q): Query<Today>,
 ) -> Result<Json<Vec<Alert>>> {
     let settings = insights::settings(&s.db, a.household_id, a.user_id).await?;
+    let v = a.viewer_in(&s.db, q.space).await?;
     Ok(Json(
-        insights::alerts(&s.db, &a.viewer(), today(&q), &settings).await?,
+        insights::alerts(&s.db, &v, today(&q), &settings).await?,
     ))
 }
 
@@ -85,6 +88,8 @@ async fn dismiss_money_alert(
 pub struct ReviewQuery {
     /// `YYYY-MM`; defaults to last month.
     pub month: Option<String>,
+    /// Whose month: `mine`, `family` or a space id; the member's default space when absent.
+    pub space: Option<Space>,
 }
 
 /// A month in review: spending against the plan and the month before, where it went, the
@@ -104,7 +109,10 @@ async fn money_review(
             chrono::Datelike::with_day0(&t, 0).unwrap_or(t) - chrono::Months::new(1)
         }
     };
-    Ok(Json(insights::review(&s.db, &a.viewer(), month).await?))
+    let space = a.view_space(&s.db, q.space).await?;
+    Ok(Json(
+        insights::review(&s.db, &a.viewer(), space, month).await?,
+    ))
 }
 
 /// My Money settings: alerts and what goes to my chats.
