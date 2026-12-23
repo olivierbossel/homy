@@ -203,3 +203,68 @@ export function useRevokeFeed() {
 export function feedUrl(serverUrl: string, token: string): string {
   return `${serverUrl.replace(/\/$/, "")}/api/calendar/feed.ics?token=${encodeURIComponent(token)}`;
 }
+
+// ---------------------------------------------------------------- devices (CalDAV)
+
+export type AppPassword = Schemas["ApiToken"];
+
+/** CalDAV address devices sign in to; the user name is the member's email. */
+export function davUrl(serverUrl: string): string {
+  return `${serverUrl.replace(/\/$/, "")}/dav/`;
+}
+
+/** My app passwords: one per device or app that syncs my calendars over CalDAV. */
+export function useAppPasswords() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "app-passwords"],
+    queryFn: async () => unwrap(await api.GET("/api/calendar/app-passwords")),
+  });
+}
+
+/** Create an app password; its secret is only returned here. */
+export function useCreateAppPassword() {
+  return useCalendarMutation(async (api, name: string) =>
+    unwrap(await api.POST("/api/calendar/app-passwords", { body: { name } })),
+  );
+}
+
+export function useRevokeAppPassword() {
+  return useCalendarMutation(async (api, id: string) =>
+    unwrap(await api.DELETE("/api/calendar/app-passwords/{id}", { params: { path: { id } } })),
+  );
+}
+
+// ---------------------------------------------------------------- reminders
+
+/** Reminder presets, in minutes before the event starts. */
+export const REMINDER_PRESETS = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080] as const;
+/** The server keeps at most this many reminders per event, up to four weeks ahead. */
+export const MAX_REMINDERS = 5;
+export const MAX_REMINDER_MINUTES = 40320;
+
+export type ReminderUnit = "minutes" | "hours" | "days" | "weeks";
+export const REMINDER_UNITS: Record<ReminderUnit, number> = {
+  minutes: 1,
+  hours: 60,
+  days: 1440,
+  weeks: 10080,
+};
+
+/** A reminder as a count and the largest unit that divides it; 0 is "at start". */
+export function reminderParts(minutes: number): { count: number; unit: ReminderUnit } {
+  for (const unit of ["weeks", "days", "hours"] as const) {
+    const size = REMINDER_UNITS[unit];
+    if (minutes > 0 && minutes % size === 0) return { count: minutes / size, unit };
+  }
+  return { count: minutes, unit: "minutes" };
+}
+
+/** Sorted, without duplicates, capped like the server does. */
+export function normalizeReminders(list: number[]): number[] {
+  return [...new Set(list)]
+    .filter((m) => Number.isInteger(m) && m >= 0 && m <= MAX_REMINDER_MINUTES)
+    .sort((a, b) => a - b)
+    .slice(0, MAX_REMINDERS);
+}

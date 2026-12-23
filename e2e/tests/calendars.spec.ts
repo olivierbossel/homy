@@ -72,7 +72,9 @@ test("the owner adds Family calendars, members add their own", async ({ browser 
   await page.reload();
   await expect(page.getByRole("button", { name: /Parents' evening/ })).toBeVisible();
   // Show it again by clicking the calendar.
-  await row(anaPage, "School").getByRole("button", { name: /School: Hidden/ }).click();
+  await row(anaPage, "School")
+    .getByRole("button", { name: /School: Hidden/ })
+    .click();
   await expect(anaPage.getByRole("button", { name: /Parents' evening/ })).toBeVisible();
 });
 
@@ -94,9 +96,7 @@ test("a calendar's context menu sets its agent access and deletes it", async ({ 
   await page.getByRole("option", { name: "No access" }).click();
   await expect(page.getByText("Saved").first()).toBeVisible();
   const cals = await api("GET", "/api/calendars", owner.token);
-  expect(cals.json.find((c: { name: string }) => c.name === "Surprises").agent_access).toBe(
-    "none",
-  );
+  expect(cals.json.find((c: { name: string }) => c.name === "Surprises").agent_access).toBe("none");
   await page.keyboard.press("Escape");
 
   // The default calendar offers no delete; Surprises does.

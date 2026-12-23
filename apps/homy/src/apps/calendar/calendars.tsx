@@ -73,6 +73,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { RemindersField } from "./reminders";
 
 /** CSS variables `--cal-bg` and `--cal-ink` for a calendar color, themed by `--cal-*` tokens. */
 export function calStyle(color: string | null | undefined): CSSProperties {
@@ -538,6 +539,13 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
               value={c.agent_access as AgentAccess}
               disabled={!canEdit}
               onChange={(agent_access) => save({ id: c.id, agent_access })}
+            />
+            <RemindersField
+              label={t("calendar.reminders.defaults")}
+              hint={t("calendar.reminders.defaultsHint")}
+              value={c.default_reminders}
+              disabled={!canEdit}
+              onChange={(default_reminders) => save({ id: c.id, default_reminders })}
             />
             <Button
               variant="outline"

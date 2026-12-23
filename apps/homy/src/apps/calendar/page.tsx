@@ -1,7 +1,6 @@
 import {
   type Calendar,
   type CalendarEvent,
-  feedUrl,
   formatDate,
   formatMoney,
   isoDay,
@@ -13,16 +12,12 @@ import {
   type Space,
   type SpaceFilter,
   useCalendar,
-  useCalendarFeed,
   useCalendars,
   useCreateEvent,
   useDefaultSpace,
   useDeleteEvent,
   useEvent,
   useImportIcs,
-  useRevokeFeed,
-  useRotateFeed,
-  useSession,
   useSkipOccurrence,
   useUpdateEvent,
 } from "@homy/core";
@@ -33,13 +28,12 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Copy,
-  Link2,
   Loader2,
   Lock,
   MapPin,
   Plus,
   Receipt,
+  RefreshCw,
   Repeat as RepeatIcon,
   SkipForward,
   Trash2,
@@ -83,6 +77,8 @@ import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { CalendarList, CalendarPicker, CalendarSettingsSheet, calStyle } from "./calendars";
+import { RemindersField } from "./reminders";
+import { SyncDialog } from "./sync";
 
 // ---------------------------------------------------------------- date helpers (local days)
 
@@ -233,10 +229,10 @@ export function CalendarPage() {
             variant="outline"
             className="h-11 rounded-full max-md:w-11 max-md:px-0 md:px-5"
             onClick={() => setFeedOpen(true)}
-            aria-label={t("calendar.subscribe")}
+            aria-label={t("calendar.sync.button")}
           >
-            <Link2 />
-            <span className="max-md:sr-only">{t("calendar.subscribe")}</span>
+            <RefreshCw />
+            <span className="max-md:sr-only">{t("calendar.sync.button")}</span>
           </Button>
           <Button
             className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
@@ -345,7 +341,7 @@ export function CalendarPage() {
 
       <EventSheet open={open} onClose={() => setOpen(null)} />
       <CalendarSettingsSheet c={settings} onClose={() => setSettingsOf(null)} />
-      <FeedDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
+      <SyncDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
     </div>
   );
 }
@@ -583,6 +579,8 @@ type Form = {
   location: string;
   notes: string;
   calendarId: string;
+  /** null on a new event until the member changes them: the calendar's defaults apply. */
+  reminders: number[] | null;
 };
 
 /** The default calendar of a space, from the list. */
@@ -611,6 +609,7 @@ function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
       location: "",
       notes: "",
       calendarId: defaultCal,
+      reminders: null,
     };
   }
   const s = localParts(ev.starts_at ?? "");
@@ -629,6 +628,7 @@ function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
     location: ev.location ?? "",
     notes: ev.notes ?? "",
     calendarId: ev.calendar_id ?? defaultCal,
+    reminders: ev.reminders ?? [],
   };
 }
 
@@ -702,6 +702,10 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
           ...(rrule === undefined ? {} : { rrule }),
           ...(f.calendarId &&
             f.calendarId !== existing.calendar_id && { calendar_id: f.calendarId }),
+          ...(f.reminders &&
+            f.reminders.join() !== (existing.reminders ?? []).join() && {
+              reminders: f.reminders,
+            }),
         },
         { onSuccess: onClose, onError },
       );
@@ -711,6 +715,7 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
           ...body,
           rrule: rrule ?? null,
           ...(f.calendarId ? { calendar_id: f.calendarId } : { space: defaultSpace }),
+          ...(f.reminders && { reminders: f.reminders }),
         },
         { onSuccess: onClose, onError },
       );
@@ -857,6 +862,13 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
                 value={f.calendarId}
                 onChange={(calendarId) => setF({ ...f, calendarId })}
               />
+              <RemindersField
+                className="col-span-2"
+                value={
+                  f.reminders ?? cals?.find((c) => c.id === f.calendarId)?.default_reminders ?? []
+                }
+                onChange={(reminders) => setF({ ...f, reminders })}
+              />
               <div className="col-span-2 grid gap-2">
                 <Label htmlFor={`${ids}-notes`}>{t("calendar.notes")}</Label>
                 <Textarea
@@ -963,90 +975,5 @@ function DateTime({
         />
       </div>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------- feed
-
-function FeedDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t, i18n } = useTranslation();
-  const server = useSession((s) => s.serverUrl) ?? "";
-  const status = useCalendarFeed();
-  const rotate = useRotateFeed();
-  const revoke = useRevokeFeed();
-  const [url, setUrl] = useState<string | null>(null);
-  const onError = (e: unknown) => toast.error(errorMessage(e, t));
-
-  useEffect(() => {
-    if (!open) setUrl(null);
-  }, [open]);
-
-  const copy = async () => {
-    if (!url) return;
-    await navigator.clipboard.writeText(url);
-    toast.success(t("calendar.feed.copied"));
-  };
-  const active = status.data?.active;
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("calendar.feed.title")}</DialogTitle>
-          <DialogDescription>{t("calendar.feed.description")}</DialogDescription>
-        </DialogHeader>
-        {url ? (
-          <div className="grid gap-2">
-            <div className="flex gap-2">
-              <Input
-                readOnly
-                value={url}
-                className="h-11 rounded-xl font-mono text-xs"
-                onFocus={(e) => e.target.select()}
-              />
-              <Button className="h-11 shrink-0 rounded-full px-4" onClick={copy}>
-                <Copy />
-                {t("calendar.feed.copy")}
-              </Button>
-            </div>
-            <p className="text-sm text-muted-foreground">{t("calendar.feed.once")}</p>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {active && status.data?.created_at
-              ? t("calendar.feed.active", {
-                  date: formatDate(status.data.created_at, i18n.language),
-                })
-              : t("calendar.feed.inactive")}
-          </p>
-        )}
-        <DialogFooter>
-          {active && (
-            <Button
-              variant="ghost"
-              className="rounded-full text-destructive hover:text-destructive"
-              disabled={revoke.isPending}
-              onClick={() => revoke.mutate(undefined, { onSuccess: () => setUrl(null), onError })}
-            >
-              {t("calendar.feed.revoke")}
-            </Button>
-          )}
-          <Button
-            className="rounded-full"
-            variant={url ? "outline" : "default"}
-            disabled={rotate.isPending}
-            onClick={() =>
-              rotate.mutate(undefined, {
-                onSuccess: (r) => setUrl(feedUrl(server, r.token)),
-                onError,
-              })
-            }
-          >
-            {rotate.isPending && <Loader2 className="animate-spin" />}
-            {active ? t("calendar.feed.rotate") : t("calendar.feed.create")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

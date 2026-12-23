@@ -67,6 +67,8 @@ pub struct Calendar {
     /// The calendar events of its space go to when no calendar is named. It can't be deleted.
     pub is_default: bool,
     pub position: i32,
+    /// Reminders (minutes before) new events get when they don't name their own.
+    pub default_reminders: Vec<i32>,
     /// Hidden from the requesting member's view.
     pub hidden: bool,
     pub created_at: DateTime<Utc>,
@@ -92,6 +94,8 @@ pub struct NewCalendar {
     pub space: Option<Space>,
     /// Defaults to `read`.
     pub agent_access: Option<AgentAccess>,
+    /// Minutes before; defaults to none.
+    pub default_reminders: Option<Vec<i32>>,
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]
@@ -104,6 +108,7 @@ pub struct UpdateCalendar {
     /// Hide it from (or show it in) the requesting member's view.
     pub hidden: Option<bool>,
     pub position: Option<i32>,
+    pub default_reminders: Option<Vec<i32>>,
 }
 
 fn require_manager(manager: bool) -> Result<()> {
@@ -133,7 +138,7 @@ fn check_color(c: &str) -> Result<&str> {
 }
 
 const COLUMNS: &str = "c.id, c.name, c.color, c.owner_id, c.source, c.agent_access, c.is_default, \
-                       c.position, (h.user_id IS NOT NULL) AS hidden, c.created_at, c.updated_at";
+                       c.position, c.default_reminders, (h.user_id IS NOT NULL) AS hidden, c.created_at, c.updated_at";
 
 /// The default calendar of a space (`owner` `None` for Family), made if missing.
 pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Option<Uuid>) -> Result<Uuid> {
@@ -234,19 +239,30 @@ pub async fn create(
     manager: bool,
     input: NewCalendar,
 ) -> Result<Calendar> {
+    create_with_id(db, v, manager, new_id(), input).await
+}
+
+/// Create a calendar with an id the client chose (CalDAV MKCALENDAR names its URL).
+pub async fn create_with_id(
+    db: &PgPool,
+    v: &Viewer,
+    manager: bool,
+    id: Uuid,
+    input: NewCalendar,
+) -> Result<Calendar> {
     let name = clean_name(&input.name)?;
     let color = check_color(input.color.as_deref().unwrap_or("violet"))?;
     let owner = v.owner_for(input.space.unwrap_or_default());
     if owner.is_none() {
         require_manager(manager)?;
     }
-    let id = new_id();
+    let reminders = super::check_reminders(input.default_reminders.unwrap_or_default())?;
     sqlx::query(
         "INSERT INTO calendars (id, household_id, owner_id, name, color, agent_access, position,
-                                created_by)
+                                created_by, default_reminders)
          VALUES ($1, $2, $3, $4, $5, $6,
                  (SELECT coalesce(max(position), 0) + 1 FROM calendars
-                  WHERE household_id = $2 AND owner_id IS NOT DISTINCT FROM $3), $7)",
+                  WHERE household_id = $2 AND owner_id IS NOT DISTINCT FROM $3), $7, $8)",
     )
     .bind(id)
     .bind(v.household_id)
@@ -255,6 +271,7 @@ pub async fn create(
     .bind(color)
     .bind(input.agent_access.unwrap_or_default().as_str())
     .bind(v.user_id)
+    .bind(&reminders)
     .execute(db)
     .await?;
     get(db, v, id).await
@@ -274,12 +291,17 @@ pub async fn update(
         || input.color.is_some()
         || input.agent_access.is_some()
         || input.position.is_some()
+        || input.default_reminders.is_some()
         || input.space.is_some_and(|s| s != cur.space());
     if changes && (cur.owner_id.is_none() || input.space == Some(Space::Family)) {
         require_manager(manager)?;
     }
     let name = input.name.as_deref().map(clean_name).transpose()?;
     let color = input.color.as_deref().map(check_color).transpose()?;
+    let default_reminders = input
+        .default_reminders
+        .map(super::check_reminders)
+        .transpose()?;
     let mut tx = db.begin().await?;
     if let Some(space) = input.space.filter(|s| *s != cur.space()) {
         if cur.is_default {
@@ -302,7 +324,8 @@ pub async fn update(
     }
     sqlx::query(
         "UPDATE calendars SET name = coalesce($2, name), color = coalesce($3, color),
-                agent_access = coalesce($4, agent_access), position = coalesce($5, position)
+                agent_access = coalesce($4, agent_access), position = coalesce($5, position),
+                default_reminders = coalesce($6, default_reminders)
          WHERE id = $1",
     )
     .bind(id)
@@ -310,6 +333,7 @@ pub async fn update(
     .bind(color)
     .bind(input.agent_access.map(AgentAccess::as_str))
     .bind(input.position)
+    .bind(default_reminders)
     .execute(&mut *tx)
     .await?;
     if let (Some(hidden), Some(user)) = (input.hidden, v.user_id) {
@@ -340,6 +364,10 @@ pub async fn delete(db: &PgPool, v: &Viewer, manager: bool, id: Uuid) -> Result<
     sqlx::query("DELETE FROM calendars WHERE id = $1 AND household_id = $2")
         .bind(id)
         .bind(v.household_id)
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM calendar_changes WHERE calendar_id = $1")
+        .bind(id)
         .execute(db)
         .await?;
     Ok(())

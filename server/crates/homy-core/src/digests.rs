@@ -64,7 +64,7 @@ struct Row {
 }
 
 /// The member's time zone and language: their preferences, else their first linked chat's.
-async fn locale(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<(Tz, String)> {
+pub(crate) async fn locale(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<(Tz, String)> {
     let prefs = members::preferences(db, user_id).await?;
     let link: Option<(String, String)> = sqlx::query_as(
         "SELECT tz, lang FROM channel_links WHERE household_id = $1 AND user_id = $2

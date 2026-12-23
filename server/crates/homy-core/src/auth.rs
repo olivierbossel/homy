@@ -17,6 +17,8 @@ use uuid::Uuid;
 
 pub const SESSION_PREFIX: &str = "hs_";
 pub const API_TOKEN_PREFIX: &str = "hk_";
+/// App passwords: tokens that only sign in to CalDAV.
+pub const APP_PASSWORD_PREFIX: &str = "hdav_";
 const SESSION_DAYS: i64 = 30;
 const MIN_PASSWORD: usize = 10;
 
@@ -297,7 +299,7 @@ pub async fn authenticate(
         let row: Option<(Uuid, Uuid, Uuid)> = sqlx::query_as(
             "UPDATE api_tokens t SET last_used_at = now()
              FROM household_members m
-             WHERE t.token_hash = $1 AND t.revoked_at IS NULL
+             WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.scope = 'api'
                AND m.household_id = t.household_id AND m.user_id = t.user_id
              RETURNING t.id, t.user_id, t.household_id",
         )
@@ -353,6 +355,40 @@ pub async fn authenticate(
         .await
 }
 
+/// Sign in to CalDAV with the member's email and an app password.
+pub async fn authenticate_dav(db: &PgPool, email: &str, password: &str) -> Result<AuthContext> {
+    let unauthorized = || Error::Unauthorized("wrong email or app password".into());
+    if !password.starts_with(APP_PASSWORD_PREFIX) {
+        return Err(unauthorized());
+    }
+    let row: Option<(Uuid, Uuid)> = sqlx::query_as(
+        "UPDATE api_tokens t SET last_used_at = now()
+         FROM users u, household_members m
+         WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.scope = 'dav'
+           AND u.id = t.user_id AND lower(u.email) = lower($2)
+           AND m.household_id = t.household_id AND m.user_id = t.user_id
+         RETURNING t.id, t.user_id",
+    )
+    .bind(hash_token(password))
+    .bind(email.trim())
+    .fetch_optional(db)
+    .await?;
+    let (id, user_id) = row.ok_or_else(unauthorized)?;
+    let access: AccessRow = sqlx::query_as(&format!(
+        "SELECT {ACCESS_COLUMNS} FROM api_tokens t
+         JOIN household_members m ON m.household_id = t.household_id AND m.user_id = t.user_id
+         JOIN households h ON h.id = m.household_id
+         WHERE t.id = $1"
+    ))
+    .bind(id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(unauthorized)?;
+    access
+        .into_context(db, user_id, AuthVia::ApiToken(id))
+        .await
+}
+
 // ---------- API tokens ----------
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -378,15 +414,37 @@ pub async fn create_api_token(
     ctx: &AuthContext,
     name: &str,
 ) -> Result<CreatedApiToken> {
+    create_token(db, ctx, name, "api").await
+}
+
+/// An app password: signs in to CalDAV (with the member's email), nothing else.
+pub async fn create_app_password(
+    db: &PgPool,
+    ctx: &AuthContext,
+    name: &str,
+) -> Result<CreatedApiToken> {
+    create_token(db, ctx, name, "dav").await
+}
+
+async fn create_token(
+    db: &PgPool,
+    ctx: &AuthContext,
+    name: &str,
+    scope: &str,
+) -> Result<CreatedApiToken> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::validation("name is required"));
     }
-    let (secret, hash) = generate_token(API_TOKEN_PREFIX);
+    let (secret, hash) = generate_token(if scope == "dav" {
+        APP_PASSWORD_PREFIX
+    } else {
+        API_TOKEN_PREFIX
+    });
     let prefix: String = secret.chars().take(10).collect();
     let token: ApiToken = sqlx::query_as(
-        "INSERT INTO api_tokens (id, user_id, household_id, name, prefix, token_hash)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        "INSERT INTO api_tokens (id, user_id, household_id, name, prefix, token_hash, scope)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id, name, prefix, last_used_at, created_at",
     )
     .bind(new_id())
@@ -395,30 +453,50 @@ pub async fn create_api_token(
     .bind(name)
     .bind(prefix)
     .bind(hash)
+    .bind(scope)
     .fetch_one(db)
     .await?;
     Ok(CreatedApiToken { token, secret })
 }
 
 pub async fn list_api_tokens(db: &PgPool, ctx: &AuthContext) -> Result<Vec<ApiToken>> {
+    list_tokens(db, ctx, "api").await
+}
+
+pub async fn list_app_passwords(db: &PgPool, ctx: &AuthContext) -> Result<Vec<ApiToken>> {
+    list_tokens(db, ctx, "dav").await
+}
+
+async fn list_tokens(db: &PgPool, ctx: &AuthContext, scope: &str) -> Result<Vec<ApiToken>> {
     Ok(sqlx::query_as(
         "SELECT id, name, prefix, last_used_at, created_at FROM api_tokens
-         WHERE user_id = $1 AND household_id = $2 AND revoked_at IS NULL ORDER BY created_at DESC",
+         WHERE user_id = $1 AND household_id = $2 AND revoked_at IS NULL AND scope = $3
+         ORDER BY created_at DESC",
     )
     .bind(ctx.user_id)
     .bind(ctx.household_id)
+    .bind(scope)
     .fetch_all(db)
     .await?)
 }
 
 pub async fn revoke_api_token(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
+    revoke_token(db, ctx, id, "api").await
+}
+
+pub async fn revoke_app_password(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
+    revoke_token(db, ctx, id, "dav").await
+}
+
+async fn revoke_token(db: &PgPool, ctx: &AuthContext, id: Uuid, scope: &str) -> Result<()> {
     let r = sqlx::query(
         "UPDATE api_tokens SET revoked_at = now()
-         WHERE id = $1 AND user_id = $2 AND household_id = $3 AND revoked_at IS NULL",
+         WHERE id = $1 AND user_id = $2 AND household_id = $3 AND revoked_at IS NULL AND scope = $4",
     )
     .bind(id)
     .bind(ctx.user_id)
     .bind(ctx.household_id)
+    .bind(scope)
     .execute(db)
     .await?;
     if r.rows_affected() == 0 {

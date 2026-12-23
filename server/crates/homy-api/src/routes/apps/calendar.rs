@@ -8,6 +8,7 @@ use axum::{
 use chrono::Utc;
 use homy_core::{
     Result,
+    auth::{self, ApiToken, CreatedApiToken},
     calendar::{
         self, Event, FeedStatus, FeedToken, IcsImportResult, NewEvent, Occurrence, RangeQuery,
         SkipOccurrence, UpdateEvent,
@@ -38,6 +39,8 @@ pub fn router() -> OpenApiRouter<AppState> {
             revoke_calendar_feed
         ))
         .routes(routes!(calendar_feed_ics))
+        .routes(routes!(list_app_passwords, create_app_password))
+        .routes(routes!(revoke_app_password))
 }
 
 /// The calendars the member can see: the Family's and their own.
@@ -215,6 +218,59 @@ async fn rotate_calendar_feed(State(s): State<AppState>, a: Auth) -> Result<Json
 async fn revoke_calendar_feed(State(s): State<AppState>, a: Auth) -> Result<StatusCode> {
     calendar::revoke_feed(&s.db, a.household_id, a.user_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// My app passwords for calendar apps (CalDAV), without their secrets.
+#[utoipa::path(get, path = "/calendar/app-passwords", tag = "calendar",
+    responses((status = 200, body = Vec<ApiToken>)))]
+async fn list_app_passwords(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<ApiToken>>> {
+    Ok(Json(auth::list_app_passwords(&s.db, &a).await?))
+}
+
+#[derive(Deserialize, ToSchema)]
+struct NewAppPassword {
+    /// Which device or app it is for, e.g. "Ana's iPhone".
+    name: String,
+}
+
+/// Create an app password: sign in to CalDAV with your email and it. Shown once.
+#[utoipa::path(post, path = "/calendar/app-passwords", tag = "calendar",
+    request_body = NewAppPassword, responses((status = 201, body = CreatedApiToken)))]
+async fn create_app_password(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewAppPassword>,
+) -> Result<(StatusCode, Json<CreatedApiToken>)> {
+    let t = auth::create_app_password(&s.db, &a, &input.name).await?;
+    Ok((StatusCode::CREATED, Json(t)))
+}
+
+#[utoipa::path(delete, path = "/calendar/app-passwords/{id}", tag = "calendar",
+    responses((status = 204)))]
+async fn revoke_app_password(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    auth::revoke_app_password(&s.db, &a, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Send due event reminders to linked chats every minute, for as long as the server runs.
+pub fn schedule_reminders(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            match calendar::reminders::run_due(&state.db, &state.config.channels, Utc::now()).await
+            {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(sent = n, "calendar reminders sent"),
+                Err(e) => tracing::warn!("calendar reminders: {e}"),
+            }
+        }
+    })
 }
 
 #[derive(Deserialize, IntoParams)]

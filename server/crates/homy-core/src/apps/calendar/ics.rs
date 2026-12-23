@@ -17,6 +17,12 @@ pub struct IcsEvent {
     pub notes: String,
     pub rrule: Option<String>,
     pub exdates: Vec<DateTime<Utc>>,
+    /// For a changed occurrence of a series: the start it replaces.
+    pub recurrence_id: Option<DateTime<Utc>>,
+    /// Minutes before the start of each display alarm relative to the start.
+    pub reminders: Vec<i32>,
+    /// The VEVENT's content lines as read (unfolded), from BEGIN to END.
+    pub raw: Vec<String>,
 }
 
 /// A VEVENT to write.
@@ -32,6 +38,48 @@ pub struct OutEvent {
     pub notes: String,
     pub rrule: Option<String>,
     pub exdates: Vec<DateTime<Utc>>,
+    pub recurrence_id: Option<DateTime<Utc>>,
+    pub reminders: Vec<i32>,
+    /// The VEVENT as a client sent it (unfolded lines): written verbatim instead of the fields.
+    pub raw: Option<String>,
+}
+
+impl OutEvent {
+    /// A generated VEVENT for these fields (no raw text).
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        uid: String,
+        title: String,
+        starts_at: DateTime<Utc>,
+        ends_at: DateTime<Utc>,
+        all_day: bool,
+        tz: String,
+        location: String,
+        notes: String,
+    ) -> Self {
+        OutEvent {
+            uid,
+            title,
+            starts_at,
+            ends_at,
+            all_day,
+            tz,
+            location,
+            notes,
+            rrule: None,
+            exdates: vec![],
+            recurrence_id: None,
+            reminders: vec![],
+            raw: None,
+        }
+    }
+}
+
+/// A calendar object read from ICS: its events (series first) and its VTIMEZONEs (unfolded lines).
+#[derive(Debug, Clone, Default)]
+pub struct IcsObject {
+    pub events: Vec<IcsEvent>,
+    pub timezones: String,
 }
 
 struct Line {
@@ -187,6 +235,11 @@ fn parse_duration(v: &str) -> Option<chrono::Duration> {
 
 /// Read every VEVENT. Floating times and unknown TZIDs use `fallback_tz`.
 pub fn parse(text: &str, fallback_tz: Tz) -> Result<Vec<IcsEvent>, String> {
+    parse_object(text, fallback_tz).map(|o| o.events)
+}
+
+/// Read every VEVENT and keep the VTIMEZONEs, for storing a calendar object as sent.
+pub fn parse_object(text: &str, fallback_tz: Tz) -> Result<IcsObject, String> {
     let lines = unfold(text.trim_start_matches('\u{feff}'));
     if !lines
         .iter()
@@ -194,36 +247,93 @@ pub fn parse(text: &str, fallback_tz: Tz) -> Result<Vec<IcsEvent>, String> {
     {
         return Err("not an iCalendar file".into());
     }
-    let mut out = Vec::new();
-    let mut cur: Option<Vec<Line>> = None;
-    let mut depth = 0; // nested components (VALARM) inside VEVENT
+    let mut out = IcsObject::default();
+    let mut cur: Option<(Vec<Line>, Vec<String>, Vec<i32>)> = None;
+    // Nested components inside the VEVENT: (name, TRIGGER lines seen).
+    let mut nested: Vec<(String, Vec<Line>)> = Vec::new();
+    let mut in_tz = 0;
     for raw in &lines {
         let Some(line) = parse_line(raw) else {
             continue;
         };
-        match (line.name.as_str(), line.value.to_ascii_uppercase().as_str()) {
-            ("BEGIN", "VEVENT") => cur = Some(Vec::new()),
-            ("BEGIN", _) if cur.is_some() => depth += 1,
-            ("END", "VEVENT") => {
-                if let Some(props) = cur.take()
-                    && let Some(e) = build(&props, fallback_tz)
-                {
-                    out.push(e);
-                }
-                depth = 0;
+        let value = line.value.trim().to_ascii_uppercase();
+        if cur.is_none() {
+            match (line.name.as_str(), value.as_str()) {
+                ("BEGIN", "VTIMEZONE") => in_tz += 1,
+                ("BEGIN", _) if in_tz > 0 => in_tz += 1,
+                _ => {}
             }
-            ("END", _) if cur.is_some() => depth -= 1,
-            _ => {
-                if depth == 0
-                    && let Some(c) = cur.as_mut()
+            if in_tz > 0 {
+                out.timezones.push_str(raw);
+                out.timezones.push_str("\r\n");
+                if line.name == "END" {
+                    in_tz -= 1;
+                }
+                continue;
+            }
+        }
+        match (line.name.as_str(), value.as_str()) {
+            ("BEGIN", "VEVENT") if cur.is_none() => {
+                cur = Some((Vec::new(), vec![raw.clone()], Vec::new()));
+            }
+            ("BEGIN", other) if cur.is_some() => {
+                nested.push((other.to_string(), Vec::new()));
+                cur.as_mut().expect("in VEVENT").1.push(raw.clone());
+            }
+            ("END", "VEVENT") if nested.is_empty() => {
+                if let Some((props, mut rawl, reminders)) = cur.take() {
+                    rawl.push(raw.clone());
+                    if let Some(mut e) = build(&props, fallback_tz) {
+                        e.reminders = reminders;
+                        e.raw = rawl;
+                        out.events.push(e);
+                    }
+                }
+            }
+            ("END", _) if cur.is_some() => {
+                let c = cur.as_mut().expect("in VEVENT");
+                c.1.push(raw.clone());
+                if let Some((name, props)) = nested.pop()
+                    && name == "VALARM"
+                    && let Some(m) = alarm_minutes(&props)
+                    && !c.2.contains(&m)
                 {
-                    c.push(line);
+                    c.2.push(m);
+                }
+            }
+            _ => {
+                if let Some(c) = cur.as_mut() {
+                    c.1.push(raw.clone());
+                    match nested.last_mut() {
+                        Some((_, props)) => props.push(line),
+                        None => c.0.push(line),
+                    }
                 }
             }
         }
     }
+    // Series first, then their changed occurrences.
+    out.events.sort_by_key(|e| e.recurrence_id.is_some());
     Ok(out)
 }
+
+/// Minutes before the start of a display alarm with a relative trigger, if it is one.
+fn alarm_minutes(props: &[Line]) -> Option<i32> {
+    let t = props.iter().find(|l| l.name == "TRIGGER")?;
+    if t.param("VALUE")
+        .is_some_and(|v| v.eq_ignore_ascii_case("DATE-TIME"))
+        || t.param("RELATED")
+            .is_some_and(|v| v.eq_ignore_ascii_case("END"))
+    {
+        return None;
+    }
+    let d = parse_duration(&t.value)?;
+    let m = -d.num_minutes();
+    (0..=MAX_REMINDER_MINUTES).contains(&m).then_some(m as i32)
+}
+
+/// Longest reminder: four weeks before.
+pub const MAX_REMINDER_MINUTES: i64 = 4 * 7 * 24 * 60;
 
 fn build(props: &[Line], fallback: Tz) -> Option<IcsEvent> {
     let get = |n: &str| props.iter().find(|l| l.name == n);
@@ -273,6 +383,11 @@ fn build(props: &[Line], fallback: Tz) -> Option<IcsEvent> {
             .map(|l| l.value.trim().to_string())
             .filter(|r| !r.is_empty()),
         exdates,
+        recurrence_id: get("RECURRENCE-ID")
+            .and_then(|l| parse_time(&l.value, l.param("TZID"), tz))
+            .map(|t| t.0),
+        reminders: vec![],
+        raw: vec![],
     })
 }
 
@@ -313,73 +428,92 @@ pub fn write(name: &str, events: &[OutEvent], now: DateTime<Utc>) -> String {
         fold(l, &mut out);
     }
     fold(&format!("X-WR-CALNAME:{}", escape(name)), &mut out);
-    let stamp = now.format("%Y%m%dT%H%M%SZ").to_string();
     for e in events {
-        let tz: Tz = e.tz.parse().unwrap_or(chrono_tz::UTC);
-        fold("BEGIN:VEVENT", &mut out);
-        fold(&format!("UID:{}", e.uid), &mut out);
-        fold(&format!("DTSTAMP:{stamp}"), &mut out);
-        if e.all_day {
-            let end = if e.ends_at > e.starts_at {
-                e.ends_at
-            } else {
-                e.starts_at
-                    .checked_add_days(Days::new(1))
-                    .unwrap_or(e.starts_at)
-            };
-            fold(
-                &format!("DTSTART;VALUE=DATE:{}", fmt_local(e.starts_at, tz, true)),
-                &mut out,
-            );
-            fold(
-                &format!("DTEND;VALUE=DATE:{}", fmt_local(end, tz, true)),
-                &mut out,
-            );
-        } else {
-            fold(
-                &format!(
-                    "DTSTART;TZID={}:{}",
-                    tz.name(),
-                    fmt_local(e.starts_at, tz, false)
-                ),
-                &mut out,
-            );
-            fold(
-                &format!(
-                    "DTEND;TZID={}:{}",
-                    tz.name(),
-                    fmt_local(e.ends_at, tz, false)
-                ),
-                &mut out,
-            );
-        }
-        fold(&format!("SUMMARY:{}", escape(&e.title)), &mut out);
-        if !e.location.is_empty() {
-            fold(&format!("LOCATION:{}", escape(&e.location)), &mut out);
-        }
-        if !e.notes.is_empty() {
-            fold(&format!("DESCRIPTION:{}", escape(&e.notes)), &mut out);
-        }
-        if let Some(r) = &e.rrule {
-            fold(&format!("RRULE:{r}"), &mut out);
-        }
-        for x in &e.exdates {
-            if e.all_day {
-                fold(
-                    &format!("EXDATE;VALUE=DATE:{}", fmt_local(*x, tz, true)),
-                    &mut out,
-                );
-            } else {
-                fold(
-                    &format!("EXDATE;TZID={}:{}", tz.name(), fmt_local(*x, tz, false)),
-                    &mut out,
-                );
-            }
-        }
-        fold("END:VEVENT", &mut out);
+        write_event(e, now, &mut out);
     }
     fold("END:VCALENDAR", &mut out);
     out
+}
+
+/// Write one calendar object (a series and its changed occurrences) for CalDAV.
+pub fn write_object(events: &[OutEvent], timezones: &str, now: DateTime<Utc>) -> String {
+    let mut out = String::new();
+    for l in [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Homy//Homy Calendar//EN",
+        "CALSCALE:GREGORIAN",
+    ] {
+        fold(l, &mut out);
+    }
+    for l in timezones.lines().filter(|l| !l.trim().is_empty()) {
+        fold(l.trim_end_matches('\r'), &mut out);
+    }
+    for e in events {
+        write_event(e, now, &mut out);
+    }
+    fold("END:VCALENDAR", &mut out);
+    out
+}
+
+fn write_time(name: &str, t: DateTime<Utc>, tz: Tz, all_day: bool, out: &mut String) {
+    if all_day {
+        fold(
+            &format!("{name};VALUE=DATE:{}", fmt_local(t, tz, true)),
+            out,
+        );
+    } else {
+        fold(
+            &format!("{name};TZID={}:{}", tz.name(), fmt_local(t, tz, false)),
+            out,
+        );
+    }
+}
+
+fn write_event(e: &OutEvent, now: DateTime<Utc>, out: &mut String) {
+    if let Some(raw) = &e.raw {
+        for l in raw.lines().filter(|l| !l.trim().is_empty()) {
+            fold(l.trim_end_matches('\r'), out);
+        }
+        return;
+    }
+    let tz: Tz = e.tz.parse().unwrap_or(chrono_tz::UTC);
+    fold("BEGIN:VEVENT", out);
+    fold(&format!("UID:{}", e.uid), out);
+    fold(&format!("DTSTAMP:{}", now.format("%Y%m%dT%H%M%SZ")), out);
+    if let Some(r) = e.recurrence_id {
+        write_time("RECURRENCE-ID", r, tz, e.all_day, out);
+    }
+    let end = if e.all_day && e.ends_at <= e.starts_at {
+        e.starts_at
+            .checked_add_days(Days::new(1))
+            .unwrap_or(e.starts_at)
+    } else {
+        e.ends_at
+    };
+    write_time("DTSTART", e.starts_at, tz, e.all_day, out);
+    write_time("DTEND", end, tz, e.all_day, out);
+    fold(&format!("SUMMARY:{}", escape(&e.title)), out);
+    if !e.location.is_empty() {
+        fold(&format!("LOCATION:{}", escape(&e.location)), out);
+    }
+    if !e.notes.is_empty() {
+        fold(&format!("DESCRIPTION:{}", escape(&e.notes)), out);
+    }
+    if let Some(r) = &e.rrule {
+        fold(&format!("RRULE:{r}"), out);
+    }
+    for x in &e.exdates {
+        write_time("EXDATE", *x, tz, e.all_day, out);
+    }
+    for m in &e.reminders {
+        fold("BEGIN:VALARM", out);
+        fold("ACTION:DISPLAY", out);
+        fold(&format!("DESCRIPTION:{}", escape(&e.title)), out);
+        fold(&format!("TRIGGER:-PT{m}M"), out);
+        fold("END:VALARM", out);
+    }
+    fold("END:VEVENT", out);
 }
 
 #[cfg(test)]
@@ -437,6 +571,9 @@ END:VCALENDAR\r\n";
             notes: "a".repeat(200),
             rrule: Some("FREQ=YEARLY".into()),
             exdates: vec![],
+            recurrence_id: None,
+            reminders: vec![15, 1440],
+            raw: None,
         };
         let text = write("Famille", std::slice::from_ref(&ev), Utc::now());
         assert!(text.lines().all(|l| l.len() <= 76));
@@ -446,6 +583,56 @@ END:VCALENDAR\r\n";
         assert_eq!(back[0].starts_at, ev.starts_at);
         assert_eq!(back[0].notes, ev.notes);
         assert_eq!(back[0].rrule, ev.rrule);
+        assert_eq!(back[0].reminders, [15, 1440]);
+    }
+
+    #[test]
+    fn keeps_objects_as_sent() {
+        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Zurich\r\n\
+BEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n\
+BEGIN:VEVENT\r\nUID:s@phone\r\nRECURRENCE-ID;TZID=Europe/Zurich:20261023T170000\r\n\
+DTSTART;TZID=Europe/Zurich:20261023T180000\r\nDTEND;TZID=Europe/Zurich:20261023T190000\r\nSUMMARY:Swim (late)\r\nEND:VEVENT\r\n\
+BEGIN:VEVENT\r\nUID:s@phone\r\nDTSTART;TZID=Europe/Zurich:20261016T170000\r\nDTEND;TZID=Europe/Zurich:20261016T180000\r\n\
+SUMMARY:Swim\r\nRRULE:FREQ=WEEKLY\r\nATTENDEE;CN=Ana:mailto:ana@example.com\r\nX-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC\r\n\
+BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT30M\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=END:PT0M\r\nEND:VALARM\r\n\
+END:VEVENT\r\nEND:VCALENDAR\r\n";
+        let o = parse_object(ics, chrono_tz::UTC).unwrap();
+        assert!(
+            o.timezones.starts_with("BEGIN:VTIMEZONE") && o.timezones.contains("END:VTIMEZONE")
+        );
+        assert_eq!(o.events.len(), 2);
+        let (series, moved) = (&o.events[0], &o.events[1]);
+        assert!(series.recurrence_id.is_none());
+        assert_eq!(series.reminders, [30]);
+        assert_eq!(series.title, "Swim");
+        assert_eq!(
+            moved.recurrence_id.unwrap().to_rfc3339(),
+            "2026-10-23T15:00:00+00:00"
+        );
+        assert_eq!(series.raw.first().map(String::as_str), Some("BEGIN:VEVENT"));
+        assert_eq!(series.raw.last().map(String::as_str), Some("END:VEVENT"));
+        // Written back verbatim, unknown properties included.
+        let out = write_object(
+            &[OutEvent {
+                raw: Some(series.raw.join("\r\n")),
+                ..OutEvent::new(
+                    "s@phone".into(),
+                    "Swim".into(),
+                    series.starts_at,
+                    series.ends_at,
+                    false,
+                    "Europe/Zurich".into(),
+                    String::new(),
+                    String::new(),
+                )
+            }],
+            &o.timezones,
+            Utc::now(),
+        );
+        assert!(out.contains("X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC"));
+        assert!(out.contains("ATTENDEE;CN=Ana:mailto:ana@example.com"));
+        assert!(out.contains("TZOFFSETTO:+0100"));
+        assert_eq!(parse(&out, chrono_tz::UTC).unwrap()[0].reminders, [30]);
     }
 
     #[test]

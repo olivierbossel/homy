@@ -772,6 +772,7 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
                     rrule: None,
                     space: None,
                     calendar_id: None,
+                    reminders: None,
                 },
             )
             .await?;

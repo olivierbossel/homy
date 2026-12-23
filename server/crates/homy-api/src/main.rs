@@ -63,6 +63,7 @@ async fn main() -> anyhow::Result<()> {
     let _worker = homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2));
     let _bots = homy_api::routes::channels::supervise(state.clone());
     let _digests = homy_api::routes::digests::schedule(state.clone());
+    let _reminders = homy_api::routes::apps::calendar::schedule_reminders(state.clone());
     let _storage_checks = homy_api::routes::storage::schedule(state.clone());
     let _job_cleanup = homy_api::routes::activity::schedule(state.clone());
     let _mail_checks = homy_api::routes::mailboxes::schedule(state.clone());

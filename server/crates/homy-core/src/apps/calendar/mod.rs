@@ -1,7 +1,9 @@
 //! Household calendar: events with recurrence, money dates, ICS import/export and a private feed.
 
 pub mod calendars;
+pub mod dav;
 pub mod ics;
+pub mod reminders;
 pub mod tools;
 
 use crate::apps::{AppId, AppSet};
@@ -46,6 +48,12 @@ pub struct Event {
     /// The member whose own calendar holds it; `None` for the Family calendar.
     pub owner_id: Option<Uuid>,
     pub calendar_id: Uuid,
+    /// Minutes before the start at which to remind.
+    pub reminders: Vec<i32>,
+    /// For a changed occurrence of a series (from a calendar app): the series.
+    pub parent_id: Option<Uuid>,
+    /// For a changed occurrence: the start of the occurrence it replaces.
+    pub recurrence_id: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -65,6 +73,8 @@ pub struct NewEvent {
     #[serde(default)]
     pub notes: String,
     pub rrule: Option<String>,
+    /// Minutes before the start; defaults to the calendar's default reminders.
+    pub reminders: Option<Vec<i32>>,
     /// The calendar it goes to. Without one, the default calendar of `space`.
     pub calendar_id: Option<Uuid>,
     /// Defaults to the Family space.
@@ -84,6 +94,7 @@ pub struct UpdateEvent {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub rrule: Option<Option<String>>,
+    pub reminders: Option<Vec<i32>>,
     /// Move it to another calendar.
     pub calendar_id: Option<Uuid>,
     /// Move it to the default calendar of the member's own space or of the Family's.
@@ -170,6 +181,21 @@ pub fn parse_tz(tz: &str) -> Result<Tz> {
         .map_err(|_| Error::validation(format!("unknown time zone: {tz}")))
 }
 
+/// At most five reminders, from the start to four weeks before, without duplicates.
+pub fn check_reminders(mut r: Vec<i32>) -> Result<Vec<i32>> {
+    r.sort_unstable();
+    r.dedup();
+    if r.len() > 5
+        || r.iter()
+            .any(|m| !(0..=ics::MAX_REMINDER_MINUTES as i32).contains(m))
+    {
+        return Err(Error::validation(
+            "reminders: at most five, from 0 minutes to 4 weeks before",
+        ));
+    }
+    Ok(r)
+}
+
 fn clean_title(t: &str) -> Result<String> {
     let t = t.trim();
     if t.is_empty() {
@@ -254,7 +280,8 @@ fn check_rrule(rule: Option<String>, start: DateTime<Utc>, tz: Tz) -> Result<Opt
 // ---------------------------------------------------------------- CRUD
 
 const COLUMNS: &str = "id, uid, title, starts_at, ends_at, all_day, tz, location, notes, rrule, \
-                       exdates, source, owner_id, calendar_id, created_at, updated_at";
+                       exdates, source, owner_id, calendar_id, reminders, parent_id, \
+                       recurrence_id, created_at, updated_at";
 
 pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Event> {
     sqlx::query_as::<_, Event>(&format!(
@@ -310,11 +337,13 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewEvent) -> Result<Event> {
         rrule: input.rrule,
     })?;
     let cal = calendars::for_event(db, v, input.calendar_id, input.space, None).await?;
+    let reminders = check_reminders(input.reminders.unwrap_or(cal.default_reminders.clone()))?;
     let id = new_id();
     sqlx::query_as::<_, Event>(&format!(
         "INSERT INTO events (id, household_id, uid, title, starts_at, ends_at, all_day, tz,
-                             location, notes, rrule, created_by, owner_id, calendar_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                             location, notes, rrule, created_by, owner_id, calendar_id, reminders,
+                             dav_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $1::text || '.ics')
          RETURNING {COLUMNS}"
     ))
     .bind(id)
@@ -331,6 +360,7 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewEvent) -> Result<Event> {
     .bind(user_id)
     .bind(cal.owner_id)
     .bind(cal.id)
+    .bind(&reminders)
     .fetch_one(db)
     .await
     .map_err(Into::into)
@@ -348,7 +378,7 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Re
     };
     if let Some(cal) = target.filter(|c| c.id != cur.calendar_id) {
         sqlx::query(
-            "UPDATE events SET calendar_id = $3, owner_id = $4 WHERE id = $1 AND household_id = $2",
+            "UPDATE events SET calendar_id = $3, owner_id = $4 WHERE (id = $1 OR parent_id = $1) AND household_id = $2",
         )
         .bind(id)
         .bind(household_id)
@@ -373,15 +403,23 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Re
         tz,
         rrule: input.rrule.unwrap_or(cur.rrule),
     })?;
-    // Skipped occurrences belong to the old series once it moves.
+    let reminders = check_reminders(input.reminders.unwrap_or(cur.reminders))?;
+    // Skipped and changed occurrences belong to the old series once it moves.
     let exdates = if moved || f.rrule.is_none() {
+        if cur.parent_id.is_none() {
+            sqlx::query("DELETE FROM events WHERE parent_id = $1")
+                .bind(id)
+                .execute(db)
+                .await?;
+        }
         vec![]
     } else {
         cur.exdates
     };
+    // Edited in Homy: the VEVENT is generated again from the fields.
     sqlx::query_as::<_, Event>(&format!(
         "UPDATE events SET title = $3, starts_at = $4, ends_at = $5, all_day = $6, tz = $7,
-                location = $8, notes = $9, rrule = $10, exdates = $11
+                location = $8, notes = $9, rrule = $10, exdates = $11, reminders = $12, ics = NULL
          WHERE id = $1 AND household_id = $2
          RETURNING {COLUMNS}"
     ))
@@ -396,6 +434,7 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Re
     .bind(input.notes.as_deref().unwrap_or(&cur.notes).trim())
     .bind(&f.rrule)
     .bind(&exdates)
+    .bind(&reminders)
     .fetch_one(db)
     .await
     .map_err(Into::into)
@@ -403,6 +442,14 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Re
 
 pub async fn delete(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
     spaces::visible_owner(db, v, "events", id).await?;
+    // Deleting a changed occurrence skips it in its series.
+    sqlx::query(
+        "UPDATE events p SET exdates = array_append(p.exdates, c.recurrence_id), ics = NULL
+         FROM events c WHERE c.id = $1 AND p.id = c.parent_id",
+    )
+    .bind(id)
+    .execute(db)
+    .await?;
     let r = sqlx::query("DELETE FROM events WHERE id = $1 AND household_id = $2")
         .bind(id)
         .bind(v.household_id)
@@ -427,7 +474,7 @@ pub async fn skip(db: &PgPool, v: &Viewer, id: Uuid, input: SkipOccurrence) -> R
         return Ok(ev);
     }
     sqlx::query_as::<_, Event>(&format!(
-        "UPDATE events SET exdates = array_append(exdates, $3)
+        "UPDATE events SET exdates = array_append(exdates, $3), ics = NULL
          WHERE id = $1 AND household_id = $2 RETURNING {COLUMNS}"
     ))
     .bind(id)
@@ -713,6 +760,20 @@ pub async fn range_in(
     .bind(&ids)
     .fetch_all(db)
     .await?;
+    // Occurrences a calendar app changed are shown by their own rows instead.
+    let series: Vec<Uuid> = events
+        .iter()
+        .filter(|e| e.rrule.is_some())
+        .map(|e| e.id)
+        .collect();
+    let overridden: Vec<(Uuid, DateTime<Utc>)> = if series.is_empty() {
+        vec![]
+    } else {
+        sqlx::query_as("SELECT parent_id, recurrence_id FROM events WHERE parent_id = ANY($1)")
+            .bind(&series)
+            .fetch_all(db)
+            .await?
+    };
 
     let mut out = Vec::new();
     for ev in &events {
@@ -733,6 +794,9 @@ pub async fn range_in(
             (wstart, wend)
         };
         for s in occurrence_starts(ev, lo, hi) {
+            if ev.rrule.is_some() && overridden.contains(&(ev.id, s)) {
+                continue;
+            }
             let (date, end_date) = day_span(s, s + dur, span_tz);
             if ev.all_day && (end_date < q.from || date > q.to) {
                 continue;
@@ -794,7 +858,8 @@ pub async fn import_ics(
         updated: 0,
     };
     let mut tx = db.begin().await?;
-    for e in events {
+    // Changed occurrences come in through CalDAV; an imported file keeps its series.
+    for e in events.into_iter().filter(|e| e.recurrence_id.is_none()) {
         let ev_tz: Tz = e.tz.parse().unwrap_or(tz);
         let title = if e.title.trim().is_empty() {
             "(untitled)".to_string()
@@ -811,9 +876,11 @@ pub async fn import_ics(
         let (inserted,): (bool,) = sqlx::query_as(
             "INSERT INTO events (id, household_id, uid, title, starts_at, ends_at, all_day, tz,
                                  location, notes, rrule, exdates, source, created_by, owner_id,
-                                 calendar_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ics', $13, $14, $15)
-             ON CONFLICT (calendar_id, uid) DO UPDATE SET
+                                 calendar_id, reminders, dav_name)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ics', $13, $14, $15, $16,
+                     $1::text || '.ics')
+             ON CONFLICT (calendar_id, uid) WHERE parent_id IS NULL DO UPDATE SET
+                reminders = EXCLUDED.reminders, ics = NULL,
                 title = EXCLUDED.title, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
                 all_day = EXCLUDED.all_day, tz = EXCLUDED.tz, location = EXCLUDED.location,
                 notes = EXCLUDED.notes, rrule = EXCLUDED.rrule, exdates = EXCLUDED.exdates
@@ -834,6 +901,7 @@ pub async fn import_ics(
         .bind(user_id)
         .bind(cal.owner_id)
         .bind(cal.id)
+        .bind(check_reminders(e.reminders).unwrap_or_default())
         .fetch_one(&mut *tx)
         .await?;
         if inserted {
@@ -862,21 +930,7 @@ pub async fn export_ics(db: &PgPool, v: &Viewer, apps: AppSet, today: NaiveDate)
     .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let mut out: Vec<ics::OutEvent> = events
-        .into_iter()
-        .map(|e| ics::OutEvent {
-            uid: e.uid,
-            title: e.title,
-            starts_at: e.starts_at,
-            ends_at: e.ends_at,
-            all_day: e.all_day,
-            tz: e.tz,
-            location: e.location,
-            notes: e.notes,
-            rrule: e.rrule,
-            exdates: e.exdates,
-        })
-        .collect();
+    let mut out: Vec<ics::OutEvent> = events.into_iter().map(out_event).collect();
     let from = today - Days::new(31);
     let to = today + Days::new(366);
     for m in linked_items(db, household_id, apps, from, to, chrono_tz::UTC).await? {
@@ -891,20 +945,38 @@ pub async fn export_ics(db: &PgPool, v: &Viewer, apps: AppSet, today: NaiveDate)
             "birthday" => format!("🎂 {}", m.title),
             _ => format!("⚠ Cancel {} by today", m.title),
         };
-        out.push(ics::OutEvent {
-            uid: format!("{}@homy", m.id.replace(':', "-")),
+        out.push(ics::OutEvent::new(
+            format!("{}@homy", m.id.replace(':', "-")),
             title,
-            starts_at: m.starts_at,
-            ends_at: m.ends_at,
-            all_day: true,
-            tz: "UTC".into(),
-            location: String::new(),
-            notes: String::new(),
-            rrule: None,
-            exdates: vec![],
-        });
+            m.starts_at,
+            m.ends_at,
+            true,
+            "UTC".into(),
+            String::new(),
+            String::new(),
+        ));
     }
     Ok(ics::write(&name, &out, Utc::now()))
+}
+
+/// The VEVENT Homy writes for an event, from its fields.
+pub(crate) fn out_event(e: Event) -> ics::OutEvent {
+    ics::OutEvent {
+        rrule: e.rrule,
+        exdates: e.exdates,
+        recurrence_id: e.recurrence_id,
+        reminders: e.reminders,
+        ..ics::OutEvent::new(
+            e.uid,
+            e.title,
+            e.starts_at,
+            e.ends_at,
+            e.all_day,
+            e.tz,
+            e.location,
+            e.notes,
+        )
+    }
 }
 
 // ---------------------------------------------------------------- feed
