@@ -194,3 +194,26 @@ pub fn mail(id: &str, from: &str, subject: &str, filename: Option<&str>) -> Vec<
     m.push_str("--b--\r\n");
     m.into_bytes()
 }
+
+/// A message from `from` with text attachments `(filename, content type, content)`, sent as is.
+pub fn mail_with(id: &str, from: &str, subject: &str, files: &[(&str, &str, &[u8])]) -> Vec<u8> {
+    let mut m = format!(
+        "From: {from}\r\nTo: me@example.com\r\nSubject: {subject}\r\nMessage-ID: <{id}@example.com>\r\n\
+         Date: Tue, 22 Dec 2026 10:00:00 +0100\r\nMIME-Version: 1.0\r\n\
+         Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHello\r\n"
+    )
+    .into_bytes();
+    for (name, mime, content) in files {
+        m.extend_from_slice(
+            format!(
+                "--b\r\nContent-Type: {mime}; name=\"{name}\"\r\nContent-Disposition: attachment; filename=\"{name}\"\r\n\
+                 Content-Transfer-Encoding: 8bit\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        m.extend_from_slice(content);
+        m.extend_from_slice(b"\r\n");
+    }
+    m.extend_from_slice(b"--b--\r\n");
+    m
+}

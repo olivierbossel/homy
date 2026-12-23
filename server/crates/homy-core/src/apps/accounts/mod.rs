@@ -1059,7 +1059,6 @@ pub async fn import(
     bytes: &[u8],
     source: ImportSource,
 ) -> Result<ImportResult> {
-    let household_id = v.household_id;
     let account = get_account(db, v, account_id).await?;
     let text = statements::decode(bytes);
     let format = match statements::detect(text.trim_start_matches('\u{feff}')) {
@@ -1069,6 +1068,20 @@ pub async fn import(
     };
     let statement = statements::parse(&text, money::currency_digits(&account.currency))
         .map_err(Error::validation)?;
+    import_statement(db, v, &account, format, statement, source).await
+}
+
+/// Import a parsed statement into `account` (one the viewer sees).
+pub async fn import_statement(
+    db: &PgPool,
+    v: &Viewer,
+    account: &Account,
+    format: &str,
+    statement: statements::Statement,
+    source: ImportSource,
+) -> Result<ImportResult> {
+    let household_id = v.household_id;
+    let account_id = account.id;
     let lines = statement.lines;
     ensure_categories(db, household_id).await?;
 

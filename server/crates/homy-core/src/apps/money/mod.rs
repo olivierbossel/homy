@@ -2,6 +2,8 @@
 //! one app. Each part keeps its own module (`apps::accounts`, `apps::budget`, `apps::invoices`,
 //! `apps::subscriptions`); this module joins them for the registry.
 
+pub mod bank;
+
 use super::{accounts, budget, invoices, subscriptions};
 use crate::Result;
 use crate::assistant::ToolCtx;

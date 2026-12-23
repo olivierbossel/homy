@@ -1161,7 +1161,7 @@ function ImportDialog({
         <input
           ref={fileRef}
           type="file"
-          accept=".csv,.xml,.ofx,.qfx,.txt,text/csv,application/xml,text/xml"
+          accept=".csv,.xml,.ofx,.qfx,.txt,.pdf,text/csv,application/xml,text/xml,application/pdf"
           className="hidden"
           onChange={(e) => {
             onFile(e.target.files?.[0]);

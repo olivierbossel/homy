@@ -11,6 +11,7 @@ use homy_core::{
         NewBalance, NewCategory, NewRule, NewTransaction, Transaction, TransactionPage,
         TransactionQuery, UpdateAccount, UpdateCategory, UpdateTransaction,
     },
+    apps::money::bank,
 };
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -132,13 +133,13 @@ async fn delete_balance(
 #[derive(ToSchema)]
 #[allow(dead_code)]
 struct StatementForm {
-    /// A camt.053/052/054 XML, OFX or CSV statement.
+    /// A camt.053/052/054 XML, OFX, CSV or PDF statement.
     #[schema(value_type = String, format = Binary)]
     file: Vec<u8>,
 }
 
-/// Import a bank statement (camt, OFX or CSV; detected automatically). Its closing balance,
-/// when stated, becomes the account's balance.
+/// Import a bank statement (camt, OFX, CSV or PDF; detected automatically). Its closing
+/// balance, when stated, becomes the account's balance. A PDF is kept as a statement document.
 #[utoipa::path(post, path = "/accounts/{id}/import", tag = "accounts",
     request_body(content = StatementForm, content_type = "multipart/form-data"),
     responses((status = 200, body = ImportResult)))]
@@ -149,6 +150,21 @@ async fn import_statement(
     form: Multipart,
 ) -> Result<Json<ImportResult>> {
     let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
+    if up.bytes.starts_with(b"%PDF") || up.filename.to_lowercase().ends_with(".pdf") {
+        let account = accounts::get_account(&s.db, &a.viewer(), id).await?;
+        let (_, r) = bank::import_pdf(
+            &s.db,
+            &s.storage,
+            &s.config.ai,
+            &a,
+            Some(account),
+            &up.filename,
+            up.bytes,
+            chrono::Utc::now().date_naive(),
+        )
+        .await?;
+        return Ok(Json(r));
+    }
     Ok(Json(
         accounts::import(&s.db, &a.viewer(), id, &up.bytes, Default::default()).await?,
     ))

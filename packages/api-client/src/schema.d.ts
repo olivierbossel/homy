@@ -81,8 +81,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Import a bank statement (camt, OFX or CSV; detected automatically). Its closing balance,
-         *     when stated, becomes the account's balance.
+         * Import a bank statement (camt, OFX, CSV or PDF; detected automatically). Its closing
+         *     balance, when stated, becomes the account's balance. A PDF is kept as a statement document.
          */
         post: operations["import_statement"];
         delete?: never;
@@ -5022,6 +5022,8 @@ export interface components {
             sender: string;
             /** Format: date-time */
             sent_at?: string | null;
+            /** @description Bank statements read from the attachments. */
+            statements: components["schemas"]["StatementReceived"][];
             /** @description `handled`, `ignored` (nothing to pick up) or `failed`. */
             status: string;
             subject: string;
@@ -6166,9 +6168,31 @@ export interface components {
         StatementForm: {
             /**
              * Format: binary
-             * @description A camt.053/052/054 XML, OFX or CSV statement.
+             * @description A camt.053/052/054 XML, OFX, CSV or PDF statement.
              */
             file: string;
+        };
+        /** @description What one statement did. */
+        StatementReceived: {
+            /** @description The account was new and was added for the statement. */
+            account_created: boolean;
+            /** Format: uuid */
+            account_id: string;
+            account_name: string;
+            /** Format: date */
+            balance_as_of?: string | null;
+            /** Format: int64 */
+            balance_minor?: number | null;
+            currency: string;
+            /**
+             * Format: uuid
+             * @description The PDF, kept as a statement document.
+             */
+            document_id?: string | null;
+            /** Format: int64 */
+            duplicates: number;
+            /** Format: int64 */
+            imported: number;
         };
         /**
          * @description How the household stores photos and videos.

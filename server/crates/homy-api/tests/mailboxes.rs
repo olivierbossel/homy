@@ -98,7 +98,10 @@ async fn bills_from_a_monitored_sender_reach_the_inbox_once(db: PgPool) {
     );
     let r = send(&app, "GET", "/api/mailboxes", Some(&t), None).await;
     assert_eq!(r.json["mailboxes"], json!([]));
-    assert_eq!(r.json["kinds"], json!(["bills", "documents"]));
+    assert_eq!(
+        r.json["kinds"],
+        json!(["bank_statements", "bills", "documents"])
+    );
 
     // Mail already there isn't read when there is nothing to look back on.
     imap.deliver(

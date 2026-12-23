@@ -1,6 +1,7 @@
 import {
   filterWords,
   formatDate,
+  formatMoney,
   type Mailbox,
   type MailMonitor,
   type MailProvider,
@@ -263,11 +264,32 @@ function Messages({ id, checkedAt }: { id: string; checkedAt: string | null }) {
           </div>
           <span className="truncate text-muted-foreground">{msg.sender}</span>
           <span className={msg.status === "failed" ? "text-destructive" : "text-muted-foreground"}>
-            {msg.status === "handled"
+            {msg.status === "handled" && msg.statements.length === 0
               ? t("mailboxes.status_handled", { count: msg.items.length })
-              : t(`mailboxes.status_${msg.status}`)}
+              : msg.status !== "handled"
+                ? t(`mailboxes.status_${msg.status}`)
+                : null}
             {msg.error ? ` · ${msg.error}` : ""}
           </span>
+          {msg.statements.map((s) => (
+            <span key={`${s.account_id}-${s.balance_as_of}`} data-testid="mailbox-statement">
+              {s.balance_minor != null && s.balance_as_of
+                ? t("mailboxes.statement", {
+                    account: s.account_name,
+                    balance: formatMoney(s.balance_minor, s.currency, i18n.language),
+                    date: formatDate(s.balance_as_of, i18n.language, {
+                      day: "numeric",
+                      month: "short",
+                    }),
+                  })
+                : t("mailboxes.statementNoBalance", { account: s.account_name })}
+              <span className="text-muted-foreground">
+                {" · "}
+                {t("mailboxes.statementMovements", { count: s.imported })}
+                {s.account_created ? ` · ${t("mailboxes.statementNew")}` : ""}
+              </span>
+            </span>
+          ))}
         </li>
       ))}
     </ul>
@@ -402,7 +424,9 @@ function AddMailbox({
   useEffect(() => {
     if (open) {
       setForm(blank);
-      setMonitors(kinds.slice(0, 1).map((kind) => ({ kind, from: "", subject: "" })));
+      // Bills by default: bank statements are worth a sender filter, so they are picked on purpose.
+      const first = kinds.includes("bills") ? "bills" : kinds[0];
+      setMonitors(first ? [{ kind: first, from: "", subject: "" }] : []);
       setLookback(0);
       setAdvanced(false);
     }

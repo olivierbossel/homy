@@ -6,7 +6,11 @@ pub mod oauth;
 
 use crate::{
     Error, Result, Stores,
-    apps::{AppId, AppSet},
+    ai::AiDefaults,
+    apps::{
+        AppId, AppSet,
+        money::bank::{self, StatementReceived},
+    },
     auth::AuthContext,
     inbox::{self, Incoming},
     members::{self, Profile},
@@ -33,7 +37,11 @@ const AFTER_ERROR_MINUTES: i32 = 60;
 
 /// A kind of message to pick up, and the app that handles it. The order is the priority when a
 /// message matches several monitors.
-pub const KINDS: &[(&str, AppId)] = &[("bills", AppId::Money), ("documents", AppId::Documents)];
+pub const KINDS: &[(&str, AppId)] = &[
+    ("bank_statements", AppId::Money),
+    ("bills", AppId::Money),
+    ("documents", AppId::Documents),
+];
 
 /// The kinds a member can monitor with these apps.
 pub fn kinds(apps: AppSet) -> Vec<&'static str> {
@@ -200,6 +208,9 @@ pub struct MailboxMessage {
     pub status: String,
     /// Inbox items made from the attachments.
     pub items: Vec<Uuid>,
+    /// Bank statements read from the attachments.
+    #[schema(value_type = Vec<StatementReceived>)]
+    pub statements: Json<Vec<StatementReceived>>,
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
 }
@@ -495,7 +506,7 @@ pub async fn delete(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
 pub async fn messages(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<Vec<MailboxMessage>> {
     get(db, ctx, id).await?;
     Ok(sqlx::query_as::<_, MailboxMessage>(
-        "SELECT id, sent_at, sender, subject, kind, status, items, error, created_at
+        "SELECT id, sent_at, sender, subject, kind, status, items, statements, error, created_at
          FROM mailbox_messages WHERE mailbox_id = $1 ORDER BY created_at DESC, uid DESC LIMIT 50",
     )
     .bind(id)
@@ -568,7 +579,13 @@ pub struct Checked {
 
 /// Check one address: read new messages and hand matching ones to their app. A connection or
 /// login problem is saved on the address (and checked again an hour later), not returned.
-pub async fn poll(db: &PgPool, stores: &Stores, max_bytes: usize, id: Uuid) -> Result<Checked> {
+pub async fn poll(
+    db: &PgPool,
+    stores: &Stores,
+    ai: &AiDefaults,
+    max_bytes: usize,
+    id: Uuid,
+) -> Result<Checked> {
     let Some(row) = sqlx::query_as::<_, Row>(
         "SELECT household_id, user_id, provider, address, host, port, tls, username, secret, folder,
                 monitors, lookback_days, uid_validity, last_uid, paused
@@ -600,7 +617,7 @@ pub async fn poll(db: &PgPool, stores: &Stores, max_bytes: usize, id: Uuid) -> R
     } else {
         kinds(ctx.apps)
     };
-    match read_new(db, stores, max_bytes, id, &row, &ctx, &on).await {
+    match read_new(db, stores, ai, max_bytes, id, &row, &ctx, &on).await {
         Ok(done) => {
             sqlx::query(
                 "UPDATE mailboxes SET last_error = NULL, last_checked_at = now() WHERE id = $1",
@@ -645,9 +662,11 @@ impl From<sqlx::Error> for Problem {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn read_new(
     db: &PgPool,
     stores: &Stores,
+    ai: &AiDefaults,
     max_bytes: usize,
     id: Uuid,
     row: &Row,
@@ -697,7 +716,7 @@ async fn read_new(
     .await
     .map_err(|_| Problem::Mail("the mail server didn't answer in time".into()))?
     .map_err(Problem::Mail)?;
-    let result = read_session(db, stores, max_bytes, id, row, ctx, on, &mut session).await;
+    let result = read_session(db, stores, ai, max_bytes, id, row, ctx, on, &mut session).await;
     imap::logout(session).await;
     result
 }
@@ -706,6 +725,7 @@ async fn read_new(
 async fn read_session(
     db: &PgPool,
     stores: &Stores,
+    ai: &AiDefaults,
     max_bytes: usize,
     id: Uuid,
     row: &Row,
@@ -745,7 +765,10 @@ async fn read_session(
     for uid in uids.into_iter().take(BATCH) {
         let raw = imap::fetch(session, uid).await.map_err(Problem::Mail)?;
         if let Some(raw) = raw
-            && handle(db, stores, max_bytes, id, row, ctx, on, uid, validity, &raw).await?
+            && handle(
+                db, stores, ai, max_bytes, id, row, ctx, on, uid, validity, &raw,
+            )
+            .await?
         {
             done.picked += 1;
         }
@@ -787,6 +810,7 @@ const ACCEPTED: &[(&str, &str)] = &[
     ("application/xml", "xml"),
     ("text/xml", "xml"),
     ("text/csv", "csv"),
+    ("application/x-ofx", "ofx"),
 ];
 
 fn mime_of(content_type: Option<&str>, filename: &str) -> Option<&'static str> {
@@ -867,6 +891,7 @@ pub fn parse(raw: &[u8], max_bytes: usize) -> Option<Parsed> {
 async fn handle(
     db: &PgPool,
     stores: &Stores,
+    ai: &AiDefaults,
     max_bytes: usize,
     mailbox_id: Uuid,
     row: &Row,
@@ -905,18 +930,22 @@ async fn handle(
     let Some(record) = claimed else {
         return Ok(false);
     };
-    let (status, items, error) = match to_app(db, stores, ctx, &monitor.kind, &msg).await {
-        Ok(items) if items.is_empty() => ("ignored", items, None),
-        Ok(items) => ("handled", items, None),
-        Err(e) => ("failed", vec![], Some(e.to_string())),
+    let (status, done, error) = match to_app(db, stores, ai, ctx, &monitor.kind, &msg).await {
+        Ok(done) if done.is_empty() => ("ignored", done, None),
+        Ok(done) => ("handled", done, None),
+        Err(e) => ("failed", Handled::default(), Some(e.to_string())),
     };
-    sqlx::query("UPDATE mailbox_messages SET status = $2, items = $3, error = $4 WHERE id = $1")
-        .bind(record)
-        .bind(status)
-        .bind(&items)
-        .bind(error)
-        .execute(db)
-        .await?;
+    sqlx::query(
+        "UPDATE mailbox_messages SET status = $2, items = $3, statements = $4, error = $5
+         WHERE id = $1",
+    )
+    .bind(record)
+    .bind(status)
+    .bind(&done.items)
+    .bind(Json(&done.statements))
+    .bind(error)
+    .execute(db)
+    .await?;
     Ok(true)
 }
 
@@ -924,16 +953,37 @@ fn truncate(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
-/// Hand a message to the app of its monitor kind; the inbox items it made.
+/// What the app made of a message.
+#[derive(Default)]
+struct Handled {
+    items: Vec<Uuid>,
+    statements: Vec<StatementReceived>,
+}
+
+impl Handled {
+    fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.statements.is_empty()
+    }
+}
+
+/// Hand a message to the app of its monitor kind.
 async fn to_app(
     db: &PgPool,
     stores: &Stores,
+    ai: &AiDefaults,
     ctx: &AuthContext,
     kind: &str,
     msg: &Parsed,
-) -> Result<Vec<Uuid>> {
+) -> Result<Handled> {
     match kind {
-        "bills" | "documents" => to_inbox(db, stores, ctx, msg).await,
+        "bank_statements" => Ok(Handled {
+            statements: bank::from_email(db, stores, ai, ctx, msg).await?,
+            ..Default::default()
+        }),
+        "bills" | "documents" => Ok(Handled {
+            items: to_inbox(db, stores, ctx, msg).await?,
+            ..Default::default()
+        }),
         other => Err(Error::internal(format!("no handler for {other}"))),
     }
 }
@@ -1017,7 +1067,10 @@ mod tests {
 
     #[test]
     fn kinds_follow_apps() {
-        assert_eq!(kinds(AppSet::all()), vec!["bills", "documents"]);
+        assert_eq!(
+            kinds(AppSet::all()),
+            vec!["bank_statements", "bills", "documents"]
+        );
         assert_eq!(kinds(AppSet::all().without(&["money"])), vec!["documents"]);
         assert!(check_monitors(&[m("bills", "", "")], AppSet::all().without(&["money"])).is_err());
         assert!(check_monitors(&[m("photos", "", "")], AppSet::all()).is_err());

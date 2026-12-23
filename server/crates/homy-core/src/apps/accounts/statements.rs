@@ -62,9 +62,87 @@ pub fn parse(text: &str, digits: u32) -> Result<Statement, String> {
         Format::Ofx => parse_ofx(text, digits),
         Format::Csv => parse_csv(text, digits).map(|lines| Statement {
             lines,
-            ..Default::default()
+            balance: None,
+            // Bank exports put the account in a preamble.
+            account: find_iban(&text.chars().take(3000).collect::<String>()),
         }),
     }
+}
+
+/// The IBAN length of the countries Homy households are most likely in.
+fn iban_length(country: &str) -> Option<usize> {
+    Some(match country {
+        "CH" | "LI" => 21,
+        "DE" | "GB" | "IE" => 22,
+        "FR" | "IT" | "MC" => 27,
+        "AT" | "LU" => 20,
+        "BE" => 16,
+        "NL" => 18,
+        "ES" | "SE" => 24,
+        "PT" => 25,
+        "DK" | "FI" => 18,
+        "NO" => 15,
+        _ => return None,
+    })
+}
+
+/// Whether `iban` (upper case, no spaces) has a valid ISO 13616 check sum.
+pub fn iban_valid(iban: &str) -> bool {
+    let b = iban.as_bytes();
+    if !(15..=34).contains(&b.len())
+        || iban_length(&iban[..2.min(iban.len())]).is_some_and(|n| n != b.len())
+        || !b[..2].iter().all(u8::is_ascii_uppercase)
+        || !b[2..4].iter().all(u8::is_ascii_digit)
+        || !b.iter().all(u8::is_ascii_alphanumeric)
+    {
+        return false;
+    }
+    let mut rem: u32 = 0;
+    for c in iban[4..].chars().chain(iban[..4].chars()) {
+        let v = c.to_digit(36).unwrap_or(0);
+        rem = if v >= 10 {
+            (rem * 100 + v) % 97
+        } else {
+            (rem * 10 + v) % 97
+        };
+    }
+    rem == 1
+}
+
+/// The first valid IBAN in a text, written with or without spaces, without spaces.
+pub fn find_iban(text: &str) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    for start in 0..chars.len().saturating_sub(4) {
+        let head = &chars[start..start + 4];
+        if !(head[0].is_ascii_uppercase()
+            && head[1].is_ascii_uppercase()
+            && head[2].is_ascii_digit()
+            && head[3].is_ascii_digit())
+            || (start > 0 && chars[start - 1].is_ascii_alphanumeric())
+        {
+            continue;
+        }
+        // Gather up to 34 letters and digits, allowing single spaces between groups.
+        let mut found = String::new();
+        let mut best = None;
+        let mut i = start;
+        while i < chars.len() && found.len() < 34 {
+            let c = chars[i];
+            if c.is_ascii_alphanumeric() {
+                found.push(c.to_ascii_uppercase());
+                if iban_valid(&found) {
+                    best = Some(found.clone());
+                }
+            } else if !(c == ' ' && i + 1 < chars.len() && chars[i + 1].is_ascii_alphanumeric()) {
+                break;
+            }
+            i += 1;
+        }
+        if best.is_some() {
+            return best;
+        }
+    }
+    None
 }
 
 /// Decode bytes as UTF-8, falling back to Windows-1252 (common for bank CSV exports).
@@ -847,6 +925,26 @@ mod tests {
                 as_of: d("2026-12-22"),
                 amount_minor: -1520
             })
+        );
+    }
+
+    #[test]
+    fn ibans() {
+        assert!(iban_valid("CH9300762011623852957"));
+        assert!(!iban_valid("CH9300762011623852958"));
+        assert_eq!(
+            find_iban("Konto: CH93 0076 2011 6238 5295 7 Privatkonto").as_deref(),
+            Some("CH9300762011623852957")
+        );
+        assert_eq!(
+            find_iban("IBAN DE89370400440532013000, BIC").as_deref(),
+            Some("DE89370400440532013000")
+        );
+        assert_eq!(find_iban("REF CH12 nothing here"), None);
+        let csv = "Konto;CH93 0076 2011 6238 5295 7\nDatum;Buchungstext;Belastung;Gutschrift\n03.12.2026;Migros;45.10;\n";
+        assert_eq!(
+            parse(csv, 2).unwrap().account.as_deref(),
+            Some("CH9300762011623852957")
         );
     }
 

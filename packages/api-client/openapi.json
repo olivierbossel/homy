@@ -267,7 +267,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Import a bank statement (camt, OFX or CSV; detected automatically). Its closing balance,\nwhen stated, becomes the account's balance.",
+        "summary": "Import a bank statement (camt, OFX, CSV or PDF; detected automatically). Its closing\nbalance, when stated, becomes the account's balance. A PDF is kept as a statement document.",
         "operationId": "import_statement",
         "parameters": [
           {
@@ -13538,6 +13538,7 @@
           "kind",
           "status",
           "items",
+          "statements",
           "created_at"
         ],
         "properties": {
@@ -13575,6 +13576,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementReceived"
+            },
+            "description": "Bank statements read from the attachments."
           },
           "status": {
             "type": "string",
@@ -16506,7 +16514,65 @@
           "file": {
             "type": "string",
             "format": "binary",
-            "description": "A camt.053/052/054 XML, OFX or CSV statement."
+            "description": "A camt.053/052/054 XML, OFX, CSV or PDF statement."
+          }
+        }
+      },
+      "StatementReceived": {
+        "type": "object",
+        "description": "What one statement did.",
+        "required": [
+          "account_id",
+          "account_name",
+          "account_created",
+          "imported",
+          "duplicates",
+          "currency"
+        ],
+        "properties": {
+          "account_created": {
+            "type": "boolean",
+            "description": "The account was new and was added for the statement."
+          },
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "account_name": {
+            "type": "string"
+          },
+          "balance_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The PDF, kept as a statement document."
+          },
+          "duplicates": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "imported": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

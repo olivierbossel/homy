@@ -1085,9 +1085,12 @@ export const fr: Messages = {
     lookback_90: "Des 90 derniers jours",
     monitors: "Que récupérer",
     monitorsHint: "Laissez les filtres vides pour récupérer chaque message avec une pièce jointe.",
+    kind_bank_statements: "Relevés bancaires",
+    kind_bank_statements_hint:
+      "Les relevés et avis de votre banque (PDF, camt, CSV ou OFX) mettent à jour vos comptes dans Finances. Le solde indiqué par la banque est le solde du compte.",
     kind_bills: "Factures",
     kind_bills_hint:
-      "Les factures en PDF ou en photo vont dans votre boîte de réception, puis dans Factures.",
+      "Les factures en PDF ou en photo vont dans votre boîte de réception, puis dans Finances.",
     kind_documents: "Documents",
     kind_documents_hint:
       "Les pièces jointes vont dans votre boîte de réception, puis dans Documents.",
@@ -1095,7 +1098,7 @@ export const fr: Messages = {
     fromPlaceholder: "assura, swisscom",
     subject: "Le sujet contient",
     subjectPlaceholder: "facture, rechnung",
-    noKinds: "Activez Factures ou Documents pour récupérer du courrier.",
+    noKinds: "Activez Finances ou Documents pour récupérer du courrier.",
     connect: "Connecter",
     connecting: "Vérification de la connexion…",
     connected: "{{address}} est connectée",
@@ -1122,6 +1125,11 @@ export const fr: Messages = {
     status_handled_one: "{{count}} fichier dans la boîte de réception",
     status_handled_other: "{{count}} fichiers dans la boîte de réception",
     status_ignored: "Pas de pièce jointe",
+    statement: "{{account}} : {{balance}} au {{date}}",
+    statementNoBalance: "{{account}} : aucun solde indiqué",
+    statementNew: "nouveau compte",
+    statementMovements_one: "{{count}} mouvement",
+    statementMovements_other: "{{count}} mouvements",
     status_failed: "Échec",
     filters: "{{kind}} · de {{from}}",
     anySender: "{{kind}} · tout expéditeur",
@@ -1330,7 +1338,7 @@ export const fr: Messages = {
     deleteConfirm: "Supprimer {{name}} et ses {{count}} transactions ? C'est définitif.",
     import: "Importer un relevé",
     importHint:
-      "camt.053, camt.054, OFX ou CSV depuis votre e-banking. Les lignes déjà importées sont ignorées, et le solde final du relevé devient le solde du compte.",
+      "camt.053, camt.054, OFX, CSV ou un relevé PDF depuis votre e-banking. Les lignes déjà importées sont ignorées, et le solde final du relevé devient le solde du compte.",
     imported: "{{imported}} importées, {{duplicates}} déjà présentes",
     importedAi: "Homy classe le reste par catégorie.",
     transactions: "Transactions",
