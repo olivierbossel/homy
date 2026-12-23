@@ -62,8 +62,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
-import { Section } from "./settings";
 import { StorageImports } from "./settings-storage-imports";
+import { Section } from "./settings-ui";
 
 const KIND_ICONS: Record<StorageKind, typeof Cloud> = {
   s3: Cloud,

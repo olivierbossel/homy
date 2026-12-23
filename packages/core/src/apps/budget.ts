@@ -77,3 +77,73 @@ export function useSetBudget() {
     },
   );
 }
+
+export type BudgetItem = Schemas["BudgetItem"];
+export type NewBudgetItem = Schemas["NewBudgetItem"];
+export type UpdateBudgetItem = Schemas["UpdateBudgetItem"];
+
+/** Set the monthly amount and, optionally, whether what is left carries over. */
+export function useSetBudgetPlan() {
+  return useBudgetMutation(
+    async (
+      api,
+      { categoryId, amount, rollover }: { categoryId: string; amount: number; rollover?: boolean },
+    ) =>
+      unwrap(
+        await api.PUT("/api/budget/{category_id}", {
+          params: { path: { category_id: categoryId } },
+          body: { amount_minor: amount, rollover },
+        }),
+      ),
+  );
+}
+
+/** Set (amount) or clear (null) the amount of one month only. */
+export function useSetBudgetMonth() {
+  return useBudgetMutation(
+    async (
+      api,
+      { categoryId, month, amount }: { categoryId: string; month: string; amount: number | null },
+    ) => {
+      const params = { path: { category_id: categoryId, month } };
+      return amount === null
+        ? unwrap(await api.DELETE("/api/budget/{category_id}/months/{month}", { params }))
+        : unwrap(
+            await api.PUT("/api/budget/{category_id}/months/{month}", {
+              params,
+              body: { amount_minor: amount },
+            }),
+          );
+    },
+  );
+}
+
+/** Planned costs: one-offs and yearly costs, due in a month or spread up to it. */
+export function useBudgetItems() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("money");
+  return useQuery({
+    queryKey: ["budget", hid, "items"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/budget/items")),
+  });
+}
+
+export function useAddBudgetItem() {
+  return useBudgetMutation(async (api, body: NewBudgetItem) =>
+    unwrap(await api.POST("/api/budget/items", { body })),
+  );
+}
+
+export function useUpdateBudgetItem() {
+  return useBudgetMutation(async (api, { id, ...body }: UpdateBudgetItem & { id: string }) =>
+    unwrap(await api.PATCH("/api/budget/items/{id}", { params: { path: { id } }, body })),
+  );
+}
+
+export function useDeleteBudgetItem() {
+  return useBudgetMutation(async (api, id: string) =>
+    unwrap(await api.DELETE("/api/budget/items/{id}", { params: { path: { id } } })),
+  );
+}

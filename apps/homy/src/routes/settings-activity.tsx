@@ -15,7 +15,7 @@ import { ItemMenu } from "@/components/item-menu";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/errors";
-import { Section } from "./settings";
+import { Section } from "./settings-ui";
 
 /** A short date and time: the time alone today. */
 function useWhen() {

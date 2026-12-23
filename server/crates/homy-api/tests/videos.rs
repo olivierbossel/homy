@@ -403,3 +403,107 @@ async fn live_photos_keep_their_motion_next_to_the_still(db: PgPool) {
     assert_eq!(names, ["IMG_0002.MOV", "IMG_0002.png"]);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_live_photos_motion_is_compressed_too(db: PgPool) {
+    // Lossless: re-encoding it at the default quality makes it much smaller.
+    let Some(motion) = clip(
+        "mov",
+        &["-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv444p"],
+    ) else {
+        return;
+    };
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let (_, still) = post_file(
+        &app,
+        &t,
+        "/api/photos",
+        "IMG_0003.png",
+        "image/png",
+        &png(),
+        "family",
+    )
+    .await;
+    let id = still["id"].as_str().unwrap().to_string();
+    let (s, live) = post_file(
+        &app,
+        &t,
+        &format!("/api/photos/{id}/motion"),
+        "IMG_0003.MOV",
+        "video/quicktime",
+        &motion,
+        "family",
+    )
+    .await;
+    assert_eq!(s, 200, "{live:?}");
+    drain(&state, 40).await;
+    let before: (uuid::Uuid, i64) = sqlx::query_as(
+        "SELECT f.id, f.size_bytes FROM photos p JOIN files f ON f.id = p.motion_file_id
+         WHERE p.id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/photos/{id}/compress"),
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 202, "{:?}", r.json);
+    drain(&state, 40).await;
+
+    let (motion_id, size, video, compression): (uuid::Uuid, i64, Option<uuid::Uuid>, Value) =
+        sqlx::query_as(
+            "SELECT f.id, f.size_bytes, p.video_file_id, p.compression
+             FROM photos p JOIN files f ON f.id = p.motion_file_id WHERE p.id = $1::uuid",
+        )
+        .bind(&id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_ne!(motion_id, before.0);
+    assert!(size < before.1 / 2, "{size} vs {}", before.1);
+    assert_eq!(compression["motion_sha256"], json!(sha256_hex(&motion)));
+    assert!(compression["saved"].as_i64().unwrap() >= before.1 - size);
+    // H.264 plays in browsers: no separate copy is kept.
+    assert_eq!(video, None);
+    let url = stream_url(&app, &t, &id).await;
+    let (status, h, _) = get(&app, &url, Some("bytes=0-9")).await;
+    assert_eq!(status, 206);
+    assert!(header(&h, "content-type").starts_with("video/"));
+
+    // A phone sending the original motion again is told the photo already has it.
+    let r = send(
+        &app,
+        "POST",
+        "/api/devices",
+        Some(&t),
+        Some(json!({"name": "iPhone", "platform": "ios", "app_version": "1.0"})),
+    )
+    .await;
+    let dev = r.json["id"].as_str().unwrap().to_string();
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/devices/{dev}/assets/check"),
+        Some(&t),
+        Some(json!({"assets": [{
+            "local_id": "L3/motion", "version": "motion", "sha256": sha256_hex(&motion)
+        }]})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["items"][0]["status"], "duplicate", "{:?}", r.json);
+    assert_eq!(r.json["items"][0]["photo_id"], json!(id));
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    format!("{:x}", sha2::Sha256::digest(bytes))
+}

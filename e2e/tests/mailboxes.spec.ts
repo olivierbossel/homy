@@ -23,7 +23,7 @@ test("a member connects an address and bills from a sender reach their inbox", a
   const ana = members[0];
   const email = address();
   const page = await signedIn(browser, ana);
-  await page.goto("/settings?tab=email");
+  await page.goto("/settings/email");
   await expect(page.getByText(/^No address yet/)).toBeVisible();
 
   // A wrong password is refused and nothing is saved.
@@ -64,12 +64,12 @@ test("a member connects an address and bills from a sender reach their inbox", a
   const id = mine.json.mailboxes[0].id;
   expect((await api("GET", `/api/mailboxes/${id}/messages`, owner.token)).status).toBe(404);
   const ownerPage = await signedIn(browser, owner);
-  await ownerPage.goto("/settings?tab=email");
+  await ownerPage.goto("/settings/email");
   await expect(ownerPage.getByText(/^No address yet/)).toBeVisible();
   await expect(ownerPage.getByText(email)).toHaveCount(0);
 
   // Pause, then remove.
-  await page.goto("/settings?tab=email");
+  await page.goto("/settings/email");
   await row.getByRole("button", { name: "Pause" }).click();
   await expect(row).toContainText("Paused");
   await expect(row.getByRole("button", { name: "Check now" })).toHaveCount(0);
@@ -81,7 +81,7 @@ test("a member connects an address and bills from a sender reach their inbox", a
 test("a child can only pick up documents; Money is off for them", async ({ browser }) => {
   const { members } = await household([{ name: "Leo Keller", child: true }]);
   const page = await signedIn(browser, members[0]);
-  await page.goto("/settings?tab=email");
+  await page.goto("/settings/email");
   await page.getByRole("button", { name: "Add an address" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Documents")).toBeVisible();
@@ -92,7 +92,7 @@ test("@mobile settings → email works on a phone", async ({ browser }) => {
   const { owner } = await household();
   const email = address();
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=email");
+  await page.goto("/settings/email");
   const dialog = await addAddress(page, email, "app-pass");
   await dialog.getByRole("button", { name: "Connect" }).click();
   await expect(page.getByTestId("mailbox")).toContainText(email);

@@ -25,7 +25,8 @@ export interface FakePhoneOptions {
 
 /**
  * A phone stand-in for the web build: it plays the native plugin's part (`homy-photos`) and backs
- * up with the same protocol (check by SHA-256, resumable uploads in two chunks, then the asset).
+ * up with the same protocol (check by SHA-256, resumable uploads in two parts, then the asset). Its
+ * iPhone sends the second part the way iOS sends a large rest from a background session.
  * Its state lives in sessionStorage, so it survives reloads.
  */
 export async function fakePhone(page: Page, options: FakePhoneOptions) {
@@ -121,9 +122,16 @@ export async function fakePhone(page: Page, options: FakePhoneOptions) {
             await req("PATCH", `/api/uploads/${up.id}`, w.data.slice(0, half), {
               "upload-offset": "0",
             });
-            await req("PATCH", `/api/uploads/${up.id}`, w.data.slice(half), {
-              "upload-offset": String(half),
-            });
+            // iOS hands the rest of a file to a background session: one streamed request.
+            const rest = o.platform === "android" ? "PATCH" : "PUT";
+            await req(
+              rest,
+              `/api/uploads/${up.id}${rest === "PUT" ? "/rest" : ""}`,
+              w.data.slice(half),
+              {
+                "upload-offset": String(half),
+              },
+            );
             await req("POST", `/api/devices/${id}/assets`, {
               upload_id: up.id,
               local_id: w.a.id,

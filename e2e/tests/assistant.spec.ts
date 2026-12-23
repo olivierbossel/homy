@@ -38,7 +38,7 @@ async function fakeOllama(reply: string) {
   return { url: `http://127.0.0.1:${port}`, close: () => server.close() };
 }
 
-test("without an AI provider the assistant says so and leads to Settings → AI", async ({
+test("without an AI provider the assistant says so and leads to Household settings → AI", async ({
   browser,
 }) => {
   const { owner } = await household();
@@ -51,13 +51,15 @@ test("without an AI provider the assistant says so and leads to Settings → AI"
   await expect(sheet.getByText("Homy needs an AI provider before it can answer.")).toBeVisible();
   await sheet.getByRole("button", { name: "Set up AI" }).click();
   await expect(sheet).toBeHidden();
-  await expect(page).toHaveURL(/\/settings\?tab=ai/);
+  await expect(page).toHaveURL(/\/household\/ai$/);
 
-  // Settings → AI: the assistant uses the server default (off here); the owner can add a provider.
-  await expect(page.getByRole("tab", { name: "AI", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  // Household settings → AI: the assistant uses the server default (off here); the owner can add
+  // a provider.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Household settings" })
+      .getByRole("link", { name: "AI", exact: true }),
+  ).toHaveAttribute("data-status", "active");
   await expect(page.getByText("Server default: Off")).toBeVisible();
   const chat = page.getByRole("combobox", { name: "Assistant and reading" });
   await expect(chat).toBeEnabled();
@@ -80,12 +82,11 @@ test("without an AI provider the assistant says so and leads to Settings → AI"
   await expect(dialog.getByLabel("API key")).toHaveCount(0);
 });
 
-test("a member sees the AI settings but cannot change them", async ({ browser }) => {
+test("a member has no AI settings to open", async ({ browser }) => {
   const { members } = await household([{ name: "Ana Keller" }]);
   const page = await signedIn(browser, members[0]);
-  await page.goto("/settings?tab=ai");
-  await expect(page.getByText("Only admins can change AI settings.")).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Assistant and reading" })).toBeDisabled();
+  await page.goto("/household/ai");
+  await expect(page).toHaveURL(/\/household\/general$/);
   await expect(page.getByRole("button", { name: "Add a provider" })).toHaveCount(0);
 });
 

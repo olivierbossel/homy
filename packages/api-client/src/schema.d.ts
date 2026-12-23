@@ -536,6 +536,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/budget/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Yearly and one-off costs planned in the budget. */
+        get: operations["list_budget_items"];
+        put?: never;
+        post: operations["add_budget_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/budget/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_budget_item"];
+        options?: never;
+        head?: never;
+        patch: operations["update_budget_item"];
+        trace?: never;
+    };
     "/api/budget/suggestions": {
         parameters: {
             query?: never;
@@ -561,9 +594,29 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** Set a category's monthly amount; `rollover` carries what is left into the next months. */
         put: operations["set_budget"];
         post?: never;
+        /** Stop planning a category monthly (its month amounts too; planned costs stay). */
         delete: operations["remove_budget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/budget/{category_id}/months/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A different amount for one month (`YYYY-MM`). */
+        put: operations["set_budget_month"];
+        post?: never;
+        /** Back to the monthly amount for that month. */
+        delete: operations["clear_budget_month"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2568,6 +2621,320 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/merchants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Companies the member pays, most spent over the last 12 months first. */
+        get: operations["list_merchants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merchants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One company: spending by month, transactions, bills, subscriptions and documents. */
+        get: operations["get_merchant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a company or set its category (its transactions without one take it). */
+        patch: operations["update_merchant"];
+        trace?: never;
+    };
+    "/api/merchants/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge a company into another; its names are kept as the other's aliases. */
+        post: operations["merge_merchant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What stands out in the member's money, newest first, without the ones they dismissed. */
+        get: operations["money_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/alerts/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide an alert for me. */
+        post: operations["dismiss_money_alert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where each account the member sees is heading: its balance, open bills, renewals and the
+         *     payments that come back every month, until the end of the month.
+         */
+        get: operations["money_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The savings goals the member sees: the Family's and their own. */
+        get: operations["list_goals"];
+        put?: never;
+        post: operations["create_goal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_goal"];
+        options?: never;
+        head?: never;
+        patch: operations["update_goal"];
+        trace?: never;
+    };
+    "/api/money/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Net worth at the end of each month, from the balances banks stated. */
+        get: operations["net_worth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A month in review: spending against the plan and the month before, where it went, the
+         *     largest payments.
+         */
+        get: operations["money_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Money settings: alerts and what goes to my chats. */
+        get: operations["money_settings"];
+        put: operations["set_money_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who owes whom, the payments that settle it, and the latest shared expenses. */
+        get: operations["shared_summary"];
+        put?: never;
+        /** Record an expense paid for others, split equally or by exact shares. */
+        post: operations["create_shared_expense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/shared/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a payment from one member to another. */
+        post: operations["settle_shared"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/shared/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an expense or a settlement: whoever recorded or paid it, the owner and admins. */
+        delete: operations["delete_shared_expense"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/tax": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tax year: payments by group, year-end balances and documents. Indicative only. */
+        get: operations["tax_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/tax/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The countries the tax-year help knows, their regions and groups. */
+        get: operations["tax_countries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/tax/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tax year as a CSV or PDF file, the notice included. */
+        get: operations["export_tax_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/tax/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household's tax country and region. */
+        get: operations["tax_settings"];
+        /** Set the household's tax country and region (owner and admins). */
+        put: operations["set_tax_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos": {
         parameters: {
             query?: never;
@@ -3833,6 +4200,27 @@ export interface paths {
         patch: operations["send_chunk"];
         trace?: never;
     };
+    "/api/uploads/{id}/rest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Send the rest of the file in one request, starting at `Upload-Offset` (what iOS sends from a
+         *     background session). It is written as it comes; a cut request keeps what arrived, so ask where
+         *     the upload stands and go on. Bytes the upload already has are skipped.
+         */
+        put: operations["send_rest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3863,6 +4251,11 @@ export interface components {
             kind: string;
             /** Format: date */
             last_booked_on?: string | null;
+            /**
+             * Format: int64
+             * @description Warn when the balance is, or is forecast to go, below this.
+             */
+            low_balance_minor?: number | null;
             name: string;
             /**
              * Format: uuid
@@ -3901,6 +4294,57 @@ export interface components {
              * @description The statement document it was read from.
              */
             source_document_id?: string | null;
+        };
+        AccountForecast: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            balance_as_of: string;
+            /**
+             * Format: int64
+             * @description The latest balance the bank stated, and its day.
+             */
+            balance_minor: number;
+            /** @description The forecast goes below the warning balance. */
+            below: boolean;
+            currency: string;
+            /** Format: int64 */
+            end_minor: number;
+            events: components["schemas"]["ForecastEvent"][];
+            /**
+             * Format: int64
+             * @description The member's warning balance for the account.
+             */
+            low_balance_minor?: number | null;
+            /**
+             * Format: int64
+             * @description The lowest point until the end, and its day.
+             */
+            low_minor: number;
+            /** Format: date */
+            low_on: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description That balance with the movements booked since: where the account stands today.
+             */
+            start_minor: number;
+        };
+        AccountWorth: {
+            /** Format: date */
+            as_of?: string | null;
+            /**
+             * Format: int64
+             * @description `None` until the account has a balance.
+             */
+            balance_minor?: number | null;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            name: string;
+            /** Format: uuid */
+            owner_id?: string | null;
         };
         /** @description The household's background work. */
         Activity: {
@@ -4006,6 +4450,43 @@ export interface components {
         };
         AlbumPhotos: {
             photo_ids: string[];
+        };
+        /** @description Something in the member's money worth a look. */
+        Alert: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /**
+             * Format: int64
+             * @description Spent this month (spike), the charge (recurring, price, double, large), or the lowest
+             *     forecast balance (low balance).
+             */
+            amount_minor: number;
+            /** Format: uuid */
+            category_id?: string | null;
+            currency: string;
+            /** @description Stable id: the same alert keeps it, so it is sent once and stays dismissed. */
+            key: string;
+            /**
+             * @description `category_spike`, `new_recurring`, `price_increase`, `double_charge`,
+             *     `large_transaction` or `low_balance`.
+             */
+            kind: string;
+            /** @description The category, company, payee or account it is about. */
+            label: string;
+            /** Format: uuid */
+            merchant_id?: string | null;
+            /** Format: date */
+            on: string;
+            /**
+             * Format: int64
+             * @description The usual monthly spending (spike), the previous charge (price), or the warning balance
+             *     (low balance).
+             */
+            previous_minor?: number | null;
+            /** Format: uuid */
+            subscription_id?: string | null;
+            /** Format: uuid */
+            transaction_id?: string | null;
         };
         Allowance: {
             /** Format: int64 */
@@ -4208,14 +4689,73 @@ export interface components {
             payee: string;
             reference?: string;
         };
+        BudgetItem: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: uuid */
+            category_id: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description The month it is due (first day); for a yearly one, its first time.
+             */
+            month: string;
+            name: string;
+            /** @description `once` or `yearly`. */
+            repeat: string;
+            /** @description Spread over the months before it is due instead of planned in that month. */
+            spread: boolean;
+            /**
+             * Format: date
+             * @description The first month it counts in.
+             */
+            starts: string;
+        };
         BudgetLine: {
+            /**
+             * Format: int64
+             * @description What can be spent this month: planned plus carried.
+             */
+            available_minor?: number | null;
+            /**
+             * Format: int64
+             * @description Left over from the months before (negative when overspent); 0 without rollover.
+             */
+            carried_minor: number;
             /** Format: uuid */
             category_id: string;
             /**
              * Format: int64
-             * @description `null` when the category has spending but no budget.
+             * @description From planned items (yearly or one-off costs) in this month.
+             */
+            items_minor: number;
+            /** Format: int64 */
+            last_month_minor: number;
+            /**
+             * Format: int64
+             * @description The category's usual monthly amount.
+             */
+            monthly_minor?: number | null;
+            /**
+             * Format: int64
+             * @description A different amount set for this month only.
+             */
+            override_minor?: number | null;
+            /**
+             * Format: int64
+             * @description Planned for the month: its monthly amount (or this month's) plus planned items. `null`
+             *     when the category has spending but nothing planned.
              */
             planned_minor?: number | null;
+            /**
+             * Format: int64
+             * @description For the current month, where spending ends at this pace; the spending itself for a past
+             *     month; `null` for a future one.
+             */
+            projected_minor?: number | null;
+            /** @description Rollover is on for the category. */
+            rollover: boolean;
             /**
              * Format: int64
              * @description Spending this month (refunds subtract; may be negative).
@@ -4239,18 +4779,23 @@ export interface components {
              * @description First day of the month.
              */
             month: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description What can be spent in planned categories (planned plus carried).
+             */
             planned_minor: number;
             /**
              * Format: int64
-             * @description All spending (budgeted, unbudgeted and uncategorised).
+             * @description All spending (planned, unplanned and uncategorised).
              */
             spent_minor: number;
             /**
              * Format: int64
-             * @description Spending in budgeted categories.
+             * @description Spending in planned categories.
              */
             spent_planned_minor: number;
+            /** @description The month's uncategorised spending, newest first (50 at most), to sort. */
+            uncategorized: components["schemas"]["UncategorizedSpending"][];
             /** Format: int64 */
             uncategorized_minor: number;
         };
@@ -4602,6 +5147,11 @@ export interface components {
             /** @description The secret. Shown only once. */
             secret: string;
         };
+        CurrencyTotal: {
+            currency: string;
+            /** Format: int64 */
+            total_minor: number;
+        };
         Decision: {
             /** @description `true` approves (and pays the reward), `false` rejects. */
             approve: boolean;
@@ -4736,6 +5286,9 @@ export interface components {
              * @description Day of a weekly digest, ISO (1 = Monday … 7 = Sunday).
              */
             weekday: number;
+        };
+        DismissAlert: {
+            key: string;
         };
         /** @description How many failures were dismissed. */
         Dismissed: {
@@ -5242,9 +5795,90 @@ export interface components {
          * @enum {string}
          */
         FolderLanguage: "en" | "fr";
+        Forecast: {
+            /** @description Accounts with a stated balance; the others can't be forecast. */
+            accounts: components["schemas"]["AccountForecast"][];
+            /** Format: date */
+            today: string;
+            /**
+             * Format: date
+             * @description The end of the month, or of the next one in the last week of a month.
+             */
+            until: string;
+        };
+        /** @description Something expected to move money before the forecast ends. */
+        ForecastEvent: {
+            /**
+             * Format: int64
+             * @description Signed: negative for money leaving the account.
+             */
+            amount_minor: number;
+            /** Format: uuid */
+            invoice_id?: string | null;
+            /**
+             * @description `bill` (an open bill), `subscription` (a renewal), `income` or `regular` (a payment that
+             *     comes back every month, like the salary or the rent).
+             */
+            kind: string;
+            label: string;
+            /** Format: date */
+            on: string;
+            /** Format: uuid */
+            subscription_id?: string | null;
+        };
         ForgetAssets: {
             /** @description Assets the phone no longer has (it freed them). */
             local_ids: string[];
+        };
+        Goal: {
+            /**
+             * Format: uuid
+             * @description The account the money is kept in, when the viewer sees it.
+             */
+            account_id?: string | null;
+            account_name?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description What still has to go in each month to reach the target on time; `None` without a date or
+             *     once reached.
+             */
+            monthly_needed_minor?: number | null;
+            /**
+             * Format: int64
+             * @description Whole months left until the target date (0 in its own month, negative once past).
+             */
+            months_left?: number | null;
+            name: string;
+            /** Format: uuid */
+            owner_id?: string | null;
+            /**
+             * Format: int64
+             * @description Share of the target reached, 0–100.
+             */
+            percent: number;
+            /**
+             * Format: date
+             * @description The date of the account balance the progress comes from.
+             */
+            saved_as_of?: string | null;
+            /**
+             * Format: int64
+             * @description What is saved: the account's latest balance, or the amount members entered.
+             */
+            saved_minor: number;
+            /** @description Mine (the member's own goal) or Family. */
+            space: components["schemas"]["Space"];
+            /** Format: date */
+            target_date?: string | null;
+            /** Format: int64 */
+            target_minor: number;
+            /** Format: date-time */
+            updated_at: string;
         };
         /** @enum {string} */
         GridSize: "small" | "medium" | "large";
@@ -5508,9 +6142,21 @@ export interface components {
             id: string;
             /** Format: date */
             issue_date?: string | null;
+            /**
+             * Format: uuid
+             * @description The company it is paid to.
+             */
+            merchant_id?: string | null;
             notes: string;
+            /** @description Who marked it paid: `member`, or `auto` when Homy matched a payment. */
+            paid_by?: string | null;
             /** Format: date */
             paid_on?: string | null;
+            /**
+             * Format: uuid
+             * @description The payment that settled it, when known.
+             */
+            paid_transaction_id?: string | null;
             payee: string;
             reference: string;
             /** @description `open`, `paid` or `cancelled`. */
@@ -5898,6 +6544,15 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        /** @description What a member is owed (positive) or owes (negative), in one currency. */
+        MemberBalance: {
+            currency: string;
+            name: string;
+            /** Format: int64 */
+            net_minor: number;
+            /** Format: uuid */
+            user_id: string;
+        };
         /** @description What the owner lets a member use. */
         MemberPolicy: {
             /**
@@ -5965,6 +6620,86 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        Merchant: {
+            /** @description Other names it is known by. */
+            aliases: string[];
+            /** Format: int64 */
+            bills: number;
+            /** Format: uuid */
+            category_id?: string | null;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            last_seen?: string | null;
+            name: string;
+            /**
+             * Format: int64
+             * @description Spent over the last 12 months, in the household currency.
+             */
+            spent_minor: number;
+            /** Format: int64 */
+            subscriptions: number;
+            /**
+             * Format: int64
+             * @description Transactions the member sees.
+             */
+            transactions: number;
+        };
+        /** @description Everything about one company the member sees. */
+        MerchantDetail: {
+            bills: components["schemas"]["Invoice"][];
+            /** @description Only while Documents is on. */
+            documents: components["schemas"]["MerchantDocument"][];
+            merchant: components["schemas"]["Merchant"];
+            /** @description The last 12 months, oldest first, in the household currency. */
+            months: components["schemas"]["MonthSpent"][];
+            subscriptions: components["schemas"]["MerchantSubscription"][];
+            /** @description The latest 50. */
+            transactions: components["schemas"]["MerchantTransaction"][];
+        };
+        MerchantDocument: {
+            /** Format: date */
+            doc_date?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            title: string;
+        };
+        MerchantSubscription: {
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            interval: string;
+            /** Format: int32 */
+            interval_count: number;
+            name: string;
+            status: string;
+        };
+        MerchantTransaction: {
+            /** Format: uuid */
+            account_id: string;
+            account_name: string;
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: uuid */
+            category_id?: string | null;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            payee: string;
+        };
+        MergeMerchant: {
+            /**
+             * Format: uuid
+             * @description The merchant that stays.
+             */
+            into: string;
+        };
         MergePeople: {
             /**
              * Format: uuid
@@ -6005,6 +6740,55 @@ export interface components {
             payee?: string;
             reference?: string;
         };
+        /** @description A member's Money settings: which alerts they want, and what goes to their chats. */
+        MoneySettings: {
+            /**
+             * @description A category well above its usual monthly spending.
+             * @default true
+             */
+            category_spike: boolean;
+            /**
+             * @description The same amount to the same company twice within a few days.
+             * @default true
+             */
+            double_charge: boolean;
+            /**
+             * Format: int64
+             * @description What counts as a large payment, in minor units of its account's currency.
+             * @default 100000
+             */
+            large_minor: number;
+            /**
+             * @description A payment of at least `large_minor`.
+             * @default true
+             */
+            large_transaction: boolean;
+            /**
+             * @description An account below, or heading below, its warning balance.
+             * @default true
+             */
+            low_balance: boolean;
+            /**
+             * @description Send a review of the month to the member's linked chats when it ends.
+             * @default true
+             */
+            monthly_review: boolean;
+            /**
+             * @description A company charging every month, not yet in Recurring.
+             * @default true
+             */
+            new_recurring: boolean;
+            /**
+             * @description A recurring charge that went up.
+             * @default true
+             */
+            price_increase: boolean;
+            /**
+             * @description Send new alerts to the member's linked chats.
+             * @default true
+             */
+            push_alerts: boolean;
+        };
         Monitor: {
             /** @description Comma-separated words, one of which must be in the sender's address or name. Empty: any. */
             from?: string;
@@ -6018,6 +6802,41 @@ export interface components {
             count: number;
             /** @description `YYYY-MM`. */
             month: string;
+        };
+        /** @description A month, compared with its plan and with the month before. */
+        MonthReview: {
+            /** @description Where most of the money went, most first (at most 6). */
+            categories: components["schemas"]["ReviewCategory"][];
+            currency: string;
+            /** Format: int64 */
+            income_minor: number;
+            /** @description The largest payments (at most 3). */
+            largest: components["schemas"]["ReviewPayment"][];
+            /**
+             * Format: date
+             * @description First day of the month.
+             */
+            month: string;
+            /**
+             * Format: int64
+             * @description What the budget made available (none without a budget).
+             */
+            planned_minor?: number | null;
+            /** Format: int64 */
+            previous_minor: number;
+            /** Format: int64 */
+            spent_minor: number;
+            /** Format: int64 */
+            uncategorized_minor: number;
+        };
+        MonthSpent: {
+            /**
+             * Format: date
+             * @description First day of the month.
+             */
+            month: string;
+            /** Format: int64 */
+            spent_minor: number;
         };
         MonthTotals: {
             /** Format: int64 */
@@ -6051,6 +6870,37 @@ export interface components {
             preferences: components["schemas"]["PhotoPreferences"];
             /** @description Where an upload goes when it names no space: my choice, else the household's. */
             upload_space: components["schemas"]["Space"];
+        };
+        NetWorth: {
+            /** @description Each account's latest balance, as it counts (loans negative). */
+            accounts: components["schemas"]["AccountWorth"][];
+            /** @description One line per currency, the household's first. */
+            series: components["schemas"]["NetWorthSeries"][];
+        };
+        NetWorthPoint: {
+            /** Format: int64 */
+            assets_minor: number;
+            /** Format: int64 */
+            debts_minor: number;
+            /** @description `YYYY-MM`. */
+            month: string;
+            /** Format: int64 */
+            total_minor: number;
+        };
+        NetWorthSeries: {
+            /**
+             * Format: int64
+             * @description Change since the first month shown.
+             */
+            change_minor: number;
+            currency: string;
+            /** @description Oldest month first. */
+            points: components["schemas"]["NetWorthPoint"][];
+            /**
+             * Format: int64
+             * @description Today's total: the latest point.
+             */
+            total_minor: number;
         };
         NewAccount: {
             /** Format: date */
@@ -6106,6 +6956,21 @@ export interface components {
             as_of?: string | null;
             /** Format: int64 */
             balance_minor: number;
+        };
+        NewBudgetItem: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: uuid */
+            category_id: string;
+            /**
+             * Format: date
+             * @description Any day of the month it is due.
+             */
+            month: string;
+            name: string;
+            /** @description `once` (default) or `yearly`. */
+            repeat?: string | null;
+            spread?: boolean;
         };
         NewCaldavAccount: {
             password: string;
@@ -6208,6 +7073,23 @@ export interface components {
             parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
         };
+        NewGoal: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** @description Defaults to the linked account's currency, else the household's. */
+            currency?: string | null;
+            name: string;
+            /**
+             * Format: int64
+             * @description Saved so far, for a goal without an account.
+             */
+            saved_minor?: number | null;
+            space?: null | components["schemas"]["Space"];
+            /** Format: date */
+            target_date?: string | null;
+            /** Format: int64 */
+            target_minor: number;
+        };
         NewGuest: {
             email: string;
             name?: string;
@@ -6298,6 +7180,46 @@ export interface components {
             /** Format: uuid */
             category_id: string;
             pattern: string;
+        };
+        NewSettlement: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on?: string | null;
+            currency?: string | null;
+            /**
+             * Format: uuid
+             * @description Who pays; defaults to the member recording it.
+             */
+            from?: string | null;
+            /** Format: uuid */
+            to: string;
+        };
+        NewSharedExpense: {
+            /**
+             * Format: int64
+             * @description Defaults to what the transaction paid.
+             */
+            amount_minor?: number | null;
+            /** Format: date */
+            booked_on?: string | null;
+            currency?: string | null;
+            /** @description Defaults to the transaction's payee or description. */
+            description?: string | null;
+            /** @description Split equally between these members (defaults to every member of the household). */
+            members?: string[];
+            /**
+             * Format: uuid
+             * @description Defaults to the member recording it.
+             */
+            paid_by?: string | null;
+            /** @description Or exact shares, which must add up to the amount. */
+            shares?: components["schemas"]["ShareInput"][] | null;
+            /**
+             * Format: uuid
+             * @description Record it from a bank transaction the member sees.
+             */
+            transaction_id?: string | null;
         };
         NewSubscription: {
             /** Format: int64 */
@@ -6881,6 +7803,27 @@ export interface components {
             /** @description The new name; an existing tag's name merges the two. */
             name: string;
         };
+        ReviewCategory: {
+            /** Format: uuid */
+            category_id: string;
+            key?: string | null;
+            name: string;
+            /** Format: int64 */
+            planned_minor?: number | null;
+            /** Format: int64 */
+            previous_minor: number;
+            /** Format: int64 */
+            spent_minor: number;
+        };
+        ReviewPayment: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
         /**
          * @description Ordered from least to most privileged.
          * @enum {string}
@@ -6987,6 +7930,12 @@ export interface components {
         SetBudget: {
             /** Format: int64 */
             amount_minor: number;
+            /** @description Carry what is left (or overspent) into the next months; unchanged when absent. */
+            rollover?: boolean | null;
+        };
+        SetBudgetMonth: {
+            /** Format: int64 */
+            amount_minor: number;
         };
         SetDigest: {
             /** @description `off`, `daily` or `weekly`. */
@@ -7017,6 +7966,64 @@ export interface components {
             /** @description Also move the files already stored to their new storage. */
             move_existing?: boolean;
             routes: components["schemas"]["Route"][];
+        };
+        /** @description A payment that settles the balances: `from` pays `to`. */
+        Settlement: {
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            /** Format: uuid */
+            from: string;
+            from_name: string;
+            /** Format: uuid */
+            to: string;
+            to_name: string;
+        };
+        Share: {
+            name: string;
+            /** Format: int64 */
+            share_minor: number;
+            /** Format: uuid */
+            user_id: string;
+        };
+        ShareInput: {
+            /** Format: int64 */
+            share_minor: number;
+            /** Format: uuid */
+            user_id: string;
+        };
+        SharedExpense: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            currency: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `expense` or `settlement`. */
+            kind: string;
+            /** Format: uuid */
+            paid_by: string;
+            paid_by_name: string;
+            shares: components["schemas"]["Share"][];
+            /**
+             * Format: uuid
+             * @description The bank transaction it was recorded from, when the viewer sees it.
+             */
+            transaction_id?: string | null;
+        };
+        SharedSummary: {
+            /** @description Members with a balance that is not zero. */
+            balances: components["schemas"]["MemberBalance"][];
+            /** @description The latest expenses and settlements, newest first. */
+            expenses: components["schemas"]["SharedExpense"][];
+            /** @description The fewest payments that bring every balance to zero, per currency. */
+            settle: components["schemas"]["Settlement"][];
         };
         ShoppingItem: {
             /**
@@ -7192,6 +8199,11 @@ export interface components {
             interval: string;
             /** Format: int32 */
             interval_count: number;
+            /**
+             * Format: uuid
+             * @description The company it is paid to.
+             */
+            merchant_id?: string | null;
             /** Format: int64 */
             monthly_minor: number;
             name: string;
@@ -7282,6 +8294,66 @@ export interface components {
          * @enum {string}
          */
         Target: "default" | "photos" | "documents" | "inbox" | "thumbnails";
+        TaxCountry: {
+            code: string;
+            groups: string[];
+            /** @description Canton or state codes; empty when the country has none to choose. */
+            regions: string[];
+        };
+        TaxDocument: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
+        TaxGroup: {
+            key: string;
+            lines: components["schemas"]["TaxLine"][];
+            reference: string;
+            totals: components["schemas"]["CurrencyTotal"][];
+        };
+        TaxLine: {
+            account_name: string;
+            /**
+             * Format: int64
+             * @description Positive: what was paid, or received for income.
+             */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            currency: string;
+            description: string;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            payee: string;
+        };
+        TaxReport: {
+            country?: string | null;
+            /** @description Statements and receipts behind the figures. */
+            documents: components["schemas"]["TaxDocument"][];
+            groups: components["schemas"]["TaxGroup"][];
+            /** @description Shown with the report, always. */
+            notice: string;
+            region?: string | null;
+            /** Format: int32 */
+            year: number;
+            /** @description Each account's balance on December 31 (the latest stated on or before it). */
+            year_end: components["schemas"]["YearEndBalance"][];
+        };
+        /** @description The household's tax country, and its canton or state where it matters. */
+        TaxSettings: {
+            /**
+             * @description ISO 3166 code: CH, FR, DE, IT, ES, AT, BE, GB or US.
+             * @default null
+             */
+            country: string | null;
+            /**
+             * @description Canton (CH) or state (US) code.
+             * @default null
+             */
+            region: string | null;
+        };
         TelegramSetup: {
             /** @description Bot token from @BotFather. */
             token: string;
@@ -7314,7 +8386,7 @@ export interface components {
             amount_minor: number;
             /** Format: date */
             booked_on: string;
-            /** @description `rule`, `ai` or `user`. */
+            /** @description `rule`, `ai`, `user` or `merchant`. */
             categorized_by?: string | null;
             /** Format: uuid */
             category_id?: string | null;
@@ -7324,6 +8396,11 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description The company paid or paying, from the payee.
+             */
+            merchant_id?: string | null;
             notes: string;
             payee: string;
             /**
@@ -7383,11 +8460,26 @@ export interface components {
             /** @description Where its files are: storage names, `null` for the Homy server. */
             storages: (string | null)[];
         };
+        UncategorizedSpending: {
+            account_name: string;
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: uuid */
+            id: string;
+            payee: string;
+        };
         UpdateAccount: {
             archived?: boolean | null;
             iban?: string | null;
             institution?: string | null;
             kind?: string | null;
+            /**
+             * Format: int64
+             * @description Warn below this balance; `null` turns the warning off.
+             */
+            low_balance_minor?: number | null;
             name?: string | null;
             space?: null | components["schemas"]["Space"];
         };
@@ -7406,6 +8498,17 @@ export interface components {
             path: string;
             /** Format: int64 */
             size_bytes: number;
+        };
+        UpdateBudgetItem: {
+            /** Format: int64 */
+            amount_minor?: number | null;
+            /** Format: uuid */
+            category_id?: string | null;
+            /** Format: date */
+            month?: string | null;
+            name?: string | null;
+            repeat?: string | null;
+            spread?: boolean | null;
         };
         UpdateCalendar: {
             agent_access?: null | components["schemas"]["AgentAccess"];
@@ -7508,6 +8611,18 @@ export interface components {
             /** Format: uuid */
             parent_id?: string | null;
         };
+        UpdateGoal: {
+            /** Format: uuid */
+            account_id?: string | null;
+            name?: string | null;
+            /** Format: int64 */
+            saved_minor?: number | null;
+            space?: null | components["schemas"]["Space"];
+            /** Format: date */
+            target_date?: string | null;
+            /** Format: int64 */
+            target_minor?: number | null;
+        };
         UpdateHousehold: {
             /** @description ISO 4217 code, e.g. CHF. */
             currency?: string | null;
@@ -7568,6 +8683,12 @@ export interface components {
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
+        };
+        /** @description Rename a merchant or set its category; `null` clears the category. */
+        UpdateMerchant: {
+            /** Format: uuid */
+            category_id?: string | null;
+            name?: string | null;
         };
         UpdatePerson: {
             /** @description Unlink the member and the contact. */
@@ -7740,6 +8861,21 @@ export interface components {
             verify_token?: string | null;
             /** @description Path of the webhook on this server, to append to its public address. */
             webhook_path: string;
+        };
+        YearEndBalance: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            as_of?: string | null;
+            /** Format: int64 */
+            balance_minor?: number | null;
+            currency: string;
+            /** Format: uuid */
+            document_id?: string | null;
+            iban: string;
+            institution: string;
+            kind: string;
+            name: string;
         };
     };
     responses: never;
@@ -8597,6 +9733,92 @@ export interface operations {
             };
         };
     };
+    list_budget_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetItem"][];
+                };
+            };
+        };
+    };
+    add_budget_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewBudgetItem"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetItem"];
+                };
+            };
+        };
+    };
+    delete_budget_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_budget_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBudgetItem"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetItem"];
+                };
+            };
+        };
+    };
     budget_suggestions: {
         parameters: {
             query?: {
@@ -8652,6 +9874,50 @@ export interface operations {
             header?: never;
             path: {
                 category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_budget_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetBudgetMonth"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    clear_budget_month: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+                month: string;
             };
             cookie?: never;
         };
@@ -12746,6 +14012,545 @@ export interface operations {
             };
         };
     };
+    list_merchants: {
+        parameters: {
+            query?: {
+                /** @description Part of the name. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Merchant"][];
+                };
+            };
+        };
+    };
+    get_merchant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantDetail"];
+                };
+            };
+        };
+    };
+    update_merchant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMerchant"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Merchant"];
+                };
+            };
+        };
+    };
+    merge_merchant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeMerchant"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Merchant"];
+                };
+            };
+        };
+    };
+    money_alerts: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"][];
+                };
+            };
+        };
+    };
+    dismiss_money_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissAlert"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    money_forecast: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Forecast"];
+                };
+            };
+        };
+    };
+    list_goals: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"][];
+                };
+            };
+        };
+    };
+    create_goal: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGoal"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+        };
+    };
+    delete_goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_goal: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGoal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+        };
+    };
+    net_worth: {
+        parameters: {
+            query?: {
+                /** @description How many months to show, this one included (default 12). */
+                months?: number;
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorth"];
+                };
+            };
+        };
+    };
+    money_review: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`; defaults to last month. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthReview"];
+                };
+            };
+        };
+    };
+    money_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneySettings"];
+                };
+            };
+        };
+    };
+    set_money_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoneySettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneySettings"];
+                };
+            };
+        };
+    };
+    shared_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSummary"];
+                };
+            };
+        };
+    };
+    create_shared_expense: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSharedExpense"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedExpense"];
+                };
+            };
+        };
+    };
+    settle_shared: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSettlement"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedExpense"];
+                };
+            };
+        };
+    };
+    delete_shared_expense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tax_report: {
+        parameters: {
+            query?: {
+                /** @description Defaults to last year. */
+                year?: number;
+                /** @description `en` or `fr`, for the notice and the exports. */
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxReport"];
+                };
+            };
+        };
+    };
+    tax_countries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxCountry"][];
+                };
+            };
+        };
+    };
+    export_tax_report: {
+        parameters: {
+            query?: {
+                year?: number;
+                lang?: string;
+                /** @description `csv` (default) or `pdf`. */
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+        };
+    };
+    tax_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSettings"];
+                };
+            };
+        };
+    };
+    set_tax_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSettings"];
+                };
+            };
+        };
+    };
     list_photos: {
         parameters: {
             query?: {
@@ -15092,6 +16897,40 @@ export interface operations {
             query?: never;
             header: {
                 /** @description Where this chunk starts */
+                "Upload-Offset": number;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_rest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Where the request's bytes start */
                 "Upload-Offset": number;
             };
             path: {

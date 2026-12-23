@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Settings, Sparkles } from "lucide-react";
+import { House, Settings, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useModules } from "@/apps";
@@ -81,6 +81,9 @@ export function AskBar() {
                   <m.icon /> {t(`nav.${m.id}`)}
                 </CommandItem>
               ))}
+              <CommandItem onSelect={() => go("/household")}>
+                <House /> {t("nav.householdSettings")}
+              </CommandItem>
               <CommandItem onSelect={() => go("/settings")}>
                 <Settings /> {t("nav.settings")}
               </CommandItem>

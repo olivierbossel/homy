@@ -35,14 +35,17 @@ import {
   Landmark,
   Loader2,
   MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  Users,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { PrivateMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -79,6 +82,7 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { MoneyHeader } from "../header";
+import { SharedExpenseDialog } from "../planning/shared";
 
 const NONE = "__none__";
 
@@ -498,42 +502,62 @@ function TransactionRow({
 }) {
   const { t, i18n } = useTranslation();
   const update = useUpdateTransaction();
+  const [sharing, setSharing] = useState(false);
+  const name = tx.payee || tx.description;
+  const actions = [
+    { label: t("accounts.openTransaction"), icon: Pencil, onSelect: onOpen },
+    tx.amount_minor < 0 && {
+      label: t("planning.shared.withHousehold"),
+      icon: Users,
+      onSelect: () => setSharing(true),
+    },
+  ];
   return (
-    <li className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent/40 sm:px-5">
-      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
-        <span className="flex items-center gap-1.5 truncate font-medium">
-          {tx.transfer_id && (
-            <ArrowLeftRight
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-label={t("accounts.transfer")}
-            />
+    <ItemMenu actions={actions}>
+      <li className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent/40 sm:px-5">
+        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+          <span className="flex items-center gap-1.5 truncate font-medium">
+            {tx.transfer_id && (
+              <ArrowLeftRight
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-label={t("accounts.transfer")}
+              />
+            )}
+            <span className="truncate">{tx.payee || tx.description}</span>
+          </span>
+          {account && (
+            <span className="block truncate text-xs text-muted-foreground">{account}</span>
           )}
-          <span className="truncate">{tx.payee || tx.description}</span>
+        </button>
+        <CategorySelect
+          compact
+          value={tx.category_id ?? null}
+          categories={categories}
+          className="max-sm:hidden"
+          onChange={(category_id) =>
+            update.mutate(
+              { id: tx.id, category_id },
+              { onError: (e) => toast.error(errorMessage(e, t)) },
+            )
+          }
+        />
+        <span
+          className={cn(
+            "numeral w-28 shrink-0 text-right tabular-nums",
+            tx.amount_minor > 0 && "text-foreground",
+            tx.amount_minor < 0 && "text-foreground/85",
+          )}
+        >
+          {signedMoney(tx.amount_minor, tx.currency, i18n.language)}
         </span>
-        {account && <span className="block truncate text-xs text-muted-foreground">{account}</span>}
-      </button>
-      <CategorySelect
-        compact
-        value={tx.category_id ?? null}
-        categories={categories}
-        className="max-sm:hidden"
-        onChange={(category_id) =>
-          update.mutate(
-            { id: tx.id, category_id },
-            { onError: (e) => toast.error(errorMessage(e, t)) },
-          )
-        }
-      />
-      <span
-        className={cn(
-          "numeral w-28 shrink-0 text-right tabular-nums",
-          tx.amount_minor > 0 && "text-foreground",
-          tx.amount_minor < 0 && "text-foreground/85",
-        )}
-      >
-        {signedMoney(tx.amount_minor, tx.currency, i18n.language)}
-      </span>
-    </li>
+        <ItemMenuButton
+          actions={actions}
+          label={t("accounts.transactionActions", { name })}
+          className="size-9"
+        />
+        {sharing && <SharedExpenseDialog tx={tx} onClose={() => setSharing(false)} />}
+      </li>
+    </ItemMenu>
   );
 }
 

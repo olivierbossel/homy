@@ -36,7 +36,7 @@ async function failures(member: Member) {
 }
 
 async function openActivity(page: Page) {
-  await page.goto("/settings?tab=activity");
+  await page.goto("/household/activity");
   await expect(page.getByRole("heading", { name: "Background activity" })).toBeVisible();
 }
 
@@ -113,8 +113,9 @@ test("members have no Activity tab and no alert", async ({ browser }) => {
   expect(await failures(ana)).toBe(0);
   expect((await api("GET", "/api/activity", ana.token)).status).toBe(403);
   const page = await signedIn(browser, ana);
-  await page.goto("/settings");
-  await expect(page.getByRole("tab", { name: "Household" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Activity" })).toHaveCount(0);
+  await page.goto("/household");
+  const nav = page.getByRole("navigation", { name: "Household settings" });
+  await expect(nav.getByRole("link", { name: "General" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Activity" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /background job failed/ })).toHaveCount(0);
 });

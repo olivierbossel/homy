@@ -9,7 +9,9 @@ use crate::apps::accounts::{self, Account, ImportResult, ImportSource, NewAccoun
 use crate::apps::documents::{self, NewDocument};
 use crate::auth::AuthContext;
 use crate::error::{Error, Result};
+use crate::files::FileContent;
 use crate::mailboxes::Parsed;
+use crate::models::Models;
 use crate::spaces::{Space, Viewer};
 use crate::storage::Stores;
 use crate::{money, reader};
@@ -56,56 +58,216 @@ fn is_pdf(filename: &str, mime: &str, bytes: &[u8]) -> bool {
         || bytes.starts_with(b"%PDF")
 }
 
-/// The bank of a Swiss or Liechtenstein IBAN, from its clearing number.
+/// The bank of an IBAN, from its bank code, for the banks Homy knows; empty otherwise (the
+/// statement or the email it came with names the bank then).
 pub fn institution(iban: &str) -> &'static str {
-    if !(iban.starts_with("CH") || iban.starts_with("LI")) || iban.len() < 9 {
-        return "";
-    }
-    let clearing = &iban[4..9];
-    match clearing {
-        "09000" => "PostFinance",
-        "00700" => "Zürcher Kantonalbank",
-        "04835" => "UBS (Credit Suisse)",
-        c if c.starts_with("002") => "UBS",
-        c if c.starts_with('8') => "Raiffeisen",
+    let iban: String = iban.split_whitespace().collect::<String>().to_uppercase();
+    let code = |from: usize, len: usize| iban.get(from..from + len).unwrap_or("");
+    match iban.get(..2).unwrap_or("") {
+        "CH" | "LI" => match code(4, 5) {
+            "09000" => "PostFinance",
+            "00700" => "Zürcher Kantonalbank",
+            "00767" => "BCV",
+            "00788" => "BCGE",
+            "00790" => "Berner Kantonalbank",
+            "00778" => "Luzerner Kantonalbank",
+            "00770" => "Basler Kantonalbank",
+            "00781" => "St.Galler Kantonalbank",
+            "00761" => "Aargauische Kantonalbank",
+            "00769" => "Basellandschaftliche Kantonalbank",
+            "00784" => "Thurgauer Kantonalbank",
+            "00774" => "Graubündner Kantonalbank",
+            "00768" => "BCF",
+            "08401" => "Migros Bank",
+            "08440" => "Bank Cler",
+            "08781" => "Swissquote",
+            "06300" => "Valiant",
+            c if c.starts_with("048") => "UBS (Credit Suisse)",
+            c if c.starts_with("002") => "UBS",
+            c if c.starts_with('8') => "Raiffeisen",
+            _ => "",
+        },
+        "DE" => match code(4, 8) {
+            "10011001" => "N26",
+            "10010010" => "Postbank",
+            "50010517" => "ING",
+            "12030000" => "DKB",
+            _ => "",
+        },
+        "LT" => match code(4, 5) {
+            "32500" => "Revolut",
+            _ => "",
+        },
+        "BE" => match code(4, 3) {
+            "967" => "Wise",
+            _ => "",
+        },
+        "GB" | "IE" => match code(4, 4) {
+            "REVO" => "Revolut",
+            "MONZ" => "Monzo",
+            "SRLG" => "Starling",
+            "BARC" => "Barclays",
+            "HBUK" => "HSBC",
+            "LOYD" => "Lloyds",
+            "NWBK" => "NatWest",
+            "AIBK" => "AIB",
+            "BOFI" => "Bank of Ireland",
+            _ => "",
+        },
+        "NL" => match code(4, 4) {
+            "INGB" => "ING",
+            "ABNA" => "ABN AMRO",
+            "RABO" => "Rabobank",
+            "BUNQ" => "bunq",
+            "KNAB" => "Knab",
+            "TRIO" => "Triodos",
+            _ => "",
+        },
+        "FR" | "MC" => match code(4, 5) {
+            "30004" => "BNP Paribas",
+            "30003" => "Société Générale",
+            "30002" => "LCL",
+            "20041" => "La Banque Postale",
+            _ => "",
+        },
+        "ES" => match code(4, 4) {
+            "2100" => "CaixaBank",
+            "0049" => "Santander",
+            "0182" => "BBVA",
+            _ => "",
+        },
+        "IT" => match code(5, 5) {
+            "03069" => "Intesa Sanpaolo",
+            "02008" => "UniCredit",
+            _ => "",
+        },
         _ => "",
     }
 }
 
-/// The account the viewer sees with this IBAN, or a new one in their own space.
+/// The bank an email comes from, by its sender: the display name, or else the domain
+/// (`"UBS Switzerland" <noreply@ubs.com>` → `UBS Switzerland`, `alerts@revolut.com` → `Revolut`).
+pub fn sender_bank(sender: &str) -> Option<String> {
+    let sender = sender.trim();
+    let (name, address) = match sender.rsplit_once('<') {
+        Some((n, a)) => (n.trim().trim_matches('"').trim(), a.trim_end_matches('>')),
+        None if sender.contains('@') => ("", sender),
+        None => (sender, ""),
+    };
+    let generic = [
+        "no-reply",
+        "noreply",
+        "notifications",
+        "alerts",
+        "info",
+        "service",
+    ];
+    if !name.is_empty() && !generic.iter().any(|g| name.eq_ignore_ascii_case(g)) {
+        return Some(name.chars().take(80).collect());
+    }
+    let domain = address.rsplit_once('@')?.1;
+    let parts: Vec<&str> = domain.split('.').collect();
+    let label = parts.get(parts.len().checked_sub(2)?)?;
+    let mut c = label.chars();
+    let first = c.next()?;
+    Some(first.to_uppercase().chain(c).collect())
+}
+
+/// An account identifier as written on a statement, compared without spaces or dashes. A
+/// masked number (`**** 1234`, `XXXX-1234`) keeps only its visible digits.
+fn ident_key(ident: &str) -> String {
+    let masked = ident.contains(['*', '•', '·', '…']) || ident.to_uppercase().contains("XXX");
+    let key: String = ident
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_uppercase();
+    if masked {
+        key.chars().filter(char::is_ascii_digit).collect::<String>()
+    } else {
+        key
+    }
+}
+
+/// The account the viewer sees with this IBAN or account number, or a new one in their own
+/// space. A masked number (a card's last digits) matches the one account ending with them, of
+/// the same bank when it is known. Without any number, the bank alone picks its only account.
 pub async fn account_for(
     db: &PgPool,
     v: &Viewer,
-    iban: Option<&str>,
+    ident: Option<&str>,
     currency: Option<&str>,
+    bank: Option<&str>,
 ) -> Result<(Account, bool)> {
-    let Some(iban) = iban.map(|i| i.split_whitespace().collect::<String>().to_uppercase()) else {
-        return Err(Error::validation(
-            "the statement doesn't say which account it is for",
-        ));
-    };
-    let mine = accounts::list_accounts(db, v).await?;
-    if let Some(a) = mine.into_iter().find(|a| {
-        a.iban
-            .split_whitespace()
-            .collect::<String>()
-            .eq_ignore_ascii_case(&iban)
-    }) {
-        return Ok((a, false));
-    }
-    let bank = institution(&iban);
-    let tail: String = iban
-        .chars()
-        .rev()
-        .take(4)
-        .collect::<Vec<_>>()
+    let mine: Vec<Account> = accounts::list_accounts(db, v)
+        .await?
         .into_iter()
-        .rev()
+        .filter(|a| !a.archived)
         .collect();
-    let name = if bank.is_empty() {
+    let bank = bank.map(str::trim).filter(|b| !b.is_empty());
+    let same_bank = |a: &Account| {
+        bank.is_none_or(|b| a.institution.is_empty() || a.institution.eq_ignore_ascii_case(b))
+    };
+    let key = ident.map(ident_key).filter(|k| k.len() >= 4);
+    let Some(key) = key else {
+        let of_bank: Vec<&Account> = mine
+            .iter()
+            .filter(|a| bank.is_some_and(|b| a.institution.eq_ignore_ascii_case(b)))
+            .collect();
+        match (of_bank.as_slice(), bank) {
+            ([only], _) => return Ok(((*only).clone(), false)),
+            // The first statement of a bank that writes no account number (some apps' CSV
+            // exports): its account, named after the bank. Later ones find it by the bank.
+            ([], Some(b)) => {
+                let account = accounts::create_account(
+                    db,
+                    v,
+                    NewAccount {
+                        name: b.chars().take(80).collect(),
+                        kind: Some("checking".into()),
+                        institution: b.chars().take(80).collect(),
+                        currency: currency.and_then(|c| money::currency(c).ok()),
+                        space: Some(Space::Mine),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                return Ok((account, true));
+            }
+            _ => {
+                return Err(Error::validation(
+                    "the statement doesn't say which account it is for",
+                ));
+            }
+        }
+    };
+    if let Some(a) = mine.iter().find(|a| ident_key(&a.iban) == key) {
+        return Ok((a.clone(), false));
+    }
+    if !statements::iban_valid(&key) {
+        let tail = &key[key.len() - 4..];
+        let ending: Vec<&Account> = mine
+            .iter()
+            .filter(|a| {
+                let k = ident_key(&a.iban);
+                k.len() >= 4 && k.ends_with(tail) && same_bank(a)
+            })
+            .collect();
+        if let [only] = ending.as_slice() {
+            return Ok(((*only).clone(), false));
+        }
+    }
+    let known = institution(&key);
+    let bank_name = if known.is_empty() {
+        bank.unwrap_or("").to_string()
+    } else {
+        known.to_string()
+    };
+    let tail = &key[key.len() - 4..];
+    let name = if bank_name.is_empty() {
         format!("Account ···{tail}")
     } else {
-        format!("{bank} ···{tail}")
+        format!("{bank_name} ···{tail}")
     };
     let account = accounts::create_account(
         db,
@@ -113,8 +275,8 @@ pub async fn account_for(
         NewAccount {
             name,
             kind: Some("checking".into()),
-            institution: bank.into(),
-            iban: iban.clone(),
+            institution: bank_name,
+            iban: key.clone(),
             currency: currency.and_then(|c| money::currency(c).ok()),
             space: Some(Space::Mine),
             ..Default::default()
@@ -126,10 +288,22 @@ pub async fn account_for(
 
 // ---------------------------------------------------------------- PDF statements
 
-/// Words that introduce the closing balance, most specific first (EN, FR, DE, IT).
+/// Words that introduce the closing balance, most specific first (EN, FR, DE, IT, ES, NL, PT).
 const CLOSING: &[&str] = &[
     "closing balance",
+    "closing book balance",
+    "ending balance",
     "new balance",
+    "balance carried forward",
+    "solde de clôture",
+    "saldo de cierre",
+    "saldo final",
+    "eindsaldo",
+    "nieuw saldo",
+    "saldo contabile",
+    "saldo actual",
+    "saldo atual",
+    "current balance",
     "solde final",
     "nouveau solde",
     "neuer saldo",
@@ -204,6 +378,8 @@ fn statement_schema() -> Value {
         "type": "object",
         "properties": {
             "account_iban": s,
+            "account_number": {"type": "string", "description": "The account or card number when there is no IBAN, as printed (masked digits included)"},
+            "bank_name": {"type": "string", "description": "The bank or card issuer"},
             "currency": {"type": "string", "description": "ISO code, e.g. CHF"},
             "closing_balance": {"type": "string", "description": "Signed amount, e.g. -12.50"},
             "closing_date": {"type": "string", "description": "YYYY-MM-DD"},
@@ -221,7 +397,7 @@ fn statement_schema() -> Value {
                 }
             }
         },
-        "required": ["account_iban", "currency", "closing_balance", "closing_date", "transactions"],
+        "required": ["account_iban", "account_number", "bank_name", "currency", "closing_balance", "closing_date", "transactions"],
         "additionalProperties": false
     })
 }
@@ -236,6 +412,10 @@ struct AiLine {
 #[derive(Deserialize)]
 struct AiStatement {
     account_iban: String,
+    #[serde(default)]
+    account_number: String,
+    #[serde(default)]
+    bank_name: String,
     currency: String,
     closing_balance: String,
     closing_date: String,
@@ -246,6 +426,39 @@ struct AiStatement {
 pub struct PdfStatement {
     pub statement: Statement,
     pub currency: Option<String>,
+    /// The bank, as the statement names it.
+    pub bank: Option<String>,
+}
+
+/// The text of a statement PDF. With `models` (in a job) a scan without a text layer is read
+/// by the household's local text recognition, the same as Documents; without, only the text
+/// layer counts.
+async fn statement_text(
+    db: &PgPool,
+    ai_defaults: &AiDefaults,
+    models: Option<&Models>,
+    ctx: &AuthContext,
+    bytes: Bytes,
+) -> String {
+    if let Some(models) = models {
+        let r = reader::Reader {
+            db,
+            defaults: ai_defaults,
+            models,
+            household_id: ctx.household_id,
+            uploader: Some(ctx.user_id),
+        };
+        let file = FileContent {
+            bytes: bytes.clone(),
+            mime: "application/pdf".into(),
+            filename: "statement.pdf".into(),
+        };
+        match r.read(file, reader::Options::default()).await {
+            Ok(reading) => return reading.text(),
+            Err(e) => tracing::warn!("statement not read: {e}"),
+        }
+    }
+    reader::pdf_text(bytes).await
 }
 
 /// Read a PDF statement: the IBAN and closing balance from its text, and with AI (when set up)
@@ -253,13 +466,18 @@ pub struct PdfStatement {
 pub async fn read_pdf(
     db: &PgPool,
     ai_defaults: &AiDefaults,
+    models: Option<&Models>,
     ctx: &AuthContext,
     bytes: Bytes,
     fallback_day: NaiveDate,
 ) -> Result<PdfStatement> {
-    let text = reader::pdf_text(bytes).await;
+    let text = statement_text(db, ai_defaults, models, ctx, bytes).await;
     if text.trim().is_empty() {
-        return Err(Error::validation("the PDF has no text to read"));
+        return Err(Error::validation(if models.is_some() {
+            "the PDF has no text to read; turn on text recognition in Settings → AI to read scans"
+        } else {
+            "the PDF has no text to read; a scanned statement is read when it arrives by email"
+        }));
     }
     let mut statement = Statement {
         lines: vec![],
@@ -267,6 +485,7 @@ pub async fn read_pdf(
         account: statements::find_iban(&text),
     };
     let mut currency = None;
+    let mut bank = None;
     let mut provider = ai::provider_if_ready(db, ctx.household_id, ai_defaults).await?;
     if provider.is_some()
         && ai::blocked(db, ctx.household_id, Some(ctx.user_id), ai::UsageKind::Scan)
@@ -294,6 +513,7 @@ pub async fn read_pdf(
                 )
                 .await?;
                 if let Ok(a) = serde_json::from_value::<AiStatement>(out.value) {
+                    bank = Some(a.bank_name.trim().to_string()).filter(|b| !b.is_empty());
                     merge_ai(&mut statement, &mut currency, a, fallback_day);
                 }
             }
@@ -308,6 +528,7 @@ pub async fn read_pdf(
     Ok(PdfStatement {
         statement,
         currency,
+        bank,
     })
 }
 
@@ -329,6 +550,14 @@ fn merge_ai(
             .to_uppercase();
         if statements::iban_valid(&iban) {
             st.account = Some(iban);
+        } else if a
+            .account_number
+            .chars()
+            .filter(char::is_ascii_digit)
+            .count()
+            >= 4
+        {
+            st.account = Some(a.account_number.trim().to_string());
         }
     }
     if st.balance.is_none()
@@ -361,14 +590,16 @@ pub async fn import_pdf(
     db: &PgPool,
     stores: &Stores,
     ai_defaults: &AiDefaults,
+    models: Option<&Models>,
     ctx: &AuthContext,
     account: Option<Account>,
     filename: &str,
     bytes: Bytes,
     fallback_day: NaiveDate,
+    sender_bank: Option<&str>,
 ) -> Result<(StatementReceived, ImportResult)> {
     let v = Viewer::of(ctx);
-    let pdf = read_pdf(db, ai_defaults, ctx, bytes.clone(), fallback_day).await?;
+    let pdf = read_pdf(db, ai_defaults, models, ctx, bytes.clone(), fallback_day).await?;
     let (account, created) = match account {
         Some(a) => (a, false),
         None => {
@@ -377,6 +608,7 @@ pub async fn import_pdf(
                 &v,
                 pdf.statement.account.as_deref(),
                 pdf.currency.as_deref(),
+                pdf.bank.as_deref().or(sender_bank),
             )
             .await?
         }
@@ -439,10 +671,12 @@ pub async fn from_email(
     db: &PgPool,
     stores: &Stores,
     ai_defaults: &AiDefaults,
+    models: Option<&Models>,
     ctx: &AuthContext,
     msg: &Parsed,
 ) -> Result<Vec<StatementReceived>> {
     let v = Viewer::of(ctx);
+    let bank = sender_bank(&msg.sender);
     let day = msg
         .sent_at
         .map(|d| d.date_naive())
@@ -452,7 +686,14 @@ pub async fn from_email(
         if is_statement_file(&a.filename, &a.mime) {
             let text = statements::decode(&a.bytes);
             let st = statements::parse(&text, 2).map_err(Error::validation)?;
-            let (account, created) = account_for(db, &v, st.account.as_deref(), None).await?;
+            let (account, created) = account_for(
+                db,
+                &v,
+                st.account.as_deref(),
+                st.lines.iter().find_map(|l| l.currency.as_deref()),
+                bank.as_deref(),
+            )
+            .await?;
             let r = accounts::import(db, &v, account.id, &a.bytes, ImportSource::default()).await?;
             out.push(received(&account, created, &r, None));
         } else if is_pdf(&a.filename, &a.mime, &a.bytes) {
@@ -460,11 +701,13 @@ pub async fn from_email(
                 db,
                 stores,
                 ai_defaults,
+                models,
                 ctx,
                 None,
                 &a.filename,
                 a.bytes.clone(),
                 day,
+                bank.as_deref(),
             )
             .await?;
             out.push(got);
@@ -501,6 +744,19 @@ mod tests {
         assert_eq!(b.amount_minor, 295490);
         assert_eq!(b.as_of, d("2026-12-22"));
 
+        let us = "Statement period Dec 1 - Dec 31, 2026\nBeginning balance $1,000.00\n\
+                  Ending balance on 12/31/2026 $1,234.56\n";
+        let b = closing_balance(us, 2, d("2027-01-02")).unwrap();
+        assert_eq!(b.amount_minor, 123456);
+        assert_eq!(b.as_of, d("2026-12-31"));
+        let es = "Extracto 31/12/2026\nSaldo final 2.345,67 EUR\n";
+        assert_eq!(
+            closing_balance(es, 2, d("2027-01-02"))
+                .unwrap()
+                .amount_minor,
+            234567
+        );
+
         let negative = "Closing balance -120.00 CHF\n";
         let b = closing_balance(negative, 2, d("2026-12-23")).unwrap();
         assert_eq!(b.amount_minor, -12000);
@@ -514,6 +770,39 @@ mod tests {
         assert_eq!(institution("CH5609000000123456789"), "PostFinance");
         assert_eq!(institution("CH9300762011623852957"), "");
         assert_eq!(institution("DE89370400440532013000"), "");
+        assert_eq!(institution("CH12 0840 1000 0123 4567 8"), "Migros Bank");
+        assert_eq!(institution("LT603250012345678901"), "Revolut");
+        assert_eq!(institution("GB33REVO00996912345678"), "Revolut");
+        assert_eq!(institution("NL91INGB0417164300"), "ING");
+        assert_eq!(institution("DE12100110012345678901"), "N26");
+    }
+
+    #[test]
+    fn bank_from_sender() {
+        assert_eq!(
+            sender_bank("\"UBS Switzerland\" <noreply@ubs.com>").as_deref(),
+            Some("UBS Switzerland")
+        );
+        assert_eq!(
+            sender_bank("alerts@revolut.com").as_deref(),
+            Some("Revolut")
+        );
+        assert_eq!(
+            sender_bank("notifications <no-reply@mail.wise.com>").as_deref(),
+            Some("Wise")
+        );
+        assert_eq!(sender_bank(""), None);
+    }
+
+    #[test]
+    fn masked_numbers() {
+        assert_eq!(ident_key("**** **** **** 1234"), "1234");
+        assert_eq!(ident_key("XXXX-XXXX-5678"), "5678");
+        assert_eq!(
+            ident_key("CH93 0076 2011 6238 5295 7"),
+            "CH9300762011623852957"
+        );
+        assert_eq!(ident_key("12-3456-78"), "12345678");
     }
 
     #[test]
@@ -529,6 +818,8 @@ mod tests {
             &mut currency,
             AiStatement {
                 account_iban: "CH93 0076 2011 6238 5295 7".into(),
+                account_number: String::new(),
+                bank_name: "PostFinance".into(),
                 currency: "chf".into(),
                 closing_balance: "-12.50".into(),
                 closing_date: "2026-12-20".into(),

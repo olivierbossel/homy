@@ -169,6 +169,7 @@ pub fn parse_amount(text: &str, digits: u32) -> Option<i64> {
         .trim()
         .chars()
         .filter(|c| !matches!(c, '\'' | ' ' | '\u{a0}' | '\u{202f}' | '’' | '+'))
+        .map(|c| if matches!(c, '−' | '–') { '-' } else { c })
         .collect();
     // Strip currency codes/symbols around the number.
     s = s
@@ -186,6 +187,10 @@ pub fn parse_amount(text: &str, digits: u32) -> Option<i64> {
         negative = !negative;
         s = rest.to_string();
     }
+    // "-$12.50", "-CHF 3.00": the symbol after the sign.
+    s = s
+        .trim_matches(|c: char| c.is_alphabetic() || matches!(c, '€' | '$' | '£'))
+        .to_string();
     if s.is_empty()
         || !s
             .chars()
@@ -226,6 +231,34 @@ pub fn parse_amount(text: &str, digits: u32) -> Option<i64> {
 /// Parse a date in the formats banks use: ISO, `DD.MM.YYYY`, `DD/MM/YYYY`, `DD-MM-YYYY`,
 /// two-digit years, `YYYYMMDD` and ISO timestamps.
 pub fn parse_date(text: &str) -> Option<NaiveDate> {
+    parse_date_in(text, false)
+}
+
+/// Month names, as banks write them ("31 Dec 2026", "Dec 31, 2026", "31 December 2026").
+fn named_date(t: &str) -> Option<NaiveDate> {
+    let t = t.trim().trim_end_matches('.');
+    if !t.chars().any(|c| c.is_ascii_alphabetic()) || !t.contains(' ') {
+        return None;
+    }
+    let t = t.replace(',', "");
+    [
+        "%d %b %Y",
+        "%d %B %Y",
+        "%b %d %Y",
+        "%B %d %Y",
+        "%d. %b %Y",
+        "%d. %B %Y",
+    ]
+    .iter()
+    .find_map(|f| NaiveDate::parse_from_str(&t, f).ok())
+}
+
+/// A date; `month_first` reads `12/31/2026`-style dates when both readings are possible.
+/// When only one reading is a valid date it is taken.
+pub fn parse_date_in(text: &str, month_first: bool) -> Option<NaiveDate> {
+    if let Some(d) = named_date(text) {
+        return Some(d);
+    }
     let t = text.trim();
     let t = t.split(['T', ' ']).next().unwrap_or(t);
     if t.len() >= 8 && t[..8].chars().all(|c| c.is_ascii_digit()) {
@@ -248,9 +281,32 @@ pub fn parse_date(text: &str) -> Option<NaiveDate> {
         } else {
             n[2]
         };
-        (y, n[1], n[0])
+        if month_first || n[1] > 12 {
+            (y, n[0], n[1])
+        } else {
+            (y, n[1], n[0])
+        }
     };
     NaiveDate::from_ymd_opt(y, m as u32, d as u32)
+}
+
+/// Whether a column of dates is written month first (`12/31/2026`): some day is above 12.
+fn month_first(dates: &[&str]) -> bool {
+    let mut mdy = false;
+    for d in dates {
+        let parts: Vec<&str> = d.trim().split(['.', '/', '-']).collect();
+        if parts.len() == 3 && parts[0].len() <= 2 {
+            let a: u32 = parts[0].parse().unwrap_or(0);
+            let b: u32 = parts[1].parse().unwrap_or(0);
+            if a > 12 {
+                return false;
+            }
+            if b > 12 {
+                mdy = true;
+            }
+        }
+    }
+    mdy
 }
 
 // ---------------------------------------------------------------- camt.053
@@ -490,6 +546,23 @@ const DATE_HEADERS: &[&str] = &[
     "value date",
     "date valeur",
     "valutadatum",
+    "started date",
+    "completed date",
+    "posting date",
+    "post date",
+    "date posted",
+    "trans. date",
+    "fecha",
+    "fecha operación",
+    "fecha valor",
+    "boekdatum",
+    "transactiedatum",
+    "data operazione",
+    "data contabile",
+    "data valuta",
+    "data do movimento",
+    "data movimento",
+    "data mov.",
 ];
 const AMOUNT_HEADERS: &[&str] = &[
     "amount",
@@ -499,6 +572,11 @@ const AMOUNT_HEADERS: &[&str] = &[
     "transaction amount",
     "amount (chf)",
     "betrag (chf)",
+    "importe",
+    "bedrag",
+    "valor",
+    "umsatz",
+    "kwota",
 ];
 const DEBIT_HEADERS: &[&str] = &[
     "debit",
@@ -509,6 +587,13 @@ const DEBIT_HEADERS: &[&str] = &[
     "withdrawal",
     "money out",
     "out",
+    "paid out",
+    "debit amount",
+    "withdrawals",
+    "cargo",
+    "debe",
+    "ausgang",
+    "uscite",
 ];
 const CREDIT_HEADERS: &[&str] = &[
     "credit",
@@ -519,6 +604,13 @@ const CREDIT_HEADERS: &[&str] = &[
     "deposit",
     "money in",
     "in",
+    "paid in",
+    "credit amount",
+    "deposits",
+    "abono",
+    "haber",
+    "eingang",
+    "entrate",
 ];
 const TEXT_HEADERS: &[&str] = &[
     "description",
@@ -539,7 +631,34 @@ const TEXT_HEADERS: &[&str] = &[
     "mitteilungen",
     "communication",
     "texte",
+    "concepto",
+    "descripción",
+    "omschrijving",
+    "naam / omschrijving",
+    "mededelingen",
+    "counterparty",
+    "beneficiary",
+    "causale",
+    "memo",
+    "descrição",
 ];
+/// A column saying which way an unsigned amount goes ("Af Bij", "Debit/Credit", "S/H").
+const DIRECTION_HEADERS: &[&str] = &[
+    "af bij",
+    "af/bij",
+    "debit/credit",
+    "credit/debit",
+    "cr/dr",
+    "dr/cr",
+    "soll/haben",
+    "s/h",
+    "d/c",
+    "c/d",
+];
+const OUTGOING: &[&str] = &["af", "debit", "dr", "d", "s", "soll", "débit", "out", "db"];
+/// A column with the state of a card payment; failed or reverted ones never moved money.
+const STATE_HEADERS: &[&str] = &["state", "status"];
+const NOT_BOOKED: &[&str] = &["reverted", "declined", "failed", "cancelled", "canceled"];
 const CURRENCY_HEADERS: &[&str] = &["currency", "währung", "devise", "valuta (currency)", "ccy"];
 
 fn norm_header(h: &str) -> String {
@@ -626,6 +745,12 @@ pub fn parse_csv(text: &str, digits: u32) -> Result<Vec<StatementLine>, String> 
     let debit_col = find_col(&h, DEBIT_HEADERS);
     let credit_col = find_col(&h, CREDIT_HEADERS);
     let currency_col = find_col(&h, CURRENCY_HEADERS);
+    let direction_col = h
+        .iter()
+        .position(|c| DIRECTION_HEADERS.contains(&c.as_str()));
+    let state_col = h.iter().position(|c| STATE_HEADERS.contains(&c.as_str()));
+    let dates: Vec<&str> = rows[hi + 1..].iter().map(|r| cell(r, date_col)).collect();
+    let mdy = month_first(&dates);
     let text_cols: Vec<usize> = {
         let mut cols: Vec<usize> = h
             .iter()
@@ -643,9 +768,12 @@ pub fn parse_csv(text: &str, digits: u32) -> Result<Vec<StatementLine>, String> 
 
     let mut out = Vec::new();
     for row in &rows[hi + 1..] {
-        let Some(date) = parse_date(cell(row, date_col)) else {
+        let Some(date) = parse_date_in(cell(row, date_col), mdy) else {
             continue;
         };
+        if state_col.is_some_and(|c| NOT_BOOKED.contains(&cell(row, c).to_lowercase().as_str())) {
+            continue;
+        }
         let amount = match amount_col {
             Some(c) => parse_amount(cell(row, c), digits),
             None => {
@@ -658,7 +786,12 @@ pub fn parse_csv(text: &str, digits: u32) -> Result<Vec<StatementLine>, String> 
                 debit.or(credit)
             }
         };
-        let Some(amount) = amount else { continue };
+        let Some(mut amount) = amount else { continue };
+        if direction_col
+            .is_some_and(|c| OUTGOING.contains(&cell(row, c).trim().to_lowercase().as_str()))
+        {
+            amount = -amount.abs();
+        }
         let description = text_cols
             .iter()
             .map(|c| cell(row, *c))
@@ -787,6 +920,77 @@ pub fn clean_payee(description: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    #[test]
+    fn amounts_and_dates_of_other_banks() {
+        assert_eq!(parse_amount("-$12.50", 2), Some(-1250));
+        assert_eq!(parse_amount("−1 234,50 €", 2), Some(-123450));
+        assert_eq!(parse_amount("£1,234.56", 2), Some(123456));
+        assert_eq!(parse_date("31 Dec 2026"), Some(day(2026, 12, 31)));
+        assert_eq!(parse_date("Dec 31, 2026"), Some(day(2026, 12, 31)));
+        assert_eq!(parse_date("12/31/2026"), Some(day(2026, 12, 31)));
+        assert_eq!(parse_date("03/04/2026"), Some(day(2026, 4, 3)));
+        assert_eq!(parse_date_in("03/04/2026", true), Some(day(2026, 3, 4)));
+    }
+
+    #[test]
+    fn revolut_csv_skips_reverted_payments() {
+        let csv = "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n\
+CARD_PAYMENT,Current,2026-12-02 10:01:22,2026-12-03 09:00:00,Coop,-23.40,0.00,CHF,COMPLETED,976.60\n\
+CARD_PAYMENT,Current,2026-12-04 11:00:00,,Amazon,-99.00,0.00,CHF,REVERTED,976.60\n\
+TOPUP,Current,2026-12-05 08:00:00,2026-12-05 08:00:01,Top-up,500.00,0.00,CHF,COMPLETED,1476.60\n";
+        let lines = parse_csv(csv, 2).unwrap();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].amount_minor, -2340);
+        assert_eq!(lines[0].booked_on, day(2026, 12, 2));
+        assert_eq!(lines[0].description, "Coop");
+        assert_eq!(lines[1].amount_minor, 50000);
+    }
+
+    #[test]
+    fn us_csv_is_read_month_first() {
+        let csv = "Details,Posting Date,Description,Amount,Type,Balance\n\
+DEBIT,12/31/2026,WHOLE FOODS #123,-54.20,DEBIT_CARD,1200.00\n\
+DEBIT,12/02/2026,NETFLIX.COM,-15.49,ACH_DEBIT,1254.20\n";
+        let lines = parse_csv(csv, 2).unwrap();
+        assert_eq!(lines[0].booked_on, day(2026, 12, 31));
+        assert_eq!(lines[1].booked_on, day(2026, 12, 2));
+        assert_eq!(lines[1].amount_minor, -1549);
+    }
+
+    #[test]
+    fn uk_csv_with_paid_out_and_in() {
+        let csv = "Date,Description,Paid out,Paid in,Balance\n\
+31 Dec 2026,TESCO STORES,£12.30,,£800.00\n\
+30 Dec 2026,SALARY,,\"£2,000.00\",£812.30\n";
+        let lines = parse_csv(csv, 2).unwrap();
+        assert_eq!(lines[0].amount_minor, -1230);
+        assert_eq!(lines[1].amount_minor, 200000);
+        assert_eq!(lines[1].booked_on, day(2026, 12, 30));
+    }
+
+    #[test]
+    fn dutch_csv_with_af_bij() {
+        let csv = "\"Datum\";\"Naam / Omschrijving\";\"Rekening\";\"Af Bij\";\"Bedrag (EUR)\"\n\
+\"20261231\";\"Albert Heijn\";\"NL91ABNA0417164300\";\"Af\";\"23,45\"\n\
+\"20261230\";\"Werkgever\";\"NL91ABNA0417164300\";\"Bij\";\"2500,00\"\n";
+        let lines = parse_csv(csv, 2).unwrap();
+        assert_eq!(lines[0].amount_minor, -2345);
+        assert_eq!(lines[0].description, "Albert Heijn");
+        assert_eq!(lines[1].amount_minor, 250000);
+    }
+
+    #[test]
+    fn spanish_csv() {
+        let csv = "Fecha;Concepto;Importe;Saldo\n31/12/2026;Mercadona;-45,10;1.200,00\n";
+        let lines = parse_csv(csv, 2).unwrap();
+        assert_eq!(lines[0].amount_minor, -4510);
+        assert_eq!(lines[0].description, "Mercadona");
+    }
 
     fn d(s: &str) -> NaiveDate {
         s.parse().unwrap()

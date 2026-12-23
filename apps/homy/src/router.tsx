@@ -27,7 +27,7 @@ import { InboxPage } from "@/routes/inbox";
 import { LoginPage } from "@/routes/login";
 import { NoHouseholdPage } from "@/routes/no-household";
 import { RegisterPage } from "@/routes/register";
-import { SettingsPage } from "@/routes/settings";
+import { SettingsIndex, SettingsLayout, SettingsSectionPage } from "@/routes/settings";
 import { PreferencesSync } from "@/routes/settings-account";
 import { SetupAppsPage } from "@/routes/setup-apps";
 import { TodayPage } from "@/routes/today";
@@ -101,11 +101,44 @@ function Public() {
 const root = createRootRoute({ component: Outlet });
 const app = createRoute({ getParentRoute: () => root, id: "app", component: Protected });
 const pub = createRoute({ getParentRoute: () => root, id: "public", component: Public });
+const settings = createRoute({
+  getParentRoute: () => app,
+  path: "/settings",
+  component: () => <SettingsLayout group="you" />,
+});
+const householdSettings = createRoute({
+  getParentRoute: () => app,
+  path: "/household",
+  component: () => <SettingsLayout group="household" />,
+});
 
 const routeTree = root.addChildren([
   app.addChildren([
     createRoute({ getParentRoute: () => app, path: "/", component: TodayPage }),
-    createRoute({ getParentRoute: () => app, path: "/settings", component: SettingsPage }),
+    settings.addChildren([
+      createRoute({
+        getParentRoute: () => settings,
+        path: "/",
+        component: () => <SettingsIndex group="you" />,
+      }),
+      createRoute({
+        getParentRoute: () => settings,
+        path: "$section",
+        component: () => <SettingsSectionPage group="you" />,
+      }),
+    ]),
+    householdSettings.addChildren([
+      createRoute({
+        getParentRoute: () => householdSettings,
+        path: "/",
+        component: () => <SettingsIndex group="household" />,
+      }),
+      createRoute({
+        getParentRoute: () => householdSettings,
+        path: "$section",
+        component: () => <SettingsSectionPage group="household" />,
+      }),
+    ]),
     createRoute({ getParentRoute: () => app, path: "/admin", component: AdminPage }),
     createRoute({ getParentRoute: () => app, path: "/inbox", component: InboxRoute }),
     createRoute({

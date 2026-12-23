@@ -72,7 +72,7 @@ test("see your phones' backups in Settings and forget one", async ({ browser }) 
 
   // Only the owner's own phone shows, up to date.
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=devices");
+  await page.goto("/settings/devices");
   const list = page.getByRole("list", { name: "Phone backup" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   const row = list.getByRole("listitem").filter({ hasText: "Nora's iPhone" });
@@ -91,7 +91,7 @@ test("see your phones' backups in Settings and forget one", async ({ browser }) 
 
   // Ana still has hers.
   const anaPage = await signedIn(browser, ana);
-  await anaPage.goto("/settings?tab=devices");
+  await anaPage.goto("/settings/devices");
   await expect(anaPage.getByText("Ana's Pixel")).toBeVisible();
   await expect(anaPage.getByText("Not started")).toBeVisible();
 });
@@ -115,6 +115,7 @@ test("a guest has no phone backup", async ({ browser }) => {
   expect([403, 404]).toContain(r.status);
   const page = await signedIn(browser, guest);
   await page.goto("/settings");
-  await expect(page.getByRole("tab", { name: "My account" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Phone backup" })).toHaveCount(0);
+  const nav = page.getByRole("navigation", { name: "Settings", exact: true });
+  await expect(nav.getByRole("link", { name: "Preferences" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Phone backup" })).toHaveCount(0);
 });

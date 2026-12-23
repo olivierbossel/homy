@@ -22,9 +22,9 @@ test("without a linked chat, the digest explains how to get one and shows today'
   const { owner } = await household();
   await eventToday(owner, "Piano lesson");
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=account");
+  await page.goto("/settings/digest");
   const digest = page.locator("section", { has: page.getByRole("heading", { name: "Digest" }) });
-  await expect(digest.getByText(/Link a chat in Settings → Channels first/)).toBeVisible();
+  await expect(digest.getByText(/Link a chat in Settings → Messaging first/)).toBeVisible();
   await expect(digest.getByRole("combobox", { name: "Send it" })).toBeDisabled();
   await expect(digest.getByTestId("digest-preview")).toContainText("Piano lesson");
   await expect(digest.getByRole("button", { name: "Send me one now" })).toHaveCount(0);
@@ -37,7 +37,7 @@ test("a member links Telegram, sets a weekly digest and gets one now", async ({ 
   await eventToday(ana, "Dentist", "Europe/Zurich");
 
   const page = await signedIn(browser, ana);
-  await page.goto("/settings?tab=account");
+  await page.goto("/settings/digest");
   const digest = page.locator("section", { has: page.getByRole("heading", { name: "Digest" }) });
   await digest.getByRole("combobox", { name: "Send it" }).click();
   await page.getByRole("option", { name: "Every week" }).click();
@@ -78,7 +78,7 @@ test("a member whose chat apps are off is told so", async ({ browser }) => {
     channels_allowed: false,
   });
   const page = await signedIn(browser, leo);
-  await page.goto("/settings?tab=account");
+  await page.goto("/settings/digest");
   await expect(page.getByText(/Chat apps are turned off for you/)).toBeVisible();
   const r = await api("PUT", "/api/me/digest", leo.token, { every: "daily" });
   expect(r.status).toBe(403);

@@ -12,6 +12,7 @@
     "android:build": "pnpm --filter @homy/app tauri android build",
     "test:ios-plugin": "swift test --package-path apps/homy/src-tauri/plugins/homy-photos/ios/Core",
     "test:android-plugin": "cd apps/homy/src-tauri/gen/android && ./gradlew :tauri-plugin-homy-photos:testDebugUnitTest",
+    "test:android-plugin:jvm": "apps/homy/src-tauri/gen/android/gradlew -p apps/homy/src-tauri/plugins/homy-photos/android/jvm-tests test",
     "test:android-calendar": "cd apps/homy/src-tauri/gen/android && ./gradlew :tauri-plugin-homy-calendar:testDebugUnitTest",
     "build": "pnpm -r build",
     "lint": "biome check .",

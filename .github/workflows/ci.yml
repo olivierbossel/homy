@@ -27,13 +27,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
-  # What Phone backup decides on iOS (the Swift part needing no device or signing).
-  ios-plugin:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test --package-path apps/homy/src-tauri/plugins/homy-photos/ios/Core
-
   server:
     runs-on: ubuntu-latest
     services:

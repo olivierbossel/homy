@@ -22,9 +22,14 @@ import { tileStyle } from "@/lib/modules";
 import { AccountsPage } from "./accounts/page";
 import { BudgetPage } from "./budget/page";
 import { BudgetToday } from "./budget/today";
+import { CompaniesPage } from "./companies/page";
 import { MoneyHeader, useMoneySection } from "./header";
+import { AlertsCard, ForecastCard, ReviewCard } from "./insights";
 import { InvoicesPage } from "./invoices/page";
 import { InvoicesToday } from "./invoices/today";
+import { GoalsPage } from "./planning/goals";
+import { SharedPage } from "./planning/shared";
+import { TaxesPage } from "./planning/taxes";
 import { moneyPath } from "./sections";
 import { SubscriptionsPage } from "./subscriptions/page";
 
@@ -40,6 +45,14 @@ export function MoneyPage() {
       return <InvoicesPage />;
     case "recurring":
       return <SubscriptionsPage />;
+    case "goals":
+      return <GoalsPage />;
+    case "shared":
+      return <SharedPage />;
+    case "taxes":
+      return <TaxesPage />;
+    case "companies":
+      return <CompaniesPage />;
     default:
       return <Overview />;
   }
@@ -51,6 +64,8 @@ function Overview() {
     <div className="grid gap-4">
       <MoneyHeader />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
+        <AlertsCard />
+        <ForecastCard />
         <Card icon={<Landmark />} tile="accounts" title={t("money.balances")} to="accounts">
           <Balances />
         </Card>
@@ -66,6 +81,7 @@ function Overview() {
         <Card icon={<Repeat />} tile="subscriptions" title={t("money.nextRenewals")} to="recurring">
           <Renewals />
         </Card>
+        <ReviewCard />
       </div>
     </div>
   );

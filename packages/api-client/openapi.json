@@ -1255,6 +1255,121 @@
         }
       }
     },
+    "/api/budget/items": {
+      "get": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Yearly and one-off costs planned in the budget.",
+        "operationId": "list_budget_items",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BudgetItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "budget"
+        ],
+        "operationId": "add_budget_item",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBudgetItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budget/items/{id}": {
+      "delete": {
+        "tags": [
+          "budget"
+        ],
+        "operationId": "delete_budget_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "budget"
+        ],
+        "operationId": "update_budget_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBudgetItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/budget/suggestions": {
       "get": {
         "tags": [
@@ -1316,6 +1431,7 @@
         "tags": [
           "budget"
         ],
+        "summary": "Set a category's monthly amount; `rollover` carries what is left into the next months.",
         "operationId": "set_budget",
         "parameters": [
           {
@@ -1348,6 +1464,7 @@
         "tags": [
           "budget"
         ],
+        "summary": "Stop planning a category monthly (its month amounts too; planned costs stay).",
         "operationId": "remove_budget",
         "parameters": [
           {
@@ -1357,6 +1474,80 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/budget/{category_id}/months/{month}": {
+      "put": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "A different amount for one month (`YYYY-MM`).",
+        "operationId": "set_budget_month",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBudgetMonth"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "budget"
+        ],
+        "summary": "Back to the monthly amount for that month.",
+        "operationId": "clear_budget_month",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -6769,6 +6960,821 @@
         }
       }
     },
+    "/api/merchants": {
+      "get": {
+        "tags": [
+          "merchants"
+        ],
+        "summary": "Companies the member pays, most spent over the last 12 months first.",
+        "operationId": "list_merchants",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Merchant"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/merchants/{id}": {
+      "get": {
+        "tags": [
+          "merchants"
+        ],
+        "summary": "One company: spending by month, transactions, bills, subscriptions and documents.",
+        "operationId": "get_merchant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "merchants"
+        ],
+        "summary": "Rename a company or set its category (its transactions without one take it).",
+        "operationId": "update_merchant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMerchant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Merchant"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/merchants/{id}/merge": {
+      "post": {
+        "tags": [
+          "merchants"
+        ],
+        "summary": "Merge a company into another; its names are kept as the other's aliases.",
+        "operationId": "merge_merchant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeMerchant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Merchant"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/alerts": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "What stands out in the member's money, newest first, without the ones they dismissed.",
+        "operationId": "money_alerts",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Alert"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/alerts/dismiss": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Hide an alert for me.",
+        "operationId": "dismiss_money_alert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissAlert"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/money/forecast": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Where each account the member sees is heading: its balance, open bills, renewals and the\npayments that come back every month, until the end of the month.",
+        "operationId": "money_forecast",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/goals": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The savings goals the member sees: the Family's and their own.",
+        "operationId": "list_goals",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Goal"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "operationId": "create_goal",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGoal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/goals/{id}": {
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "operationId": "delete_goal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "money"
+        ],
+        "operationId": "update_goal",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGoal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/net-worth": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Net worth at the end of each month, from the balances banks stated.",
+        "operationId": "net_worth",
+        "parameters": [
+          {
+            "name": "months",
+            "in": "query",
+            "description": "How many months to show, this one included (default 12).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetWorth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/review": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "A month in review: spending against the plan and the month before, where it went, the\nlargest payments.",
+        "operationId": "money_review",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`; defaults to last month.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthReview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/settings": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "My Money settings: alerts and what goes to my chats.",
+        "operationId": "money_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoneySettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "operationId": "set_money_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoneySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoneySettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/shared": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Who owes whom, the payments that settle it, and the latest shared expenses.",
+        "operationId": "shared_summary",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedSummary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Record an expense paid for others, split equally or by exact shares.",
+        "operationId": "create_shared_expense",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSharedExpense"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedExpense"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/shared/settle": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Record a payment from one member to another.",
+        "operationId": "settle_shared",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSettlement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedExpense"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/shared/{id}": {
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Delete an expense or a settlement: whoever recorded or paid it, the owner and admins.",
+        "operationId": "delete_shared_expense",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/money/tax": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The tax year: payments by group, year-end balances and documents. Indicative only.",
+        "operationId": "tax_report",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "description": "Defaults to last year.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "description": "`en` or `fr`, for the notice and the exports.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/tax/countries": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The countries the tax-year help knows, their regions and groups.",
+        "operationId": "tax_countries",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaxCountry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/tax/export": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The tax year as a CSV or PDF file, the notice included.",
+        "operationId": "export_tax_report",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`csv` (default) or `pdf`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/tax/settings": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The household's tax country and region.",
+        "operationId": "tax_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Set the household's tax country and region (owner and admins).",
+        "operationId": "set_tax_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos": {
       "get": {
         "tags": [
@@ -10245,6 +11251,66 @@
           }
         }
       }
+    },
+    "/api/uploads/{id}/rest": {
+      "put": {
+        "tags": [
+          "uploads"
+        ],
+        "summary": "Send the rest of the file in one request, starting at `Upload-Offset` (what iOS sends from a\nbackground session). It is written as it comes; a cut request keeps what arrived, so ask where\nthe upload stands and go on. Bytes the upload already has are skipped.",
+        "operationId": "send_rest",
+        "parameters": [
+          {
+            "name": "Upload-Offset",
+            "in": "header",
+            "description": "Where the request's bytes start",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10330,6 +11396,14 @@
             ],
             "format": "date"
           },
+          "low_balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Warn when the balance is, or is forecast to go, below this."
+          },
           "name": {
             "type": "string"
           },
@@ -10403,6 +11477,125 @@
             ],
             "format": "uuid",
             "description": "The statement document it was read from."
+          }
+        }
+      },
+      "AccountForecast": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "currency",
+          "balance_minor",
+          "balance_as_of",
+          "start_minor",
+          "low_minor",
+          "low_on",
+          "end_minor",
+          "below",
+          "events"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "balance_as_of": {
+            "type": "string",
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The latest balance the bank stated, and its day."
+          },
+          "below": {
+            "type": "boolean",
+            "description": "The forecast goes below the warning balance."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "end_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastEvent"
+            }
+          },
+          "low_balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The member's warning balance for the account."
+          },
+          "low_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The lowest point until the end, and its day."
+          },
+          "low_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "start_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "That balance with the movements booked since: where the account stands today."
+          }
+        }
+      },
+      "AccountWorth": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "currency"
+        ],
+        "properties": {
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`None` until the account has a balance."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -10733,6 +11926,87 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "Alert": {
+        "type": "object",
+        "description": "Something in the member's money worth a look.",
+        "required": [
+          "key",
+          "kind",
+          "on",
+          "label",
+          "amount_minor",
+          "currency"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spent this month (spike), the charge (recurring, price, double, large), or the lowest\nforecast balance (low balance)."
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable id: the same alert keeps it, so it is sent once and stays dismissed."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`category_spike`, `new_recurring`, `price_increase`, `double_charge`,\n`large_transaction` or `low_balance`."
+          },
+          "label": {
+            "type": "string",
+            "description": "The category, company, payee or account it is about."
+          },
+          "merchant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "previous_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The usual monthly spending (spike), the previous charge (price), or the warning balance\n(low balance)."
+          },
+          "subscription_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -11215,16 +12489,106 @@
           }
         }
       },
+      "BudgetItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "category_id",
+          "name",
+          "amount_minor",
+          "month",
+          "repeat",
+          "spread",
+          "starts"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "The month it is due (first day); for a yearly one, its first time."
+          },
+          "name": {
+            "type": "string"
+          },
+          "repeat": {
+            "type": "string",
+            "description": "`once` or `yearly`."
+          },
+          "spread": {
+            "type": "boolean",
+            "description": "Spread over the months before it is due instead of planned in that month."
+          },
+          "starts": {
+            "type": "string",
+            "format": "date",
+            "description": "The first month it counts in."
+          }
+        }
+      },
       "BudgetLine": {
         "type": "object",
         "required": [
           "category_id",
-          "spent_minor"
+          "items_minor",
+          "rollover",
+          "carried_minor",
+          "spent_minor",
+          "last_month_minor"
         ],
         "properties": {
+          "available_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What can be spent this month: planned plus carried."
+          },
+          "carried_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Left over from the months before (negative when overspent); 0 without rollover."
+          },
           "category_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "items_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "From planned items (yearly or one-off costs) in this month."
+          },
+          "last_month_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "monthly_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The category's usual monthly amount."
+          },
+          "override_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A different amount set for this month only."
           },
           "planned_minor": {
             "type": [
@@ -11232,7 +12596,19 @@
               "null"
             ],
             "format": "int64",
-            "description": "`null` when the category has spending but no budget."
+            "description": "Planned for the month: its monthly amount (or this month's) plus planned items. `null`\nwhen the category has spending but nothing planned."
+          },
+          "projected_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For the current month, where spending ends at this pace; the spending itself for a past\nmonth; `null` for a future one."
+          },
+          "rollover": {
+            "type": "boolean",
+            "description": "Rollover is on for the category."
           },
           "spent_minor": {
             "type": "integer",
@@ -11251,6 +12627,7 @@
           "spent_planned_minor",
           "spent_minor",
           "uncategorized_minor",
+          "uncategorized",
           "income_minor",
           "days_in_month",
           "days_elapsed"
@@ -11287,17 +12664,25 @@
           },
           "planned_minor": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "What can be spent in planned categories (planned plus carried)."
           },
           "spent_minor": {
             "type": "integer",
             "format": "int64",
-            "description": "All spending (budgeted, unbudgeted and uncategorised)."
+            "description": "All spending (planned, unplanned and uncategorised)."
           },
           "spent_planned_minor": {
             "type": "integer",
             "format": "int64",
-            "description": "Spending in budgeted categories."
+            "description": "Spending in planned categories."
+          },
+          "uncategorized": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UncategorizedSpending"
+            },
+            "description": "The month's uncategorised spending, newest first (50 at most), to sort."
           },
           "uncategorized_minor": {
             "type": "integer",
@@ -12232,6 +13617,22 @@
           }
         ]
       },
+      "CurrencyTotal": {
+        "type": "object",
+        "required": [
+          "currency",
+          "total_minor"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "total_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Decision": {
         "type": "object",
         "required": [
@@ -12493,6 +13894,17 @@
             "type": "integer",
             "format": "int32",
             "description": "Day of a weekly digest, ISO (1 = Monday … 7 = Sunday)."
+          }
+        }
+      },
+      "DismissAlert": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
           }
         }
       },
@@ -13821,6 +15233,74 @@
           "fr"
         ]
       },
+      "Forecast": {
+        "type": "object",
+        "required": [
+          "today",
+          "until",
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountForecast"
+            },
+            "description": "Accounts with a stated balance; the others can't be forecast."
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "description": "The end of the month, or of the next one in the last week of a month."
+          }
+        }
+      },
+      "ForecastEvent": {
+        "type": "object",
+        "description": "Something expected to move money before the forecast ends.",
+        "required": [
+          "on",
+          "kind",
+          "label",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Signed: negative for money leaving the account."
+          },
+          "invoice_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`bill` (an open bill), `subscription` (a renewal), `income` or `regular` (a payment that\ncomes back every month, like the salary or the rent)."
+          },
+          "label": {
+            "type": "string"
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "subscription_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "ForgetAssets": {
         "type": "object",
         "required": [
@@ -13833,6 +15313,110 @@
               "type": "string"
             },
             "description": "Assets the phone no longer has (it freed them)."
+          }
+        }
+      },
+      "Goal": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "space",
+          "target_minor",
+          "currency",
+          "saved_minor",
+          "percent",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account the money is kept in, when the viewer sees it."
+          },
+          "account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "monthly_needed_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What still has to go in each month to reach the target on time; `None` without a date or\nonce reached."
+          },
+          "months_left": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Whole months left until the target date (0 in its own month, negative once past)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Share of the target reached, 0–100."
+          },
+          "saved_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date of the account balance the progress comes from."
+          },
+          "saved_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is saved: the account's latest balance, or the amount members entered."
+          },
+          "space": {
+            "$ref": "#/components/schemas/Space",
+            "description": "Mine (the member's own goal) or Family."
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "target_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -14562,8 +16146,23 @@
             ],
             "format": "date"
           },
+          "merchant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The company it is paid to."
+          },
           "notes": {
             "type": "string"
+          },
+          "paid_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who marked it paid: `member`, or `auto` when Homy matched a payment."
           },
           "paid_on": {
             "type": [
@@ -14571,6 +16170,14 @@
               "null"
             ],
             "format": "date"
+          },
+          "paid_transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The payment that settled it, when known."
           },
           "payee": {
             "type": "string"
@@ -15781,6 +17388,32 @@
           }
         }
       },
+      "MemberBalance": {
+        "type": "object",
+        "description": "What a member is owed (positive) or owes (negative), in one currency.",
+        "required": [
+          "user_id",
+          "name",
+          "currency",
+          "net_minor"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "net_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "MemberPolicy": {
         "type": "object",
         "description": "What the owner lets a member use.",
@@ -15934,6 +17567,244 @@
           }
         }
       },
+      "Merchant": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "aliases",
+          "transactions",
+          "spent_minor",
+          "currency",
+          "bills",
+          "subscriptions"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other names it is known by."
+          },
+          "bills": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_seen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spent over the last 12 months, in the household currency."
+          },
+          "subscriptions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transactions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Transactions the member sees."
+          }
+        }
+      },
+      "MerchantDetail": {
+        "type": "object",
+        "description": "Everything about one company the member sees.",
+        "required": [
+          "merchant",
+          "months",
+          "transactions",
+          "bills",
+          "subscriptions",
+          "documents"
+        ],
+        "properties": {
+          "bills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invoice"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerchantDocument"
+            },
+            "description": "Only while Documents is on."
+          },
+          "merchant": {
+            "$ref": "#/components/schemas/Merchant"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthSpent"
+            },
+            "description": "The last 12 months, oldest first, in the household currency."
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerchantSubscription"
+            }
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerchantTransaction"
+            },
+            "description": "The latest 50."
+          }
+        }
+      },
+      "MerchantDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "properties": {
+          "doc_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "MerchantSubscription": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "amount_minor",
+          "currency",
+          "interval",
+          "interval_count",
+          "status"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interval": {
+            "type": "string"
+          },
+          "interval_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "MerchantTransaction": {
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "account_name",
+          "booked_on",
+          "amount_minor",
+          "currency",
+          "payee"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "account_name": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payee": {
+            "type": "string"
+          }
+        }
+      },
+      "MergeMerchant": {
+        "type": "object",
+        "required": [
+          "into"
+        ],
+        "properties": {
+          "into": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The merchant that stays."
+          }
+        }
+      },
       "MergePeople": {
         "type": "object",
         "required": [
@@ -16025,6 +17896,58 @@
           }
         }
       },
+      "MoneySettings": {
+        "type": "object",
+        "description": "A member's Money settings: which alerts they want, and what goes to their chats.",
+        "properties": {
+          "category_spike": {
+            "type": "boolean",
+            "description": "A category well above its usual monthly spending.",
+            "default": true
+          },
+          "double_charge": {
+            "type": "boolean",
+            "description": "The same amount to the same company twice within a few days.",
+            "default": true
+          },
+          "large_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What counts as a large payment, in minor units of its account's currency.",
+            "default": 100000
+          },
+          "large_transaction": {
+            "type": "boolean",
+            "description": "A payment of at least `large_minor`.",
+            "default": true
+          },
+          "low_balance": {
+            "type": "boolean",
+            "description": "An account below, or heading below, its warning balance.",
+            "default": true
+          },
+          "monthly_review": {
+            "type": "boolean",
+            "description": "Send a review of the month to the member's linked chats when it ends.",
+            "default": true
+          },
+          "new_recurring": {
+            "type": "boolean",
+            "description": "A company charging every month, not yet in Recurring.",
+            "default": true
+          },
+          "price_increase": {
+            "type": "boolean",
+            "description": "A recurring charge that went up.",
+            "default": true
+          },
+          "push_alerts": {
+            "type": "boolean",
+            "description": "Send new alerts to the member's linked chats.",
+            "default": true
+          }
+        }
+      },
       "Monitor": {
         "type": "object",
         "required": [
@@ -16059,6 +17982,86 @@
           "month": {
             "type": "string",
             "description": "`YYYY-MM`."
+          }
+        }
+      },
+      "MonthReview": {
+        "type": "object",
+        "description": "A month, compared with its plan and with the month before.",
+        "required": [
+          "month",
+          "currency",
+          "spent_minor",
+          "previous_minor",
+          "income_minor",
+          "uncategorized_minor",
+          "categories",
+          "largest"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewCategory"
+            },
+            "description": "Where most of the money went, most first (at most 6)."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "income_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "largest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewPayment"
+            },
+            "description": "The largest payments (at most 3)."
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the month."
+          },
+          "planned_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the budget made available (none without a budget)."
+          },
+          "previous_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uncategorized_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MonthSpent": {
+        "type": "object",
+        "required": [
+          "month",
+          "spent_minor"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the month."
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -16130,6 +18133,87 @@
           "upload_space": {
             "$ref": "#/components/schemas/Space",
             "description": "Where an upload goes when it names no space: my choice, else the household's."
+          }
+        }
+      },
+      "NetWorth": {
+        "type": "object",
+        "required": [
+          "series",
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountWorth"
+            },
+            "description": "Each account's latest balance, as it counts (loans negative)."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetWorthSeries"
+            },
+            "description": "One line per currency, the household's first."
+          }
+        }
+      },
+      "NetWorthPoint": {
+        "type": "object",
+        "required": [
+          "month",
+          "total_minor",
+          "assets_minor",
+          "debts_minor"
+        ],
+        "properties": {
+          "assets_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "debts_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`."
+          },
+          "total_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NetWorthSeries": {
+        "type": "object",
+        "required": [
+          "currency",
+          "points",
+          "total_minor",
+          "change_minor"
+        ],
+        "properties": {
+          "change_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Change since the first month shown."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetWorthPoint"
+            },
+            "description": "Oldest month first."
+          },
+          "total_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Today's total: the latest point."
           }
         }
       },
@@ -16293,6 +18377,43 @@
           "balance_minor": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "NewBudgetItem": {
+        "type": "object",
+        "required": [
+          "category_id",
+          "name",
+          "amount_minor",
+          "month"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "Any day of the month it is due."
+          },
+          "name": {
+            "type": "string"
+          },
+          "repeat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`once` (default) or `yearly`."
+          },
+          "spread": {
+            "type": "boolean"
           }
         }
       },
@@ -16657,6 +18778,62 @@
           }
         }
       },
+      "NewGoal": {
+        "type": "object",
+        "required": [
+          "name",
+          "target_minor"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to the linked account's currency, else the household's."
+          },
+          "name": {
+            "type": "string"
+          },
+          "saved_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Saved so far, for a goal without an account."
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to Family."
+              }
+            ]
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "target_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "NewGuest": {
         "type": "object",
         "required": [
@@ -16956,6 +19133,111 @@
           },
           "pattern": {
             "type": "string"
+          }
+        }
+      },
+      "NewSettlement": {
+        "type": "object",
+        "required": [
+          "to",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who pays; defaults to the member recording it."
+          },
+          "to": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "NewSharedExpense": {
+        "type": "object",
+        "properties": {
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Defaults to what the transaction paid."
+          },
+          "booked_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to the transaction's payee or description."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Split equally between these members (defaults to every member of the household)."
+          },
+          "paid_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Defaults to the member recording it."
+          },
+          "shares": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ShareInput"
+            },
+            "description": "Or exact shares, which must add up to the amount."
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Record it from a bank transaction the member sees."
           }
         }
       },
@@ -18312,6 +20594,71 @@
           }
         }
       },
+      "ReviewCategory": {
+        "type": "object",
+        "required": [
+          "category_id",
+          "name",
+          "spent_minor",
+          "previous_minor"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "planned_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "previous_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReviewPayment": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "amount_minor",
+          "booked_on"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "description": "Ordered from least to most privileged.",
@@ -18573,6 +20920,25 @@
           "amount_minor": {
             "type": "integer",
             "format": "int64"
+          },
+          "rollover": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Carry what is left (or overspent) into the next months; unchanged when absent."
+          }
+        }
+      },
+      "SetBudgetMonth": {
+        "type": "object",
+        "required": [
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -18666,6 +21032,181 @@
             "items": {
               "$ref": "#/components/schemas/Route"
             }
+          }
+        }
+      },
+      "Settlement": {
+        "type": "object",
+        "description": "A payment that settles the balances: `from` pays `to`.",
+        "required": [
+          "from",
+          "from_name",
+          "to",
+          "to_name",
+          "amount_minor",
+          "currency"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from_name": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to_name": {
+            "type": "string"
+          }
+        }
+      },
+      "Share": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "share_minor"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "share_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ShareInput": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "share_minor"
+        ],
+        "properties": {
+          "share_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SharedExpense": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "description",
+          "amount_minor",
+          "currency",
+          "booked_on",
+          "paid_by",
+          "paid_by_name",
+          "shares",
+          "created_at"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`expense` or `settlement`."
+          },
+          "paid_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paid_by_name": {
+            "type": "string"
+          },
+          "shares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Share"
+            }
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The bank transaction it was recorded from, when the viewer sees it."
+          }
+        }
+      },
+      "SharedSummary": {
+        "type": "object",
+        "required": [
+          "balances",
+          "settle",
+          "expenses"
+        ],
+        "properties": {
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberBalance"
+            },
+            "description": "Members with a balance that is not zero."
+          },
+          "expenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedExpense"
+            },
+            "description": "The latest expenses and settlements, newest first."
+          },
+          "settle": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Settlement"
+            },
+            "description": "The fewest payments that bring every balance to zero, per currency."
           }
         }
       },
@@ -19102,6 +21643,14 @@
             "type": "integer",
             "format": "int32"
           },
+          "merchant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The company it is paid to."
+          },
           "monthly_minor": {
             "type": "integer",
             "format": "int64"
@@ -19321,6 +21870,197 @@
           "thumbnails"
         ]
       },
+      "TaxCountry": {
+        "type": "object",
+        "required": [
+          "code",
+          "regions",
+          "groups"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Canton or state codes; empty when the country has none to choose."
+          }
+        }
+      },
+      "TaxDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TaxGroup": {
+        "type": "object",
+        "required": [
+          "key",
+          "reference",
+          "totals",
+          "lines"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxLine"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            }
+          }
+        }
+      },
+      "TaxLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "booked_on",
+          "payee",
+          "description",
+          "amount_minor",
+          "currency",
+          "account_name"
+        ],
+        "properties": {
+          "account_name": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Positive: what was paid, or received for income."
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payee": {
+            "type": "string"
+          }
+        }
+      },
+      "TaxReport": {
+        "type": "object",
+        "required": [
+          "year",
+          "notice",
+          "groups",
+          "year_end",
+          "documents"
+        ],
+        "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxDocument"
+            },
+            "description": "Statements and receipts behind the figures."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxGroup"
+            }
+          },
+          "notice": {
+            "type": "string",
+            "description": "Shown with the report, always."
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "year_end": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearEndBalance"
+            },
+            "description": "Each account's balance on December 31 (the latest stated on or before it)."
+          }
+        }
+      },
+      "TaxSettings": {
+        "type": "object",
+        "description": "The household's tax country, and its canton or state where it matters.",
+        "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 3166 code: CH, FR, DE, IT, ES, AT, BE, GB or US.",
+            "default": null
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canton (CH) or state (US) code.",
+            "default": null
+          }
+        }
+      },
       "TelegramSetup": {
         "type": "object",
         "required": [
@@ -19434,7 +22174,7 @@
               "string",
               "null"
             ],
-            "description": "`rule`, `ai` or `user`."
+            "description": "`rule`, `ai`, `user` or `merchant`."
           },
           "category_id": {
             "type": [
@@ -19456,6 +22196,14 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "merchant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The company paid or paying, from the payee."
           },
           "notes": {
             "type": "string"
@@ -19628,6 +22376,36 @@
           }
         }
       },
+      "UncategorizedSpending": {
+        "type": "object",
+        "required": [
+          "id",
+          "booked_on",
+          "payee",
+          "amount_minor",
+          "account_name"
+        ],
+        "properties": {
+          "account_name": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payee": {
+            "type": "string"
+          }
+        }
+      },
       "UpdateAccount": {
         "type": "object",
         "properties": {
@@ -19654,6 +22432,14 @@
               "string",
               "null"
             ]
+          },
+          "low_balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Warn below this balance; `null` turns the warning off."
           },
           "name": {
             "type": [
@@ -19722,6 +22508,50 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "UpdateBudgetItem": {
+        "type": "object",
+        "properties": {
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repeat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spread": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -20164,6 +22994,55 @@
           }
         }
       },
+      "UpdateGoal": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saved_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space"
+              }
+            ]
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "target_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "UpdateHousehold": {
         "type": "object",
         "properties": {
@@ -20439,6 +23318,25 @@
         "properties": {
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "UpdateMerchant": {
+        "type": "object",
+        "description": "Rename a merchant or set its category; `null` clears the category.",
+        "properties": {
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -20990,6 +23888,59 @@
           "webhook_path": {
             "type": "string",
             "description": "Path of the webhook on this server, to append to its public address."
+          }
+        }
+      },
+      "YearEndBalance": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "kind",
+          "institution",
+          "iban",
+          "currency"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "iban": {
+            "type": "string"
+          },
+          "institution": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       }

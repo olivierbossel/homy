@@ -2023,6 +2023,7 @@ dependencies = [
  "chrono-tz",
  "dotenvy",
  "flate2",
+ "futures",
  "homy-core",
  "homy-db",
  "homy-jobs",

@@ -7,78 +7,21 @@ import {
   useSetPhotoSettings,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
-import { Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { AppSettingsLink } from "@/components/app-settings-link";
 import { Choice, Group, NumberField, Toggle } from "@/components/settings-fields";
-import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { PATTERN_KEYS } from "./albums";
 import { StorageGroup } from "./compression";
-import { PhotoPreferencesPanel } from "./preferences";
 
 const NONE = "none";
 
-type Tab = "me" | "household";
-
-/** The gear in the Photos header and the sheet it opens, on my preferences. A link with
- * `?open=settings` opens it on the household's settings. */
+/** The gear in the Photos header: my Photos preferences, in Settings. */
 export function PhotoSettingsButton({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(initiallyOpen);
-  const [tab, setTab] = useState<Tab>(initiallyOpen ? "household" : "me");
-  useEffect(() => {
-    if (initiallyOpen) {
-      setTab("household");
-      setOpen(true);
-    }
-  }, [initiallyOpen]);
-  return (
-    <>
-      <Button
-        variant="outline"
-        className="size-11 shrink-0 rounded-full"
-        aria-label={t("photoSettings.open")}
-        onClick={() => {
-          setTab("me");
-          setOpen(true);
-        }}
-      >
-        <Settings2 />
-      </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
-          <SheetHeader className="border-b border-border p-6">
-            <SheetTitle>{t("photoSettings.title")}</SheetTitle>
-            <SheetDescription>
-              {tab === "me" ? t("photoPrefs.meHint") : t("photoSettings.householdHint")}
-            </SheetDescription>
-          </SheetHeader>
-          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-6 p-6">
-            <TabsList className="w-full">
-              <TabsTrigger value="me">{t("photoPrefs.tabMe")}</TabsTrigger>
-              <TabsTrigger value="household">{t("photoPrefs.tabHousehold")}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="me">
-              <PhotoPreferencesPanel />
-            </TabsContent>
-            <TabsContent value="household">
-              <PhotoSettingsPanel />
-            </TabsContent>
-          </Tabs>
-        </SheetContent>
-      </Sheet>
-    </>
-  );
+  return <AppSettingsLink app="photos" label={t("photoSettings.open")} redirect={initiallyOpen} />;
 }
 
 /** The household's Photos settings: the owner and admins change them, others read them. */
@@ -272,8 +215,8 @@ function ModelNote({ capability }: { capability: AiCapability }) {
     <p className="mt-1 text-xs text-muted-foreground">{t("photoSettings.uses", { model })}</p>
   ) : (
     <Link
-      to="/settings"
-      search={{ tab: "ai" }}
+      to="/household/$section"
+      params={{ section: "ai" }}
       className="mt-1 inline-block text-xs text-primary underline-offset-4 hover:underline"
     >
       {t("photoSettings.noModel")}

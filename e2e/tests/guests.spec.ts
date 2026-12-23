@@ -30,7 +30,7 @@ async function guestOf(owner: { token: string }, lastDay: string | null) {
 test("the owner invites a guest until a date", async ({ browser }) => {
   const { owner } = await household();
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=members");
+  await page.goto("/household/members");
   await page.getByRole("combobox", { name: "Joins as" }).click();
   await page.getByRole("option", { name: "Guest" }).click();
   await page.getByLabel("Last day").fill(isoDay(7));
@@ -100,7 +100,7 @@ test("after the last day, a guest is shown that access ended", async ({ browser 
 
   // The owner moves the last day to yesterday from the member sheet.
   const ownerPage = await signedIn(browser, owner);
-  await ownerPage.goto("/settings?tab=members");
+  await ownerPage.goto("/household/members");
   await ownerPage
     .getByRole("listitem")
     .filter({ hasText: "Mamie Rose" })
@@ -168,7 +168,7 @@ test("the owner can let a child share without approval", async ({ browser }) => 
   const { owner, members } = await household([{ name: "Léo Keller", child: true }]);
   const [leo] = members;
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=members");
+  await page.goto("/household/members");
   await page
     .getByRole("listitem")
     .filter({ hasText: "Léo Keller" })

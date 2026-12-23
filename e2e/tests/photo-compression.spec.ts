@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { api, household, type Member, pngOf, signedIn, upload } from "./helpers";
-import { openPhotoSettings, openPhotos } from "./photo-helpers";
+import { openPhotoSettings, openPhotos, photoSettingsSection } from "./photo-helpers";
 
 /** A smooth gradient: large as a PNG, small as a JPEG, so compressing it saves space. */
 async function addGradient(member: Member, name: string) {
@@ -23,8 +23,7 @@ async function status(member: Member) {
 }
 
 async function pick(page: Page, label: string, option: string) {
-  const sheet = page.getByRole("dialog", { name: "Photos settings" });
-  await sheet.getByRole("combobox", { name: label }).click();
+  await photoSettingsSection(page).getByRole("combobox", { name: label }).click();
   await page.getByRole("option", { name: option }).click();
 }
 
@@ -88,8 +87,7 @@ test("a member reads the storage settings but can't change them or compress", as
 
   const page = await signedIn(browser, member);
   await openPhotos(page);
-  const sheet = await openPhotoSettings(page, "Household");
-  await expect(sheet.getByRole("combobox", { name: "Store photos and videos" })).toBeDisabled();
-  await expect(sheet.getByRole("combobox", { name: "Format" })).toBeDisabled();
-  await expect(sheet.getByTestId("compression-library")).toHaveCount(0);
+  // The household's Photos settings are not a plain member's to open.
+  await page.goto("/household/photos");
+  await expect(page).toHaveURL(/\/household\/general$/);
 });

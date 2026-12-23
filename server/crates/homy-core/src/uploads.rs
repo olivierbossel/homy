@@ -195,6 +195,104 @@ pub async fn append(
     get(db, household_id, user_id, id).await
 }
 
+/// Add the rest of the file in one streamed request, starting at `offset`: what iOS sends from a
+/// background session, which can't split a file into chunks. The bytes are written as they come,
+/// with the progress recorded every [`MAX_CHUNK`], so a cut request resumes where it stopped.
+/// Bytes before the upload's offset (a background upload started again from its beginning) are
+/// skipped, not written twice.
+pub async fn append_stream<S, E>(
+    db: &PgPool,
+    storage: &Stores,
+    household_id: Uuid,
+    user_id: Uuid,
+    id: Uuid,
+    offset: i64,
+    mut body: S,
+) -> Result<Upload>
+where
+    S: futures::Stream<Item = std::result::Result<Bytes, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    use futures::StreamExt;
+    let up = get(db, household_id, user_id, id).await?;
+    let mut received = up.offset;
+    if offset > received {
+        return Err(Error::Conflict(format!(
+            "the upload is at offset {received}, not {offset}"
+        )));
+    }
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .open(path(storage, id))
+        .await
+        .map_err(Error::internal)?;
+    file.set_len(received as u64)
+        .await
+        .map_err(Error::internal)?;
+    file.seek(std::io::SeekFrom::Start(received as u64))
+        .await
+        .map_err(Error::internal)?;
+    // Where the next byte of the request goes in the file.
+    let mut at = offset;
+    let mut unsaved = 0usize;
+    let mut failure = None;
+    while let Some(part) = body.next().await {
+        let part = match part {
+            Ok(p) => p,
+            Err(e) => {
+                failure = Some(Error::validation(format!("the upload was cut: {e}")));
+                break;
+            }
+        };
+        let mut data = &part[..];
+        if at < received {
+            let skip = ((received - at) as usize).min(data.len());
+            data = &data[skip..];
+            at += skip as i64;
+        }
+        if data.is_empty() {
+            continue;
+        }
+        if at + data.len() as i64 > up.size {
+            failure = Some(Error::validation("the upload goes past the file's size"));
+            break;
+        }
+        if let Err(e) = file.write_all(data).await {
+            failure = Some(Error::internal(e));
+            break;
+        }
+        at += data.len() as i64;
+        received = at;
+        unsaved += data.len();
+        if unsaved >= MAX_CHUNK {
+            save_progress(db, &mut file, id, received).await?;
+            unsaved = 0;
+        }
+    }
+    save_progress(db, &mut file, id, received).await?;
+    match failure {
+        Some(e) => Err(e),
+        None => get(db, household_id, user_id, id).await,
+    }
+}
+
+/// Make the bytes written so far durable and record them.
+async fn save_progress(
+    db: &PgPool,
+    file: &mut tokio::fs::File,
+    id: Uuid,
+    received: i64,
+) -> Result<()> {
+    file.flush().await.map_err(Error::internal)?;
+    file.sync_data().await.map_err(Error::internal)?;
+    sqlx::query("UPDATE uploads SET received = $2 WHERE id = $1 AND received <= $2")
+        .bind(id)
+        .bind(received)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 /// Take a complete upload: check its size and SHA-256 and hand back its bytes. The upload is
 /// gone afterwards, also when the check fails (the phone then starts over).
 pub async fn take(

@@ -32,7 +32,7 @@ test("my display choices stay: thumbnail size, grouping by year, the view it ope
   await choose(page, sheet, "Thumbnail size", "Large");
   await choose(page, sheet, "Group by", "Year");
   await choose(page, sheet, "Open on", "Family photos");
-  await page.keyboard.press("Escape");
+  await openPhotos(page);
 
   await expect(page.getByRole("heading", { level: 2, name: year })).toBeVisible();
   await page.reload();
@@ -54,7 +54,7 @@ test("a slideshow goes through the photos, and pauses", async ({ browser }) => {
   await seconds.fill("2");
   await seconds.press("Enter");
   await expect(page.getByText("Your Photos preferences are saved")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await openPhotos(page);
 
   await page.getByRole("button", { name: "Slideshow" }).click();
   const show = page.getByRole("dialog", { name: "Slideshow" });
@@ -77,7 +77,7 @@ test("my photos go to my own space when I say so", async ({ browser }) => {
   await openPhotos(page);
   const sheet = await openPhotoSettings(page);
   await choose(page, sheet, "Save my photos to", "My photos");
-  await page.keyboard.press("Escape");
+  await openPhotos(page);
 
   await page.locator(photoInput).setInputFiles({
     name: "mine.png",
@@ -117,7 +117,7 @@ test("a member says who they are, then keeps out of face recognition", async ({ 
     sheet.getByRole("switch", { name: "Keep me out of face recognition" }),
   ).toBeChecked();
   await expect(sheet.getByRole("combobox", { name: "This is me" })).toHaveText("You (kept out)");
-  await page.keyboard.press("Escape");
+  await openPhotos(page);
 
   await page.getByRole("tab", { name: "People" }).click();
   await expect(page.getByRole("button", { name: "Add a name" })).toHaveCount(1);

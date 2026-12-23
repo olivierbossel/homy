@@ -14,7 +14,7 @@ import { allApps } from "@/apps";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
-import { Section } from "./settings";
+import { Section } from "./settings-ui";
 
 interface Note {
   app: AppId;
@@ -89,8 +89,8 @@ export function AppList({
                   </span>
                   {m.settings && on && !forMember && (
                     <Link
-                      to={m.path}
-                      search={{ open: "settings" }}
+                      to="/household/$section"
+                      params={{ section: m.id }}
                       className="mt-1 inline-block text-sm text-primary underline-offset-4 hover:underline"
                     >
                       {t("apps.settingsLink", { app: t(`nav.${m.id}`) })}

@@ -31,7 +31,10 @@ The native side lives in `apps/homy/src-tauri/plugins/homy-photos`:
 - `ios/`: Swift, with PhotoKit. Folders are the phone's albums and smart albums (Recents is the
   whole library). Backups run when the app opens, when new photos arrive while it is open, and in
   the background through `BGProcessingTask` (iOS decides when; with "Only while charging", it waits
-  for power). Live Photos send their still, then their video. Edited photos follow the device
+  for power). A file larger than one chunk (8 MB, a video mostly) is handed to a background
+  URLSession: iOS goes on sending it while the app is suspended or closed, in one streamed
+  `PUT /api/uploads/{id}/rest`, and the next run registers it. Live Photos send their still, then
+  their video. Edited photos follow the device
   setting (as edited, as taken, or both). iCloud originals are downloaded when needed.
 - `android/`: Kotlin, with MediaStore. Folders are MediaStore buckets (Camera, Screenshots,
   WhatsApp Images…). WorkManager runs a backup every hour and when new media arrive, on Wi-Fi only
@@ -52,8 +55,14 @@ The app talks to the plugin through the `PhoneBackupAdapter` of `packages/core`
 ```sh
 pnpm test:ios-plugin         # XCTest: what to send, chunks, SHA-256 (runs on a Mac)
 pnpm test:android-plugin     # JUnit: the same rules on Android (after one `pnpm android:build`)
+pnpm test:android-plugin:jvm # the same JUnit tests of Plan.kt on a plain JVM, no Android build
 pnpm e2e -- phone-backup     # the Phone backup screen with the fake phone
 ```
+
+CI runs the iOS tests in their own `ios-plugin` workflow, and the Android tests of `Plan.kt` (on a
+plain JVM, `jvm-tests/`) in `android-plugin`, each only when that platform's plugin code changes.
+They don't block `ci`: macOS runners are often unavailable. Run either by hand from the Actions tab
+(workflow_dispatch) when needed.
 
 ### Checklist on real devices
 
@@ -66,14 +75,17 @@ Run it on an iPhone, an iPad and an Android phone before a release.
    Back up now: its photos land in `Album › year`, visible to the family.
 3. **Background.** Take a photo, lock the phone and leave it charging on Wi-Fi. Within the hour
    (Android) or when iOS allows (often overnight), it appears in Homy without opening the app.
-4. **Wi-Fi only.** On mobile data with Wi-Fi only on, nothing is sent in the background; Back up
+4. **Large video in the background (iOS).** Back up now with a long video waiting, then lock
+   the phone as soon as it starts. The video keeps uploading; open the app later and it appears
+   in Homy.
+5. **Wi-Fi only.** On mobile data with Wi-Fi only on, nothing is sent in the background; Back up
    now still sends.
-5. **Live Photo and video.** A Live Photo plays its motion in Homy; a 4K HEVC video plays in the
+6. **Live Photo and video.** A Live Photo plays its motion in Homy; a 4K HEVC video plays in the
    browser.
-6. **Edited photo (iOS).** Edit a photo after it was backed up: with "As edited", the edit is sent.
-7. **Duplicates.** A photo already uploaded by hand isn't sent again; a second phone with the same
+7. **Edited photo (iOS).** Edit a photo after it was backed up: with "As edited", the edit is sent.
+8. **Duplicates.** A photo already uploaded by hand isn't sent again; a second phone with the same
    photos finds them backed up.
-8. **Smart sorting.** A screenshot goes to the private Screenshots album.
-9. **Free up space.** Free up "Any time": the system asks to confirm; the photos leave the phone
+9. **Smart sorting.** A screenshot goes to the private Screenshots album.
+10. **Free up space.** Free up "Any time": the system asks to confirm; the photos leave the phone
    and stay in Homy. Photos deleted in Homy are never freed from the phone.
-10. **Sign out.** Signing out stops backup; signing in as another member starts their own.
+11. **Sign out.** Signing out stops backup; signing in as another member starts their own.

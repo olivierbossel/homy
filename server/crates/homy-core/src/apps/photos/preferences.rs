@@ -229,7 +229,8 @@ pub async fn upload_space(db: &PgPool, v: &Viewer, p: &PhotoPreferences) -> Resu
 
 /// Link the member to a person (or unlink them), and keep them out of face recognition or let
 /// them back in. Keeping out deletes their faces and keeps one averaged signature, so new faces
-/// of them are dropped as they are found.
+/// of them are dropped as they are found. Letting them back in finds their faces again in the
+/// background, with that signature.
 pub async fn set_me(db: &PgPool, v: &Viewer, input: SetMe) -> Result<MyPhotos> {
     let user = v
         .user_id
@@ -262,16 +263,19 @@ pub async fn set_me(db: &PgPool, v: &Viewer, input: SetMe) -> Result<MyPhotos> {
             _ => {}
         }
     }
+    // People let back in: their faces are found again (see `analysis::faces_back_batch`).
+    let mut back: Vec<Uuid> = Vec::new();
     // Another person was me: they stop being me, and an opted-out one is let back in.
-    if let Some((old, _)) = current.filter(|c| Some(c.0) != input.person_id) {
+    if let Some((old, was_out)) = current.filter(|c| Some(c.0) != input.person_id) {
         sqlx::query(
-            "UPDATE people SET user_id = NULL, opted_out = false, hidden = false,
-                    signature = NULL, signature_model = NULL
-             WHERE id = $1",
+            "UPDATE people SET user_id = NULL, opted_out = false, hidden = false WHERE id = $1",
         )
         .bind(old)
         .execute(&mut *tx)
         .await?;
+        if was_out {
+            back.push(old);
+        }
     }
     if let Some(person) = input.person_id {
         sqlx::query("UPDATE people SET user_id = $2 WHERE id = $1")
@@ -283,17 +287,25 @@ pub async fn set_me(db: &PgPool, v: &Viewer, input: SetMe) -> Result<MyPhotos> {
         if input.keep_out && !was_out {
             keep_out(&mut tx, person).await?;
         } else if !input.keep_out && was_out {
-            sqlx::query(
-                "UPDATE people SET opted_out = false, hidden = false, signature = NULL,
-                        signature_model = NULL
-                 WHERE id = $1",
-            )
-            .bind(person)
-            .execute(&mut *tx)
-            .await?;
+            sqlx::query("UPDATE people SET opted_out = false, hidden = false WHERE id = $1")
+                .bind(person)
+                .execute(&mut *tx)
+                .await?;
+            back.push(person);
         }
     }
     tx.commit().await?;
+    for person in back {
+        homy_jobs::enqueue(
+            db,
+            homy_jobs::NewJob::new(
+                super::analysis::FACES_BACK_JOB,
+                serde_json::json!({ "person_id": person }),
+            )
+            .household(v.household_id),
+        )
+        .await?;
+    }
     mine(db, v).await
 }
 

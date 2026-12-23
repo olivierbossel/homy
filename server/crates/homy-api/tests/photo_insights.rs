@@ -1070,7 +1070,16 @@ async fn member_photo_preferences(db: PgPool) {
     .unwrap();
     assert!(text.contains("5 new Family photos from others"), "{text}");
 
-    // Back in: her person is no longer kept out.
+    // Back in: her person is no longer kept out, and her faces are found again, the one dropped
+    // meanwhile too. Nobody else's faces move.
+    let blue_faces = |db: PgPool, blue: String| async move {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM photo_faces WHERE person_id = $1::uuid")
+            .bind(blue)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+    };
+    let blue_before = blue_faces(state.db.clone(), blue.clone()).await;
     let r = send(
         &app,
         "PUT",
@@ -1080,6 +1089,42 @@ async fn member_photo_preferences(db: PgPool) {
     )
     .await;
     assert_eq!(r.json["keep_out"], false);
+    drain(&state, 100).await;
+    let photos: Vec<String> = sqlx::query_scalar(
+        "SELECT photo_id::text FROM photo_faces WHERE person_id = $1::uuid ORDER BY photo_id",
+    )
+    .bind(&orange)
+    .fetch_all(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(photos.len(), 3, "{photos:?}");
+    assert!(photos.contains(&o3));
+    assert_eq!(
+        blue_faces(state.db.clone(), blue.clone()).await,
+        blue_before
+    );
+    let signature: Option<String> =
+        sqlx::query_scalar("SELECT signature_model FROM people WHERE id = $1::uuid")
+            .bind(&orange)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(signature, None, "the signature is forgotten once done");
+    // Running again finds nothing new.
+    homy_jobs::enqueue(
+        &state.db,
+        homy_jobs::NewJob::new("photos.faces_back", json!({ "person_id": orange })),
+    )
+    .await
+    .unwrap();
+    drain(&state, 100).await;
+    let again: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM photo_faces WHERE person_id = $1::uuid")
+            .bind(&orange)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(again, 3);
 }
 
 /// A noisy photo at the best JPEG quality: re-encoding it saves space.

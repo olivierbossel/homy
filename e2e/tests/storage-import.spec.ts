@@ -28,7 +28,7 @@ test("import a photo folder already on a storage, rescan it, then remove the imp
   expect(r.status, JSON.stringify(r.json)).toBe(201);
 
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await expect(page.getByText("No folders imported yet.")).toBeVisible();
   await page.getByRole("button", { name: "Import a folder" }).click();
   const dialog = page.getByRole("dialog", { name: "Import a folder" });
@@ -51,7 +51,7 @@ test("import a photo folder already on a storage, rescan it, then remove the imp
 
   // A photo added on the NAS shows up after a scan.
   writeFileSync(join(dir, "photo/2019/forest.png"), png(120, 80));
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await card.getByRole("button", { name: "Scan now" }).click();
   await expect(card.getByText(/^3 files ·/)).toBeVisible({ timeout: 30_000 });
   await page.goto("/photos");
@@ -63,7 +63,7 @@ test("import a photo folder already on a storage, rescan it, then remove the imp
   expect((await api("DELETE", `/api/storage/locations/${nas}`, owner.token)).status).toBe(409);
 
   // Removing the import takes the photos out of Homy and leaves the files on the NAS.
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await card.getByRole("button", { name: "Remove import" }).click();
   const confirm = page.getByRole("dialog", { name: "Remove this import?" });
   await expect(confirm.getByText("Its 3 items leave Homy.")).toBeVisible();

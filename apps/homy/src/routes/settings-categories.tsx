@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
-import { Section } from "./settings";
+import { Section } from "./settings-ui";
 
 const KINDS = ["expense", "income", "transfer"] as const;
 

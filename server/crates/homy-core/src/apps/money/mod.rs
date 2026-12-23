@@ -3,6 +3,14 @@
 //! `apps::subscriptions`); this module joins them for the registry.
 
 pub mod bank;
+pub mod goals;
+pub mod insights;
+pub mod merchants;
+pub mod networth;
+pub mod report_pdf;
+pub mod shared;
+pub mod tax;
+pub mod tools;
 
 use super::{accounts, budget, invoices, subscriptions};
 use crate::Result;
@@ -16,6 +24,7 @@ pub fn tools() -> Vec<ToolSpec> {
     all.extend(subscriptions::tools::tools());
     all.extend(budget::tools::tools());
     all.extend(accounts::tools::tools());
+    all.extend(tools::tools());
     all
 }
 
@@ -31,6 +40,8 @@ pub async fn call_tool(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Va
         subscriptions::tools::call(ctx, name, input).await
     } else if has(budget::tools::tools(), name) {
         budget::tools::call(ctx, name, input).await
+    } else if has(tools::tools(), name) {
+        tools::call(ctx, name, input).await
     } else {
         accounts::tools::call(ctx, name, input).await
     }

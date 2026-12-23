@@ -297,15 +297,15 @@ test("a member says no to a suggestion; only admins choose what is made on its o
     .click();
   await expect(sheet.getByRole("form", { name: "Bill to pay" })).toHaveCount(0);
 
-  await anaPage.goto("/documents?open=settings");
-  const anaSettings = anaPage.getByRole("dialog", { name: "Documents settings" });
-  await expect(
-    anaSettings.getByRole("combobox", { name: "Create them on their own" }),
-  ).toBeDisabled();
+  // The household's Documents settings are not a plain member's to open.
+  await anaPage.goto("/household/documents");
+  await expect(anaPage).toHaveURL(/\/household\/general$/);
 
   const page = await signedIn(browser, owner);
-  await page.goto("/documents?open=settings");
-  const settings = page.getByRole("dialog", { name: "Documents settings" });
+  await page.goto("/household/documents");
+  const settings = page.locator("section", {
+    has: page.getByRole("heading", { level: 2, name: "Documents" }),
+  });
   await settings.getByRole("combobox", { name: "Create them on their own" }).click();
   await page.getByRole("option", { name: "When the AI is sure" }).click();
   await expect(page.getByText("Documents settings saved")).toBeVisible();

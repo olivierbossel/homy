@@ -112,13 +112,166 @@ pub async fn request(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
     Ok(())
 }
 
-/// Compress one photo; `force` does it even when the household stores originals.
+/// Compress one photo; `force` does it even when the household stores originals. A Live Photo's
+/// motion is compressed with the video settings too, whether its still got smaller or not.
 pub async fn compress_with(
     db: &PgPool,
     storage: &Stores,
     id: Uuid,
     force: bool,
 ) -> Result<Outcome> {
+    let still = compress_still(db, storage, id, force).await?;
+    if still == Outcome::Skipped {
+        return Ok(still);
+    }
+    let motion = compress_motion(db, storage, id).await?;
+    Ok(match (still, motion) {
+        (Outcome::Saved(a), b) => Outcome::Saved(a + b),
+        (_, b) if b > 0 => Outcome::Saved(b),
+        (o, _) => o,
+    })
+}
+
+#[derive(FromRow)]
+struct MotionRow {
+    household_id: Uuid,
+    motion: Uuid,
+    copy: Option<Uuid>,
+    owner: Option<Uuid>,
+    created_by: Option<Uuid>,
+    sha256: String,
+    size: i64,
+    filename: String,
+    mime: String,
+}
+
+/// Compress a Live Photo's motion with the household's video settings, when it gets smaller.
+/// Its original hash is kept, so a phone sending the motion again is still recognised. Returns
+/// the bytes saved (0 for anything but a Live Photo, without ffmpeg, or when it isn't smaller).
+async fn compress_motion(db: &PgPool, storage: &Stores, id: Uuid) -> Result<i64> {
+    let row: Option<MotionRow> = sqlx::query_as(
+        "SELECT p.household_id, p.motion_file_id AS motion, p.video_file_id AS copy,
+                p.owner_id AS owner, p.created_by, f.sha256, f.size_bytes AS size, f.filename,
+                f.mime
+         FROM photos p JOIN files f ON f.id = p.motion_file_id
+         WHERE p.id = $1 AND p.kind = 'live'
+           AND NOT coalesce(p.compression ? 'motion_sha256', false)",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?;
+    let Some(MotionRow {
+        household_id,
+        motion,
+        copy,
+        owner,
+        created_by,
+        sha256,
+        size,
+        filename,
+        mime,
+    }) = row
+    else {
+        return Ok(0);
+    };
+    if !video::available() {
+        return Ok(0);
+    }
+    let s = settings::get(db, household_id).await?;
+    let c = s.compression;
+    let original = files::content(db, storage, household_id, motion).await?;
+    let encoded = match encode(original.bytes, "video".into(), mime, &filename, &c).await {
+        Ok(e) => e,
+        Err(e) => {
+            tracing::warn!(photo = %id, "could not compress the motion: {e}");
+            return Ok(0);
+        }
+    };
+    let Some(e) = encoded else {
+        return Ok(0);
+    };
+    let saved = size - e.bytes.len() as i64;
+    let stem = filename
+        .rsplit_once('.')
+        .map(|(s, _)| s)
+        .unwrap_or(&filename);
+    // HEVC motion needs a copy browsers play, when the household makes them; H.264 plays as is.
+    let h264 = c.video_codec == compress::VideoCodec::H264;
+    let new_copy = if !h264 && s.video_conversion {
+        let bytes = e.bytes.clone();
+        let mp4 = tokio::task::spawn_blocking(move || -> std::result::Result<_, String> {
+            let t = video::Temp::with(&bytes, "mp4")?;
+            let probe = video::probe(&t.0)?;
+            video::playable(&t.0, &probe, true)
+        })
+        .await
+        .map_err(Error::internal)?
+        .map_err(Error::Internal)?;
+        match mp4 {
+            Some(mp4) => Some(
+                files::store_derived(
+                    db,
+                    storage,
+                    household_id,
+                    owner,
+                    &format!("motion-{id}.mp4"),
+                    "video/mp4",
+                    Bytes::from(mp4),
+                )
+                .await?,
+            ),
+            None => None,
+        }
+    } else {
+        None
+    };
+    let new_motion = files::store(
+        db,
+        storage,
+        household_id,
+        created_by,
+        owner,
+        &format!("{stem}.{}", e.ext),
+        Some(e.mime),
+        Bytes::from(e.bytes),
+    )
+    .await?;
+    // The old playable copy goes when the motion plays as is, or when a new copy replaces it.
+    let drop_copy = h264 || new_copy.is_some();
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "UPDATE photos SET motion_file_id = $2,
+                video_file_id = CASE WHEN $3 THEN $4 ELSE video_file_id END,
+                compression = coalesce(compression, '{}'::jsonb)
+                    || jsonb_build_object(
+                         'motion_sha256', $5::text,
+                         'saved', coalesce((compression->>'saved')::bigint, 0) + $6)
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(new_motion)
+    .bind(drop_copy)
+    .bind(new_copy)
+    .bind(&sha256)
+    .bind(saved)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE device_assets SET file_id = $2 WHERE file_id = $1")
+        .bind(motion)
+        .bind(new_motion)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    files::release(db, storage, motion).await?;
+    if drop_copy && let Some(v) = copy {
+        files::release(db, storage, v).await?;
+    }
+    tracing::info!(photo = %id, saved, "live photo motion compressed");
+    Ok(saved)
+}
+
+/// Compress a photo's file (a Live Photo's still).
+async fn compress_still(db: &PgPool, storage: &Stores, id: Uuid, force: bool) -> Result<Outcome> {
     let row: Option<Row> = sqlx::query_as(
         "SELECT p.household_id, p.file_id, p.kind, p.owner_id, p.created_by, p.preview_file_id,
                 p.video_file_id, f.sha256, f.size_bytes, f.filename, f.mime

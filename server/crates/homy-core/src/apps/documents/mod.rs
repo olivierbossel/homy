@@ -1051,7 +1051,16 @@ pub async fn index(
     }
 
     // Apps that react to a document being read.
-    let _extraction = x;
+    if let Some(x) = x
+        && crate::apps::enabled(db, household_id)
+            .await?
+            .contains(crate::apps::AppId::Money)
+        && let Err(e) =
+            crate::apps::money::merchants::on_document_indexed(db, household_id, document_id, x)
+                .await
+    {
+        tracing::warn!(%document_id, "money: {e}");
+    }
     Ok(())
 }
 

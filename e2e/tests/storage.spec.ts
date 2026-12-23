@@ -17,7 +17,7 @@ test("connect a folder, send photos there and still see them", async ({ browser 
   mkdirSync(dir, { recursive: true });
 
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await expect(page.getByText("Files are kept on the Homy server.")).toBeVisible();
   await page.getByRole("button", { name: "Add storage" }).click();
   const dialog = page.getByRole("dialog", { name: "Add storage" });
@@ -64,7 +64,7 @@ test("connect a folder, send photos there and still see them", async ({ browser 
   await expect(page.getByRole("dialog").locator("img")).toBeVisible();
   await expect(page.getByRole("dialog").getByText("320 × 240")).toBeVisible();
 
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await expect(page.getByText("1 file ·")).toBeVisible();
   // It can't go while files are on it: first move them off.
   await page.getByRole("button", { name: "Remove" }).click();
@@ -82,7 +82,7 @@ test("connect a folder, send photos there and still see them", async ({ browser 
 test("a storage that doesn't answer isn't saved", async ({ browser }) => {
   const { owner } = await household();
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await page.getByRole("button", { name: "Add storage" }).click();
   const dialog = page.getByRole("dialog", { name: "Add storage" });
   // Owners who aren't installation admins can't connect server folders.
@@ -101,9 +101,10 @@ test("a storage that doesn't answer isn't saved", async ({ browser }) => {
 test("members don't manage storage", async ({ browser }) => {
   const { members } = await household([{ name: "Ana Keller" }]);
   const page = await signedIn(browser, members[0]);
-  await page.goto("/settings");
-  await expect(page.getByRole("tab", { name: "Members" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Storage" })).toHaveCount(0);
+  await page.goto("/household");
+  const nav = page.getByRole("navigation", { name: "Household settings" });
+  await expect(nav.getByRole("link", { name: "Members" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Storage" })).toHaveCount(0);
   expect((await api("GET", "/api/storage", members[0].token)).status).toBe(403);
 });
 
@@ -116,7 +117,7 @@ test("an encrypted storage keeps only .age files, and the key can be exported", 
   mkdirSync(dir, { recursive: true });
 
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await page.getByRole("button", { name: "Add storage" }).click();
   const dialog = page.getByRole("dialog", { name: "Add storage" });
   await dialog.getByRole("button", { name: "Server folder" }).click();
@@ -153,7 +154,7 @@ test("an encrypted storage keeps only .age files, and the key can be exported", 
   await expect(page.getByRole("dialog").locator("img")).toBeVisible();
 
   // The key, after the password.
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await page.getByRole("button", { name: "Export key" }).click();
   const exp = page.getByRole("dialog", { name: "Export the key of “Vault”" });
   await exp.getByLabel("Your password").fill(PASSWORD);

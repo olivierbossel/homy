@@ -5,7 +5,7 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Modules" });
 
 /** The owner's Settings → Members, with `name`'s sheet open. */
 async function openMember(page: Page, name: string) {
-  await page.goto("/settings?tab=members");
+  await page.goto("/household/members");
   await page
     .getByRole("listitem")
     .filter({ hasText: name })
@@ -94,7 +94,7 @@ test("assistant limits set by the owner show in the member's account", async ({ 
   });
 
   const anaPage = await signedIn(browser, ana);
-  await anaPage.goto("/settings?tab=account");
+  await anaPage.goto("/settings/usage");
   await expect(anaPage.getByText("The assistant is turned off for you.")).toBeVisible();
 });
 
@@ -103,7 +103,7 @@ test("an adult member cannot manage other members", async ({ browser }) => {
   const [ana, tom] = members;
 
   const page = await signedIn(browser, ana);
-  await page.goto("/settings?tab=members");
+  await page.goto("/household/members");
   await expect(page.getByText("Tom Keller")).toBeVisible();
   await expect(page.getByText("Nora Keller")).toBeVisible();
   await expect(page.getByRole("button", { name: "Manage" })).toHaveCount(0);

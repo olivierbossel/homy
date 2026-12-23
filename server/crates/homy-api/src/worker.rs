@@ -50,6 +50,19 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(homy_core::apps::money::merchants::LINK_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let hid = job.household_id.ok_or("job has no household")?;
+                    homy_core::apps::money::merchants::link_pending(&s.db, hid)
+                        .await
+                        .map(|n| tracing::info!(household = %hid, linked = n, "merchants linked"))
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .handler(accounts::CATEGORIZE_JOB, {
             let s = state.clone();
             move |job: Job| {
@@ -85,7 +98,7 @@ pub fn worker(state: &AppState) -> Worker {
                 let s = s.clone();
                 async move {
                     let id = id_from(&job, "mailbox_id")?;
-                    mailboxes::poll(&s.db, &s.storage, &s.config.ai, s.config.max_upload_bytes, id)
+                    mailboxes::poll(&s.db, &s.storage, &s.config.ai, Some(&s.models), s.config.max_upload_bytes, id)
                         .await
                         .map(|c| {
                             if c.read > 0 {
@@ -131,6 +144,20 @@ pub fn worker(state: &AppState) -> Worker {
                     photos::analysis::backfill_batch(&s.db, &s.storage, &s.config.ai, &s.models, hid)
                         .await
                         .map(|n| tracing::info!(household = %hid, analysed = n, "photos analysed"))
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(photos::analysis::FACES_BACK_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let person = id_from(&job, "person_id")?;
+                    let after = job.payload["after"].as_str().and_then(|a| a.parse().ok());
+                    photos::analysis::faces_back_batch(&s.db, &s.storage, &s.models, person, after)
+                        .await
+                        .map(|n| tracing::info!(%person, read = n, "faces found again"))
                         .map_err(|e| e.to_string())
                 }
             }

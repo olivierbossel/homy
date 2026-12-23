@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/errors";
-import { Section } from "./settings";
+import { Section } from "./settings-ui";
 
 const NO_PATTERN = "none";
 

@@ -12,6 +12,7 @@ import {
   Camera,
   Check,
   ChevronsUpDown,
+  House,
   KeyRound,
   LogOut,
   Menu,
@@ -69,8 +70,8 @@ function ActivityAlert({ onClick }: { onClick?: () => void }) {
   if (failed === 0) return null;
   return (
     <Link
-      to="/settings"
-      search={{ tab: "activity" }}
+      to="/household/$section"
+      params={{ section: "activity" }}
       onClick={onClick}
       className="mb-2 flex h-10 items-center gap-2.5 rounded-full bg-destructive/10 px-3.5 text-sm text-destructive transition-colors hover:bg-destructive/15 focus-visible:outline-2 focus-visible:outline-ring"
     >
@@ -130,8 +131,23 @@ export function NavPanel() {
         ))}
       </nav>
       <ActivityAlert />
+      <HouseholdSettingsLink />
       <UserMenu />
     </aside>
+  );
+}
+
+/** The household's settings, everyone's: at the bottom of the sidebar, above my account. */
+function HouseholdSettingsLink() {
+  const { t } = useTranslation();
+  return (
+    <Link
+      to="/household"
+      className="mb-2 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[status=active]:bg-accent data-[status=active]:font-medium data-[status=active]:text-foreground"
+    >
+      <House className="size-4 shrink-0" strokeWidth={1.75} />
+      <span className="truncate">{t("nav.householdSettings")}</span>
+    </Link>
   );
 }
 
@@ -366,13 +382,22 @@ export function Dock() {
               ))}
             </div>
             <ActivityAlert onClick={() => setMore(false)} />
-            <Link
-              to="/settings"
-              onClick={() => setMore(false)}
-              className="flex h-11 items-center gap-3 rounded-full px-4 text-sm ring-1 ring-border hover:bg-accent"
-            >
-              <Settings className="size-4" /> {t("nav.settings")}
-            </Link>
+            <div className="grid grid-cols-2 gap-3">
+              <Link
+                to="/household"
+                onClick={() => setMore(false)}
+                className="flex h-11 items-center gap-3 rounded-full px-4 text-sm ring-1 ring-border hover:bg-accent"
+              >
+                <House className="size-4" /> {t("nav.householdSettings")}
+              </Link>
+              <Link
+                to="/settings"
+                onClick={() => setMore(false)}
+                className="flex h-11 items-center gap-3 rounded-full px-4 text-sm ring-1 ring-border hover:bg-accent"
+              >
+                <Settings className="size-4" /> {t("nav.settings")}
+              </Link>
+            </div>
           </div>
         </SheetContent>
       </Sheet>

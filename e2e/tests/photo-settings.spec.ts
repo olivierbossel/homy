@@ -8,6 +8,7 @@ import {
   ORANGE,
   openPhotoSettings,
   openPhotos,
+  photoSettingsSection,
   useFaces,
 } from "./photo-helpers";
 
@@ -40,7 +41,7 @@ test("the owner turns descriptions off and on; photos already there catch up", a
     await expect(sheet.getByText("Uses Ollama")).toBeVisible();
     await sheet.getByRole("switch", { name: "Descriptions" }).click();
     await expect(page.getByText("Photos settings saved")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await openPhotos(page);
 
     await addPhoto(owner, "dog.png", ORANGE);
     await analysed(owner);
@@ -48,10 +49,11 @@ test("the owner turns descriptions off and on; photos already there catch up", a
     expect(photo.caption ?? null).toBeNull();
 
     // Settings → AI says the choice there is off in Photos.
-    await page.goto("/settings?tab=ai");
+    await page.goto("/household/ai");
     await expect(page.getByRole("link", { name: "Off in Photos settings" })).toBeVisible();
     await page.getByRole("link", { name: "Off in Photos settings" }).click();
-    const again = page.getByRole("dialog", { name: "Photos settings" });
+    await expect(page).toHaveURL(/\/household\/photos$/);
+    const again = photoSettingsSection(page);
     await again.getByRole("switch", { name: "Descriptions" }).click();
     await expect(page.getByText("Photos settings saved")).toBeVisible();
     await expect
@@ -81,7 +83,7 @@ test("events of two photos, and no duplicate suggestions", async ({ browser }) =
   await min.press("Enter");
   await expect(page.getByText("Photos settings saved")).toBeVisible();
   await sheet.getByRole("switch", { name: "Duplicate suggestions" }).click();
-  await page.keyboard.press("Escape");
+  await openPhotos(page);
 
   await expect(page.getByRole("button", { name: "Make an album" })).toHaveCount(0);
   await expect(page.getByText("2 photos").first()).toBeVisible();
@@ -113,8 +115,7 @@ test("only admins manage people when the owner says so; members read the setting
   await expect(page.getByText("Someone").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a name" })).toHaveCount(0);
 
-  const sheet = await openSettings(page);
-  await expect(sheet.getByText("Only the owner and admins change these settings.")).toBeVisible();
-  await expect(sheet.getByRole("switch", { name: "Descriptions" })).toBeDisabled();
-  await expect(sheet.getByRole("combobox", { name: "Who manages people" })).toBeDisabled();
+  // The household's Photos settings are not a plain member's to open.
+  await page.goto("/household/photos");
+  await expect(page).toHaveURL(/\/household\/general$/);
 });

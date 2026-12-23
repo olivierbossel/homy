@@ -74,7 +74,7 @@ test("the owner sees storage by space, sizes only", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   await upload("/api/documents", members[0].token, text("a.txt", "hello"), { space: "mine" });
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=members");
+  await page.goto("/household/members");
   await expect(page.getByText("Storage by space")).toBeVisible();
   await expect(page.getByText("Ana Keller").last()).toBeVisible();
 });

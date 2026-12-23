@@ -155,6 +155,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         homy_api::routes::storage::schedule(state.clone()),
         homy_api::routes::activity::schedule(state.clone()),
         homy_api::routes::mailboxes::schedule(state.clone()),
+        homy_api::routes::apps::insights::schedule(state.clone()),
     ];
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");

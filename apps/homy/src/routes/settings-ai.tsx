@@ -45,7 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
-import { Section } from "./settings";
+import { Section } from "./settings-ui";
 
 type Provider = Schemas["AiProviderInfo"];
 type TestResult = Schemas["AiTestResult"];
@@ -291,8 +291,8 @@ function CapabilityRow({
         </p>
         {offInPhotos && (
           <Link
-            to="/photos"
-            search={{ open: "settings" }}
+            to="/household/$section"
+            params={{ section: "photos" }}
             className="mt-1 inline-block text-sm text-primary underline-offset-4 hover:underline"
           >
             {t("photoSettings.offInPhotos")}

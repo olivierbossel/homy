@@ -14,7 +14,7 @@ const CAMT = `<?xml version="1.0" encoding="UTF-8"?>
 const BANK = "PostFinance <notifications@postfinance.ch>";
 
 async function connectBank(page: Page, email: string) {
-  await page.goto("/settings?tab=email");
+  await page.goto("/settings/email");
   await page.getByRole("button", { name: "Add an address" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Email address").fill(email);
@@ -48,13 +48,13 @@ test("bank statements by email add the account and set its balance", async ({ br
   await row.getByRole("button", { name: "Check now" }).click();
   await row.getByRole("button", { name: "Picked up" }).click();
   const statement = row.getByTestId("mailbox-statement");
-  await expect(statement).toContainText("Account ···2957", { timeout: 20_000 });
+  await expect(statement).toContainText("PostFinance ···2957", { timeout: 20_000 });
   await expect(statement).toContainText("2,500.00");
   await expect(statement).toContainText("1 movement");
   await expect(statement).toContainText("new account");
 
   await page.goto("/money/accounts");
-  const card = page.getByRole("button", { name: /^Account ···2957 Private/ });
+  const card = page.getByRole("button", { name: /^PostFinance ···2957 Private/ });
   await expect(card).toBeVisible();
   await expect(card).toContainText("2,500.00");
 
@@ -73,7 +73,7 @@ test("bank statements by email add the account and set its balance", async ({ br
       },
     ]),
   );
-  await page.goto("/settings?tab=email");
+  await page.goto("/settings/email");
   await row.getByRole("button", { name: "Check now" }).click();
   await row.getByRole("button", { name: "Picked up" }).click();
   await expect(statement.first()).toContainText("1,954.90", { timeout: 20_000 });
@@ -83,5 +83,5 @@ test("bank statements by email add the account and set its balance", async ({ br
   // The owner doesn't see Ana's private account.
   const ownerPage = await signedIn(browser, owner);
   await ownerPage.goto("/money/accounts");
-  await expect(ownerPage.getByText("Account ···2957")).toHaveCount(0);
+  await expect(ownerPage.getByText("PostFinance ···2957")).toHaveCount(0);
 });
