@@ -54,6 +54,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the household's background jobs are doing (owner and admins). */
+        get: operations["get_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity/badge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["activity_badge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jobs running and waiting, failures, or the last 7 days (owner and admins). */
+        get: operations["list_activity_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity/jobs/dismiss-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide every failure. */
+        post: operations["dismiss_failed_jobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity/jobs/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide a failure from the list and the badge. */
+        post: operations["dismiss_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity/jobs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a failed job again from its first attempt. */
+        post: operations["retry_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pause or resume the household's background work. A job already running finishes. */
+        put: operations["pause_jobs"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai/capabilities/{capability}": {
         parameters: {
             query?: never;
@@ -2809,6 +2927,24 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description The household's background work. */
+        Activity: {
+            /** @description Kinds with something to show, in the registry's order. */
+            kinds: components["schemas"]["KindSummary"][];
+            /**
+             * Format: date-time
+             * @description When the owner paused the household's jobs; none while they run.
+             */
+            paused_at?: string | null;
+        };
+        /** @description Failures to show on the Settings badge. */
+        ActivityBadge: {
+            /**
+             * Format: int64
+             * @description Undismissed failures; always 0 for members who don't manage the household.
+             */
+            failed: number;
+        };
         AddItems: {
             /** @description Free text: items separated by commas, semicolons or new lines, e.g. `lait, 2 kg pommes`. */
             text: string;
@@ -3380,6 +3516,11 @@ export interface components {
              */
             weekday: number;
         };
+        /** @description How many failures were dismissed. */
+        Dismissed: {
+            /** Format: int64 */
+            dismissed: number;
+        };
         Document: {
             /** @description Waiting for a guardian to share it with the Family. */
             awaiting_approval: boolean;
@@ -3847,6 +3988,47 @@ export interface components {
             /** @description `bill`, `event`, `document`, `photo`, `contact` or `list`. */
             kind: string;
             label: string;
+        };
+        /** @description A background job. */
+        JobItem: {
+            /** Format: int32 */
+            attempts: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** @description What it works on (a file name, a document's title…), when the viewer may see it. */
+            label?: string | null;
+            last_error?: string | null;
+            /** Format: int32 */
+            max_attempts: number;
+            /** Format: date-time */
+            run_at: string;
+            /** @description `queued`, `running`, `done` or `failed`. */
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description One kind of job in the summary. */
+        KindSummary: {
+            app?: null | components["schemas"]["AppId"];
+            /**
+             * Format: int64
+             * @description Finished in the last 24 hours.
+             */
+            done_today: number;
+            /**
+             * Format: int64
+             * @description Failures not dismissed.
+             */
+            failed: number;
+            kind: string;
+            progress?: null | components["schemas"]["Progress"];
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            running: number;
         };
         LinkCode: {
             channel: string;
@@ -4434,6 +4616,9 @@ export interface components {
             starts_at: string;
             title: string;
         };
+        PauseJobs: {
+            paused: boolean;
+        };
         PayInvoice: {
             /**
              * Format: date
@@ -4635,6 +4820,13 @@ export interface components {
          * @enum {string}
          */
         Profile: "adult" | "child" | "guest";
+        /** @description How far a long piece of work has come. */
+        Progress: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            total: number;
+        };
         /** @enum {string} */
         ProviderKind: "claude" | "openai" | "ollama" | "compatible" | "off";
         QrBill: {
@@ -5480,6 +5672,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
+    get_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+        };
+    };
+    activity_badge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityBadge"];
+                };
+            };
+        };
+    };
+    list_activity_jobs: {
+        parameters: {
+            query?: {
+                list?: "now" | "failed" | "history";
+                /** @description Only this kind. */
+                kind?: string;
+                /** @description History: only jobs that changed before this (the last one of the previous page). */
+                before?: string;
+                /** @description At most this many (default 50, at most 200). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobItem"][];
+                };
+            };
+        };
+    };
+    dismiss_failed_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dismissed"];
+                };
+            };
+        };
+    };
+    dismiss_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dismissed"];
+                };
+            };
+        };
+    };
+    retry_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pause_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PauseJobs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
                 };
             };
         };

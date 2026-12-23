@@ -232,6 +232,7 @@ before the upgrade, with the previous version.
 | `HOMY_OLLAMA_URL` | `http://localhost:11434` | Ollama address. |
 | `HOMY_EMBED_MODEL` | `nomic-embed-text` | Embeddings model (Ollama). |
 | `HOMY_MODEL_CATALOG` | built in | A JSON catalog of models to download in Installation → Models, replacing the built-in one. |
+| `HOMY_JOB_RETRY_SECS` | `30` | How long a failed background job waits before its first retry; each next retry waits twice as long, up to an hour. Failures, pauses and retries are in Settings → Activity. |
 | `HOMY_S3_BUCKET`, `HOMY_S3_REGION`, `HOMY_S3_ENDPOINT`, `HOMY_S3_ACCESS_KEY_ID`, `HOMY_S3_SECRET_ACCESS_KEY` | | Store files in S3-compatible storage. |
 | `HOMY_SECRET_KEY` | generated into `$HOMY_DATA_DIR/secret.key` | 32 bytes, base64 or hex. Encrypts the credentials of connected storages and AI provider keys. |
 | `HOMY_STORAGE_ROOTS` | none | Comma-separated folders on the server that admins may connect as storages. |

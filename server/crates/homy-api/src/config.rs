@@ -30,6 +30,9 @@ pub struct Config {
     pub channels: homy_core::channels::Apis,
     /// `HOMY_MODEL_CATALOG`: a JSON catalog of local models replacing the built-in one.
     pub model_catalog: Option<PathBuf>,
+    /// `HOMY_JOB_RETRY_SECS`: how long a failed job waits before its first retry (default 30);
+    /// each next retry waits twice as long, up to an hour.
+    pub job_retry: std::time::Duration,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -114,6 +117,14 @@ impl Config {
                 .map_err(|_| ConfigError::Invalid("HOMY_MAX_VIDEO_MB", v.clone()))?,
             None => 1024,
         };
+        let job_retry_secs: u64 = match non_empty("HOMY_JOB_RETRY_SECS") {
+            Some(v) => v
+                .parse()
+                .ok()
+                .filter(|&n| n >= 1)
+                .ok_or_else(|| ConfigError::Invalid("HOMY_JOB_RETRY_SECS", v.clone()))?,
+            None => 30,
+        };
         Ok(Self {
             database_url,
             bind,
@@ -141,6 +152,7 @@ impl Config {
                     .unwrap_or_else(|| "https://graph.facebook.com/v21.0".into()),
             },
             model_catalog: non_empty("HOMY_MODEL_CATALOG").map(PathBuf::from),
+            job_retry: std::time::Duration::from_secs(job_retry_secs),
         })
     }
 }

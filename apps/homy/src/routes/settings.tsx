@@ -62,6 +62,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { AccountSettings } from "./settings-account";
+import { ActivitySettings } from "./settings-activity";
 import { AiSettingsPanel } from "./settings-ai";
 import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
@@ -74,7 +75,9 @@ export function SettingsPage() {
   const { t } = useTranslation();
   const tab = useRouterState({ select: (s) => (s.location.search as { tab?: string }).tab });
   const apps = useEnabledApps();
-  const owner = useCurrentHousehold()?.role === "owner";
+  const role = useCurrentHousehold()?.role;
+  const owner = role === "owner";
+  const manager = owner || role === "admin";
   // Categories sort transactions and plan the budget.
   const categories = apps.includes("accounts") || apps.includes("budget");
   const devices = usePhoneBackupAvailable();
@@ -93,6 +96,7 @@ export function SettingsPage() {
               "channels",
               "categories",
               "storage",
+              "activity",
               "devices",
               "tokens",
               "ai",
@@ -101,6 +105,7 @@ export function SettingsPage() {
           )
             .filter((k) => k !== "categories" || categories)
             .filter((k) => k !== "storage" || owner)
+            .filter((k) => k !== "activity" || manager)
             .filter((k) => k !== "devices" || devices)
             .map((k) => (
               <TabsTrigger key={k} value={k} className="shrink-0">
@@ -126,6 +131,9 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="storage">
           <StorageSettings />
+        </TabsContent>
+        <TabsContent value="activity">
+          <ActivitySettings />
         </TabsContent>
         <TabsContent value="devices">
           <DeviceSettings />

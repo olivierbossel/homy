@@ -87,7 +87,7 @@ where
     Ok(id)
 }
 
-/// Claim the next due job (or one whose lease expired).
+/// Claim the next due job (or one whose lease expired). Jobs of a paused household wait.
 pub async fn claim(db: &PgPool, lease: Duration) -> sqlx::Result<Option<Job>> {
     // Running jobs that crashed on their last attempt are given up on.
     sqlx::query(
@@ -103,8 +103,10 @@ pub async fn claim(db: &PgPool, lease: Duration) -> sqlx::Result<Option<Job>> {
         "UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1
          WHERE id = (
             SELECT id FROM jobs
-            WHERE (status = 'queued' AND run_at <= now())
-               OR (status = 'running' AND locked_at < now() - make_interval(secs => $1))
+            WHERE ((status = 'queued' AND run_at <= now())
+                   OR (status = 'running' AND locked_at < now() - make_interval(secs => $1)))
+              AND (household_id IS NULL OR household_id NOT IN (
+                    SELECT id FROM households WHERE jobs_paused_at IS NOT NULL))
             ORDER BY run_at
             LIMIT 1
             FOR UPDATE SKIP LOCKED
@@ -126,14 +128,67 @@ pub async fn complete(db: &PgPool, id: Uuid) -> sqlx::Result<()> {
     Ok(())
 }
 
+/// Queue a failed job again, from its first attempt. Returns whether it was failed.
+pub async fn retry(db: &PgPool, household_id: Uuid, id: Uuid) -> sqlx::Result<bool> {
+    let r = sqlx::query(
+        "UPDATE jobs SET status = 'queued', attempts = 0, run_at = now(), locked_at = NULL,
+                dismissed_at = NULL
+         WHERE id = $1 AND household_id = $2 AND status = 'failed'",
+    )
+    .bind(id)
+    .bind(household_id)
+    .execute(db)
+    .await?;
+    if r.rows_affected() > 0 {
+        sqlx::query("SELECT pg_notify($1, $2)")
+            .bind(CHANNEL)
+            .bind(id.to_string())
+            .execute(db)
+            .await?;
+    }
+    Ok(r.rows_affected() > 0)
+}
+
+/// Forget finished jobs after `done_after` and dismissed failures after `dismissed_after`.
+/// Returns how many were deleted.
+pub async fn cleanup(
+    db: &PgPool,
+    done_after: Duration,
+    dismissed_after: Duration,
+) -> sqlx::Result<u64> {
+    let r = sqlx::query(
+        "DELETE FROM jobs
+         WHERE (status = 'done' AND updated_at < now() - make_interval(secs => $1))
+            OR (status = 'failed' AND dismissed_at < now() - make_interval(secs => $2))",
+    )
+    .bind(done_after.as_secs_f64())
+    .bind(dismissed_after.as_secs_f64())
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+/// The wait before the first retry, unless the worker sets its own.
+pub const DEFAULT_RETRY: Duration = Duration::from_secs(30);
+
 /// Backoff before the next attempt: 30s · 2^(attempts-1), capped at one hour.
 pub fn backoff(attempts: i32) -> Duration {
+    backoff_from(DEFAULT_RETRY, attempts)
+}
+
+/// Backoff before the next attempt: `first` · 2^(attempts-1), capped at one hour.
+pub fn backoff_from(first: Duration, attempts: i32) -> Duration {
     let exp = attempts.saturating_sub(1).clamp(0, 16) as u32;
-    Duration::from_secs((30u64 << exp).min(3600))
+    Duration::from_secs((first.as_secs().max(1) << exp).min(3600))
 }
 
 /// Record a failure: re-queue with backoff, or mark failed when attempts are exhausted.
 pub async fn fail(db: &PgPool, job: &Job, error: &str) -> sqlx::Result<()> {
+    fail_with(db, job, error, DEFAULT_RETRY).await
+}
+
+/// [`fail`], with `first` as the wait before the first retry.
+pub async fn fail_with(db: &PgPool, job: &Job, error: &str, first: Duration) -> sqlx::Result<()> {
     if job.attempts >= job.max_attempts {
         sqlx::query(
             "UPDATE jobs SET status = 'failed', locked_at = NULL, last_error = $2 WHERE id = $1",
@@ -150,7 +205,7 @@ pub async fn fail(db: &PgPool, job: &Job, error: &str) -> sqlx::Result<()> {
         )
         .bind(job.id)
         .bind(error)
-        .bind(backoff(job.attempts).as_secs_f64())
+        .bind(backoff_from(first, job.attempts).as_secs_f64())
         .execute(db)
         .await?;
     }
@@ -179,12 +234,14 @@ pub struct Worker {
     db: PgPool,
     handlers: Arc<HashMap<String, Arc<dyn Handler>>>,
     lease: Duration,
+    retry: Duration,
 }
 
 pub struct WorkerBuilder {
     db: PgPool,
     handlers: HashMap<String, Arc<dyn Handler>>,
     lease: Duration,
+    retry: Duration,
 }
 
 impl Worker {
@@ -193,6 +250,7 @@ impl Worker {
             db,
             handlers: HashMap::new(),
             lease: DEFAULT_LEASE,
+            retry: DEFAULT_RETRY,
         }
     }
 
@@ -214,7 +272,7 @@ impl Worker {
             Ok(()) => complete(&self.db, job.id).await,
             Err(e) => {
                 tracing::warn!(job = %job.id, kind = %job.kind, attempt = job.attempts, "job failed: {e}");
-                fail(&self.db, &job, &e).await
+                fail_with(&self.db, &job, &e, self.retry).await
             }
         }
     }
@@ -281,11 +339,18 @@ impl WorkerBuilder {
         self
     }
 
+    /// The wait before a failed job's first retry; each next one waits twice as long.
+    pub fn retry(mut self, first: Duration) -> Self {
+        self.retry = first;
+        self
+    }
+
     pub fn build(self) -> Worker {
         Worker {
             db: self.db,
             handlers: Arc::new(self.handlers),
             lease: self.lease,
+            retry: self.retry,
         }
     }
 }

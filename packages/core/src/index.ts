@@ -14,6 +14,7 @@ export * from "./apps/photos";
 export * from "./apps/shopping";
 export * from "./apps/subscriptions";
 export * from "./format";
+export * from "./hooks/activity";
 export * from "./hooks/ai";
 export * from "./hooks/assistant";
 export * from "./hooks/auth";

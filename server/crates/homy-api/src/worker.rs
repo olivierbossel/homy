@@ -16,6 +16,7 @@ fn id_from(job: &Job, field: &str) -> Result<Uuid, String> {
 pub fn worker(state: &AppState) -> Worker {
     let s = state.clone();
     Worker::builder(state.db.clone())
+        .retry(state.config.job_retry)
         .handler(documents::INDEX_JOB, move |job: Job| {
             let s = s.clone();
             async move {

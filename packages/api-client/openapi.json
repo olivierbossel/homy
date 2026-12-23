@@ -196,6 +196,225 @@
         }
       }
     },
+    "/api/activity": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "What the household's background jobs are doing (owner and admins).",
+        "operationId": "get_activity",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/activity/badge": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "operationId": "activity_badge",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityBadge"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/activity/jobs": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Jobs running and waiting, failures, or the last 7 days (owner and admins).",
+        "operationId": "list_activity_jobs",
+        "parameters": [
+          {
+            "name": "list",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which jobs to list.",
+              "enum": [
+                "now",
+                "failed",
+                "history"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only this kind.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "History: only jobs that changed before this (the last one of the previous page).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default 50, at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/activity/jobs/dismiss-failed": {
+      "post": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Hide every failure.",
+        "operationId": "dismiss_failed_jobs",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dismissed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/activity/jobs/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Hide a failure from the list and the badge.",
+        "operationId": "dismiss_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dismissed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/activity/jobs/{id}/retry": {
+      "post": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Run a failed job again from its first attempt.",
+        "operationId": "retry_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/activity/pause": {
+      "put": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Pause or resume the household's background work. A job already running finishes.",
+        "operationId": "pause_jobs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseJobs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ai/capabilities/{capability}": {
       "put": {
         "tags": [
@@ -7761,6 +7980,44 @@
           }
         }
       },
+      "Activity": {
+        "type": "object",
+        "description": "The household's background work.",
+        "required": [
+          "kinds"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindSummary"
+            },
+            "description": "Kinds with something to show, in the registry's order."
+          },
+          "paused_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the owner paused the household's jobs; none while they run."
+          }
+        }
+      },
+      "ActivityBadge": {
+        "type": "object",
+        "description": "Failures to show on the Settings badge.",
+        "required": [
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Undismissed failures; always 0 for members who don't manage the household."
+          }
+        }
+      },
       "AddItems": {
         "type": "object",
         "required": [
@@ -9301,6 +9558,20 @@
           }
         }
       },
+      "Dismissed": {
+        "type": "object",
+        "description": "How many failures were dismissed.",
+        "required": [
+          "dismissed"
+        ],
+        "properties": {
+          "dismissed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Document": {
         "type": "object",
         "required": [
@@ -10647,6 +10918,122 @@
           },
           "label": {
             "type": "string"
+          }
+        }
+      },
+      "JobItem": {
+        "type": "object",
+        "description": "A background job.",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "attempts",
+          "max_attempts",
+          "run_at",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it works on (a file name, a document's title…), when the viewer may see it."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "run_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued`, `running`, `done` or `failed`."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "KindSummary": {
+        "type": "object",
+        "description": "One kind of job in the summary.",
+        "required": [
+          "kind",
+          "queued",
+          "running",
+          "failed",
+          "done_today"
+        ],
+        "properties": {
+          "app": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AppId",
+                "description": "The app it belongs to; none for the core."
+              }
+            ]
+          },
+          "done_today": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Finished in the last 24 hours."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failures not dismissed."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Progress",
+                "description": "For photo analysis: photos analysed of the library."
+              }
+            ]
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -12379,6 +12766,17 @@
           }
         }
       },
+      "PauseJobs": {
+        "type": "object",
+        "required": [
+          "paused"
+        ],
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          }
+        }
+      },
       "PayInvoice": {
         "type": "object",
         "properties": {
@@ -12912,6 +13310,24 @@
           "child",
           "guest"
         ]
+      },
+      "Progress": {
+        "type": "object",
+        "description": "How far a long piece of work has come.",
+        "required": [
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "ProviderKind": {
         "type": "string",

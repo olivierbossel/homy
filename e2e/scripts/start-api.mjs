@@ -142,6 +142,8 @@ const child = spawn(
       HOMY_DATA_DIR: join(root, "e2e", ".data"),
       HOMY_ALLOWED_ORIGINS: process.env.E2E_APP_URL ?? "http://localhost:7420",
       HOMY_ALLOW_SIGNUP: "true",
+      // Failed jobs retry after 1 s, 2 s, 4 s… so failures show within a test.
+      HOMY_JOB_RETRY_SECS: "1",
       HOMY_ADMIN_EMAILS: "admin@e2e.test",
       // Admins may connect folders under it as storages (storage.spec.ts).
       HOMY_STORAGE_ROOTS: storageRoot,
