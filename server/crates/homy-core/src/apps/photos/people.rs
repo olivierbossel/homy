@@ -163,7 +163,7 @@ pub struct UpdateFace {
 fn visible_faces(n: usize) -> String {
     format!(
         "NOT f.hidden AND p.status = 'ready' AND {}",
-        Scope::sql("p.owner_id", n)
+        Scope::sql("p.space_id", n)
     )
 }
 
@@ -325,7 +325,7 @@ pub async fn merge(db: &PgPool, v: &Viewer, id: Uuid, input: MergePeople) -> Res
 
 /// The faces in a photo the member can see.
 pub async fn photo_faces(db: &PgPool, v: &Viewer, photo_id: Uuid) -> Result<Vec<Face>> {
-    crate::spaces::visible_owner(db, v, "photos", photo_id).await?;
+    crate::spaces::visible_space(db, v, "photos", photo_id).await?;
     Ok(sqlx::query_as(
         "SELECT f.id, f.photo_id, f.person_id, pe.name AS person_name, f.box, f.hidden
          FROM photo_faces f LEFT JOIN people pe ON pe.id = f.person_id
@@ -347,7 +347,7 @@ pub async fn update_face(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateFace) -
             .fetch_optional(db)
             .await?;
     let photo = photo.ok_or_else(|| Error::not_found("face"))?;
-    crate::spaces::visible_owner(db, v, "photos", photo).await?;
+    crate::spaces::editable_space(db, v, "photos", photo).await?;
     if let Some(p) = input.person_id {
         check_person(db, v.household_id, p).await?;
     }

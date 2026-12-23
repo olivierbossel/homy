@@ -775,7 +775,11 @@ async fn household_photo_settings_shape_analysis_and_views(db: PgPool) {
     let _b = upload(&app, &owner, &jpeg(ORANGE, Some(geneva())), "b.jpg", "").await;
     drain(&state, 50).await;
     let photo = send(&app, "GET", &format!("/api/photos/{a}"), Some(&owner), None).await;
-    assert!(photo.json["owner_id"].is_string(), "{:?}", photo.json);
+    assert!(
+        owner_of(&app, &owner, &photo.json).await.is_string(),
+        "{:?}",
+        photo.json
+    );
     assert_eq!(photo.json["caption"], Value::Null);
     assert_eq!(photo.json["place_city"], Value::Null);
     let details = send(

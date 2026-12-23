@@ -129,7 +129,7 @@ async fn calendars_per_space_and_who_manages_them(db: PgPool) {
     )
     .await;
     assert_eq!(ev["calendar_id"], school.as_str());
-    assert!(ev["owner_id"].is_null());
+    assert!(owner_of(&app, &ana, &ev).await.is_null());
 
     // A private calendar stays private: its event is invisible to the owner.
     let ev = event(
@@ -139,7 +139,7 @@ async fn calendars_per_space_and_who_manages_them(db: PgPool) {
         "starts_at": "2026-12-11T18:00:00Z"}),
     )
     .await;
-    assert!(ev["owner_id"].is_string());
+    assert!(owner_of(&app, &ana, &ev).await.is_string());
     let r = send(
         &app,
         "GET",
@@ -192,7 +192,7 @@ async fn calendars_per_space_and_who_manages_them(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
-    assert!(r.json["owner_id"].is_null());
+    assert!(owner_of(&app, &ana, &r.json).await.is_null());
 
     // Hiding is per member.
     let r = send(
@@ -476,7 +476,7 @@ async fn migration_puts_events_in_default_calendars(db: PgPool) {
         sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
     }
     let rows: Vec<(String, String, bool, String)> = sqlx::query_as(
-        "SELECT e.title, c.name, c.owner_id IS NOT DISTINCT FROM e.owner_id, c.agent_access
+        "SELECT e.title, c.name, c.space_id = e.space_id, c.agent_access
          FROM events e JOIN calendars c ON c.id = e.calendar_id ORDER BY e.title",
     )
     .fetch_all(&db)

@@ -165,7 +165,10 @@ async fn statements_by_email_set_the_balance(db: PgPool) {
     // The bank's name comes from the email when the IBAN doesn't say.
     assert_eq!(acc["name"], "PostFinance ···2957");
     assert_eq!(acc["institution"], "PostFinance");
-    assert!(!acc["owner_id"].is_null(), "private to the member");
+    assert!(
+        !owner_of(&app, &t, acc).await.is_null(),
+        "private to the member"
+    );
     assert_eq!(acc["balance_minor"], 250000);
     assert_eq!(acc["balance_as_of"], "2026-12-10");
     assert_eq!(acc["balance_source"], "statement");

@@ -160,11 +160,12 @@ async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Resul
                 ))
             })?,
         None => {
-            let owner = ctx
+            let space = ctx
                 .viewer
-                .owner_for(if private { Space::Mine } else { Space::Family });
+                .resolve(ctx.db, if private { Space::Mine } else { Space::Family })
+                .await?;
             all.iter()
-                .find(|b| b.is_default && b.owner_id == owner)
+                .find(|b| b.is_default && b.space_id == space)
                 .ok_or_else(|| {
                     Error::Forbidden(
                         "the default address book is closed to the assistant; name a book".into(),
@@ -222,7 +223,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let all = agent_books(ctx).await?;
             Ok(json!({"address_books": all.iter().map(|b| json!({
                 "id": b.id, "name": b.name, "access": b.agent_access,
-                "space": if b.owner_id.is_some() { "mine" } else { "family" },
+                "space": ctx.viewer.word(b.space_id),
                 "default": b.is_default, "contacts": b.count,
             })).collect::<Vec<_>>()}))
         }

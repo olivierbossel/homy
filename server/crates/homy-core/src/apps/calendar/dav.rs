@@ -457,7 +457,7 @@ async fn insert(
 ) -> Result<()> {
     sqlx::query(
         "INSERT INTO events (id, household_id, uid, title, starts_at, ends_at, all_day, tz,
-                             location, notes, rrule, exdates, created_by, owner_id, calendar_id,
+                             location, notes, rrule, exdates, created_by, space_id, calendar_id,
                              reminders, parent_id, recurrence_id, dav_name, ics, ics_tz)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
                  $19, $20, $21)",
@@ -483,7 +483,7 @@ async fn insert(
         e.exdates.clone()
     })
     .bind(v.user_id)
-    .bind(cal.owner_id)
+    .bind(cal.space_id)
     .bind(cal.id)
     .bind(&f.reminders)
     .bind(parent)

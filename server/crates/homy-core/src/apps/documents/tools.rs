@@ -181,7 +181,7 @@ async fn corrected(ctx: &ToolCtx<'_>, mut e: Entry, i: &AddEntryInput) -> Result
                     "SELECT id, currency FROM accounts
                      WHERE household_id = $1 AND lower(name) = lower($2) AND NOT archived
                        AND {}",
-                    crate::spaces::Viewer::sql("owner_id", 3)
+                    crate::spaces::Viewer::sql("space_id", 3)
                 ))
                 .bind(ctx.household_id)
                 .bind(name)
@@ -270,7 +270,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             .await?;
             Ok(json!({"documents": page.items.iter().map(|d| json!({
                 "id": d.id, "title": d.title, "kind": d.kind, "date": d.doc_date, "tags": d.tags,
-                "private": d.owner_id.is_some(), "passage": d.snippet, "page": d.page,
+                "private": !ctx.viewer.is_family(d.space_id), "passage": d.snippet, "page": d.page,
             })).collect::<Vec<_>>()}))
         }
         "read_document" => {

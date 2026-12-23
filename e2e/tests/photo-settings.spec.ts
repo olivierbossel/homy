@@ -82,7 +82,12 @@ test("events of two photos, and no duplicate suggestions", async ({ browser }) =
   await min.fill("2");
   await min.press("Enter");
   await expect(page.getByText("Photos settings saved")).toBeVisible();
+  // Wait for the save: reloading the page would cancel it.
+  const saving = page.waitForResponse(
+    (r) => r.request().method() !== "GET" && r.url().includes("/settings") && r.ok(),
+  );
   await sheet.getByRole("switch", { name: "Duplicate suggestions" }).click();
+  await saving;
   await openPhotos(page);
 
   await expect(page.getByRole("button", { name: "Make an album" })).toHaveCount(0);

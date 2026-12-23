@@ -701,7 +701,7 @@ pub async fn refresh_stale(db: &PgPool, p: &Providers, key: &ServerKey, v: &View
         "SELECT c.id FROM calendars c JOIN calendar_accounts a ON a.id = c.account_id
          WHERE c.household_id = $1 AND {} AND a.status <> 'reauth'
            AND (c.synced_at IS NULL OR c.synced_at < now() - interval '3 minutes')",
-        Viewer::sql("c.owner_id", 2)
+        Viewer::sql("c.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())

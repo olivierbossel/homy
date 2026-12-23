@@ -15,6 +15,7 @@ import {
   useDeleteContact,
   useDeleteContactPhoto,
   useMembers,
+  useOwnership,
   useSetContactPhoto,
   useUpdateContact,
 } from "@homy/core";
@@ -133,6 +134,7 @@ export function ContactForm({
   const delPhoto = useDeleteContactPhoto();
   const books = useAddressBooks().data;
   const writable = useWritableBooks();
+  const own = useOwnership();
   const members = useMembers().data ?? [];
   const [confirm, setConfirm] = useState(false);
   const [f, setF] = useState<Form>(() => initial(contact));
@@ -157,10 +159,10 @@ export function ContactForm({
     if (contact || book || !writable.length) return;
     const pick =
       writable.find((b) => b.id === bookId) ??
-      writable.find((b) => b.is_default && !b.owner_id) ??
+      writable.find((b) => b.is_default && own(b.space_id) === "family") ??
       writable[0];
     if (pick) setBook(pick.id);
-  }, [contact, book, bookId, writable]);
+  }, [contact, book, bookId, writable, own]);
   const bookOf = books?.find((b) => b.id === (contact?.address_book_id ?? book));
   // Members already linked to another contact of this book.
   const taken = new Set(

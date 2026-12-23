@@ -50,7 +50,7 @@ pub struct InboxItem {
     pub filed_as: Option<String>,
     pub filed_id: Option<Uuid>,
     /// Who sent it; the inbox is personal (a supervisor also sees a child's items).
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -110,7 +110,7 @@ pub struct FileRequest {
 
 const SELECT: &str = "SELECT i.id, i.status, i.source, i.note, f.filename, f.mime, f.size_bytes, \
      i.extraction, i.confidence, i.suggested_kind, i.error, i.filed_as, i.filed_id, \
-     i.owner_id, i.created_at, i.updated_at FROM inbox_items i JOIN files f ON f.id = i.file_id";
+     i.space_id, i.created_at, i.updated_at FROM inbox_items i JOIN files f ON f.id = i.file_id";
 
 pub async fn receive(
     db: &PgPool,
@@ -122,12 +122,13 @@ pub async fn receive(
     if !["app", "agent", "email"].contains(&input.source.as_str()) {
         return Err(Error::validation("source must be app, agent or email"));
     }
+    let space = crate::spaces::personal_of(db, household_id, user_id).await?;
     let file_id = files::store(
         db,
         storage,
         household_id,
         Some(user_id),
-        Some(user_id),
+        space,
         &input.filename,
         input.mime.as_deref(),
         input.bytes,
@@ -136,8 +137,8 @@ pub async fn receive(
     let id = new_id();
     let mut tx = db.begin().await?;
     sqlx::query(
-        "INSERT INTO inbox_items (id, household_id, file_id, source, note, created_by, owner_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $6)",
+        "INSERT INTO inbox_items (id, household_id, file_id, source, note, created_by, space_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(id)
     .bind(household_id)
@@ -145,6 +146,7 @@ pub async fn receive(
     .bind(&input.source)
     .bind(input.note.trim())
     .bind(user_id)
+    .bind(space)
     .execute(&mut *tx)
     .await?;
     homy_jobs::enqueue(
@@ -159,7 +161,7 @@ pub async fn receive(
 pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<InboxItem> {
     sqlx::query_as::<_, InboxItem>(&format!(
         "{SELECT} WHERE i.id = $1 AND i.household_id = $2 AND {}",
-        Viewer::sql("i.owner_id", 3)
+        Viewer::sql("i.space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -184,7 +186,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InboxQuery) -> Result<InboxPage> {
     let items = sqlx::query_as::<_, InboxItem>(&format!(
         "{SELECT} WHERE i.household_id = $1 AND i.status = ANY($2) AND {}
          ORDER BY i.created_at DESC LIMIT $3",
-        Viewer::sql("i.owner_id", 4)
+        Viewer::sql("i.space_id", 4)
     ))
     .bind(v.household_id)
     .bind(&statuses)
@@ -195,7 +197,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InboxQuery) -> Result<InboxPage> {
     let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
         "SELECT status, count(*) FROM inbox_items i WHERE household_id = $1 AND {}
          GROUP BY status",
-        Viewer::sql("i.owner_id", 2)
+        Viewer::sql("i.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -221,7 +223,7 @@ pub async fn file_content(
     v: &Viewer,
     id: Uuid,
 ) -> Result<FileContent> {
-    spaces::visible_owner(db, v, "inbox_items", id).await?;
+    spaces::visible_space(db, v, "inbox_items", id).await?;
     let (file_id,): (Uuid,) =
         sqlx::query_as("SELECT file_id FROM inbox_items WHERE id = $1 AND household_id = $2")
             .bind(id)
@@ -398,8 +400,8 @@ async fn scan_photo(
     let Some(pdf) = pdf else {
         return Ok(None);
     };
-    let (created_by, owner): (Option<Uuid>, Option<Uuid>) =
-        sqlx::query_as("SELECT created_by, owner_id FROM inbox_items WHERE id = $1")
+    let (created_by, owner): (Option<Uuid>, Uuid) =
+        sqlx::query_as("SELECT created_by, space_id FROM inbox_items WHERE id = $1")
             .bind(id)
             .fetch_one(db)
             .await?;
@@ -432,7 +434,9 @@ pub async fn mark_failed(db: &PgPool, id: Uuid, error: &str) -> Result<()> {
 /// File an item into a module. Fields left out default to the extraction.
 pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result<InboxItem> {
     let (household_id, user_id) = (v.household_id, v.user_id);
-    let sender = spaces::visible_owner(db, v, "inbox_items", id).await?;
+    let inbox_space = spaces::editable_space(db, v, "inbox_items", id).await?;
+    // Whose inbox it is: the owner of its personal space.
+    let sender = spaces::kind_of(db, inbox_space).await?.1;
     let row: (Uuid, String, Option<Json<Extraction>>, String, String) = sqlx::query_as(
         "SELECT i.file_id, i.status, i.extraction, f.filename, f.mime
          FROM inbox_items i JOIN files f ON f.id = i.file_id
@@ -488,22 +492,20 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
         .unwrap_or_else(|| documents::title_from_filename(&filename));
     let tags = normalize_tags(req.tags.clone().unwrap_or_else(|| x.tags.clone()));
     let date = req.doc_date.or_else(|| x.date());
-    // Bills are household-wide; a document goes where asked, else where the sender prefers.
-    let space = if as_invoice {
-        Space::Family
-    } else {
-        match req.space {
-            Some(s) => s,
-            None => spaces::default_space(db, sender.or(user_id)).await?,
-        }
+    // Bills go to Family unless asked; a document goes where asked, else where the sender
+    // prefers. A bill never waits for approval.
+    let space = match req.space {
+        Some(s) => s,
+        None if as_invoice => Space::Family,
+        None => spaces::default_space(db, sender.or(user_id)).await?,
     };
     let (owner, awaiting) = if as_invoice {
-        (None, false)
+        (v.resolve(db, space).await?, None)
     } else {
-        spaces::place(db, household_id, sender.or(user_id), space).await?
+        spaces::place_as(db, household_id, sender.or(user_id), space).await?
     };
     if let Some(folder) = req.folder_id
-        && spaces::visible_owner(db, v, "folders", folder)
+        && spaces::visible_space(db, v, "folders", folder)
             .await
             .is_err()
     {
@@ -558,6 +560,7 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
                 iban: req.iban.clone().unwrap_or_else(|| x.money.iban.clone()),
                 notes: notes.clone(),
                 document_id: None,
+                space: None,
             },
         ))
     } else {
@@ -568,7 +571,7 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, doc_date, notes,
-                                tags, content_text, created_by, owner_id, reading,
+                                tags, content_text, created_by, space_id, reading,
                                 folder_set_by_member, tags_set_by_member)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $4 IS NOT NULL, $14)",
     )
@@ -589,7 +592,7 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     .execute(&mut *tx)
     .await?;
     // The file follows the document into its space.
-    sqlx::query("UPDATE files SET owner_id = $2 WHERE id = $1")
+    sqlx::query("UPDATE files SET space_id = $2 WHERE id = $1")
         .bind(file_id)
         .bind(owner)
         .execute(&mut *tx)
@@ -597,7 +600,8 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     let (filed_as, filed_id) = match invoice {
         Some((currency, mut inv)) => {
             inv.document_id = Some(doc_id);
-            let inv_id = invoices::insert(&mut *tx, household_id, user_id, &currency, &inv).await?;
+            let inv_id =
+                invoices::insert(&mut *tx, household_id, user_id, owner, &currency, &inv).await?;
             ("invoice", inv_id)
         }
         None => ("document", doc_id),
@@ -653,9 +657,9 @@ async fn file_photo(
         Some(s) => s,
         None => spaces::default_space(db, member).await?,
     };
-    let (owner, awaiting) = spaces::place(db, household_id, member, space).await?;
+    let (owner, awaiting) = spaces::place_as(db, household_id, member, space).await?;
     let mut tx = db.begin().await?;
-    sqlx::query("UPDATE files SET owner_id = $2 WHERE id = $1")
+    sqlx::query("UPDATE files SET space_id = $2 WHERE id = $1")
         .bind(file_id)
         .bind(owner)
         .execute(&mut *tx)
@@ -705,7 +709,7 @@ pub async fn retry(db: &PgPool, v: &Viewer, id: Uuid) -> Result<InboxItem> {
 
 /// Delete an item; the file stays if a filed document uses it.
 pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
-    spaces::visible_owner(db, v, "inbox_items", id).await?;
+    spaces::editable_space(db, v, "inbox_items", id).await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "DELETE FROM inbox_items WHERE id = $1 AND household_id = $2 RETURNING file_id",
     )

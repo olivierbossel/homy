@@ -85,7 +85,7 @@ async fn private_items_are_visible_to_their_owner_and_guardians(db: PgPool) {
     // Documents.
     let (s, mine) = upload(&app, &adult, "journal.txt", b"my diary", "mine").await;
     assert_eq!(s, 201, "{mine:?}");
-    assert!(mine["owner_id"].is_string());
+    assert!(owner_of(&app, &adult, &mine).await.is_string());
     let (s, _) = upload(&app, &adult, "wifi.txt", b"family wifi password", "family").await;
     assert_eq!(s, 201);
     let (s, kid_doc) = upload(&app, &child, "drawing.txt", b"a drawing", "mine").await;

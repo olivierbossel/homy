@@ -1,7 +1,7 @@
 //! Address books: named, colored collections of contacts, in the Family space or a member's own.
 //!
 //! Each space has a default book (made on first use) that contacts go to when they only name a
-//! space. `contacts.owner_id` always equals its book's `owner_id`, so the space rules of
+//! space. `contacts.space_id` always equals its book's `space_id`, so the space rules of
 //! [`crate::spaces`] apply to contacts unchanged.
 //!
 //! Every member sees the Family books and adds contacts to them, but only the owner and admins
@@ -24,8 +24,8 @@ pub struct AddressBook {
     pub name: String,
     /// One of `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red`, `pink`.
     pub color: String,
-    /// The member whose own book it is; `None` for a Family book.
-    pub owner_id: Option<Uuid>,
+    /// The space it is in; its contacts follow it.
+    pub space_id: Uuid,
     /// `local`, or where an external book comes from (`carddav`, `google`, `microsoft`).
     pub source: String,
     /// `none`, `read` or `write`.
@@ -53,7 +53,7 @@ impl AddressBook {
     }
 
     pub fn space(&self) -> Space {
-        Space::of(self.owner_id)
+        Space::Id(self.space_id)
     }
 }
 
@@ -106,18 +106,18 @@ fn check_color(c: &str) -> Result<&str> {
         .ok_or_else(|| Error::validation(format!("unknown color: {c}")))
 }
 
-const COLUMNS: &str = "b.id, b.name, b.color, b.owner_id, b.source, b.agent_access, b.is_default, \
+const COLUMNS: &str = "b.id, b.name, b.color, b.space_id, b.source, b.agent_access, b.is_default, \
                        b.position, (h.user_id IS NOT NULL) AS hidden, b.account_id, b.read_only, \
                        b.synced_at, b.sync_error, \
                        (SELECT count(*) FROM contacts c WHERE c.address_book_id = b.id) AS count, \
                        b.created_at, b.updated_at";
 
-/// The default book of a space (`owner` `None` for Family), made if missing.
-pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Option<Uuid>) -> Result<Uuid> {
+/// The default book of a space, made if missing.
+pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Uuid) -> Result<Uuid> {
     let find = || {
         sqlx::query_scalar::<_, Uuid>(
             "SELECT id FROM address_books
-             WHERE household_id = $1 AND owner_id IS NOT DISTINCT FROM $2 AND is_default",
+             WHERE household_id = $1 AND space_id = $2 AND is_default",
         )
         .bind(household_id)
         .bind(owner)
@@ -126,16 +126,16 @@ pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Option<Uuid>
         return Ok(id);
     }
     sqlx::query(
-        "INSERT INTO address_books (id, household_id, owner_id, name, color, is_default)
-         VALUES ($1, $2, $3, $4, $5, true)
-         ON CONFLICT (household_id, coalesce(owner_id, '00000000-0000-0000-0000-000000000000'::uuid))
-            WHERE is_default DO NOTHING",
+        "INSERT INTO address_books (id, household_id, space_id, name, color, is_default)
+         SELECT $1, $2, s.id,
+                CASE s.kind WHEN 'family' THEN 'Family' WHEN 'personal' THEN 'Personal' ELSE s.name END,
+                CASE s.kind WHEN 'family' THEN 'blue' ELSE 'violet' END, true
+         FROM spaces s WHERE s.id = $3 AND s.household_id = $2
+         ON CONFLICT (space_id) WHERE is_default DO NOTHING",
     )
     .bind(new_id())
     .bind(household_id)
     .bind(owner)
-    .bind(if owner.is_some() { "Personal" } else { "Family" })
-    .bind(if owner.is_some() { "violet" } else { "blue" })
     .execute(db)
     .await?;
     Ok(find().fetch_one(db).await?)
@@ -143,16 +143,16 @@ pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Option<Uuid>
 
 /// The books the viewer can see, Family first. Makes the Family default and the member's own.
 pub async fn list(db: &PgPool, v: &Viewer) -> Result<Vec<AddressBook>> {
-    ensure_default(db, v.household_id, None).await?;
-    if let Some(u) = v.user_id {
-        ensure_default(db, v.household_id, Some(u)).await?;
+    ensure_default(db, v.household_id, v.family(db).await?).await?;
+    if let Some(p) = v.personal() {
+        ensure_default(db, v.household_id, p).await?;
     }
     Ok(sqlx::query_as::<_, AddressBook>(&format!(
         "SELECT {COLUMNS} FROM address_books b
          LEFT JOIN address_book_hidden h ON h.address_book_id = b.id AND h.user_id = $2
          WHERE b.household_id = $1 AND {}
-         ORDER BY b.owner_id IS NOT NULL, b.owner_id, NOT b.is_default, b.position, b.name",
-        Viewer::sql("b.owner_id", 3)
+         ORDER BY space_kind(b.space_id) <> 'family', b.space_id, NOT b.is_default, b.position, b.name",
+        Viewer::sql("b.space_id", 3)
     ))
     .bind(v.household_id)
     .bind(v.user_id)
@@ -166,7 +166,7 @@ pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<AddressBook> {
         "SELECT {COLUMNS} FROM address_books b
          LEFT JOIN address_book_hidden h ON h.address_book_id = b.id AND h.user_id = $3
          WHERE b.id = $1 AND b.household_id = $2 AND {}",
-        Viewer::sql("b.owner_id", 4)
+        Viewer::sql("b.space_id", 4)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -188,12 +188,13 @@ pub async fn for_contact(
     let id = match book_id {
         Some(id) => id,
         None => {
-            let owner = v.owner_for(space.unwrap_or_default());
+            let owner = v.resolve(db, space.unwrap_or_default()).await?;
             ensure_default(db, v.household_id, owner).await?
         }
     };
     let book = get(db, v, id).await?;
     writable(&book)?;
+    v.require_edit(book.space_id)?;
     Ok(book)
 }
 
@@ -225,16 +226,16 @@ pub async fn create_with_id(
 ) -> Result<AddressBook> {
     let name = clean_name(&input.name)?;
     let color = check_color(input.color.as_deref().unwrap_or("blue"))?;
-    let owner = v.owner_for(input.space.unwrap_or_default());
-    if owner.is_none() {
+    let owner = v.resolve(db, input.space.unwrap_or_default()).await?;
+    if v.is_family(owner) {
         require_manager(manager)?;
     }
     sqlx::query(
-        "INSERT INTO address_books (id, household_id, owner_id, name, color, agent_access,
+        "INSERT INTO address_books (id, household_id, space_id, name, color, agent_access,
                                     position, created_by)
          VALUES ($1, $2, $3, $4, $5, $6,
                  (SELECT coalesce(max(position), 0) + 1 FROM address_books
-                  WHERE household_id = $2 AND owner_id IS NOT DISTINCT FROM $3), $7)",
+                  WHERE household_id = $2 AND space_id = $3), $7)",
     )
     .bind(id)
     .bind(v.household_id)
@@ -263,25 +264,31 @@ pub async fn update(
         || input.agent_access.is_some()
         || input.position.is_some()
         || input.space.is_some_and(|s| s != cur.space());
-    if changes && (cur.owner_id.is_none() || input.space == Some(Space::Family)) {
+    let target = match input.space {
+        Some(s) => Some(v.resolve(db, s).await?),
+        None => None,
+    };
+    if changes && (v.is_family(cur.space_id) || target.is_some_and(|t| v.is_family(t))) {
         require_manager(manager)?;
+    }
+    if changes {
+        v.require_edit(cur.space_id)?;
     }
     let name = input.name.as_deref().map(clean_name).transpose()?;
     let color = input.color.as_deref().map(check_color).transpose()?;
     let mut tx = db.begin().await?;
-    if let Some(space) = input.space.filter(|s| *s != cur.space()) {
+    if let Some(owner) = target.filter(|t| *t != cur.space_id) {
         if cur.is_default {
             return Err(Error::validation(
                 "a default address book stays in its space",
             ));
         }
-        let owner = v.owner_for(space);
-        sqlx::query("UPDATE address_books SET owner_id = $2 WHERE id = $1")
+        sqlx::query("UPDATE address_books SET space_id = $2 WHERE id = $1")
             .bind(id)
             .bind(owner)
             .execute(&mut *tx)
             .await?;
-        sqlx::query("UPDATE contacts SET owner_id = $2 WHERE address_book_id = $1")
+        sqlx::query("UPDATE contacts SET space_id = $2 WHERE address_book_id = $1")
             .bind(id)
             .bind(owner)
             .execute(&mut *tx)
@@ -319,9 +326,10 @@ pub async fn update(
 /// Delete a book and its contacts; a Family one needs a `manager`.
 pub async fn delete(db: &PgPool, v: &Viewer, manager: bool, id: Uuid) -> Result<()> {
     let book = get(db, v, id).await?;
-    if book.owner_id.is_none() {
+    if v.is_family(book.space_id) {
         require_manager(manager)?;
     }
+    v.require_edit(book.space_id)?;
     if book.is_default {
         return Err(Error::validation("a default address book can't be deleted"));
     }

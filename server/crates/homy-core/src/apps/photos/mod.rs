@@ -64,7 +64,7 @@ pub struct Photo {
     /// How long a video, or a Live Photo's motion, lasts.
     pub duration_ms: Option<i32>,
     /// The member whose own space holds it; `None` for the Family space.
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     /// Waiting for a guardian to share it with the Family.
     pub awaiting_approval: bool,
     /// `pending` until the thumbnail is made, then `ready` (or `failed`).
@@ -99,7 +99,7 @@ impl Photo {
 
 macro_rules! columns {
     () => {
-        "p.id, p.kind, p.duration_ms, p.owner_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, \
+        "p.id, p.kind, p.duration_ms, p.space_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, \
          p.status, p.taken_at, p.width, p.height, f.filename, f.mime, f.size_bytes, p.created_at, \
          p.home_album_id, p.place_city, p.place_country, p.caption, p.document_kind, \
          (p.compression IS NOT NULL) AS compressed"
@@ -178,7 +178,7 @@ pub async fn upload(db: &PgPool, storage: &Stores, v: &Viewer, input: NewPhoto) 
         Some(s) => s,
         None => default_space(db, v).await?,
     };
-    let (owner, awaiting) = spaces::place(db, v.household_id, v.user_id, space).await?;
+    let (owner, awaiting) = spaces::place(db, v, space).await?;
     let file_id = files::store(
         db,
         storage,
@@ -202,12 +202,12 @@ pub(crate) async fn insert(
     tx: &mut PgConnection,
     household_id: Uuid,
     file_id: Uuid,
-    owner: Option<Uuid>,
+    owner: Uuid,
     created_by: Option<Uuid>,
 ) -> Result<Uuid> {
     let id = new_id();
     sqlx::query(
-        "INSERT INTO photos (id, household_id, file_id, owner_id, created_by, kind)
+        "INSERT INTO photos (id, household_id, file_id, space_id, created_by, kind)
          VALUES ($1, $2, $3, $4, $5,
                  (SELECT CASE WHEN mime LIKE 'video/%' THEN 'video' ELSE 'photo' END
                   FROM files WHERE id = $3))",
@@ -230,7 +230,7 @@ pub(crate) async fn insert(
 pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Photo> {
     sqlx::query_as::<_, Photo>(&format!(
         "{SELECT} WHERE p.id = $1 AND p.household_id = $2 AND {}",
-        Viewer::sql("p.owner_id", 3)
+        Viewer::sql("p.space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -243,7 +243,7 @@ pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Photo> {
 /// The timeline, newest first.
 pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
     if let Some(album) = q.album_id {
-        spaces::visible_owner(db, v, "albums", album).await?;
+        spaces::visible_space(db, v, "albums", album).await?;
     }
     if let Some(m) = &q.month {
         check_month(m)?;
@@ -257,7 +257,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
            AND ($5::text IS NULL
                 OR to_char(coalesce(p.taken_at, p.created_at), 'YYYY-MM') = $5)
            {}",
-        Scope::sql("p.owner_id", 2),
+        Scope::sql("p.space_id", 2),
         albums::subtree(4),
         if q.hide_documents.unwrap_or(false) {
             "AND p.document_kind IS NULL"
@@ -308,7 +308,7 @@ pub async fn months(
         "SELECT to_char(coalesce(p.taken_at, p.created_at), 'YYYY-MM') AS month, count(*) AS count
          FROM photos p WHERE p.household_id = $1 AND {}
          GROUP BY 1 ORDER BY 1 DESC",
-        Scope::sql("p.owner_id", 2)
+        Scope::sql("p.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(family)
@@ -340,7 +340,7 @@ pub async fn on_this_day(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Ve
            AND NOT EXISTS (SELECT 1 FROM photo_faces hf WHERE hf.photo_id = p.id
                            AND NOT hf.hidden AND hf.person_id = ANY($7))
          ORDER BY p.taken_at DESC LIMIT 12",
-        Scope::sql("p.owner_id", 2)
+        Scope::sql("p.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(family)
@@ -357,7 +357,7 @@ pub async fn on_this_day(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Ve
 pub async fn new_family_photos(db: &PgPool, v: &Viewer, days: i32) -> Result<i64> {
     Ok(sqlx::query_scalar(
         "SELECT count(*) FROM photos
-         WHERE household_id = $1 AND owner_id IS NULL AND status = 'ready'
+         WHERE household_id = $1 AND space_kind(space_id) = 'family' AND status = 'ready'
            AND created_by IS DISTINCT FROM $2
            AND created_at >= now() - make_interval(days => $3)",
     )
@@ -371,13 +371,13 @@ pub async fn new_family_photos(db: &PgPool, v: &Viewer, days: i32) -> Result<i64
 /// Move a photo between the member's own space and the Family space.
 pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePhoto) -> Result<Photo> {
     if let Some(space) = input.space {
-        spaces::move_owner(db, v, "photos", id, space).await?;
+        spaces::move_item(db, v, "photos", id, space).await?;
     }
     get(db, v, id).await
 }
 
 pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
-    spaces::visible_owner(db, v, "photos", id).await?;
+    spaces::editable_space(db, v, "photos", id).await?;
     type Deleted = (Uuid, Option<Uuid>, Option<Uuid>, Option<Uuid>, Option<Uuid>);
     let row: Option<Deleted> = sqlx::query_as(
         "DELETE FROM photos WHERE id = $1 AND household_id = $2
@@ -418,7 +418,7 @@ pub async fn content(
     id: Uuid,
     rendition: Rendition,
 ) -> Result<(FileContent, bool)> {
-    spaces::visible_owner(db, v, "photos", id).await?;
+    spaces::visible_space(db, v, "photos", id).await?;
     let (file_id, thumb, preview, status, kind, copy): (
         Uuid,
         Option<Uuid>,
@@ -603,7 +603,7 @@ pub async fn make_thumbnail(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
     struct Row {
         household_id: Uuid,
         file_id: Uuid,
-        owner_id: Option<Uuid>,
+        space_id: Uuid,
         created_by: Option<Uuid>,
         status: String,
         kind: String,
@@ -611,7 +611,7 @@ pub async fn make_thumbnail(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
         video_file_id: Option<Uuid>,
     }
     let row: Option<Row> = sqlx::query_as(
-        "SELECT household_id, file_id, owner_id, created_by, status, kind,
+        "SELECT household_id, file_id, space_id, created_by, status, kind,
                 motion_file_id, video_file_id
          FROM photos WHERE id = $1",
     )
@@ -621,7 +621,7 @@ pub async fn make_thumbnail(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
     let Some(Row {
         household_id,
         file_id,
-        owner_id: owner,
+        space_id: owner,
         created_by: uploader,
         status,
         kind,
@@ -651,7 +651,7 @@ async fn make_still(
     id: Uuid,
     household_id: Uuid,
     file_id: Uuid,
-    owner: Option<Uuid>,
+    owner: Uuid,
     uploader: Option<Uuid>,
 ) -> Result<()> {
     let tz = match uploader {
@@ -768,7 +768,7 @@ async fn make_video(
     id: Uuid,
     household_id: Uuid,
     file_id: Uuid,
-    owner: Option<Uuid>,
+    owner: Uuid,
 ) -> Result<()> {
     if !crate::video::available() {
         tracing::warn!(photo = %id, "no ffmpeg: the video gets no poster");
@@ -861,7 +861,7 @@ async fn make_motion(
     id: Uuid,
     household_id: Uuid,
     motion: Uuid,
-    owner: Option<Uuid>,
+    owner: Uuid,
 ) -> Result<()> {
     if !crate::video::available() {
         return Ok(());
@@ -918,7 +918,7 @@ pub async fn attach_motion(
     id: Uuid,
     input: NewPhoto,
 ) -> Result<Photo> {
-    let owner = spaces::visible_owner(db, v, "photos", id).await?;
+    let owner = spaces::editable_space(db, v, "photos", id).await?;
     let (kind, old): (String, Option<Uuid>) =
         sqlx::query_as("SELECT kind, motion_file_id FROM photos WHERE id = $1")
             .bind(id)
@@ -997,7 +997,7 @@ pub async fn stream_link(
     id: Uuid,
     now: DateTime<Utc>,
 ) -> Result<String> {
-    spaces::visible_owner(db, v, "photos", id).await?;
+    spaces::visible_space(db, v, "photos", id).await?;
     playable_file(db, v.household_id, id).await?;
     let expires = (now + chrono::Duration::hours(STREAM_LINK_HOURS)).timestamp();
     let sig = stores

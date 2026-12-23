@@ -256,7 +256,7 @@ async fn join_with_a_code_and_api_tokens_stay_in_their_household(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
-async fn leaving_takes_private_items_and_keeps_family_ones(db: PgPool) {
+async fn leaving_keeps_private_items_for_the_owner_to_decide(db: PgPool) {
     let (app, state) = test_app_with_state(db.clone(), &[("HOMY_ALLOW_SIGNUP", "true")]);
     let t = owner(&app).await;
     let home = send(&app, "GET", "/api/me", Some(&t), None).await.json["current_household_id"]
@@ -325,18 +325,44 @@ async fn leaving_takes_private_items_and_keeps_family_ones(db: PgPool) {
     .await;
     assert_eq!(r.status, 204, "{:?}", r.json);
 
-    // Family items stay; the private ones, the token and the membership are gone.
+    // Family items stay; the private ones are kept out of sight until the owner decides.
     let r = send(&app, "GET", "/api/documents", Some(&t), None).await;
     assert_eq!(names(&r.json), ["shared"]);
-    let (docs, events): (i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM documents WHERE owner_id = $1::uuid),
-                (SELECT count(*) FROM events WHERE owner_id = $1::uuid)",
+    let r = send(
+        &app,
+        "GET",
+        "/api/households/current/former-spaces",
+        Some(&t),
+        None,
     )
-    .bind(&ada_id)
-    .fetch_one(&db)
-    .await
-    .unwrap();
-    assert_eq!((docs, events), (0, 0));
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let former = r.json.as_array().unwrap().clone();
+    assert_eq!(former.len(), 1, "{former:?}");
+    assert_eq!(former[0]["user_id"], json!(ada_id));
+    assert_eq!(
+        former[0]["items"], 3,
+        "the diary, the event and her calendar"
+    );
+    let blobs_kept: i64 = sqlx::query_scalar("SELECT count(*) FROM files")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(blobs_kept, blobs_before);
+    // Deleting them releases the diary's file.
+    let space = former[0]["id"].as_str().unwrap();
+    let path = format!("/api/households/current/former-spaces/{space}");
+    let r = send(&app, "DELETE", &path, Some(&t), None).await;
+    assert_eq!(r.status, 204, "{:?}", r.json);
+    let r = send(
+        &app,
+        "GET",
+        "/api/households/current/former-spaces",
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(r.json, json!([]));
     let blobs_after: i64 = sqlx::query_scalar("SELECT count(*) FROM files")
         .fetch_one(&db)
         .await

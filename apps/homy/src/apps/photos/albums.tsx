@@ -10,6 +10,7 @@ import {
   useFilePhotos,
   usePhotoImage,
   usePhotoSettings,
+  useSpaceWord,
   useUpdateAlbum,
 } from "@homy/core";
 import { Images } from "lucide-react";
@@ -114,6 +115,7 @@ export function AlbumDialog({
   onCreated: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const spaceWord = useSpaceWord();
   const ids = useId();
   const create = useCreateAlbum();
   const update = useUpdateAlbum();
@@ -124,21 +126,21 @@ export function AlbumDialog({
     if (!state) return;
     if (state.mode === "edit") {
       setName(state.album.name);
-      setSpace(state.album.owner_id ? "mine" : "family");
+      setSpace(spaceWord(state.album.space_id));
       setParent(state.album.parent_id ?? null);
     } else {
       const p = albums.find((a) => a.id === state.parentId);
       setName("");
-      setSpace(p ? (p.owner_id ? "mine" : "family") : defaultSpace);
+      setSpace(p ? spaceWord(p.space_id) : defaultSpace);
       setParent(state.parentId);
     }
-  }, [state, albums, defaultSpace]);
+  }, [state, albums, defaultSpace, spaceWord]);
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const submit = () => {
     if (!state || !name.trim()) return;
     if (state.mode === "edit") {
       const a = state.album;
-      const was: Space = a.owner_id ? "mine" : "family";
+      const was: Space = spaceWord(a.space_id);
       update.mutate(
         {
           id: a.id,
@@ -355,7 +357,7 @@ export function AlbumTile({ album, onOpen }: { album: Album; onOpen: () => void 
       <span className="min-w-0 px-1">
         <span className="flex items-center gap-1.5 truncate font-medium">
           {album.name}
-          <PrivateMark ownerId={album.owner_id} />
+          <PrivateMark spaceId={album.space_id} />
         </span>
         <span className="block text-xs text-muted-foreground tabular-nums">
           {parts.join(" · ") || t("photos.emptyAlbum")}

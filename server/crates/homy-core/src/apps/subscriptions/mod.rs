@@ -4,7 +4,7 @@ pub mod tools;
 
 use crate::error::{Error, Result};
 use crate::invoices::double_option;
-use crate::spaces::Viewer;
+use crate::spaces::{self, Space, Viewer};
 use crate::{money, new_id};
 use chrono::{DateTime, Days, Months, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -137,6 +137,7 @@ struct Row {
     merchant_id: Option<Uuid>,
     url: String,
     notes: String,
+    space_id: Uuid,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -168,6 +169,8 @@ pub struct Subscription {
     /// Last day to cancel before a renewal, from `notice_days`.
     pub cancel_by: Option<NaiveDate>,
     pub monthly_minor: i64,
+    /// The space it is in.
+    pub space_id: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -196,6 +199,7 @@ impl Row {
             next_renewal: next,
             cancel_by: cancel,
             id: self.id,
+            space_id: self.space_id,
             name: self.name,
             amount_minor: self.amount_minor,
             currency: self.currency,
@@ -238,6 +242,9 @@ pub struct NewSubscription {
     pub url: String,
     #[serde(default)]
     pub notes: String,
+    /// Where it goes: Family when unset.
+    #[serde(default)]
+    pub space: Option<Space>,
 }
 
 /// Partial update; `null` clears `notice_days` and `ends_on`.
@@ -263,6 +270,8 @@ pub struct UpdateSubscription {
     pub category_id: Option<Option<Uuid>>,
     pub url: Option<String>,
     pub notes: Option<String>,
+    /// Move it to another space.
+    pub space: Option<Space>,
 }
 
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
@@ -352,35 +361,34 @@ fn check_amount(a: i64) -> Result<()> {
 // ---------------------------------------------------------------- queries
 
 const COLUMNS: &str = "id, name, amount_minor, currency, interval, interval_count, anchor_date, status, \
-     notice_days, ends_on, category, category_id, merchant_id, url, notes, created_at, updated_at";
+     notice_days, ends_on, category, category_id, merchant_id, url, notes, space_id, created_at, \
+     updated_at";
 
-async fn row(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Row> {
+async fn row(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Row> {
     sqlx::query_as::<_, Row>(&format!(
-        "SELECT {COLUMNS} FROM subscriptions WHERE id = $1 AND household_id = $2"
+        "SELECT {COLUMNS} FROM subscriptions WHERE id = $1 AND household_id = $2 AND {}",
+        Viewer::sql("space_id", 3)
     ))
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| Error::not_found("subscription"))
 }
 
-pub async fn get(
-    db: &PgPool,
-    household_id: Uuid,
-    id: Uuid,
-    today: NaiveDate,
-) -> Result<Subscription> {
-    Ok(row(db, household_id, id).await?.into_api(today))
+pub async fn get(db: &PgPool, v: &Viewer, id: Uuid, today: NaiveDate) -> Result<Subscription> {
+    Ok(row(db, v, id).await?.into_api(today))
 }
 
 pub async fn create(
     db: &PgPool,
-    household_id: Uuid,
-    user_id: Uuid,
+    v: &Viewer,
     input: NewSubscription,
     today: NaiveDate,
 ) -> Result<Subscription> {
+    let household_id = v.household_id;
+    let space = v.resolve(db, input.space.unwrap_or_default()).await?;
     let name = clean_name(&input.name)?;
     check_amount(input.amount_minor)?;
     let interval = input.interval.unwrap_or_else(|| "month".into());
@@ -409,8 +417,8 @@ pub async fn create(
     sqlx::query(
         "INSERT INTO subscriptions (id, household_id, name, amount_minor, currency, interval,
             interval_count, anchor_date, status, notice_days, ends_on, category, url, notes, created_by,
-            category_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+            category_id, space_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
     )
     .bind(id)
     .bind(household_id)
@@ -426,19 +434,16 @@ pub async fn create(
     .bind(input.category.trim())
     .bind(input.url.trim())
     .bind(input.notes.trim())
-    .bind(user_id)
+    .bind(v.user_id)
     .bind(input.category_id)
+    .bind(space)
     .execute(db)
     .await?;
     crate::apps::money::merchants::after_change(db, household_id).await;
-    get(db, household_id, id, today).await
+    get(db, v, id, today).await
 }
 
-pub async fn list(
-    db: &PgPool,
-    household_id: Uuid,
-    q: SubscriptionQuery,
-) -> Result<Vec<Subscription>> {
+pub async fn list(db: &PgPool, v: &Viewer, q: SubscriptionQuery) -> Result<Vec<Subscription>> {
     let today = q.today.unwrap_or_else(|| Utc::now().date_naive());
     let status = q.status.unwrap_or_else(|| "current".into());
     let filter = match status.as_str() {
@@ -451,10 +456,13 @@ pub async fn list(
     };
     let rows = sqlx::query_as::<_, Row>(&format!(
         "SELECT {COLUMNS} FROM subscriptions WHERE household_id = $1 AND {filter} AND $2::text IS NOT NULL
-         ORDER BY lower(name)"
+           AND {}
+         ORDER BY lower(name)",
+        Viewer::sql("space_id", 3)
     ))
-    .bind(household_id)
+    .bind(v.household_id)
     .bind(&status)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     let mut items: Vec<_> = rows.into_iter().map(|r| r.into_api(today)).collect();
@@ -471,12 +479,17 @@ pub async fn list(
 
 pub async fn update(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
     id: Uuid,
     input: UpdateSubscription,
     today: NaiveDate,
 ) -> Result<Subscription> {
-    row(db, household_id, id).await?;
+    let household_id = v.household_id;
+    let cur = row(db, v, id).await?;
+    v.require_edit(cur.space_id)?;
+    if let Some(space) = input.space {
+        spaces::move_item(db, v, "subscriptions", id, space).await?;
+    }
     let name = input.name.as_deref().map(clean_name).transpose()?;
     if let Some(a) = input.amount_minor {
         check_amount(a)?;
@@ -537,13 +550,15 @@ pub async fn update(
     .execute(db)
     .await?;
     crate::apps::money::merchants::after_change(db, household_id).await;
-    get(db, household_id, id, today).await
+    get(db, v, id, today).await
 }
 
-pub async fn delete(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    let cur = row(db, v, id).await?;
+    v.require_edit(cur.space_id)?;
     let r = sqlx::query("DELETE FROM subscriptions WHERE id = $1 AND household_id = $2")
         .bind(id)
-        .bind(household_id)
+        .bind(v.household_id)
         .execute(db)
         .await?;
     if r.rows_affected() == 0 {
@@ -552,14 +567,11 @@ pub async fn delete(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
     Ok(())
 }
 
-pub async fn summary(
-    db: &PgPool,
-    household_id: Uuid,
-    today: NaiveDate,
-) -> Result<SubscriptionSummary> {
+/// Cost and renewals, over the subscriptions the viewer sees.
+pub async fn summary(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<SubscriptionSummary> {
     let active = list(
         db,
-        household_id,
+        v,
         SubscriptionQuery {
             status: Some("active".into()),
             today: Some(today),
@@ -640,7 +652,7 @@ pub async fn suggestions(
         "WITH charges AS (
            SELECT 'invoice' AS src, trim(payee) AS payee, amount_minor, currency,
                   coalesce(issue_date, due_date, created_at::date) AS day
-           FROM invoices WHERE household_id = $1 AND status <> 'cancelled'
+           FROM invoices WHERE household_id = $1 AND status <> 'cancelled' AND {}
            UNION ALL
            SELECT 'transaction', trim(coalesce(nullif(payee, ''), description)), -amount_minor,
                   currency, booked_on
@@ -651,12 +663,14 @@ pub async fn suggestions(
          WHERE c.day >= $2 AND c.payee <> ''
            AND NOT EXISTS (
              SELECT 1 FROM subscriptions s
-             WHERE s.household_id = $1 AND s.status <> 'cancelled'
+             WHERE s.household_id = $1 AND s.status <> 'cancelled' AND {}
                AND (lower(s.name) = lower(c.payee)
                     OR lower(c.payee) LIKE lower(s.name) || '%'
                     OR similarity(s.name, c.payee) > 0.5))
          ORDER BY lower(c.payee), c.currency, c.src, c.day",
-        crate::accounts::visible_accounts(3)
+        Viewer::sql("space_id", 3),
+        crate::accounts::visible_accounts(3),
+        Viewer::sql("s.space_id", 3)
     ))
     .bind(household_id)
     .bind(since)

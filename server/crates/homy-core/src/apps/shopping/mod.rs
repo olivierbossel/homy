@@ -407,8 +407,8 @@ pub struct ShoppingList {
     pub position: i32,
     /// Unchecked items.
     pub open_count: i64,
-    /// The member whose own list it is; `None` for a Family list.
-    pub owner_id: Option<Uuid>,
+    /// The space it is in.
+    pub space_id: Uuid,
     pub created_at: DateTime<Utc>,
 }
 
@@ -705,7 +705,7 @@ fn clean_list_name(n: &str) -> Result<String> {
 
 // ---------------------------------------------------------------- lists
 
-const LIST_SELECT: &str = "SELECT l.id, l.name, l.position, l.owner_id, l.created_at,
+const LIST_SELECT: &str = "SELECT l.id, l.name, l.position, l.space_id, l.created_at,
         (SELECT count(*) FROM shopping_items i WHERE i.list_id = l.id AND NOT i.checked)
             AS open_count
      FROM shopping_lists l";
@@ -724,8 +724,8 @@ pub async fn lists(db: &PgPool, v: &Viewer, default_name: &str) -> Result<Vec<Sh
     .await?;
     sqlx::query_as::<_, ShoppingList>(&format!(
         "{LIST_SELECT} WHERE l.household_id = $1 AND {}
-         ORDER BY l.owner_id IS NOT NULL, l.position, l.created_at",
-        Viewer::sql("l.owner_id", 2)
+         ORDER BY space_kind(l.space_id) <> 'family', l.position, l.created_at",
+        Viewer::sql("l.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -735,23 +735,31 @@ pub async fn lists(db: &PgPool, v: &Viewer, default_name: &str) -> Result<Vec<Sh
 }
 
 async fn check_list(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
-    spaces::visible_owner(db, v, "shopping_lists", id)
+    spaces::visible_space(db, v, "shopping_lists", id)
         .await
         .map(|_| ())
         .map_err(|_| Error::not_found("shopping list"))
 }
 
+/// The member sees the list and may change it (403 in a space they only read).
+async fn edit_list(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    let space = spaces::visible_space(db, v, "shopping_lists", id)
+        .await
+        .map_err(|_| Error::not_found("shopping list"))?;
+    v.require_edit(space)
+}
+
 pub async fn create_list(db: &PgPool, v: &Viewer, input: NewList) -> Result<ShoppingList> {
     let id = new_id();
     sqlx::query(
-        "INSERT INTO shopping_lists (id, household_id, name, position, owner_id)
+        "INSERT INTO shopping_lists (id, household_id, name, position, space_id)
          VALUES ($1, $2, $3, (SELECT coalesce(max(position) + 1, 0) FROM shopping_lists
                               WHERE household_id = $2), $4)",
     )
     .bind(id)
     .bind(v.household_id)
     .bind(clean_list_name(&input.name)?)
-    .bind(v.owner_for(input.space.unwrap_or_default()))
+    .bind(v.resolve(db, input.space.unwrap_or_default()).await?)
     .execute(db)
     .await?;
     one_list(db, v, id).await
@@ -760,7 +768,7 @@ pub async fn create_list(db: &PgPool, v: &Viewer, input: NewList) -> Result<Shop
 async fn one_list(db: &PgPool, v: &Viewer, id: Uuid) -> Result<ShoppingList> {
     sqlx::query_as::<_, ShoppingList>(&format!(
         "{LIST_SELECT} WHERE l.id = $1 AND l.household_id = $2 AND {}",
-        Viewer::sql("l.owner_id", 3)
+        Viewer::sql("l.space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -776,10 +784,10 @@ pub async fn update_list(
     id: Uuid,
     input: UpdateList,
 ) -> Result<ShoppingList> {
-    check_list(db, v, id).await?;
+    edit_list(db, v, id).await?;
     let name = input.name.as_deref().map(clean_list_name).transpose()?;
     if let Some(space) = input.space {
-        spaces::move_owner(db, v, "shopping_lists", id, space).await?;
+        spaces::move_item(db, v, "shopping_lists", id, space).await?;
     }
     sqlx::query(
         "UPDATE shopping_lists SET name = coalesce($3, name), position = coalesce($4, position)
@@ -795,7 +803,7 @@ pub async fn update_list(
 }
 
 pub async fn delete_list(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
-    check_list(db, v, id).await?;
+    edit_list(db, v, id).await?;
     sqlx::query("DELETE FROM shopping_lists WHERE id = $1 AND household_id = $2")
         .bind(id)
         .bind(v.household_id)
@@ -804,7 +812,7 @@ pub async fn delete_list(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
     Ok(())
 }
 
-/// The list of an item, if the member can see it.
+/// The list of an item, if the member can see it and change it.
 async fn check_item(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
     let list: Option<(Uuid,)> =
         sqlx::query_as("SELECT list_id FROM shopping_items WHERE id = $1 AND household_id = $2")
@@ -813,7 +821,9 @@ async fn check_item(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
             .fetch_optional(db)
             .await?;
     match list {
-        Some((list_id,)) if check_list(db, v, list_id).await.is_ok() => Ok(()),
+        Some((list_id,)) if check_list(db, v, list_id).await.is_ok() => {
+            edit_list(db, v, list_id).await
+        }
         _ => Err(Error::not_found("item")),
     }
 }
@@ -863,7 +873,7 @@ async fn aisle_for(db: &PgPool, household_id: Uuid, key: &str) -> Result<String>
 /// Add items from free text, skipping names already unchecked on the list.
 pub async fn add(db: &PgPool, v: &Viewer, list_id: Uuid, input: AddItems) -> Result<AddResult> {
     let (household_id, user_id) = (v.household_id, v.user_id);
-    check_list(db, v, list_id).await?;
+    edit_list(db, v, list_id).await?;
     let parsed = parse_items(&input.text);
     if parsed.is_empty() {
         return Err(Error::validation("nothing to add"));
@@ -987,7 +997,7 @@ pub async fn delete_item(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
 
 /// Remove checked items and count them as bought.
 pub async fn clear(db: &PgPool, v: &Viewer, list_id: Uuid) -> Result<ClearResult> {
-    check_list(db, v, list_id).await?;
+    edit_list(db, v, list_id).await?;
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO shopping_history (household_id, name_key, name, times, last_bought)
@@ -1035,7 +1045,7 @@ pub async fn open_count(db: &PgPool, v: &Viewer) -> Result<i64> {
     let (n,): (i64,) = sqlx::query_as(&format!(
         "SELECT count(*) FROM shopping_items i JOIN shopping_lists l ON l.id = i.list_id
          WHERE i.household_id = $1 AND NOT i.checked AND {}",
-        Viewer::sql("l.owner_id", 2)
+        Viewer::sql("l.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())

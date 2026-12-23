@@ -47,6 +47,7 @@ mod openapi;
 mod photo_insights;
 mod photo_sync;
 mod photos;
+mod shared_spaces;
 mod shopping;
 mod spaces;
 mod storage;

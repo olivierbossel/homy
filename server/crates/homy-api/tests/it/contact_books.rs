@@ -195,7 +195,7 @@ async fn private_contacts_hidden_books_and_birthdays(db: PgPool) {
     )
     .await;
     assert_eq!(mine["name"], "Léo Martin");
-    assert!(!mine["owner_id"].is_null());
+    assert!(!owner_of(&app, &ana, &mine).await.is_null());
     let r = send(
         &app,
         "GET",
@@ -216,7 +216,7 @@ async fn private_contacts_hidden_books_and_birthdays(db: PgPool) {
                "phones": [{"label": "work", "value": "+41 21 555 00 00"}]}),
     )
     .await;
-    assert!(fam["owner_id"].is_null());
+    assert!(owner_of(&app, &t, &fam).await.is_null());
     let r = send(
         &app,
         "PATCH",
@@ -710,7 +710,7 @@ async fn migration_moves_contacts_to_the_family_book(db: PgPool) {
         Value,
         Value,
     ) = sqlx::query_as(
-        "SELECT b.name, b.agent_access, b.is_default, c.owner_id, c.emails, c.phones, c.addresses
+        "SELECT b.name, b.agent_access, b.is_default, (SELECT owner_user_id FROM spaces WHERE id = c.space_id), c.emails, c.phones, c.addresses
          FROM contacts c JOIN address_books b ON b.id = c.address_book_id",
     )
     .fetch_one(&db)

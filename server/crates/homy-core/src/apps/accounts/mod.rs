@@ -71,7 +71,7 @@ pub struct Account {
     pub currency: String,
     pub archived: bool,
     /// The member whose own account it is; `None` for a Family account.
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     /// Warn when the balance is, or is forecast to go, below this.
     pub low_balance_minor: Option<i64>,
     /// The latest balance the bank stated (or a member entered), as of `balance_as_of`; `None`
@@ -343,7 +343,7 @@ pub(crate) async fn check_category<'e, E: PgExecutor<'e>>(
 // ================================================================ accounts
 
 const ACCOUNT_SELECT: &str = "SELECT a.id, a.name, a.kind, a.institution, a.iban, a.currency,
-        a.archived, a.owner_id, a.low_balance_minor,
+        a.archived, a.space_id, a.low_balance_minor,
         b.balance_minor, b.as_of AS balance_as_of, b.source AS balance_source,
         coalesce(sum(t.amount_minor) FILTER (WHERE b.as_of IS NULL OR t.booked_on > b.as_of), 0)::bigint
           AS since_balance_minor,
@@ -361,7 +361,7 @@ const ACCOUNT_GROUP: &str = "GROUP BY a.id, b.balance_minor, b.as_of, b.source";
 pub fn visible_accounts(n: usize) -> String {
     format!(
         "account_id IN (SELECT id FROM accounts WHERE household_id = $1 AND {})",
-        Viewer::sql("owner_id", n)
+        Viewer::sql("space_id", n)
     )
 }
 
@@ -369,8 +369,8 @@ pub fn visible_accounts(n: usize) -> String {
 pub async fn list_accounts(db: &PgPool, v: &Viewer) -> Result<Vec<Account>> {
     Ok(sqlx::query_as::<_, Account>(&format!(
         "{ACCOUNT_SELECT} WHERE a.household_id = $1 AND {} {ACCOUNT_GROUP}
-         ORDER BY a.archived, a.owner_id IS NOT NULL, a.created_at",
-        Viewer::sql("a.owner_id", 2)
+         ORDER BY a.archived, space_kind(a.space_id) <> 'family', a.created_at",
+        Viewer::sql("a.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -381,7 +381,7 @@ pub async fn list_accounts(db: &PgPool, v: &Viewer) -> Result<Vec<Account>> {
 pub async fn get_account(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Account> {
     sqlx::query_as::<_, Account>(&format!(
         "{ACCOUNT_SELECT} WHERE a.id = $1 AND a.household_id = $2 AND {} {ACCOUNT_GROUP}",
-        Viewer::sql("a.owner_id", 3)
+        Viewer::sql("a.space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -389,6 +389,13 @@ pub async fn get_account(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Account> {
     .fetch_optional(db)
     .await?
     .ok_or_else(|| Error::not_found("account"))
+}
+
+/// An account the member sees and may change (403 in a space they only read).
+pub async fn edit_account(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Account> {
+    let a = get_account(db, v, id).await?;
+    v.require_edit(a.space_id)?;
+    Ok(a)
 }
 
 pub async fn create_account(db: &PgPool, v: &Viewer, input: NewAccount) -> Result<Account> {
@@ -407,7 +414,7 @@ pub async fn create_account(db: &PgPool, v: &Viewer, input: NewAccount) -> Resul
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO accounts (id, household_id, name, kind, institution, iban, currency,
-            owner_id, created_by)
+            space_id, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(id)
@@ -417,7 +424,7 @@ pub async fn create_account(db: &PgPool, v: &Viewer, input: NewAccount) -> Resul
     .bind(input.institution.trim())
     .bind(crate::invoices::clean_iban(&input.iban))
     .bind(currency)
-    .bind(v.owner_for(space))
+    .bind(v.resolve(db, space).await?)
     .bind(v.user_id)
     .execute(&mut *tx)
     .await?;
@@ -448,7 +455,7 @@ pub async fn update_account(
     id: Uuid,
     input: UpdateAccount,
 ) -> Result<Account> {
-    get_account(db, v, id).await?;
+    edit_account(db, v, id).await?;
     let name = input
         .name
         .as_deref()
@@ -486,13 +493,13 @@ pub async fn update_account(
         .await?;
     }
     if let Some(space) = input.space {
-        spaces::move_owner(db, v, "accounts", id, space).await?;
+        spaces::move_item(db, v, "accounts", id, space).await?;
     }
     get_account(db, v, id).await
 }
 
 pub async fn delete_account(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
-    get_account(db, v, id).await?;
+    edit_account(db, v, id).await?;
     let mut tx = db.begin().await?;
     // Unpair transfers whose other side lives in this account.
     sqlx::query(
@@ -579,7 +586,7 @@ pub async fn add_balance(
     account_id: Uuid,
     input: NewBalance,
 ) -> Result<AccountBalance> {
-    get_account(db, v, account_id).await?;
+    edit_account(db, v, account_id).await?;
     let as_of = input.as_of.unwrap_or_else(|| Utc::now().date_naive());
     if as_of > Utc::now().date_naive() + chrono::Duration::days(1) {
         return Err(Error::validation("a balance cannot be in the future"));
@@ -600,7 +607,7 @@ pub async fn add_balance(
 }
 
 pub async fn delete_balance(db: &PgPool, v: &Viewer, account_id: Uuid, id: Uuid) -> Result<()> {
-    get_account(db, v, account_id).await?;
+    edit_account(db, v, account_id).await?;
     let r = sqlx::query("DELETE FROM account_balances WHERE id = $1 AND account_id = $2")
         .bind(id)
         .bind(account_id)
@@ -911,7 +918,7 @@ pub async fn create_transaction(
     input: NewTransaction,
 ) -> Result<Transaction> {
     let household_id = v.household_id;
-    let account = get_account(db, v, input.account_id).await?;
+    let account = edit_account(db, v, input.account_id).await?;
     if let Some(c) = input.category_id {
         check_category(db, household_id, c).await?;
     }
@@ -962,6 +969,7 @@ pub async fn update_transaction(
 ) -> Result<Transaction> {
     let household_id = v.household_id;
     let current = get_transaction(db, v, id).await?;
+    edit_account(db, v, current.account_id).await?;
     let mut tx = db.begin().await?;
     let mut leaves_transfer = false;
     if let Some(Some(c)) = input.category_id {
@@ -1034,6 +1042,7 @@ pub async fn update_transaction(
 pub async fn delete_transaction(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
     let household_id = v.household_id;
     let current = get_transaction(db, v, id).await?;
+    edit_account(db, v, current.account_id).await?;
     let mut tx = db.begin().await?;
     if let Some(t) = current.transfer_id {
         sqlx::query("UPDATE transactions SET transfer_id = NULL WHERE household_id = $1 AND transfer_id = $2")
@@ -1104,6 +1113,7 @@ pub async fn import_statement(
     statement: statements::Statement,
     source: ImportSource,
 ) -> Result<ImportResult> {
+    v.require_edit(account.space_id)?;
     let household_id = v.household_id;
     let account_id = account.id;
     let lines = statement.lines;

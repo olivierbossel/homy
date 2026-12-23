@@ -125,18 +125,20 @@ pub struct Placement {
 
 /// The folder of the Family space.
 pub const SHARED: &str = "shared";
+/// The folder holding shared spaces, one folder each.
+pub const SPACES: &str = "spaces";
 
 /// A member's folder name: their name, never the Family space's.
 pub fn member_folder(name: &str) -> String {
     let name = clean_name(name);
-    if name.eq_ignore_ascii_case(SHARED) {
+    if name.eq_ignore_ascii_case(SHARED) || name.eq_ignore_ascii_case(SPACES) {
         format!("{name} (member)")
     } else {
         name
     }
 }
 
-/// An album as the layout needs it: its parent, name and owner.
+/// An album as the layout needs it: its parent, name and space (`None` for Family).
 pub type AlbumNode = (Option<Uuid>, String, Option<Uuid>);
 
 /// A photo's folders below `Photos`: the albums from the top down to its home album, if every
@@ -168,11 +170,11 @@ pub fn album_dirs(
 async fn album_chain(db: &PgPool, album: Uuid) -> Result<HashMap<Uuid, AlbumNode>> {
     let rows: Vec<(Uuid, Option<Uuid>, String, Option<Uuid>)> = sqlx::query_as(
         "WITH RECURSIVE up AS (
-             SELECT id, parent_id, name, owner_id, 0 AS depth FROM albums WHERE id = $1
+             SELECT id, parent_id, name, private_space(space_id) AS space_id, 0 AS depth FROM albums WHERE id = $1
              UNION ALL
-             SELECT a.id, a.parent_id, a.name, a.owner_id, up.depth + 1
+             SELECT a.id, a.parent_id, a.name, private_space(a.space_id), up.depth + 1
              FROM albums a JOIN up ON a.id = up.parent_id WHERE up.depth < 32
-         ) SELECT id, parent_id, name, owner_id FROM up",
+         ) SELECT id, parent_id, name, space_id FROM up",
     )
     .bind(album)
     .fetch_all(db)
@@ -183,16 +185,25 @@ async fn album_chain(db: &PgPool, album: Uuid) -> Result<HashMap<Uuid, AlbumNode
         .collect())
 }
 
-async fn space(db: &PgPool, owner: Option<Uuid>) -> Result<String> {
-    Ok(match owner {
-        None => SHARED.into(),
-        Some(u) => {
-            let name: Option<String> = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
-                .bind(u)
-                .fetch_optional(db)
-                .await?;
-            member_folder(&name.unwrap_or_else(|| "Member".into()))
+/// The top folder of a space (`None` for Family): `shared`, the member's name for a personal
+/// space, `spaces/<name>` for a shared space.
+async fn space(db: &PgPool, space: Option<Uuid>) -> Result<String> {
+    let Some(space) = space else {
+        return Ok(SHARED.into());
+    };
+    let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT s.kind, s.name, u.name FROM spaces s LEFT JOIN users u ON u.id = s.owner_user_id
+         WHERE s.id = $1",
+    )
+    .bind(space)
+    .fetch_optional(db)
+    .await?;
+    Ok(match row {
+        Some((kind, Some(name), _)) if kind == "shared" => {
+            format!("{SPACES}/{}", clean_name(&name))
         }
+        Some((_, _, member)) => member_folder(&member.unwrap_or_else(|| "Member".into())),
+        None => SHARED.into(),
     })
 }
 
@@ -211,7 +222,7 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
     // Owner, date, still settling, home album.
     type PhotoRow = (Option<Uuid>, DateTime<Utc>, bool, Option<Uuid>);
     let photo: Option<PhotoRow> = sqlx::query_as(
-        "SELECT owner_id, coalesce(taken_at, created_at),
+        "SELECT private_space(space_id), coalesce(taken_at, created_at),
                 status = 'pending' OR home_pattern IS NOT NULL, home_album_id
          FROM photos WHERE file_id = $1 OR motion_file_id = $1 LIMIT 1",
     )
@@ -263,7 +274,7 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
              SELECT p.id, p.parent_id, p.name, c.depth + 1
              FROM folders p JOIN chain c ON p.id = c.parent_id WHERE c.depth < 32
          )
-         SELECT d.owner_id, d.title,
+         SELECT private_space(d.space_id), d.title,
                 (SELECT string_agg(name, E'\\x1f' ORDER BY depth DESC) FROM chain),
                 d.status = 'pending'
          FROM documents d WHERE d.file_id = $1 ORDER BY d.created_at LIMIT 1",
@@ -288,11 +299,12 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
         }));
     }
 
-    let inbox: Option<(Option<Uuid>,)> =
-        sqlx::query_as("SELECT owner_id FROM inbox_items WHERE file_id = $1 LIMIT 1")
-            .bind(file_id)
-            .fetch_optional(db)
-            .await?;
+    let inbox: Option<(Option<Uuid>,)> = sqlx::query_as(
+        "SELECT private_space(space_id) FROM inbox_items WHERE file_id = $1 LIMIT 1",
+    )
+    .bind(file_id)
+    .fetch_optional(db)
+    .await?;
     if let Some((owner,)) = inbox {
         return Ok(Some(Placement {
             target: Target::Inbox,

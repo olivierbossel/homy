@@ -5,6 +5,7 @@ import {
   formatMoney,
   formatRelativeDays,
   parseMoney,
+  type Space,
   type Subscription,
   type SubscriptionInterval,
   type SubscriptionStatus,
@@ -13,6 +14,7 @@ import {
   useCategories,
   useCreateSubscription,
   useCurrentHousehold,
+  useDefaultSpace,
   useDeleteSubscription,
   useSubscriptionSuggestions,
   useSubscriptionSummary,
@@ -20,11 +22,13 @@ import {
   useUpdateSubscription,
 } from "@homy/core";
 import type { TFunction } from "i18next";
-import { Loader2, Pause, Play, Plus, Repeat, Sparkles, Trash2, X } from "lucide-react";
+import { Expand, Loader2, Pause, Play, Plus, Repeat, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ItemMenu } from "@/components/item-menu";
 import { SourceDocumentLink } from "@/components/source-document-link";
+import { PrivateMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -73,6 +77,7 @@ function byMain(totals: Record<string, number>, main: string) {
 type Draft = Partial<Subscription> | null;
 
 export function SubscriptionsPage() {
+  const share = useShareAction();
   const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<SubscriptionStatus>("current");
   const [open, setOpen] = useState<Draft>(null);
@@ -159,9 +164,22 @@ export function SubscriptionsPage() {
         ) : (
           <ul className="divide-y divide-border/60">
             {items.map((s) => (
-              <li key={s.id}>
-                <SubscriptionRow sub={s} onOpen={() => setOpen(s)} />
-              </li>
+              <ItemMenu
+                key={s.id}
+                actions={[
+                  { label: t("itemMenu.open"), icon: Expand, onSelect: () => setOpen(s) },
+                  share.action({
+                    kind: "subscription",
+                    id: s.id,
+                    name: s.name,
+                    spaceId: s.space_id,
+                  }),
+                ]}
+              >
+                <li>
+                  <SubscriptionRow sub={s} onOpen={() => setOpen(s)} />
+                </li>
+              </ItemMenu>
             ))}
           </ul>
         )}
@@ -171,6 +189,7 @@ export function SubscriptionsPage() {
         <Suggestions items={suggestions} onAdd={(s) => setOpen(s)} />
       )}
 
+      {share.dialog}
       <SubscriptionSheet draft={open} currency={main} onClose={() => setOpen(null)} />
     </div>
   );
@@ -202,6 +221,7 @@ function SubscriptionRow({ sub, onOpen }: { sub: Subscription; onOpen: () => voi
           )}
         >
           {sub.name}
+          <PrivateMark spaceId={sub.space_id} className="ml-1.5 align-middle" />
         </span>
         <span className="mt-0.5 flex flex-wrap gap-x-2 text-sm text-muted-foreground">
           <span>{status}</span>
@@ -327,9 +347,12 @@ function SubscriptionSheet({
     url: "",
     notes: "",
   });
+  const defaultSpace = useDefaultSpace();
+  const [space, setSpace] = useState<Space>(defaultSpace);
 
   useEffect(() => {
     if (!draft) return;
+    setSpace(defaultSpace);
     const c = draft.currency ?? currency;
     setF({
       name: draft.name ?? "",
@@ -344,7 +367,7 @@ function SubscriptionSheet({
       url: draft.url ?? "",
       notes: draft.notes ?? "",
     });
-  }, [draft, currency]);
+  }, [draft, currency, defaultSpace]);
 
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const setStatus = (status: string) =>
@@ -371,7 +394,7 @@ function SubscriptionSheet({
       notes: f.notes,
     };
     if (existing) update.mutate({ id: existing.id, ...body }, { onSuccess: onClose, onError });
-    else create.mutate(body, { onSuccess: onClose, onError });
+    else create.mutate({ ...body, space }, { onSuccess: onClose, onError });
   };
 
   const input = (
@@ -517,6 +540,7 @@ function SubscriptionSheet({
                 className="min-h-16 rounded-xl"
               />
             </div>
+            {!existing && <SpacePicker value={space} onChange={setSpace} className="col-span-2" />}
             {existing && (
               <div className="col-span-2 grid">
                 <SourceDocumentLink target="subscription" id={existing.id} />

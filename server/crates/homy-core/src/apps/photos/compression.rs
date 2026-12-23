@@ -49,7 +49,7 @@ struct Row {
     household_id: Uuid,
     file_id: Uuid,
     kind: String,
-    owner_id: Option<Uuid>,
+    space_id: Uuid,
     created_by: Option<Uuid>,
     preview_file_id: Option<Uuid>,
     video_file_id: Option<Uuid>,
@@ -137,7 +137,7 @@ struct MotionRow {
     household_id: Uuid,
     motion: Uuid,
     copy: Option<Uuid>,
-    owner: Option<Uuid>,
+    owner: Uuid,
     created_by: Option<Uuid>,
     sha256: String,
     size: i64,
@@ -151,7 +151,7 @@ struct MotionRow {
 async fn compress_motion(db: &PgPool, storage: &Stores, id: Uuid) -> Result<i64> {
     let row: Option<MotionRow> = sqlx::query_as(
         "SELECT p.household_id, p.motion_file_id AS motion, p.video_file_id AS copy,
-                p.owner_id AS owner, p.created_by, f.sha256, f.size_bytes AS size, f.filename,
+                p.space_id AS owner, p.created_by, f.sha256, f.size_bytes AS size, f.filename,
                 f.mime
          FROM photos p JOIN files f ON f.id = p.motion_file_id
          WHERE p.id = $1 AND p.kind = 'live'
@@ -273,7 +273,7 @@ async fn compress_motion(db: &PgPool, storage: &Stores, id: Uuid) -> Result<i64>
 /// Compress a photo's file (a Live Photo's still).
 async fn compress_still(db: &PgPool, storage: &Stores, id: Uuid, force: bool) -> Result<Outcome> {
     let row: Option<Row> = sqlx::query_as(
-        "SELECT p.household_id, p.file_id, p.kind, p.owner_id, p.created_by, p.preview_file_id,
+        "SELECT p.household_id, p.file_id, p.kind, p.space_id, p.created_by, p.preview_file_id,
                 p.video_file_id, f.sha256, f.size_bytes, f.filename, f.mime
          FROM photos p JOIN files f ON f.id = p.file_id
          WHERE p.id = $1 AND p.status = 'ready' AND p.compression IS NULL",
@@ -337,7 +337,7 @@ async fn compress_still(db: &PgPool, storage: &Stores, id: Uuid, force: bool) ->
                     db,
                     storage,
                     row.household_id,
-                    row.owner_id,
+                    row.space_id,
                     &format!("video-{id}.mp4"),
                     "video/mp4",
                     Bytes::from(mp4),
@@ -354,7 +354,7 @@ async fn compress_still(db: &PgPool, storage: &Stores, id: Uuid, force: bool) ->
         storage,
         row.household_id,
         row.created_by,
-        row.owner_id,
+        row.space_id,
         &name,
         Some(e.mime),
         Bytes::from(e.bytes),

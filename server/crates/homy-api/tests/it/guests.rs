@@ -177,7 +177,7 @@ async fn a_childs_family_uploads_wait_for_a_guardian(db: PgPool) {
     // The child's Family upload stays theirs, waiting.
     let (s, drawing) = upload(&app, &kid, "drawing.txt", "family").await;
     assert_eq!(s, 201, "{drawing:?}");
-    assert_eq!(drawing["owner_id"], json!(kid_id));
+    assert_eq!(owner_of(&app, &kid, &drawing).await, json!(kid_id));
     assert_eq!(drawing["awaiting_approval"], true);
     let (_, poem) = upload(&app, &kid, "poem.txt", "family").await;
     // Their own space needs nothing.
@@ -252,7 +252,7 @@ async fn a_childs_family_uploads_wait_for_a_guardian(db: PgPool) {
     )
     .await;
     assert_eq!(r.json["awaiting_approval"], false);
-    assert_eq!(r.json["owner_id"], json!(kid_id));
+    assert_eq!(owner_of(&app, &kid, &r.json).await, json!(kid_id));
 
     // Moving their own document to Family asks again.
     let r = send(
@@ -265,7 +265,7 @@ async fn a_childs_family_uploads_wait_for_a_guardian(db: PgPool) {
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     assert_eq!(r.json["awaiting_approval"], true);
-    assert_eq!(r.json["owner_id"], json!(kid_id));
+    assert_eq!(owner_of(&app, &kid, &r.json).await, json!(kid_id));
     let r = send(
         &app,
         "GET",

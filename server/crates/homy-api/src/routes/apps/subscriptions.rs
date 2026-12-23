@@ -49,7 +49,7 @@ async fn list_subscriptions(
     a: Auth,
     Query(q): Query<SubscriptionQuery>,
 ) -> Result<Json<Vec<Subscription>>> {
-    Ok(Json(subscriptions::list(&s.db, a.household_id, q).await?))
+    Ok(Json(subscriptions::list(&s.db, &a.viewer(), q).await?))
 }
 
 #[utoipa::path(post, path = "/subscriptions", tag = "subscriptions", params(Today),
@@ -60,7 +60,7 @@ async fn create_subscription(
     Query(t): Query<Today>,
     Json(input): Json<NewSubscription>,
 ) -> Result<(StatusCode, Json<Subscription>)> {
-    let sub = subscriptions::create(&s.db, a.household_id, a.user_id, input, t.day()).await?;
+    let sub = subscriptions::create(&s.db, &a.viewer(), input, t.day()).await?;
     Ok((StatusCode::CREATED, Json(sub)))
 }
 
@@ -73,7 +73,7 @@ async fn subscription_summary(
     Query(t): Query<Today>,
 ) -> Result<Json<SubscriptionSummary>> {
     Ok(Json(
-        subscriptions::summary(&s.db, a.household_id, t.day()).await?,
+        subscriptions::summary(&s.db, &a.viewer(), t.day()).await?,
     ))
 }
 
@@ -99,7 +99,7 @@ async fn get_subscription(
     Query(t): Query<Today>,
 ) -> Result<Json<Subscription>> {
     Ok(Json(
-        subscriptions::get(&s.db, a.household_id, id, t.day()).await?,
+        subscriptions::get(&s.db, &a.viewer(), id, t.day()).await?,
     ))
 }
 
@@ -113,7 +113,7 @@ async fn update_subscription(
     Json(input): Json<UpdateSubscription>,
 ) -> Result<Json<Subscription>> {
     Ok(Json(
-        subscriptions::update(&s.db, a.household_id, id, input, t.day()).await?,
+        subscriptions::update(&s.db, &a.viewer(), id, input, t.day()).await?,
     ))
 }
 
@@ -124,6 +124,6 @@ async fn delete_subscription(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    subscriptions::delete(&s.db, a.household_id, id).await?;
+    subscriptions::delete(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

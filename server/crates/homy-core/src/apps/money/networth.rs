@@ -45,7 +45,7 @@ pub struct AccountWorth {
     pub name: String,
     pub kind: String,
     pub currency: String,
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     /// `None` until the account has a balance.
     pub balance_minor: Option<i64>,
     pub as_of: Option<NaiveDate>,
@@ -79,7 +79,7 @@ pub async fn net_worth(db: &PgPool, v: &Viewer, today: NaiveDate, months: u32) -
                           AND as_of <= least((m.month + interval '1 month' - interval '1 day')::date, $5::date)
                         ORDER BY as_of DESC, created_at DESC LIMIT 1) b ON true
          WHERE a.household_id = $1 AND {}",
-        Viewer::sql("a.owner_id", 2)
+        Viewer::sql("a.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -130,14 +130,14 @@ pub async fn net_worth(db: &PgPool, v: &Viewer, today: NaiveDate, months: u32) -
         .collect();
     series.sort_by_key(|s| s.currency != household);
     let accounts = sqlx::query_as::<_, AccountWorth>(&format!(
-        "SELECT a.id, a.name, a.kind, a.currency, a.owner_id, b.balance_minor, b.as_of
+        "SELECT a.id, a.name, a.kind, a.currency, a.space_id, b.balance_minor, b.as_of
          FROM accounts a
          LEFT JOIN LATERAL (SELECT balance_minor, as_of FROM account_balances
                              WHERE account_id = a.id ORDER BY as_of DESC, created_at DESC LIMIT 1) b
            ON true
          WHERE a.household_id = $1 AND NOT a.archived AND {}
          ORDER BY a.kind = 'loan', a.created_at",
-        Viewer::sql("a.owner_id", 2)
+        Viewer::sql("a.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())

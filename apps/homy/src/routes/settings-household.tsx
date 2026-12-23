@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
 import { MemberSheet, Meter } from "./settings-member";
+import { FormerSpaces } from "./settings-spaces";
 import { CopyField, ReadOnlyNote, Section } from "./settings-ui";
 
 /** Household settings → General: name and currency, then leaving or deleting. */
@@ -379,6 +380,7 @@ export function MembersSettings() {
         </ul>
       </Section>
       {isOwner && <QuotaSettings />}
+      <FormerSpaces />
       {canManage && (
         <Section title={t("settings.invite")}>
           <div className="flex flex-wrap items-end gap-3">

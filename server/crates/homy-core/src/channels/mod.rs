@@ -1029,7 +1029,7 @@ mod tests {
             error: None,
             filed_as: None,
             filed_id: None,
-            owner_id: None,
+            space_id: Uuid::nil(),
             created_at: Utc::now(),
             updated_at: Utc::now(),
         };

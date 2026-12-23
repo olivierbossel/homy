@@ -90,7 +90,7 @@ async fn relayout(db: &PgPool, household_id: Uuid, files: Vec<Uuid>) -> Result<(
         "SELECT f.id FROM files f JOIN households h ON h.id = f.household_id
              WHERE f.id = ANY($1) AND f.import_id IS NULL
                AND (f.location_id IS NOT NULL OR f.identity_id IS NOT NULL
-                                       OR (h.encrypt_private AND f.owner_id IS NOT NULL))",
+                                       OR (h.encrypt_private AND space_kind(f.space_id) <> 'family'))",
     )
     .bind(&files)
     .fetch_all(db)
@@ -273,7 +273,7 @@ struct FileRow {
     storage_key: String,
     sha256: String,
     filename: String,
-    owner_id: Option<Uuid>,
+    space_id: Uuid,
     identity_id: Option<Uuid>,
     /// Created within the grace period.
     young: bool,
@@ -283,7 +283,7 @@ struct FileRow {
 
 async fn file_row(db: &PgPool, id: Uuid) -> Result<Option<FileRow>> {
     Ok(sqlx::query_as(
-        "SELECT household_id, location_id, storage_key, sha256, filename, owner_id, identity_id,
+        "SELECT household_id, location_id, storage_key, sha256, filename, space_id, identity_id,
                 created_at > now() - make_interval(mins => $2) AS young,
                 import_id IS NOT NULL AS imported
          FROM files WHERE id = $1",
@@ -360,7 +360,8 @@ async fn place_locked(db: &PgPool, stores: &Stores, file_id: Uuid) -> Result<()>
         None => layout::other(&f.filename),
     };
     let dest = locations::destination(db, f.household_id, placement.target).await?;
-    let want = crypt::wanted(db, stores, f.household_id, dest, f.owner_id).await?;
+    let private = crate::spaces::kind_of(db, f.space_id).await?.0 != "family";
+    let want = crypt::wanted(db, stores, f.household_id, dest, private).await?;
     match dest {
         None => to_server(db, stores, &f, file_id, want).await,
         Some(l) => to_location(db, stores, &f, file_id, l, &placement, want).await,

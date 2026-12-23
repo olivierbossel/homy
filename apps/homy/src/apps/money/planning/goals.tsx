@@ -14,6 +14,7 @@ import {
   useDeleteGoal,
   useGoals,
   useNetWorth,
+  useOwnership,
   useUpdateGoal,
 } from "@homy/core";
 import { Pencil, Plus, Target, Trash2, TrendingUp } from "lucide-react";
@@ -21,7 +22,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { PrivateMark, SpacePicker } from "@/components/spaces";
+import { PrivateMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -109,8 +110,10 @@ function GoalRow({ goal: g, onEdit }: { goal: Goal; onEdit: () => void }) {
   const del = useDeleteGoal();
   const money = (v: number) => formatMoney(v, g.currency, i18n.language);
   const remaining = Math.max(g.target_minor - g.saved_minor, 0);
+  const share = useShareAction();
   const actions = [
     { label: t("planning.goals.edit"), icon: Pencil, onSelect: onEdit },
+    share.action({ kind: "goal", id: g.id, name: g.name, spaceId: g.space_id }),
     {
       label: t("planning.goals.delete"),
       icon: Trash2,
@@ -125,69 +128,73 @@ function GoalRow({ goal: g, onEdit }: { goal: Goal; onEdit: () => void }) {
     },
   ];
   return (
-    <ItemMenu actions={actions}>
-      <li className="grid gap-2" aria-label={g.name}>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onEdit}
-            className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium"
-          >
-            <span className="truncate">{g.name}</span>
-            <PrivateMark ownerId={g.owner_id} />
-          </button>
-          <span className="text-sm text-muted-foreground">
-            {g.percent >= 100 ? t("planning.goals.reached") : `${g.percent} %`}
-          </span>
-          <ItemMenuButton
-            actions={actions}
-            label={t("planning.goals.actions", { name: g.name })}
-            className="size-9"
-          />
-        </div>
-        <div
-          className="h-2 overflow-hidden rounded-full bg-secondary"
-          role="progressbar"
-          aria-label={g.name}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={g.percent}
-        >
+    <>
+      {share.dialog}
+      <ItemMenu actions={actions}>
+        <li className="grid gap-2" aria-label={g.name}>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onEdit}
+              className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium"
+            >
+              <span className="truncate">{g.name}</span>
+              <PrivateMark spaceId={g.space_id} />
+            </button>
+            <span className="text-sm text-muted-foreground">
+              {g.percent >= 100 ? t("planning.goals.reached") : `${g.percent} %`}
+            </span>
+            <ItemMenuButton
+              actions={actions}
+              label={t("planning.goals.actions", { name: g.name })}
+              className="size-9"
+            />
+          </div>
           <div
-            className={cn("h-full rounded-full bg-primary", g.percent >= 100 && "bg-success")}
-            style={{ width: `${g.percent}%` }}
-          />
-        </div>
-        <p className="numeral text-sm tabular-nums">
-          {t("planning.goals.progress", {
-            saved: money(g.saved_minor),
-            target: money(g.target_minor),
-          })}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {[
-            g.monthly_needed_minor != null &&
-              g.target_date &&
-              ((g.months_left ?? 0) < 0
-                ? t("planning.goals.late", { amount: money(remaining) })
-                : t("planning.goals.monthly", {
-                    amount: money(g.monthly_needed_minor),
-                    date: formatDate(g.target_date, i18n.language),
-                  })),
-            g.account_name,
-            g.saved_as_of &&
-              t("planning.goals.asOf", { date: formatDate(g.saved_as_of, i18n.language) }),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      </li>
-    </ItemMenu>
+            className="h-2 overflow-hidden rounded-full bg-secondary"
+            role="progressbar"
+            aria-label={g.name}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={g.percent}
+          >
+            <div
+              className={cn("h-full rounded-full bg-primary", g.percent >= 100 && "bg-success")}
+              style={{ width: `${g.percent}%` }}
+            />
+          </div>
+          <p className="numeral text-sm tabular-nums">
+            {t("planning.goals.progress", {
+              saved: money(g.saved_minor),
+              target: money(g.target_minor),
+            })}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {[
+              g.monthly_needed_minor != null &&
+                g.target_date &&
+                ((g.months_left ?? 0) < 0
+                  ? t("planning.goals.late", { amount: money(remaining) })
+                  : t("planning.goals.monthly", {
+                      amount: money(g.monthly_needed_minor),
+                      date: formatDate(g.target_date, i18n.language),
+                    })),
+              g.account_name,
+              g.saved_as_of &&
+                t("planning.goals.asOf", { date: formatDate(g.saved_as_of, i18n.language) }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </li>
+      </ItemMenu>
+    </>
   );
 }
 
 function GoalDialog({ goal, onClose }: { goal: Goal | null; onClose: () => void }) {
   const { t } = useTranslation();
+  const own = useOwnership();
   const ids = useId();
   const household = useCurrentHousehold();
   const accounts = (useAccounts().data ?? []).filter((a: Account) => !a.archived);
@@ -205,7 +212,11 @@ function GoalDialog({ goal, onClose }: { goal: Goal | null; onClose: () => void 
   });
   const pending = create.isPending || update.isPending;
   // A Family goal follows Family accounts only.
-  const choices = accounts.filter((a) => space === "mine" || !a.owner_id);
+  const fits = (a: { space_id: string } | undefined) =>
+    !!a &&
+    (own(a.space_id) === "family" ||
+      (space === "mine" ? own(a.space_id) === "mine" : a.space_id === space));
+  const choices = accounts.filter(fits);
   const submit = () => {
     const target = parseMoney(f.target, currency);
     if (!f.name.trim() || target === null) return toast.error(t("validation.required"));
@@ -306,7 +317,14 @@ function GoalDialog({ goal, onClose }: { goal: Goal | null; onClose: () => void 
             onChange={(s) => {
               setSpace(s);
               const a = accounts.find((x) => x.id === account);
-              if (s === "family" && a?.owner_id) setAccount(NONE);
+              if (
+                a &&
+                !(
+                  own(a.space_id) === "family" ||
+                  (s === "mine" ? own(a.space_id) === "mine" : a.space_id === s)
+                )
+              )
+                setAccount(NONE);
             }}
           />
           <button type="submit" hidden />
@@ -355,7 +373,7 @@ function NetWorthCard() {
                 <li key={a.id} className="flex items-baseline gap-3">
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
                     {a.name}
-                    <PrivateMark ownerId={a.owner_id} />
+                    <PrivateMark spaceId={a.space_id} />
                   </span>
                   <span
                     className={cn(

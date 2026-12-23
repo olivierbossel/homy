@@ -21,6 +21,7 @@ import {
   useFolders,
   useMoveDocument,
   useRenameTag,
+  useSpaceWord,
   useTags,
   useUnfileDocument,
   useUpdateDocument,
@@ -52,7 +53,13 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { canPreview, FilePreview } from "@/components/file-preview";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { AwaitingMark, PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
+import {
+  AwaitingMark,
+  PrivateMark,
+  SpaceFilterTabs,
+  SpacePicker,
+  useShareAction,
+} from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -779,8 +786,11 @@ function DocumentRow({
         .sort((a, b) => a.path.localeCompare(b.path, locale, { numeric: true })),
     [folders, doc.folder_id, locale],
   );
+  const share = useShareAction();
   const actions: ItemActions = [
     { label: t("itemMenu.open"), icon: FileText, onSelect: onOpen },
+    !doc.awaiting_approval &&
+      share.action({ kind: "document", id: doc.id, name: doc.title, spaceId: doc.space_id }),
     targets.length > 0 && {
       label: t("docs.moveTo"),
       icon: FolderInput,
@@ -804,66 +814,69 @@ function DocumentRow({
     },
   ];
   return (
-    <ItemMenu actions={actions}>
-      <li className="flex items-center pr-2 sm:pr-3">
-        <button
-          type="button"
-          draggable
-          onDragStart={(e) => {
-            e.dataTransfer.setData(DOC_DRAG, doc.id);
-            e.dataTransfer.effectAllowed = "move";
-          }}
-          onClick={onOpen}
-          className="flex min-w-0 flex-1 items-center gap-4 py-3.5 pr-2 pl-4 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 focus-visible:outline-none sm:pl-5"
-        >
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
-            <Icon className="size-5" strokeWidth={1.5} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2">
-              <span className="truncate font-medium">{doc.title}</span>
-              {doc.awaiting_approval ? (
-                <AwaitingMark label />
-              ) : (
-                <PrivateMark ownerId={doc.owner_id} />
-              )}
-              {doc.status === "pending" && (
-                <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                  <Loader2 className="size-3 animate-spin" />
-                  {t("docs.reading")}
+    <>
+      {share.dialog}
+      <ItemMenu actions={actions}>
+        <li className="flex items-center pr-2 sm:pr-3">
+          <button
+            type="button"
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData(DOC_DRAG, doc.id);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onClick={onOpen}
+            className="flex min-w-0 flex-1 items-center gap-4 py-3.5 pr-2 pl-4 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 focus-visible:outline-none sm:pl-5"
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
+              <Icon className="size-5" strokeWidth={1.5} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="truncate font-medium">{doc.title}</span>
+                {doc.awaiting_approval ? (
+                  <AwaitingMark label />
+                ) : (
+                  <PrivateMark spaceId={doc.space_id} />
+                )}
+                {doc.status === "pending" && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                    <Loader2 className="size-3 animate-spin" />
+                    {t("docs.reading")}
+                  </span>
+                )}
+              </span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                <span>{t(`kinds.${doc.kind}`)}</span>
+                <span aria-hidden>·</span>
+                <span className="tabular-nums">{formatDate(date, locale)}</span>
+                <span aria-hidden className="hidden sm:inline">
+                  ·
                 </span>
-              )}
-            </span>
-            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-              <span>{t(`kinds.${doc.kind}`)}</span>
-              <span aria-hidden>·</span>
-              <span className="tabular-nums">{formatDate(date, locale)}</span>
-              <span aria-hidden className="hidden sm:inline">
-                ·
+                <span className="hidden tabular-nums sm:inline">
+                  {formatBytes(doc.size_bytes, locale)}
+                </span>
               </span>
-              <span className="hidden tabular-nums sm:inline">
-                {formatBytes(doc.size_bytes, locale)}
+              {doc.snippet && <Snippet text={doc.snippet} page={doc.page} query={query ?? ""} />}
+            </span>
+            {doc.tags.length > 0 && (
+              <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">
+                {doc.tags.slice(0, 3).map((tg) => (
+                  <Badge key={tg} variant="secondary" className="rounded-full font-normal">
+                    #{tg}
+                  </Badge>
+                ))}
               </span>
-            </span>
-            {doc.snippet && <Snippet text={doc.snippet} page={doc.page} query={query ?? ""} />}
-          </span>
-          {doc.tags.length > 0 && (
-            <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">
-              {doc.tags.slice(0, 3).map((tg) => (
-                <Badge key={tg} variant="secondary" className="rounded-full font-normal">
-                  #{tg}
-                </Badge>
-              ))}
-            </span>
-          )}
-        </button>
-        <ItemMenuButton
-          actions={actions}
-          label={t("itemMenu.actions", { name: doc.title })}
-          className="size-9 text-muted-foreground"
-        />
-      </li>
-    </ItemMenu>
+            )}
+          </button>
+          <ItemMenuButton
+            actions={actions}
+            label={t("itemMenu.actions", { name: doc.title })}
+            className="size-9 text-muted-foreground"
+          />
+        </li>
+      </ItemMenu>
+    </>
   );
 }
 
@@ -1068,6 +1081,7 @@ function Preview({ id, mime, text }: { id: string; mime: string; text: string })
 
 function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t, i18n } = useTranslation();
+  const spaceWord = useSpaceWord();
   const ids = useId();
   const doc = useDocument(id);
   const folders = useFolders().data ?? [];
@@ -1096,9 +1110,9 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
       folder_id: d.folder_id ?? "",
       tags: d.tags.join(", "),
       notes: d.notes,
-      space: d.owner_id && !d.awaiting_approval ? "mine" : "family",
+      space: d.awaiting_approval ? "family" : spaceWord(d.space_id),
     });
-  }, [d]);
+  }, [d, spaceWord]);
 
   const download = async () => {
     if (!d) return;
@@ -1165,7 +1179,7 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
                     folder_id: form.folder_id || null,
                     tags: form.tags.split(","),
                     notes: form.notes,
-                    ...(form.space !== (d.owner_id && !d.awaiting_approval ? "mine" : "family") && {
+                    ...(form.space !== (d.awaiting_approval ? "family" : spaceWord(d.space_id)) && {
                       space: form.space,
                     }),
                   },

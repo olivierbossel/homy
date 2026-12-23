@@ -14,7 +14,7 @@ const album = (id: string, name: string, parent_id: string | null = null): Album
   id,
   name,
   parent_id,
-  owner_id: null,
+  space_id: "family-space",
   photo_count: 0,
   album_count: 0,
   cover_id: null,

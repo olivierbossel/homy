@@ -11,6 +11,7 @@ export const YOU_SECTIONS = [
   "usage",
   "email",
   "messaging",
+  "spaces",
   "devices",
   "tokens",
 ] as const;

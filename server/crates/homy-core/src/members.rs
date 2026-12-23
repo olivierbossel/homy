@@ -189,6 +189,7 @@ impl AccessRow {
             )));
         }
         let supervised = supervised(db, self.household_id, self.role).await?;
+        let spaces = crate::spaces::access(db, self.household_id, user_id, &supervised).await?;
         Ok(AuthContext {
             user_id,
             household_id: self.household_id,
@@ -197,6 +198,7 @@ impl AccessRow {
             apps: self.apps(),
             policy,
             supervised,
+            spaces,
         })
     }
 }
@@ -228,23 +230,22 @@ async fn access_row(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<Ac
 }
 
 /// The context of a member acting outside an HTTP request (a chat channel, a background job).
-/// Take a member out of a household: delete their membership, their private items, chat links,
-/// tokens, conversations and pocket money there, and unassign their chores. Returns the files to
-/// [`crate::files::release`] once the transaction is committed.
-pub async fn detach(
+/// Delete every item of a space. Returns the files to [`crate::files::release`] once the
+/// transaction is committed.
+pub async fn purge_space(
     tx: &mut sqlx::PgConnection,
     household_id: Uuid,
-    user_id: Uuid,
+    space: Uuid,
 ) -> Result<Vec<Uuid>> {
     let mut files: Vec<Uuid> = sqlx::query_scalar::<_, Option<Uuid>>(
         "SELECT unnest(ARRAY[file_id, thumb_file_id, preview_file_id, motion_file_id, video_file_id]) FROM photos
-          WHERE household_id = $1 AND owner_id = $2
-         UNION SELECT file_id FROM documents WHERE household_id = $1 AND owner_id = $2
-         UNION SELECT file_id FROM inbox_items WHERE household_id = $1 AND owner_id = $2
-         UNION SELECT id FROM files WHERE household_id = $1 AND owner_id = $2",
+          WHERE household_id = $1 AND space_id = $2
+         UNION SELECT file_id FROM documents WHERE household_id = $1 AND space_id = $2
+         UNION SELECT file_id FROM inbox_items WHERE household_id = $1 AND space_id = $2
+         UNION SELECT id FROM files WHERE household_id = $1 AND space_id = $2",
     )
     .bind(household_id)
-    .bind(user_id)
+    .bind(space)
     .fetch_all(&mut *tx)
     .await?
     .into_iter()
@@ -255,23 +256,42 @@ pub async fn detach(
     for table in [
         "albums",
         "photos",
+        "invoices",
         "documents",
         "inbox_items",
         "events",
         "calendars",
+        "contacts",
         "address_books",
         "shopping_lists",
         "folders",
+        "money_goals",
+        "subscriptions",
         "accounts",
+        "storage_imports",
     ] {
         sqlx::query(&format!(
-            "DELETE FROM {table} WHERE household_id = $1 AND owner_id = $2"
+            "DELETE FROM {table} WHERE household_id = $1 AND space_id = $2"
         ))
         .bind(household_id)
-        .bind(user_id)
+        .bind(space)
         .execute(&mut *tx)
         .await?;
     }
+    Ok(files)
+}
+
+/// Take a member out of a household: delete their membership, chat links, tokens,
+/// conversations and pocket money there, unassign their chores, take them out of shared spaces,
+/// and keep their personal space, archived, for the owner to move or delete. Returns the files
+/// to [`crate::files::release`] once the transaction is committed (none today: their items stay).
+pub async fn detach(
+    tx: &mut sqlx::PgConnection,
+    household_id: Uuid,
+    user_id: Uuid,
+) -> Result<Vec<Uuid>> {
+    crate::spaces::archive_member(&mut *tx, household_id, user_id).await?;
+    let files = Vec::new();
     for table in [
         "channel_links",
         "channel_link_codes",

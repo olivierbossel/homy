@@ -1,7 +1,8 @@
 //! Assistant tools of the Invoices app.
 
 use crate::assistant::{
-    ToolCtx, amount, date_schema, household_currency, obj, parse, parse_id, spec,
+    ToolCtx, amount, date_schema, household_currency, obj, parse, parse_id, space_schema, spec,
+    tool_space,
 };
 use crate::error::{Error, Result};
 use crate::{invoices, money};
@@ -37,7 +38,8 @@ pub fn tools() -> Vec<ToolSpec> {
                     "currency": {"type": "string", "description": "ISO code; defaults to the household currency"},
                     "due_date": date_schema(),
                     "reference": {"type": "string"},
-                    "notes": {"type": "string"}
+                    "notes": {"type": "string"},
+                    "space": space_schema()
                 }),
                 &["payee", "amount"],
             ),
@@ -82,6 +84,7 @@ struct AddBill {
     reference: String,
     #[serde(default)]
     notes: String,
+    space: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -96,7 +99,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let i: ListBills = parse(input)?;
             let page = invoices::list(
                 ctx.db,
-                ctx.household_id,
+                &ctx.viewer,
                 invoices::InvoiceQuery {
                     status: i.status,
                     q: i.query,
@@ -111,14 +114,17 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
         }
         "add_bill" => {
             let i: AddBill = parse(input)?;
+            let space = match i.space.as_deref().filter(|s| !s.trim().is_empty()) {
+                Some(s) => Some(tool_space(ctx, s).await?),
+                None => None,
+            };
             let currency = match i.currency.filter(|c| !c.trim().is_empty()) {
                 Some(c) => money::currency(&c)?,
                 None => household_currency(ctx.db, ctx.household_id).await?,
             };
             let inv = invoices::create(
                 ctx.db,
-                ctx.household_id,
-                ctx.user_id,
+                &ctx.viewer,
                 invoices::NewInvoice {
                     payee: i.payee,
                     amount_minor: money::from_major(i.amount, &currency),
@@ -126,6 +132,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     due_date: i.due_date,
                     reference: i.reference,
                     notes: i.notes,
+                    space,
                     ..Default::default()
                 },
             )
@@ -136,7 +143,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let i: PayInput = parse(input)?;
             let inv = invoices::pay(
                 ctx.db,
-                ctx.household_id,
+                &ctx.viewer,
                 parse_id(&i.id)?,
                 Some(i.paid_on.unwrap_or(ctx.today())),
             )
@@ -149,7 +156,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
 
 /// Bills for the assistant's overview.
 pub async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
-    let bills = invoices::summary(ctx.db, ctx.household_id, ctx.today()).await?;
+    let bills = invoices::summary(ctx.db, &ctx.viewer, ctx.today()).await?;
     Ok(json!({
         "open_count": bills.open_count,
         "overdue_count": bills.overdue,

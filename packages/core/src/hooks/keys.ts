@@ -15,4 +15,6 @@ export const keys = {
   storageImports: (hid: string | null) => ["households", hid, "storage-imports"] as const,
   files: (hid: string | null, path: string) => ["households", hid, "files", path] as const,
   approvals: (hid: string | null) => ["households", hid, "approvals"] as const,
+  spaces: (hid: string | null) => ["households", hid, "spaces"] as const,
+  formerSpaces: (hid: string | null) => ["households", hid, "former-spaces"] as const,
 };

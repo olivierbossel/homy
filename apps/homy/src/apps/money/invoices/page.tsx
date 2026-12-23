@@ -7,8 +7,10 @@ import {
   type Invoice,
   type InvoiceStatus,
   parseMoney,
+  type Space,
   useCreateInvoice,
   useCurrentHousehold,
+  useDefaultSpace,
   useDeleteInvoice,
   useDocumentFile,
   useInvoice,
@@ -23,6 +25,7 @@ import type { TFunction } from "i18next";
 import {
   Check,
   Copy,
+  Expand,
   FileText,
   Loader2,
   Plus,
@@ -35,6 +38,8 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { canPreview, FilePreview } from "@/components/file-preview";
+import { ItemMenu } from "@/components/item-menu";
+import { PrivateMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -91,6 +96,7 @@ const toneClass: Record<string, string> = {
 };
 
 export function InvoicesPage() {
+  const share = useShareAction();
   const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<InvoiceStatus>("open");
   const [q, setQ] = useState("");
@@ -210,55 +216,70 @@ export function InvoicesPage() {
             {items.map((inv) => {
               const due = dueLabel(inv, t, i18n.language);
               return (
-                <li key={inv.id} className="flex items-center gap-2 pr-3 sm:pr-4">
-                  <button
-                    type="button"
-                    onClick={() => setOpen(inv)}
-                    className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 sm:px-5"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={cn(
-                          "block truncate font-medium",
-                          inv.status === "cancelled" && "text-muted-foreground line-through",
-                        )}
-                      >
-                        {inv.payee}
-                      </span>
-                      <span className={cn("mt-0.5 block text-sm", toneClass[due.tone])}>
-                        {due.text}
-                      </span>
-                    </span>
-                    <span className="numeral shrink-0 text-lg tabular-nums">
-                      {formatMoney(inv.amount_minor, inv.currency, i18n.language)}
-                    </span>
-                  </button>
-                  {inv.status === "open" && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-                      aria-label={`${t("invoices.markPaid")}: ${inv.payee}`}
-                      onClick={() =>
-                        pay.mutate(
-                          { id: inv.id },
-                          {
-                            onSuccess: () => toast.success(t("invoices.paidToast")),
-                            onError: (e) => toast.error(errorMessage(e, t)),
-                          },
-                        )
-                      }
+                <ItemMenu
+                  key={inv.id}
+                  actions={[
+                    { label: t("itemMenu.open"), icon: Expand, onSelect: () => setOpen(inv) },
+                    share.action({
+                      kind: "invoice",
+                      id: inv.id,
+                      name: inv.payee,
+                      spaceId: inv.space_id,
+                    }),
+                  ]}
+                >
+                  <li className="flex items-center gap-2 pr-3 sm:pr-4">
+                    <button
+                      type="button"
+                      onClick={() => setOpen(inv)}
+                      className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 sm:px-5"
                     >
-                      <Check />
-                    </Button>
-                  )}
-                </li>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            "block truncate font-medium",
+                            inv.status === "cancelled" && "text-muted-foreground line-through",
+                          )}
+                        >
+                          {inv.payee}
+                        </span>
+                        <PrivateMark spaceId={inv.space_id} />
+                        <span className={cn("mt-0.5 block text-sm", toneClass[due.tone])}>
+                          {due.text}
+                        </span>
+                      </span>
+                      <span className="numeral shrink-0 text-lg tabular-nums">
+                        {formatMoney(inv.amount_minor, inv.currency, i18n.language)}
+                      </span>
+                    </button>
+                    {inv.status === "open" && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                        aria-label={`${t("invoices.markPaid")}: ${inv.payee}`}
+                        onClick={() =>
+                          pay.mutate(
+                            { id: inv.id },
+                            {
+                              onSuccess: () => toast.success(t("invoices.paidToast")),
+                              onError: (e) => toast.error(errorMessage(e, t)),
+                            },
+                          )
+                        }
+                      >
+                        <Check />
+                      </Button>
+                    )}
+                  </li>
+                </ItemMenu>
               );
             })}
           </ul>
         )}
       </section>
 
+      {share.dialog}
       <InvoiceSheet
         invoice={open === "new" ? null : open}
         isNew={open === "new"}
@@ -326,6 +347,8 @@ function InvoiceSheet({
     notes: "",
   };
   const [f, setF] = useState(empty);
+  const defaultSpace = useDefaultSpace();
+  const [space, setSpace] = useState<Space>(defaultSpace);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the target changes
   useEffect(() => {
@@ -344,6 +367,7 @@ function InvoiceSheet({
           }
         : { ...empty },
     );
+    setSpace(defaultSpace);
   }, [invoice, isNew]);
 
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
@@ -371,7 +395,7 @@ function InvoiceSheet({
         { onSuccess: (inv) => (setCurrent(inv), toast.success(t("settings.saved"))), onError },
       );
     } else {
-      create.mutate(body, { onSuccess: onClose, onError });
+      create.mutate({ ...body, space }, { onSuccess: onClose, onError });
     }
   };
 
@@ -495,6 +519,9 @@ function InvoiceSheet({
                 className="min-h-16 rounded-xl"
               />
             </div>
+            {!current && (
+              <SpacePicker value={space} onChange={setSpace} className="sm:col-span-2" />
+            )}
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button
                 type="submit"

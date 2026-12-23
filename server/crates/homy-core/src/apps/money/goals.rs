@@ -16,9 +16,9 @@ use uuid::Uuid;
 pub struct Goal {
     pub id: Uuid,
     pub name: String,
-    /// Mine (the member's own goal) or Family.
+    /// `mine`, `family`, or the id of the shared space it is in.
     pub space: Space,
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     pub target_minor: i64,
     pub currency: String,
     pub target_date: Option<NaiveDate>,
@@ -44,7 +44,7 @@ pub struct Goal {
 struct Row {
     id: Uuid,
     name: String,
-    owner_id: Option<Uuid>,
+    space_id: Uuid,
     target_minor: i64,
     currency: String,
     target_date: Option<NaiveDate>,
@@ -88,7 +88,7 @@ pub struct UpdateGoal {
 /// Goals the viewer sees; the account (and its balance) only when the viewer sees it too.
 fn select(filter: &str) -> String {
     format!(
-        "SELECT g.id, g.name, g.owner_id, g.target_minor, g.currency, g.target_date,
+        "SELECT g.id, g.name, g.space_id, g.target_minor, g.currency, g.target_date,
                 a.id AS account_id, a.name AS account_name, g.saved_minor,
                 b.balance_minor, b.as_of AS balance_as_of, g.created_at, g.updated_at
          FROM money_goals g
@@ -97,8 +97,8 @@ fn select(filter: &str) -> String {
                              WHERE account_id = a.id ORDER BY as_of DESC, created_at DESC LIMIT 1) b
            ON true
          WHERE g.household_id = $1 AND {} {filter}",
-        Viewer::sql("a.owner_id", 2),
-        Viewer::sql("g.owner_id", 2),
+        Viewer::sql("a.space_id", 2),
+        Viewer::sql("g.space_id", 2),
     )
 }
 
@@ -107,7 +107,7 @@ fn months_between(today: NaiveDate, date: NaiveDate) -> i64 {
     (date.year() as i64 - today.year() as i64) * 12 + date.month() as i64 - today.month() as i64
 }
 
-fn goal(r: Row, today: NaiveDate) -> Goal {
+fn goal(v: &Viewer, r: Row, today: NaiveDate) -> Goal {
     let (saved, as_of) = match (r.account_id, r.balance_minor) {
         (Some(_), Some(b)) => (b, r.balance_as_of),
         (Some(_), None) => (0, None),
@@ -126,8 +126,8 @@ fn goal(r: Row, today: NaiveDate) -> Goal {
     Goal {
         id: r.id,
         name: r.name,
-        space: Space::of(r.owner_id),
-        owner_id: r.owner_id,
+        space: v.space_of(r.space_id),
+        space_id: r.space_id,
         target_minor: r.target_minor,
         currency: r.currency,
         target_date: r.target_date,
@@ -149,7 +149,7 @@ pub async fn list(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Vec<Goal>
         .bind(v.bind())
         .fetch_all(db)
         .await?;
-    Ok(rows.into_iter().map(|r| goal(r, today)).collect())
+    Ok(rows.into_iter().map(|r| goal(v, r, today)).collect())
 }
 
 pub async fn get(db: &PgPool, v: &Viewer, id: Uuid, today: NaiveDate) -> Result<Goal> {
@@ -160,7 +160,7 @@ pub async fn get(db: &PgPool, v: &Viewer, id: Uuid, today: NaiveDate) -> Result<
         .fetch_optional(db)
         .await?
         .ok_or_else(|| Error::not_found("goal"))?;
-    Ok(goal(r, today))
+    Ok(goal(v, r, today))
 }
 
 fn clean_name(name: &str) -> Result<String> {
@@ -185,18 +185,18 @@ fn check_saved(s: i64) -> Result<()> {
     Ok(())
 }
 
-/// The account a goal follows: one the viewer sees, and only into a space that is not wider than
-/// the account's (a Family goal cannot show a member's own account).
+/// The account a goal follows: one the viewer sees, in the goal's space or in Family, so a goal
+/// never shows an account to people who don't see it.
 async fn check_account(
     db: &PgPool,
     v: &Viewer,
     id: Uuid,
-    owner: Option<Uuid>,
+    owner: Uuid,
 ) -> Result<accounts::Account> {
     let a = accounts::get_account(db, v, id).await?;
-    if a.owner_id.is_some() && owner.is_none() {
+    if a.space_id != owner && !v.is_family(a.space_id) {
         return Err(Error::validation(
-            "a Family goal can only follow a Family account",
+            "a goal can only follow an account of its own space or of the Family",
         ));
     }
     Ok(a)
@@ -207,7 +207,7 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewGoal, today: NaiveDate) -
     check_target(input.target_minor)?;
     let saved = input.saved_minor.unwrap_or(0);
     check_saved(saved)?;
-    let owner = v.owner_for(input.space.unwrap_or_default());
+    let owner = v.resolve(db, input.space.unwrap_or_default()).await?;
     let account = match input.account_id {
         Some(id) => Some(check_account(db, v, id, owner).await?),
         None => None,
@@ -224,7 +224,7 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewGoal, today: NaiveDate) -
     };
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO money_goals (id, household_id, owner_id, name, target_minor, currency,
+        "INSERT INTO money_goals (id, household_id, space_id, name, target_minor, currency,
             target_date, account_id, saved_minor, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
@@ -251,6 +251,7 @@ pub async fn update(
     today: NaiveDate,
 ) -> Result<Goal> {
     let current = get(db, v, id, today).await?;
+    v.require_edit(current.space_id)?;
     let name = match &input.name {
         Some(n) => clean_name(n)?,
         None => current.name.clone(),
@@ -258,8 +259,8 @@ pub async fn update(
     let target = input.target_minor.unwrap_or(current.target_minor);
     check_target(target)?;
     let owner = match input.space {
-        Some(s) => v.owner_for(s),
-        None => current.owner_id,
+        Some(s) => v.resolve(db, s).await?,
+        None => current.space_id,
     };
     // The stored account, even one the viewer no longer sees, stays unless they change it.
     let stored: Option<Uuid> =
@@ -280,7 +281,7 @@ pub async fn update(
     let target_date = input.target_date.unwrap_or(current.target_date);
     sqlx::query(
         "UPDATE money_goals SET name = $2, target_minor = $3, target_date = $4, account_id = $5,
-            saved_minor = coalesce($6, saved_minor), owner_id = $7, updated_at = now()
+            saved_minor = coalesce($6, saved_minor), space_id = $7, updated_at = now()
          WHERE id = $1",
     )
     .bind(id)
@@ -296,9 +297,10 @@ pub async fn update(
 }
 
 pub async fn delete(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    crate::spaces::editable_space(db, v, "money_goals", id).await?;
     let r = sqlx::query(&format!(
         "DELETE FROM money_goals g WHERE g.household_id = $1 AND {} AND g.id = $3",
-        Viewer::sql("g.owner_id", 2)
+        Viewer::sql("g.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -319,7 +321,7 @@ mod tests {
         Row {
             id: Uuid::nil(),
             name: "Trip".into(),
-            owner_id: None,
+            space_id: Uuid::nil(),
             target_minor: target,
             currency: "CHF".into(),
             target_date: date,
@@ -337,6 +339,7 @@ mod tests {
     fn monthly_amount_counts_the_target_month() {
         let today = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
         let g = goal(
+            &Viewer::system(Uuid::nil()),
             row(300_000, 60_000, NaiveDate::from_ymd_opt(2026, 3, 31)),
             today,
         );
@@ -344,9 +347,17 @@ mod tests {
         assert_eq!(g.monthly_needed_minor, Some(80_000));
         assert_eq!(g.percent, 20);
         assert_eq!(g.months_left, Some(2));
-        let done = goal(row(100, 150, NaiveDate::from_ymd_opt(2026, 3, 31)), today);
+        let done = goal(
+            &Viewer::system(Uuid::nil()),
+            row(100, 150, NaiveDate::from_ymd_opt(2026, 3, 31)),
+            today,
+        );
         assert_eq!((done.percent, done.monthly_needed_minor), (100, None));
-        let past = goal(row(100, 0, NaiveDate::from_ymd_opt(2025, 12, 1)), today);
+        let past = goal(
+            &Viewer::system(Uuid::nil()),
+            row(100, 0, NaiveDate::from_ymd_opt(2025, 12, 1)),
+            today,
+        );
         assert_eq!(past.monthly_needed_minor, Some(100));
     }
 }

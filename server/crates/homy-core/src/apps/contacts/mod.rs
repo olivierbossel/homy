@@ -1,7 +1,7 @@
 //! Address books and contacts: the standard vCard fields with photos, linked activity, birthdays,
 //! vCard, duplicates, copy and move.
 //!
-//! Every contact belongs to an address book ([`books`]) and carries its book's `owner_id`, so the
+//! Every contact belongs to an address book ([`books`]) and carries its book's `space_id`, so the
 //! space rules of [`crate::spaces`] apply: Family books are everyone's, a member's own books only
 //! theirs (and their supervisors').
 
@@ -42,7 +42,7 @@ pub struct Contact {
     pub id: Uuid,
     pub address_book_id: Uuid,
     /// The book's owner: `None` for a Family book.
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     pub uid: String,
     /// `person` or `organization`.
     pub kind: String,
@@ -754,7 +754,7 @@ fn like(term: &str) -> String {
 
 // ---------------------------------------------------------------- reading
 
-const COLUMNS: &str = "c.id, c.address_book_id, c.owner_id, c.uid, c.kind, c.name, c.prefix, \
+const COLUMNS: &str = "c.id, c.address_book_id, c.space_id, c.uid, c.kind, c.name, c.prefix, \
     c.given_name, c.middle_name, c.family_name, c.suffix, c.nickname, c.phonetic_given, \
     c.phonetic_family, c.organization, c.department, c.job_title, c.emails, c.phones, c.urls, \
     c.addresses, c.ims AS profiles, c.related, c.dates, c.birthday, c.notes, c.tags, c.favorite, \
@@ -765,7 +765,7 @@ const FROM: &str = "contacts c LEFT JOIN contact_photos p ON p.contact_id = c.id
 pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Contact> {
     sqlx::query_as::<_, Contact>(&format!(
         "SELECT {COLUMNS} FROM {FROM} WHERE c.id = $1 AND c.household_id = $2 AND {}",
-        Viewer::sql("c.owner_id", 3)
+        Viewer::sql("c.space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -805,7 +805,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: ContactQuery) -> Result<Vec<Contac
            AND ($8::text IS NULL OR $8 = ANY(c.tags))
          ORDER BY lower(c.name)
          LIMIT 5000",
-        Viewer::sql("c.owner_id", 5)
+        Viewer::sql("c.space_id", 5)
     ))
     .bind(v.household_id)
     .bind(q.favorite)
@@ -825,7 +825,7 @@ pub async fn closed_to_agents(db: &PgPool, v: &Viewer) -> Result<Vec<Uuid>> {
     Ok(sqlx::query_scalar(&format!(
         "SELECT c.id FROM contacts c JOIN address_books b ON b.id = c.address_book_id
          WHERE c.household_id = $1 AND b.agent_access = 'none' AND {}",
-        Viewer::sql("c.owner_id", 2)
+        Viewer::sql("c.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -944,7 +944,7 @@ async fn insert_named(
     vcard: Option<&str>,
 ) -> Result<()> {
     let sql = format!(
-        "INSERT INTO contacts (id, household_id, address_book_id, owner_id, uid, dav_name, vcard,
+        "INSERT INTO contacts (id, household_id, address_book_id, space_id, uid, dav_name, vcard,
                                {DATA_COLUMNS})
          VALUES ($1, $2, $3, $4, $5, $6, $7, {})",
         data_params(8)
@@ -953,7 +953,7 @@ async fn insert_named(
         .bind(id)
         .bind(household_id)
         .bind(book.id)
-        .bind(book.owner_id)
+        .bind(book.space_id)
         .bind(uid)
         .bind(dav_name)
         .bind(vcard);
@@ -1179,7 +1179,7 @@ pub async fn move_to(db: &PgPool, v: &Viewer, id: Uuid, to: Uuid) -> Result<Cont
         .await
         .is_err();
     sqlx::query(
-        "UPDATE contacts c SET address_book_id = $2, owner_id = $3,
+        "UPDATE contacts c SET address_book_id = $2, space_id = $3,
                 uid = CASE WHEN $4 THEN id::text || '@homy' ELSE uid END,
                 user_id = CASE WHEN $5 THEN NULL ELSE user_id END,
                 dav_name = CASE WHEN EXISTS (SELECT 1 FROM contacts o
@@ -1190,7 +1190,7 @@ pub async fn move_to(db: &PgPool, v: &Viewer, id: Uuid, to: Uuid) -> Result<Cont
     )
     .bind(id)
     .bind(book.id)
-    .bind(book.owner_id)
+    .bind(book.space_id)
     .bind(uid_taken)
     .bind(member_taken)
     .execute(db)
@@ -1287,7 +1287,7 @@ pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<ContactDuplicates
              ON a.address_book_id = b.address_book_id AND a.id < b.id AND a.kind = b.kind
          WHERE similarity(lower(a.name), lower(b.name)) >= 0.8
          LIMIT 2000",
-        Viewer::sql("c.owner_id", 2)
+        Viewer::sql("c.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -1385,36 +1385,42 @@ async fn all_activity(
             events: vec![],
         });
     }
-    let invoices = sqlx::query_as::<_, LinkedInvoice>(
+    let invoices = sqlx::query_as::<_, LinkedInvoice>(&format!(
         "SELECT id, payee, amount_minor, currency, due_date, status, paid_on FROM invoices
-         WHERE household_id = $1 AND payee ILIKE ANY($2)
+         WHERE household_id = $1 AND payee ILIKE ANY($2) AND {}
          ORDER BY coalesce(due_date, issue_date, created_at::date) DESC
          LIMIT $3",
-    )
+        Viewer::sql("space_id", 4)
+    ))
     .bind(household_id)
     .bind(&terms)
     .bind(ACTIVITY_LIMIT)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let paid: Vec<(String, i64)> = sqlx::query_as(
+    let paid: Vec<(String, i64)> = sqlx::query_as(&format!(
         "SELECT currency, sum(amount_minor)::bigint FROM invoices
          WHERE household_id = $1 AND payee ILIKE ANY($2) AND status = 'paid'
-           AND coalesce(paid_on, due_date, created_at::date) > $3
+           AND coalesce(paid_on, due_date, created_at::date) > $3 AND {}
          GROUP BY currency",
-    )
+        Viewer::sql("space_id", 4)
+    ))
     .bind(household_id)
     .bind(&terms)
     .bind(today - Days::new(365))
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let subscriptions = sqlx::query_as::<_, LinkedSubscription>(
+    let subscriptions = sqlx::query_as::<_, LinkedSubscription>(&format!(
         "SELECT id, name, amount_minor, currency, interval, interval_count, status
-         FROM subscriptions WHERE household_id = $1 AND name ILIKE ANY($2)
+         FROM subscriptions WHERE household_id = $1 AND name ILIKE ANY($2) AND {}
          ORDER BY status = 'cancelled', lower(name) LIMIT $3",
-    )
+        Viewer::sql("space_id", 4)
+    ))
     .bind(household_id)
     .bind(&terms)
     .bind(ACTIVITY_LIMIT)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     let documents = sqlx::query_as::<_, LinkedDocument>(&format!(
@@ -1422,7 +1428,7 @@ async fn all_activity(
          WHERE household_id = $1 AND {}
            AND (title ILIKE ANY($2) OR left(content_text, 2000) ILIKE ANY($2))
          ORDER BY coalesce(doc_date, created_at::date) DESC LIMIT $3",
-        Viewer::sql("owner_id", 4)
+        Viewer::sql("space_id", 4)
     ))
     .bind(household_id)
     .bind(&terms)
@@ -1435,7 +1441,7 @@ async fn all_activity(
          WHERE household_id = $1 AND {} AND (title ILIKE ANY($2) OR location ILIKE ANY($2))
            AND (ends_at >= $3 OR rrule IS NOT NULL)
          ORDER BY starts_at LIMIT $4",
-        Viewer::sql("owner_id", 5)
+        Viewer::sql("space_id", 5)
     ))
     .bind(household_id)
     .bind(&terms)
@@ -1472,12 +1478,12 @@ pub async fn birthday_items(
     tz: Tz,
 ) -> Result<Vec<Occurrence>> {
     let rows: Vec<(Uuid, String, NaiveDate, Option<Uuid>)> = sqlx::query_as(&format!(
-        "SELECT c.id, c.name, c.birthday, c.owner_id FROM contacts c
+        "SELECT c.id, c.name, c.birthday, c.space_id FROM contacts c
          WHERE c.household_id = $1 AND c.birthday IS NOT NULL AND {} AND {}
            AND NOT EXISTS (SELECT 1 FROM address_book_hidden h
                            WHERE h.address_book_id = c.address_book_id AND h.user_id = $5)",
-        Viewer::sql("c.owner_id", 2),
-        Scope::sql("c.owner_id", 3)
+        Viewer::sql("c.space_id", 2),
+        Scope::sql("c.space_id", 3)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -1511,7 +1517,7 @@ pub async fn birthday_items(
                 amount_minor: None,
                 currency: None,
                 age: (b.year() != NO_YEAR).then(|| year - b.year()),
-                owner_id: owner,
+                space_id: owner,
                 calendar_id: None,
                 color: None,
                 invited: false,

@@ -1,16 +1,69 @@
-//! Personal and shared spaces.
+//! Spaces: every item lives in exactly one.
 //!
-//! Documents, folders, events, shopping lists, inbox items and files carry an `owner_id`: NULL
-//! puts them in the shared Family space, a member's id in that member's own space. A member sees
-//! the Family space, their own space, and the spaces of the children they supervise (owner and
-//! admins). Everything else answers as if it did not exist.
+//! A household has one Family space (every member), one personal space per member, and shared
+//! spaces of chosen members (`space_members`, with an `edit` or `read` role). Items carry a
+//! `space_id`. A member sees Family, their personal space, the shared spaces they belong to, and
+//! (owner and admins) the personal spaces of child members. Everything else answers as if it did
+//! not exist.
 
 use crate::auth::AuthContext;
 use crate::{Error, Result};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
+
+/// The spaces a member reaches, loaded once per request.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Access {
+    pub family: Uuid,
+    pub personal: Uuid,
+    /// Every space the member sees.
+    pub visible: Vec<Uuid>,
+    /// The spaces the member may add to and change items in.
+    pub editable: Vec<Uuid>,
+}
+
+/// Load what a member reaches. `supervised` are the children whose personal spaces they see.
+pub async fn access(
+    db: &PgPool,
+    household_id: Uuid,
+    user_id: Uuid,
+    supervised: &[Uuid],
+) -> Result<Access> {
+    let rows: Vec<(Uuid, String, Option<Uuid>, Option<String>)> = sqlx::query_as(
+        "SELECT s.id, s.kind, s.owner_user_id, m.role
+         FROM spaces s
+         LEFT JOIN space_members m ON m.space_id = s.id AND m.user_id = $2
+         WHERE s.household_id = $1 AND s.archived_at IS NULL
+           AND (s.kind = 'family'
+                OR (s.kind = 'personal' AND (s.owner_user_id = $2 OR s.owner_user_id = ANY($3)))
+                OR m.user_id IS NOT NULL)",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .bind(supervised)
+    .fetch_all(db)
+    .await?;
+    let mut a = Access::default();
+    for (id, kind, owner, role) in rows {
+        a.visible.push(id);
+        match kind.as_str() {
+            "family" => a.family = id,
+            "personal" if owner == Some(user_id) => a.personal = id,
+            _ => {}
+        }
+        if kind != "shared" || role.as_deref() == Some("edit") {
+            a.editable.push(id);
+        }
+    }
+    if a.family.is_nil() || a.personal.is_nil() {
+        return Err(Error::internal(format!(
+            "member {user_id} has no Family or personal space"
+        )));
+    }
+    Ok(a)
+}
 
 /// Whose items a request may see.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,18 +71,29 @@ pub struct Viewer {
     pub household_id: Uuid,
     /// The member, or `None` for the system (jobs), which sees everything.
     pub user_id: Option<Uuid>,
-    /// The member's own id plus the children they supervise.
-    owners: Vec<Uuid>,
+    /// `None` for the system.
+    access: Option<Access>,
 }
 
 impl Viewer {
     pub fn of(ctx: &AuthContext) -> Self {
-        let mut owners = vec![ctx.user_id];
-        owners.extend(ctx.supervised.iter().copied());
         Viewer {
             household_id: ctx.household_id,
             user_id: Some(ctx.user_id),
-            owners,
+            access: Some(ctx.spaces.clone()),
+        }
+    }
+
+    /// A member acting outside a request (a chat, a job). Someone who is no longer a member is
+    /// seen as the system.
+    pub async fn member(db: &PgPool, household_id: Uuid, user_id: Option<Uuid>) -> Result<Self> {
+        let Some(user_id) = user_id else {
+            return Ok(Viewer::system(household_id));
+        };
+        match crate::members::context(db, household_id, user_id).await {
+            Ok(ctx) => Ok(Viewer::of(&ctx)),
+            Err(Error::NotFound(_)) => Ok(Viewer::system(household_id)),
+            Err(e) => Err(e),
         }
     }
 
@@ -38,61 +102,175 @@ impl Viewer {
         Viewer {
             household_id,
             user_id: None,
-            owners: vec![],
+            access: None,
         }
     }
 
-    /// SQL that is true when `col` (an `owner_id` column) is visible; binds one parameter, `$n`,
+    /// SQL that is true when `col` (a `space_id` column) is visible; binds one parameter, `$n`,
     /// with [`Viewer::bind`].
     pub fn sql(col: &str, n: usize) -> String {
-        format!("({col} IS NULL OR ${n}::uuid[] IS NULL OR {col} = ANY(${n}::uuid[]))")
+        format!("(${n}::uuid[] IS NULL OR {col} = ANY(${n}::uuid[]))")
     }
 
     /// The value for the parameter of [`Viewer::sql`]: `None` sees everything.
     pub fn bind(&self) -> Option<Vec<Uuid>> {
-        self.user_id.map(|_| self.owners.clone())
+        self.access.as_ref().map(|a| a.visible.clone())
+    }
+
+    pub fn can_see(&self, space: Uuid) -> bool {
+        self.access
+            .as_ref()
+            .is_none_or(|a| a.visible.contains(&space))
+    }
+
+    pub fn can_edit(&self, space: Uuid) -> bool {
+        self.access
+            .as_ref()
+            .is_none_or(|a| a.editable.contains(&space))
+    }
+
+    /// Whether `space` is the Family space (always false for the system, which doesn't know).
+    pub fn is_family(&self, space: Uuid) -> bool {
+        self.access.as_ref().is_some_and(|a| a.family == space)
+    }
+
+    /// How the assistant names a space: `family`, `mine`, or `shared` (someone else's or a
+    /// shared space).
+    pub fn word(&self, space: Uuid) -> &'static str {
+        match &self.access {
+            Some(a) if a.family == space => "family",
+            Some(a) if a.personal == space => "mine",
+            _ => "shared",
+        }
+    }
+
+    /// A space id as the member names it: `family`, `mine`, or the id.
+    pub fn space_of(&self, space: Uuid) -> Space {
+        match &self.access {
+            Some(a) if a.family == space => Space::Family,
+            Some(a) if a.personal == space => Space::Mine,
+            _ => Space::Id(space),
+        }
+    }
+
+    /// The member's personal space (`None` for the system).
+    pub fn personal(&self) -> Option<Uuid> {
+        self.access.as_ref().map(|a| a.personal)
+    }
+
+    /// The Family space; the system looks it up.
+    pub async fn family(&self, db: &PgPool) -> Result<Uuid> {
+        match &self.access {
+            Some(a) => Ok(a.family),
+            None => family_of(db, self.household_id).await,
+        }
     }
 
     /// What a list shows for `filter`: All is everything visible, Mine the member's own space,
-    /// Family the shared space.
+    /// Family the shared space, `Id` one space.
     pub fn scope(&self, filter: Option<SpaceFilter>) -> Scope {
-        match (filter.unwrap_or_default(), self.user_id) {
-            (SpaceFilter::All, _) => Scope {
-                family: true,
-                owners: self.bind(),
-            },
-            (SpaceFilter::Mine, Some(u)) => Scope {
-                family: false,
-                owners: Some(vec![u]),
-            },
-            (SpaceFilter::Mine, None) => Scope {
-                family: false,
-                owners: None,
-            },
-            (SpaceFilter::Family, _) => Scope {
-                family: true,
-                owners: Some(vec![]),
-            },
+        let spaces = match (filter.unwrap_or_default(), &self.access) {
+            (SpaceFilter::All, a) => a.as_ref().map(|a| a.visible.clone()),
+            (SpaceFilter::Mine, Some(a)) => Some(vec![a.personal]),
+            (SpaceFilter::Mine, None) => None,
+            (SpaceFilter::Family, Some(a)) => Some(vec![a.family]),
+            (SpaceFilter::Family, None) => None,
+            (SpaceFilter::Id(id), a) => Some(
+                a.as_ref()
+                    .is_none_or(|a| a.visible.contains(&id))
+                    .then_some(id)
+                    .into_iter()
+                    .collect(),
+            ),
+        };
+        Scope {
+            family: true,
+            owners: spaces,
         }
     }
 
-    pub fn can_see(&self, owner: Option<Uuid>) -> bool {
-        match (owner, self.user_id) {
-            (None, _) | (_, None) => true,
-            (Some(o), Some(_)) => self.owners.contains(&o),
-        }
-    }
-
-    /// The owner of a new item in `space`: the member for Mine, `None` for Family.
-    pub fn owner_for(&self, space: Space) -> Option<Uuid> {
+    /// The space a new item goes to. `Mine` is the member's personal space; another space must
+    /// be one the member can edit (403 when they only read it, 404 when they don't see it).
+    pub async fn resolve(&self, db: &PgPool, space: Space) -> Result<Uuid> {
         match space {
-            Space::Mine => self.user_id,
-            Space::Family => None,
+            Space::Family => self.family(db).await,
+            Space::Mine => self
+                .personal()
+                .ok_or_else(|| Error::validation("the system has no personal space")),
+            Space::Id(id) => {
+                let found: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM spaces WHERE id = $1 AND household_id = $2 AND archived_at IS NULL",
+                )
+                .bind(id)
+                .bind(self.household_id)
+                .fetch_optional(db)
+                .await?;
+                if found.is_none() || !self.can_see(id) {
+                    return Err(Error::not_found("space"));
+                }
+                if !self.can_edit(id) {
+                    return Err(Error::Forbidden("you can only read this space".into()));
+                }
+                Ok(id)
+            }
+        }
+    }
+
+    /// Check the member may change items in `space` (403 for a read-only member).
+    pub fn require_edit(&self, space: Uuid) -> Result<()> {
+        if self.can_edit(space) {
+            Ok(())
+        } else {
+            Err(Error::Forbidden("you can only read this space".into()))
         }
     }
 }
 
-/// The rows a list shows: the Family space or not, and which members' spaces (`None` = all).
+/// A space's kind (`family`, `personal`, `shared`) and, for a personal space, whose it is.
+pub async fn kind_of(db: &PgPool, space: Uuid) -> Result<(String, Option<Uuid>)> {
+    sqlx::query_as("SELECT kind, owner_user_id FROM spaces WHERE id = $1")
+        .bind(space)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| Error::not_found("space"))
+}
+
+/// Whose quota a file in `space` uploaded by `uploader` counts against: the Family's (`None`)
+/// for Family, the owner's for a personal space, the uploader's for a shared space.
+pub async fn quota_bucket(
+    db: &PgPool,
+    space: Uuid,
+    uploader: Option<Uuid>,
+) -> Result<Option<Uuid>> {
+    let (kind, owner) = kind_of(db, space).await?;
+    Ok(match kind.as_str() {
+        "family" => None,
+        "personal" => owner,
+        _ => uploader.or(owner),
+    })
+}
+
+pub async fn family_of(db: &PgPool, household_id: Uuid) -> Result<Uuid> {
+    sqlx::query_scalar("SELECT id FROM spaces WHERE household_id = $1 AND kind = 'family'")
+        .bind(household_id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| Error::not_found("household"))
+}
+
+pub async fn personal_of(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<Uuid> {
+    sqlx::query_scalar(
+        "SELECT id FROM spaces WHERE household_id = $1 AND kind = 'personal' AND owner_user_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| Error::not_found("member"))
+}
+
+/// The rows a list shows: which spaces (`None` = all). `family` is kept so call sites bind two
+/// parameters, as they always did; it is always true.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scope {
     pub family: bool,
@@ -100,57 +278,111 @@ pub struct Scope {
 }
 
 impl Scope {
-    /// SQL true for rows of `col` (an `owner_id`) in scope; binds `$n` ([`Scope::family`]) and
+    /// SQL true for rows of `col` (a `space_id`) in scope; binds `$n` ([`Scope::family`]) and
     /// `$n+1` ([`Scope::owners`]).
     pub fn sql(col: &str, n: usize) -> String {
         let m = n + 1;
-        format!(
-            "(({col} IS NULL AND ${n}::bool) OR ({col} IS NOT NULL AND (${m}::uuid[] IS NULL OR {col} = ANY(${m}::uuid[]))))"
-        )
+        format!("(${n}::bool AND (${m}::uuid[] IS NULL OR {col} = ANY(${m}::uuid[])))")
     }
 }
 
-/// Where an item lives.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
+/// Where an item goes: the member's personal space, the Family space, or a space by id. Written
+/// `"mine"`, `"family"` or the space's id.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Space {
     /// Only the member (and, for a child, the owner and admins).
     Mine,
     /// Everyone in the household.
     #[default]
     Family,
+    /// A space by id: a shared space, or a personal or Family space named by id.
+    Id(Uuid),
 }
 
 impl Space {
-    pub fn of(owner: Option<Uuid>) -> Self {
-        if owner.is_some() {
-            Space::Mine
-        } else {
-            Space::Family
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "mine" => Some(Space::Mine),
+            "family" => Some(Space::Family),
+            other => Uuid::parse_str(other).ok().map(Space::Id),
         }
     }
 }
 
-/// Filter of list endpoints: everything visible, my own space, or the Family space.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
+impl Serialize for Space {
+    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        match self {
+            Space::Mine => s.serialize_str("mine"),
+            Space::Family => s.serialize_str("family"),
+            Space::Id(id) => s.serialize_str(&id.to_string()),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Space {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        Space::parse(&s).ok_or_else(|| {
+            serde::de::Error::custom("space must be \"mine\", \"family\" or a space id")
+        })
+    }
+}
+
+impl utoipa::PartialSchema for Space {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        utoipa::openapi::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::String)
+            .description(Some("`mine`, `family`, or a space id"))
+            .into()
+    }
+}
+impl ToSchema for Space {}
+
+/// Filter of list endpoints: everything visible, my own space, the Family space, or one space.
+/// Written `"all"`, `"mine"`, `"family"` or the space's id.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SpaceFilter {
     #[default]
     All,
     Mine,
     Family,
+    Id(Uuid),
 }
 
-impl SpaceFilter {
-    /// Extra SQL for the filter on `col`, binding `$n` to the member id (always bound).
-    pub fn sql(self, col: &str, n: usize) -> String {
+impl<'de> Deserialize<'de> for SpaceFilter {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        Ok(match s.as_str() {
+            "all" => SpaceFilter::All,
+            "mine" => SpaceFilter::Mine,
+            "family" => SpaceFilter::Family,
+            other => SpaceFilter::Id(Uuid::parse_str(other).map_err(|_| {
+                serde::de::Error::custom("space must be all, mine, family or a space id")
+            })?),
+        })
+    }
+}
+
+impl Serialize for SpaceFilter {
+    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
         match self {
-            SpaceFilter::All => "TRUE".into(),
-            SpaceFilter::Mine => format!("{col} IS NOT DISTINCT FROM ${n}::uuid"),
-            SpaceFilter::Family => format!("{col} IS NULL"),
+            SpaceFilter::All => s.serialize_str("all"),
+            SpaceFilter::Mine => s.serialize_str("mine"),
+            SpaceFilter::Family => s.serialize_str("family"),
+            SpaceFilter::Id(id) => s.serialize_str(&id.to_string()),
         }
     }
 }
+
+impl utoipa::PartialSchema for SpaceFilter {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        utoipa::openapi::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::String)
+            .description(Some("`all`, `mine`, `family`, or a space id"))
+            .into()
+    }
+}
+impl ToSchema for SpaceFilter {}
 
 /// The member's default space for new items, from their preferences (Family when unset).
 pub async fn default_space(db: &PgPool, user_id: Option<Uuid>) -> Result<Space> {
@@ -164,138 +396,768 @@ pub async fn default_space(db: &PgPool, user_id: Option<Uuid>) -> Result<Space> 
     })
 }
 
-/// The `owner_id` of a row, if the row exists in this household and the viewer can see it.
-/// `table` is a constant from the caller, never user input.
-/// Where an item `actor` puts in `space` goes: `(owner, awaiting approval)`. A member whose uploads
-/// need approval keeps a Family item in their own space until a guardian shares it.
-pub async fn place(
+/// Where an item `viewer` puts in `space` goes: `(space, waiting for)`. A member whose uploads
+/// need approval keeps an item meant for another space in their own space until a guardian
+/// shares it; the second value is then the space it waits for.
+pub async fn place(db: &PgPool, viewer: &Viewer, space: Space) -> Result<(Uuid, Option<Uuid>)> {
+    let target = viewer.resolve(db, space).await?;
+    let (Some(actor), Some(personal)) = (viewer.user_id, viewer.personal()) else {
+        return Ok((target, None));
+    };
+    if target == personal || !needs_approval(db, viewer.household_id, actor).await? {
+        return Ok((target, None));
+    }
+    Ok((personal, Some(target)))
+}
+
+/// [`place`] for an actor known only by id (a chat, a job); `None` is the system.
+pub async fn place_as(
     db: &PgPool,
     household_id: Uuid,
     actor: Option<Uuid>,
     space: Space,
-) -> Result<(Option<Uuid>, bool)> {
-    let Some(actor) = actor else {
-        return Ok((None, false));
-    };
-    if space == Space::Mine {
-        return Ok((Some(actor), false));
-    }
+) -> Result<(Uuid, Option<Uuid>)> {
+    let v = Viewer::member(db, household_id, actor).await?;
+    place(db, &v, space).await
+}
+
+async fn needs_approval(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<bool> {
     let wait: Option<bool> = sqlx::query_scalar(
         "SELECT uploads_need_approval FROM household_members WHERE household_id = $1 AND user_id = $2",
     )
     .bind(household_id)
-    .bind(actor)
+    .bind(user_id)
     .fetch_optional(db)
     .await?;
-    Ok(if wait == Some(true) {
-        (Some(actor), true)
-    } else {
-        (None, false)
-    })
+    Ok(wait == Some(true))
 }
 
-/// Mark an uploaded document or photo as waiting for a guardian (or not).
-pub(crate) async fn set_awaiting(db: &PgPool, table: &str, id: Uuid, wait: bool) -> Result<()> {
+/// Mark an uploaded document or photo as waiting for a guardian to share it to `space` (or not).
+pub(crate) async fn set_awaiting(
+    db: &PgPool,
+    table: &str,
+    id: Uuid,
+    space: Option<Uuid>,
+) -> Result<()> {
     debug_assert!(matches!(table, "documents" | "photos"));
     sqlx::query(&format!(
-        "UPDATE {table} SET family_requested_at = CASE WHEN $2 THEN now() END WHERE id = $1"
+        "UPDATE {table} SET family_requested_at = CASE WHEN $2::uuid IS NOT NULL THEN now() END,
+                            requested_space_id = $2
+         WHERE id = $1"
     ))
     .bind(id)
-    .bind(wait)
+    .bind(space)
     .execute(db)
     .await?;
     Ok(())
 }
 
-pub(crate) async fn visible_owner(
+fn not_found(table: &str) -> Error {
+    Error::not_found(match table {
+        "documents" => "document",
+        "folders" => "folder",
+        "events" => "event",
+        "shopping_lists" => "list",
+        "inbox_items" => "inbox item",
+        "photos" => "photo",
+        "albums" => "album",
+        "accounts" => "account",
+        "calendars" => "calendar",
+        "address_books" => "address book",
+        "contacts" => "contact",
+        "invoices" => "invoice",
+        "subscriptions" => "subscription",
+        "money_goals" => "goal",
+        _ => "item",
+    })
+}
+
+/// The `space_id` of a row, if the row exists in this household and the viewer can see it.
+/// `table` is a constant from the caller, never user input.
+pub(crate) async fn visible_space(
     db: &PgPool,
     viewer: &Viewer,
     table: &str,
     id: Uuid,
-) -> Result<Option<Uuid>> {
-    let row: Option<(Option<Uuid>,)> = sqlx::query_as(&format!(
-        "SELECT owner_id FROM {table} WHERE id = $1 AND household_id = $2"
+) -> Result<Uuid> {
+    let row: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT space_id FROM {table} WHERE id = $1 AND household_id = $2"
     ))
     .bind(id)
     .bind(viewer.household_id)
     .fetch_optional(db)
     .await?;
     match row {
-        Some((owner,)) if viewer.can_see(owner) => Ok(owner),
-        _ => Err(Error::not_found(match table {
-            "documents" => "document",
-            "folders" => "folder",
-            "events" => "event",
-            "shopping_lists" => "list",
-            "inbox_items" => "inbox item",
-            "photos" => "photo",
-            "albums" => "album",
-            "accounts" => "account",
-            _ => "item",
-        })),
+        Some(space) if viewer.can_see(space) => Ok(space),
+        _ => Err(not_found(table)),
     }
 }
 
-/// Move an item (and the file behind it, if any) to another space. The viewer must see it; a
-/// supervisor can move a child's items.
-pub(crate) async fn move_owner(
+/// Like [`visible_space`], and the viewer must be able to change items there.
+pub(crate) async fn editable_space(
+    db: &PgPool,
+    viewer: &Viewer,
+    table: &str,
+    id: Uuid,
+) -> Result<Uuid> {
+    let space = visible_space(db, viewer, table, id).await?;
+    viewer.require_edit(space)?;
+    Ok(space)
+}
+
+/// Tables whose rows follow another row's space: (child table, parent column).
+fn followers(table: &str) -> &'static [(&'static str, &'static str)] {
+    match table {
+        "calendars" => &[("events", "calendar_id")],
+        "address_books" => &[("contacts", "address_book_id")],
+        _ => &[],
+    }
+}
+
+/// Move an item (and the files behind it, and the rows that follow it) to another space. The
+/// viewer must see it, and must have created it or be able to edit its current space; the target
+/// must be a space they can edit. A supervisor filing a child's item as "Mine" keeps it the
+/// child's. A member who needs approval asks for it instead of sharing documents and photos.
+pub(crate) async fn move_item(
     db: &PgPool,
     viewer: &Viewer,
     table: &str,
     id: Uuid,
     space: Space,
-) -> Result<()> {
-    let current = visible_owner(db, viewer, table, id).await?;
-    // Moving keeps a child's item theirs when a supervisor files it as "Mine".
-    let mut owner = match (space, current) {
-        (Space::Family, _) => None,
-        (Space::Mine, Some(o)) => Some(o),
-        (Space::Mine, None) => viewer.user_id,
+) -> Result<Uuid> {
+    let current = visible_space(db, viewer, table, id).await?;
+    if !viewer.can_edit(current) {
+        let creator: Option<Uuid> =
+            sqlx::query_scalar(&format!("SELECT created_by FROM {table} WHERE id = $1"))
+                .bind(id)
+                .fetch_one(db)
+                .await
+                .unwrap_or(None);
+        if creator.is_none() || creator != viewer.user_id {
+            return Err(Error::Forbidden("you can only read this space".into()));
+        }
+    }
+    let mut target = match space {
+        // A guardian keeps a child's private item in the child's space.
+        Space::Mine if is_personal(db, current).await? => current,
+        other => viewer.resolve(db, other).await?,
     };
     if matches!(table, "documents" | "photos") {
-        // A member who needs approval asks for it instead of sharing.
-        let wait = space == Space::Family
-            && current.is_some()
-            && place(db, viewer.household_id, viewer.user_id, space)
-                .await?
-                .1;
+        let wait = match (viewer.user_id, viewer.personal()) {
+            (Some(actor), Some(personal)) if current == personal && target != personal => {
+                needs_approval(db, viewer.household_id, actor).await?
+            }
+            _ => false,
+        };
+        set_awaiting(db, table, id, wait.then_some(target)).await?;
         if wait {
-            owner = current;
+            target = current;
         }
-        set_awaiting(db, table, id, wait).await?;
     }
+    set_space(db, viewer.household_id, table, id, target).await?;
+    Ok(target)
+}
+
+async fn is_personal(db: &PgPool, space: Uuid) -> Result<bool> {
+    let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM spaces WHERE id = $1")
+        .bind(space)
+        .fetch_optional(db)
+        .await?;
+    Ok(kind.as_deref() == Some("personal"))
+}
+
+/// Put a row, its files and the rows that follow it in `space`, and move its files on a
+/// connected storage into the space's folder. No checks: callers check.
+pub(crate) async fn set_space(
+    db: &PgPool,
+    household_id: Uuid,
+    table: &str,
+    id: Uuid,
+    space: Uuid,
+) -> Result<()> {
     sqlx::query(&format!(
-        "UPDATE {table} SET owner_id = $3 WHERE id = $1 AND household_id = $2"
+        "UPDATE {table} SET space_id = $3 WHERE id = $1 AND household_id = $2"
     ))
     .bind(id)
-    .bind(viewer.household_id)
-    .bind(owner)
+    .bind(household_id)
+    .bind(space)
     .execute(db)
     .await?;
+    for (child, col) in followers(table) {
+        sqlx::query(&format!(
+            "UPDATE {child} SET space_id = $3 WHERE {col} = $1 AND household_id = $2"
+        ))
+        .bind(id)
+        .bind(household_id)
+        .bind(space)
+        .execute(db)
+        .await?;
+    }
     if table == "photos" {
         sqlx::query(
-            "UPDATE files f SET owner_id = $3 FROM photos p
+            "UPDATE files f SET space_id = $3 FROM photos p
              WHERE p.id = $1 AND p.household_id = $2 AND f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id, p.motion_file_id, p.video_file_id)",
         )
         .bind(id)
-        .bind(viewer.household_id)
-        .bind(owner)
+        .bind(household_id)
+        .bind(space)
         .execute(db)
         .await?;
     }
     if matches!(table, "documents" | "inbox_items") {
         sqlx::query(&format!(
-            "UPDATE files f SET owner_id = $3 FROM {table} t
+            "UPDATE files f SET space_id = $3 FROM {table} t
              WHERE t.id = $1 AND t.household_id = $2 AND f.id = t.file_id"
         ))
         .bind(id)
-        .bind(viewer.household_id)
-        .bind(owner)
+        .bind(household_id)
+        .bind(space)
         .execute(db)
         .await?;
     }
-    // Files on a connected storage follow into the other space's folder.
-    crate::storage::place::relayout_item(db, viewer.household_id, table, id).await?;
+    crate::storage::place::relayout_item(db, household_id, table, id).await?;
+    Ok(())
+}
+
+// ---------- Managing spaces ----------
+
+/// A space as members see it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SpaceInfo {
+    pub id: Uuid,
+    /// `family`, `personal` or `shared`.
+    pub kind: String,
+    /// Shared spaces only.
+    pub name: Option<String>,
+    /// Personal spaces: whose.
+    pub owner_user_id: Option<Uuid>,
+    /// Shared spaces: who is in it.
+    pub members: Vec<SpaceMember>,
+    /// `edit` or `read`: what the caller may do in it.
+    pub role: String,
+    /// Items in it, all apps together.
+    pub items: i64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SpaceMember {
+    pub user_id: Uuid,
+    pub name: String,
+    pub role: String,
+}
+
+/// Every item table, for counting and emptying spaces.
+pub const ITEM_TABLES: &[&str] = &[
+    "documents",
+    "folders",
+    "events",
+    "calendars",
+    "shopping_lists",
+    "inbox_items",
+    "photos",
+    "albums",
+    "accounts",
+    "money_goals",
+    "address_books",
+    "contacts",
+    "invoices",
+    "subscriptions",
+    "storage_imports",
+];
+
+async fn item_count(db: &PgPool, space: Uuid) -> Result<i64> {
+    let sql = ITEM_TABLES
+        .iter()
+        .map(|t| format!("(SELECT count(*) FROM {t} WHERE space_id = $1)"))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    Ok(sqlx::query_scalar(&format!("SELECT {sql}"))
+        .bind(space)
+        .fetch_one(db)
+        .await?)
+}
+
+/// The spaces the viewer sees.
+pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
+    let rows: Vec<(Uuid, String, Option<String>, Option<Uuid>)> = sqlx::query_as(&format!(
+        "SELECT id, kind, name, owner_user_id FROM spaces
+         WHERE household_id = $1 AND archived_at IS NULL AND {}
+         ORDER BY CASE kind WHEN 'family' THEN 0 WHEN 'personal' THEN 1 ELSE 2 END,
+                  lower(name), created_at",
+        Viewer::sql("id", 2)
+    ))
+    .bind(viewer.household_id)
+    .bind(viewer.bind())
+    .fetch_all(db)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for (id, kind, name, owner_user_id) in rows {
+        let members: Vec<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT m.user_id, u.name, m.role FROM space_members m JOIN users u ON u.id = m.user_id
+             WHERE m.space_id = $1 ORDER BY lower(u.name)",
+        )
+        .bind(id)
+        .fetch_all(db)
+        .await?;
+        out.push(SpaceInfo {
+            id,
+            kind,
+            name,
+            owner_user_id,
+            members: members
+                .into_iter()
+                .map(|(user_id, name, role)| SpaceMember {
+                    user_id,
+                    name,
+                    role,
+                })
+                .collect(),
+            role: if viewer.can_edit(id) { "edit" } else { "read" }.into(),
+            items: item_count(db, id).await?,
+        });
+    }
+    Ok(out)
+}
+
+pub async fn get(db: &PgPool, viewer: &Viewer, id: Uuid) -> Result<SpaceInfo> {
+    list(db, viewer)
+        .await?
+        .into_iter()
+        .find(|s| s.id == id)
+        .ok_or_else(|| Error::not_found("space"))
+}
+
+/// Household members, by id, for checking a member list.
+async fn household_users(db: &PgPool, household_id: Uuid) -> Result<Vec<(Uuid, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT m.user_id, u.name FROM household_members m JOIN users u ON u.id = m.user_id
+         WHERE m.household_id = $1",
+    )
+    .bind(household_id)
+    .fetch_all(db)
+    .await?)
+}
+
+/// The space for exactly `members` (the caller always included): the personal space when alone,
+/// Family when everyone, otherwise the active shared space of exactly those people, created on
+/// first use and named from their first names.
+pub async fn for_members(db: &PgPool, viewer: &Viewer, members: &[Uuid]) -> Result<SpaceInfo> {
+    let me = viewer
+        .user_id
+        .ok_or_else(|| Error::validation("only members share"))?;
+    let all = household_users(db, viewer.household_id).await?;
+    let mut set: Vec<Uuid> = members.to_vec();
+    set.push(me);
+    set.sort();
+    set.dedup();
+    if let Some(stranger) = set.iter().find(|u| !all.iter().any(|(id, _)| id == *u)) {
+        return Err(Error::validation(format!("{stranger} is not a member")));
+    }
+    let id = if set.len() == 1 {
+        viewer.personal().unwrap_or_default()
+    } else if set.len() == all.len() {
+        viewer.family(db).await?
+    } else {
+        let found: Option<Uuid> = sqlx::query_scalar(
+            "SELECT s.id FROM spaces s
+             WHERE s.household_id = $1 AND s.kind = 'shared'
+               AND (SELECT array_agg(user_id ORDER BY user_id) FROM space_members WHERE space_id = s.id) = $2
+             ORDER BY s.created_at LIMIT 1",
+        )
+        .bind(viewer.household_id)
+        .bind(&set)
+        .fetch_optional(db)
+        .await?;
+        match found {
+            Some(id) => id,
+            None => {
+                let mut names: Vec<String> = set
+                    .iter()
+                    .filter_map(|u| all.iter().find(|(id, _)| id == u))
+                    .map(|(_, n)| n.split_whitespace().next().unwrap_or(n).to_string())
+                    .collect();
+                names.sort();
+                let name = join_names(&names);
+                let mut tx = db.begin().await?;
+                let id: Uuid = sqlx::query_scalar(
+                    "INSERT INTO spaces (household_id, kind, name, created_by)
+                     VALUES ($1, 'shared', $2, $3) RETURNING id",
+                )
+                .bind(viewer.household_id)
+                .bind(&name)
+                .bind(me)
+                .fetch_one(&mut *tx)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO space_members (space_id, user_id, role, added_by)
+                     SELECT $1, unnest($2::uuid[]), 'edit', $3",
+                )
+                .bind(id)
+                .bind(&set)
+                .bind(me)
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+                id
+            }
+        }
+    };
+    let mut v = viewer.clone();
+    if let Some(a) = v.access.as_mut()
+        && !a.visible.contains(&id)
+    {
+        a.visible.push(id);
+        a.editable.push(id);
+    }
+    get(db, &v, id).await
+}
+
+fn join_names(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} & {last}", rest.join(", ")),
+    }
+}
+
+/// A shared space the viewer is in, for managing it.
+async fn shared(db: &PgPool, viewer: &Viewer, id: Uuid) -> Result<()> {
+    let kind: Option<String> = sqlx::query_scalar(
+        "SELECT kind FROM spaces WHERE id = $1 AND household_id = $2 AND archived_at IS NULL",
+    )
+    .bind(id)
+    .bind(viewer.household_id)
+    .fetch_optional(db)
+    .await?;
+    match kind.as_deref() {
+        Some("shared") if viewer.can_see(id) => Ok(()),
+        Some(_) if viewer.can_see(id) => Err(Error::validation(
+            "only shared spaces have members and a name",
+        )),
+        _ => Err(Error::not_found("space")),
+    }
+}
+
+pub async fn rename(db: &PgPool, viewer: &Viewer, id: Uuid, name: &str) -> Result<SpaceInfo> {
+    shared(db, viewer, id).await?;
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(Error::validation("a name has 1 to 80 characters"));
+    }
+    sqlx::query("UPDATE spaces SET name = $2 WHERE id = $1")
+        .bind(id)
+        .bind(name)
+        .execute(db)
+        .await?;
+    get(db, viewer, id).await
+}
+
+/// Add a member, or change their role (`edit` or `read`). Editors only.
+pub async fn set_member(
+    db: &PgPool,
+    viewer: &Viewer,
+    id: Uuid,
+    user_id: Uuid,
+    role: &str,
+) -> Result<SpaceInfo> {
+    shared(db, viewer, id).await?;
+    viewer.require_edit(id)?;
+    if !matches!(role, "edit" | "read") {
+        return Err(Error::validation("role is edit or read"));
+    }
+    if !household_users(db, viewer.household_id)
+        .await?
+        .iter()
+        .any(|(u, _)| *u == user_id)
+    {
+        return Err(Error::validation("not a member of this household"));
+    }
+    sqlx::query(
+        "INSERT INTO space_members (space_id, user_id, role, added_by) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (space_id, user_id) DO UPDATE SET role = EXCLUDED.role",
+    )
+    .bind(id)
+    .bind(user_id)
+    .bind(role)
+    .bind(viewer.user_id)
+    .execute(db)
+    .await?;
+    get(db, viewer, id).await
+}
+
+/// Take a member out of a shared space: editors remove anyone, anyone may leave. The last member
+/// leaving an empty space deletes it; a space with items keeps at least one member.
+pub async fn remove_member(db: &PgPool, viewer: &Viewer, id: Uuid, user_id: Uuid) -> Result<()> {
+    shared(db, viewer, id).await?;
+    if viewer.user_id != Some(user_id) {
+        viewer.require_edit(id)?;
+    }
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM space_members WHERE space_id = $1 AND user_id <> $2",
+    )
+    .bind(id)
+    .bind(user_id)
+    .fetch_one(db)
+    .await?;
+    if left == 0 {
+        if item_count(db, id).await? > 0 {
+            return Err(Error::Conflict(
+                "move or delete what is in this space before leaving it".into(),
+            ));
+        }
+        sqlx::query("DELETE FROM spaces WHERE id = $1")
+            .bind(id)
+            .execute(db)
+            .await?;
+        return Ok(());
+    }
+    sqlx::query("DELETE FROM space_members WHERE space_id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user_id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Delete an empty shared space. Editors only.
+pub async fn delete(db: &PgPool, viewer: &Viewer, id: Uuid) -> Result<()> {
+    shared(db, viewer, id).await?;
+    viewer.require_edit(id)?;
+    if item_count(db, id).await? > 0 {
+        return Err(Error::Conflict(
+            "move or delete what is in this space first".into(),
+        ));
+    }
+    sqlx::query("DELETE FROM spaces WHERE id = $1")
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// A member leaves: their personal space is kept, archived, and they leave every shared space.
+pub async fn archive_member(
+    tx: &mut sqlx::PgConnection,
+    household_id: Uuid,
+    user_id: Uuid,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE spaces SET archived_at = now()
+         WHERE household_id = $1 AND kind = 'personal' AND owner_user_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM space_members m USING spaces s
+         WHERE m.space_id = s.id AND s.household_id = $1 AND m.user_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+// ---------- Sharing an item ----------
+
+/// What can be shared, as the API names it: (kind, table, app).
+const SHAREABLE: &[(&str, &str, Option<crate::apps::AppId>)] = {
+    use crate::apps::AppId;
+    &[
+        ("document", "documents", Some(AppId::Documents)),
+        ("folder", "folders", Some(AppId::Documents)),
+        ("photo", "photos", Some(AppId::Photos)),
+        ("album", "albums", Some(AppId::Photos)),
+        ("shopping_list", "shopping_lists", Some(AppId::Shopping)),
+        ("calendar", "calendars", Some(AppId::Calendar)),
+        ("address_book", "address_books", Some(AppId::Contacts)),
+        ("account", "accounts", Some(AppId::Money)),
+        ("goal", "money_goals", Some(AppId::Money)),
+        ("invoice", "invoices", Some(AppId::Money)),
+        ("subscription", "subscriptions", Some(AppId::Money)),
+        ("inbox_item", "inbox_items", None),
+    ]
+};
+
+/// Move one item to `space` ("Share…"). Calendars and address books keep their own rules (a
+/// manager for Family); events and contacts move with their calendar or book.
+/// Move the item `kind`/`id` to `space` for `v`; `manager` is an owner or admin (who manages
+/// the Family's calendars and address books).
+pub async fn share(
+    db: &PgPool,
+    v: &Viewer,
+    apps: crate::apps::AppSet,
+    manager: bool,
+    kind: &str,
+    id: Uuid,
+    space: Space,
+) -> Result<Uuid> {
+    let Some((_, table, app)) = SHAREABLE.iter().find(|(k, _, _)| *k == kind) else {
+        return Err(match kind {
+            "event" => Error::validation("an event goes with its calendar: share the calendar"),
+            "contact" => Error::validation("a contact goes with its address book: share the book"),
+            _ => Error::validation(format!("{kind} can't be shared")),
+        });
+    };
+    if let Some(app) = app {
+        apps.require(*app)?;
+    }
+    match *table {
+        "calendars" => {
+            let c = crate::apps::calendar::calendars::update(
+                db,
+                v,
+                manager,
+                id,
+                crate::apps::calendar::calendars::UpdateCalendar {
+                    space: Some(space),
+                    ..Default::default()
+                },
+            )
+            .await?;
+            Ok(c.space_id)
+        }
+        "address_books" => {
+            let b = crate::apps::contacts::books::update(
+                db,
+                v,
+                manager,
+                id,
+                crate::apps::contacts::books::UpdateAddressBook {
+                    space: Some(space),
+                    ..Default::default()
+                },
+            )
+            .await?;
+            Ok(b.space_id)
+        }
+        t => move_item(db, v, t, id, space).await,
+    }
+}
+
+// ---------- Spaces of members who left ----------
+
+/// A personal space kept after its member left.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FormerSpace {
+    pub id: Uuid,
+    /// The member it was, when their account still exists.
+    pub user_id: Option<Uuid>,
+    pub name: String,
+    pub items: i64,
+    pub archived_at: chrono::DateTime<chrono::Utc>,
+}
+
+fn require_owner(ctx: &AuthContext) -> Result<()> {
+    ctx.require(crate::households::Role::Owner)
+}
+
+/// The spaces of members who left, for the household owner.
+pub async fn former(db: &PgPool, ctx: &AuthContext) -> Result<Vec<FormerSpace>> {
+    require_owner(ctx)?;
+    type Row = (
+        Uuid,
+        Option<Uuid>,
+        Option<String>,
+        chrono::DateTime<chrono::Utc>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT s.id, s.owner_user_id, u.name, s.archived_at FROM spaces s
+             LEFT JOIN users u ON u.id = s.owner_user_id
+             WHERE s.household_id = $1 AND s.kind = 'personal' AND s.archived_at IS NOT NULL
+             ORDER BY s.archived_at DESC",
+    )
+    .bind(ctx.household_id)
+    .fetch_all(db)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for (id, user_id, name, archived_at) in rows {
+        out.push(FormerSpace {
+            id,
+            user_id,
+            name: name.unwrap_or_else(|| "Former member".into()),
+            items: item_count(db, id).await?,
+            archived_at,
+        });
+    }
+    Ok(out)
+}
+
+async fn former_space(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
+    require_owner(ctx)?;
+    let found: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM spaces WHERE id = $1 AND household_id = $2 AND kind = 'personal'
+           AND archived_at IS NOT NULL",
+    )
+    .bind(id)
+    .bind(ctx.household_id)
+    .fetch_optional(db)
+    .await?;
+    found.map(|_| ()).ok_or_else(|| Error::not_found("space"))
+}
+
+/// Move everything a former member left to Family, then drop their space.
+pub async fn adopt(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
+    former_space(db, ctx, id).await?;
+    let family = family_of(db, ctx.household_id).await?;
+    let mut tx = db.begin().await?;
+    // Family keeps its own default calendar and address book.
+    for t in ["calendars", "address_books"] {
+        sqlx::query(&format!(
+            "UPDATE {t} SET is_default = false WHERE space_id = $1"
+        ))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for t in ITEM_TABLES.iter().chain(&["files"]) {
+        sqlx::query(&format!(
+            "UPDATE {t} SET space_id = $2 WHERE household_id = $1 AND space_id = $3"
+        ))
+        .bind(ctx.household_id)
+        .bind(family)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query("DELETE FROM spaces WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    // Files on a connected storage move to the Family folder.
+    let files: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM files WHERE household_id = $1 AND space_id = $2 AND location_id IS NOT NULL",
+    )
+    .bind(ctx.household_id)
+    .bind(family)
+    .fetch_all(db)
+    .await?;
+    crate::storage::place::queue(db, ctx.household_id, &files, std::time::Duration::ZERO).await
+}
+
+/// Delete everything a former member left, then their space.
+pub async fn purge(
+    db: &PgPool,
+    storage: &crate::storage::Stores,
+    ctx: &AuthContext,
+    id: Uuid,
+) -> Result<()> {
+    former_space(db, ctx, id).await?;
+    let mut tx = db.begin().await?;
+    let files = crate::members::purge_space(&mut tx, ctx.household_id, id).await?;
+    tx.commit().await?;
+    for f in files {
+        crate::files::release(db, storage, f).await?;
+    }
+    sqlx::query(
+        "DELETE FROM spaces WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM files WHERE space_id = $1)",
+    )
+    .bind(id)
+    .execute(db)
+    .await?;
     Ok(())
 }
 
@@ -303,25 +1165,65 @@ pub(crate) async fn move_owner(
 mod tests {
     use super::*;
 
-    #[test]
-    fn visibility() {
-        let me = Uuid::now_v7();
-        let kid = Uuid::now_v7();
-        let other = Uuid::now_v7();
+    fn viewer() -> (Viewer, Uuid, Uuid, Uuid, Uuid) {
+        let (fam, me, kid, shared_ro) = (
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+        );
         let v = Viewer {
             household_id: Uuid::nil(),
-            user_id: Some(me),
-            owners: vec![me, kid],
+            user_id: Some(Uuid::now_v7()),
+            access: Some(Access {
+                family: fam,
+                personal: me,
+                visible: vec![fam, me, kid, shared_ro],
+                editable: vec![fam, me, kid],
+            }),
         };
-        assert!(v.can_see(None) && v.can_see(Some(me)) && v.can_see(Some(kid)));
-        assert!(!v.can_see(Some(other)));
-        assert!(Viewer::system(Uuid::nil()).can_see(Some(other)));
-        assert_eq!(v.owner_for(Space::Mine), Some(me));
-        assert_eq!(v.owner_for(Space::Family), None);
+        (v, fam, me, kid, shared_ro)
+    }
+
+    #[test]
+    fn visibility() {
+        let (v, fam, me, kid, ro) = viewer();
+        let other = Uuid::now_v7();
+        assert!(v.can_see(fam) && v.can_see(me) && v.can_see(kid) && v.can_see(ro));
+        assert!(!v.can_see(other));
+        assert!(v.can_edit(me) && !v.can_edit(ro));
+        assert!(v.require_edit(ro).is_err());
+        assert!(Viewer::system(Uuid::nil()).can_see(other));
         assert_eq!(Viewer::system(Uuid::nil()).bind(), None);
         let mine = v.scope(Some(SpaceFilter::Mine));
-        assert!(!mine.family && mine.owners == Some(vec![me]));
-        let fam = v.scope(Some(SpaceFilter::Family));
-        assert!(fam.family && fam.owners == Some(vec![]));
+        assert_eq!(mine.owners, Some(vec![me]));
+        let fam_scope = v.scope(Some(SpaceFilter::Family));
+        assert_eq!(fam_scope.owners, Some(vec![fam]));
+        assert_eq!(v.scope(Some(SpaceFilter::Id(ro))).owners, Some(vec![ro]));
+        assert_eq!(v.scope(Some(SpaceFilter::Id(other))).owners, Some(vec![]));
+    }
+
+    #[test]
+    fn space_refs() {
+        let id = Uuid::now_v7();
+        for (s, want) in [
+            ("\"mine\"", Space::Mine),
+            ("\"family\"", Space::Family),
+            (&format!("\"{id}\""), Space::Id(id)),
+        ] {
+            let got: Space = serde_json::from_str(s).unwrap();
+            assert_eq!(got, want);
+            assert_eq!(serde_json::to_string(&got).unwrap(), *s);
+        }
+        assert!(serde_json::from_str::<Space>("\"nope\"").is_err());
+        let f: SpaceFilter = serde_json::from_str(&format!("\"{id}\"")).unwrap();
+        assert_eq!(f, SpaceFilter::Id(id));
+    }
+
+    #[test]
+    fn names() {
+        let n = |v: &[&str]| join_names(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(n(&["Anna", "Léa"]), "Anna & Léa");
+        assert_eq!(n(&["Anna", "Léa", "Tom"]), "Anna, Léa & Tom");
     }
 }

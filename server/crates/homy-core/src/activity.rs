@@ -203,16 +203,16 @@ const LABEL: &str = "
               !~ '^[0-9a-fA-F-]{36}$' THEN NULL
     WHEN j.kind IN ('photo.thumbnail', 'photo.analyze', 'photo.compress') THEN (
         SELECT f.filename FROM photos p JOIN files f ON f.id = p.file_id
-        WHERE p.id = (j.payload->>'photo_id')::uuid AND (p.owner_id IS NULL OR p.owner_id = $2))
+        WHERE p.id = (j.payload->>'photo_id')::uuid AND space_visible_to(p.space_id, $2))
     WHEN j.kind = 'inbox.process' THEN (
         SELECT f.filename FROM inbox_items i JOIN files f ON f.id = i.file_id
-        WHERE i.id = (j.payload->>'item_id')::uuid AND (i.owner_id IS NULL OR i.owner_id = $2))
+        WHERE i.id = (j.payload->>'item_id')::uuid AND space_visible_to(i.space_id, $2))
     WHEN j.kind = 'document.index' THEN (
         SELECT d.title FROM documents d
-        WHERE d.id = (j.payload->>'document_id')::uuid AND (d.owner_id IS NULL OR d.owner_id = $2))
+        WHERE d.id = (j.payload->>'document_id')::uuid AND space_visible_to(d.space_id, $2))
     WHEN j.kind = 'storage.place' THEN (
         SELECT f.filename FROM files f
-        WHERE f.id = (j.payload->>'file_id')::uuid AND (f.owner_id IS NULL OR f.owner_id = $2))
+        WHERE f.id = (j.payload->>'file_id')::uuid AND space_visible_to(f.space_id, $2))
     WHEN j.kind = 'storage.import_scan' THEN (
         SELECT s.path FROM storage_imports s WHERE s.id = (j.payload->>'import_id')::uuid)
     END";

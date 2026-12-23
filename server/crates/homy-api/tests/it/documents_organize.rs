@@ -397,12 +397,9 @@ async fn private_documents_are_filed_in_their_members_own_folders(db: PgPool) {
     let mine = send(&app, "GET", "/api/folders", Some(&ana), None)
         .await
         .json;
-    assert!(
-        mine.as_array()
-            .unwrap()
-            .iter()
-            .all(|f| f["owner_id"].is_string())
-    );
+    for f in mine.as_array().unwrap() {
+        assert!(owner_of(&app, &ana, f).await.is_string(), "{f:?}");
+    }
     // Someone else in the household sees none of those folders.
     let theirs = send(&app, "GET", "/api/folders", Some(&t), None).await.json;
     assert_eq!(theirs.as_array().unwrap().len(), 0, "{theirs:?}");

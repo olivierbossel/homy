@@ -26,7 +26,7 @@ pub struct Album {
     pub id: Uuid,
     /// The album it is in; `None` at the top.
     pub parent_id: Option<Uuid>,
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     pub name: String,
     /// Photos directly in it that the member can see.
     pub photo_count: i64,
@@ -82,10 +82,10 @@ pub struct Filed {
 
 /// Albums with the count and cover of the photos the viewer can see (`$n` binds the viewer).
 fn album_select(n: usize) -> String {
-    let photo = Viewer::sql("p.owner_id", n);
-    let child = Viewer::sql("c.owner_id", n);
+    let photo = Viewer::sql("p.space_id", n);
+    let child = Viewer::sql("c.space_id", n);
     format!(
-        "SELECT a.id, a.parent_id, a.owner_id, a.name, a.created_at,
+        "SELECT a.id, a.parent_id, a.space_id, a.name, a.created_at,
            (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
              WHERE ap.album_id = a.id AND {photo}) AS photo_count,
            (SELECT count(*) FROM albums c WHERE c.parent_id = a.id AND {child}) AS album_count,
@@ -106,9 +106,9 @@ fn album_select(n: usize) -> String {
 pub async fn albums(db: &PgPool, v: &Viewer) -> Result<Vec<Album>> {
     Ok(sqlx::query_as(&format!(
         "{} WHERE a.household_id = $1 AND {}
-         ORDER BY a.owner_id IS NOT NULL, lower(a.name)",
+         ORDER BY space_kind(a.space_id) <> 'family', lower(a.name)",
         album_select(2),
-        Viewer::sql("a.owner_id", 2)
+        Viewer::sql("a.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -120,7 +120,7 @@ pub async fn album(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Album> {
     sqlx::query_as(&format!(
         "{} WHERE a.id = $1 AND a.household_id = $2 AND {}",
         album_select(3),
-        Viewer::sql("a.owner_id", 3)
+        Viewer::sql("a.space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -193,19 +193,20 @@ fn too_deep() -> Error {
 pub async fn create_album(db: &PgPool, v: &Viewer, input: NewAlbum) -> Result<Album> {
     let name = album_name(&input.name)?;
     let owner = match (input.space, input.parent_id) {
-        (Some(space), _) => v.owner_for(space),
-        (None, Some(parent)) => spaces::visible_owner(db, v, "albums", parent).await?,
-        (None, None) => None,
+        (Some(space), _) => v.resolve(db, space).await?,
+        (None, Some(parent)) => spaces::visible_space(db, v, "albums", parent).await?,
+        (None, None) => v.family(db).await?,
     };
+    v.require_edit(owner)?;
     if let Some(parent) = input.parent_id {
-        spaces::visible_owner(db, v, "albums", parent).await?;
+        spaces::visible_space(db, v, "albums", parent).await?;
         if depth(db, parent).await? + 1 >= MAX_DEPTH {
             return Err(too_deep());
         }
     }
     let id = new_id();
     sqlx::query(
-        "INSERT INTO albums (id, household_id, parent_id, owner_id, name, created_by)
+        "INSERT INTO albums (id, household_id, parent_id, space_id, name, created_by)
          VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(id)
@@ -220,10 +221,10 @@ pub async fn create_album(db: &PgPool, v: &Viewer, input: NewAlbum) -> Result<Al
 }
 
 pub async fn update_album(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateAlbum) -> Result<Album> {
-    spaces::visible_owner(db, v, "albums", id).await?;
+    spaces::editable_space(db, v, "albums", id).await?;
     let name = input.name.as_deref().map(album_name).transpose()?;
     if let Some(Some(parent)) = input.parent_id {
-        spaces::visible_owner(db, v, "albums", parent).await?;
+        spaces::editable_space(db, v, "albums", parent).await?;
         // The new parent must not be the album itself or one of its sub-albums.
         let inside: bool = sqlx::query_scalar(&format!("SELECT $2 IN ({})", subtree(1)))
             .bind(id)
@@ -251,7 +252,7 @@ pub async fn update_album(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateAlbum)
     .execute(db)
     .await?;
     if let Some(space) = input.space {
-        spaces::move_owner(db, v, "albums", id, space).await?;
+        spaces::move_item(db, v, "albums", id, space).await?;
     }
     if moved || input.space.is_some() {
         place::relayout_album(db, v.household_id, id).await?;
@@ -262,7 +263,7 @@ pub async fn update_album(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateAlbum)
 /// Delete an album. Its photos stay in the timeline; its sub-albums, and the photos filed in it,
 /// move up to its parent album.
 pub async fn delete_album(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
-    spaces::visible_owner(db, v, "albums", id).await?;
+    spaces::editable_space(db, v, "albums", id).await?;
     let parent: Option<Uuid> = sqlx::query_scalar("SELECT parent_id FROM albums WHERE id = $1")
         .bind(id)
         .fetch_one(db)
@@ -302,13 +303,13 @@ pub async fn delete_album(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
 
 /// Add photos the member can see to an album (already there is fine).
 pub async fn add_to_album(db: &PgPool, v: &Viewer, id: Uuid, input: AlbumPhotos) -> Result<Album> {
-    spaces::visible_owner(db, v, "albums", id).await?;
+    spaces::editable_space(db, v, "albums", id).await?;
     sqlx::query(&format!(
         "INSERT INTO album_photos (album_id, photo_id)
          SELECT $1, p.id FROM photos p
           WHERE p.id = ANY($2) AND p.household_id = $3 AND {}
          ON CONFLICT DO NOTHING",
-        Viewer::sql("p.owner_id", 4)
+        Viewer::sql("p.space_id", 4)
     ))
     .bind(id)
     .bind(&input.photo_ids)
@@ -322,8 +323,8 @@ pub async fn add_to_album(db: &PgPool, v: &Viewer, id: Uuid, input: AlbumPhotos)
 /// Take a photo out of an album. If the album was its home, it goes back to the timeline's
 /// folders on storages.
 pub async fn remove_from_album(db: &PgPool, v: &Viewer, id: Uuid, photo_id: Uuid) -> Result<Album> {
-    spaces::visible_owner(db, v, "albums", id).await?;
-    spaces::visible_owner(db, v, "photos", photo_id).await?;
+    spaces::editable_space(db, v, "albums", id).await?;
+    spaces::visible_space(db, v, "photos", photo_id).await?;
     sqlx::query("DELETE FROM album_photos WHERE album_id = $1 AND photo_id = $2")
         .bind(id)
         .bind(photo_id)
@@ -362,7 +363,7 @@ pub async fn file_photos(db: &PgPool, v: &Viewer, input: FilePhotos) -> Result<F
         }
     }
     if let Some(album) = input.album_id {
-        spaces::visible_owner(db, v, "albums", album).await?;
+        spaces::editable_space(db, v, "albums", album).await?;
         if pattern.is_some() && depth(db, album).await? + MAX_PATTERN_LEVELS >= MAX_DEPTH {
             return Err(too_deep());
         }
@@ -370,7 +371,7 @@ pub async fn file_photos(db: &PgPool, v: &Viewer, input: FilePhotos) -> Result<F
     let photos: Vec<(Uuid, Option<Uuid>, String)> = sqlx::query_as(&format!(
         "SELECT p.id, p.home_album_id, p.status FROM photos p
          WHERE p.id = ANY($1) AND p.household_id = $2 AND {}",
-        Viewer::sql("p.owner_id", 3)
+        Viewer::sql("p.space_id", 3)
     ))
     .bind(&input.photo_ids)
     .bind(v.household_id)
@@ -454,7 +455,7 @@ pub(crate) async fn apply_pattern(db: &PgPool, photo: Uuid) -> Result<()> {
     // Patterns are checked when filing; one that no longer reads leaves it in the album.
     let names =
         expand_pattern(&pattern, at.with_timezone(&tz).date_naive(), &lang).unwrap_or_default();
-    let owner: Option<Uuid> = sqlx::query_scalar("SELECT owner_id FROM albums WHERE id = $1")
+    let owner: Uuid = sqlx::query_scalar("SELECT space_id FROM albums WHERE id = $1")
         .bind(home)
         .fetch_one(db)
         .await?;
@@ -485,7 +486,7 @@ async fn child_album(
     household: Uuid,
     parent: Uuid,
     name: &str,
-    owner: Option<Uuid>,
+    owner: Uuid,
     by: Option<Uuid>,
 ) -> Result<Uuid> {
     // Two photos filed at once must not make the same sub-album twice.
@@ -496,7 +497,7 @@ async fn child_album(
     let found: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM albums
          WHERE household_id = $1 AND parent_id = $2 AND lower(name) = lower($3)
-           AND owner_id IS NOT DISTINCT FROM $4
+           AND space_id = $4
          ORDER BY created_at LIMIT 1",
     )
     .bind(household)
@@ -510,7 +511,7 @@ async fn child_album(
     }
     let id = new_id();
     sqlx::query(
-        "INSERT INTO albums (id, household_id, parent_id, owner_id, name, created_by)
+        "INSERT INTO albums (id, household_id, parent_id, space_id, name, created_by)
          VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(id)

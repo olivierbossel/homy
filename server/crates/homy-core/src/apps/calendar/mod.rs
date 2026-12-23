@@ -50,7 +50,7 @@ pub struct Event {
     /// `homy` or `ics`.
     pub source: String,
     /// The member whose own calendar holds it; `None` for the Family calendar.
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     pub calendar_id: Uuid,
     /// Minutes before the start at which to remind.
     pub reminders: Vec<i32>,
@@ -176,8 +176,8 @@ pub struct Occurrence {
     pub currency: Option<String>,
     /// For birthdays: the age reached that day, when the birth year is known.
     pub age: Option<i32>,
-    /// For events in a member's own calendar, that member.
-    pub owner_id: Option<Uuid>,
+    /// For events and birthdays, the space they are in.
+    pub space_id: Option<Uuid>,
     /// For events, their calendar.
     pub calendar_id: Option<Uuid>,
     /// For events, their calendar's color.
@@ -313,7 +313,7 @@ fn check_rrule(rule: Option<String>, start: DateTime<Utc>, tz: Tz) -> Result<Opt
 // ---------------------------------------------------------------- CRUD
 
 const COLUMNS: &str = "id, uid, title, starts_at, ends_at, all_day, tz, location, notes, rrule, \
-                       exdates, source, owner_id, calendar_id, reminders, parent_id, \
+                       exdates, source, space_id, calendar_id, reminders, parent_id, \
                        recurrence_id, organizer_email, organizer_name, meeting_url, sequence, \
                        (SELECT coalesce(json_agg(json_build_object('email', a.email, \
                            'name', a.name, 'user_id', a.user_id, 'partstat', a.partstat) \
@@ -324,7 +324,7 @@ const COLUMNS: &str = "id, uid, title, starts_at, ends_at, all_day, tz, location
 pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Event> {
     sqlx::query_as::<_, Event>(&format!(
         "SELECT {COLUMNS} FROM events WHERE id = $1 AND household_id = $2 AND {}",
-        Viewer::sql("owner_id", 3)
+        Viewer::sql("space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -426,7 +426,7 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewEvent) -> Result<Event> {
     let guests = scheduling::wanted(&input.guests, organizer.as_deref())?;
     sqlx::query(
         "INSERT INTO events (id, household_id, uid, title, starts_at, ends_at, all_day, tz,
-                             location, notes, rrule, created_by, owner_id, calendar_id, reminders,
+                             location, notes, rrule, created_by, space_id, calendar_id, reminders,
                              dav_name, meeting_url)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $1::text || '.ics', $16)",
     )
@@ -442,7 +442,7 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewEvent) -> Result<Event> {
     .bind(input.notes.trim())
     .bind(&f.rrule)
     .bind(user_id)
-    .bind(cal.owner_id)
+    .bind(cal.space_id)
     .bind(cal.id)
     .bind(&reminders)
     .bind(&meeting)
@@ -470,20 +470,22 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Re
         None => cur.meeting_url.clone(),
     };
     let target = if input.calendar_id.is_some()
-        || input.space.is_some_and(|s| s != Space::of(cur.owner_id))
+        || input
+            .space
+            .is_some_and(|s| s != Space::Id(cur.space_id) && s != v.space_of(cur.space_id))
     {
-        Some(calendars::for_event(db, v, input.calendar_id, input.space, cur.owner_id).await?)
+        Some(calendars::for_event(db, v, input.calendar_id, input.space, Some(cur.space_id)).await?)
     } else {
         None
     };
     if let Some(cal) = target.filter(|c| c.id != cur.calendar_id) {
         sqlx::query(
-            "UPDATE events SET calendar_id = $3, owner_id = $4 WHERE (id = $1 OR parent_id = $1) AND household_id = $2",
+            "UPDATE events SET calendar_id = $3, space_id = $4 WHERE (id = $1 OR parent_id = $1) AND household_id = $2",
         )
         .bind(id)
         .bind(household_id)
         .bind(cal.id)
-        .bind(cal.owner_id)
+        .bind(cal.space_id)
         .execute(db)
         .await
         .map_err(|e| match e {
@@ -685,7 +687,7 @@ fn money_item(
         amount_minor: Some(amount_minor),
         currency: Some(currency),
         age: None,
-        owner_id: None,
+        space_id: None,
         calendar_id: None,
         color: None,
         invited: false,
@@ -725,12 +727,11 @@ async fn linked_items(
     to: NaiveDate,
     tz: Tz,
 ) -> Result<Vec<Occurrence>> {
-    let household_id = v.household_id;
     let mut out = Vec::new();
-    // Bills and renewals are the Family's.
-    if apps.contains(AppId::Money) && scope.family {
-        out.extend(bill_dates(db, household_id, from, to, tz).await?);
-        out.extend(subscription_dates(db, household_id, from, to, tz).await?);
+    // Bills and renewals follow their own space.
+    if apps.contains(AppId::Money) {
+        out.extend(bill_dates(db, v, scope, from, to, tz).await?);
+        out.extend(subscription_dates(db, v, scope, from, to, tz).await?);
     }
     // Birthdays follow the space of their address book.
     if apps.contains(AppId::Contacts) {
@@ -741,19 +742,27 @@ async fn linked_items(
 
 async fn bill_dates(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
+    scope: &Scope,
     from: NaiveDate,
     to: NaiveDate,
     tz: Tz,
 ) -> Result<Vec<Occurrence>> {
     let mut out = Vec::new();
     let invoices = sqlx::query_as::<_, InvoiceDue>(
-        "SELECT id, payee, amount_minor, currency, due_date FROM invoices
-         WHERE household_id = $1 AND status = 'open' AND due_date BETWEEN $2 AND $3",
+        &format!(
+            "SELECT id, payee, amount_minor, currency, due_date FROM invoices
+             WHERE household_id = $1 AND status = 'open' AND due_date BETWEEN $2 AND $3 AND {} AND {}",
+            Viewer::sql("space_id", 4),
+            Scope::sql("space_id", 5)
+        ),
     )
-    .bind(household_id)
+    .bind(v.household_id)
     .bind(from)
     .bind(to)
+    .bind(v.bind())
+    .bind(scope.family)
+    .bind(scope.owners.as_deref())
     .fetch_all(db)
     .await?;
     for i in invoices {
@@ -773,18 +782,24 @@ async fn bill_dates(
 
 async fn subscription_dates(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
+    scope: &Scope,
     from: NaiveDate,
     to: NaiveDate,
     tz: Tz,
 ) -> Result<Vec<Occurrence>> {
     let mut out = Vec::new();
-    let subs = sqlx::query_as::<_, SubRow>(
+    let subs = sqlx::query_as::<_, SubRow>(&format!(
         "SELECT id, name, amount_minor, currency, interval, interval_count, anchor_date,
-                notice_days, ends_on
-         FROM subscriptions WHERE household_id = $1 AND status = 'active'",
-    )
-    .bind(household_id)
+                    notice_days, ends_on
+             FROM subscriptions WHERE household_id = $1 AND status = 'active' AND {} AND {}",
+        Viewer::sql("space_id", 2),
+        Scope::sql("space_id", 3)
+    ))
+    .bind(v.household_id)
+    .bind(v.bind())
+    .bind(scope.family)
+    .bind(scope.owners.as_deref())
     .fetch_all(db)
     .await?;
     for s in subs {
@@ -890,7 +905,7 @@ pub async fn range_in(
            AND (({} AND calendar_id = ANY($6))
                 OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.event_id = events.id
                            AND a.user_id = $7 AND a.partstat <> 'declined'))",
-        Scope::sql("owner_id", 4)
+        Scope::sql("space_id", 4)
     ))
     .bind(household_id)
     .bind(wstart - chrono::Duration::days(1))
@@ -961,7 +976,7 @@ pub async fn range_in(
                 amount_minor: None,
                 currency: None,
                 age: None,
-                owner_id: ev.owner_id,
+                space_id: Some(ev.space_id),
                 calendar_id: Some(ev.calendar_id),
                 color: color(ev.calendar_id),
                 invited: !ids.contains(&ev.calendar_id),
@@ -1018,7 +1033,7 @@ pub async fn import_ics(
         };
         let (inserted,): (bool,) = sqlx::query_as(
             "INSERT INTO events (id, household_id, uid, title, starts_at, ends_at, all_day, tz,
-                                 location, notes, rrule, exdates, source, created_by, owner_id,
+                                 location, notes, rrule, exdates, source, created_by, space_id,
                                  calendar_id, reminders, dav_name)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ics', $13, $14, $15, $16,
                      $1::text || '.ics')
@@ -1042,7 +1057,7 @@ pub async fn import_ics(
         .bind(&rrule)
         .bind(&e.exdates)
         .bind(user_id)
-        .bind(cal.owner_id)
+        .bind(cal.space_id)
         .bind(cal.id)
         .bind(check_reminders(e.reminders).unwrap_or_default())
         .fetch_one(&mut *tx)
@@ -1067,7 +1082,7 @@ pub async fn export_ics(db: &PgPool, v: &Viewer, apps: AppSet, today: NaiveDate)
         .await?;
     let events = sqlx::query_as::<_, Event>(&format!(
         "SELECT {COLUMNS} FROM events WHERE household_id = $1 AND {} ORDER BY starts_at",
-        Viewer::sql("owner_id", 2)
+        Viewer::sql("space_id", 2)
     ))
     .bind(household_id)
     .bind(v.bind())

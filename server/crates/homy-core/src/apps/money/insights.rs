@@ -252,12 +252,15 @@ pub async fn forecast(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Forec
     };
     let mut events: HashMap<Uuid, Vec<ForecastEvent>> = HashMap::new();
 
-    let bills = sqlx::query_as::<_, OpenBill>(
+    let bills = sqlx::query_as::<_, OpenBill>(&format!(
         "SELECT id, payee, amount_minor, currency, due_date, merchant_id FROM invoices
-         WHERE household_id = $1 AND status = 'open' AND due_date IS NOT NULL AND due_date <= $2",
-    )
+         WHERE household_id = $1 AND status = 'open' AND due_date IS NOT NULL AND due_date <= $2
+           AND {}",
+        Viewer::sql("space_id", 3)
+    ))
     .bind(hid)
     .bind(until)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     for b in &bills {
@@ -276,7 +279,7 @@ pub async fn forecast(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Forec
 
     let subs = subscriptions::list(
         db,
-        hid,
+        v,
         SubscriptionQuery {
             status: Some("active".into()),
             today: Some(today),

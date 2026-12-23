@@ -1,7 +1,7 @@
 //! Calendars: named, colored collections of events, in the Family space or a member's own.
 //!
 //! Each space has a default calendar (made on first use) that events go to when they only name a
-//! space. `events.owner_id` always equals its calendar's `owner_id`, so the space rules of
+//! space. `events.space_id` always equals its calendar's `space_id`, so the space rules of
 //! [`crate::spaces`] apply to events unchanged.
 //!
 //! Every member sees the Family calendars and adds events to them, but only the owner and admins
@@ -58,8 +58,8 @@ pub struct Calendar {
     pub name: String,
     /// One of `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red`, `pink`.
     pub color: String,
-    /// The member whose own calendar it is; `None` for a Family calendar.
-    pub owner_id: Option<Uuid>,
+    /// The space it is in; its events follow it.
+    pub space_id: Uuid,
     /// `local`, or where an external calendar comes from (`caldav`, `google`, `microsoft`, `ics`).
     pub source: String,
     /// `none`, `read` or `write`.
@@ -90,7 +90,7 @@ impl Calendar {
     }
 
     pub fn space(&self) -> Space {
-        Space::of(self.owner_id)
+        Space::Id(self.space_id)
     }
 
     /// Nobody can change its events in Homy.
@@ -151,35 +151,36 @@ fn check_color(c: &str) -> Result<&str> {
         .ok_or_else(|| Error::validation(format!("unknown color: {c}")))
 }
 
-const COLUMNS: &str = "c.id, c.name, c.color, c.owner_id, c.source, c.agent_access, c.is_default, \
+const COLUMNS: &str = "c.id, c.name, c.color, c.space_id, c.source, c.agent_access, c.is_default, \
                        c.position, c.default_reminders, (h.user_id IS NOT NULL) AS hidden, c.account_id, \
                        (c.read_only OR c.source = 'ics') AS read_only, c.synced_at, c.sync_error, \
                        c.created_at, c.updated_at";
 
-/// The default calendar of a space (`owner` `None` for Family), made if missing.
-pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Option<Uuid>) -> Result<Uuid> {
+/// The default calendar of a space, made if missing.
+pub async fn ensure_default(db: &PgPool, household_id: Uuid, space: Uuid) -> Result<Uuid> {
     let find = || {
         sqlx::query_scalar::<_, Uuid>(
             "SELECT id FROM calendars
-             WHERE household_id = $1 AND owner_id IS NOT DISTINCT FROM $2 AND is_default",
+             WHERE household_id = $1 AND space_id = $2 AND is_default",
         )
         .bind(household_id)
-        .bind(owner)
+        .bind(space)
     };
     if let Some(id) = find().fetch_optional(db).await? {
         return Ok(id);
     }
     // Agents could always add events, so default calendars stay writable for them.
     sqlx::query(
-        "INSERT INTO calendars (id, household_id, owner_id, name, agent_access, is_default)
-         VALUES ($1, $2, $3, $4, 'write', true)
-         ON CONFLICT (household_id, coalesce(owner_id, '00000000-0000-0000-0000-000000000000'::uuid))
-            WHERE is_default DO NOTHING",
+        "INSERT INTO calendars (id, household_id, space_id, name, agent_access, is_default)
+         SELECT $1, $2, s.id,
+                CASE s.kind WHEN 'family' THEN 'Family' WHEN 'personal' THEN 'Personal' ELSE s.name END,
+                'write', true
+         FROM spaces s WHERE s.id = $3 AND s.household_id = $2
+         ON CONFLICT (space_id) WHERE is_default DO NOTHING",
     )
     .bind(new_id())
     .bind(household_id)
-    .bind(owner)
-    .bind(if owner.is_some() { "Personal" } else { "Family" })
+    .bind(space)
     .execute(db)
     .await?;
     Ok(find().fetch_one(db).await?)
@@ -187,16 +188,16 @@ pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Option<Uuid>
 
 /// The calendars the viewer can see, Family first. Makes the Family default and the member's own.
 pub async fn list(db: &PgPool, v: &Viewer) -> Result<Vec<Calendar>> {
-    ensure_default(db, v.household_id, None).await?;
-    if let Some(u) = v.user_id {
-        ensure_default(db, v.household_id, Some(u)).await?;
+    ensure_default(db, v.household_id, v.family(db).await?).await?;
+    if let Some(p) = v.personal() {
+        ensure_default(db, v.household_id, p).await?;
     }
     Ok(sqlx::query_as::<_, Calendar>(&format!(
         "SELECT {COLUMNS} FROM calendars c
          LEFT JOIN calendar_hidden h ON h.calendar_id = c.id AND h.user_id = $2
          WHERE c.household_id = $1 AND {}
-         ORDER BY c.owner_id IS NOT NULL, c.owner_id, NOT c.is_default, c.position, c.name",
-        Viewer::sql("c.owner_id", 3)
+         ORDER BY space_kind(c.space_id) <> 'family', c.space_id, NOT c.is_default, c.position, c.name",
+        Viewer::sql("c.space_id", 3)
     ))
     .bind(v.household_id)
     .bind(v.user_id)
@@ -210,7 +211,7 @@ pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Calendar> {
         "SELECT {COLUMNS} FROM calendars c
          LEFT JOIN calendar_hidden h ON h.calendar_id = c.id AND h.user_id = $3
          WHERE c.id = $1 AND c.household_id = $2 AND {}",
-        Viewer::sql("c.owner_id", 4)
+        Viewer::sql("c.space_id", 4)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -222,7 +223,7 @@ pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Calendar> {
 }
 
 /// The calendar a new or moved event goes to: the one named, else the default of `space`.
-/// `current` is the event's owner when moving it, so a supervisor keeps a child's event theirs.
+/// `current` is the event's space when moving it, so a supervisor keeps a child's event theirs.
 pub async fn for_event(
     db: &PgPool,
     v: &Viewer,
@@ -233,15 +234,15 @@ pub async fn for_event(
     let id = match calendar_id {
         Some(id) => id,
         None => {
-            let owner = match (space.unwrap_or_default(), current) {
-                (Space::Family, _) => None,
-                (Space::Mine, Some(o)) => Some(o),
-                (Space::Mine, None) => v.user_id,
+            let space = match (space.unwrap_or_default(), current) {
+                (Space::Mine, Some(c)) if !v.is_family(c) && v.personal() != Some(c) => c,
+                (s, _) => v.resolve(db, s).await?,
             };
-            ensure_default(db, v.household_id, owner).await?
+            ensure_default(db, v.household_id, space).await?
         }
     };
     let cal = get(db, v, id).await?;
+    v.require_edit(cal.space_id)?;
     if cal.read_only() {
         return Err(Error::validation("this calendar is read-only"));
     }
@@ -309,17 +310,17 @@ pub async fn create_with_id(
 ) -> Result<Calendar> {
     let name = clean_name(&input.name)?;
     let color = check_color(input.color.as_deref().unwrap_or("violet"))?;
-    let owner = v.owner_for(input.space.unwrap_or_default());
-    if owner.is_none() {
+    let owner = v.resolve(db, input.space.unwrap_or_default()).await?;
+    if v.is_family(owner) {
         require_manager(manager)?;
     }
     let reminders = super::check_reminders(input.default_reminders.unwrap_or_default())?;
     sqlx::query(
-        "INSERT INTO calendars (id, household_id, owner_id, name, color, agent_access, position,
+        "INSERT INTO calendars (id, household_id, space_id, name, color, agent_access, position,
                                 created_by, default_reminders)
          VALUES ($1, $2, $3, $4, $5, $6,
                  (SELECT coalesce(max(position), 0) + 1 FROM calendars
-                  WHERE household_id = $2 AND owner_id IS NOT DISTINCT FROM $3), $7, $8)",
+                  WHERE household_id = $2 AND space_id = $3), $7, $8)",
     )
     .bind(id)
     .bind(v.household_id)
@@ -350,8 +351,15 @@ pub async fn update(
         || input.position.is_some()
         || input.default_reminders.is_some()
         || input.space.is_some_and(|s| s != cur.space());
-    if changes && (cur.owner_id.is_none() || input.space == Some(Space::Family)) {
+    let target = match input.space {
+        Some(s) => Some(v.resolve(db, s).await?),
+        None => None,
+    };
+    if changes && (v.is_family(cur.space_id) || target.is_some_and(|t| v.is_family(t))) {
         require_manager(manager)?;
+    }
+    if changes {
+        v.require_edit(cur.space_id)?;
     }
     let name = input.name.as_deref().map(clean_name).transpose()?;
     let color = input.color.as_deref().map(check_color).transpose()?;
@@ -360,20 +368,16 @@ pub async fn update(
         .map(super::check_reminders)
         .transpose()?;
     let mut tx = db.begin().await?;
-    if let Some(space) = input.space.filter(|s| *s != cur.space()) {
+    if let Some(owner) = target.filter(|t| *t != cur.space_id) {
         if cur.is_default {
             return Err(Error::validation("a default calendar stays in its space"));
         }
-        let owner = match space {
-            Space::Family => None,
-            Space::Mine => v.user_id,
-        };
-        sqlx::query("UPDATE calendars SET owner_id = $2 WHERE id = $1")
+        sqlx::query("UPDATE calendars SET space_id = $2 WHERE id = $1")
             .bind(id)
             .bind(owner)
             .execute(&mut *tx)
             .await?;
-        sqlx::query("UPDATE events SET owner_id = $2 WHERE calendar_id = $1")
+        sqlx::query("UPDATE events SET space_id = $2 WHERE calendar_id = $1")
             .bind(id)
             .bind(owner)
             .execute(&mut *tx)
@@ -412,9 +416,10 @@ pub async fn update(
 /// Delete a calendar and its events; a Family one needs a `manager`.
 pub async fn delete(db: &PgPool, v: &Viewer, manager: bool, id: Uuid) -> Result<()> {
     let cal = get(db, v, id).await?;
-    if cal.owner_id.is_none() {
+    if v.is_family(cal.space_id) {
         require_manager(manager)?;
     }
+    v.require_edit(cal.space_id)?;
     if cal.is_default {
         return Err(Error::validation("a default calendar can't be deleted"));
     }

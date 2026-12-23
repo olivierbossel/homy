@@ -18,11 +18,13 @@ struct Row {
     ev: Event,
     household_id: Uuid,
     created_by: Option<Uuid>,
+    /// Whose personal space the event is in, if it is in one.
+    space_owner: Option<Uuid>,
 }
 
 /// Who gets an event's reminders: the owner of a private event, else the member who created it.
 fn recipient(r: &Row) -> Option<Uuid> {
-    r.ev.owner_id.or(r.created_by)
+    r.space_owner.or(r.created_by)
 }
 
 fn message(ev: &Event, start: DateTime<Utc>, tz: chrono_tz::Tz, lang: &str) -> String {
@@ -51,7 +53,10 @@ fn message(ev: &Event, start: DateTime<Utc>, tz: chrono_tz::Tz, lang: &str) -> S
 pub async fn run_due(db: &PgPool, apis: &Apis, now: DateTime<Utc>) -> Result<usize> {
     let horizon = Duration::minutes(super::ics::MAX_REMINDER_MINUTES + LOOKBACK_MINUTES);
     let rows: Vec<Row> = sqlx::query_as(&format!(
-        "SELECT {COLUMNS}, household_id, created_by FROM events
+        "SELECT {COLUMNS}, household_id, created_by,
+                (SELECT s.owner_user_id FROM spaces s WHERE s.id = events.space_id AND s.kind = 'personal')
+                    AS space_owner
+         FROM events
          WHERE cardinality(reminders) > 0
            AND (rrule IS NOT NULL OR (starts_at > $1 AND starts_at <= $2))"
     ))

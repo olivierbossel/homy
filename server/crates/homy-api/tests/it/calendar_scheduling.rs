@@ -551,12 +551,13 @@ async fn the_assistant_invites_and_adds_meeting_links(db: PgPool) {
     let app = test_app(db);
     let (t, ana) = pair(&app).await;
     let r = send(&app, "GET", "/api/calendars", Some(&t), None).await;
+    let fam = family_space(&app, &t).await;
     let family = r
         .json
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["owner_id"].is_null())
+        .find(|c| c["space_id"] == fam)
         .unwrap()["id"]
         .as_str()
         .unwrap()

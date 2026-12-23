@@ -23,6 +23,7 @@ import {
   Smartphone,
   Tags,
   Users,
+  UsersRound,
 } from "lucide-react";
 import { type ComponentType, useMemo } from "react";
 import { allApps, appManifests } from "@/apps";
@@ -35,6 +36,7 @@ import { ChannelSetup, MessagingSettings } from "./settings-channels";
 import { DeviceSettings } from "./settings-devices";
 import { EmailSettings } from "./settings-email";
 import { HouseholdGeneral, MembersSettings } from "./settings-household";
+import { SpacesSettings } from "./settings-spaces";
 import { StorageSettings } from "./settings-storage";
 import { TokenSettings } from "./settings-tokens";
 
@@ -55,6 +57,7 @@ export const YOU: Record<string, CoreSection> = {
   usage: { label: "settings.usage", icon: BarChart3, Component: UsageSettings },
   email: { label: "settings.email", icon: Mail, Component: EmailSettings },
   messaging: { label: "settings.messaging", icon: MessageCircle, Component: MessagingSettings },
+  spaces: { label: "settings.spaces", icon: UsersRound, Component: SpacesSettings },
   devices: { label: "settings.devices", icon: Smartphone, Component: DeviceSettings },
   tokens: { label: "settings.tokens", icon: KeyRound, Component: TokenSettings },
 };

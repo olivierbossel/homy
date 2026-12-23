@@ -188,3 +188,31 @@ pub async fn ai_off(app: &Router, token: &str) {
         assert_eq!(r.status, 200, "{:?}", r.json);
     }
 }
+
+/// Whose personal space `item` (anything with a `space_id`) is in, as `token` sees it: the
+/// member's id, or `null` for the Family space (and shared spaces).
+pub async fn owner_of(app: &Router, token: &str, item: &Value) -> Value {
+    let spaces = send(app, "GET", "/api/spaces", Some(token), None).await;
+    assert_eq!(spaces.status, 200, "{:?}", spaces.json);
+    spaces
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == item["space_id"])
+        .unwrap_or_else(|| panic!("space of {item:?} not visible"))["owner_user_id"]
+        .clone()
+}
+
+/// The id of the Family space, as `token` sees it.
+pub async fn family_space(app: &Router, token: &str) -> Value {
+    let spaces = send(app, "GET", "/api/spaces", Some(token), None).await;
+    spaces
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["kind"] == "family")
+        .expect("a Family space")["id"]
+        .clone()
+}

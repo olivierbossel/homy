@@ -627,7 +627,7 @@ pub async fn import_pdf(
                 folder_id: None,
                 tags: vec![],
                 kind: Some("statement".into()),
-                space: Some(Space::of(account.owner_id)),
+                space: Some(Space::Id(account.space_id)),
             },
         )
         .await?;

@@ -107,7 +107,7 @@ pub(crate) async fn wanted(
     stores: &Stores,
     household_id: Uuid,
     dest: Option<Uuid>,
-    owner: Option<Uuid>,
+    private: bool,
 ) -> Result<Option<Uuid>> {
     if let Some(l) = dest {
         let (encrypted, identity): (bool, Option<Uuid>) =
@@ -122,7 +122,7 @@ pub(crate) async fn wanted(
             }));
         }
     }
-    if owner.is_none() {
+    if !private {
         return Ok(None);
     }
     let (on, identity): (bool, Option<Uuid>) =

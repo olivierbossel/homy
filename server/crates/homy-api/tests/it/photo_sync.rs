@@ -216,7 +216,7 @@ async fn resumable_upload_files_by_folder_rule(db: PgPool) {
         None,
     )
     .await;
-    assert_eq!(p.json["owner_id"], Value::Null);
+    assert_eq!(owner_of(&app, &t, &p.json).await, Value::Null);
     let albums = send(&app, "GET", "/api/albums", Some(&t), None).await.json;
     let year = albums
         .as_array()
@@ -385,7 +385,10 @@ async fn checks_content_and_sorts_smartly(db: PgPool) {
         None,
     )
     .await;
-    assert!(p.json["owner_id"].is_string(), "screenshots are private");
+    assert!(
+        owner_of(&app, &t, &p.json).await.is_string(),
+        "screenshots are private"
+    );
     let albums = send(&app, "GET", "/api/albums", Some(&t), None).await.json;
     let shots = albums
         .as_array()

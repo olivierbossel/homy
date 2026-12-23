@@ -96,7 +96,7 @@ pub async fn search(
     q: SearchQuery,
 ) -> Result<PhotoPage> {
     if let Some(album) = q.album_id {
-        crate::spaces::visible_owner(db, v, "albums", album).await?;
+        crate::spaces::visible_space(db, v, "albums", album).await?;
     }
     if let Some(k) = &q.kind
         && !["photo", "video", "live"].contains(&k.as_str())
@@ -156,7 +156,7 @@ pub async fn search(
          WHERE $4::text IS NULL OR hit OR sim >= greatest({MIN_SIMILARITY}, best - {SIMILARITY_SPREAD})
          ORDER BY hit DESC, sim DESC NULLS LAST, sort_at DESC, id DESC
          LIMIT $16 OFFSET $17",
-        scope = Scope::sql("p.owner_id", 2),
+        scope = Scope::sql("p.space_id", 2),
     );
     let rows: Vec<Found> = sqlx::query_as(&sql)
         .bind(v.household_id)
@@ -245,7 +245,7 @@ pub async fn places(db: &PgPool, v: &Viewer) -> Result<Vec<PlaceCount>> {
          WHERE p.household_id = $1 AND p.status = 'ready' AND p.place_city IS NOT NULL
            AND p.lat IS NOT NULL AND {}
          GROUP BY 1, 2 ORDER BY count(*) DESC, 1 LIMIT 500",
-        Scope::sql("p.owner_id", 2)
+        Scope::sql("p.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(family)
@@ -339,7 +339,7 @@ pub async fn events(db: &PgPool, v: &Viewer, limit: Option<i64>) -> Result<Vec<E
          FROM photos p
          WHERE p.household_id = $1 AND p.status = 'ready' AND p.document_kind IS NULL AND {}
          ORDER BY 2, 1",
-        Scope::sql("p.owner_id", 2)
+        Scope::sql("p.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(family)
@@ -422,7 +422,7 @@ pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<DuplicateGroup>> 
         "SELECT p.id, p.phash FROM photos p
          WHERE p.household_id = $1 AND p.status = 'ready' AND p.phash IS NOT NULL AND {}
          ORDER BY coalesce(p.taken_at, p.created_at) DESC, p.id",
-        Scope::sql("p.owner_id", 2)
+        Scope::sql("p.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(family)

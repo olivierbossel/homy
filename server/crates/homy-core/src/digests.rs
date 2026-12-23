@@ -378,7 +378,7 @@ pub async fn build(
 
     if apps.contains(AppId::Money) {
         let horizon = today + Days::new(if weekly { 7 } else { 2 });
-        let s = invoices::summary(db, household_id, today).await?;
+        let s = invoices::summary(db, &v, today).await?;
         let lines = s
             .next
             .iter()

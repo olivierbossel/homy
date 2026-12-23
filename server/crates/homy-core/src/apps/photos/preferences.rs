@@ -190,7 +190,7 @@ pub async fn set(db: &PgPool, v: &Viewer, mut new: PhotoPreferences) -> Result<M
         .user_id
         .ok_or(Error::Forbidden("photos preferences are a member's".into()))?;
     if let Some(album) = new.default_album {
-        spaces::visible_owner(db, v, "albums", album).await?;
+        spaces::editable_space(db, v, "albums", album).await?;
     }
     new.hidden_people.sort();
     new.hidden_people.dedup();

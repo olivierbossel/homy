@@ -719,15 +719,18 @@ impl Reader<'_> {
         .bind(self.household_id)
         .fetch_all(self.db)
         .await?;
+        let family = crate::spaces::family_of(self.db, self.household_id).await?;
         let mut folders: Vec<String> =
-            crate::documents::filing::paths(self.db, self.household_id, None)
+            crate::documents::filing::paths(self.db, self.household_id, family)
                 .await?
                 .into_iter()
                 .map(|(_, p)| p)
                 .collect();
-        if let Some(u) = self.uploader {
+        if let Some(u) = self.uploader
+            && let Ok(mine) = crate::spaces::personal_of(self.db, self.household_id, u).await
+        {
             folders.extend(
-                crate::documents::filing::paths(self.db, self.household_id, Some(u))
+                crate::documents::filing::paths(self.db, self.household_id, mine)
                     .await?
                     .into_iter()
                     .map(|(_, p)| p),

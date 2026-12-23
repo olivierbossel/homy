@@ -75,7 +75,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
-import { PrivateMark, SpaceFilterTabs } from "@/components/spaces";
+import { PrivateMark, SpaceFilterTabs, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -383,8 +383,9 @@ export function PhotosPage() {
   };
 
   // What a photo's context menu (right click, long press) offers.
+  const share = useShareAction();
   const photoActions = (p: Photo, i: number): ItemActions => {
-    const family = ownership(p.owner_id) === "family";
+    const family = ownership(p.space_id) === "family";
     return [
       { label: t("itemMenu.open"), icon: Expand, onSelect: () => setOpenIndex(i) },
       {
@@ -405,6 +406,8 @@ export function PhotosPage() {
             },
           ),
       },
+      !p.awaiting_approval &&
+        share.action({ kind: "photo", id: p.id, name: p.filename, spaceId: p.space_id }),
       albums.length > 0 && {
         label: t("photos.addToAlbum"),
         icon: FolderPlus,
@@ -446,6 +449,7 @@ export function PhotosPage() {
       icon: Pencil,
       onSelect: () => setAlbumDialog({ mode: "edit", album: a }),
     },
+    share.action({ kind: "album", id: a.id, name: a.name, spaceId: a.space_id }),
     {
       label: t("photos.newSubAlbum"),
       icon: FolderPlus,
@@ -668,7 +672,7 @@ export function PhotosPage() {
                 <span className="contents">
                   <Chip active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
                     {a.name}
-                    <PrivateMark ownerId={a.owner_id} className="text-current opacity-70" />
+                    <PrivateMark spaceId={a.space_id} className="text-current opacity-70" />
                     {(a.photo_count > 0 || a.album_count === 0) && (
                       <span className="tabular-nums opacity-60">{a.photo_count}</span>
                     )}
@@ -938,6 +942,7 @@ export function PhotosPage() {
         onDone={() => setSelecting(false)}
       />
       <CompressDialog item={compressing} onClose={() => setCompressing(null)} />
+      {share.dialog}
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
@@ -1007,7 +1012,7 @@ function Thumb({
     month: "long",
     year: "numeric",
   });
-  const mine = useOwnership()(photo.owner_id) !== "family";
+  const mine = useOwnership()(photo.space_id) !== "family";
   const label = [
     photo.taken_at ? t("photos.taken", { date: when }) : t("photos.added", { date: when }),
     photo.kind === "video" &&
@@ -1112,7 +1117,7 @@ function Lightbox({
   const move = useMovePhoto();
   const del = useDeletePhoto();
   const remove = useRemoveFromAlbum();
-  const ownership = useOwnership()(photo?.owner_id);
+  const ownership = useOwnership()(photo?.space_id);
   const go = (d: number) => {
     if (index == null) return;
     const next = index + d;

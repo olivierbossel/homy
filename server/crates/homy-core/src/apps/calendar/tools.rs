@@ -97,9 +97,13 @@ async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Resul
                 Error::validation(format!("no calendar named {n} is open to the assistant"))
             })?,
         None => {
-            let owner = if private { ctx.viewer.user_id } else { None };
+            let space = if private {
+                ctx.viewer.personal()
+            } else {
+                Some(ctx.viewer.family(ctx.db).await?)
+            };
             cals.iter()
-                .find(|c| c.is_default && c.owner_id == owner)
+                .find(|c| c.is_default && Some(c.space_id) == space)
                 .ok_or_else(|| {
                     Error::Forbidden(
                         "the default calendar is closed to the assistant; name a calendar".into(),
@@ -116,7 +120,12 @@ async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Resul
     Ok(cal.clone())
 }
 
-fn occurrence_json(o: &calendar::Occurrence, tz: Tz, cals: &[Calendar]) -> Value {
+fn occurrence_json(
+    o: &calendar::Occurrence,
+    tz: Tz,
+    cals: &[Calendar],
+    viewer: &crate::spaces::Viewer,
+) -> Value {
     let time = (!o.all_day).then(|| {
         format!(
             "{}–{}",
@@ -140,7 +149,7 @@ fn occurrence_json(o: &calendar::Occurrence, tz: Tz, cals: &[Calendar]) -> Value
             v["read_only"] = json!(true);
         }
     }
-    if o.owner_id.is_some() {
+    if o.space_id.is_some_and(|s| !viewer.is_family(s)) {
         v["private"] = json!(true);
     }
     if o.end_date != o.date {
@@ -298,7 +307,7 @@ async fn range(ctx: &ToolCtx<'_>, from: NaiveDate, to: NaiveDate) -> Result<Vec<
     Ok(items
         .iter()
         .filter(|o| !(o.kind == "birthday" && closed.contains(&o.ref_id)))
-        .map(|o| occurrence_json(o, ctx.tz, &cals))
+        .map(|o| occurrence_json(o, ctx.tz, &cals, &ctx.viewer))
         .collect())
 }
 
@@ -321,7 +330,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             Ok(json!({"calendars": cals.iter().map(|c| json!({
                 "id": c.id,
                 "name": c.name,
-                "space": if c.owner_id.is_some() { "mine" } else { "family" },
+                "space": ctx.viewer.word(c.space_id),
                 "access": if c.read_only() { "read" } else { c.access().as_str() },
                 "default": c.is_default,
             })).collect::<Vec<_>>()}))

@@ -498,7 +498,7 @@ async fn accounts_are_their_members_and_family_needs_a_manager(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
-    assert!(r.json["owner_id"].is_string());
+    assert!(owner_of(&app, &ana, &r.json).await.is_string());
 
     // Google and Microsoft aren't set up here.
     let p = send(&app, "GET", "/api/calendar/providers", Some(&ana), None).await;

@@ -264,18 +264,14 @@ pub async fn wanted(db: &PgPool, household_id: Uuid) -> Result<Wanted> {
 pub async fn list(db: &PgPool, v: &Viewer, document_id: Uuid) -> Result<DocumentEntries> {
     super::get_document(db, v, document_id).await?;
     let apps = apps::enabled(db, v.household_id).await?;
-    let links = links(db, v.household_id, document_id, apps).await?;
+    let links = links(db, v, document_id, apps).await?;
     let suggestions = suggest(db, v, document_id, apps, &links).await?;
     Ok(DocumentEntries { suggestions, links })
 }
 
 /// Entries made from a document, in apps that are on.
-async fn links(
-    db: &PgPool,
-    household_id: Uuid,
-    document_id: Uuid,
-    apps: AppSet,
-) -> Result<Vec<Link>> {
+async fn links(db: &PgPool, v: &Viewer, document_id: Uuid, apps: AppSet) -> Result<Vec<Link>> {
+    let household_id = v.household_id;
     let mut out = Vec::new();
     type Row = (Uuid, String, Option<i64>, Option<String>, Option<NaiveDate>);
     for t in Target::ALL {
@@ -284,28 +280,43 @@ async fn links(
         }
         let sql = match t {
             Target::Bill => {
-                "SELECT id, payee, amount_minor, currency, coalesce(due_date, issue_date)
-                 FROM invoices WHERE household_id = $1 AND document_id = $2 ORDER BY created_at"
+                format!(
+                    "SELECT id, payee, amount_minor, currency, coalesce(due_date, issue_date)
+                     FROM invoices WHERE household_id = $1 AND document_id = $2 AND {}
+                     ORDER BY created_at",
+                    Viewer::sql("space_id", 3)
+                )
             }
             Target::Expense => {
-                "SELECT id, coalesce(nullif(payee, ''), description), amount_minor, currency,
-                        booked_on
-                 FROM transactions WHERE household_id = $1 AND document_id = $2
-                 ORDER BY booked_on"
+                format!(
+                    "SELECT id, coalesce(nullif(payee, ''), description), amount_minor, currency,
+                            booked_on
+                     FROM transactions WHERE household_id = $1 AND document_id = $2 AND {}
+                     ORDER BY booked_on",
+                    accounts::visible_accounts(3)
+                )
             }
             Target::Subscription => {
-                "SELECT id, name, amount_minor, currency, anchor_date
-                 FROM subscriptions WHERE household_id = $1 AND document_id = $2
-                 ORDER BY created_at"
+                format!(
+                    "SELECT id, name, amount_minor, currency, anchor_date
+                     FROM subscriptions WHERE household_id = $1 AND document_id = $2 AND {}
+                     ORDER BY created_at",
+                    Viewer::sql("space_id", 3)
+                )
             }
             Target::Event => {
-                "SELECT id, title, NULL::BIGINT, NULL::TEXT, starts_at::date
-                 FROM events WHERE household_id = $1 AND document_id = $2 ORDER BY starts_at"
+                format!(
+                    "SELECT id, title, NULL::BIGINT, NULL::TEXT, starts_at::date
+                     FROM events WHERE household_id = $1 AND document_id = $2 AND {}
+                     ORDER BY starts_at",
+                    Viewer::sql("space_id", 3)
+                )
             }
         };
-        let rows: Vec<Row> = sqlx::query_as(sql)
+        let rows: Vec<Row> = sqlx::query_as(&sql)
             .bind(household_id)
             .bind(document_id)
+            .bind(v.bind())
             .fetch_all(db)
             .await?;
         out.extend(
@@ -517,7 +528,7 @@ async fn expense(
     let account_id: Option<Uuid> = sqlx::query_scalar(&format!(
         "SELECT id FROM accounts WHERE household_id = $1 AND currency = $2 AND {}
          ORDER BY (kind IN ('checking', 'credit_card', 'cash')) DESC, created_at LIMIT 1",
-        Viewer::sql("owner_id", 3)
+        Viewer::sql("space_id", 3)
     ))
     .bind(household_id)
     .bind(&currency)
@@ -627,7 +638,7 @@ fn parse_time(s: &str) -> Option<NaiveTime> {
 /// The app must be on.
 pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) -> Result<Link> {
     let household_id = v.household_id;
-    super::get_document(db, v, document_id).await?;
+    let doc = super::get_document(db, v, document_id).await?;
     let target = entry.target();
     let key = checked_key(entry.key(), target)?.map(str::to_string);
     if !apps::enabled(db, household_id)
@@ -653,10 +664,11 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
     let id = match entry {
         Entry::Bill(b) => {
             let user = creator.ok_or_else(|| Error::validation("no member to create the bill"))?;
+            // The bill goes where the document is, in the name of its member.
+            let as_member = Viewer::member(db, household_id, Some(user)).await?;
             invoices::create(
                 db,
-                household_id,
-                user,
+                &as_member,
                 invoices::NewInvoice {
                     payee: b.payee,
                     amount_minor: b.amount_minor,
@@ -667,6 +679,7 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
                     iban: b.iban,
                     notes: String::new(),
                     document_id: Some(document_id),
+                    space: Some(crate::spaces::Space::Id(doc.space_id)),
                 },
             )
             .await?
@@ -723,10 +736,10 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
         Entry::Subscription(s) => {
             let user =
                 creator.ok_or_else(|| Error::validation("no member to create the subscription"))?;
+            let as_member = Viewer::member(db, household_id, Some(user)).await?;
             let sub = subscriptions::create(
                 db,
-                household_id,
-                user,
+                &as_member,
                 subscriptions::NewSubscription {
                     name: s.name,
                     amount_minor: s.amount_minor,
@@ -735,6 +748,7 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
                     anchor_date: s.anchor_date,
                     notice_days: s.notice_days,
                     ends_on: s.ends_on,
+                    space: Some(crate::spaces::Space::Id(doc.space_id)),
                     ..Default::default()
                 },
                 today,
@@ -783,7 +797,7 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
         settle(db, document_id, key).await?;
     }
     let apps = apps::enabled(db, household_id).await?;
-    links(db, household_id, document_id, apps)
+    links(db, v, document_id, apps)
         .await?
         .into_iter()
         .find(|l| l.target == target && l.id == id)

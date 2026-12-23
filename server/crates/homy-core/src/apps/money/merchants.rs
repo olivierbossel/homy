@@ -460,25 +460,29 @@ fn select(n: usize) -> String {
                 ), 0)::BIGINT AS spent_minor,
                 h.currency,
                 max(t.booked_on) AS last_seen,
-                (SELECT count(*) FROM invoices i WHERE i.merchant_id = m.id) AS bills,
+                (SELECT count(*) FROM invoices i WHERE i.merchant_id = m.id AND {inv}) AS bills,
                 (SELECT count(*) FROM subscriptions s
-                 WHERE s.merchant_id = m.id AND s.status <> 'cancelled') AS subscriptions
+                 WHERE s.merchant_id = m.id AND s.status <> 'cancelled' AND {sub}) AS subscriptions
          FROM merchants m
          JOIN households h ON h.id = m.household_id
          LEFT JOIN transactions t ON t.merchant_id = m.id AND t.{}
          WHERE m.household_id = $1",
-        visible_accounts(n)
+        visible_accounts(n),
+        inv = Viewer::sql("i.space_id", n),
+        sub = Viewer::sql("s.space_id", n)
     )
 }
 
 fn visible_having(n: usize, docs: usize) -> String {
     format!(
         "HAVING count(t.id) > 0
-            OR EXISTS (SELECT 1 FROM invoices i WHERE i.merchant_id = m.id)
-            OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.merchant_id = m.id)
+            OR EXISTS (SELECT 1 FROM invoices i WHERE i.merchant_id = m.id AND {inv})
+            OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.merchant_id = m.id AND {sub})
             OR (${docs}::bool AND EXISTS (
                 SELECT 1 FROM documents d WHERE d.merchant_id = m.id AND {}))",
-        Viewer::sql("d.owner_id", n)
+        Viewer::sql("d.space_id", n),
+        inv = Viewer::sql("i.space_id", n),
+        sub = Viewer::sql("s.space_id", n)
     )
 }
 
@@ -621,14 +625,19 @@ pub async fn detail(db: &PgPool, v: &Viewer, apps: AppSet, id: Uuid) -> Result<M
     .await?;
     let mut bills = Vec::with_capacity(bill_ids.len());
     for b in bill_ids {
-        bills.push(invoices::get(db, hid, b).await?);
+        if let Ok(bill) = invoices::get(db, v, b).await {
+            bills.push(bill);
+        }
     }
-    let subscriptions = sqlx::query_as::<_, MerchantSubscription>(
+    let subscriptions = sqlx::query_as::<_, MerchantSubscription>(&format!(
         "SELECT id, name, amount_minor, currency, interval, interval_count, status
-         FROM subscriptions WHERE household_id = $1 AND merchant_id = $2 ORDER BY name",
-    )
+         FROM subscriptions WHERE household_id = $1 AND merchant_id = $2 AND {}
+         ORDER BY name",
+        Viewer::sql("space_id", 3)
+    ))
     .bind(hid)
     .bind(id)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     let documents = if apps.contains(AppId::Documents) {
@@ -636,7 +645,7 @@ pub async fn detail(db: &PgPool, v: &Viewer, apps: AppSet, id: Uuid) -> Result<M
             "SELECT id, title, kind, doc_date FROM documents
              WHERE household_id = $1 AND merchant_id = $3 AND {}
              ORDER BY doc_date DESC NULLS LAST, created_at DESC LIMIT 50",
-            Viewer::sql("owner_id", 2)
+            Viewer::sql("space_id", 2)
         ))
         .bind(hid)
         .bind(v.bind())

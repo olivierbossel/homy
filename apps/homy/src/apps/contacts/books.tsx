@@ -8,6 +8,9 @@ import {
   useCanManageFamilyBooks,
   useCreateAddressBook,
   useDeleteAddressBook,
+  useOwnership,
+  useSpaceOf,
+  useSpaceWord,
   useUpdateAddressBook,
 } from "@homy/core";
 import {
@@ -64,7 +67,8 @@ import { CalendarDot, ColorPicker, calStyle } from "../calendar/calendars";
 /** May I change this book's settings (not just hide it)? */
 export function useCanEditBook(b: AddressBook | null | undefined): boolean {
   const manager = useCanManageFamilyBooks();
-  return !!b && (b.owner_id != null || manager);
+  const at = useSpaceOf()(b?.space_id);
+  return !!b && ((at.ownership !== "family" && at.space?.role === "edit") || manager);
 }
 
 export type BookActions = {
@@ -81,8 +85,9 @@ export function BookList(actions: BookActions) {
   const { t } = useTranslation();
   const books = useAddressBooks();
   const [creating, setCreating] = useState(false);
-  const family = (books.data ?? []).filter((b) => !b.owner_id);
-  const mine = (books.data ?? []).filter((b) => b.owner_id);
+  const own = useOwnership();
+  const family = (books.data ?? []).filter((b) => own(b.space_id) === "family");
+  const mine = (books.data ?? []).filter((b) => own(b.space_id) !== "family");
 
   return (
     <section className="panel grid gap-3 p-4 sm:p-6 lg:self-start" aria-labelledby="book-list">
@@ -377,6 +382,7 @@ function NewBookDialog({ open, onClose }: { open: boolean; onClose: () => void }
 
 export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClose: () => void }) {
   const { t } = useTranslation();
+  const spaceWord = useSpaceWord();
   const ids = useId();
   const manager = useCanManageFamilyBooks();
   const canEdit = useCanEditBook(b);
@@ -445,7 +451,7 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
             )}
             {canEdit && manager && !b.is_default && (
               <SpacePicker
-                value={b.owner_id ? "mine" : "family"}
+                value={spaceWord(b.space_id)}
                 onChange={(space) => save({ id: b.id, space })}
               />
             )}
@@ -506,9 +512,10 @@ export function BookPicker({
   const { t } = useTranslation();
   const id = useId();
   const books = useWritableBooks().filter((b) => b.id !== exclude);
+  const own = useOwnership();
   const groups = [
-    { key: "family", list: books.filter((b) => !b.owner_id) },
-    { key: "mine", list: books.filter((b) => b.owner_id) },
+    { key: "family", list: books.filter((b) => own(b.space_id) === "family") },
+    { key: "mine", list: books.filter((b) => own(b.space_id) !== "family") },
   ];
   return (
     <div className="grid content-start gap-2">

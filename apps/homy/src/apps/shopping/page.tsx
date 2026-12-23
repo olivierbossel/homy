@@ -12,6 +12,7 @@ import {
   useRenameShoppingList,
   useShoppingItems,
   useShoppingLists,
+  useSpaceWord,
   useStaples,
   useUpdateShoppingItem,
 } from "@homy/core";
@@ -23,6 +24,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Share2,
   ShoppingBasket,
   Store,
   Trash2,
@@ -31,7 +33,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { PrivateMark, SpacePicker } from "@/components/spaces";
+import { PrivateMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -67,6 +69,8 @@ type ListDialog =
 
 export function ShoppingPage() {
   const { t } = useTranslation();
+  const spaceWord = useSpaceWord();
+  const share = useShareAction();
   const lists = useShoppingLists(t("shopping.defaultList"));
   const [listId, setListId] = useState<string | null>(null);
   const linked = useOpenParam("/shopping");
@@ -134,9 +138,15 @@ export function ShoppingPage() {
                       mode: "rename",
                       id: l.id,
                       name: l.name,
-                      space: l.owner_id ? "mine" : "family",
+                      space: spaceWord(l.space_id),
                     }),
                 },
+                share.action({
+                  kind: "shopping_list",
+                  id: l.id,
+                  name: l.name,
+                  spaceId: l.space_id,
+                }),
                 {
                   label: t("shopping.deleteList"),
                   icon: Trash2,
@@ -161,7 +171,7 @@ export function ShoppingPage() {
                 )}
               >
                 {l.name}
-                <PrivateMark ownerId={l.owner_id} className="text-current opacity-70" />
+                <PrivateMark spaceId={l.space_id} className="text-current opacity-70" />
                 {l.open_count > 0 && (
                   <span className="tabular-nums opacity-70">{l.open_count}</span>
                 )}
@@ -181,7 +191,7 @@ export function ShoppingPage() {
                 <ShoppingBasket strokeWidth={1.75} />
               </span>
               <h2 className="min-w-0 truncate text-lg font-medium">{current.name}</h2>
-              <PrivateMark ownerId={current.owner_id} />
+              <PrivateMark spaceId={current.space_id} />
               <span className="flex-1" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -201,12 +211,27 @@ export function ShoppingPage() {
                         mode: "rename",
                         id: current.id,
                         name: current.name,
-                        space: current.owner_id ? "mine" : "family",
+                        space: spaceWord(current.space_id),
                       })
                     }
                   >
                     <Pencil />
                     {t("shopping.rename")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      share
+                        .action({
+                          kind: "shopping_list",
+                          id: current.id,
+                          name: current.name,
+                          spaceId: current.space_id,
+                        })
+                        .onSelect?.()
+                    }
+                  >
+                    <Share2 />
+                    {t("spaces.share")}
                   </DropdownMenuItem>
                   {all.length > 1 && (
                     <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
@@ -256,6 +281,7 @@ export function ShoppingPage() {
         onCreated={(id) => setListId(id)}
       />
       <ItemDialog item={editing} onClose={() => setEditing(null)} />
+      {share.dialog}
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>

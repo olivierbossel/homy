@@ -765,7 +765,7 @@ pub async fn report(db: &PgPool, v: &Viewer, year: i32, lang: &str) -> Result<Ta
            AND (b.as_of IS NOT NULL OR a.created_at::date <= $3)
            AND (NOT a.archived OR b.as_of >= $4)
          ORDER BY a.kind = 'loan', a.created_at",
-        Viewer::sql("a.owner_id", 2)
+        Viewer::sql("a.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -783,7 +783,7 @@ pub async fn report(db: &PgPool, v: &Viewer, year: i32, lang: &str) -> Result<Ta
     let documents = sqlx::query_as::<_, TaxDocument>(&format!(
         "SELECT d.id, d.title FROM documents d
          WHERE d.household_id = $1 AND {} AND d.id = ANY($3) ORDER BY d.title",
-        Viewer::sql("d.owner_id", 2)
+        Viewer::sql("d.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())

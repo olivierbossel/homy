@@ -66,7 +66,9 @@ pub struct Import {
     pub path: String,
     /// `photos` or `documents`.
     pub target: String,
-    /// The member whose space the items go to; `null` for Family.
+    /// The space the items go to.
+    pub space_id: Uuid,
+    /// The member whose personal space that is; `null` for Family.
     pub owner_id: Option<Uuid>,
     pub owner_name: Option<String>,
     pub delete_files: bool,
@@ -84,7 +86,7 @@ pub struct NewImport {
     /// A folder of the storage, from its top: `photo/2019`.
     pub path: String,
     pub target: ImportTarget,
-    /// A member's space; Family when unset.
+    /// The member whose personal space the items go to; Family when unset.
     pub owner_id: Option<Uuid>,
     /// Deleting an item in Homy also deletes its file on the storage.
     #[serde(default)]
@@ -97,13 +99,14 @@ pub struct UpdateImport {
 }
 
 const SELECT: &str = "SELECT i.id, i.location_id, l.name AS location_name, i.path, i.target,
-        i.owner_id, u.name AS owner_name, i.delete_files, i.status, i.last_error, i.scanned_at,
+        i.space_id, s.owner_user_id AS owner_id, u.name AS owner_name, i.delete_files, i.status, i.last_error, i.scanned_at,
         (SELECT count(*) FROM files f WHERE f.import_id = i.id) AS files,
         (SELECT coalesce(sum(size_bytes), 0)::BIGINT FROM files f WHERE f.import_id = i.id) AS bytes,
         i.created_at
      FROM storage_imports i
      JOIN storage_locations l ON l.id = i.location_id
-     LEFT JOIN users u ON u.id = i.owner_id";
+     JOIN spaces s ON s.id = i.space_id
+     LEFT JOIN users u ON u.id = s.owner_user_id";
 
 /// `" /photo//2019/ "` → `photo/2019`; refuses `..`.
 pub fn clean_path(path: &str) -> Result<String> {
@@ -169,21 +172,15 @@ pub async fn create(
             "that's the folder where Homy keeps its own files: choose another one",
         ));
     }
-    if let Some(owner) = input.owner_id {
-        let member: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2)",
-        )
-        .bind(ctx.household_id)
-        .bind(owner)
-        .fetch_one(db)
-        .await?;
-        if !member {
-            return Err(Error::validation("that person isn't in this household"));
-        }
-    }
+    let space = match input.owner_id {
+        Some(owner) => crate::spaces::personal_of(db, ctx.household_id, owner)
+            .await
+            .map_err(|_| Error::validation("that person isn't in this household"))?,
+        None => crate::spaces::family_of(db, ctx.household_id).await?,
+    };
     let id = new_id();
     let inserted = sqlx::query(
-        "INSERT INTO storage_imports (id, household_id, location_id, path, target, owner_id,
+        "INSERT INTO storage_imports (id, household_id, location_id, path, target, space_id,
                                       delete_files, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (location_id, path) DO NOTHING",
@@ -193,7 +190,7 @@ pub async fn create(
     .bind(location)
     .bind(&path)
     .bind(input.target.as_str())
-    .bind(input.owner_id)
+    .bind(space)
     .bind(input.delete_files)
     .bind(ctx.user_id)
     .execute(db)
@@ -380,7 +377,7 @@ struct ImportRow {
     location_id: Uuid,
     path: String,
     target: String,
-    owner_id: Option<Uuid>,
+    space_id: Uuid,
     created_by: Option<Uuid>,
     root: String,
 }
@@ -404,7 +401,7 @@ pub struct ScanResult {
 /// List the folder and bring Homy in line with it.
 pub async fn scan(db: &PgPool, stores: &Stores, id: Uuid) -> Result<ScanResult> {
     let row: Option<ImportRow> = sqlx::query_as(
-        "SELECT i.household_id, i.location_id, i.path, i.target, i.owner_id, i.created_by, l.root
+        "SELECT i.household_id, i.location_id, i.path, i.target, i.space_id, i.created_by, l.root
          FROM storage_imports i JOIN storage_locations l ON l.id = i.location_id
          WHERE i.id = $1",
     )
@@ -545,7 +542,7 @@ impl FolderCache {
         &mut self,
         db: &PgPool,
         household: Uuid,
-        owner: Option<Uuid>,
+        owner: Uuid,
         path: &[&str],
     ) -> Result<Option<Uuid>> {
         let mut parent: Option<Uuid> = None;
@@ -561,7 +558,7 @@ impl FolderCache {
             }
             let existing: Option<Uuid> = sqlx::query_scalar(
                 "SELECT id FROM folders WHERE household_id = $1 AND parent_id IS NOT DISTINCT FROM $2
-                   AND name = $3 AND owner_id IS NOT DISTINCT FROM $4
+                   AND name = $3 AND space_id = $4
                  ORDER BY created_at LIMIT 1",
             )
             .bind(household)
@@ -575,7 +572,7 @@ impl FolderCache {
                 None => {
                     let id = new_id();
                     sqlx::query(
-                        "INSERT INTO folders (id, household_id, parent_id, name, owner_id)
+                        "INSERT INTO folders (id, household_id, parent_id, name, space_id)
                          VALUES ($1, $2, $3, $4, $5)",
                     )
                     .bind(id)
@@ -620,7 +617,7 @@ async fn add(
         let dirs: Vec<&str> = rel.split('/').collect();
         path.extend(&dirs[..dirs.len() - 1]);
         folders
-            .folder(db, row.household_id, row.owner_id, &path)
+            .folder(db, row.household_id, row.space_id, &path)
             .await?
     } else {
         None
@@ -630,7 +627,7 @@ async fn add(
     let file_id = new_id();
     let inserted = sqlx::query(
         "INSERT INTO files (id, household_id, storage_key, sha256, filename, mime, size_bytes,
-                            created_by, owner_id, location_id, import_id, source_modified)
+                            created_by, space_id, location_id, import_id, source_modified)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          ON CONFLICT (import_id, storage_key) WHERE import_id IS NOT NULL DO NOTHING",
     )
@@ -642,7 +639,7 @@ async fn add(
     .bind(mime)
     .bind(entry.meta.size as i64)
     .bind(row.created_by)
-    .bind(row.owner_id)
+    .bind(row.space_id)
     .bind(row.location_id)
     .bind(import)
     .bind(entry.meta.modified)
@@ -657,7 +654,7 @@ async fn add(
                 &mut tx,
                 row.household_id,
                 file_id,
-                row.owner_id,
+                row.space_id,
                 row.created_by,
             )
             .await?;
@@ -666,7 +663,7 @@ async fn add(
             let doc = new_id();
             sqlx::query(
                 "INSERT INTO documents (id, household_id, file_id, folder_id, title, created_by,
-                                        owner_id)
+                                        space_id)
                  VALUES ($1, $2, $3, $4, $5, $6, $7)",
             )
             .bind(doc)
@@ -675,7 +672,7 @@ async fn add(
             .bind(folder)
             .bind(title_from_filename(&filename))
             .bind(row.created_by)
-            .bind(row.owner_id)
+            .bind(row.space_id)
             .execute(&mut *tx)
             .await?;
             homy_jobs::enqueue(

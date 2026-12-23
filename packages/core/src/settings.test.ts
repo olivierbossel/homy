@@ -59,6 +59,7 @@ describe("settingsSections", () => {
       "usage",
       "email",
       "messaging",
+      "spaces",
       "tokens",
       "photos",
     ]);

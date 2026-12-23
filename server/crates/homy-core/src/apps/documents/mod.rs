@@ -77,7 +77,7 @@ pub struct Document {
     pub mime: String,
     pub size_bytes: i64,
     /// The member whose own space holds it; `None` for the Family space.
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
     /// Waiting for a guardian to share it with the Family.
     pub awaiting_approval: bool,
     /// Put in its folder by the household's rules (the move can be undone).
@@ -174,7 +174,7 @@ pub struct Folder {
     pub name: String,
     /// Documents in it that the member can see.
     pub document_count: i64,
-    pub owner_id: Option<Uuid>,
+    pub space_id: Uuid,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -200,7 +200,7 @@ pub struct TagCount {
 }
 
 const SELECT: &str = "SELECT d.id, d.folder_id, d.title, d.kind, d.doc_date, d.notes, d.tags, \
-     d.status, f.filename, f.mime, f.size_bytes, d.owner_id, \
+     d.status, f.filename, f.mime, f.size_bytes, d.space_id, \
      (d.family_requested_at IS NOT NULL) AS awaiting_approval, d.auto_filed, d.created_at, \
      d.updated_at \
      FROM documents d JOIN files f ON f.id = d.file_id";
@@ -244,7 +244,7 @@ pub(crate) fn title_from_filename(filename: &str) -> String {
 
 async fn check_folder(db: &PgPool, v: &Viewer, folder_id: Option<Uuid>) -> Result<()> {
     if let Some(id) = folder_id
-        && spaces::visible_owner(db, v, "folders", id).await.is_err()
+        && spaces::visible_space(db, v, "folders", id).await.is_err()
     {
         return Err(Error::validation("folder does not exist"));
     }
@@ -267,7 +267,7 @@ pub async fn upload(
         Some(s) => s,
         None => spaces::default_space(db, user_id).await?,
     };
-    let (owner, awaiting) = spaces::place(db, household_id, user_id, space).await?;
+    let (owner, awaiting) = spaces::place(db, v, space).await?;
     let file_id = files::store(
         db,
         storage,
@@ -288,7 +288,7 @@ pub async fn upload(
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO documents (id, household_id, file_id, folder_id, title, kind, tags, created_by,
-                                owner_id, folder_set_by_member, tags_set_by_member)
+                                space_id, folder_set_by_member, tags_set_by_member)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $4 IS NOT NULL, cardinality($7) > 0)",
     )
     .bind(doc_id)
@@ -325,7 +325,7 @@ async fn duplicate_of(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Option<Duplic
          JOIN documents o ON o.file_id = g.id AND o.id <> d.id
          WHERE d.id = $1 AND d.household_id = $2 AND {}
          ORDER BY o.created_at LIMIT 1",
-        Viewer::sql("o.owner_id", 3)
+        Viewer::sql("o.space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -337,7 +337,7 @@ async fn duplicate_of(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Option<Duplic
 pub async fn get_document(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Document> {
     sqlx::query_as::<_, Document>(&format!(
         "{SELECT} WHERE d.id = $1 AND d.household_id = $2 AND {}",
-        Viewer::sql("d.owner_id", 3)
+        Viewer::sql("d.space_id", 3)
     ))
     .bind(id)
     .bind(v.household_id)
@@ -370,7 +370,7 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateDocument) ->
         check_folder(db, v, Some(f)).await?;
     }
     if let Some(space) = input.space {
-        spaces::move_owner(db, v, "documents", id, space).await?;
+        spaces::move_item(db, v, "documents", id, space).await?;
     }
     let title = match input.title.map(|t| t.trim().to_string()) {
         Some(t) if t.is_empty() => return Err(Error::validation("title is required")),
@@ -410,7 +410,7 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateDocument) ->
 
 /// Delete a document, then its file row and blob when nothing else uses them.
 pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {
-    spaces::visible_owner(db, v, "documents", id).await?;
+    spaces::editable_space(db, v, "documents", id).await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "DELETE FROM documents WHERE id = $1 AND household_id = $2 RETURNING file_id",
     )
@@ -423,7 +423,7 @@ pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Resu
 }
 
 pub async fn file(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<FileContent> {
-    spaces::visible_owner(db, v, "documents", id).await?;
+    spaces::editable_space(db, v, "documents", id).await?;
     let (file_id,): (Uuid,) =
         sqlx::query_as("SELECT file_id FROM documents WHERE id = $1 AND household_id = $2")
             .bind(id)
@@ -452,7 +452,7 @@ fn filters(n: usize) -> String {
          AND ($3::text IS NULL OR $3 = ANY(d.tags))
          AND ($4::text IS NULL OR d.kind = $4)
          AND {}",
-        Scope::sql("d.owner_id", n)
+        Scope::sql("d.space_id", n)
     )
 }
 
@@ -615,7 +615,7 @@ pub async fn tags(db: &PgPool, v: &Viewer) -> Result<Vec<TagCount>> {
     Ok(sqlx::query_as(&format!(
         "SELECT t AS tag, count(*) AS count FROM documents d, unnest(d.tags) t
          WHERE d.household_id = $1 AND {} GROUP BY t ORDER BY count(*) DESC, t LIMIT 200",
-        Viewer::sql("d.owner_id", 2)
+        Viewer::sql("d.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())
@@ -627,11 +627,11 @@ pub async fn tags(db: &PgPool, v: &Viewer) -> Result<Vec<TagCount>> {
 
 fn folder_select(cond: &str) -> String {
     format!(
-        "SELECT f.id, f.parent_id, f.name, f.owner_id,
+        "SELECT f.id, f.parent_id, f.name, f.space_id,
                 (SELECT count(*) FROM documents d WHERE d.folder_id = f.id AND {}) AS document_count
          FROM folders f WHERE f.household_id = $1 AND {} AND {cond}",
-        Viewer::sql("d.owner_id", 2),
-        Viewer::sql("f.owner_id", 2)
+        Viewer::sql("d.space_id", 2),
+        Viewer::sql("f.space_id", 2)
     )
 }
 
@@ -670,14 +670,14 @@ pub async fn create_folder(db: &PgPool, v: &Viewer, input: NewFolder) -> Result<
     }
     let id = new_id();
     sqlx::query(
-        "INSERT INTO folders (id, household_id, parent_id, name, owner_id)
+        "INSERT INTO folders (id, household_id, parent_id, name, space_id)
          VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(id)
     .bind(v.household_id)
     .bind(input.parent_id)
     .bind(name)
-    .bind(v.owner_for(input.space.unwrap_or_default()))
+    .bind(v.resolve(db, input.space.unwrap_or_default()).await?)
     .execute(db)
     .await?;
     get_folder(db, v, id).await
@@ -836,7 +836,7 @@ pub async fn rename_tag(db: &PgPool, v: &Viewer, from: &str, to: &str) -> Result
                 FROM unnest(d.tags) WITH ORDINALITY u(t, o) GROUP BY 1
             ) s)
          WHERE d.household_id = $1 AND $2 = ANY(d.tags) AND {}",
-        Viewer::sql("d.owner_id", 4)
+        Viewer::sql("d.space_id", 4)
     ))
     .bind(v.household_id)
     .bind(from)
@@ -855,7 +855,7 @@ pub async fn delete_tag(db: &PgPool, v: &Viewer, tag: &str) -> Result<u64> {
     let r = sqlx::query(&format!(
         "UPDATE documents d SET tags = array_remove(d.tags, $2)
          WHERE d.household_id = $1 AND $2 = ANY(d.tags) AND {}",
-        Viewer::sql("d.owner_id", 3)
+        Viewer::sql("d.space_id", 3)
     ))
     .bind(v.household_id)
     .bind(tag)
@@ -876,8 +876,8 @@ pub(crate) async fn searchable_scan(
     old: Uuid,
     pdf: Bytes,
 ) -> Result<()> {
-    let (household_id, created_by, owner): (Uuid, Option<Uuid>, Option<Uuid>) =
-        sqlx::query_as("SELECT household_id, created_by, owner_id FROM files WHERE id = $1")
+    let (household_id, created_by, owner): (Uuid, Option<Uuid>, Uuid) =
+        sqlx::query_as("SELECT household_id, created_by, space_id FROM files WHERE id = $1")
             .bind(old)
             .fetch_one(db)
             .await?;
@@ -1122,7 +1122,7 @@ pub async fn add_auto_tags(db: &PgPool, document_id: Uuid, tags: &[&str]) -> Res
 
 /// Put an automatically filed document back outside any folder; it then stays where it is.
 pub async fn unfile(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Document> {
-    spaces::visible_owner(db, v, "documents", id).await?;
+    spaces::editable_space(db, v, "documents", id).await?;
     let changed = sqlx::query(
         "UPDATE documents SET folder_id = NULL, auto_filed = false, folder_set_by_member = true
          WHERE id = $1 AND household_id = $2 AND auto_filed",
@@ -1148,7 +1148,7 @@ pub async fn organize(db: &PgPool, v: &Viewer) -> Result<u64> {
         "SELECT d.id FROM documents d
          WHERE d.household_id = $1 AND d.folder_id IS NULL AND NOT d.folder_set_by_member
            AND d.status = 'indexed' AND {}",
-        Viewer::sql("d.owner_id", 2)
+        Viewer::sql("d.space_id", 2)
     ))
     .bind(v.household_id)
     .bind(v.bind())

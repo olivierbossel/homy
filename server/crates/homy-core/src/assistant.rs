@@ -37,6 +37,16 @@ with the matching tool, then confirm in one short sentence what you did.
 - If a request is ambiguous in a way that matters (which bill, which list), ask one short question.
 - You cannot delete anything; say so and point to the app when asked.
 
+Spaces (who sees what):
+- Every item lives in one space: the member's own (\"mine\", only them), the Family's (everyone \
+in the household), or a shared space with some members only (for example two parents, or a \
+mother and a daughter keeping a gift list from the father). list_spaces shows the member's spaces.
+- When adding something, pass space when the member says who it is for (\"just for me\", \
+\"with Léa\"); without it, it goes where the app puts it by default. If it matters and is \
+unclear, ask.
+- share_item moves an item to another space. Never repeat what is in one space to members \
+outside it.
+
 How to answer:
 - Reply in the language of the member's last message (usually French or English).
 - Be calm, warm and brief: a sentence or two, or a short list. No headings, no tables.
@@ -80,6 +90,8 @@ pub struct ToolCtx<'a> {
     pub apps: AppSet,
     /// The assistant may create and change things for this member.
     pub can_write: bool,
+    /// An owner or admin: manages the Family's calendars and address books.
+    pub manager: bool,
     /// Whose private items the member can see.
     pub viewer: crate::spaces::Viewer,
 }
@@ -102,6 +114,7 @@ impl<'a> ToolCtx<'a> {
             tz,
             apps: a.apps,
             can_write: a.policy.assistant_can_write,
+            manager: a.role >= crate::households::Role::Admin,
             viewer: crate::spaces::Viewer::of(a),
         }
     }
@@ -137,6 +150,29 @@ pub fn tools(apps: AppSet, can_write: bool) -> Vec<ToolSpec> {
          next 7 days of the calendar, items on the shopping lists and this month's budget.",
         obj(json!({}), &[]),
     )];
+    out.push(spec(
+        "list_spaces",
+        "The member's spaces: their own (mine), the Family's, and the shared spaces they are in, \
+         with who is in each and whether the member may add to it.",
+        obj(json!({}), &[]),
+    ));
+    if can_write {
+        out.push(spec(
+            "share_item",
+            "Move an item to another space, to share it or make it private again. kind is one \
+             of document, folder, photo, album, shopping_list, calendar, address_book, account, \
+             goal, invoice, subscription, inbox_item; an event goes with its calendar and a \
+             contact with its address book.",
+            obj(
+                json!({
+                    "kind": {"type": "string"},
+                    "id": {"type": "string"},
+                    "space": space_schema()
+                }),
+                &["kind", "id", "space"],
+            ),
+        ));
+    }
     for app in apps.iter() {
         out.extend(
             apps::tools(app)
@@ -148,6 +184,95 @@ pub fn tools(apps: AppSet, can_write: bool) -> Vec<ToolSpec> {
 }
 
 // ---------------------------------------------------------------- helpers shared by app tools
+
+/// The `space` input of a tool: who an item is for.
+pub(crate) fn space_schema() -> Value {
+    json!({"type": "string", "description": "mine, family, or a shared space's name or id from \
+        list_spaces"})
+}
+
+/// A space named by the member: `mine`, `family`, a shared space's id, or its name.
+pub(crate) async fn tool_space(ctx: &ToolCtx<'_>, word: &str) -> Result<crate::spaces::Space> {
+    use crate::spaces::Space;
+    let w = word.trim();
+    match w.to_lowercase().as_str() {
+        "mine" | "me" | "private" | "personal" => return Ok(Space::Mine),
+        "family" | "everyone" | "household" => return Ok(Space::Family),
+        _ => {}
+    }
+    if let Ok(id) = Uuid::parse_str(w) {
+        return Ok(Space::Id(id));
+    }
+    let spaces = crate::spaces::list(ctx.db, &ctx.viewer).await?;
+    let wanted = w.to_lowercase();
+    let found: Vec<_> = spaces
+        .iter()
+        .filter(|s| s.kind == "shared")
+        .filter(|s| {
+            s.name
+                .as_deref()
+                .is_some_and(|n| n.to_lowercase() == wanted)
+        })
+        .collect();
+    match found.as_slice() {
+        [one] => Ok(Space::Id(one.id)),
+        _ => Err(Error::validation(format!(
+            "no single space named {w}: use list_spaces"
+        ))),
+    }
+}
+
+async fn list_spaces(ctx: &ToolCtx<'_>) -> Result<Value> {
+    let spaces = crate::spaces::list(ctx.db, &ctx.viewer).await?;
+    Ok(json!({
+        "spaces": spaces
+            .iter()
+            .map(|s| {
+                let mine = s.kind == "personal" && s.owner_user_id == Some(ctx.user_id);
+                json!({
+                    "id": s.id,
+                    "space": if mine { "mine".to_string() } else if s.kind == "family" {
+                        "family".to_string()
+                    } else {
+                        s.name.clone().unwrap_or_default()
+                    },
+                    "kind": s.kind,
+                    "members": s.members.iter().map(|m| &m.name).collect::<Vec<_>>(),
+                    "can_add": s.role == "edit",
+                    "items": s.items,
+                })
+            })
+            .collect::<Vec<_>>()
+    }))
+}
+
+#[derive(Deserialize)]
+struct ShareInput {
+    kind: String,
+    id: String,
+    space: String,
+}
+
+async fn share_item(ctx: &ToolCtx<'_>, input: Value) -> Result<Value> {
+    let i: ShareInput = parse(input)?;
+    let space = tool_space(ctx, &i.space).await?;
+    let id = parse_id(&i.id)?;
+    let now = crate::spaces::share(
+        ctx.db,
+        &ctx.viewer,
+        ctx.apps,
+        ctx.manager,
+        i.kind.trim(),
+        id,
+        space,
+    )
+    .await?;
+    let waiting = !matches!(space, crate::spaces::Space::Mine) && ctx.viewer.word(now) == "mine";
+    Ok(json!({
+        "moved": {"kind": i.kind, "id": id, "space": ctx.viewer.word(now)},
+        "waiting_for_a_guardian": waiting,
+    }))
+}
 
 pub(crate) fn date_schema() -> Value {
     json!({"type": "string", "description": "YYYY-MM-DD"})
@@ -208,10 +333,13 @@ async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
 /// Run one tool for the member in `ctx`. Returns the JSON result. Tools of apps that are off do
 /// not exist.
 pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> {
-    if name == "overview" {
-        return overview(ctx).await;
+    match name {
+        "overview" => return overview(ctx).await,
+        "list_spaces" => return list_spaces(ctx).await,
+        "share_item" if ctx.can_write => return share_item(ctx, input).await,
+        _ => {}
     }
-    if !ctx.can_write && apps::is_write(name) {
+    if !ctx.can_write && (name == "share_item" || apps::is_write(name)) {
         return Err(Error::Forbidden(
             "the assistant can only look things up for this member".into(),
         ));
@@ -801,11 +929,13 @@ mod tests {
     #[test]
     fn tool_names_are_unique_and_schemas_are_objects() {
         let t = tools(AppSet::all(), true);
-        assert_eq!(t.len(), 31);
+        // overview, list_spaces and share_item, then the apps'.
+        assert_eq!(t.len(), 33);
         let none = tools(AppSet::none(), true);
-        assert_eq!(none.len(), 1);
+        assert_eq!(none.len(), 3);
         let read_only = tools(AppSet::all(), false);
-        assert_eq!(read_only.len(), 20);
+        assert_eq!(read_only.len(), 21);
+        assert!(read_only.iter().all(|t| t.name != "share_item"));
         assert!(read_only.iter().all(|t| !apps::is_write(&t.name)));
         for app in AppId::ALL {
             assert!(

@@ -37,14 +37,14 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, _input: Value) -> Result<Value>
             let today = ctx.today();
             let list = subscriptions::list(
                 ctx.db,
-                ctx.household_id,
+                &ctx.viewer,
                 subscriptions::SubscriptionQuery {
                     status: Some("current".into()),
                     today: Some(today),
                 },
             )
             .await?;
-            let summary = subscriptions::summary(ctx.db, ctx.household_id, today).await?;
+            let summary = subscriptions::summary(ctx.db, &ctx.viewer, today).await?;
             Ok(json!({
                 "monthly_total": summary.monthly_total.iter().map(|(c, v)| amount(*v, c)).collect::<Vec<_>>(),
                 "yearly_total": summary.yearly_total.iter().map(|(c, v)| amount(*v, c)).collect::<Vec<_>>(),
@@ -57,7 +57,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, _input: Value) -> Result<Value>
 
 /// Renewals and deadlines for the assistant's overview.
 pub async fn overview(ctx: &ToolCtx<'_>) -> Result<Value> {
-    let subs = subscriptions::summary(ctx.db, ctx.household_id, ctx.today()).await?;
+    let subs = subscriptions::summary(ctx.db, &ctx.viewer, ctx.today()).await?;
     Ok(json!({
         "monthly_total": subs.monthly_total.iter().map(|(c, v)| amount(*v, c)).collect::<Vec<_>>(),
         "renewals_next_30_days": subs.renewals.iter().map(|s| json!({"name": s.name, "on": s.next_renewal, "amount": amount(s.amount_minor, &s.currency)})).collect::<Vec<_>>(),

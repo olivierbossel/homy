@@ -35,7 +35,7 @@ async fn list_invoices(
     a: Auth,
     Query(q): Query<InvoiceQuery>,
 ) -> Result<Json<InvoicePage>> {
-    Ok(Json(invoices::list(&s.db, a.household_id, q).await?))
+    Ok(Json(invoices::list(&s.db, &a.viewer(), q).await?))
 }
 
 #[utoipa::path(post, path = "/invoices", tag = "invoices", request_body = NewInvoice,
@@ -45,7 +45,7 @@ async fn create_invoice(
     a: Auth,
     Json(input): Json<NewInvoice>,
 ) -> Result<(StatusCode, Json<Invoice>)> {
-    let inv = invoices::create(&s.db, a.household_id, a.user_id, input).await?;
+    let inv = invoices::create(&s.db, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(inv)))
 }
 
@@ -65,7 +65,7 @@ async fn invoice_summary(
     Query(p): Query<SummaryParams>,
 ) -> Result<Json<InvoiceSummary>> {
     let today = p.today.unwrap_or_else(|| Utc::now().date_naive());
-    Ok(Json(invoices::summary(&s.db, a.household_id, today).await?))
+    Ok(Json(invoices::summary(&s.db, &a.viewer(), today).await?))
 }
 
 #[utoipa::path(get, path = "/invoices/{id}", tag = "invoices", responses((status = 200, body = Invoice)))]
@@ -74,7 +74,7 @@ async fn get_invoice(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Invoice>> {
-    Ok(Json(invoices::get(&s.db, a.household_id, id).await?))
+    Ok(Json(invoices::get(&s.db, &a.viewer(), id).await?))
 }
 
 #[utoipa::path(patch, path = "/invoices/{id}", tag = "invoices", request_body = UpdateInvoice,
@@ -85,9 +85,7 @@ async fn update_invoice(
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateInvoice>,
 ) -> Result<Json<Invoice>> {
-    Ok(Json(
-        invoices::update(&s.db, a.household_id, id, input).await?,
-    ))
+    Ok(Json(invoices::update(&s.db, &a.viewer(), id, input).await?))
 }
 
 #[utoipa::path(delete, path = "/invoices/{id}", tag = "invoices", responses((status = 204)))]
@@ -96,7 +94,7 @@ async fn delete_invoice(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    invoices::delete(&s.db, a.household_id, id).await?;
+    invoices::delete(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -110,9 +108,7 @@ async fn pay_invoice(
     body: Option<Json<PayInvoice>>,
 ) -> Result<Json<Invoice>> {
     let paid_on = body.and_then(|b| b.0.paid_on);
-    Ok(Json(
-        invoices::pay(&s.db, a.household_id, id, paid_on).await?,
-    ))
+    Ok(Json(invoices::pay(&s.db, &a.viewer(), id, paid_on).await?))
 }
 
 #[utoipa::path(post, path = "/invoices/{id}/reopen", tag = "invoices",
@@ -122,7 +118,7 @@ async fn reopen_invoice(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Invoice>> {
-    Ok(Json(invoices::reopen(&s.db, a.household_id, id).await?))
+    Ok(Json(invoices::reopen(&s.db, &a.viewer(), id).await?))
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -147,7 +147,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                         "in": a.parent_id.and_then(|p| albums.iter().find(|x| x.id == p)).map(|p| &p.name),
                         "photos": a.photo_count,
                         "sub_albums": a.album_count,
-                        "private": a.owner_id.is_some(),
+                        "private": !ctx.viewer.is_family(a.space_id),
                     })).collect::<Vec<_>>(),
                 }));
             }
@@ -170,7 +170,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     "id": p.id,
                     "taken": p.when().format("%Y-%m-%d %H:%M").to_string(),
                     "filename": p.filename,
-                    "private": p.owner_id.is_some(),
+                    "private": !ctx.viewer.is_family(p.space_id),
                 })).collect::<Vec<_>>(),
             }))
         }

@@ -198,15 +198,11 @@ pub fn render(template: &str, ctx: &Context) -> Vec<String> {
 }
 
 /// Every folder of a space as a path (`Finance/Taxes/2026`), with its id.
-pub async fn paths(
-    db: &PgPool,
-    household_id: Uuid,
-    owner: Option<Uuid>,
-) -> Result<Vec<(Uuid, String)>> {
+pub async fn paths(db: &PgPool, household_id: Uuid, owner: Uuid) -> Result<Vec<(Uuid, String)>> {
     Ok(sqlx::query_as(
         "WITH RECURSIVE tree AS (
             SELECT id, name::text AS path FROM folders
-             WHERE household_id = $1 AND parent_id IS NULL AND owner_id IS NOT DISTINCT FROM $2
+             WHERE household_id = $1 AND parent_id IS NULL AND space_id = $2
             UNION ALL
             SELECT f.id, t.path || '/' || f.name FROM folders f JOIN tree t ON f.parent_id = t.id
          ) SELECT id, path FROM tree ORDER BY lower(path)",
@@ -221,7 +217,7 @@ pub async fn paths(
 pub async fn ensure(
     db: &PgPool,
     household_id: Uuid,
-    owner: Option<Uuid>,
+    owner: Uuid,
     path: &[String],
     create: bool,
 ) -> Result<Option<Uuid>> {
@@ -230,7 +226,7 @@ pub async fn ensure(
         let found: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM folders
              WHERE household_id = $1 AND parent_id IS NOT DISTINCT FROM $2
-               AND owner_id IS NOT DISTINCT FROM $3 AND lower(name) = lower($4)
+               AND space_id = $3 AND lower(name) = lower($4)
              ORDER BY created_at LIMIT 1",
         )
         .bind(household_id)
@@ -244,7 +240,7 @@ pub async fn ensure(
             None if create => {
                 let id = new_id();
                 sqlx::query(
-                    "INSERT INTO folders (id, household_id, parent_id, name, owner_id)
+                    "INSERT INTO folders (id, household_id, parent_id, name, space_id)
                      VALUES ($1, $2, $3, $4, $5)",
                 )
                 .bind(id)
@@ -270,7 +266,7 @@ struct Doc {
     created_at: DateTime<Utc>,
     folder_id: Option<Uuid>,
     folder_set_by_member: bool,
-    owner_id: Option<Uuid>,
+    space_id: Uuid,
     created_by: Option<Uuid>,
     reading: Option<Json<Extraction>>,
 }
@@ -307,7 +303,7 @@ fn person(names: &[String], named: &[String], creator: Option<&String>) -> Optio
 pub async fn file(db: &PgPool, document_id: Uuid) -> Result<Option<Uuid>> {
     let doc: Option<Doc> = sqlx::query_as(
         "SELECT household_id, kind, doc_date, created_at, folder_id, folder_set_by_member,
-                owner_id, created_by, reading
+                space_id, created_by, reading
          FROM documents WHERE id = $1",
     )
     .bind(document_id)
@@ -338,7 +334,7 @@ pub async fn file(db: &PgPool, document_id: Uuid) -> Result<Option<Uuid>> {
         // Anything else: the existing folder the reader picked, if it still exists.
         None if doc.kind == "other" && s.filing.preset != Preset::Off => {
             let wanted = x.folder.trim().trim_matches('/').to_lowercase();
-            let known = paths(db, doc.household_id, doc.owner_id).await?;
+            let known = paths(db, doc.household_id, doc.space_id).await?;
             match known
                 .iter()
                 .find(|(_, p)| !wanted.is_empty() && p.to_lowercase() == wanted)
@@ -352,7 +348,7 @@ pub async fn file(db: &PgPool, document_id: Uuid) -> Result<Option<Uuid>> {
     if path.is_empty() {
         return Ok(None);
     }
-    let Some(folder) = ensure(db, doc.household_id, doc.owner_id, &path, create).await? else {
+    let Some(folder) = ensure(db, doc.household_id, doc.space_id, &path, create).await? else {
         return Ok(None);
     };
     let moved = sqlx::query(

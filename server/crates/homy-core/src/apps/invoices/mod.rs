@@ -4,6 +4,7 @@ pub mod qrbill;
 pub mod tools;
 
 use crate::error::{Error, Result};
+use crate::spaces::{self, Space, Viewer};
 use crate::{money, new_id};
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -33,6 +34,8 @@ pub struct Invoice {
     pub paid_transaction_id: Option<Uuid>,
     /// Who marked it paid: `member`, or `auto` when Homy matched a payment.
     pub paid_by: Option<String>,
+    /// The space it is in.
+    pub space_id: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -52,6 +55,9 @@ pub struct NewInvoice {
     #[serde(default)]
     pub notes: String,
     pub document_id: Option<Uuid>,
+    /// Where it goes: Family when unset.
+    #[serde(default)]
+    pub space: Option<Space>,
 }
 
 pub(crate) fn double_option<'de, T, D>(d: D) -> std::result::Result<Option<Option<T>>, D::Error>
@@ -79,6 +85,8 @@ pub struct UpdateInvoice {
     pub notes: Option<String>,
     /// `open` or `cancelled` (use pay/reopen for payments).
     pub status: Option<String>,
+    /// Move it to another space.
+    pub space: Option<Space>,
 }
 
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
@@ -116,8 +124,8 @@ pub struct PayInvoice {
 }
 
 const COLUMNS: &str = "id, payee, amount_minor, currency, issue_date, due_date, status, paid_on, \
-     reference, iban, notes, document_id, merchant_id, paid_transaction_id, paid_by, created_at, \
-     updated_at";
+     reference, iban, notes, document_id, merchant_id, paid_transaction_id, paid_by, space_id, \
+     created_at, updated_at";
 
 fn clean_payee(p: &str) -> Result<String> {
     let p = p.trim();
@@ -155,19 +163,20 @@ async fn household_currency(db: &PgPool, household_id: Uuid) -> Result<String> {
     Ok(c)
 }
 
-/// Insert an invoice (usable inside a transaction).
+/// Insert an invoice in `space` (usable inside a transaction; callers check the space).
 pub async fn insert<'e, E: PgExecutor<'e>>(
     e: E,
     household_id: Uuid,
     user_id: Option<Uuid>,
+    space: Uuid,
     currency: &str,
     input: &NewInvoice,
 ) -> Result<Uuid> {
     let id = new_id();
     sqlx::query(
         "INSERT INTO invoices (id, household_id, payee, amount_minor, currency, issue_date, due_date,
-                               reference, iban, notes, document_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+                               reference, iban, notes, document_id, created_by, space_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(id)
     .bind(household_id)
@@ -181,18 +190,16 @@ pub async fn insert<'e, E: PgExecutor<'e>>(
     .bind(input.notes.trim())
     .bind(input.document_id)
     .bind(user_id)
+    .bind(space)
     .execute(e)
     .await?;
     Ok(id)
 }
 
-pub async fn create(
-    db: &PgPool,
-    household_id: Uuid,
-    user_id: Uuid,
-    input: NewInvoice,
-) -> Result<Invoice> {
+pub async fn create(db: &PgPool, v: &Viewer, input: NewInvoice) -> Result<Invoice> {
+    let household_id = v.household_id;
     check_amount(input.amount_minor)?;
+    let space = v.resolve(db, input.space.unwrap_or_default()).await?;
     let currency = match &input.currency {
         Some(c) => money::currency(c)?,
         None => household_currency(db, household_id).await?,
@@ -208,29 +215,43 @@ pub async fn create(
             return Err(Error::validation("document does not exist"));
         }
     }
-    let id = insert(db, household_id, Some(user_id), &currency, &input).await?;
+    let id = insert(db, household_id, v.user_id, space, &currency, &input).await?;
     crate::apps::money::merchants::after_change(db, household_id).await;
-    get(db, household_id, id).await
+    get(db, v, id).await
 }
 
-pub async fn get(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Invoice> {
+pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Invoice> {
     sqlx::query_as::<_, Invoice>(&format!(
-        "SELECT {COLUMNS} FROM invoices WHERE id = $1 AND household_id = $2"
+        "SELECT {COLUMNS} FROM invoices WHERE id = $1 AND household_id = $2 AND {}",
+        Viewer::sql("space_id", 3)
     ))
     .bind(id)
-    .bind(household_id)
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| Error::not_found("invoice"))
 }
 
-pub async fn list(db: &PgPool, household_id: Uuid, q: InvoiceQuery) -> Result<InvoicePage> {
+/// An invoice the member sees and may change.
+async fn editable(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Invoice> {
+    let inv = get(db, v, id).await?;
+    v.require_edit(inv.space_id)?;
+    Ok(inv)
+}
+
+pub async fn list(db: &PgPool, v: &Viewer, q: InvoiceQuery) -> Result<InvoicePage> {
     let status = q.status.unwrap_or_else(|| "open".into());
     let status = (status != "all").then_some(status);
     let search = q.q.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    let filters = "household_id = $1 AND ($2::text IS NULL OR status = $2)
+    let filters = |n: usize| {
+        format!(
+            "household_id = $1 AND ($2::text IS NULL OR status = $2)
         AND ($3::text IS NULL OR payee ILIKE '%' || $3 || '%' OR reference ILIKE '%' || $3 || '%'
-             OR notes ILIKE '%' || $3 || '%' OR payee % $3)";
+             OR notes ILIKE '%' || $3 || '%' OR payee % $3) AND {}",
+            Viewer::sql("space_id", n)
+        )
+    };
     // Open bills by urgency; settled ones most recent first.
     let order = if status.as_deref() == Some("open") {
         "due_date ASC NULLS LAST, created_at DESC"
@@ -238,32 +259,36 @@ pub async fn list(db: &PgPool, household_id: Uuid, q: InvoiceQuery) -> Result<In
         "coalesce(paid_on, due_date, created_at::date) DESC, created_at DESC"
     };
     let items = sqlx::query_as::<_, Invoice>(&format!(
-        "SELECT {COLUMNS} FROM invoices WHERE {filters} ORDER BY {order} LIMIT $4 OFFSET $5"
+        "SELECT {COLUMNS} FROM invoices WHERE {} ORDER BY {order} LIMIT $4 OFFSET $5",
+        filters(6)
     ))
-    .bind(household_id)
+    .bind(v.household_id)
     .bind(&status)
     .bind(&search)
     .bind(q.limit.unwrap_or(100).clamp(1, 500))
     .bind(q.offset.unwrap_or(0).max(0))
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let (total,): (i64,) =
-        sqlx::query_as(&format!("SELECT count(*) FROM invoices WHERE {filters}"))
-            .bind(household_id)
-            .bind(&status)
-            .bind(&search)
-            .fetch_one(db)
-            .await?;
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT count(*) FROM invoices WHERE {}",
+        filters(4)
+    ))
+    .bind(v.household_id)
+    .bind(&status)
+    .bind(&search)
+    .bind(v.bind())
+    .fetch_one(db)
+    .await?;
     Ok(InvoicePage { items, total })
 }
 
-pub async fn update(
-    db: &PgPool,
-    household_id: Uuid,
-    id: Uuid,
-    input: UpdateInvoice,
-) -> Result<Invoice> {
-    get(db, household_id, id).await?;
+pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateInvoice) -> Result<Invoice> {
+    let household_id = v.household_id;
+    editable(db, v, id).await?;
+    if let Some(space) = input.space {
+        spaces::move_item(db, v, "invoices", id, space).await?;
+    }
     let payee = input.payee.as_deref().map(clean_payee).transpose()?;
     if let Some(a) = input.amount_minor {
         check_amount(a)?;
@@ -313,16 +338,12 @@ pub async fn update(
     .execute(db)
     .await?;
     crate::apps::money::merchants::after_change(db, household_id).await;
-    get(db, household_id, id).await
+    get(db, v, id).await
 }
 
-pub async fn pay(
-    db: &PgPool,
-    household_id: Uuid,
-    id: Uuid,
-    paid_on: Option<NaiveDate>,
-) -> Result<Invoice> {
-    get(db, household_id, id).await?;
+pub async fn pay(db: &PgPool, v: &Viewer, id: Uuid, paid_on: Option<NaiveDate>) -> Result<Invoice> {
+    let household_id = v.household_id;
+    editable(db, v, id).await?;
     sqlx::query(
         "UPDATE invoices SET status = 'paid', paid_on = coalesce($3, current_date),
                 paid_by = 'member'
@@ -333,11 +354,12 @@ pub async fn pay(
     .bind(paid_on)
     .execute(db)
     .await?;
-    get(db, household_id, id).await
+    get(db, v, id).await
 }
 
-pub async fn reopen(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Invoice> {
-    get(db, household_id, id).await?;
+pub async fn reopen(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Invoice> {
+    let household_id = v.household_id;
+    editable(db, v, id).await?;
     sqlx::query(
         "UPDATE invoices SET status = 'open', paid_on = NULL, paid_by = NULL,
                 unmatched = CASE WHEN paid_transaction_id IS NULL THEN unmatched
@@ -349,13 +371,14 @@ pub async fn reopen(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Invoice
     .bind(household_id)
     .execute(db)
     .await?;
-    get(db, household_id, id).await
+    get(db, v, id).await
 }
 
-pub async fn delete(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+pub async fn delete(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    editable(db, v, id).await?;
     let r = sqlx::query("DELETE FROM invoices WHERE id = $1 AND household_id = $2")
         .bind(id)
-        .bind(household_id)
+        .bind(v.household_id)
         .execute(db)
         .await?;
     if r.rows_affected() == 0 {
@@ -364,31 +387,38 @@ pub async fn delete(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
     Ok(())
 }
 
-pub async fn summary(db: &PgPool, household_id: Uuid, today: NaiveDate) -> Result<InvoiceSummary> {
+/// What is due, over the bills the viewer sees.
+pub async fn summary(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<InvoiceSummary> {
     let soon = today.checked_add_days(Days::new(7)).unwrap_or(today);
-    let totals: Vec<(String, i64)> = sqlx::query_as(
+    let totals: Vec<(String, i64)> = sqlx::query_as(&format!(
         "SELECT currency, sum(amount_minor)::bigint FROM invoices
-         WHERE household_id = $1 AND status = 'open' GROUP BY currency ORDER BY currency",
-    )
-    .bind(household_id)
+         WHERE household_id = $1 AND status = 'open' AND {} GROUP BY currency ORDER BY currency",
+        Viewer::sql("space_id", 2)
+    ))
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
-    let (open_count, overdue, due_soon): (i64, i64, i64) = sqlx::query_as(
+    let (open_count, overdue, due_soon): (i64, i64, i64) = sqlx::query_as(&format!(
         "SELECT count(*),
                 count(*) FILTER (WHERE due_date < $2),
                 count(*) FILTER (WHERE due_date >= $2 AND due_date <= $3)
-         FROM invoices WHERE household_id = $1 AND status = 'open'",
-    )
-    .bind(household_id)
+         FROM invoices WHERE household_id = $1 AND status = 'open' AND {}",
+        Viewer::sql("space_id", 4)
+    ))
+    .bind(v.household_id)
     .bind(today)
     .bind(soon)
+    .bind(v.bind())
     .fetch_one(db)
     .await?;
     let next = sqlx::query_as::<_, Invoice>(&format!(
-        "SELECT {COLUMNS} FROM invoices WHERE household_id = $1 AND status = 'open'
-         ORDER BY due_date ASC NULLS LAST, created_at LIMIT 5"
+        "SELECT {COLUMNS} FROM invoices WHERE household_id = $1 AND status = 'open' AND {}
+         ORDER BY due_date ASC NULLS LAST, created_at LIMIT 5",
+        Viewer::sql("space_id", 2)
     ))
-    .bind(household_id)
+    .bind(v.household_id)
+    .bind(v.bind())
     .fetch_all(db)
     .await?;
     Ok(InvoiceSummary {

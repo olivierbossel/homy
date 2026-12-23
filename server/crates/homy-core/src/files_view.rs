@@ -15,7 +15,7 @@
 use crate::apps::{AppId, AppSet};
 use crate::spaces::Viewer;
 use crate::storage::layout::{
-    AlbumNode, SHARED, album_dirs, clean_name, member_folder, with_suffix,
+    AlbumNode, SHARED, SPACES, album_dirs, clean_name, member_folder, with_suffix,
 };
 use crate::{Error, Result};
 use chrono::{DateTime, Datelike, Utc};
@@ -114,7 +114,8 @@ pub fn split_path(path: &str) -> Result<Vec<String>> {
 #[derive(sqlx::FromRow)]
 struct Row {
     item_id: Uuid,
-    owner_id: Option<Uuid>,
+    /// `None` for Family.
+    space_id: Option<Uuid>,
     file_id: Uuid,
     filename: String,
     mime: String,
@@ -133,13 +134,13 @@ const FILE_COLS: &str = "f.id AS file_id, f.filename, f.mime, f.size_bytes, \
 /// Every file the viewer may see, with its path. Clashing names get ` (2)`, ` (3)`… in the order
 /// the items were added.
 pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<Entry>> {
-    let visible = Viewer::sql("x.owner_id", 2);
+    let visible = Viewer::sql("x.space_id", 2);
     let mut out: Vec<(Vec<String>, String, Row, FileKind)> = Vec::new();
     let mut owners: HashSet<Uuid> = HashSet::new();
 
     let photos: Vec<Row> = if apps.contains(AppId::Photos) {
         sqlx::query_as(&format!(
-            "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, coalesce(x.taken_at, x.created_at) AS at,
+            "SELECT x.id AS item_id, private_space(x.space_id) AS space_id, {FILE_COLS}, coalesce(x.taken_at, x.created_at) AS at,
                     NULL::text AS title, NULL::uuid AS folder_id, x.home_album_id AS album_id
              FROM photos x JOIN files f ON f.id IN (x.file_id, x.motion_file_id)
              LEFT JOIN storage_locations l ON l.id = f.location_id
@@ -155,7 +156,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     };
     let documents: Vec<Row> = if apps.contains(AppId::Documents) {
         sqlx::query_as(&format!(
-            "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, x.created_at AS at,
+            "SELECT x.id AS item_id, private_space(x.space_id) AS space_id, {FILE_COLS}, x.created_at AS at,
                     x.title, x.folder_id, NULL::uuid AS album_id
              FROM documents x JOIN files f ON f.id = x.file_id
              LEFT JOIN storage_locations l ON l.id = f.location_id
@@ -170,7 +171,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
         vec![]
     };
     let inbox: Vec<Row> = sqlx::query_as(&format!(
-        "SELECT x.id AS item_id, x.owner_id, {FILE_COLS}, x.created_at AS at,
+        "SELECT x.id AS item_id, private_space(x.space_id) AS space_id, {FILE_COLS}, x.created_at AS at,
                 NULL::text AS title, NULL::uuid AS folder_id, NULL::uuid AS album_id
          FROM inbox_items x JOIN files f ON f.id = x.file_id
          LEFT JOIN storage_locations l ON l.id = f.location_id
@@ -184,7 +185,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     .await?;
 
     for r in photos.iter().chain(&documents).chain(&inbox) {
-        owners.extend(r.owner_id);
+        owners.extend(r.space_id);
     }
     let spaces = space_names(db, &owners).await?;
     let space = |o: Option<Uuid>| match o {
@@ -205,22 +206,22 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     };
 
     for r in photos {
-        let mut dir = vec![space(r.owner_id), "Photos".into()];
+        let mut dir = vec![space(r.space_id), "Photos".into()];
         dir.extend(
-            album_dirs(&albums, r.album_id, r.owner_id)
+            album_dirs(&albums, r.album_id, r.space_id)
                 .unwrap_or_else(|| vec![r.at.year().to_string(), format!("{:02}", r.at.month())]),
         );
         let name = clean_name(&r.filename);
         out.push((dir, name, r, FileKind::Photo));
     }
     for r in documents {
-        let mut dir = vec![space(r.owner_id), "Documents".to_string()];
+        let mut dir = vec![space(r.space_id), "Documents".to_string()];
         dir.extend(chain(&folders, r.folder_id));
         let name = titled(r.title.as_deref().unwrap_or(&r.filename), &r.filename);
         out.push((dir, name, r, FileKind::Document));
     }
     for r in inbox {
-        let dir = vec![space(r.owner_id), "Inbox".to_string()];
+        let dir = vec![space(r.space_id), "Inbox".to_string()];
         let name = clean_name(&r.filename);
         out.push((dir, name, r, FileKind::Inbox));
     }
@@ -260,15 +261,23 @@ async fn space_names(db: &PgPool, owners: &HashSet<Uuid>) -> Result<HashMap<Uuid
         return Ok(HashMap::new());
     }
     let ids: Vec<Uuid> = owners.iter().copied().collect();
-    let rows: Vec<(Uuid, String)> =
-        sqlx::query_as("SELECT id, name FROM users WHERE id = ANY($1) ORDER BY created_at, id")
-            .bind(&ids)
-            .fetch_all(db)
-            .await?;
-    let mut used: HashSet<String> = HashSet::from([SHARED.to_string()]);
+    // Personal spaces by their member's name, shared spaces under `spaces/`.
+    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT s.id, s.kind, coalesce(s.name, u.name, 'Member') FROM spaces s
+         LEFT JOIN users u ON u.id = s.owner_user_id
+         WHERE s.id = ANY($1) ORDER BY s.kind, u.created_at, s.created_at, s.id",
+    )
+    .bind(&ids)
+    .fetch_all(db)
+    .await?;
+    let mut used: HashSet<String> = HashSet::from([SHARED.to_string(), SPACES.to_string()]);
     let mut out = HashMap::new();
-    for (id, name) in rows {
-        let base = member_folder(&name);
+    for (id, kind, name) in rows {
+        let base = if kind == "shared" {
+            format!("{SPACES}/{}", clean_name(&name))
+        } else {
+            member_folder(&name)
+        };
         let mut n = 1;
         let name = loop {
             let c = if n == 1 {
@@ -299,11 +308,12 @@ async fn folder_names(
 }
 
 async fn album_nodes(db: &PgPool, household: Uuid) -> Result<HashMap<Uuid, AlbumNode>> {
-    let rows: Vec<(Uuid, Option<Uuid>, String, Option<Uuid>)> =
-        sqlx::query_as("SELECT id, parent_id, name, owner_id FROM albums WHERE household_id = $1")
-            .bind(household)
-            .fetch_all(db)
-            .await?;
+    let rows: Vec<(Uuid, Option<Uuid>, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT id, parent_id, name, private_space(space_id) FROM albums WHERE household_id = $1",
+    )
+    .bind(household)
+    .fetch_all(db)
+    .await?;
     Ok(rows
         .into_iter()
         .map(|(id, p, n, o)| (id, (p, n, o)))

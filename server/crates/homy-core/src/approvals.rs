@@ -10,7 +10,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// A document or photo waiting to go to the Family.
+/// A document or photo waiting to be shared.
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct Approval {
     /// `document` or `photo`.
@@ -18,14 +18,19 @@ pub struct Approval {
     pub id: Uuid,
     /// The document's title, or the photo's file name.
     pub title: String,
+    /// The child it belongs to.
     pub owner_id: Uuid,
     pub owner_name: String,
+    /// The space the child wants to share it to (Family, or a shared space).
+    pub space_id: Uuid,
+    /// That space's name, for a shared space.
+    pub space_name: Option<String>,
     pub requested_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct Decision {
-    /// `true` shares it with the Family; `false` leaves it in the child's own space.
+    /// `true` shares it as asked; `false` leaves it in the child's own space.
     pub approve: bool,
 }
 
@@ -35,18 +40,23 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<Vec<Approval>> {
         return Ok(vec![]);
     }
     Ok(sqlx::query_as(
-        "SELECT * FROM (
-           SELECT 'document' AS kind, d.id, d.title, d.owner_id, u.name AS owner_name,
+        "SELECT a.kind, a.id, a.title, s.owner_user_id AS owner_id, u.name AS owner_name,
+                t.id AS space_id, t.name AS space_name, a.requested_at
+         FROM (
+           SELECT 'document' AS kind, d.id, d.title, d.space_id, d.requested_space_id,
                   d.family_requested_at AS requested_at
-           FROM documents d JOIN users u ON u.id = d.owner_id
+           FROM documents d
            WHERE $3 AND d.household_id = $1 AND d.family_requested_at IS NOT NULL
-             AND d.owner_id = ANY($2)
            UNION ALL
-           SELECT 'photo', p.id, f.filename, p.owner_id, u.name, p.family_requested_at
-           FROM photos p JOIN files f ON f.id = p.file_id JOIN users u ON u.id = p.owner_id
+           SELECT 'photo', p.id, f.filename, p.space_id, p.requested_space_id, p.family_requested_at
+           FROM photos p JOIN files f ON f.id = p.file_id
            WHERE $4 AND p.household_id = $1 AND p.family_requested_at IS NOT NULL
-             AND p.owner_id = ANY($2)
-         ) a ORDER BY requested_at",
+         ) a
+         JOIN spaces s ON s.id = a.space_id AND s.owner_user_id = ANY($2)
+         JOIN users u ON u.id = s.owner_user_id
+         JOIN spaces t ON t.id = coalesce(a.requested_space_id,
+                (SELECT id FROM spaces WHERE household_id = $1 AND kind = 'family'))
+         ORDER BY a.requested_at",
     )
     .bind(ctx.household_id)
     .bind(&ctx.supervised)
@@ -56,7 +66,7 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<Vec<Approval>> {
     .await?)
 }
 
-/// Share a waiting upload with the Family, or leave it in the child's space.
+/// Share a waiting upload as the child asked, or leave it in the child's space.
 pub async fn decide(
     db: &PgPool,
     ctx: &AuthContext,
@@ -71,37 +81,27 @@ pub async fn decide(
         _ => return Err(Error::not_found("approval")),
     };
     ctx.apps.require(app)?;
-    let mut tx = db.begin().await?;
-    let owner: Option<Uuid> = sqlx::query_scalar(&format!(
-        "UPDATE {table} SET family_requested_at = NULL,
-                owner_id = CASE WHEN $4 THEN NULL ELSE owner_id END
-         WHERE id = $1 AND household_id = $2 AND family_requested_at IS NOT NULL
-           AND owner_id = ANY($3)
-         RETURNING id"
+    let waiting: Option<Option<Uuid>> = sqlx::query_scalar(&format!(
+        "SELECT t.requested_space_id FROM {table} t JOIN spaces s ON s.id = t.space_id
+         WHERE t.id = $1 AND t.household_id = $2 AND t.family_requested_at IS NOT NULL
+           AND s.owner_user_id = ANY($3)"
     ))
     .bind(id)
     .bind(ctx.household_id)
     .bind(&ctx.supervised)
-    .bind(approve)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(db)
     .await?;
-    if owner.is_none() {
+    let Some(requested) = waiting else {
         return Err(Error::not_found("approval"));
-    }
+    };
+    let target = match requested {
+        Some(s) => s,
+        None => crate::spaces::family_of(db, ctx.household_id).await?,
+    };
+    crate::spaces::set_awaiting(db, table, id, None).await?;
     if approve {
-        // The files follow the item into the Family space.
-        let files = if table == "photos" {
-            "f.id IN (t.file_id, t.thumb_file_id, t.preview_file_id, t.motion_file_id, t.video_file_id)"
-        } else {
-            "f.id = t.file_id"
-        };
-        sqlx::query(&format!(
-            "UPDATE files f SET owner_id = NULL FROM {table} t WHERE t.id = $1 AND {files}"
-        ))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+        // The item and its files go to the space the child asked for.
+        crate::spaces::set_space(db, ctx.household_id, table, id, target).await?;
     }
-    tx.commit().await?;
     Ok(())
 }

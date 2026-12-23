@@ -4435,12 +4435,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "Filter of list endpoints: everything visible, my own space, or the Family space.",
-              "enum": [
-                "all",
-                "mine",
-                "family"
-              ]
+              "description": "`all`, `mine`, `family`, or a space id"
             }
           },
           {
@@ -5050,12 +5045,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "Filter of list endpoints: everything visible, my own space, or the Family space.",
-              "enum": [
-                "all",
-                "mine",
-                "family"
-              ]
+              "description": "`all`, `mine`, `family`, or a space id"
             }
           },
           {
@@ -5800,6 +5790,95 @@
             "description": ""
           },
           "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/current/former-spaces": {
+      "get": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Owner only: the spaces of members who left.",
+        "operationId": "former_spaces",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FormerSpace"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/current/former-spaces/{id}": {
+      "delete": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Owner only: delete what a former member left.",
+        "operationId": "purge_former_space",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/current/former-spaces/{id}/family": {
+      "post": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Owner only: move what a former member left to Family.",
+        "operationId": "adopt_former_space",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
             "description": ""
           }
         }
@@ -8376,12 +8455,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "Filter of list endpoints: everything visible, my own space, or the Family space.",
-              "enum": [
-                "all",
-                "mine",
-                "family"
-              ]
+              "description": "`all`, `mine`, `family`, or a space id"
             }
           },
           {
@@ -8802,12 +8876,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "Filter of list endpoints: everything visible, my own space, or the Family space.",
-              "enum": [
-                "all",
-                "mine",
-                "family"
-              ]
+              "description": "`all`, `mine`, `family`, or a space id"
             }
           }
         ],
@@ -9145,12 +9214,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "Filter of list endpoints: everything visible, my own space, or the Family space.",
-              "enum": [
-                "all",
-                "mine",
-                "family"
-              ]
+              "description": "`all`, `mine`, `family`, or a space id"
             }
           },
           {
@@ -10489,6 +10553,267 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/spaces": {
+      "get": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "The spaces the member sees: Family, their own, the shared spaces they are in, and, for the\nowner and admins, the children's.",
+        "operationId": "list_spaces",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpaceInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/spaces/for": {
+      "post": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "The space for exactly these people, created on first use.",
+        "operationId": "space_for",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceFor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/spaces/share": {
+      "post": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Move an item to another space.",
+        "operationId": "share_item",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shared"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/spaces/{id}": {
+      "delete": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Delete an empty shared space.",
+        "operationId": "delete_space",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Rename a shared space.",
+        "operationId": "rename_space",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameSpace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/spaces/{id}/members/{user_id}": {
+      "put": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Add a member to a shared space, or change their role.",
+        "operationId": "set_space_member",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInfo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Take a member out of a shared space; a member may always leave.",
+        "operationId": "remove_space_member",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
           }
         }
       }
@@ -11923,6 +12248,7 @@
           "iban",
           "currency",
           "archived",
+          "space_id",
           "since_balance_minor",
           "since_balance_count",
           "transaction_count",
@@ -11994,14 +12320,6 @@
           "name": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The member whose own account it is; `None` for a Family account."
-          },
           "since_balance_count": {
             "type": "integer",
             "format": "int64"
@@ -12010,6 +12328,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Sum and count of the transactions booked after `balance_as_of` (all of them without a\nbalance). Shown next to the balance, never added to it."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The member whose own account it is; `None` for a Family account."
           },
           "transaction_count": {
             "type": "integer",
@@ -12146,7 +12469,8 @@
           "id",
           "name",
           "kind",
-          "currency"
+          "currency",
+          "space_id"
         ],
         "properties": {
           "as_of": {
@@ -12177,11 +12501,8 @@
           "name": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+          "space_id": {
+            "type": "string",
             "format": "uuid"
           }
         }
@@ -12299,6 +12620,7 @@
           "id",
           "name",
           "color",
+          "space_id",
           "source",
           "agent_access",
           "is_default",
@@ -12350,14 +12672,6 @@
           "name": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The member whose own book it is; `None` for a Family book."
-          },
           "position": {
             "type": "integer",
             "format": "int32"
@@ -12369,6 +12683,11 @@
           "source": {
             "type": "string",
             "description": "`local`, or where an external book comes from (`carddav`, `google`, `microsoft`)."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space it is in; its contacts follow it."
           },
           "sync_error": {
             "type": [
@@ -12545,6 +12864,7 @@
         "type": "object",
         "required": [
           "id",
+          "space_id",
           "name",
           "photo_count",
           "album_count",
@@ -12575,13 +12895,6 @@
           "name": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
           "parent_id": {
             "type": [
               "string",
@@ -12594,6 +12907,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Photos directly in it that the member can see."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -12855,13 +13172,14 @@
       },
       "Approval": {
         "type": "object",
-        "description": "A document or photo waiting to go to the Family.",
+        "description": "A document or photo waiting to be shared.",
         "required": [
           "kind",
           "id",
           "title",
           "owner_id",
           "owner_name",
+          "space_id",
           "requested_at"
         ],
         "properties": {
@@ -12875,7 +13193,8 @@
           },
           "owner_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "The child it belongs to."
           },
           "owner_name": {
             "type": "string"
@@ -12883,6 +13202,18 @@
           "requested_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space the child wants to share it to (Family, or a shared space)."
+          },
+          "space_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That space's name, for a shared space."
           },
           "title": {
             "type": "string",
@@ -13397,6 +13728,7 @@
           "id",
           "name",
           "color",
+          "space_id",
           "source",
           "agent_access",
           "is_default",
@@ -13451,14 +13783,6 @@
           "name": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The member whose own calendar it is; `None` for a Family calendar."
-          },
           "position": {
             "type": "integer",
             "format": "int32"
@@ -13470,6 +13794,11 @@
           "source": {
             "type": "string",
             "description": "`local`, or where an external calendar comes from (`caldav`, `google`, `microsoft`, `ics`)."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space it is in; its events follow it."
           },
           "sync_error": {
             "type": [
@@ -14050,6 +14379,7 @@
         "required": [
           "id",
           "address_book_id",
+          "space_id",
           "uid",
           "kind",
           "name",
@@ -14153,14 +14483,6 @@
             "type": "string",
             "description": "For people: where they work."
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The book's owner: `None` for a Family book."
-          },
           "phones": {
             "type": "array",
             "items": {
@@ -14195,6 +14517,11 @@
             "items": {
               "$ref": "#/components/schemas/Related"
             }
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The book's owner: `None` for a Family book."
           },
           "suffix": {
             "type": "string"
@@ -14784,6 +15111,7 @@
           "filename",
           "mime",
           "size_bytes",
+          "space_id",
           "awaiting_approval",
           "auto_filed",
           "created_at",
@@ -14843,14 +15171,6 @@
           "notes": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The member whose own space holds it; `None` for the Family space."
-          },
           "page": {
             "type": [
               "integer",
@@ -14869,6 +15189,11 @@
               "null"
             ],
             "description": "With a search: the passage that matched best."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The member whose own space holds it; `None` for the Family space."
           },
           "status": {
             "type": "string",
@@ -15350,6 +15675,7 @@
           "notes",
           "exdates",
           "source",
+          "space_id",
           "calendar_id",
           "reminders",
           "organizer_name",
@@ -15416,14 +15742,6 @@
           "organizer_name": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The member whose own calendar holds it; `None` for the Family calendar."
-          },
           "parent_id": {
             "type": [
               "string",
@@ -15463,6 +15781,11 @@
           "source": {
             "type": "string",
             "description": "`homy` or `ics`."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The member whose own calendar holds it; `None` for the Family calendar."
           },
           "starts_at": {
             "type": "string",
@@ -16044,7 +16367,8 @@
         "required": [
           "id",
           "name",
-          "document_count"
+          "document_count",
+          "space_id"
         ],
         "properties": {
           "document_count": {
@@ -16059,18 +16383,15 @@
           "name": {
             "type": "string"
           },
-          "owner_id": {
+          "parent_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid"
           },
-          "parent_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+          "space_id": {
+            "type": "string",
             "format": "uuid"
           }
         }
@@ -16166,12 +16487,48 @@
           }
         }
       },
+      "FormerSpace": {
+        "type": "object",
+        "description": "A personal space kept after its member left.",
+        "required": [
+          "id",
+          "name",
+          "items",
+          "archived_at"
+        ],
+        "properties": {
+          "archived_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member it was, when their account still exists."
+          }
+        }
+      },
       "Goal": {
         "type": "object",
         "required": [
           "id",
           "name",
           "space",
+          "space_id",
           "target_minor",
           "currency",
           "saved_minor",
@@ -16224,13 +16581,6 @@
           "name": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
           "percent": {
             "type": "integer",
             "format": "int64",
@@ -16251,7 +16601,11 @@
           },
           "space": {
             "$ref": "#/components/schemas/Space",
-            "description": "Mine (the member's own goal) or Family."
+            "description": "`mine`, `family`, or the id of the shared space it is in."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
           },
           "target_date": {
             "type": [
@@ -16544,6 +16898,7 @@
           "location_name",
           "path",
           "target",
+          "space_id",
           "delete_files",
           "status",
           "files",
@@ -16589,7 +16944,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The member whose space the items go to; `null` for Family."
+            "description": "The member whose personal space that is; `null` for Family."
           },
           "owner_name": {
             "type": [
@@ -16607,6 +16962,11 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space the items go to."
           },
           "status": {
             "type": "string",
@@ -16744,6 +17104,7 @@
           "filename",
           "mime",
           "size_bytes",
+          "space_id",
           "created_at",
           "updated_at"
         ],
@@ -16802,14 +17163,6 @@
           "note": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "Who sent it; the inbox is personal (a supervisor also sees a child's items)."
-          },
           "size_bytes": {
             "type": "integer",
             "format": "int64"
@@ -16817,6 +17170,11 @@
           "source": {
             "type": "string",
             "description": "`app`, `agent` or `email`."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who sent it; the inbox is personal (a supervisor also sees a child's items)."
           },
           "status": {
             "type": "string",
@@ -16958,6 +17316,7 @@
           "reference",
           "iban",
           "notes",
+          "space_id",
           "created_at",
           "updated_at"
         ],
@@ -17039,6 +17398,11 @@
           },
           "reference": {
             "type": "string"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space it is in."
           },
           "status": {
             "type": "string",
@@ -19910,7 +20274,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "A member's space; Family when unset."
+            "description": "The member whose personal space the items go to; Family when unset."
           },
           "path": {
             "type": "string",
@@ -19971,6 +20335,17 @@
           },
           "reference": {
             "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Where it goes: Family when unset."
+              }
+            ]
           }
         }
       },
@@ -20325,6 +20700,17 @@
             ],
             "format": "int32"
           },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Where it goes: Family when unset."
+              }
+            ]
+          },
           "status": {
             "type": [
               "string",
@@ -20551,14 +20937,6 @@
           "location": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "For events in a member's own calendar, that member."
-          },
           "recurring": {
             "type": "boolean"
           },
@@ -20566,6 +20944,14 @@
             "type": "string",
             "format": "uuid",
             "description": "The event, invoice or subscription it comes from."
+          },
+          "space_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For events and birthdays, the space they are in."
           },
           "starts_at": {
             "type": "string",
@@ -20737,6 +21123,7 @@
         "required": [
           "id",
           "kind",
+          "space_id",
           "awaiting_approval",
           "status",
           "filename",
@@ -20809,14 +21196,6 @@
           "mime": {
             "type": "string"
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The member whose own space holds it; `None` for the Family space."
-          },
           "place_city": {
             "type": [
               "string",
@@ -20833,6 +21212,11 @@
           "size_bytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The member whose own space holds it; `None` for the Family space."
           },
           "status": {
             "type": "string",
@@ -21636,6 +22020,17 @@
           }
         }
       },
+      "RenameSpace": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "RenameTag": {
         "type": "object",
         "required": [
@@ -22162,6 +22557,40 @@
           }
         }
       },
+      "ShareItem": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "space"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `address_book`,\n`account`, `goal`, `invoice`, `subscription` or `inbox_item`."
+          },
+          "space": {
+            "$ref": "#/components/schemas/Space"
+          }
+        }
+      },
+      "Shared": {
+        "type": "object",
+        "required": [
+          "space_id"
+        ],
+        "properties": {
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Where the item is now (its own space when it waits for a guardian)."
+          }
+        }
+      },
       "SharedExpense": {
         "type": "object",
         "required": [
@@ -22321,6 +22750,7 @@
           "name",
           "position",
           "open_count",
+          "space_id",
           "created_at"
         ],
         "properties": {
@@ -22340,17 +22770,14 @@
             "format": "int64",
             "description": "Unchecked items."
           },
-          "owner_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The member whose own list it is; `None` for a Family list."
-          },
           "position": {
             "type": "integer",
             "format": "int32"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space it is in."
           }
         }
       },
@@ -22398,11 +22825,104 @@
       },
       "Space": {
         "type": "string",
-        "description": "Where an item lives.",
-        "enum": [
-          "mine",
-          "family"
-        ]
+        "description": "`mine`, `family`, or a space id"
+      },
+      "SpaceFor": {
+        "type": "object",
+        "required": [
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The other members; the caller is always in. None means the caller's own space; everyone\nmeans Family."
+          }
+        }
+      },
+      "SpaceInfo": {
+        "type": "object",
+        "description": "A space as members see it.",
+        "required": [
+          "id",
+          "kind",
+          "members",
+          "role",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items in it, all apps together."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`family`, `personal` or `shared`."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpaceMember"
+            },
+            "description": "Shared spaces: who is in it."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shared spaces only."
+          },
+          "owner_user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Personal spaces: whose."
+          },
+          "role": {
+            "type": "string",
+            "description": "`edit` or `read`: what the caller may do in it."
+          }
+        }
+      },
+      "SpaceMember": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "role"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SpaceRole": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "`edit` (default) or `read`."
+          }
+        }
       },
       "SpaceStorage": {
         "type": "object",
@@ -22639,6 +23159,7 @@
           "url",
           "notes",
           "monthly_minor",
+          "space_id",
           "created_at",
           "updated_at"
         ],
@@ -22729,6 +23250,11 @@
               "null"
             ],
             "format": "int32"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space it is in."
           },
           "status": {
             "type": "string",
@@ -24380,6 +24906,17 @@
               "null"
             ]
           },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it to another space."
+              }
+            ]
+          },
           "status": {
             "type": [
               "string",
@@ -24800,6 +25337,17 @@
               "null"
             ],
             "format": "int32"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it to another space."
+              }
+            ]
           },
           "status": {
             "type": [

@@ -43,6 +43,8 @@ pub struct AuthContext {
     pub policy: MemberPolicy,
     /// Child members whose private items this member supervises (owner and admins).
     pub supervised: Vec<Uuid>,
+    /// The spaces this member sees and edits.
+    pub spaces: crate::spaces::Access,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

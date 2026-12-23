@@ -579,7 +579,7 @@ pub async fn set_private_encryption(
         .await?;
     let files: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM files WHERE household_id = $1 AND import_id IS NULL
-           AND (owner_id IS NOT NULL OR identity_id IS NOT NULL)",
+           AND (space_kind(space_id) <> 'family' OR identity_id IS NOT NULL)",
     )
     .bind(ctx.household_id)
     .fetch_all(db)

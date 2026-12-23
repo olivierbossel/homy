@@ -144,7 +144,7 @@ impl TryFrom<String> for SpaceName {
 impl SpaceName {
     fn as_str(self) -> &'static str {
         match self.0 {
-            Space::Mine => "mine",
+            Space::Mine | Space::Id(_) => "mine",
             Space::Family => "family",
         }
     }
@@ -416,7 +416,7 @@ pub async fn set_folders(
             }
         }
         if let Some(album) = f.album_id {
-            spaces::visible_owner(db, v, "albums", album).await?;
+            spaces::editable_space(db, v, "albums", album).await?;
         }
     }
     let mut tx = db.begin().await?;
@@ -464,7 +464,7 @@ async fn find_content(db: &PgPool, v: &Viewer, sha256: &str) -> Result<Option<(U
            AND (f.sha256 = $2 OR (f.id = p.file_id AND p.original_sha256 = $2)
                 OR (f.id = p.motion_file_id AND p.compression->>'motion_sha256' = $2)) AND {}
          ORDER BY p.created_at LIMIT 1",
-        Viewer::sql("p.owner_id", 3)
+        Viewer::sql("p.space_id", 3)
     ))
     .bind(v.household_id)
     .bind(sha256)
@@ -579,7 +579,7 @@ pub async fn check(db: &PgPool, v: &Viewer, id: Uuid, input: AssetCheck) -> Resu
 async fn screenshots_album(db: &PgPool, v: &Viewer) -> Result<Uuid> {
     let user = me(v)?;
     let found: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM albums WHERE household_id = $1 AND owner_id = $2 AND parent_id IS NULL
+        "SELECT id FROM albums WHERE household_id = $1 AND space_id = $2 AND parent_id IS NULL
            AND name = $3 ORDER BY created_at LIMIT 1",
     )
     .bind(v.household_id)

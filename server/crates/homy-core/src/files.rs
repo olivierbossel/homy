@@ -77,14 +77,27 @@ pub fn human_size(bytes: i64) -> String {
     }
 }
 
-/// Bytes stored in a space (`None` = Family), each blob counted once.
+/// SQL true for files counted against quota bucket `$n` (a member, or NULL for the Family): the
+/// Family space's files, or a member's personal files and what they uploaded to shared spaces.
+fn in_bucket(n: usize) -> String {
+    format!(
+        "(CASE space_kind(space_id)
+              WHEN 'family' THEN ${n}::uuid IS NULL
+              WHEN 'personal' THEN (SELECT owner_user_id FROM spaces WHERE id = space_id) = ${n}::uuid
+              ELSE created_by = ${n}::uuid END)"
+    )
+}
+
+/// Bytes counted against a quota bucket (a member, or `None` for the Family space), each blob
+/// counted once. See [`crate::spaces::quota_bucket`].
 pub async fn space_used(db: &PgPool, household_id: Uuid, owner: Option<Uuid>) -> Result<i64> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(&format!(
         "SELECT COALESCE(SUM(size_bytes), 0)::BIGINT FROM (
              SELECT DISTINCT ON (storage_key) size_bytes FROM files
-             WHERE household_id = $1 AND owner_id IS NOT DISTINCT FROM $2
+             WHERE household_id = $1 AND {}
          ) f",
-    )
+        in_bucket(2)
+    ))
     .bind(household_id)
     .bind(owner)
     .fetch_one(db)
@@ -120,10 +133,11 @@ async fn check_quota(
     let Some(limit) = space_quota(db, household_id, owner).await? else {
         return Ok(());
     };
-    let already: Option<(Uuid,)> = sqlx::query_as(
+    let already: Option<(Uuid,)> = sqlx::query_as(&format!(
         "SELECT id FROM files WHERE household_id = $1 AND storage_key = $2
-           AND owner_id IS NOT DISTINCT FROM $3 LIMIT 1",
-    )
+           AND {} LIMIT 1",
+        in_bucket(3)
+    ))
     .bind(household_id)
     .bind(key)
     .bind(owner)
@@ -148,15 +162,15 @@ async fn check_quota(
     Ok(())
 }
 
-/// Store the bytes (once per household) and insert a `files` row in `owner`'s space (`None` =
-/// Family), within the space's quota. Returns the file id.
+/// Store the bytes (once per household) and insert a `files` row in `space`, within the quota
+/// it counts against. Returns the file id.
 #[allow(clippy::too_many_arguments)]
 pub async fn store(
     db: &PgPool,
     storage: &Stores,
     household_id: Uuid,
     user_id: Option<Uuid>,
-    owner: Option<Uuid>,
+    space: Uuid,
     filename: &str,
     mime: Option<&str>,
     bytes: Bytes,
@@ -166,7 +180,7 @@ pub async fn store(
         storage,
         household_id,
         user_id,
-        owner,
+        space,
         filename,
         mime,
         bytes,
@@ -175,12 +189,12 @@ pub async fn store(
     .await
 }
 
-/// Store a file made from another one (a thumbnail) in `owner`'s space, outside the quota.
+/// Store a file made from another one (a thumbnail) in `space`, outside the quota.
 pub async fn store_derived(
     db: &PgPool,
     storage: &Stores,
     household_id: Uuid,
-    owner: Option<Uuid>,
+    space: Uuid,
     filename: &str,
     mime: &str,
     bytes: Bytes,
@@ -190,7 +204,7 @@ pub async fn store_derived(
         storage,
         household_id,
         None,
-        owner,
+        space,
         filename,
         Some(mime),
         bytes,
@@ -205,12 +219,14 @@ async fn put(
     storage: &Stores,
     household_id: Uuid,
     user_id: Option<Uuid>,
-    owner: Option<Uuid>,
+    space: Uuid,
     filename: &str,
     mime: Option<&str>,
     bytes: Bytes,
     quota: bool,
 ) -> Result<Uuid> {
+    let owner = crate::spaces::quota_bucket(db, space, user_id).await?;
+    let private = crate::spaces::kind_of(db, space).await?.0 != "family";
     if bytes.is_empty() {
         return Err(Error::validation("file is empty"));
     }
@@ -218,7 +234,7 @@ async fn put(
     let mime = guess_mime(&filename, mime);
     let sha = format!("{:x}", Sha256::digest(&bytes));
     // A private file in a household that encrypts private spaces is never stored in the clear.
-    let identity = crate::storage::crypt::wanted(db, storage, household_id, None, owner).await?;
+    let identity = crate::storage::crypt::wanted(db, storage, household_id, None, private).await?;
     let key = place::server_key(household_id, &sha, identity);
     if quota {
         check_quota(db, household_id, owner, &key, bytes.len() as i64).await?;
@@ -245,7 +261,7 @@ async fn put(
     let id = new_id();
     sqlx::query(
         "INSERT INTO files (id, household_id, storage_key, sha256, filename, mime, size_bytes,
-                            created_by, owner_id, identity_id)
+                            created_by, space_id, identity_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(id)
@@ -256,7 +272,7 @@ async fn put(
     .bind(&mime)
     .bind(bytes.len() as i64)
     .bind(user_id)
-    .bind(owner)
+    .bind(space)
     .bind(identity)
     .execute(db)
     .await?;

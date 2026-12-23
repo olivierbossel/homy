@@ -239,7 +239,7 @@ async fn timeline_thumbnails_and_albums(db: PgPool) {
         Some(json!({"space": "family"})),
     )
     .await;
-    assert_eq!(r.json["owner_id"], Value::Null);
+    assert_eq!(owner_of(&app, &t, &r.json).await, Value::Null);
     let r = send(&app, "GET", "/api/photos", Some(&ana), None).await;
     assert_eq!(r.json["total"], 2);
     let r = send(
@@ -347,7 +347,7 @@ async fn inbox_photos_go_to_photos(db: PgPool) {
     while worker.run_once().await.unwrap() {}
     let r = send(&app, "GET", &format!("/api/photos/{photo}"), Some(&t), None).await;
     assert_eq!(r.json["status"], "ready");
-    assert!(r.json["owner_id"].is_string());
+    assert!(owner_of(&app, &t, &r.json).await.is_string());
 
     // A PDF cannot go to Photos.
     let (_, pdf) = multipart(

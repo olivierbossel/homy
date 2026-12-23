@@ -182,7 +182,7 @@ function Balances() {
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 font-medium">
                   <span className="truncate">{a.name}</span>
-                  <PrivateMark ownerId={a.owner_id} />
+                  <PrivateMark spaceId={a.space_id} />
                 </span>
                 {a.institution && (
                   <span className="block truncate text-sm text-muted-foreground">

@@ -2129,6 +2129,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/current/former-spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Owner only: the spaces of members who left. */
+        get: operations["former_spaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/current/former-spaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Owner only: delete what a former member left. */
+        delete: operations["purge_former_space"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/current/former-spaces/{id}/family": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Owner only: move what a former member left to Family. */
+        post: operations["adopt_former_space"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households/current/invites": {
         parameters: {
             query?: never;
@@ -3952,6 +4003,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The spaces the member sees: Family, their own, the shared spaces they are in, and, for the
+         *     owner and admins, the children's.
+         */
+        get: operations["list_spaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spaces/for": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The space for exactly these people, created on first use. */
+        post: operations["space_for"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spaces/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move an item to another space. */
+        post: operations["share_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an empty shared space. */
+        delete: operations["delete_space"];
+        options?: never;
+        head?: never;
+        /** Rename a shared space. */
+        patch: operations["rename_space"];
+        trace?: never;
+    };
+    "/api/spaces/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add a member to a shared space, or change their role. */
+        put: operations["set_space_member"];
+        post?: never;
+        /** Take a member out of a shared space; a member may always leave. */
+        delete: operations["remove_space_member"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage": {
         parameters: {
             query?: never;
@@ -4471,11 +4612,6 @@ export interface components {
              */
             low_balance_minor?: number | null;
             name: string;
-            /**
-             * Format: uuid
-             * @description The member whose own account it is; `None` for a Family account.
-             */
-            owner_id?: string | null;
             /** Format: int64 */
             since_balance_count: number;
             /**
@@ -4484,6 +4620,11 @@ export interface components {
              *     balance). Shown next to the balance, never added to it.
              */
             since_balance_minor: number;
+            /**
+             * Format: uuid
+             * @description The member whose own account it is; `None` for a Family account.
+             */
+            space_id: string;
             /** Format: int64 */
             transaction_count: number;
             /** Format: date-time */
@@ -4558,7 +4699,7 @@ export interface components {
             kind: string;
             name: string;
             /** Format: uuid */
-            owner_id?: string | null;
+            space_id: string;
         };
         /** @description The household's background work. */
         Activity: {
@@ -4618,17 +4759,17 @@ export interface components {
             /** @description The book contacts of its space go to when no book is named. It can't be deleted. */
             is_default: boolean;
             name: string;
-            /**
-             * Format: uuid
-             * @description The member whose own book it is; `None` for a Family book.
-             */
-            owner_id?: string | null;
             /** Format: int32 */
             position: number;
             /** @description Nobody can change its contacts in Homy. */
             read_only: boolean;
             /** @description `local`, or where an external book comes from (`carddav`, `google`, `microsoft`). */
             source: string;
+            /**
+             * Format: uuid
+             * @description The space it is in; its contacts follow it.
+             */
+            space_id: string;
             sync_error?: string | null;
             /** Format: date-time */
             synced_at?: string | null;
@@ -4690,8 +4831,6 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            /** Format: uuid */
-            owner_id?: string | null;
             /**
              * Format: uuid
              * @description The album it is in; `None` at the top.
@@ -4702,6 +4841,8 @@ export interface components {
              * @description Photos directly in it that the member can see.
              */
             photo_count: number;
+            /** Format: uuid */
+            space_id: string;
         };
         AlbumPhotos: {
             photo_ids: string[];
@@ -4813,17 +4954,27 @@ export interface components {
             time?: string;
             title?: string;
         };
-        /** @description A document or photo waiting to go to the Family. */
+        /** @description A document or photo waiting to be shared. */
         Approval: {
             /** Format: uuid */
             id: string;
             /** @description `document` or `photo`. */
             kind: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The child it belongs to.
+             */
             owner_id: string;
             owner_name: string;
             /** Format: date-time */
             requested_at: string;
+            /**
+             * Format: uuid
+             * @description The space the child wants to share it to (Family, or a shared space).
+             */
+            space_id: string;
+            /** @description That space's name, for a shared space. */
+            space_name?: string | null;
             /** @description The document's title, or the photo's file name. */
             title: string;
         };
@@ -5084,11 +5235,6 @@ export interface components {
             /** @description The calendar events of its space go to when no calendar is named. It can't be deleted. */
             is_default: boolean;
             name: string;
-            /**
-             * Format: uuid
-             * @description The member whose own calendar it is; `None` for a Family calendar.
-             */
-            owner_id?: string | null;
             /** Format: int32 */
             position: number;
             /**
@@ -5098,6 +5244,11 @@ export interface components {
             read_only: boolean;
             /** @description `local`, or where an external calendar comes from (`caldav`, `google`, `microsoft`, `ics`). */
             source: string;
+            /**
+             * Format: uuid
+             * @description The space it is in; its events follow it.
+             */
+            space_id: string;
             /** @description Why the last sync failed, if it did. */
             sync_error?: string | null;
             /**
@@ -5358,11 +5509,6 @@ export interface components {
             notes: string;
             /** @description For people: where they work. */
             organization: string;
-            /**
-             * Format: uuid
-             * @description The book's owner: `None` for a Family book.
-             */
-            owner_id?: string | null;
             phones: components["schemas"]["Labeled"][];
             phonetic_family: string;
             phonetic_given: string;
@@ -5372,6 +5518,11 @@ export interface components {
             /** @description Messaging accounts and social profiles. */
             profiles: components["schemas"]["ContactProfile"][];
             related: components["schemas"]["Related"][];
+            /**
+             * Format: uuid
+             * @description The book's owner: `None` for a Family book.
+             */
+            space_id: string;
             suffix: string;
             /** @description Groups (vCard CATEGORIES). */
             tags: string[];
@@ -5623,11 +5774,6 @@ export interface components {
             mime: string;
             notes: string;
             /**
-             * Format: uuid
-             * @description The member whose own space holds it; `None` for the Family space.
-             */
-            owner_id?: string | null;
-            /**
              * Format: int32
              * @description With a search: the page of that passage, when the file has pages.
              */
@@ -5636,6 +5782,11 @@ export interface components {
             size_bytes: number;
             /** @description With a search: the passage that matched best. */
             snippet?: string | null;
+            /**
+             * Format: uuid
+             * @description The member whose own space holds it; `None` for the Family space.
+             */
+            space_id: string;
             /** @description `pending`, `indexed` or `failed`. */
             status: string;
             tags: string[];
@@ -5835,11 +5986,6 @@ export interface components {
             organizer_name: string;
             /**
              * Format: uuid
-             * @description The member whose own calendar holds it; `None` for the Family calendar.
-             */
-            owner_id?: string | null;
-            /**
-             * Format: uuid
              * @description For a changed occurrence of a series (from a calendar app): the series.
              */
             parent_id?: string | null;
@@ -5859,6 +6005,11 @@ export interface components {
             sequence: number;
             /** @description `homy` or `ics`. */
             source: string;
+            /**
+             * Format: uuid
+             * @description The member whose own calendar holds it; `None` for the Family calendar.
+             */
+            space_id: string;
             /** Format: date-time */
             starts_at: string;
             title: string;
@@ -6095,9 +6246,9 @@ export interface components {
             id: string;
             name: string;
             /** Format: uuid */
-            owner_id?: string | null;
-            /** Format: uuid */
             parent_id?: string | null;
+            /** Format: uuid */
+            space_id: string;
         };
         /**
          * @description Folder names are in this language.
@@ -6139,6 +6290,21 @@ export interface components {
             /** @description Assets the phone no longer has (it freed them). */
             local_ids: string[];
         };
+        /** @description A personal space kept after its member left. */
+        FormerSpace: {
+            /** Format: date-time */
+            archived_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            items: number;
+            name: string;
+            /**
+             * Format: uuid
+             * @description The member it was, when their account still exists.
+             */
+            user_id?: string | null;
+        };
         Goal: {
             /**
              * Format: uuid
@@ -6163,8 +6329,6 @@ export interface components {
              */
             months_left?: number | null;
             name: string;
-            /** Format: uuid */
-            owner_id?: string | null;
             /**
              * Format: int64
              * @description Share of the target reached, 0–100.
@@ -6180,8 +6344,10 @@ export interface components {
              * @description What is saved: the account's latest balance, or the amount members entered.
              */
             saved_minor: number;
-            /** @description Mine (the member's own goal) or Family. */
+            /** @description `mine`, `family`, or the id of the shared space it is in. */
             space: components["schemas"]["Space"];
+            /** Format: uuid */
+            space_id: string;
             /** Format: date */
             target_date?: string | null;
             /** Format: int64 */
@@ -6307,7 +6473,7 @@ export interface components {
             location_name: string;
             /**
              * Format: uuid
-             * @description The member whose space the items go to; `null` for Family.
+             * @description The member whose personal space that is; `null` for Family.
              */
             owner_id?: string | null;
             owner_name?: string | null;
@@ -6315,6 +6481,11 @@ export interface components {
             path: string;
             /** Format: date-time */
             scanned_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The space the items go to.
+             */
+            space_id: string;
             /** @description `queued`, `scanning`, `ok` or `unreachable`. */
             status: string;
             /** @description `photos` or `documents`. */
@@ -6382,15 +6553,15 @@ export interface components {
             id: string;
             mime: string;
             note: string;
-            /**
-             * Format: uuid
-             * @description Who sent it; the inbox is personal (a supervisor also sees a child's items).
-             */
-            owner_id?: string | null;
             /** Format: int64 */
             size_bytes: number;
             /** @description `app`, `agent` or `email`. */
             source: string;
+            /**
+             * Format: uuid
+             * @description Who sent it; the inbox is personal (a supervisor also sees a child's items).
+             */
+            space_id: string;
             /** @description `processing`, `review`, `filed`, `dismissed` or `failed`. */
             status: string;
             suggested_kind?: string | null;
@@ -6470,6 +6641,11 @@ export interface components {
             paid_transaction_id?: string | null;
             payee: string;
             reference: string;
+            /**
+             * Format: uuid
+             * @description The space it is in.
+             */
+            space_id: string;
             /** @description `open`, `paid` or `cancelled`. */
             status: string;
             /** Format: date-time */
@@ -7464,7 +7640,7 @@ export interface components {
             delete_files?: boolean;
             /**
              * Format: uuid
-             * @description A member's space; Family when unset.
+             * @description The member whose personal space the items go to; Family when unset.
              */
             owner_id?: string | null;
             /** @description A folder of the storage, from its top: `photo/2019`. */
@@ -7486,6 +7662,7 @@ export interface components {
             notes?: string;
             payee: string;
             reference?: string;
+            space?: null | components["schemas"]["Space"];
         };
         NewLinkCode: {
             /** @description `telegram` or `whatsapp`. */
@@ -7605,6 +7782,7 @@ export interface components {
             notes?: string;
             /** Format: int32 */
             notice_days?: number | null;
+            space?: null | components["schemas"]["Space"];
             status?: string | null;
             url?: string;
         };
@@ -7695,17 +7873,17 @@ export interface components {
             /** @description `event`, `invoice`, `renewal`, `cancel_by` or `birthday`. */
             kind: string;
             location: string;
-            /**
-             * Format: uuid
-             * @description For events in a member's own calendar, that member.
-             */
-            owner_id?: string | null;
             recurring: boolean;
             /**
              * Format: uuid
              * @description The event, invoice or subscription it comes from.
              */
             ref_id: string;
+            /**
+             * Format: uuid
+             * @description For events and birthdays, the space they are in.
+             */
+            space_id?: string | null;
             /** Format: date-time */
             starts_at: string;
             title: string;
@@ -7808,16 +7986,16 @@ export interface components {
             /** @description `photo`, `video`, or `live` (a still with a short motion video). */
             kind: string;
             mime: string;
-            /**
-             * Format: uuid
-             * @description The member whose own space holds it; `None` for the Family space.
-             */
-            owner_id?: string | null;
             /** @description Where it was taken: the nearest city and its country (from GPS). */
             place_city?: string | null;
             place_country?: string | null;
             /** Format: int64 */
             size_bytes: number;
+            /**
+             * Format: uuid
+             * @description The member whose own space holds it; `None` for the Family space.
+             */
+            space_id: string;
             /** @description `pending` until the thumbnail is made, then `ready` (or `failed`). */
             status: string;
             /**
@@ -8177,6 +8355,9 @@ export interface components {
             remote_id: string;
             writable: boolean;
         };
+        RenameSpace: {
+            name: string;
+        };
         RenameTag: {
             /** @description The new name; an existing tag's name merges the two. */
             name: string;
@@ -8370,6 +8551,23 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        ShareItem: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `document`, `folder`, `photo`, `album`, `shopping_list`, `calendar`, `address_book`,
+             *     `account`, `goal`, `invoice`, `subscription` or `inbox_item`.
+             */
+            kind: string;
+            space: components["schemas"]["Space"];
+        };
+        Shared: {
+            /**
+             * Format: uuid
+             * @description Where the item is now (its own space when it waits for a guardian).
+             */
+            space_id: string;
+        };
         SharedExpense: {
             /** Format: int64 */
             amount_minor: number;
@@ -8433,13 +8631,13 @@ export interface components {
              * @description Unchecked items.
              */
             open_count: number;
-            /**
-             * Format: uuid
-             * @description The member whose own list it is; `None` for a Family list.
-             */
-            owner_id?: string | null;
             /** Format: int32 */
             position: number;
+            /**
+             * Format: uuid
+             * @description The space it is in.
+             */
+            space_id: string;
         };
         SignInUrl: {
             /** @description Open this page; it comes back to Homy, which adds the address. */
@@ -8459,11 +8657,48 @@ export interface components {
          * @enum {string}
          */
         Source: "default" | "provider" | "local" | "off";
-        /**
-         * @description Where an item lives.
-         * @enum {string}
-         */
-        Space: "mine" | "family";
+        /** @description `mine`, `family`, or a space id */
+        Space: string;
+        SpaceFor: {
+            /**
+             * @description The other members; the caller is always in. None means the caller's own space; everyone
+             *     means Family.
+             */
+            members: string[];
+        };
+        /** @description A space as members see it. */
+        SpaceInfo: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Items in it, all apps together.
+             */
+            items: number;
+            /** @description `family`, `personal` or `shared`. */
+            kind: string;
+            /** @description Shared spaces: who is in it. */
+            members: components["schemas"]["SpaceMember"][];
+            /** @description Shared spaces only. */
+            name?: string | null;
+            /**
+             * Format: uuid
+             * @description Personal spaces: whose.
+             */
+            owner_user_id?: string | null;
+            /** @description `edit` or `read`: what the caller may do in it. */
+            role: string;
+        };
+        SpaceMember: {
+            name: string;
+            role: string;
+            /** Format: uuid */
+            user_id: string;
+        };
+        SpaceRole: {
+            /** @description `edit` (default) or `read`. */
+            role?: string;
+        };
         /** @description How full one space is. */
         SpaceStorage: {
             name: string;
@@ -8593,6 +8828,11 @@ export interface components {
             notes: string;
             /** Format: int32 */
             notice_days?: number | null;
+            /**
+             * Format: uuid
+             * @description The space it is in.
+             */
+            space_id: string;
             /** @description `active`, `paused` or `cancelled`. */
             status: string;
             /** Format: date-time */
@@ -9054,6 +9294,7 @@ export interface components {
             notes?: string | null;
             payee?: string | null;
             reference?: string | null;
+            space?: null | components["schemas"]["Space"];
             /** @description `open` or `cancelled` (use pay/reopen for payments). */
             status?: string | null;
         };
@@ -9166,6 +9407,7 @@ export interface components {
             notes?: string | null;
             /** Format: int32 */
             notice_days?: number | null;
+            space?: null | components["schemas"]["Space"];
             status?: string | null;
             url?: string | null;
         };
@@ -12439,7 +12681,7 @@ export interface operations {
                 tag?: string;
                 kind?: string;
                 /** @description `all` (default), `mine` or `family`. */
-                space?: "all" | "mine" | "family";
+                space?: string;
                 /** @description Without search words: `date` (default), `added` or `title`. */
                 sort?: "date" | "added" | "title";
                 limit?: number;
@@ -12841,7 +13083,7 @@ export interface operations {
                 /** @description The client's IANA time zone (default UTC). */
                 tz?: string;
                 /** @description `all` (default), `mine` or `family`. Bills, renewals and birthdays belong to the Family. */
-                space?: "all" | "mine" | "family";
+                space?: string;
                 /** @description Only these calendars (comma-separated ids). Calendars the member hid are always left out. */
                 calendars?: string;
             };
@@ -13411,6 +13653,93 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    former_spaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormerSpace"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    purge_former_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adopt_former_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15363,7 +15692,7 @@ export interface operations {
     list_photos: {
         parameters: {
             query?: {
-                space?: "all" | "mine" | "family";
+                space?: string;
                 album_id?: string;
                 /** @description With `album_id`, the photos of its sub-albums too. */
                 nested?: boolean;
@@ -15647,7 +15976,7 @@ export interface operations {
     photo_months: {
         parameters: {
             query?: {
-                space?: "all" | "mine" | "family";
+                space?: string;
             };
             header?: never;
             path?: never;
@@ -15840,7 +16169,7 @@ export interface operations {
                 album_id?: string;
                 /** @description Only photos of documents, receipts and screenshots (`true`), or none of them (`false`). */
                 documents?: boolean;
-                space?: "all" | "mine" | "family";
+                space?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -16755,6 +17084,215 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Staple"][];
                 };
+            };
+        };
+    };
+    list_spaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceInfo"][];
+                };
+            };
+        };
+    };
+    space_for: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceFor"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceInfo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareItem"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shared"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rename_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameSpace"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceInfo"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_space_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceRole"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceInfo"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_space_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

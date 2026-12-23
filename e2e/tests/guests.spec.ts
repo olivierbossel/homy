@@ -191,7 +191,10 @@ test("the owner can let a child share without approval", async ({ browser }) => 
     space: "family",
   });
   expect(r.json.awaiting_approval).toBe(false);
-  expect(r.json.owner_id).toBeNull();
+  const family = (await api("GET", "/api/spaces", leo.token)).json.find(
+    (s: { kind: string }) => s.kind === "family",
+  );
+  expect(r.json.space_id).toBe(family.id);
 });
 
 test("a guest's phone dock has no scan button @mobile", async ({ browser }) => {

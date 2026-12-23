@@ -24,6 +24,7 @@ import {
   useDeleteBalance,
   useDeleteTransaction,
   useImportStatement,
+  useSpaceWord,
   useTransactions,
   useUpdateAccount,
   useUpdateTransaction,
@@ -167,7 +168,7 @@ export function AccountsPage() {
               onSelect={() => setSelected(a.id)}
               onEdit={() => setEditing(a)}
               title={a.name}
-              ownerId={a.owner_id}
+              spaceId={a.space_id}
               subtitle={[t(`accounts.kinds.${a.kind}`), a.institution].filter(Boolean).join(" · ")}
               amounts={
                 a.balance_minor === null || a.balance_minor === undefined
@@ -223,7 +224,7 @@ function AccountCard({
   active,
   muted,
   note,
-  ownerId,
+  spaceId,
   onSelect,
   onEdit,
 }: {
@@ -233,7 +234,7 @@ function AccountCard({
   active: boolean;
   muted?: boolean;
   note?: string;
-  ownerId?: string | null;
+  spaceId?: string | null;
   onSelect: () => void;
   onEdit?: () => void;
 }) {
@@ -254,7 +255,7 @@ function AccountCard({
       >
         <span className="flex items-center gap-1.5 pr-8 font-medium">
           <span className="truncate">{title}</span>
-          <PrivateMark ownerId={ownerId} />
+          <PrivateMark spaceId={spaceId} />
         </span>
         <span className="block truncate text-sm text-muted-foreground">{subtitle || " "}</span>
         <span className="numeral mt-4 block text-2xl tabular-nums">
@@ -814,6 +815,7 @@ function AccountSheet({
   onDeleted: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const spaceWord = useSpaceWord();
   const ids = useId();
   const create = useCreateAccount();
   const update = useUpdateAccount();
@@ -837,9 +839,9 @@ function AccountSheet({
       iban: account?.iban ?? "",
       currency: account?.currency ?? currency,
       balance: "",
-      space: account?.owner_id ? "mine" : "family",
+      space: account ? spaceWord(account.space_id) : "family",
     });
-  }, [account, open, currency]);
+  }, [account, open, currency, spaceWord]);
 
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const submit = () => {

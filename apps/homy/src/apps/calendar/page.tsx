@@ -5,6 +5,7 @@ import {
   formatMoney,
   isoDay,
   type Occurrence,
+  type Ownership,
   REPEATS,
   type Repeat,
   repeatOf,
@@ -19,6 +20,7 @@ import {
   useEvent,
   useImportIcs,
   useMe,
+  useOwnership,
   useSkipOccurrence,
   useUpdateEvent,
 } from "@homy/core";
@@ -389,6 +391,7 @@ function DayCell({
   onSelect: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const own = useOwnership();
   const shown = items.slice(0, 3);
   const label = parseDay(day).toLocaleDateString(i18n.language, { dateStyle: "full" });
   return (
@@ -420,7 +423,7 @@ function DayCell({
               style={calStyle(o.color)}
               className={cn(
                 "size-1.5 rounded-full",
-                o.kind === "event" && o.owner_id
+                o.kind === "event" && own(o.space_id) !== "family"
                   ? "ring-1 ring-(--cal-ink) ring-inset"
                   : o.kind === "event"
                     ? "bg-(--cal-ink)"
@@ -441,13 +444,15 @@ function DayCell({
               "flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
               o.kind !== "event"
                 ? "text-muted-foreground"
-                : o.owner_id
+                : own(o.space_id) !== "family"
                   ? "text-foreground ring-1 ring-(--cal-ink)/40 ring-inset"
                   : "bg-(--cal-bg) text-foreground",
             )}
           >
             {kindIcon(o.kind)}
-            {o.owner_id && <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden />}
+            {own(o.space_id) !== "family" && (
+              <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            )}
             {o.kind === "event" && !o.all_day && (
               <span className="shrink-0 tabular-nums text-muted-foreground">
                 {timeOf(o.starts_at, i18n.language)}
@@ -493,7 +498,7 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
             />
           )}
           <span className="truncate">{o.title}</span>
-          <PrivateMark ownerId={o.owner_id} />
+          <PrivateMark spaceId={o.space_id} />
           {o.recurring && o.kind === "event" && (
             <RepeatIcon
               className="size-3.5 shrink-0 text-muted-foreground"
@@ -604,13 +609,16 @@ type Form = {
 };
 
 /** The default calendar of a space, from the list. */
-function defaultCalendar(cals: Calendar[] | undefined, space: Space): string {
+function defaultCalendar(
+  cals: Calendar[] | undefined,
+  space: Space,
+  own: (spaceId: string) => Ownership,
+): string {
   const list = cals ?? [];
-  const mine = space === "mine";
+  const wanted = (c: Calendar) =>
+    space === "mine" || space === "family" ? own(c.space_id) === space : c.space_id === space;
   return (
-    list.find((c) => c.is_default && !!c.owner_id === mine)?.id ??
-    list.find((c) => c.is_default)?.id ??
-    ""
+    list.find((c) => c.is_default && wanted(c))?.id ?? list.find((c) => c.is_default)?.id ?? ""
   );
 }
 
@@ -674,7 +682,8 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const defaultSpace = useDefaultSpace();
   const cals = useCalendars().data;
-  const defaultCal = defaultCalendar(cals, defaultSpace);
+  const own = useOwnership();
+  const defaultCal = defaultCalendar(cals, defaultSpace, own);
   const [f, setF] = useState<Form>(() => formFrom({}, defaultCal));
   const meData = useMe().data;
   const me = meData?.user.id;

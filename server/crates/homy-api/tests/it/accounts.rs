@@ -443,7 +443,7 @@ async fn private_accounts(db: PgPool) {
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
     let mine = r.json["id"].as_str().unwrap().to_string();
-    assert!(r.json["owner_id"].is_string());
+    assert!(owner_of(&app, &ana, &r.json).await.is_string());
     let family = account(&app, &ana, "Joint", "checking", 0).await;
     for (acc, amount) in [(&mine, -700), (&family, -300)] {
         let groceries = category_id(&app, &ana, "groceries").await;
@@ -500,7 +500,7 @@ async fn private_accounts(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
-    assert!(r.json["owner_id"].is_null());
+    assert!(owner_of(&app, &ana, &r.json).await.is_null());
     let list = send(&app, "GET", "/api/accounts", Some(&t), None).await;
     assert_eq!(list.json.as_array().unwrap().len(), 2);
 }

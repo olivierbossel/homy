@@ -498,7 +498,7 @@ DTSTART;TZID=Europe/Zurich:20261210T180000\r\nDTEND;TZID=Europe/Zurich:20261210T
         (gym["name"].as_str(), gym["color"].as_str()),
         (Some("Gym & pool"), Some("red"))
     );
-    assert!(gym["owner_id"].is_string());
+    assert!(owner_of(&app, &ana, gym).await.is_string());
 
     // A member can't rename a Family calendar over CalDAV, but can add to it.
     let r = dav(&app, "PROPPATCH", &format!("/dav/calendars/{family}/"), &ana_dav, &[],

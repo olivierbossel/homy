@@ -14,6 +14,9 @@ import {
   useCanManageFamilyCalendars,
   useCreateCalendar,
   useDeleteCalendar,
+  useOwnership,
+  useSpaceOf,
+  useSpaceWord,
   useSyncCalendarAccount,
   useUpdateCalendar,
 } from "@homy/core";
@@ -36,7 +39,7 @@ import { type CSSProperties, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { SpacePicker } from "@/components/spaces";
+import { SpaceHint, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -92,7 +95,8 @@ export function CalendarDot({ color, className }: { color: string; className?: s
 /** May I change this calendar's settings (not just hide it)? */
 function useCanEdit(c: Calendar): boolean {
   const manager = useCanManageFamilyCalendars();
-  return c.owner_id != null || manager;
+  const { ownership, space } = useSpaceOf()(c.space_id);
+  return (ownership !== "family" && space?.role === "edit") || manager;
 }
 
 // ---------------------------------------------------------------- list
@@ -129,8 +133,9 @@ export function CalendarList({ onSettings, onImport }: Actions) {
     }
     void navigate({ to: "/calendar", replace: true });
   }, [search.calendarAccount, search.calendarError, search.meetingAccount, navigate, t]);
-  const family = (cals.data ?? []).filter((c) => !c.owner_id);
-  const mine = (cals.data ?? []).filter((c) => c.owner_id);
+  const own = useOwnership();
+  const family = (cals.data ?? []).filter((c) => own(c.space_id) === "family");
+  const mine = (cals.data ?? []).filter((c) => own(c.space_id) !== "family");
 
   return (
     <section className="panel grid gap-3 p-4 sm:p-6 lg:self-start" aria-labelledby="cal-list">
@@ -545,7 +550,10 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
   const { t } = useTranslation();
   const ids = useId();
   const manager = useCanManageFamilyCalendars();
-  const canEdit = c ? c.owner_id != null || manager : false;
+  const spaceOf = useSpaceOf();
+  const spaceWord = useSpaceWord();
+  const at = c ? spaceOf(c.space_id) : undefined;
+  const canEdit = at ? (at.ownership !== "family" && at.space?.role === "edit") || manager : false;
   const update = useUpdateCalendar();
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -618,7 +626,7 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
             )}
             {canEdit && manager && !c.is_default && (
               <SpacePicker
-                value={c.owner_id ? "mine" : "family"}
+                value={spaceWord(c.space_id)}
                 onChange={(space) => save({ id: c.id, space })}
               />
             )}
@@ -683,9 +691,10 @@ export function CalendarPicker({
   const { t } = useTranslation();
   const id = useId();
   const cals = (useCalendars().data ?? []).filter((c) => !c.read_only);
+  const own = useOwnership();
   const groups = [
-    { key: "family", list: cals.filter((c) => !c.owner_id) },
-    { key: "mine", list: cals.filter((c) => c.owner_id) },
+    { key: "family", list: cals.filter((c) => own(c.space_id) === "family") },
+    { key: "mine", list: cals.filter((c) => own(c.space_id) !== "family") },
   ];
   return (
     <div className={cn("grid content-start gap-2", className)}>
@@ -712,7 +721,7 @@ export function CalendarPicker({
         </SelectContent>
       </Select>
       <p className="text-xs text-muted-foreground">
-        {cals.find((c) => c.id === value)?.owner_id ? t("spaces.mineHint") : t("spaces.familyHint")}
+        <SpaceHint spaceId={cals.find((c) => c.id === value)?.space_id} />
       </p>
     </div>
   );

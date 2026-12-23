@@ -619,8 +619,10 @@ impl Req<'_> {
         calendars::get(&self.s.db, &self.viewer, id).await
     }
 
+    /// Changing the calendar itself: a space the member edits, and a manager for Family's.
     fn can_edit(&self, cal: &Calendar) -> bool {
-        cal.owner_id.is_some() || self.manager()
+        self.viewer.can_edit(cal.space_id)
+            && (!self.viewer.is_family(cal.space_id) || self.manager())
     }
 
     async fn book(&self, seg: &str) -> Result<AddressBook, Error> {
@@ -709,9 +711,9 @@ impl Req<'_> {
             }
             Target::Book { book, .. } if is(n, DAV, "current-user-privilege-set") => {
                 let mut p = String::from("<d:current-user-privilege-set><d:privilege><d:read/></d:privilege><d:privilege><d:read-current-user-privilege-set/></d:privilege>");
-                if !book.read_only {
+                if !book.read_only && self.viewer.can_edit(book.space_id) {
                     p.push_str("<d:privilege><d:write-content/></d:privilege><d:privilege><d:bind/></d:privilege><d:privilege><d:unbind/></d:privilege>");
-                    if book.owner_id.is_some() || self.manager() {
+                    if !self.viewer.is_family(book.space_id) || self.manager() {
                         p.push_str("<d:privilege><d:write/></d:privilege><d:privilege><d:write-properties/></d:privilege>");
                     }
                 }
@@ -750,7 +752,7 @@ impl Req<'_> {
             }
             Target::Calendar { cal, .. } if is(n, DAV, "current-user-privilege-set") => {
                 let mut p = String::from("<d:current-user-privilege-set><d:privilege><d:read/></d:privilege><d:privilege><d:read-current-user-privilege-set/></d:privilege>");
-                if !cal.read_only() {
+                if !cal.read_only() && self.viewer.can_edit(cal.space_id) {
                     p.push_str("<d:privilege><d:write-content/></d:privilege><d:privilege><d:bind/></d:privilege><d:privilege><d:unbind/></d:privilege>");
                     if self.can_edit(cal) {
                         p.push_str("<d:privilege><d:write/></d:privilege><d:privilege><d:write-properties/></d:privilege>");
