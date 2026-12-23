@@ -18,9 +18,10 @@ Members SHALL set a monthly amount for any expense category, and SHALL be able t
 - **THEN** the request is rejected with 400
 
 ### Requirement: Spending against plan
-For a month, the server SHALL report each category's spending over the accounts the member sees,
-counting only household-currency transactions, excluding transfers, and with refunds reducing
-spending. It SHALL also report the month's uncategorised spending, total income, and totals.
+For a month, the server SHALL report the spending of each category in a space's budget, over that
+space's accounts. It SHALL count only household-currency transactions, exclude transfers, and let
+refunds reduce spending. It SHALL also report the month's uncategorised spending, total income, and
+totals.
 
 #### Scenario: Month view
 - **WHEN** Groceries has −4510 and −1820 in December, a refund of +500, and a −50000 transfer to
@@ -29,7 +30,7 @@ spending. It SHALL also report the month's uncategorised spending, total income,
 
 #### Scenario: Private accounts
 - **WHEN** Ana spent 700 from her own account and 300 from a Family account in December
-- **THEN** Ana's December spending is 1000 and the owner's is 300
+- **THEN** the Family budget shows 300 spent for Ana and for the owner, and Ana's own budget shows 700
 
 ### Requirement: Suggestions and history
 The server SHALL suggest budgets from the average of the last 3 full months, and SHALL return
@@ -105,3 +106,19 @@ categorise it from the budget.
 - **WHEN** a member gives an uncategorised transaction the Groceries category from the budget
 - **THEN** it leaves the uncategorised list and counts in Groceries
 - **AND** a transaction on another member's private account is never listed
+
+### Requirement: One budget per space
+Each space SHALL have its own budget: monthly amounts, one-month amounts and planned costs. A budget
+SHALL count only the transactions of that space's accounts. Budget requests SHALL name the space
+(`mine`, `family` or a space id), with the member's default space when they don't. A space the
+member doesn't see SHALL answer 404, and changing the budget of a space they only read SHALL answer
+403. Existing budgets SHALL become the Family's.
+
+#### Scenario: The same numbers for everyone
+- **WHEN** Mom and Dad open the budget of "Parents", which has one account that spent 500 in
+  December
+- **THEN** both see 500 spent against the same plan, and Léa gets 404
+
+#### Scenario: A reader
+- **WHEN** Dad, who only reads "Parents", sets an amount in its budget
+- **THEN** the server answers 403
