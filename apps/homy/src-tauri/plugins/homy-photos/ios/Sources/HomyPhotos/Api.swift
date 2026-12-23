@@ -112,6 +112,18 @@ final class Api {
         return (json as? [String: Any])?["offset"] as? Int ?? offset + data.count
     }
 
+    /// The request that sends the rest of an upload, from `offset`, in one go (background session).
+    func restRequest(_ id: String, offset: Int) -> URLRequest {
+        var req = URLRequest(url: url("/api/uploads/\(id)/rest"))
+        req.httpMethod = "PUT"
+        req.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.setValue(String(offset), forHTTPHeaderField: "Upload-Offset")
+        req.allowsExpensiveNetworkAccess = session.configuration.allowsExpensiveNetworkAccess
+        req.allowsConstrainedNetworkAccess = session.configuration.allowsConstrainedNetworkAccess
+        return req
+    }
+
     func addAsset(_ body: [String: Any]) async throws {
         try await send("POST", "/api/devices/\(config.deviceId)/assets", json: body)
     }

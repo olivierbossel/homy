@@ -41,6 +41,9 @@ class HomyPhotosPlugin: Plugin, PHPhotoLibraryChangeObserver {
 
     override init() {
         super.init()
+        // Large files go on uploading while the app is suspended; reconnect to those transfers.
+        BackgroundUploads.handleRelaunches()
+        _ = BackgroundUploads.shared.session
         // Background tasks must be registered while the app launches.
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.taskId, using: nil) { task in
             Self.handle(task as! BGProcessingTask)

@@ -147,6 +147,12 @@ final class Engine {
             Store.saveCache(cache)
         }
         guard let id else { return }
+        // A large rest goes through the background session: iOS goes on sending it while the app
+        // is suspended, and a later run finds the upload complete. What a failed transfer leaves
+        // is sent in chunks below.
+        if size - offset > Plan.chunkSize {
+            offset = try await sendInBackground(id, file: file.url, offset: offset, api: api)
+        }
         let handle = try FileHandle(forReadingFrom: file.url)
         defer { try? handle.close() }
         var attempts = 0
@@ -173,6 +179,49 @@ final class Engine {
         }
         if item.version == "motion" { body["motion_of"] = item.asset.localId }
         try await api.addAsset(body)
+    }
+}
+
+extension Engine {
+    /// Send the rest of an upload through the background session, or wait for the transfer an
+    /// earlier run started. Returns where the upload stands afterwards.
+    fileprivate func sendInBackground(_ id: String, file: URL, offset: Int, api: Api) async throws
+        -> Int
+    {
+        let bg = BackgroundUploads.shared
+        let task: URLSessionTask
+        if let going = await bg.running(upload: id) {
+            task = going
+        } else {
+            let rest = BackgroundUploads.dir.appendingPathComponent(UUID().uuidString)
+            try Self.copy(file, from: offset, to: rest)
+            task = bg.start(api.restRequest(id, offset: offset), file: rest, upload: id)
+        }
+        do {
+            _ = try await bg.wait(task)
+        } catch is CancellationError {
+            // The run stops; the transfer goes on without it.
+            throw CancellationError()
+        } catch {
+            // A transfer that failed: the chunks take over from where it got to.
+        }
+        guard let at = try await api.uploadOffset(id) else {
+            throw ApiError(status: 404, message: "upload expired")
+        }
+        return at
+    }
+
+    /// Copy a file's bytes from `offset` into a new file.
+    fileprivate static func copy(_ file: URL, from offset: Int, to dest: URL) throws {
+        FileManager.default.createFile(atPath: dest.path, contents: nil)
+        let input = try FileHandle(forReadingFrom: file)
+        defer { try? input.close() }
+        let output = try FileHandle(forWritingTo: dest)
+        defer { try? output.close() }
+        try input.seek(toOffset: UInt64(offset))
+        while let data = try input.read(upToCount: Plan.chunkSize), !data.isEmpty {
+            try output.write(contentsOf: data)
+        }
     }
 }
 

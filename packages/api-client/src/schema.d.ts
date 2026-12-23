@@ -3817,6 +3817,27 @@ export interface paths {
         patch: operations["send_chunk"];
         trace?: never;
     };
+    "/api/uploads/{id}/rest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Send the rest of the file in one request, starting at `Upload-Offset` (what iOS sends from a
+         *     background session). It is written as it comes; a cut request keeps what arrived, so ask where
+         *     the upload stands and go on. Bytes the upload already has are skipped.
+         */
+        put: operations["send_rest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -15027,6 +15048,40 @@ export interface operations {
             query?: never;
             header: {
                 /** @description Where this chunk starts */
+                "Upload-Offset": number;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_rest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Where the request's bytes start */
                 "Upload-Offset": number;
             };
             path: {

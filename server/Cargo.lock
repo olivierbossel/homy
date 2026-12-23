@@ -2012,6 +2012,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "dotenvy",
+ "futures",
  "homy-core",
  "homy-db",
  "homy-jobs",

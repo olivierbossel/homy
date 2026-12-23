@@ -590,3 +590,71 @@ async fn devices_and_uploads_are_private(db: PgPool) {
     let all = send(&app, "GET", "/api/photos", Some(&t), None).await;
     assert_eq!(all.json["total"], 1);
 }
+
+/// PUT the rest of an upload from `offset`; `cut` stops the request with an error after the bytes.
+async fn rest(
+    app: &Router,
+    t: &str,
+    id: &str,
+    offset: usize,
+    bytes: &[u8],
+    cut: bool,
+) -> (u16, Value) {
+    let parts: Vec<Result<Vec<u8>, std::io::Error>> = bytes
+        .chunks(1024 * 1024)
+        .map(|c| Ok(c.to_vec()))
+        .chain(cut.then(|| Err(std::io::Error::other("connection lost"))))
+        .collect();
+    let req = Request::put(format!("/api/uploads/{id}/rest"))
+        .header("authorization", format!("Bearer {t}"))
+        .header("upload-offset", offset.to_string())
+        .header("content-type", "application/octet-stream")
+        .body(Body::from_stream(futures::stream::iter(parts)))
+        .unwrap();
+    let (status, _, body) = send_raw(app, req).await;
+    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_whole_file_streams_in_one_request_and_resumes(db: PgPool) {
+    let (app, _state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let dev = device(&app, &t, "iPhone").await;
+    // Larger than a chunk: iOS sends it from a background session, in one request.
+    let bytes: Vec<u8> = (0..20 * 1024 * 1024u32).map(|i| (i % 251) as u8).collect();
+    let r = send(
+        &app,
+        "POST",
+        "/api/uploads",
+        Some(&t),
+        Some(json!({"filename": "IMG_0100.MOV", "size": bytes.len(), "sha256": sha(&bytes)})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let id = r.json["id"].as_str().unwrap().to_string();
+
+    // Not ahead of the upload.
+    let (s, _) = rest(&app, &t, &id, 10, &bytes[10..], false).await;
+    assert_eq!(s, 409);
+    // The connection drops after 17 MB: what arrived is kept.
+    let (s, _) = rest(&app, &t, &id, 0, &bytes[..17 * 1024 * 1024], true).await;
+    assert_eq!(s, 400);
+    let r = send(&app, "GET", &format!("/api/uploads/{id}"), Some(&t), None).await;
+    assert_eq!(r.json["offset"], 17 * 1024 * 1024);
+    // iOS starts the request again from the beginning: the bytes already there are skipped.
+    let (s, body) = rest(&app, &t, &id, 0, &bytes, false).await;
+    assert_eq!(s, 200, "{body:?}");
+    assert_eq!(body["offset"], bytes.len());
+    // More than the file: refused.
+    let (s, _) = rest(&app, &t, &id, bytes.len(), b"extra", false).await;
+    assert_eq!(s, 400);
+
+    let (s, body) = add(
+        &app,
+        &t,
+        &dev,
+        json!({"upload_id": id, "local_id": "V1", "folder_id": "camera"}),
+    )
+    .await;
+    assert_eq!(s, 201, "{body:?}");
+}

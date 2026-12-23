@@ -10222,6 +10222,66 @@
           }
         }
       }
+    },
+    "/api/uploads/{id}/rest": {
+      "put": {
+        "tags": [
+          "uploads"
+        ],
+        "summary": "Send the rest of the file in one request, starting at `Upload-Offset` (what iOS sends from a\nbackground session). It is written as it comes; a cut request keeps what arrived, so ask where\nthe upload stands and go on. Bytes the upload already has are skipped.",
+        "operationId": "send_rest",
+        "parameters": [
+          {
+            "name": "Upload-Offset",
+            "in": "header",
+            "description": "Where the request's bytes start",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "components": {
