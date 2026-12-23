@@ -94,9 +94,13 @@ function staleBinaries(deps) {
 /** Every checkout of this repository: the main one and its worktrees. */
 function checkouts() {
   try {
-    const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
-      cwd: root,
-    })
+    const common = execFileSync(
+      "git",
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      {
+        cwd: root,
+      },
+    )
       .toString()
       .trim();
     const out = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: root }).toString();
