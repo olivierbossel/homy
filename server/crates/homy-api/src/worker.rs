@@ -99,6 +99,32 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(photos::compression::COMPRESS_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "photo_id")?;
+                    photos::compression::compress(&s.db, &s.storage, id)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(photos::compression::LIBRARY_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let hid = job.household_id.ok_or("job has no household")?;
+                    photos::compression::library_batch(&s.db, &s.storage, hid)
+                        .await
+                        .map(|n| tracing::info!(household = %hid, compressed = n, "photos compressed"))
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .handler(place::PLACE_JOB, {
             let s = state.clone();
             move |job: Job| {

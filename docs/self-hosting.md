@@ -117,6 +117,22 @@ still kept and downloadable, but get no poster and only play where the browser c
 Videos play from links signed by the server that work for 6 hours, so a `<video>` player can
 read them in parts.
 
+## Compressed storage
+
+By default Photos keeps every photo and video as it came in. In Photos → Settings → Household →
+Storage, the owner can store them compressed instead: photos as JPEG, WebP or AVIF at a chosen
+quality and size, videos as H.264 or H.265. The compressed file **replaces** the original, which
+can't be brought back; a file that wouldn't get smaller is kept as it is. Phones still recognise
+photos they already backed up, because Homy remembers the original's hash.
+
+JPEG needs nothing else. WebP, AVIF and video compression use ffmpeg with `libwebp`, `libsvtav1`
+or `libaom-av1`, `libx264` and `libx265`; the Docker image's ffmpeg has them all. Outside Docker,
+choices your ffmpeg can't make are shown as "not on this server" (`ffmpeg -hide_banner -encoders`
+lists what it has). WebP and AVIF photos keep no EXIF details.
+
+Photos already in the library are compressed only when the owner asks: the Storage settings show
+how much space it would save, and the work runs in the background (Settings → Activity).
+
 ## Connected storage
 
 A household owner can keep the household's files on their own storage: an SMB share (Windows,

@@ -1925,6 +1925,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/compression": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How much of the library is stored compressed, what is waiting, and which formats this server
+         *     can write (owner and admins).
+         */
+        get: operations["compression_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/compression/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estimate what compressing the library with these settings would save, from a few photos
+         *     compressed in memory (owner and admins).
+         */
+        post: operations["estimate_compression"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/compression/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compress the photos and videos already in the library, in the background. Originals are
+         *     replaced: this can't be undone (owner and admins).
+         */
+        post: operations["compress_library"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/duplicates": {
         parameters: {
             query?: never;
@@ -3493,6 +3553,87 @@ export interface components {
             /** @description `pending` (waiting for a parent), `approved` or `rejected`. */
             status: string;
         };
+        /** @description The household's choices for compressed storage. */
+        Compression: {
+            /**
+             * Format: int32
+             * @description Audio bitrate in kbit/s (96, 128 or 192).
+             * @default 128
+             */
+            audio_kbps: number;
+            /** @default all */
+            exif: components["schemas"]["KeepExif"];
+            /** @default jpeg */
+            format: components["schemas"]["ImageFormat"];
+            /**
+             * Format: int32
+             * @description Longest side of a photo in pixels (2048, 3072 or 4096); `None` keeps the size.
+             * @default null
+             */
+            max_side: number | null;
+            /** @default original */
+            mode: components["schemas"]["StorageMode"];
+            /**
+             * Format: int32
+             * @description 50 to 95.
+             * @default 82
+             */
+            quality: number;
+            /** @default h264 */
+            video_codec: components["schemas"]["VideoCodec"];
+            /**
+             * Format: int32
+             * @description Constant rate factor, 18 (best) to 34 (smallest).
+             * @default 23
+             */
+            video_crf: number;
+            /**
+             * Format: int32
+             * @description Shorter side of a video (720, 1080 or 2160); `None` keeps the size.
+             * @default null
+             */
+            video_max: number | null;
+        };
+        /**
+         * @description How much compressing the library would save, from a few photos (and the smallest video)
+         *     compressed in memory with the current settings.
+         */
+        CompressionEstimate: {
+            /**
+             * Format: int64
+             * @description The library's estimated size once compressed.
+             */
+            after_bytes: number;
+            /**
+             * Format: int64
+             * @description How many files were measured.
+             */
+            sampled: number;
+            /** Format: int64 */
+            waiting: number;
+            /** Format: int64 */
+            waiting_bytes: number;
+        };
+        /** @description Where compression stands in the household. */
+        CompressionStatus: {
+            /**
+             * Format: int64
+             * @description Photos and videos stored compressed, and the bytes it saved.
+             */
+            compressed: number;
+            encoders: components["schemas"]["Encoders"];
+            /** @description A library run is queued or running. */
+            running: boolean;
+            /** Format: int64 */
+            saved_bytes: number;
+            /**
+             * Format: int64
+             * @description Photos and videos not compressed yet, and their size.
+             */
+            waiting: number;
+            /** Format: int64 */
+            waiting_bytes: number;
+        };
         Contact: {
             address: string;
             /**
@@ -3759,6 +3900,13 @@ export interface components {
          * @enum {string}
          */
         EditedVersions: "original" | "edited" | "both";
+        /** @description The encoders this server has (JPEG always; the others through ffmpeg). */
+        Encoders: {
+            avif: boolean;
+            h264: boolean;
+            hevc: boolean;
+            webp: boolean;
+        };
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -4028,6 +4176,8 @@ export interface components {
             /** Format: int32 */
             updated: number;
         };
+        /** @enum {string} */
+        ImageFormat: "jpeg" | "webp" | "avif";
         Import: {
             /** Format: int64 */
             bytes: number;
@@ -4235,6 +4385,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * @description What a compressed photo keeps of its EXIF (JPEG only: WebP and AVIF keep none).
+         * @enum {string}
+         */
+        KeepExif: "all" | "no_location" | "none";
         /** @description One kind of job in the summary. */
         KindSummary: {
             app?: null | components["schemas"]["AppId"];
@@ -5086,6 +5241,20 @@ export interface components {
              */
             analysis: boolean;
             /**
+             * @default {
+             *       "mode": "original",
+             *       "format": "jpeg",
+             *       "quality": 82,
+             *       "max_side": null,
+             *       "exif": "all",
+             *       "video_codec": "h264",
+             *       "video_crf": 23,
+             *       "video_max": null,
+             *       "audio_kbps": 128
+             *     }
+             */
+            compression: components["schemas"]["Compression"];
+            /**
              * @description Search photos by what they show.
              * @default true
              */
@@ -5477,6 +5646,11 @@ export interface components {
              */
             file: string;
         };
+        /**
+         * @description How the household stores photos and videos.
+         * @enum {string}
+         */
+        StorageMode: "original" | "compressed";
         /** @description Everything the storage settings show. */
         StorageOverview: {
             /** @description Whether this member may connect storages here. */
@@ -5994,6 +6168,8 @@ export interface components {
             /** Format: int32 */
             updated: number;
         };
+        /** @enum {string} */
+        VideoCodec: "h264" | "hevc";
         WhatsappSetup: {
             access_token: string;
             app_secret: string;
@@ -9779,6 +9955,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalysisStatus"];
+                };
+            };
+        };
+    };
+    compression_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompressionStatus"];
+                };
+            };
+        };
+    };
+    estimate_compression: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Compression"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompressionEstimate"];
+                };
+            };
+        };
+    };
+    compress_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompressionStatus"];
                 };
             };
         };

@@ -14,6 +14,7 @@ use homy_core::{
     photos::{
         PhotoPage,
         analysis::{self, AnalysisStatus},
+        compression::{self, CompressionEstimate, CompressionStatus},
         explore::{self, DuplicateGroup, Event, PhotoDetails, PlaceCount, SearchQuery},
         people::{self, Face, MergePeople, Person, UpdateFace, UpdatePerson},
         preferences::{self, MyPhotos, PhotoPreferences, SetMe},
@@ -41,6 +42,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_photo_settings, set_photo_settings))
         .routes(routes!(get_photo_preferences, set_photo_preferences))
         .routes(routes!(set_photo_me))
+        .routes(routes!(compression_status))
+        .routes(routes!(estimate_compression))
+        .routes(routes!(compress_library))
 }
 
 /// Guests look; members name people and sort faces, or only admins when the household says so.
@@ -266,4 +270,46 @@ async fn set_photo_me(
         return Err(Error::Forbidden("guests cannot change people".into()));
     }
     Ok(Json(preferences::set_me(&s.db, &a.viewer(), body).await?))
+}
+
+/// How much of the library is stored compressed, what is waiting, and which formats this server
+/// can write (owner and admins).
+#[utoipa::path(get, path = "/photos/compression", tag = "photos",
+    responses((status = 200, body = CompressionStatus)))]
+async fn compression_status(State(s): State<AppState>, a: Auth) -> Result<Json<CompressionStatus>> {
+    a.require(Role::Admin)?;
+    Ok(Json(compression::status(&s.db, a.household_id).await?))
+}
+
+/// Estimate what compressing the library with these settings would save, from a few photos
+/// compressed in memory (owner and admins).
+#[utoipa::path(post, path = "/photos/compression/estimate", tag = "photos",
+    request_body = homy_core::compress::Compression,
+    responses((status = 200, body = CompressionEstimate)))]
+async fn estimate_compression(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(body): Json<homy_core::compress::Compression>,
+) -> Result<Json<CompressionEstimate>> {
+    a.require(Role::Admin)?;
+    body.validate().map_err(Error::validation)?;
+    Ok(Json(
+        compression::estimate(&s.db, &s.storage, a.household_id, &body).await?,
+    ))
+}
+
+/// Compress the photos and videos already in the library, in the background. Originals are
+/// replaced: this can't be undone (owner and admins).
+#[utoipa::path(post, path = "/photos/compression/run", tag = "photos",
+    responses((status = 202, body = CompressionStatus)))]
+async fn compress_library(
+    State(s): State<AppState>,
+    a: Auth,
+) -> Result<(StatusCode, Json<CompressionStatus>)> {
+    a.require(Role::Admin)?;
+    compression::start_library(&s.db, a.household_id).await?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(compression::status(&s.db, a.household_id).await?),
+    ))
 }

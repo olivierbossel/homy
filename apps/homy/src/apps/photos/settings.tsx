@@ -31,6 +31,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { PATTERN_KEYS } from "./albums";
+import { StorageGroup } from "./compression";
 import { PhotoPreferencesPanel } from "./preferences";
 
 const NONE = "none";
@@ -257,6 +258,8 @@ export function PhotoSettingsPanel() {
           onChange={(v) => set("video_conversion", v)}
         />
       </Group>
+
+      <StorageGroup s={s} canEdit={canEdit} set={(c) => set("compression", c)} />
     </div>
   );
 }
@@ -311,7 +314,8 @@ export function Choice({
   label: string;
   hint: string;
   value: string;
-  options: [string, string][];
+  /** Value, label, and whether the option can't be picked. */
+  options: [string, string, boolean?][];
   disabled: boolean;
   onChange: (v: string) => void;
 }) {
@@ -329,8 +333,8 @@ export function Choice({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {options.map(([v, l]) => (
-            <SelectItem key={v} value={v}>
+          {options.map(([v, l, off]) => (
+            <SelectItem key={v} value={v} disabled={off}>
               {l}
             </SelectItem>
           ))}

@@ -3,6 +3,7 @@
 
 mod albums;
 pub mod analysis;
+pub mod compression;
 pub mod devices;
 pub mod explore;
 pub mod people;
@@ -711,6 +712,7 @@ async fn make_still(
     // Its date is known now: into its sub-album, and on to its storage with the thumbnails.
     albums::apply_pattern(db, id).await?;
     crate::storage::place::relayout_item(db, household_id, "photos", id).await?;
+    compression::queue(db, household_id, id).await?;
     analysis::enqueue(db, household_id, id).await
 }
 
@@ -845,6 +847,7 @@ async fn make_video(
     set_location(db, id, v.probe.location.or(still.gps)).await?;
     albums::apply_pattern(db, id).await?;
     crate::storage::place::relayout_item(db, household_id, "photos", id).await?;
+    compression::queue(db, household_id, id).await?;
     analysis::enqueue(db, household_id, id).await
 }
 

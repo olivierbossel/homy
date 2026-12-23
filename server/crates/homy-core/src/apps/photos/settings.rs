@@ -74,6 +74,8 @@ pub struct PhotoSettings {
     pub album_nesting: Option<String>,
     /// Convert videos browsers can't play (HEVC) into H.264 copies.
     pub video_conversion: bool,
+    /// Store photos and videos as uploaded, or compressed.
+    pub compression: crate::compress::Compression,
 }
 
 impl Default for PhotoSettings {
@@ -92,6 +94,7 @@ impl Default for PhotoSettings {
             default_space: PhotoSpace::Family,
             album_nesting: None,
             video_conversion: true,
+            compression: crate::compress::Compression::default(),
         }
     }
 }
@@ -109,7 +112,7 @@ impl AppSettings for PhotoSettings {
         if let Some(p) = &self.album_nesting {
             super::albums::check_pattern(p)?;
         }
-        Ok(())
+        self.compression.validate().map_err(Error::validation)
     }
 }
 

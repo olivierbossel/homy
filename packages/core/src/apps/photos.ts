@@ -601,6 +601,47 @@ export function useCanManagePeople(): boolean {
   return managers !== "admins" || role === "owner" || role === "admin";
 }
 
+export type Compression = Schemas["Compression"];
+export type CompressionStatus = Schemas["CompressionStatus"];
+export type CompressionEstimate = Schemas["CompressionEstimate"];
+
+/** What compression the server can do, how much of the library waits, and what it saved
+ * (owner and admins). Polls while a library run is going. */
+export function usePhotoCompression(enabled = true) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "compression"],
+    enabled: on && enabled,
+    queryFn: async () => unwrap(await api.GET("/api/photos/compression")),
+    refetchInterval: (q) => (q.state.data?.running ? 3000 : false),
+  });
+}
+
+/** Estimate the space compressing the library with these settings would save. */
+export function useEstimateCompression() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async (body: Compression) =>
+      unwrap(await api.POST("/api/photos/compression/estimate", { body })),
+  });
+}
+
+/** Compress every photo and video stored as original, with the saved settings. Not reversible. */
+export function useCompressLibrary() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/photos/compression/run")),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: [...photoKeys.all(hid), "compression"] });
+      qc.invalidateQueries({ queryKey: ["households", hid, "activity"] });
+    },
+  });
+}
+
 export type PhotoPreferences = Schemas["PhotoPreferences"];
 export type MyPhotos = Schemas["MyPhotos"];
 

@@ -5202,6 +5202,79 @@
         }
       }
     },
+    "/api/photos/compression": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "How much of the library is stored compressed, what is waiting, and which formats this server\ncan write (owner and admins).",
+        "operationId": "compression_status",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompressionStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/compression/estimate": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Estimate what compressing the library with these settings would save, from a few photos\ncompressed in memory (owner and admins).",
+        "operationId": "estimate_compression",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Compression"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompressionEstimate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/compression/run": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Compress the photos and videos already in the library, in the background. Originals are\nreplaced: this can't be undone (owner and admins).",
+        "operationId": "compress_library",
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompressionStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos/duplicates": {
       "get": {
         "tags": [
@@ -9572,6 +9645,154 @@
           }
         }
       },
+      "Compression": {
+        "type": "object",
+        "description": "The household's choices for compressed storage.",
+        "properties": {
+          "audio_kbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Audio bitrate in kbit/s (96, 128 or 192).",
+            "default": 128,
+            "minimum": 0
+          },
+          "exif": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KeepExif"
+              }
+            ],
+            "default": "all"
+          },
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageFormat"
+              }
+            ],
+            "default": "jpeg"
+          },
+          "max_side": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Longest side of a photo in pixels (2048, 3072 or 4096); `None` keeps the size.",
+            "default": null,
+            "minimum": 0
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StorageMode"
+              }
+            ],
+            "default": "original"
+          },
+          "quality": {
+            "type": "integer",
+            "format": "int32",
+            "description": "50 to 95.",
+            "default": 82,
+            "minimum": 0
+          },
+          "video_codec": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VideoCodec"
+              }
+            ],
+            "default": "h264"
+          },
+          "video_crf": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Constant rate factor, 18 (best) to 34 (smallest).",
+            "default": 23,
+            "minimum": 0
+          },
+          "video_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Shorter side of a video (720, 1080 or 2160); `None` keeps the size.",
+            "default": null,
+            "minimum": 0
+          }
+        }
+      },
+      "CompressionEstimate": {
+        "type": "object",
+        "description": "How much compressing the library would save, from a few photos (and the smallest video)\ncompressed in memory with the current settings.",
+        "required": [
+          "waiting",
+          "waiting_bytes",
+          "after_bytes",
+          "sampled"
+        ],
+        "properties": {
+          "after_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The library's estimated size once compressed."
+          },
+          "sampled": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many files were measured."
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waiting_bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CompressionStatus": {
+        "type": "object",
+        "description": "Where compression stands in the household.",
+        "required": [
+          "encoders",
+          "waiting",
+          "waiting_bytes",
+          "compressed",
+          "saved_bytes",
+          "running"
+        ],
+        "properties": {
+          "compressed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos and videos stored compressed, and the bytes it saved."
+          },
+          "encoders": {
+            "$ref": "#/components/schemas/Encoders"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "A library run is queued or running."
+          },
+          "saved_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos and videos not compressed yet, and their size."
+          },
+          "waiting_bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Contact": {
         "type": "object",
         "required": [
@@ -10263,6 +10484,30 @@
           "edited",
           "both"
         ]
+      },
+      "Encoders": {
+        "type": "object",
+        "description": "The encoders this server has (JPEG always; the others through ffmpeg).",
+        "required": [
+          "webp",
+          "avif",
+          "h264",
+          "hevc"
+        ],
+        "properties": {
+          "avif": {
+            "type": "boolean"
+          },
+          "h264": {
+            "type": "boolean"
+          },
+          "hevc": {
+            "type": "boolean"
+          },
+          "webp": {
+            "type": "boolean"
+          }
+        }
       },
       "ErrorBody": {
         "type": "object",
@@ -11014,6 +11259,14 @@
           }
         }
       },
+      "ImageFormat": {
+        "type": "string",
+        "enum": [
+          "jpeg",
+          "webp",
+          "avif"
+        ]
+      },
       "Import": {
         "type": "object",
         "required": [
@@ -11605,6 +11858,15 @@
             "format": "date-time"
           }
         }
+      },
+      "KeepExif": {
+        "type": "string",
+        "description": "What a compressed photo keeps of its EXIF (JPEG only: WebP and AVIF keep none).",
+        "enum": [
+          "all",
+          "no_location",
+          "none"
+        ]
       },
       "KindSummary": {
         "type": "object",
@@ -13955,6 +14217,25 @@
             "description": "Analyse photos at all. Off, every analysis below is off.",
             "default": true
           },
+          "compression": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Compression",
+                "description": "Store photos and videos as uploaded, or compressed."
+              }
+            ],
+            "default": {
+              "mode": "original",
+              "format": "jpeg",
+              "quality": 82,
+              "max_side": null,
+              "exif": "all",
+              "video_codec": "h264",
+              "video_crf": 23,
+              "video_max": null,
+              "audio_kbps": 128
+            }
+          },
           "content_search": {
             "type": "boolean",
             "description": "Search photos by what they show.",
@@ -14891,6 +15172,14 @@
             "description": "A camt.053 XML, OFX or CSV statement."
           }
         }
+      },
+      "StorageMode": {
+        "type": "string",
+        "description": "How the household stores photos and videos.",
+        "enum": [
+          "original",
+          "compressed"
+        ]
       },
       "StorageOverview": {
         "type": "object",
@@ -16646,6 +16935,13 @@
             "minimum": 0
           }
         }
+      },
+      "VideoCodec": {
+        "type": "string",
+        "enum": [
+          "h264",
+          "hevc"
+        ]
       },
       "WhatsappSetup": {
         "type": "object",

@@ -1,7 +1,10 @@
 //! What a household's background jobs are doing: for the owner and admins in Settings → Activity.
 
 use crate::ai::AiDefaults;
-use crate::apps::{self, AppId, photos::analysis};
+use crate::apps::{
+    self, AppId,
+    photos::{analysis, compression},
+};
 use crate::models::Models;
 use crate::spaces::Viewer;
 use crate::{Error, Result};
@@ -18,6 +21,8 @@ pub const KINDS: &[(&str, Option<AppId>)] = &[
     ("photo.thumbnail", Some(AppId::Photos)),
     (analysis::ANALYZE_JOB, Some(AppId::Photos)),
     (analysis::BACKFILL_JOB, Some(AppId::Photos)),
+    (compression::COMPRESS_JOB, Some(AppId::Photos)),
+    (compression::LIBRARY_JOB, Some(AppId::Photos)),
     ("inbox.process", None),
     ("document.index", Some(AppId::Documents)),
     ("transactions.categorize", Some(AppId::Accounts)),
@@ -193,7 +198,7 @@ const LABEL: &str = "
     CASE WHEN coalesce(j.payload->>'photo_id', j.payload->>'item_id', j.payload->>'document_id',
                        j.payload->>'file_id', j.payload->>'import_id', '')
               !~ '^[0-9a-fA-F-]{36}$' THEN NULL
-    WHEN j.kind IN ('photo.thumbnail', 'photo.analyze') THEN (
+    WHEN j.kind IN ('photo.thumbnail', 'photo.analyze', 'photo.compress') THEN (
         SELECT f.filename FROM photos p JOIN files f ON f.id = p.file_id
         WHERE p.id = (j.payload->>'photo_id')::uuid AND (p.owner_id IS NULL OR p.owner_id = $2))
     WHEN j.kind = 'inbox.process' THEN (

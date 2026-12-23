@@ -1081,3 +1081,156 @@ async fn member_photo_preferences(db: PgPool) {
     .await;
     assert_eq!(r.json["keep_out"], false);
 }
+
+/// A noisy photo at the best JPEG quality: re-encoding it saves space.
+fn big_jpeg(w: u32, h: u32) -> Vec<u8> {
+    let img: ImageBuffer<Rgb<u8>, _> = ImageBuffer::from_fn(w, h, |x, y| {
+        let n = (x.wrapping_mul(7919) ^ y.wrapping_mul(104729)) % 61;
+        Rgb([(x % 256) as u8, (y % 256) as u8, (n * 4) as u8])
+    });
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 100)
+        .write_image(&img, w, h, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    out
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn compressed_storage_replaces_originals_and_remembers_them(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    let original = big_jpeg(2600, 1300);
+    let old = upload(&app, &owner, &original, "old.jpg", "family").await;
+    drain(&state, 20).await;
+
+    // Stored as uploaded by default.
+    let r = send(&app, "GET", "/api/photos/compression", Some(&owner), None).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["compressed"], 0);
+    assert_eq!(r.json["waiting"], 1);
+    let r = send(&app, "GET", "/api/photos/compression", Some(&ana), None).await;
+    assert_eq!(r.status, 403);
+
+    // The owner chooses compressed storage; a wrong quality is refused.
+    let mut settings = send(&app, "GET", "/api/photos/settings", Some(&owner), None)
+        .await
+        .json;
+    settings["compression"]["mode"] = json!("compressed");
+    settings["compression"]["quality"] = json!(40);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/settings",
+        Some(&owner),
+        Some(settings.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 400, "{:?}", r.json);
+    settings["compression"]["quality"] = json!(70);
+    settings["compression"]["max_side"] = json!(2048);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/settings",
+        Some(&owner),
+        Some(settings.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+
+    // The estimate says it gets smaller; then the library is compressed.
+    let r = send(
+        &app,
+        "POST",
+        "/api/photos/compression/estimate",
+        Some(&owner),
+        Some(settings["compression"].clone()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["sampled"], 1);
+    assert!(r.json["after_bytes"].as_i64().unwrap() < r.json["waiting_bytes"].as_i64().unwrap());
+    let r = send(
+        &app,
+        "POST",
+        "/api/photos/compression/run",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 202, "{:?}", r.json);
+    drain(&state, 20).await;
+
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{old}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["width"], 2048, "{:?}", r.json);
+    let (sha, size, saved): (Option<String>, Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT original_sha256, original_size, (compression->>'saved')::bigint
+         FROM photos WHERE id = $1::uuid",
+    )
+    .bind(&old)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    use sha2::Digest;
+    assert_eq!(
+        sha.unwrap(),
+        format!("{:x}", sha2::Sha256::digest(&original))
+    );
+    assert_eq!(size.unwrap(), original.len() as i64);
+    assert!(saved.unwrap() > 0);
+    let r = send(&app, "GET", "/api/photos/compression", Some(&owner), None).await;
+    assert_eq!(
+        (r.json["compressed"].as_i64(), r.json["waiting"].as_i64()),
+        (Some(1), Some(0))
+    );
+    // The download is the compressed JPEG now.
+    let (status, _, bytes) = send_raw(
+        &app,
+        Request::get(format!("/api/photos/{old}/file?download=true"))
+            .header("authorization", format!("Bearer {owner}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(bytes.len() < original.len());
+    // Only one file for the photo is left: the old one is gone.
+    let files: i64 = sqlx::query_scalar("SELECT count(*) FROM files WHERE sha256 = $1")
+        .bind(format!("{:x}", sha2::Sha256::digest(&original)))
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(files, 0);
+
+    // A new photo is compressed as it comes; a tiny one that wouldn't shrink is kept.
+    let new = upload(&app, &ana, &big_jpeg(1200, 900), "new.jpg", "family").await;
+    let mut tiny = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut tiny, 10)
+        .write_image(&[9u8; 16 * 16 * 3], 16, 16, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    let small = upload(&app, &ana, &tiny, "tiny.jpg", "family").await;
+    drain(&state, 30).await;
+    let how = |id: String| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<Value>>(
+                "SELECT compression FROM photos WHERE id = $1::uuid",
+            )
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+            .unwrap_or(Value::Null)
+        }
+    };
+    assert!(how(new).await["saved"].as_i64().unwrap() > 0);
+    assert_eq!(how(small).await["kept"], "larger");
+}
