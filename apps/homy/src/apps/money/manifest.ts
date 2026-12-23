@@ -1,8 +1,8 @@
 import { Wallet } from "lucide-react";
 import type { AppManifest } from "@/lib/modules";
-import { MoneyToday } from "./today";
 import { MoneyPage } from "./page";
 import { MONEY_SECTIONS } from "./sections";
+import { MoneyToday } from "./today";
 
 export const manifest: AppManifest = {
   id: "money",
