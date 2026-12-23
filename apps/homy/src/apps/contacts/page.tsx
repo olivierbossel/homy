@@ -15,6 +15,7 @@ import {
 import {
   Copy,
   Download,
+  Ellipsis,
   Expand,
   FolderInput,
   Loader2,
@@ -23,6 +24,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  RefreshCw,
   Search,
   Share2,
   Star,
@@ -43,6 +45,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -64,6 +72,7 @@ import { ContactCard } from "./card";
 import { ContactForm } from "./editor";
 import { DuplicatesDialog } from "./merge";
 import { ShareDialog, saveVcard } from "./share";
+import { DeviceOffer, SyncDialog } from "./sync";
 
 export { Avatar };
 
@@ -80,6 +89,7 @@ export function ContactsPage() {
   const [deleting, setDeleting] = useState<Contact | null>(null);
   const [settings, setSettings] = useState<AddressBook | null>(null);
   const [dups, setDups] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [importInto, setImportInto] = useState<string | null>(null);
   const books = useAddressBooks().data ?? [];
   const writable = useWritableBooks();
@@ -226,35 +236,70 @@ export function ContactsPage() {
           />
           <Button
             variant="outline"
-            className="h-11 rounded-full max-md:w-11 max-md:px-0 md:px-5"
+            className="h-11 rounded-full px-5 max-md:hidden"
             onClick={() => pickImport(null)}
             disabled={importVcard.isPending}
-            aria-label={t("contacts.import")}
           >
             {importVcard.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
-            <span className="max-md:sr-only">{t("contacts.import")}</span>
+            {t("contacts.import")}
           </Button>
           {items.length > 0 && (
             <Button
               variant="outline"
-              className="h-11 rounded-full max-md:w-11 max-md:px-0 md:px-5"
+              className="h-11 rounded-full px-5 max-md:hidden"
               onClick={() => onExport()}
               disabled={exportVcard.isPending}
-              aria-label={t("contacts.export")}
             >
               <Download />
-              <span className="max-md:sr-only">{t("contacts.export")}</span>
+              {t("contacts.export")}
             </Button>
           )}
           <Button
             variant="outline"
             className="h-11 rounded-full max-lg:w-11 max-lg:px-0 lg:px-5"
+            onClick={() => setSyncing(true)}
+            aria-label={t("contacts.sync.button")}
+          >
+            <RefreshCw />
+            <span className="max-lg:sr-only">{t("contacts.sync.button")}</span>
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 rounded-full max-md:hidden max-lg:w-11 max-lg:px-0 lg:px-5"
             onClick={() => setDups(true)}
             aria-label={t("contacts.merge.find")}
           >
             <Merge />
             <span className="max-lg:sr-only">{t("contacts.merge.find")}</span>
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-11 rounded-full md:hidden"
+                aria-label={t("contacts.tools")}
+              >
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={importVcard.isPending} onSelect={() => pickImport(null)}>
+                <Upload />
+                {t("contacts.import")}
+              </DropdownMenuItem>
+              {items.length > 0 && (
+                <DropdownMenuItem disabled={exportVcard.isPending} onSelect={() => onExport()}>
+                  <Download />
+                  {t("contacts.export")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => setDups(true)}>
+                <Merge />
+                {t("contacts.merge.find")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
             onClick={() => setOpen({ id: null, edit: true })}
@@ -265,6 +310,8 @@ export function ContactsPage() {
           </Button>
         </div>
       </header>
+
+      <DeviceOffer />
 
       <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
         <div className="grid content-start gap-4">
@@ -394,6 +441,7 @@ export function ContactsPage() {
       <ContactSheet open={open} setOpen={setOpen} bookId={only} onShare={setSharing} />
       <ShareDialog contact={sharing} onClose={() => setSharing(null)} />
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
+      <SyncDialog open={syncing} onClose={() => setSyncing(false)} />
       <BookSettingsSheet b={settingsBook} onClose={() => setSettings(null)} />
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent>

@@ -2044,6 +2044,7 @@ export const en = {
     cancel: "Cancel",
     delete: "Delete",
     remove: "Remove",
+    tools: "Import, export, merge",
     more: "More actions",
     deleteConfirm: "Delete “{{name}}”?",
     call: "Call",
@@ -2205,6 +2206,35 @@ export const en = {
         read: "Agents can read",
         write: "Agents can read and write",
       },
+    },
+    sync: {
+      button: "Sync",
+      title: "Sync with your devices",
+      description:
+        "Add your Homy address books to iPhone, Mac, Android (DAVx⁵) or Thunderbird. Contacts you change there come back to Homy.",
+      devices: "Contacts apps (CardDAV)",
+    },
+    device: {
+      title: "This device",
+      offer: "Add Homy contacts to this {{device}}",
+      offerHint:
+        "See them in the {{device}}'s own contacts app, with names and photos when they call.",
+      add: "Add contacts",
+      addTo: "Add to this {{device}}",
+      dismiss: "Not now",
+      appleHint:
+        "Homy opens a profile with your Homy accounts. Install it in Settings (on a Mac, System Settings → Privacy & Security → Profiles).",
+      androidHint:
+        "Adds your address books to the Homy account on Android, so every contacts app shows them.",
+      opened: "Profile opened. Install it to finish.",
+      connected: "On this phone",
+      connectedHint: "Synced with {{account}}.",
+      lastSync: "Last synced {{date}}",
+      syncNow: "Sync now",
+      remove: "Stop syncing contacts here",
+      removed: "Homy contacts removed from this phone",
+      added: "Homy contacts added to this phone",
+      permission: "Allow contacts access in Android settings to add Homy contacts.",
     },
     activity: {
       title: "With this contact",

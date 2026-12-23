@@ -155,10 +155,14 @@ async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Resul
             .find(|b| b.id.to_string() == n)
             .or_else(|| all.iter().find(|b| b.name.eq_ignore_ascii_case(n)))
             .ok_or_else(|| {
-                Error::validation(format!("no address book named {n} is open to the assistant"))
+                Error::validation(format!(
+                    "no address book named {n} is open to the assistant"
+                ))
             })?,
         None => {
-            let owner = ctx.viewer.owner_for(if private { Space::Mine } else { Space::Family });
+            let owner = ctx
+                .viewer
+                .owner_for(if private { Space::Mine } else { Space::Family });
             all.iter()
                 .find(|b| b.is_default && b.owner_id == owner)
                 .ok_or_else(|| {

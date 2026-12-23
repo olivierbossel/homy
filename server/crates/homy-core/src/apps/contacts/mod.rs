@@ -6,6 +6,7 @@
 //! theirs (and their supervisors').
 
 pub mod books;
+pub mod dav;
 pub mod tools;
 pub mod vcard;
 
@@ -27,7 +28,7 @@ use std::collections::{BTreeMap, HashMap};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 use vcard::{Card, NO_YEAR};
-pub use vcard::{ContactDate, Labeled, PostalAddress, ContactProfile, Related};
+pub use vcard::{ContactDate, ContactProfile, Labeled, PostalAddress, Related};
 
 const ACTIVITY_LIMIT: i64 = 20;
 /// Longest side of a stored contact photo.
@@ -341,7 +342,8 @@ fn clean_labeled(v: Vec<Labeled>) -> Vec<Labeled> {
 fn same_phone(a: &str, b: &str) -> bool {
     let digits = |s: &str| s.chars().filter(char::is_ascii_digit).collect::<String>();
     let (a, b) = (digits(a), digits(b));
-    !a.is_empty() && (a == b || (a.len() >= 9 && b.len() >= 9 && a[a.len() - 9..] == b[b.len() - 9..]))
+    !a.is_empty()
+        && (a == b || (a.len() >= 9 && b.len() >= 9 && a[a.len() - 9..] == b[b.len() - 9..]))
 }
 
 impl Data {
@@ -678,7 +680,11 @@ impl Data {
             }
         }
         for r in o.related {
-            if !self.related.iter().any(|x| x.name.eq_ignore_ascii_case(&r.name)) {
+            if !self
+                .related
+                .iter()
+                .any(|x| x.name.eq_ignore_ascii_case(&r.name))
+            {
                 self.related.push(r);
             }
         }
@@ -732,6 +738,7 @@ impl Data {
             notes: self.notes.clone(),
             tags: self.tags.clone(),
             photo,
+            ..Default::default()
         }
     }
 }
@@ -921,17 +928,35 @@ async fn insert(
     uid: &str,
     d: &Data,
 ) -> Result<()> {
+    insert_named(tx, household_id, book, id, uid, d, None, None).await
+}
+
+/// [`insert`] with a CardDAV resource name (else `<id>.vcf`) and the card the client sent.
+#[allow(clippy::too_many_arguments)]
+async fn insert_named(
+    tx: &mut Transaction<'_, Postgres>,
+    household_id: Uuid,
+    book: &AddressBook,
+    id: Uuid,
+    uid: &str,
+    d: &Data,
+    dav_name: Option<&str>,
+    vcard: Option<&str>,
+) -> Result<()> {
     let sql = format!(
-        "INSERT INTO contacts (id, household_id, address_book_id, owner_id, uid, {DATA_COLUMNS})
-         VALUES ($1, $2, $3, $4, $5, {})",
-        data_params(6)
+        "INSERT INTO contacts (id, household_id, address_book_id, owner_id, uid, dav_name, vcard,
+                               {DATA_COLUMNS})
+         VALUES ($1, $2, $3, $4, $5, $6, $7, {})",
+        data_params(8)
     );
     let q = sqlx::query(&sql)
         .bind(id)
         .bind(household_id)
         .bind(book.id)
         .bind(book.owner_id)
-        .bind(uid);
+        .bind(uid)
+        .bind(dav_name)
+        .bind(vcard);
     bind_data(q, d).execute(&mut **tx).await?;
     Ok(())
 }
@@ -957,7 +982,15 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewContact) -> Result<Contac
     check_member_free(db, book.id, d.user_id, None).await?;
     let id = new_id();
     let mut tx = db.begin().await?;
-    insert(&mut tx, v.household_id, &book, id, &format!("{id}@homy"), &d).await?;
+    insert(
+        &mut tx,
+        v.household_id,
+        &book,
+        id,
+        &format!("{id}@homy"),
+        &d,
+    )
+    .await?;
     tx.commit().await?;
     get(db, v, id).await
 }
@@ -1099,12 +1132,23 @@ pub async fn copy(db: &PgPool, v: &Viewer, id: Uuid, to: Uuid) -> Result<Contact
     let book = books::for_contact(db, v, Some(to), None).await?;
     let mut d = Data::of(&c);
     d.favorite = c.favorite;
-    if check_member_free(db, book.id, d.user_id, None).await.is_err() {
+    if check_member_free(db, book.id, d.user_id, None)
+        .await
+        .is_err()
+    {
         d.user_id = None;
     }
     let new = new_id();
     let mut tx = db.begin().await?;
-    insert(&mut tx, v.household_id, &book, new, &format!("{new}@homy"), &d).await?;
+    insert(
+        &mut tx,
+        v.household_id,
+        &book,
+        new,
+        &format!("{new}@homy"),
+        &d,
+    )
+    .await?;
     sqlx::query(
         "INSERT INTO contact_photos (contact_id, bytes, etag)
          SELECT $2, bytes, etag FROM contact_photos WHERE contact_id = $1",
@@ -1135,9 +1179,13 @@ pub async fn move_to(db: &PgPool, v: &Viewer, id: Uuid, to: Uuid) -> Result<Cont
         .await
         .is_err();
     sqlx::query(
-        "UPDATE contacts SET address_book_id = $2, owner_id = $3,
+        "UPDATE contacts c SET address_book_id = $2, owner_id = $3,
                 uid = CASE WHEN $4 THEN id::text || '@homy' ELSE uid END,
-                user_id = CASE WHEN $5 THEN NULL ELSE user_id END
+                user_id = CASE WHEN $5 THEN NULL ELSE user_id END,
+                dav_name = CASE WHEN EXISTS (SELECT 1 FROM contacts o
+                                             WHERE o.address_book_id = $2
+                                               AND o.dav_name = c.dav_name)
+                                THEN id::text || '.vcf' ELSE dav_name END
          WHERE id = $1",
     )
     .bind(id)
@@ -1185,12 +1233,14 @@ pub async fn merge(db: &PgPool, v: &Viewer, input: MergeContacts) -> Result<Cont
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("UPDATE people SET contact_id = $1 WHERE household_id = $2 AND contact_id = ANY($3)")
-        .bind(keep.id)
-        .bind(v.household_id)
-        .bind(&ids)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE people SET contact_id = $1 WHERE household_id = $2 AND contact_id = ANY($3)",
+    )
+    .bind(keep.id)
+    .bind(v.household_id)
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "UPDATE contacts SET related = (
              SELECT jsonb_agg(CASE WHEN r->>'contact_id' = ANY($2)
@@ -1488,6 +1538,8 @@ pub async fn import_vcard(
         created: 0,
         updated: 0,
     };
+    // Apple group cards give their members a group.
+    let (groups, cards): (Vec<Card>, Vec<Card>) = cards.into_iter().partition(|c| c.group);
     // Photos first, outside the transaction: decoding is slow.
     let mut prepared = Vec::new();
     for mut c in cards {
@@ -1545,8 +1597,30 @@ pub async fn import_vcard(
             store_photo(&mut tx, id, &p).await?;
         }
     }
+    for g in groups.iter().filter(|g| !g.name.trim().is_empty()) {
+        add_group(&mut tx, book.id, g.name.trim(), &g.members).await?;
+    }
     tx.commit().await?;
     Ok(res)
+}
+
+/// Give `group` to the book's contacts with these UIDs.
+pub(crate) async fn add_group(
+    tx: &mut sqlx::PgConnection,
+    book_id: Uuid,
+    group: &str,
+    uids: &[String],
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE contacts SET tags = array_append(tags, $2)
+         WHERE address_book_id = $1 AND uid = ANY($3) AND NOT ($2 = ANY(tags))",
+    )
+    .bind(book_id)
+    .bind(group)
+    .bind(uids)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 async fn cards_of(db: &PgPool, contacts: &[Contact]) -> Result<Vec<Card>> {
@@ -1586,7 +1660,13 @@ pub async fn contact_vcard(db: &PgPool, v: &Viewer, id: Uuid) -> Result<(String,
     let name: String = c
         .name
         .chars()
-        .map(|ch| if ch.is_alphanumeric() || ch == ' ' || ch == '-' { ch } else { '_' })
+        .map(|ch| {
+            if ch.is_alphanumeric() || ch == ' ' || ch == '-' {
+                ch
+            } else {
+                '_'
+            }
+        })
         .collect();
     Ok((format!("{}.vcf", name.trim()), text))
 }

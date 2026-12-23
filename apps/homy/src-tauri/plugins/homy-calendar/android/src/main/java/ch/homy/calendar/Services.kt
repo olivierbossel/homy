@@ -101,3 +101,43 @@ class SyncService : Service() {
         private var adapter: SyncAdapter? = null
     }
 }
+
+/** The same account's contacts: Android calls it like the calendar adapter. */
+class ContactsSyncAdapter(context: Context) : AbstractThreadedSyncAdapter(context, true, false) {
+    override fun onPerformSync(
+        account: Account, extras: Bundle, authority: String, provider: ContentProviderClient, result: SyncResult,
+    ) {
+        val config = Store.load(context)
+        if (config == null || config.username != account.name) {
+            result.stats.numAuthExceptions++
+            return
+        }
+        try {
+            ContactsSync(account, provider, DavClient(config), result).run()
+            Store.recordSync(context, null)
+        } catch (e: AuthException) {
+            result.stats.numAuthExceptions++
+            Store.recordSync(context, "auth")
+        } catch (e: IOException) {
+            Log.w(ContactsSync.TAG, "sync failed", e)
+            result.stats.numIoExceptions++
+            Store.recordSync(context, e.message ?: "network")
+        } catch (e: RuntimeException) {
+            Log.e(ContactsSync.TAG, "sync failed", e)
+            result.databaseError = true
+            Store.recordSync(context, e.message ?: "error")
+        }
+    }
+}
+
+class ContactsSyncService : Service() {
+    override fun onCreate() {
+        synchronized(lock) { if (adapter == null) adapter = ContactsSyncAdapter(applicationContext) }
+    }
+    override fun onBind(intent: Intent?): IBinder? = adapter!!.syncAdapterBinder
+
+    companion object {
+        private val lock = Any()
+        private var adapter: ContactsSyncAdapter? = null
+    }
+}

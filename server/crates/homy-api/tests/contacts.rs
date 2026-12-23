@@ -56,7 +56,10 @@ async fn crud_search_scope_birthdays(db: PgPool) {
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
     let anne = r.json["id"].as_str().unwrap().to_string();
-    assert_eq!(r.json["emails"], json!([{"label": "", "value": "anne@favre.ch"}]));
+    assert_eq!(
+        r.json["emails"],
+        json!([{"label": "", "value": "anne@favre.ch"}])
+    );
     assert_eq!(r.json["kind"], "person");
     let r = send(
         &app,

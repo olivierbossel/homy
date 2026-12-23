@@ -1,3 +1,4 @@
+use super::calendar::{DeviceProfileLink, NewAppPassword, NewDeviceProfile};
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
@@ -8,8 +9,10 @@ use axum::{
 use chrono::{NaiveDate, Utc};
 use homy_core::{
     Result,
+    auth::{self, ApiToken, CreatedApiToken},
+    calendar::profiles,
     contacts::{
-        self, Contact, ContactActivity, ContactQuery, ContactTarget, ContactDuplicates,
+        self, Contact, ContactActivity, ContactDuplicates, ContactQuery, ContactTarget,
         MergeContacts, NewContact, UpdateContact, VcardImportResult,
         books::{self, AddressBook, NewAddressBook, UpdateAddressBook},
     },
@@ -23,7 +26,11 @@ use uuid::Uuid;
 pub fn router() -> OpenApiRouter<AppState> {
     let uploads = OpenApiRouter::new()
         .routes(routes!(import_contacts))
-        .routes(routes!(contact_photo, set_contact_photo, delete_contact_photo))
+        .routes(routes!(
+            contact_photo,
+            set_contact_photo,
+            delete_contact_photo
+        ))
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
         .merge(uploads)
@@ -38,6 +45,13 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(contact_vcard))
         .routes(routes!(copy_contact))
         .routes(routes!(move_contact))
+        .routes(routes!(
+            contacts_app_passwords,
+            create_contacts_app_password
+        ))
+        .routes(routes!(revoke_contacts_app_password))
+        .routes(routes!(create_contacts_device_profile))
+        .routes(routes!(contacts_device_profile))
 }
 
 fn manager(a: &Auth) -> bool {
@@ -363,4 +377,77 @@ async fn export_contacts(
 ) -> Result<Response> {
     let body = contacts::export_vcard(&s.db, &a.viewer(), p.address_book_id).await?;
     Ok(vcard_response("homy-contacts.vcf", body))
+}
+
+// ---------------------------------------------------------------- devices (CardDAV)
+
+/// My app passwords for contacts and calendar apps (CardDAV and CalDAV), without their secrets.
+#[utoipa::path(get, path = "/contacts/app-passwords", tag = "contacts",
+    responses((status = 200, body = Vec<ApiToken>)))]
+async fn contacts_app_passwords(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<ApiToken>>> {
+    Ok(Json(auth::list_app_passwords(&s.db, &a).await?))
+}
+
+/// Create an app password: sign in to CardDAV (and CalDAV) with your email and it. Shown once.
+#[utoipa::path(post, path = "/contacts/app-passwords", tag = "contacts",
+    request_body = NewAppPassword, responses((status = 201, body = CreatedApiToken)))]
+async fn create_contacts_app_password(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewAppPassword>,
+) -> Result<(StatusCode, Json<CreatedApiToken>)> {
+    let t = auth::create_app_password(&s.db, &a, &input.name).await?;
+    Ok((StatusCode::CREATED, Json(t)))
+}
+
+#[utoipa::path(delete, path = "/contacts/app-passwords/{id}", tag = "contacts",
+    responses((status = 204)))]
+async fn revoke_contacts_app_password(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    auth::revoke_app_password(&s.db, &a, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A one-use link to an Apple configuration profile that adds my address books (and calendars,
+/// when Calendar is on) to an iPhone, iPad or Mac.
+#[utoipa::path(post, path = "/contacts/devices/profile", tag = "contacts",
+    request_body = NewDeviceProfile, responses((status = 201, body = DeviceProfileLink)))]
+async fn create_contacts_device_profile(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewDeviceProfile>,
+) -> Result<(StatusCode, Json<DeviceProfileLink>)> {
+    let token = profiles::create_link(&s.db, &a, &input.name, &input.server_url).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(DeviceProfileLink {
+            path: format!("/api/contacts/profile/{token}.mobileconfig"),
+        }),
+    ))
+}
+
+/// The configuration profile behind a link; makes its app password. No session needed.
+#[utoipa::path(get, path = "/contacts/profile/{file}", tag = "contacts",
+    responses((status = 200, content_type = "application/x-apple-aspen-config", body = String),
+        (status = 404)))]
+async fn contacts_device_profile(
+    State(s): State<AppState>,
+    Path(file): Path<String>,
+) -> Result<impl IntoResponse> {
+    let token = file.strip_suffix(".mobileconfig").unwrap_or(&file);
+    let body = profiles::redeem(&s.db, token).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/x-apple-aspen-config"),
+            (header::CACHE_CONTROL, "no-store"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"homy.mobileconfig\"",
+            ),
+        ],
+        body,
+    ))
 }

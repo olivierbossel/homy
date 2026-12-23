@@ -2099,6 +2099,7 @@ export const fr: Messages = {
     cancel: "Annuler",
     delete: "Supprimer",
     remove: "Retirer",
+    tools: "Importer, exporter, fusionner",
     more: "Plus d’actions",
     deleteConfirm: "Supprimer « {{name}} » ?",
     call: "Appeler",
@@ -2262,6 +2263,36 @@ export const fr: Messages = {
         read: "Lisible par les agents",
         write: "Lisible et modifiable par les agents",
       },
+    },
+    sync: {
+      button: "Synchroniser",
+      title: "Synchroniser avec vos appareils",
+      description:
+        "Ajoutez vos carnets Homy à l’iPhone, au Mac, à Android (DAVx⁵) ou à Thunderbird. Les contacts modifiés là-bas reviennent dans Homy.",
+      devices: "Applications de contacts (CardDAV)",
+    },
+    device: {
+      title: "Cet appareil",
+      offer: "Ajouter les contacts Homy à cet appareil ({{device}})",
+      offerHint:
+        "Retrouvez-les dans l’app Contacts de l’appareil, avec nom et photo quand ils appellent.",
+      add: "Ajouter les contacts",
+      addTo: "Ajouter à cet appareil ({{device}})",
+      dismiss: "Plus tard",
+      appleHint:
+        "Homy ouvre un profil avec vos comptes Homy. Installez-le dans Réglages (sur Mac, Réglages Système → Confidentialité et sécurité → Profils).",
+      androidHint:
+        "Ajoute vos carnets au compte Homy d’Android, pour que toutes les apps de contacts les affichent.",
+      opened: "Profil ouvert. Installez-le pour terminer.",
+      connected: "Sur ce téléphone",
+      connectedHint: "Synchronisé avec {{account}}.",
+      lastSync: "Dernière synchronisation {{date}}",
+      syncNow: "Synchroniser",
+      remove: "Ne plus synchroniser les contacts ici",
+      removed: "Contacts Homy retirés de ce téléphone",
+      added: "Contacts Homy ajoutés à ce téléphone",
+      permission:
+        "Autorisez l’accès aux contacts dans les réglages d’Android pour ajouter les contacts Homy.",
     },
     activity: {
       title: "Avec ce contact",

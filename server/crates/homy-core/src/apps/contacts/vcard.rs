@@ -9,7 +9,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -140,7 +140,61 @@ pub struct Card {
     pub tags: Vec<String>,
     /// Image bytes as found in the card (any format).
     pub photo: Option<Vec<u8>>,
+    /// A PHOTO Homy can't read (a URL): the contact's photo is left as it is.
+    pub photo_unreadable: bool,
+    /// An Apple group card (`X-ADDRESSBOOKSERVER-KIND:group`, or vCard 4 `KIND:group`).
+    pub group: bool,
+    /// A group's member UIDs (`urn:uuid:` removed).
+    pub members: Vec<String>,
 }
+
+/// Properties [`parse`] reads (with `X-ABLabel` and the envelope); others are kept as they are
+/// by [`extras`].
+const KNOWN: &[&str] = &[
+    "BEGIN",
+    "END",
+    "VERSION",
+    "PRODID",
+    "REV",
+    "FN",
+    "N",
+    "NICKNAME",
+    "X-PHONETIC-FIRST-NAME",
+    "X-PHONETIC-LAST-NAME",
+    "ORG",
+    "TITLE",
+    "EMAIL",
+    "TEL",
+    "URL",
+    "ADR",
+    "IMPP",
+    "X-SOCIALPROFILE",
+    "X-SKYPE",
+    "X-SKYPE-USERNAME",
+    "X-JABBER",
+    "X-AIM",
+    "X-ICQ",
+    "X-MSN",
+    "X-YAHOO",
+    "X-GTALK",
+    "X-GOOGLE-TALK",
+    "RELATED",
+    "X-ABRELATEDNAMES",
+    "ANNIVERSARY",
+    "X-ANNIVERSARY",
+    "X-ABDATE",
+    "BDAY",
+    "NOTE",
+    "CATEGORIES",
+    "UID",
+    "KIND",
+    "X-ABSHOWAS",
+    "PHOTO",
+    "X-ABLABEL",
+    "X-ADDRESSBOOKSERVER-KIND",
+    "X-ADDRESSBOOKSERVER-MEMBER",
+    "MEMBER",
+];
 
 /// Services written as `X-SOCIALPROFILE` rather than `IMPP`.
 const SOCIAL: &[&str] = &[
@@ -396,9 +450,10 @@ fn decode_photo(l: &Line) -> Option<Vec<u8>> {
 /// A value an IMPP line carries: `skype:handle` → (`skype`, `handle`).
 fn split_scheme(v: &str) -> (String, String) {
     match v.split_once(':') {
-        Some((s, h)) if !s.contains('/') && !s.contains('@') => {
-            (s.to_ascii_lowercase(), h.trim_start_matches("//").to_string())
-        }
+        Some((s, h)) if !s.contains('/') && !s.contains('@') => (
+            s.to_ascii_lowercase(),
+            h.trim_start_matches("//").to_string(),
+        ),
         _ => (String::new(), v.to_string()),
     }
 }
@@ -478,9 +533,7 @@ pub fn parse(text: &str) -> Result<Vec<Card>, String> {
                     apply_labels(&mut c, &labels, &slots);
                     apply_prefs(&mut c, &prefs);
                     finish(&mut c);
-                    if !c.name.trim().is_empty() {
-                        out.push(c);
-                    }
+                    out.push(c);
                 }
             }
             _ => {
@@ -543,6 +596,14 @@ fn finish(c: &mut Card) {
     }
     if c.name.trim().is_empty() {
         c.name = c.organization.clone();
+    }
+    if c.name.trim().is_empty() && !c.group {
+        c.name = c
+            .emails
+            .first()
+            .or(c.phones.first())
+            .map(|x| x.value.clone())
+            .unwrap_or_default();
     }
 }
 
@@ -625,11 +686,7 @@ fn read_property(c: &mut Card, l: &Line) -> Option<Slot> {
                 country: get(6),
             };
             if !a.is_empty() {
-                return Some(Slot::Address(push_pref(
-                    &mut c.addresses,
-                    a,
-                    l.preferred(),
-                )));
+                return Some(Slot::Address(push_pref(&mut c.addresses, a, l.preferred())));
             }
         }
         "IMPP" => {
@@ -722,9 +779,22 @@ fn read_property(c: &mut Card, l: &Line) -> Option<Slot> {
             }
         }
         "UID" => c.uid = value.trim().trim_start_matches("urn:uuid:").to_string(),
-        "KIND" => c.organization_kind = value.trim().eq_ignore_ascii_case("org"),
+        "KIND" => {
+            c.organization_kind = value.trim().eq_ignore_ascii_case("org");
+            c.group |= value.trim().eq_ignore_ascii_case("group");
+        }
+        "X-ADDRESSBOOKSERVER-KIND" => c.group = value.trim().eq_ignore_ascii_case("group"),
+        "X-ADDRESSBOOKSERVER-MEMBER" | "MEMBER" => {
+            let m = value.trim().trim_start_matches("urn:uuid:").to_string();
+            if !m.is_empty() && !c.members.contains(&m) {
+                c.members.push(m);
+            }
+        }
         "X-ABSHOWAS" => c.organization_kind |= value.trim().eq_ignore_ascii_case("COMPANY"),
-        "PHOTO" if c.photo.is_none() => c.photo = decode_photo(l),
+        "PHOTO" if c.photo.is_none() => {
+            c.photo = decode_photo(l);
+            c.photo_unreadable = c.photo.is_none();
+        }
         _ => {}
     }
     None
@@ -768,14 +838,25 @@ impl Writer {
 
     /// `prop` is the property with its fixed parameters (`EMAIL;TYPE=INTERNET`), `types` the
     /// TYPE values a known label maps to (`None`: use a label line).
-    fn labeled(&mut self, prop: &str, types: Option<&[&str]>, label: &str, pref: bool, value: &str) {
+    fn labeled(
+        &mut self,
+        prop: &str,
+        types: Option<&[&str]>,
+        label: &str,
+        pref: bool,
+        value: &str,
+    ) {
         match types {
             Some(t) => {
                 let mut t: Vec<&str> = t.to_vec();
                 if pref {
                     t.push("pref");
                 }
-                let sep = if prop.contains(";TYPE=") { "," } else { ";TYPE=" };
+                let sep = if prop.contains(";TYPE=") {
+                    ","
+                } else {
+                    ";TYPE="
+                };
                 let params = if t.is_empty() {
                     String::new()
                 } else {
@@ -827,6 +908,110 @@ fn place_types(label: &str) -> Option<&'static [&'static str]> {
         "other" => &["OTHER"],
         _ => return None,
     })
+}
+
+/// The first card's content lines Homy doesn't read, to serve them back. Lines grouped with a
+/// property Homy reads (its label, Apple's country code…) go with it; other groups are renamed so
+/// they can't clash with the `itemN` groups Homy writes. A PHOTO Homy can't read (a URL) is kept
+/// unless `has_photo`.
+pub fn extras(text: &str, has_photo: bool) -> Vec<String> {
+    let lines = unfold(text.trim_start_matches('\u{feff}'));
+    let mut card: Vec<(Option<String>, String, String)> = Vec::new();
+    let mut inside = false;
+    for raw in &lines {
+        let Some(l) = parse_line(raw) else { continue };
+        match l.name.as_str() {
+            "BEGIN" if l.value.eq_ignore_ascii_case("VCARD") => inside = true,
+            "END" if l.value.eq_ignore_ascii_case("VCARD") => break,
+            _ if inside => card.push((l.group.clone(), l.name.clone(), raw.clone())),
+            _ => {}
+        }
+    }
+    let known_groups: HashSet<String> = card
+        .iter()
+        .filter(|(g, n, _)| g.is_some() && KNOWN.contains(&n.as_str()) && n != "X-ABLABEL")
+        .filter_map(|(g, _, _)| g.clone())
+        .collect();
+    let mut renamed: HashMap<String, String> = HashMap::new();
+    let mut out = Vec::new();
+    for (group, name, raw) in card {
+        let photo_url = name == "PHOTO"
+            && !has_photo
+            && parse_line(&raw).is_some_and(|l| decode_photo(&l).is_none());
+        // A label rides with its group: it stays when the labeled line does.
+        let label_of_extra =
+            name == "X-ABLABEL" && group.as_ref().is_some_and(|g| !known_groups.contains(g));
+        if KNOWN.contains(&name.as_str()) && !photo_url && !label_of_extra {
+            continue;
+        }
+        match group {
+            None => out.push(raw),
+            Some(g) if known_groups.contains(&g) => {}
+            Some(g) => {
+                let n = renamed.len() + 1;
+                let to = renamed
+                    .entry(g)
+                    .or_insert_with(|| format!("homyx{n}"))
+                    .clone();
+                let rest = raw.split_once('.').map(|(_, r)| r).unwrap_or(&raw);
+                out.push(format!("{to}.{rest}"));
+            }
+        }
+    }
+    out
+}
+
+/// The card's text without inline photos (they are kept apart), to store as the raw card.
+pub fn without_photo(text: &str) -> String {
+    let mut out = String::new();
+    for raw in unfold(text.trim_start_matches('\u{feff}')) {
+        let keep = parse_line(&raw).is_none_or(|l| l.name != "PHOTO" || decode_photo(&l).is_none());
+        if keep {
+            out.push_str(&raw);
+            out.push_str("\r\n");
+        }
+    }
+    out
+}
+
+/// One card, with the `extras` a client sent before END.
+pub fn write_one(card: &Card, extras: &[String]) -> String {
+    let mut text = write(std::slice::from_ref(card));
+    if !extras.is_empty() && text.ends_with("END:VCARD\r\n") {
+        text.truncate(text.len() - "END:VCARD\r\n".len());
+        for e in extras {
+            fold(e, &mut text);
+        }
+        text.push_str("END:VCARD\r\n");
+    }
+    text
+}
+
+/// An Apple group card: its name, UID and members, with the other lines the client sent.
+pub fn write_group(raw: &str, uid: &str, name: &str, members: &[String]) -> String {
+    let mut out = String::new();
+    for l in [
+        "BEGIN:VCARD".to_string(),
+        "VERSION:3.0".into(),
+        "PRODID:-//Homy//Contacts//EN".into(),
+        format!("UID:{uid}"),
+        format!("FN:{}", escape(name)),
+        format!("N:{};;;;", escape(name)),
+        "X-ADDRESSBOOKSERVER-KIND:group".into(),
+    ] {
+        fold(&l, &mut out);
+    }
+    for e in extras(raw, true) {
+        fold(&e, &mut out);
+    }
+    for m in members {
+        fold(
+            &format!("X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:{m}"),
+            &mut out,
+        );
+    }
+    out.push_str("END:VCARD\r\n");
+    out
 }
 
 /// Write cards as vCard 3.0.
@@ -997,7 +1182,10 @@ pub fn write(cards: &[Card]) -> String {
             w.line(&format!("CATEGORIES:{}", tags.join(",")));
         }
         if let Some(p) = &c.photo {
-            w.line(&format!("PHOTO;ENCODING=b;TYPE=JPEG:{}", STANDARD.encode(p)));
+            w.line(&format!(
+                "PHOTO;ENCODING=b;TYPE=JPEG:{}",
+                STANDARD.encode(p)
+            ));
         }
         w.line("END:VCARD");
     }
@@ -1107,9 +1295,15 @@ PHOTO:data:image/png;base64,iVBORw0KGgo=\r\nEND:VCARD\r\n";
         let o = &parse(OUTLOOK).unwrap()[0];
         assert_eq!(o.phones[0].label, "work");
         assert_eq!(o.phones[1].label, "mobile");
-        assert_eq!(o.dates[0].date, NaiveDate::from_ymd_opt(2015, 5, 1).unwrap());
+        assert_eq!(
+            o.dates[0].date,
+            NaiveDate::from_ymd_opt(2015, 5, 1).unwrap()
+        );
         assert_eq!(o.related[0].label, "child");
-        assert_eq!(o.photo.as_deref().map(|p| &p[..4]), Some(&[0x89, b'P', b'N', b'G'][..]));
+        assert_eq!(
+            o.photo.as_deref().map(|p| &p[..4]),
+            Some(&[0x89, b'P', b'N', b'G'][..])
+        );
     }
 
     #[test]
@@ -1137,5 +1331,64 @@ PHOTO:data:image/png;base64,iVBORw0KGgo=\r\nEND:VCARD\r\n";
             }
         }
         assert!(parse("nope").is_err());
+    }
+
+    #[test]
+    fn keeps_what_it_does_not_read() {
+        let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u1\r\nFN:Anne\r\nX-PHONETIC-ORG:Ka\r\n\
+item1.TEL:+41 1\r\nitem1.X-ABLabel:Chalet\r\nitem2.X-FOO:bar\r\nitem2.X-ABLabel:Thing\r\n\
+PHOTO;VALUE=uri:https://example.org/a.jpg\r\nPHOTO;ENCODING=b:AAAA\r\nEND:VCARD\r\n";
+        let kept = extras(raw, false);
+        assert_eq!(
+            kept,
+            [
+                "X-PHONETIC-ORG:Ka",
+                "homyx1.X-FOO:bar",
+                "homyx1.X-ABLabel:Thing",
+                "PHOTO;VALUE=uri:https://example.org/a.jpg"
+            ]
+        );
+        assert_eq!(
+            extras(raw, true).len(),
+            3,
+            "a photo Homy has replaces the URL"
+        );
+        assert!(!without_photo(raw).contains("AAAA"));
+        assert!(without_photo(raw).contains("example.org/a.jpg"));
+
+        let card = &parse(raw).unwrap()[0];
+        let out = write_one(card, &kept);
+        assert!(out.contains("UID:u1\r\n") && out.contains("X-PHONETIC-ORG:Ka\r\n"));
+        assert!(out.ends_with(
+            "homyx1.X-ABLabel:Thing\r\nPHOTO;VALUE=uri:https://example.org/a.jpg\r\nEND:VCARD\r\n"
+        ));
+        let back = &parse(&out).unwrap()[0];
+        assert_eq!(back.phones, card.phones);
+        assert_eq!(extras(&out, false), kept, "stable across round trips");
+    }
+
+    #[test]
+    fn reads_and_writes_groups() {
+        let apple = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:g1\r\nFN:Sport\r\nN:Sport;;;;\r\n\
+X-ADDRESSBOOKSERVER-KIND:group\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:a\r\n\
+X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:b\r\nEND:VCARD\r\n";
+        let g = &parse(apple).unwrap()[0];
+        assert!(g.group);
+        assert_eq!(g.name, "Sport");
+        assert_eq!(g.members, ["a", "b"]);
+        let v4 = "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:g2\r\nFN:Club\r\nKIND:group\r\nMEMBER:urn:uuid:c\r\nEND:VCARD\r\n";
+        let g2 = &parse(v4).unwrap()[0];
+        assert!(g2.group);
+        assert_eq!(g2.members, ["c"]);
+
+        let out = write_group(apple, "g1", "Sport & co", &["b".into(), "d".into()]);
+        let back = &parse(&out).unwrap()[0];
+        assert_eq!(back.name, "Sport & co");
+        assert_eq!(back.members, ["b", "d"]);
+        assert_eq!(out.matches("X-ADDRESSBOOKSERVER-KIND").count(), 1);
+
+        // A card without a name is named after its email, then its phone.
+        let nameless = "BEGIN:VCARD\r\nVERSION:3.0\r\nEMAIL:x@y.ch\r\nEND:VCARD\r\n";
+        assert_eq!(parse(nameless).unwrap()[0].name, "x@y.ch");
     }
 }

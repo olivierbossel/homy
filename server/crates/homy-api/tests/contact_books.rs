@@ -196,7 +196,14 @@ async fn private_contacts_hidden_books_and_birthdays(db: PgPool) {
     .await;
     assert_eq!(mine["name"], "Léo Martin");
     assert!(!mine["owner_id"].is_null());
-    let r = send(&app, "GET", &format!("/api/contacts/{}", id(&mine)), Some(&t), None).await;
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/contacts/{}", id(&mine)),
+        Some(&t),
+        None,
+    )
+    .await;
     assert_eq!(r.status, 404);
     let r = send(&app, "GET", "/api/contacts?q=martin", Some(&t), None).await;
     assert_eq!(r.json, json!([]));
@@ -235,7 +242,14 @@ async fn private_contacts_hidden_books_and_birthdays(db: PgPool) {
     assert_eq!(birthdays(&r.json), ["Léo Martin", "Dr Anne Favre"]);
     let r = send(&app, "GET", range, Some(&t), None).await;
     assert_eq!(birthdays(&r.json), ["Dr Anne Favre"]);
-    let r = send(&app, "GET", &format!("{range}&space=mine"), Some(&ana), None).await;
+    let r = send(
+        &app,
+        "GET",
+        &format!("{range}&space=mine"),
+        Some(&ana),
+        None,
+    )
+    .await;
     assert_eq!(birthdays(&r.json), ["Léo Martin"]);
 
     // Ana hides the Family book: its contacts and birthdays leave her view only.
@@ -320,7 +334,14 @@ async fn agents_follow_each_books_access(db: PgPool) {
     .await;
     contact(&app, &t, json!({"name": "Santa Claus"})).await;
 
-    let r = rpc(&app, &agent, 1, "search_contacts", json!({"query": "santa"})).await;
+    let r = rpc(
+        &app,
+        &agent,
+        1,
+        "search_contacts",
+        json!({"query": "santa"}),
+    )
+    .await;
     let s = text(&r);
     assert!(s.contains("Santa Claus") && !s.contains("Secret"), "{s}");
     let r = rpc(&app, &agent, 2, "address_books", json!({})).await;
@@ -472,8 +493,22 @@ async fn photos_and_vcards(db: PgPool) {
     .await;
     let back = &r.json[0];
     for f in [
-        "name", "prefix", "given_name", "family_name", "nickname", "organization", "department",
-        "job_title", "emails", "phones", "addresses", "urls", "profiles", "related", "dates", "tags",
+        "name",
+        "prefix",
+        "given_name",
+        "family_name",
+        "nickname",
+        "organization",
+        "department",
+        "job_title",
+        "emails",
+        "phones",
+        "addresses",
+        "urls",
+        "profiles",
+        "related",
+        "dates",
+        "tags",
     ] {
         assert_eq!(back[f], c[f], "{f}");
     }
@@ -509,7 +544,12 @@ async fn duplicates_merge_copy_move_and_member_link(db: PgPool) {
                "job_title": "Dentiste", "tags": ["santé"]}),
     )
     .await;
-    let c = contact(&app, &t, json!({"name": "Paul Muster", "phones": ["079 123 45 67"]})).await;
+    let c = contact(
+        &app,
+        &t,
+        json!({"name": "Paul Muster", "phones": ["079 123 45 67"]}),
+    )
+    .await;
     contact(&app, &t, json!({"name": "Someone Else"})).await;
     upload(
         &app,
@@ -544,7 +584,14 @@ async fn duplicates_merge_copy_move_and_member_link(db: PgPool) {
     assert_eq!(r.json["emails"].as_array().unwrap().len(), 1);
     assert_eq!(r.json["tags"], json!(["santé"]));
     assert!(r.json["photo_etag"].is_string());
-    let r = send(&app, "GET", &format!("/api/contacts/{}", id(&b)), Some(&t), None).await;
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/contacts/{}", id(&b)),
+        Some(&t),
+        None,
+    )
+    .await;
     assert_eq!(r.status, 404);
 
     // Ana moves Paul to her own book: the owner no longer sees him. She copies Anne there.
@@ -559,7 +606,14 @@ async fn duplicates_merge_copy_move_and_member_link(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
-    let r = send(&app, "GET", &format!("/api/contacts/{}", id(&c)), Some(&t), None).await;
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/contacts/{}", id(&c)),
+        Some(&t),
+        None,
+    )
+    .await;
     assert_eq!(r.status, 404);
     let r = send(
         &app,
@@ -662,7 +716,10 @@ async fn migration_moves_contacts_to_the_family_book(db: PgPool) {
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!((book.as_str(), access.as_str(), default), ("Family", "read", true));
+    assert_eq!(
+        (book.as_str(), access.as_str(), default),
+        ("Family", "read", true)
+    );
     assert!(owner.is_none());
     assert_eq!(
         emails,

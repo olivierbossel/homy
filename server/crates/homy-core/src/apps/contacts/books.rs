@@ -7,8 +7,8 @@
 //! Every member sees the Family books and adds contacts to them, but only the owner and admins
 //! (`manager`) create, change or delete Family books; members manage their own.
 
-use crate::calendar::calendars::COLORS;
 pub use crate::calendar::calendars::AgentAccess;
+use crate::calendar::calendars::COLORS;
 use crate::error::{Error, Result};
 use crate::new_id;
 use crate::spaces::{Space, Viewer};
@@ -271,7 +271,9 @@ pub async fn update(
     let mut tx = db.begin().await?;
     if let Some(space) = input.space.filter(|s| *s != cur.space()) {
         if cur.is_default {
-            return Err(Error::validation("a default address book stays in its space"));
+            return Err(Error::validation(
+                "a default address book stays in its space",
+            ));
         }
         let owner = v.owner_for(space);
         sqlx::query("UPDATE address_books SET owner_id = $2 WHERE id = $1")
@@ -323,11 +325,18 @@ pub async fn delete(db: &PgPool, v: &Viewer, manager: bool, id: Uuid) -> Result<
     if book.is_default {
         return Err(Error::validation("a default address book can't be deleted"));
     }
+    let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM address_books WHERE id = $1 AND household_id = $2")
         .bind(id)
         .bind(v.household_id)
-        .execute(db)
+        .execute(&mut *tx)
         .await?;
+    // Its contacts logged their removal on the way out.
+    sqlx::query("DELETE FROM address_book_changes WHERE address_book_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(())
 }
 

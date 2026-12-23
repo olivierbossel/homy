@@ -43,7 +43,15 @@ function useCopy() {
 }
 
 /** A read-only value with a copy button. */
-function CopyField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+export function CopyField({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const copy = useCopy();
@@ -268,7 +276,7 @@ function FeedSection() {
 
 // ---------------------------------------------------------------- this device
 
-function useDeviceName(device: CalendarDeviceAdapter | null) {
+export function useDeviceName(device: CalendarDeviceAdapter | null) {
   const [name, setName] = useState("");
   useEffect(() => {
     void device?.name().then(setName);
@@ -304,7 +312,9 @@ function ThisDeviceSection() {
   const disconnect = useDisconnectCalendarDevice();
   const { add, pending } = useAddHere();
   if (!device) return null;
-  const connected = device.kind === "android" && status.data?.connected;
+  // An account from before contacts sync has no flags: it syncs calendars.
+  const connected =
+    device.kind === "android" && status.data?.connected && status.data.calendars !== false;
 
   return (
     <>
