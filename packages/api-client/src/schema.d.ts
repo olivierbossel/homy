@@ -2519,6 +2519,26 @@ export interface paths {
         patch: operations["update_photo"];
         trace?: never;
     };
+    "/api/photos/{id}/compress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compress one photo or video now with the household's compression settings, even when the
+         *     household stores originals. The original is replaced (owner and admins).
+         */
+        post: operations["compress_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/{id}/details": {
         parameters: {
             query?: never;
@@ -5567,6 +5587,8 @@ export interface components {
             awaiting_approval: boolean;
             /** @description A sentence describing it (when a provider describes photos). */
             caption?: string | null;
+            /** @description Compressed already, or tried and kept as it was: compressing it again does nothing. */
+            compressed: boolean;
             /** Format: date-time */
             created_at: string;
             /** @description `document`, `receipt` or `screenshot` when analysis found it is one. */
@@ -11501,6 +11523,31 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Photo"];
                 };
+            };
+        };
+    };
+    compress_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

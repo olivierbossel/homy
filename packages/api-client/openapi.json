@@ -6631,6 +6631,34 @@
         }
       }
     },
+    "/api/photos/{id}/compress": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Compress one photo or video now with the household's compression settings, even when the\nhousehold stores originals. The original is replaced (owner and admins).",
+        "operationId": "compress_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/photos/{id}/details": {
       "get": {
         "tags": [
@@ -15096,7 +15124,8 @@
           "filename",
           "mime",
           "size_bytes",
-          "created_at"
+          "created_at",
+          "compressed"
         ],
         "properties": {
           "awaiting_approval": {
@@ -15109,6 +15138,10 @@
               "null"
             ],
             "description": "A sentence describing it (when a provider describes photos)."
+          },
+          "compressed": {
+            "type": "boolean",
+            "description": "Compressed already, or tried and kept as it was: compressing it again does nothing."
           },
           "created_at": {
             "type": "string",
