@@ -94,6 +94,16 @@ pub struct ToolCtx<'a> {
     pub manager: bool,
     /// Whose private items the member can see.
     pub viewer: crate::spaces::Viewer,
+    /// What the mail tools need; without it they don't exist.
+    pub mail: Option<MailEnv<'a>>,
+}
+
+/// The storage (attachments to the inbox, sealed credentials) and the OAuth providers (tokens)
+/// the mail tools use.
+#[derive(Clone, Copy)]
+pub struct MailEnv<'a> {
+    pub stores: &'a crate::Stores,
+    pub providers: &'a crate::connections::oauth::Providers,
 }
 
 impl<'a> ToolCtx<'a> {
@@ -116,7 +126,14 @@ impl<'a> ToolCtx<'a> {
             can_write: a.policy.assistant_can_write,
             manager: a.role >= crate::households::Role::Admin,
             viewer: crate::spaces::Viewer::of(a),
+            mail: None,
         }
+    }
+
+    /// With the member's connected mail.
+    pub fn with_mail(mut self, mail: Option<MailEnv<'a>>) -> Self {
+        self.mail = mail;
+        self
     }
 }
 
@@ -181,6 +198,13 @@ pub fn tools(apps: AppSet, can_write: bool) -> Vec<ToolSpec> {
         );
     }
     out
+}
+
+/// The tools of this member: [`tools`], and the mail tools their connected accounts allow.
+pub async fn tools_for(ctx: &ToolCtx<'_>) -> Result<Vec<ToolSpec>> {
+    let mut out = tools(ctx.apps, ctx.can_write);
+    out.extend(crate::connections::mail_tools::tools(ctx).await?);
+    Ok(out)
 }
 
 // ---------------------------------------------------------------- helpers shared by app tools
@@ -337,6 +361,10 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
         "overview" => return overview(ctx).await,
         "list_spaces" => return list_spaces(ctx).await,
         "share_item" if ctx.can_write => return share_item(ctx, input).await,
+        // They check each account's access, and the read-only cap, themselves.
+        n if crate::connections::mail_tools::is_mail_tool(n) => {
+            return crate::connections::mail_tools::call(ctx, name, input).await;
+        }
         _ => {}
     }
     if !ctx.can_write && (name == "share_item" || apps::is_write(name)) {
@@ -730,6 +758,7 @@ pub async fn send(
     defaults: &AiDefaults,
     models: &crate::models::Models,
     member: &AuthContext,
+    mail: Option<MailEnv<'_>>,
     input: SendMessage,
 ) -> Result<SendResult> {
     let (household_id, user_id) = (member.household_id, member.user_id);
@@ -785,8 +814,8 @@ pub async fn send(
     added.push(append(db, conversation_id, &mut seq, &user).await?);
     history.push(user);
 
-    let ctx = ToolCtx::of(db, defaults, models, member, tz);
-    let specs = tools(ctx.apps, ctx.can_write);
+    let ctx = ToolCtx::of(db, defaults, models, member, tz).with_mail(mail);
+    let specs = tools_for(&ctx).await?;
     let system = system_prompt(member);
     let mut usage = homy_ai::Usage::default();
     let mut finished = false;

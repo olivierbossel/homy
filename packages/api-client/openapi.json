@@ -7888,6 +7888,99 @@
         }
       }
     },
+    "/api/mail/outbox": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "The messages the assistant prepared for me to send, waiting for my confirmation.",
+        "operationId": "list_outbox",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PendingMail"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mail/outbox/{id}/cancel": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Cancel a message the assistant prepared.",
+        "operationId": "cancel_outbox_mail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/mail/outbox/{id}/send": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Send a message the assistant prepared. 409 once it expired or was already sent or cancelled.",
+        "operationId": "send_outbox_mail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingMail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/mailboxes": {
       "get": {
         "tags": [
@@ -19496,7 +19589,7 @@
       },
       "MailAccess": {
         "type": "string",
-        "description": "What the assistant may do with an account's mail.",
+        "description": "What the assistant may do with an account's mail; each level includes the ones before.",
         "enum": [
           "none",
           "read",
@@ -22544,6 +22637,66 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "PendingMail": {
+        "type": "object",
+        "description": "A message waiting for its member's confirmation.",
+        "required": [
+          "id",
+          "connection_id",
+          "account",
+          "to",
+          "cc",
+          "subject",
+          "body",
+          "is_reply",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The account it is sent from."
+          },
+          "body": {
+            "type": "string"
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_reply": {
+            "type": "boolean",
+            "description": "It answers a message."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

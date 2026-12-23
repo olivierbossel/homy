@@ -38,6 +38,7 @@ pub fn ctx(s: &AppState, household_id: Uuid) -> ChannelCtx {
         ai: s.config.ai.clone(),
         models: s.models.clone(),
         apis: s.config.channels.clone(),
+        providers: s.config.calendar_providers.clone(),
         household_id,
     }
 }

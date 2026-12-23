@@ -1,5 +1,6 @@
 //! A tiny IMAP server for tests: one user, one folder, plain TCP on 127.0.0.1. It speaks just what
-//! Homy uses: LOGIN, SELECT, UID SEARCH (UID n:* and SINCE), UID FETCH BODY.PEEK[], LOGOUT.
+//! Homy uses: LOGIN, AUTHENTICATE XOAUTH2, SELECT, UID SEARCH (UID n:*, SINCE, TEXT, FROM,
+//! SUBJECT), UID FETCH BODY.PEEK[], LIST, APPEND (to Drafts), LOGOUT.
 #![allow(dead_code)]
 
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
@@ -17,6 +18,9 @@ struct Mail {
     raw: Vec<u8>,
 }
 
+/// A message appended to a folder: (folder, flags, raw).
+type Appended = (String, String, Vec<u8>);
+
 #[derive(Clone)]
 pub struct FakeImap {
     pub port: u16,
@@ -24,6 +28,8 @@ pub struct FakeImap {
     pub password: String,
     mails: Arc<Mutex<Vec<Mail>>>,
     validity: Arc<Mutex<u32>>,
+    /// Messages appended to a folder: (folder, flags, raw).
+    appended: Arc<Mutex<Vec<Appended>>>,
 }
 
 impl FakeImap {
@@ -35,6 +41,7 @@ impl FakeImap {
             password: password.into(),
             mails: Arc::default(),
             validity: Arc::new(Mutex::new(1)),
+            appended: Arc::default(),
         };
         let server = me.clone();
         tokio::spawn(async move {
@@ -54,6 +61,22 @@ impl FakeImap {
         let uid = mails.last().map_or(1, |m| m.uid + 1);
         mails.push(Mail { uid, date, raw });
         uid
+    }
+
+    /// What was appended to folders: (folder, flags, raw message).
+    pub fn appended(&self) -> Vec<(String, String, String)> {
+        self.appended
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(f, fl, raw)| {
+                (
+                    f.clone(),
+                    fl.clone(),
+                    String::from_utf8_lossy(raw).into_owned(),
+                )
+            })
+            .collect()
     }
 
     /// Rebuild the folder: new UIDVALIDITY.
@@ -141,6 +164,7 @@ impl FakeImap {
                                     found
                                 }
                             } else if let Some(d) = q.strip_prefix("SINCE ") {
+                                let d = d.split(' ').next().unwrap_or(d);
                                 let since = NaiveDate::parse_from_str(d, "%d-%b-%Y").unwrap();
                                 mails
                                     .iter()
@@ -148,7 +172,11 @@ impl FakeImap {
                                     .map(|m| m.uid)
                                     .collect()
                             } else {
-                                mails.iter().map(|m| m.uid).collect()
+                                mails
+                                    .iter()
+                                    .filter(|m| matches_query(q, m))
+                                    .map(|m| m.uid)
+                                    .collect()
                             };
                             let list: Vec<String> = uids.iter().map(u32::to_string).collect();
                             out.extend(
@@ -183,6 +211,28 @@ impl FakeImap {
                         }
                     }
                 }
+                "LIST" if authed => out.extend(
+                    b"* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\HasNoChildren \\Drafts) \"/\" \"Brouillons\"\r\n* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent\"\r\n",
+                ),
+                // APPEND folder (flags) {n}: the message follows as a literal.
+                "APPEND" if authed => {
+                    let folder = args.split(' ').next().unwrap_or("").trim_matches('"').to_string();
+                    let flags = args
+                        .split_once('(')
+                        .and_then(|(_, r)| r.split_once(')'))
+                        .map(|(f, _)| f.to_string())
+                        .unwrap_or_default();
+                    let n: usize = args
+                        .rsplit_once('{')
+                        .and_then(|(_, r)| r.trim_end_matches('}').parse().ok())
+                        .unwrap_or(0);
+                    w.write_all(b"+ go ahead\r\n").await?;
+                    let mut raw = vec![0u8; n];
+                    tokio::io::AsyncReadExt::read_exact(lines.get_mut(), &mut raw).await?;
+                    // The CRLF after the literal.
+                    let _ = lines.next_line().await?;
+                    self.appended.lock().unwrap().push((folder, flags, raw));
+                }
                 "LOGOUT" => {
                     w.write_all(format!("* BYE\r\n{tag} OK done\r\n").as_bytes())
                         .await?;
@@ -200,6 +250,23 @@ impl FakeImap {
         }
         Ok(())
     }
+}
+
+/// Whether a message matches the TEXT/FROM/SUBJECT criteria of a search (case ignored, anywhere
+/// in the raw message). Other keys (SINCE, UNSEEN, ALL, CHARSET) don't filter here.
+fn matches_query(q: &str, m: &Mail) -> bool {
+    let raw = String::from_utf8_lossy(&m.raw).to_lowercase();
+    let mut rest = q;
+    while let Some(i) = rest.find('"') {
+        let after = &rest[i + 1..];
+        let Some(end) = after.find('"') else { break };
+        let needle = after[..end].to_lowercase();
+        if !raw.contains(&needle) {
+            return false;
+        }
+        rest = &after[end + 1..];
+    }
+    true
 }
 
 /// A message from `from` with a PDF attachment `filename` (or none).

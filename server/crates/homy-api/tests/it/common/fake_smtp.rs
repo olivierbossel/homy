@@ -8,6 +8,8 @@ use tokio::net::TcpListener;
 pub struct Sent {
     pub to: Vec<String>,
     pub data: String,
+    /// The AUTH line the client sent, if any.
+    pub auth: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -49,10 +51,14 @@ pub async fn start() -> FakeSmtp {
                 let mut lines = BufReader::new(r).lines();
                 let _ = w.write_all(b"220 fake ESMTP\r\n").await;
                 let mut to = Vec::new();
+                let mut auth = None;
                 while let Ok(Some(line)) = lines.next_line().await {
                     let upper = line.to_ascii_uppercase();
                     let reply: &[u8] = if upper.starts_with("EHLO") {
-                        b"250-fake\r\n250 8BITMIME\r\n"
+                        b"250-fake\r\n250-AUTH PLAIN LOGIN XOAUTH2\r\n250 8BITMIME\r\n"
+                    } else if upper.starts_with("AUTH ") {
+                        auth = Some(line.clone());
+                        b"235 accepted\r\n"
                     } else if upper.starts_with("RCPT TO:") {
                         let addr = line[8..]
                             .trim()
@@ -77,6 +83,7 @@ pub async fn start() -> FakeSmtp {
                         sent.lock().unwrap().push(Sent {
                             to: std::mem::take(&mut to),
                             data,
+                            auth: auth.clone(),
                         });
                         b"250 queued\r\n"
                     } else if upper.starts_with("QUIT") {

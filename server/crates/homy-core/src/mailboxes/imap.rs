@@ -226,6 +226,111 @@ pub async fn fetch(session: &mut Session, uid: u32) -> Result<Option<Vec<u8>>, S
         .map(<[u8]>::to_vec))
 }
 
+/// What to look for in a folder (`UID SEARCH`). Empty criteria match every message.
+#[derive(Debug, Default, Clone)]
+pub struct Search {
+    pub text: Option<String>,
+    pub from: Option<String>,
+    pub subject: Option<String>,
+    pub since: Option<chrono::NaiveDate>,
+    pub unread: bool,
+}
+
+/// An IMAP quoted string.
+fn quoted(s: &str) -> String {
+    let clean: String = s.chars().filter(|c| !matches!(c, '\r' | '\n')).collect();
+    format!("\"{}\"", clean.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+impl Search {
+    /// The query of `UID SEARCH`.
+    pub fn query(&self) -> String {
+        let mut q = Vec::new();
+        let mut utf8 = false;
+        for (key, v) in [
+            ("TEXT", &self.text),
+            ("FROM", &self.from),
+            ("SUBJECT", &self.subject),
+        ] {
+            if let Some(v) = v.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+                utf8 |= !v.is_ascii();
+                q.push(format!("{key} {}", quoted(v)));
+            }
+        }
+        if let Some(d) = self.since {
+            q.push(format!("SINCE {}", d.format("%d-%b-%Y")));
+        }
+        if self.unread {
+            q.push("UNSEEN".into());
+        }
+        if q.is_empty() {
+            q.push("ALL".into());
+        }
+        let q = q.join(" ");
+        if utf8 {
+            format!("CHARSET UTF-8 {q}")
+        } else {
+            q
+        }
+    }
+}
+
+/// UIDs matching `search` in the selected folder, newest first.
+pub async fn search(session: &mut Session, search: &Search) -> Result<Vec<u32>, String> {
+    let found = session.uid_search(search.query()).await.map_err(err)?;
+    let mut uids: Vec<u32> = found.into_iter().collect();
+    uids.sort_unstable_by_key(|u| std::cmp::Reverse(*u));
+    Ok(uids)
+}
+
+/// The folder with this special use (`\\Drafts`, `\\Sent`), or the first of `fallback` that
+/// exists.
+pub async fn special_folder(
+    session: &mut Session,
+    drafts: bool,
+    fallback: &[&str],
+) -> Result<Option<String>, String> {
+    use async_imap::types::NameAttribute;
+    let names: Vec<_> = session
+        .list(Some(""), Some("*"))
+        .await
+        .map_err(err)?
+        .try_collect()
+        .await
+        .map_err(err)?;
+    let used = names.iter().find(|n| {
+        n.attributes().iter().any(|a| {
+            if drafts {
+                matches!(a, NameAttribute::Drafts)
+            } else {
+                matches!(a, NameAttribute::Sent)
+            }
+        })
+    });
+    if let Some(n) = used {
+        return Ok(Some(n.name().to_string()));
+    }
+    Ok(fallback.iter().find_map(|f| {
+        names
+            .iter()
+            .find(|n| n.name().eq_ignore_ascii_case(f))
+            .map(|n| n.name().to_string())
+    }))
+}
+
+/// Add a message to a folder with these flags (`(\\Draft)`).
+pub async fn append(
+    session: &mut Session,
+    folder: &str,
+    flags: Option<&str>,
+    raw: &[u8],
+) -> Result<(), String> {
+    session
+        .append(folder, flags, None, raw)
+        .await
+        .map_err(|e| format!("can't save to {folder}: {e}"))
+}
+
 pub async fn logout(mut session: Session) {
     let _ = session.logout().await;
 }
@@ -233,6 +338,27 @@ pub async fn logout(mut session: Session) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_query() {
+        assert_eq!(Search::default().query(), "ALL");
+        let s = Search {
+            text: Some("plumber \"quote\"".into()),
+            from: Some("anna@x.ch".into()),
+            since: chrono::NaiveDate::from_ymd_opt(2026, 12, 1),
+            unread: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            s.query(),
+            r#"TEXT "plumber \"quote\"" FROM "anna@x.ch" SINCE 01-Dec-2026 UNSEEN"#
+        );
+        let u = Search {
+            subject: Some("Facture été".into()),
+            ..Default::default()
+        };
+        assert_eq!(u.query(), r#"CHARSET UTF-8 SUBJECT "Facture été""#);
+    }
 
     #[test]
     fn xoauth2_string() {

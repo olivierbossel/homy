@@ -1,8 +1,8 @@
 import zlib from "node:zlib";
 import { type Browser, expect, type Page } from "@playwright/test";
-import { API_URL, IMAP_PORT, TELEGRAM_URL } from "../playwright.config";
+import { API_URL, IMAP_PORT, SMTP_PORT, TELEGRAM_URL } from "../playwright.config";
 
-export { API_URL, IMAP_PORT, TELEGRAM_URL };
+export { API_URL, IMAP_PORT, SMTP_PORT, TELEGRAM_URL };
 
 export const PASSWORD = "correct horse battery";
 

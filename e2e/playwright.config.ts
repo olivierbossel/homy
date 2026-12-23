@@ -7,6 +7,8 @@ export const API_URL = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8790"}`;
 export const TELEGRAM_URL = `http://127.0.0.1:${process.env.E2E_TELEGRAM_PORT ?? "8791"}`;
 /** The fake IMAP server that `scripts/start-api.mjs` runs next to the API (password "app-pass"). */
 export const IMAP_PORT = Number(process.env.E2E_IMAP_PORT ?? "8792");
+/** The fake SMTP server next to it (any login). */
+export const SMTP_PORT = Number(process.env.E2E_SMTP_PORT ?? "8793");
 
 export default defineConfig({
   testDir: "tests",

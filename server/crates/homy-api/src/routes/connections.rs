@@ -17,6 +17,7 @@ use homy_core::{
         self, Connection, NewConnection, OfferedProvider, UpdateConnection,
         admin::{self, ConnectionSettings, SetOAuthClient, SetProvider},
         nextcloud::{self, NextcloudLogin, StartNextcloud},
+        outbox::{self, PendingMail},
         sign_in::{self, SignInUrl, StartSignIn},
     },
     contacts::{
@@ -38,6 +39,9 @@ pub fn router() -> OpenApiRouter<AppState> {
             delete_connection
         ))
         .routes(routes!(check_connection))
+        .routes(routes!(list_outbox))
+        .routes(routes!(send_outbox_mail))
+        .routes(routes!(cancel_outbox_mail))
         .routes(routes!(
             connection_address_books,
             add_connection_address_book
@@ -163,6 +167,46 @@ async fn check_connection(
         connections::check_now(&s.db, &s.config.calendar_providers, s.storage.key(), &a, id)
             .await?,
     ))
+}
+
+/// The messages the assistant prepared for me to send, waiting for my confirmation.
+#[utoipa::path(get, path = "/mail/outbox", tag = "connections",
+    responses((status = 200, body = Vec<PendingMail>)))]
+async fn list_outbox(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<PendingMail>>> {
+    Ok(Json(outbox::list(&s.db, &a).await?))
+}
+
+/// Send a message the assistant prepared. 409 once it expired or was already sent or cancelled.
+#[utoipa::path(post, path = "/mail/outbox/{id}/send", tag = "connections",
+    responses((status = 200, body = PendingMail), (status = 404), (status = 409)))]
+async fn send_outbox_mail(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<PendingMail>> {
+    Ok(Json(
+        outbox::send(
+            &s.db,
+            &s.config.calendar_providers,
+            s.storage.key(),
+            a.household_id,
+            a.user_id,
+            id,
+        )
+        .await?,
+    ))
+}
+
+/// Cancel a message the assistant prepared.
+#[utoipa::path(post, path = "/mail/outbox/{id}/cancel", tag = "connections",
+    responses((status = 204), (status = 404), (status = 409)))]
+async fn cancel_outbox_mail(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    outbox::cancel(&s.db, a.household_id, a.user_id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The address books of one of my accounts with contacts on, and which are in Homy.

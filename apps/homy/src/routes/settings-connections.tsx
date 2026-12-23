@@ -575,6 +575,8 @@ function ConnectForm({
   const [showServers, setShowServers] = useState(manual);
   const [imapHost, setImapHost] = useState(p.servers.imap?.host ?? "");
   const [imapPort, setImapPort] = useState(String(p.servers.imap?.port ?? 993));
+  const [smtpHost, setSmtpHost] = useState(p.servers.smtp?.host ?? "");
+  const [smtpPort, setSmtpPort] = useState(String(p.servers.smtp?.port ?? 465));
   const [caldav, setCaldav] = useState(p.servers.caldav ?? "");
   const [carddav, setCarddav] = useState(p.servers.carddav ?? "");
   const [nextcloud, setNextcloud] = useState("");
@@ -661,6 +663,10 @@ function ConnectForm({
           imap:
             mail && imapHost.trim()
               ? { host: imapHost.trim(), port: Number(imapPort), tls: !isLoopback(imapHost) }
+              : null,
+          smtp:
+            mail && access === "send" && smtpHost.trim()
+              ? { host: smtpHost.trim(), port: Number(smtpPort), tls: !isLoopback(smtpHost) }
               : null,
           caldav: services.includes("calendar") && caldav.trim() ? caldav.trim() : null,
           carddav: services.includes("contacts") && carddav.trim() ? carddav.trim() : null,
@@ -766,6 +772,24 @@ function ConnectForm({
                     label={t("connections.imapPort")}
                     value={imapPort}
                     onChange={setImapPort}
+                  />
+                </>
+              )}
+              {/* Only sending needs the outgoing server. */}
+              {mail && access === "send" && (
+                <>
+                  <Field
+                    id={`${id}-smtp`}
+                    label={t("connections.smtpHost")}
+                    value={smtpHost}
+                    onChange={setSmtpHost}
+                    placeholder="smtp.example.com"
+                  />
+                  <Field
+                    id={`${id}-smtp-port`}
+                    label={t("connections.smtpPort")}
+                    value={smtpPort}
+                    onChange={setSmtpPort}
                   />
                 </>
               )}

@@ -11,6 +11,7 @@ mod ai;
 mod albums;
 mod apps;
 mod assistant;
+mod assistant_mail;
 mod auth;
 mod backup_restore;
 mod bank_email;

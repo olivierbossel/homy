@@ -389,6 +389,11 @@ async fn complete(
                 port: i32::from(port),
                 tls,
             }),
+            smtp: p.smtp(provider).map(|(host, port, tls)| super::MailServer {
+                host,
+                port: i32::from(port),
+                tls,
+            }),
             ..Default::default()
         },
         &Credentials::Oauth { grants },

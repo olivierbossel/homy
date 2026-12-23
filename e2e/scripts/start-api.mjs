@@ -248,7 +248,7 @@ createTcpServer((sock) => {
   });
 }).listen(imapPort, "127.0.0.1");
 
-// A fake SMTP server (plain TCP) for calendar invitations: messages are listed with
+// A fake SMTP server (plain TCP) for calendar invitations and mail the assistant sends: messages are listed with
 // GET /e2e/mail?to= on the fake Telegram server above.
 const smtpPort = Number(process.env.E2E_SMTP_PORT ?? "8793");
 const outbox = []; // [{to: [addr], data}]
@@ -273,7 +273,10 @@ createTcpServer((sock) => {
         } else data += `${line.startsWith("..") ? line.slice(1) : line}\r\n`;
       } else {
         const cmd = line.toUpperCase();
-        if (cmd.startsWith("EHLO")) sock.write("250-fake\r\n250 8BITMIME\r\n");
+        if (cmd.startsWith("EHLO"))
+          sock.write("250-fake\r\n250-AUTH PLAIN LOGIN XOAUTH2\r\n250 8BITMIME\r\n");
+        // Connected accounts log in to send: any credentials do.
+        else if (cmd.startsWith("AUTH ")) sock.write("235 accepted\r\n");
         else if (cmd.startsWith("RCPT TO:")) {
           to.push(line.slice(8).trim().replace(/^<|>$/g, ""));
           sock.write("250 OK\r\n");

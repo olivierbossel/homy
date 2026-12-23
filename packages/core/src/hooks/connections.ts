@@ -212,3 +212,48 @@ export function useRemoveOAuthClient() {
     ),
   );
 }
+
+// ---------------------------------------------------------------- mail the assistant prepared
+
+export type PendingMail = Schemas["PendingMail"];
+
+const outboxKey = (hid: string | null) => ["connections", hid, "outbox"] as const;
+
+/**
+ * Messages the assistant prepared, waiting for me to send them. Read again each time the panel
+ * opens (a chat or an agent may have prepared one), after each assistant answer (every query
+ * is), and every minute so expired ones drop out.
+ */
+export function usePendingMail(enabled = true) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: outboxKey(hid),
+    queryFn: async () => unwrap(await api.GET("/api/mail/outbox")),
+    enabled,
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
+  });
+}
+
+export function useSendPendingMail() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST("/api/mail/outbox/{id}/send", { params: { path: { id } } })),
+    onSettled: () => qc.invalidateQueries({ queryKey: outboxKey(hid) }),
+  });
+}
+
+export function useCancelPendingMail() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await api.POST("/api/mail/outbox/{id}/cancel", { params: { path: { id } } })),
+    onSettled: () => qc.invalidateQueries({ queryKey: outboxKey(hid) }),
+  });
+}

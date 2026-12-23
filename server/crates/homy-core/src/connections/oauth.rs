@@ -206,6 +206,9 @@ pub struct Endpoints {
     /// The IMAP server of signed-in accounts, `host:port`.
     pub google_imap: String,
     pub ms_imap: String,
+    /// The SMTP server of signed-in accounts, `host:port` (465: TLS, otherwise STARTTLS).
+    pub google_smtp: String,
+    pub ms_smtp: String,
 }
 
 impl Default for Endpoints {
@@ -227,6 +230,8 @@ impl Default for Endpoints {
             zoom_api: "https://api.zoom.us/v2".into(),
             google_imap: "imap.gmail.com:993".into(),
             ms_imap: "outlook.office365.com:993".into(),
+            google_smtp: "smtp.gmail.com:465".into(),
+            ms_smtp: "smtp.office365.com:587".into(),
         }
     }
 }
@@ -247,6 +252,13 @@ impl Default for Providers {
     fn default() -> Self {
         Providers::from_env(|_| None)
     }
+}
+
+/// `host:port` as a server: TLS unless the host is this machine.
+fn server(hp: &str) -> Option<(String, u16, bool)> {
+    let (host, port) = hp.rsplit_once(':')?;
+    let local = matches!(host, "localhost" | "127.0.0.1" | "::1");
+    Some((host.to_string(), port.parse().ok()?, !local))
 }
 
 impl Providers {
@@ -280,6 +292,8 @@ impl Providers {
             ("HOMY_ZOOM_API_URL", &mut ep.zoom_api),
             ("HOMY_GOOGLE_IMAP", &mut ep.google_imap),
             ("HOMY_MICROSOFT_IMAP", &mut ep.ms_imap),
+            ("HOMY_GOOGLE_SMTP", &mut ep.google_smtp),
+            ("HOMY_MICROSOFT_SMTP", &mut ep.ms_smtp),
         ] {
             if let Some(v) = get(var).filter(|v| !v.is_empty()) {
                 *field = v;
@@ -304,14 +318,20 @@ impl Providers {
 
     /// The IMAP server of a signed-in account: host, port, TLS (only plain to this machine).
     pub fn imap(&self, provider: &str) -> Option<(String, u16, bool)> {
-        let hp = match provider {
-            "google" => &self.endpoints.google_imap,
-            "microsoft" => &self.endpoints.ms_imap,
-            _ => return None,
-        };
-        let (host, port) = hp.rsplit_once(':')?;
-        let local = matches!(host, "localhost" | "127.0.0.1" | "::1");
-        Some((host.to_string(), port.parse().ok()?, !local))
+        match provider {
+            "google" => server(&self.endpoints.google_imap),
+            "microsoft" => server(&self.endpoints.ms_imap),
+            _ => None,
+        }
+    }
+
+    /// The SMTP server of a signed-in account: host, port, TLS (only plain to this machine).
+    pub fn smtp(&self, provider: &str) -> Option<(String, u16, bool)> {
+        match provider {
+            "google" => server(&self.endpoints.google_smtp),
+            "microsoft" => server(&self.endpoints.ms_smtp),
+            _ => None,
+        }
     }
 
     /// Where tokens for `provider` come from.

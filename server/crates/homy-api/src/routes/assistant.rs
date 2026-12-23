@@ -9,7 +9,9 @@ use axum::{
 };
 use homy_core::{
     Result,
-    assistant::{self, Conversation, ConversationDetail, SendMessage, SendResult, ToolCtx},
+    assistant::{
+        self, Conversation, ConversationDetail, MailEnv, SendMessage, SendResult, ToolCtx,
+    },
     calendar,
 };
 use serde::Deserialize;
@@ -66,7 +68,18 @@ async fn send_assistant_message(
     Json(input): Json<SendMessage>,
 ) -> Result<Json<SendResult>> {
     Ok(Json(
-        assistant::send(&s.db, &s.config.ai, &s.models, &a, input).await?,
+        assistant::send(
+            &s.db,
+            &s.config.ai,
+            &s.models,
+            &a,
+            Some(MailEnv {
+                stores: &s.storage,
+                providers: &s.config.calendar_providers,
+            }),
+            input,
+        )
+        .await?,
     ))
 }
 
@@ -134,23 +147,7 @@ pub async fn mcp_post(
             )
         }
         "ping" => rpc_result(id, json!({})),
-        "tools/list" => {
-            let tools: Vec<Value> = assistant::tools(a.apps, a.policy.assistant_can_write)
-                .into_iter()
-                .map(|t| json!({"name": t.name, "description": t.description, "inputSchema": t.input_schema}))
-                .collect();
-            rpc_result(id, json!({"tools": tools}))
-        }
-        "tools/call" => {
-            let Some(name) = params.get("name").and_then(Value::as_str) else {
-                return rpc_error(id, -32602, "missing tool name");
-            };
-            if !assistant::tools(a.apps, a.policy.assistant_can_write)
-                .iter()
-                .any(|t| t.name == name)
-            {
-                return rpc_error(id, -32602, &format!("unknown tool: {name}"));
-            }
+        "tools/list" | "tools/call" => {
             let tz_name =
                 p.tz.or_else(|| {
                     headers
@@ -163,7 +160,29 @@ pub async fn mcp_post(
                 Ok(tz) => tz,
                 Err(e) => return rpc_error(id, -32602, &e.to_string()),
             };
-            let ctx = ToolCtx::of(&s.db, &s.config.ai, &s.models, &a, tz);
+            let ctx =
+                ToolCtx::of(&s.db, &s.config.ai, &s.models, &a, tz).with_mail(Some(MailEnv {
+                    stores: &s.storage,
+                    providers: &s.config.calendar_providers,
+                }));
+            // The same tools as the in-app assistant, mail included.
+            let specs = match assistant::tools_for(&ctx).await {
+                Ok(t) => t,
+                Err(e) => return rpc_error(id, -32603, &e.to_string()),
+            };
+            if method == "tools/list" {
+                let tools: Vec<Value> = specs
+                    .into_iter()
+                    .map(|t| json!({"name": t.name, "description": t.description, "inputSchema": t.input_schema}))
+                    .collect();
+                return rpc_result(id, json!({"tools": tools}));
+            }
+            let Some(name) = params.get("name").and_then(Value::as_str) else {
+                return rpc_error(id, -32602, "missing tool name");
+            };
+            if !specs.iter().any(|t| t.name == name) {
+                return rpc_error(id, -32602, &format!("unknown tool: {name}"));
+            }
             let call = assistant::ToolCall {
                 id: String::new(),
                 name: name.into(),

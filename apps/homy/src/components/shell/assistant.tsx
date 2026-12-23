@@ -24,6 +24,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
+import { PendingMailList } from "./pending-mail";
 
 const SUGGESTIONS = ["week", "shopping", "spent", "next"] as const;
 
@@ -375,6 +376,7 @@ export function AssistantSheet() {
               <div ref={end} />
             </div>
           )}
+          {!historyOpen && open && <PendingMailList />}
           {send.isError && !historyOpen && (
             <div className="mx-5 mb-4 grid gap-3 rounded-2xl bg-accent/60 p-4 text-sm">
               <p>{notConfigured ? t("assistant.notConfigured") : t("assistant.failed")}</p>

@@ -7,6 +7,7 @@ pub mod whatsapp;
 use crate::ai::AiDefaults;
 use crate::assistant::{self, SendMessage};
 use crate::auth::hash_token;
+use crate::connections::outbox;
 use crate::error::{Error, Result};
 use crate::inbox::{self, InboxItem, Incoming};
 use crate::storage::Stores;
@@ -39,6 +40,8 @@ pub struct ChannelCtx {
     /// Models downloaded to this server.
     pub models: std::sync::Arc<crate::models::Models>,
     pub apis: Apis,
+    /// OAuth providers, for the assistant's mail tools.
+    pub providers: crate::connections::oauth::Providers,
     pub household_id: Uuid,
 }
 
@@ -484,9 +487,31 @@ fn t(lang: &str, key: &str) -> &'static str {
         "limit" => {
             "You've used this month's assistant messages. The household owner can raise the limit in Settings → Members."
         }
+        "mail_sent" if fr => "C'est envoyé.",
+        "mail_sent" => "Sent.",
+        "mail_cancelled" if fr => "D'accord, le message ne partira pas.",
+        "mail_cancelled" => "OK, the message won't be sent.",
+        "mail_failed" if fr => "Le message n'est pas parti : ",
+        "mail_failed" => "The message wasn't sent: ",
         "unsupported" if fr => "Je comprends le texte, les photos et les documents.",
         "unsupported" => "I understand text, photos and documents.",
         _ => "",
+    }
+}
+
+/// A yes (`Some(true)`) or a no (`Some(false)`) on its own, in English or French.
+fn confirmation(text: &str) -> Option<bool> {
+    let w = text
+        .trim()
+        .trim_end_matches(['.', '!'])
+        .trim()
+        .to_lowercase();
+    match w.as_str() {
+        "yes" | "y" | "oui" | "ok" | "send" | "send it" | "envoie" | "envoie-le" | "envoyer" => {
+            Some(true)
+        }
+        "no" | "n" | "non" | "cancel" | "annule" | "annuler" => Some(false),
+        _ => None,
     }
 }
 
@@ -550,6 +575,31 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
             if link_code(text).is_some() {
                 return Ok(reply(t(lang, "linked")));
             }
+            // Yes or no to the one message the assistant prepared: only the member sends mail.
+            if let Some(yes) = confirmation(text) {
+                let waiting = outbox::pending(db, ctx.household_id, link.user_id).await?;
+                if let [m] = waiting.as_slice() {
+                    if !yes {
+                        outbox::cancel(db, ctx.household_id, link.user_id, m.id).await?;
+                        return Ok(reply(t(lang, "mail_cancelled")));
+                    }
+                    return Ok(
+                        match outbox::send(
+                            db,
+                            &ctx.providers,
+                            ctx.storage.key(),
+                            ctx.household_id,
+                            link.user_id,
+                            m.id,
+                        )
+                        .await
+                        {
+                            Ok(_) => reply(t(lang, "mail_sent")),
+                            Err(e) => reply(&format!("{}{e}", t(lang, "mail_failed"))),
+                        },
+                    );
+                }
+            }
             match crate::ai::blocked(
                 db,
                 ctx.household_id,
@@ -567,6 +617,10 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
                 &ctx.ai,
                 &ctx.models,
                 &member,
+                Some(assistant::MailEnv {
+                    stores: &ctx.storage,
+                    providers: &ctx.providers,
+                }),
                 SendMessage {
                     conversation_id: link.conversation_id,
                     text: text.to_string(),
@@ -989,6 +1043,15 @@ pub fn whatsapp_text(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yes_or_no() {
+        assert_eq!(confirmation("Oui !"), Some(true));
+        assert_eq!(confirmation(" yes."), Some(true));
+        assert_eq!(confirmation("non"), Some(false));
+        assert_eq!(confirmation("Cancel"), Some(false));
+        assert_eq!(confirmation("yes, and add milk"), None);
+    }
 
     #[test]
     fn codes() {

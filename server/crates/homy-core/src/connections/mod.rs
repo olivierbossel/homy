@@ -5,8 +5,11 @@
 
 pub mod admin;
 pub mod catalog;
+pub(crate) mod mail;
+pub mod mail_tools;
 pub mod nextcloud;
 pub mod oauth;
+pub mod outbox;
 pub mod sign_in;
 pub mod tokens;
 
@@ -30,8 +33,10 @@ use uuid::Uuid;
 
 // ---------------------------------------------------------------- types
 
-/// What the assistant may do with an account's mail.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// What the assistant may do with an account's mail; each level includes the ones before.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum MailAccess {
     #[default]
