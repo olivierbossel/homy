@@ -57,7 +57,7 @@ test("a plain member sees a minimal household page", async ({ browser }) => {
   }
   // Their own app preferences are still theirs.
   await page.goto("/settings/photos");
-  await expect(page.getByRole("heading", { name: "Photos" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Photos", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /settings for the whole household/ })).toHaveCount(0);
 });
 
