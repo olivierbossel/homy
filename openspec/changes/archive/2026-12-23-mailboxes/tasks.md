@@ -1,5 +1,5 @@
 ## 1. Server
-- [x] 1.1 Migration `0039_mailboxes`; `async-imap`, `mail-parser`, `tokio-rustls` dependencies
+- [x] 1.1 Migration `0070_mailboxes`; `async-imap`, `mail-parser`, `tokio-rustls` dependencies
 - [x] 1.2 `homy-core::mailboxes`: store, monitors and kinds per app, matching, privacy
 - [x] 1.3 IMAP client (TLS, LOGIN, XOAUTH2, search, fetch) and the connection test with the host check
 - [x] 1.4 Poll: first run and look back, UIDVALIDITY, dedupe, attachments to the inbox, errors and backoff

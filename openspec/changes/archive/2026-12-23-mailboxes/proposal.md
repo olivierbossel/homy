@@ -21,7 +21,7 @@ providers only), so a member's own mailbox is the way in. Other apps will reuse 
   address on Homy, STARTTLS on port 143, POP3.
 
 ## Impact
-- Migration `0039_mailboxes` (`mailboxes`, `mailbox_messages`, `mailbox_oauth_pending`,
+- Migration `0070_mailboxes` (`mailboxes`, `mailbox_messages`, `mailbox_oauth_pending`,
   `mail_oauth_clients`).
 - `homy-core`: `mailboxes` (store, monitors, IMAP, OAuth, poll); `homy-api`: routes, OAuth callback,
   `mailbox.poll` job and scheduler.
