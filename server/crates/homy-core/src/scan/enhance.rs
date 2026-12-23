@@ -93,9 +93,8 @@ fn even_out(page: &RgbImage) -> RgbImage {
     let mut out = RgbImage::new(w, h);
     let mut hist = [0u32; 256];
     for ((o, p), b) in out.pixels_mut().zip(page.pixels()).zip(background.pixels()) {
-        for c in 0..3 {
-            let v = p.0[c] as f32 * 255.0 / (b.0[c] as f32).max(16.0);
-            o.0[c] = v.min(255.0) as u8;
+        for ((o, p), b) in o.0.iter_mut().zip(p.0).zip(b.0) {
+            *o = (p as f32 * 255.0 / (b as f32).max(16.0)).min(255.0) as u8;
         }
         hist[luma(o.0) as usize] += 1;
     }
@@ -111,8 +110,8 @@ fn even_out(page: &RgbImage) -> RgbImage {
         .min(110) as f32;
     let scale = 255.0 / (WHITE - black);
     for o in out.pixels_mut() {
-        for c in 0..3 {
-            o.0[c] = ((o.0[c] as f32 - black) * scale).clamp(0.0, 255.0) as u8;
+        for v in &mut o.0 {
+            *v = ((*v as f32 - black) * scale).clamp(0.0, 255.0) as u8;
         }
     }
     out
