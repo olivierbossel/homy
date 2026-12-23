@@ -5853,6 +5853,44 @@
         }
       }
     },
+    "/api/households/current/former-spaces/{id}/export": {
+      "post": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "The owner exports what a former member left behind, to hand it to them.",
+        "operationId": "export_former_space",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/households/current/former-spaces/{id}/family": {
       "post": {
         "tags": [
@@ -9903,6 +9941,189 @@
         }
       }
     },
+    "/api/portability/exports": {
+      "get": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "Your exports that haven't expired (archives are kept 7 days), newest first.",
+        "operationId": "list_exports",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataExport"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "Export your data. A job builds the archive; poll the list until it is ready.",
+        "operationId": "create_export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDataExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portability/exports/{id}": {
+      "delete": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "Delete one of your exports and its archive.",
+        "operationId": "delete_export",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/portability/exports/{id}/download": {
+      "get": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "Download a ready export (a zip with the `.homy` extension). The link carries its own secret, so\na plain link saves it; it works until the export expires.",
+        "operationId": "download_export",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "description": "The export's `download_key`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/portability/imports": {
+      "get": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "Your imports, newest first, with what each one brought in.",
+        "operationId": "list_imports",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataImport"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "Import an uploaded archive. A job does the work; poll the list for its summary.",
+        "operationId": "create_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDataImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/qr-bill/parse": {
       "post": {
         "tags": [
@@ -12019,7 +12240,7 @@
         "tags": [
           "uploads"
         ],
-        "summary": "Open an upload. Videos can be up to `HOMY_MAX_VIDEO_MB`, other files `HOMY_MAX_UPLOAD_MB`.",
+        "summary": "Open an upload. Videos can be up to `HOMY_MAX_VIDEO_MB`, `.homy` archives up to\n`HOMY_MAX_IMPORT_MB`, other files `HOMY_MAX_UPLOAD_MB`.",
         "operationId": "create_upload",
         "requestBody": {
           "content": {
@@ -14807,6 +15028,119 @@
           "total_minor": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DataExport": {
+        "type": "object",
+        "description": "An export of a member's data, or of a former member's space for the owner.",
+        "required": [
+          "id",
+          "scope",
+          "status",
+          "counts",
+          "created_at",
+          "expires_at",
+          "download_key"
+        ],
+        "properties": {
+          "counts": {
+            "type": "object",
+            "description": "Rows per table."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "download_key": {
+            "type": "string",
+            "description": "The secret of the download link, `GET /portability/exports/{id}/download?key=…`, for the\nmember who asked for the export."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "description": "`mine`, `everything` or `space` (a former member's, by the owner)."
+          },
+          "size_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued`, `running`, `ready` or `failed`."
+          }
+        }
+      },
+      "DataImport": {
+        "type": "object",
+        "description": "An import of a `.homy` archive.",
+        "required": [
+          "id",
+          "target",
+          "filename",
+          "status",
+          "summary",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filename": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "description": "`queued`, `running`, `done` or `failed`."
+          },
+          "summary": {
+            "type": "object",
+            "description": "`{ \"imported\": {table: n}, \"skipped\": {table: {reason: n}} }`."
+          },
+          "target": {
+            "type": "string",
+            "description": "`mine` or `family`."
           }
         }
       },
@@ -19973,6 +20307,36 @@
           }
         }
       },
+      "NewDataExport": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope",
+            "description": "`mine`: your own space and what you created elsewhere. `everything`: also copies of what\nothers share with you."
+          }
+        }
+      },
+      "NewDataImport": {
+        "type": "object",
+        "required": [
+          "upload_id",
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "`mine` (your own space) or `family` (the household's, owners and admins)."
+          },
+          "upload_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A complete upload of the `.homy` archive (`POST /uploads`)."
+          }
+        }
+      },
       "NewDevice": {
         "type": "object",
         "required": [
@@ -22248,6 +22612,14 @@
             "format": "binary"
           }
         }
+      },
+      "Scope": {
+        "type": "string",
+        "description": "What an export holds.",
+        "enum": [
+          "mine",
+          "everything"
+        ]
       },
       "SendMessage": {
         "type": "object",

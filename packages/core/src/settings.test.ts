@@ -50,6 +50,7 @@ describe("settingsSections", () => {
   it("hides Email from a guest, who can't connect mailboxes", () => {
     expect(settingsSections("you", ctx())).toContain("email");
     expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain("email");
+    expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain("data");
   });
 
   it("lists my preferences for the apps that are on", () => {
@@ -60,6 +61,7 @@ describe("settingsSections", () => {
       "email",
       "messaging",
       "spaces",
+      "data",
       "tokens",
       "photos",
     ]);

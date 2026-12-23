@@ -10,6 +10,7 @@ import {
 import {
   Activity,
   AppWindow,
+  ArchiveRestore,
   BarChart3,
   Bot,
   HardDrive,
@@ -33,6 +34,7 @@ import { AiSettingsPanel } from "./settings-ai";
 import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
 import { ChannelSetup, MessagingSettings } from "./settings-channels";
+import { DataSettings } from "./settings-data";
 import { DeviceSettings } from "./settings-devices";
 import { EmailSettings } from "./settings-email";
 import { HouseholdGeneral, MembersSettings } from "./settings-household";
@@ -58,6 +60,7 @@ export const YOU: Record<string, CoreSection> = {
   email: { label: "settings.email", icon: Mail, Component: EmailSettings },
   messaging: { label: "settings.messaging", icon: MessageCircle, Component: MessagingSettings },
   spaces: { label: "settings.spaces", icon: UsersRound, Component: SpacesSettings },
+  data: { label: "settings.data", icon: ArchiveRestore, Component: DataSettings },
   devices: { label: "settings.devices", icon: Smartphone, Component: DeviceSettings },
   tokens: { label: "settings.tokens", icon: KeyRound, Component: TokenSettings },
 };

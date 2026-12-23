@@ -298,17 +298,7 @@ pub async fn put(
         }
         None => {
             let id = new_id();
-            insert_named(
-                &mut tx,
-                v.household_id,
-                book,
-                id,
-                &uid,
-                &d,
-                Some(name),
-                Some(&raw),
-            )
-            .await?;
+            insert_named(&mut tx, v, book, id, &uid, &d, Some(name), Some(&raw)).await?;
             id
         }
     };

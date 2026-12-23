@@ -151,7 +151,7 @@ async fn files_zip(
 }
 
 /// `attachment` with an ASCII fallback and the UTF-8 name (RFC 6266).
-fn attachment(name: &str) -> String {
+pub(crate) fn attachment(name: &str) -> String {
     let ascii: String = name
         .chars()
         .map(|c| {

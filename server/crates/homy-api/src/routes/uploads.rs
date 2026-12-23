@@ -32,7 +32,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         ))
 }
 
-/// Open an upload. Videos can be up to `HOMY_MAX_VIDEO_MB`, other files `HOMY_MAX_UPLOAD_MB`.
+/// Open an upload. Videos can be up to `HOMY_MAX_VIDEO_MB`, `.homy` archives up to
+/// `HOMY_MAX_IMPORT_MB`, other files `HOMY_MAX_UPLOAD_MB`.
 #[utoipa::path(post, path = "/uploads", tag = "uploads", request_body = NewUpload,
     responses((status = 201, body = Upload)))]
 async fn create_upload(
@@ -41,7 +42,9 @@ async fn create_upload(
     Json(input): Json<NewUpload>,
 ) -> Result<(StatusCode, Json<Upload>)> {
     let mime = files::guess_mime(&input.filename, input.mime.as_deref());
-    let max = if homy_core::video::is_video(&mime) {
+    let max = if homy_core::portable::is_archive(&input.filename) {
+        s.config.max_import_bytes
+    } else if homy_core::video::is_video(&mime) {
         s.config.max_video_bytes
     } else {
         s.config.max_upload_bytes

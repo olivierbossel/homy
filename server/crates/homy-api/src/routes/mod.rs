@@ -13,6 +13,7 @@ pub mod inbox;
 pub mod instance;
 pub mod mailboxes;
 pub mod members;
+pub mod portability;
 pub mod spaces;
 pub mod storage;
 pub mod upload;

@@ -2163,6 +2163,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/current/former-spaces/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The owner exports what a former member left behind, to hand it to them. */
+        post: operations["export_former_space"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households/current/former-spaces/{id}/family": {
         parameters: {
             query?: never;
@@ -3783,6 +3800,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portability/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your exports that haven't expired (archives are kept 7 days), newest first. */
+        get: operations["list_exports"];
+        put?: never;
+        /** Export your data. A job builds the archive; poll the list until it is ready. */
+        post: operations["create_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portability/exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete one of your exports and its archive. */
+        delete: operations["delete_export"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portability/exports/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a ready export (a zip with the `.homy` extension). The link carries its own secret, so
+         *     a plain link saves it; it works until the export expires.
+         */
+        get: operations["download_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portability/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your imports, newest first, with what each one brought in. */
+        get: operations["list_imports"];
+        put?: never;
+        /** Import an uploaded archive. A job does the work; poll the list for its summary. */
+        post: operations["create_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/qr-bill/parse": {
         parameters: {
             query?: never;
@@ -4525,7 +4615,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open an upload. Videos can be up to `HOMY_MAX_VIDEO_MB`, other files `HOMY_MAX_UPLOAD_MB`. */
+        /**
+         * Open an upload. Videos can be up to `HOMY_MAX_VIDEO_MB`, `.homy` archives up to
+         *     `HOMY_MAX_IMPORT_MB`, other files `HOMY_MAX_UPLOAD_MB`.
+         */
         post: operations["create_upload"];
         delete?: never;
         options?: never;
@@ -5611,6 +5704,48 @@ export interface components {
             currency: string;
             /** Format: int64 */
             total_minor: number;
+        };
+        /** @description An export of a member's data, or of a former member's space for the owner. */
+        DataExport: {
+            /** @description Rows per table. */
+            counts: Record<string, never>;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * @description The secret of the download link, `GET /portability/exports/{id}/download?key=…`, for the
+             *     member who asked for the export.
+             */
+            download_key: string;
+            error?: string | null;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description `mine`, `everything` or `space` (a former member's, by the owner). */
+            scope: string;
+            /** Format: int64 */
+            size_bytes?: number | null;
+            /** @description `queued`, `running`, `ready` or `failed`. */
+            status: string;
+        };
+        /** @description An import of a `.homy` archive. */
+        DataImport: {
+            /** Format: date-time */
+            created_at: string;
+            error?: string | null;
+            filename: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description `queued`, `running`, `done` or `failed`. */
+            status: string;
+            /** @description `{ "imported": {table: n}, "skipped": {table: {reason: n}} }`. */
+            summary: Record<string, never>;
+            /** @description `mine` or `family`. */
+            target: string;
         };
         Decision: {
             /** @description `true` approves (and pays the reward), `false` rejects. */
@@ -7550,6 +7685,22 @@ export interface components {
             /** Format: uuid */
             user_id?: string | null;
         };
+        NewDataExport: {
+            /**
+             * @description `mine`: your own space and what you created elsewhere. `everything`: also copies of what
+             *     others share with you.
+             */
+            scope: components["schemas"]["Scope"];
+        };
+        NewDataImport: {
+            /** @description `mine` (your own space) or `family` (the household's, owners and admins). */
+            target: string;
+            /**
+             * Format: uuid
+             * @description A complete upload of the `.homy` archive (`POST /uploads`).
+             */
+            upload_id: string;
+        };
         NewDevice: {
             app_version?: string;
             name: string;
@@ -8447,6 +8598,11 @@ export interface components {
             /** Format: binary */
             file: string;
         };
+        /**
+         * @description What an export holds.
+         * @enum {string}
+         */
+        Scope: "mine" | "everything";
         SendMessage: {
             /**
              * Format: uuid
@@ -13716,6 +13872,39 @@ export interface operations {
             };
         };
     };
+    export_former_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExport"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     adopt_former_space: {
         parameters: {
             query?: never;
@@ -16655,6 +16844,163 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_exports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExport"][];
+                };
+            };
+        };
+    };
+    create_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDataExport"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExport"];
+                };
+            };
+        };
+    };
+    delete_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_export: {
+        parameters: {
+            query: {
+                /** @description The export's `download_key`. */
+                key: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_imports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataImport"][];
+                };
+            };
+        };
+    };
+    create_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDataImport"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataImport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

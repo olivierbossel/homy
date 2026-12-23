@@ -419,6 +419,7 @@ Each release is tested against databases made by every earlier release.
 | `HOMY_ADMIN_EMAILS` | none | Comma-separated emails made installation admins when they register or sign in. |
 | `HOMY_MAX_UPLOAD_MB` | `50` | Largest upload. |
 | `HOMY_MAX_VIDEO_MB` | `1024` | Largest video added to Photos. |
+| `HOMY_MAX_IMPORT_MB` | `20480` | Largest `.homy` archive a member imports (Settings → Your data). |
 | `HOMY_AI_PROVIDER` | `claude` | The server default: `claude`, `openai`, `ollama` or `off` (households can choose their own). |
 | `HOMY_AI_MODEL` | provider default | Model name. |
 | `ANTHROPIC_API_KEY` | | Server-wide Claude key. |

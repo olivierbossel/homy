@@ -2059,6 +2059,7 @@ dependencies = [
  "age",
  "argon2 0.5.3",
  "async-imap",
+ "async_zip",
  "axum",
  "base64 0.22.1",
  "bytes",

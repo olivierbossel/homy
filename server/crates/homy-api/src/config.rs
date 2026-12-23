@@ -29,6 +29,8 @@ pub struct Config {
     pub max_upload_bytes: usize,
     /// Largest accepted video in Photos (`HOMY_MAX_VIDEO_MB`), in bytes.
     pub max_video_bytes: usize,
+    /// Largest `.homy` archive imported (`HOMY_MAX_IMPORT_MB`), in bytes.
+    pub max_import_bytes: usize,
     /// Built web app to serve at `/` (the Docker image sets it). `None`: API only.
     pub web_dir: Option<PathBuf>,
     /// Telegram Bot API and WhatsApp Graph API bases (overridable for tests).
@@ -138,6 +140,12 @@ impl Config {
                 .map_err(|_| ConfigError::Invalid("HOMY_MAX_VIDEO_MB", v.clone()))?,
             None => 1024,
         };
+        let max_import_mb: usize = match non_empty("HOMY_MAX_IMPORT_MB") {
+            Some(v) => v
+                .parse()
+                .map_err(|_| ConfigError::Invalid("HOMY_MAX_IMPORT_MB", v.clone()))?,
+            None => 20 * 1024,
+        };
         let job_retry_secs: u64 = match non_empty("HOMY_JOB_RETRY_SECS") {
             Some(v) => v
                 .parse()
@@ -176,6 +184,7 @@ impl Config {
                 .collect(),
             max_upload_bytes: max_upload_mb * 1024 * 1024,
             max_video_bytes: max_video_mb.max(max_upload_mb) * 1024 * 1024,
+            max_import_bytes: max_import_mb.max(max_upload_mb) * 1024 * 1024,
             web_dir: non_empty("HOMY_WEB_DIR").map(PathBuf::from),
             channels: homy_core::channels::Apis {
                 telegram: non_empty("HOMY_TELEGRAM_API")

@@ -327,6 +327,57 @@ pub async fn take(
     })
 }
 
+/// Take a complete upload as a file: check its size and SHA-256 while reading it, move it to
+/// `dest` and return its name. For large uploads (archives) that shouldn't be held in memory.
+pub async fn take_file(
+    db: &PgPool,
+    storage: &Stores,
+    household_id: Uuid,
+    user_id: Uuid,
+    id: Uuid,
+    dest: &std::path::Path,
+) -> Result<String> {
+    use tokio::io::AsyncReadExt;
+    let up = get(db, household_id, user_id, id).await?;
+    if up.offset < up.size {
+        return Err(Error::Conflict(format!(
+            "the upload has {} of {} bytes",
+            up.offset, up.size
+        )));
+    }
+    let src = path(storage, id);
+    let mut file = tokio::fs::File::open(&src).await.map_err(Error::internal)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut size = 0i64;
+    loop {
+        let n = file.read(&mut buf).await.map_err(Error::internal)?;
+        if n == 0 {
+            break;
+        }
+        size += n as i64;
+        hasher.update(&buf[..n]);
+    }
+    drop(file);
+    let sha = format!("{:x}", hasher.finalize());
+    if size != up.size || sha != up.sha256 {
+        remove(db, storage, id).await?;
+        return Err(Error::validation(
+            "the file received doesn't match its SHA-256: send it again",
+        ));
+    }
+    if let Some(parent) = dest.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(Error::internal)?;
+    }
+    tokio::fs::rename(&src, dest)
+        .await
+        .map_err(Error::internal)?;
+    remove(db, storage, id).await?;
+    Ok(up.filename)
+}
+
 /// Cancel an upload of this member.
 pub async fn cancel(
     db: &PgPool,

@@ -922,20 +922,20 @@ fn bind_data<'q>(
 
 async fn insert(
     tx: &mut Transaction<'_, Postgres>,
-    household_id: Uuid,
+    v: &Viewer,
     book: &AddressBook,
     id: Uuid,
     uid: &str,
     d: &Data,
 ) -> Result<()> {
-    insert_named(tx, household_id, book, id, uid, d, None, None).await
+    insert_named(tx, v, book, id, uid, d, None, None).await
 }
 
 /// [`insert`] with a CardDAV resource name (else `<id>.vcf`) and the card the client sent.
 #[allow(clippy::too_many_arguments)]
 async fn insert_named(
     tx: &mut Transaction<'_, Postgres>,
-    household_id: Uuid,
+    v: &Viewer,
     book: &AddressBook,
     id: Uuid,
     uid: &str,
@@ -945,18 +945,19 @@ async fn insert_named(
 ) -> Result<()> {
     let sql = format!(
         "INSERT INTO contacts (id, household_id, address_book_id, space_id, uid, dav_name, vcard,
-                               {DATA_COLUMNS})
-         VALUES ($1, $2, $3, $4, $5, $6, $7, {})",
-        data_params(8)
+                               created_by, {DATA_COLUMNS})
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, {})",
+        data_params(9)
     );
     let q = sqlx::query(&sql)
         .bind(id)
-        .bind(household_id)
+        .bind(v.household_id)
         .bind(book.id)
         .bind(book.space_id)
         .bind(uid)
         .bind(dav_name)
-        .bind(vcard);
+        .bind(vcard)
+        .bind(v.user_id);
     bind_data(q, d).execute(&mut **tx).await?;
     Ok(())
 }
@@ -982,15 +983,7 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewContact) -> Result<Contac
     check_member_free(db, book.id, d.user_id, None).await?;
     let id = new_id();
     let mut tx = db.begin().await?;
-    insert(
-        &mut tx,
-        v.household_id,
-        &book,
-        id,
-        &format!("{id}@homy"),
-        &d,
-    )
-    .await?;
+    insert(&mut tx, v, &book, id, &format!("{id}@homy"), &d).await?;
     tx.commit().await?;
     get(db, v, id).await
 }
@@ -1140,15 +1133,7 @@ pub async fn copy(db: &PgPool, v: &Viewer, id: Uuid, to: Uuid) -> Result<Contact
     }
     let new = new_id();
     let mut tx = db.begin().await?;
-    insert(
-        &mut tx,
-        v.household_id,
-        &book,
-        new,
-        &format!("{new}@homy"),
-        &d,
-    )
-    .await?;
+    insert(&mut tx, v, &book, new, &format!("{new}@homy"), &d).await?;
     sqlx::query(
         "INSERT INTO contact_photos (contact_id, bytes, etag)
          SELECT $2, bytes, etag FROM contact_photos WHERE contact_id = $1",
@@ -1594,7 +1579,7 @@ pub async fn import_vcard(
                 } else {
                     uid
                 };
-                insert(&mut tx, v.household_id, &book, id, &uid, &d).await?;
+                insert(&mut tx, v, &book, id, &uid, &d).await?;
                 res.created += 1;
                 id
             }

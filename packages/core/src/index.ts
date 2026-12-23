@@ -35,6 +35,7 @@ export * from "./hooks/members";
 export * from "./hooks/storage";
 export * from "./hooks/today";
 export * from "./i18n";
+export * from "./portability";
 export * from "./provider";
 export * from "./schemas";
 export * from "./session";

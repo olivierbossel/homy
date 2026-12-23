@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@homy/api-client": "workspace:*",
+    "@noble/hashes": "^2.5.1",
     "@tanstack/react-query": "^5.108.9",
     "i18next": "^27.2.16",
     "react-i18next": "^18.0.4",

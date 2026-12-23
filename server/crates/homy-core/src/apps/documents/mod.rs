@@ -670,14 +670,15 @@ pub async fn create_folder(db: &PgPool, v: &Viewer, input: NewFolder) -> Result<
     }
     let id = new_id();
     sqlx::query(
-        "INSERT INTO folders (id, household_id, parent_id, name, space_id)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO folders (id, household_id, parent_id, name, space_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(id)
     .bind(v.household_id)
     .bind(input.parent_id)
     .bind(name)
     .bind(v.resolve(db, input.space.unwrap_or_default()).await?)
+    .bind(v.user_id)
     .execute(db)
     .await?;
     get_folder(db, v, id).await

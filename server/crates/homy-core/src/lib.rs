@@ -23,6 +23,7 @@ pub mod members;
 pub mod models;
 pub mod money;
 pub mod places;
+pub mod portable;
 pub mod reader;
 pub mod scan;
 pub mod secret;

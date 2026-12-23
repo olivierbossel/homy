@@ -3,6 +3,7 @@ import {
   type SpaceInfo,
   useAdoptFormerSpace,
   useDeleteSpace,
+  useExportFormerSpace,
   useFormerSpaces,
   useMe,
   useMembers,
@@ -12,7 +13,16 @@ import {
   useSetSpaceMember,
   useSpaces,
 } from "@homy/core";
-import { LogOut, Pencil, Trash2, UserMinus, UserPlus, Users, UsersRound } from "lucide-react";
+import {
+  Download,
+  LogOut,
+  Pencil,
+  Trash2,
+  UserMinus,
+  UserPlus,
+  Users,
+  UsersRound,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -249,6 +259,7 @@ function Former({ space }: { space: FormerSpace }) {
   const { t } = useTranslation();
   const adopt = useAdoptFormerSpace();
   const purge = usePurgeFormerSpace();
+  const exportSpace = useExportFormerSpace();
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const label = t("spaces.formerItems", { name: space.name, count: space.items });
   const actions: ItemAction[] = [
@@ -258,6 +269,15 @@ function Former({ space }: { space: FormerSpace }) {
       onSelect: () =>
         adopt.mutate(space.id, {
           onSuccess: () => toast.success(t("spaces.movedToFamily")),
+          onError,
+        }),
+    },
+    {
+      label: t("spaces.exportFormer"),
+      icon: Download,
+      onSelect: () =>
+        exportSpace.mutate(space.id, {
+          onSuccess: () => toast.success(t("spaces.exportFormerStarted", { name: space.name })),
           onError,
         }),
     },

@@ -752,14 +752,15 @@ async fn edit_list(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
 pub async fn create_list(db: &PgPool, v: &Viewer, input: NewList) -> Result<ShoppingList> {
     let id = new_id();
     sqlx::query(
-        "INSERT INTO shopping_lists (id, household_id, name, position, space_id)
+        "INSERT INTO shopping_lists (id, household_id, name, position, space_id, created_by)
          VALUES ($1, $2, $3, (SELECT coalesce(max(position) + 1, 0) FROM shopping_lists
-                              WHERE household_id = $2), $4)",
+                              WHERE household_id = $2), $4, $5)",
     )
     .bind(id)
     .bind(v.household_id)
     .bind(clean_list_name(&input.name)?)
     .bind(v.resolve(db, input.space.unwrap_or_default()).await?)
+    .bind(v.user_id)
     .execute(db)
     .await?;
     one_list(db, v, id).await
