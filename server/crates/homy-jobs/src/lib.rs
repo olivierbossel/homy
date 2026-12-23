@@ -295,6 +295,10 @@ impl Worker {
             };
             let permits = Arc::new(Semaphore::new(concurrency.max(1)));
             loop {
+                // The server is shutting down.
+                if self.db.is_closed() {
+                    return;
+                }
                 // Drain due jobs while permits are available.
                 loop {
                     let Ok(permit) = permits.clone().try_acquire_owned() else {
@@ -319,7 +323,11 @@ impl Worker {
                 }
                 match listener.as_mut() {
                     Some(l) => {
-                        let _ = tokio::time::timeout(poll, l.recv()).await;
+                        // An error comes back at once (database gone): wait as without one.
+                        if let Ok(Err(e)) = tokio::time::timeout(poll, l.recv()).await {
+                            tracing::warn!("job listener: {e}");
+                            tokio::time::sleep(poll).await;
+                        }
                     }
                     None => tokio::time::sleep(poll).await,
                 }

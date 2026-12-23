@@ -146,20 +146,29 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     {
         tracing::warn!("cannot queue text layers: {e}");
     }
-    let _worker = homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2));
-    let _bots = homy_api::routes::channels::supervise(state.clone());
-    let _digests = homy_api::routes::digests::schedule(state.clone());
-    let _reminders = homy_api::routes::apps::calendar::schedule_reminders(state.clone());
-    let _calendar_sync = homy_api::routes::apps::calendar::schedule_external_sync(state.clone());
-    let _storage_checks = homy_api::routes::storage::schedule(state.clone());
-    let _job_cleanup = homy_api::routes::activity::schedule(state.clone());
-    let _mail_checks = homy_api::routes::mailboxes::schedule(state.clone());
+    let background = [
+        homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2)),
+        homy_api::routes::channels::supervise(state.clone()),
+        homy_api::routes::digests::schedule(state.clone()),
+        homy_api::routes::apps::calendar::schedule_reminders(state.clone()),
+        homy_api::routes::apps::calendar::schedule_external_sync(state.clone()),
+        homy_api::routes::storage::schedule(state.clone()),
+        homy_api::routes::activity::schedule(state.clone()),
+        homy_api::routes::mailboxes::schedule(state.clone()),
+    ];
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");
     let served = axum::serve(listener, app(state))
         .with_graceful_shutdown(shutdown())
         .await;
-    // Close connections, then stop the built-in database (dropping it runs `pg_ctl stop`).
+    // Stop the background work, close connections, then stop the built-in database (dropping
+    // it runs `pg_ctl stop`).
+    for task in &background {
+        task.abort();
+    }
+    for task in background {
+        let _ = task.await;
+    }
     opened.pool.close().await;
     drop(opened);
     served?;

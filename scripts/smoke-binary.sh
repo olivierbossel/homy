@@ -8,7 +8,11 @@ bin="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 data="$(mktemp -d)"
 port=18787
 export HOMY_DATA_DIR="$data" HOMY_BIND="127.0.0.1:$port" HOMY_ALLOW_SIGNUP=true
-unset DATABASE_URL
+# Empty, not unset: the server reads a `.env` in its folder or any parent, and never lets it
+# override a variable that is already set. Run from the data folder too, away from any `.env`.
+export DATABASE_URL=""
+unset HOMY_PG_RUNTIME
+cd "$data"
 log="$data/server.log"
 cleanup() { [ -n "${pid:-}" ] && kill "$pid" 2>/dev/null || true; }
 trap cleanup EXIT
@@ -25,6 +29,10 @@ start() {
 }
 stop() {
   kill -TERM "$pid"
+  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  if kill -0 "$pid" 2>/dev/null; then
+    tail -50 "$log"; echo "the server did not stop within 30 s of SIGTERM" >&2; exit 1
+  fi
   wait "$pid" || true
   pid=""
   if [ -f "$data/postgres/data/postmaster.pid" ]; then
@@ -34,6 +42,7 @@ stop() {
 
 "$bin" version
 start
+[ -f "$data/postgres/data/PG_VERSION" ] || { cat "$log"; echo "not on the built-in database" >&2; exit 1; }
 curl -fsS "http://127.0.0.1:$port/" | grep -qi "<!doctype html" || { echo "web app not served" >&2; exit 1; }
 curl -fsS -X POST "http://127.0.0.1:$port/api/auth/register" -H 'content-type: application/json' \
   -d '{"email":"smoke@example.com","name":"smoke","password":"correct horse battery","household_name":"Smoke"}' >/dev/null
