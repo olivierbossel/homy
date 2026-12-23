@@ -27,6 +27,8 @@ pub struct Household {
     pub name: String,
     pub currency: String,
     pub role: Role,
+    /// My profile in the household: a guest's role is always member.
+    pub profile: Profile,
     /// Apps turned on for the household, in navigation order.
     pub apps: Vec<AppId>,
     /// The apps this member can use: the household's apps minus those the owner turned off for
@@ -42,6 +44,7 @@ struct HouseholdRow {
     name: String,
     currency: String,
     role: Role,
+    profile: Profile,
     disabled_apps: Vec<String>,
     member_disabled: Vec<String>,
     apps_setup_done: bool,
@@ -55,6 +58,7 @@ impl From<HouseholdRow> for Household {
             name: r.name,
             currency: r.currency,
             role: r.role,
+            profile: r.profile,
             apps: apps.iter().collect(),
             my_apps: apps.without(&r.member_disabled).iter().collect(),
             apps_setup_done: r.apps_setup_done,
@@ -62,7 +66,7 @@ impl From<HouseholdRow> for Household {
     }
 }
 
-const HOUSEHOLD_COLUMNS: &str = "h.id, h.name, h.currency, m.role, h.disabled_apps, m.disabled_apps AS member_disabled, \
+const HOUSEHOLD_COLUMNS: &str = "h.id, h.name, h.currency, m.role, m.profile, h.disabled_apps, m.disabled_apps AS member_disabled, \
      h.apps_setup_done";
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]

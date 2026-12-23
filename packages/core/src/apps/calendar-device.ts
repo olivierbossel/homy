@@ -15,12 +15,26 @@ export interface CalendarDeviceStatus {
   lastError?: string | null;
   /** The phone's name, for its app password. */
   device?: string;
+  /** Android: the account syncs the phone's calendars. */
+  calendars?: boolean;
+  /** Android: the account syncs the phone's contacts. */
+  contacts?: boolean;
+}
+
+/** What the Homy account on the device keeps in step. */
+export interface DeviceSyncConfig {
+  serverUrl: string;
+  username: string;
+  password: string;
+  calendars: boolean;
+  contacts: boolean;
 }
 
 /**
- * Adding Homy calendars to this device's own calendar, implemented by the platform:
+ * Adding Homy calendars and contacts to this device's own apps, implemented by the platform:
  * - `android`: the `homy-calendar` plugin adds a system account that syncs both ways;
- * - `apple`: iPhone, iPad and Mac install a configuration profile the device opens.
+ * - `apple`: iPhone, iPad and Mac install a configuration profile the device opens (it carries
+ *   calendars and contacts, each when its app is on).
  */
 export interface CalendarDeviceAdapter {
   kind: "android" | "apple";
@@ -28,8 +42,8 @@ export interface CalendarDeviceAdapter {
   name(): Promise<string>;
   /** Android: whether the account is on the phone. Apple can't tell: always not connected. */
   status(): Promise<CalendarDeviceStatus>;
-  /** Android: add the account (asks for calendar access first). */
-  connect(config: { serverUrl: string; username: string; password: string }): Promise<void>;
+  /** Android: add the account, or change what it syncs (asks for calendar or contacts access). */
+  connect(config: DeviceSyncConfig): Promise<void>;
   /** Android: remove the account and its calendars from the phone. */
   disconnect(): Promise<void>;
   /** Android: sync now. */
@@ -55,7 +69,7 @@ export function useCalendarDevice(): CalendarDeviceAdapter | null {
   return useContext(CalendarDeviceContext);
 }
 
-const deviceKey = ["calendar-device", "status"] as const;
+export const deviceKey = ["calendar-device", "status"] as const;
 
 export function useCalendarDeviceStatus() {
   const device = useCalendarDevice();
@@ -88,8 +102,16 @@ export function useConnectCalendarDevice() {
         await device.open(server + link.path);
         return;
       }
+      const status = await device.status().catch(() => null);
       const created = unwrap(await api.POST("/api/calendar/app-passwords", { body: { name } }));
-      await device.connect({ serverUrl: server, username: email, password: created.secret });
+      await device.connect({
+        serverUrl: server,
+        username: email,
+        password: created.secret,
+        calendars: true,
+        // Contacts already on the phone stay.
+        contacts: !!(status?.connected && status.contacts),
+      });
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: deviceKey });
@@ -98,11 +120,28 @@ export function useConnectCalendarDevice() {
   });
 }
 
+/** Stop syncing calendars on this device; contacts, if any, keep syncing. */
 export function useDisconnectCalendarDevice() {
   const device = useCalendarDevice();
+  const api = useApi();
   const qc = useQueryClient();
+  const serverUrl = useSession((s) => s.serverUrl) ?? "";
+  const email = useMe().data?.user.email ?? "";
   return useMutation({
-    mutationFn: async () => device?.disconnect(),
+    mutationFn: async () => {
+      if (!device) return;
+      const status = await device.status().catch(() => null);
+      if (!status?.connected || !status.contacts) return device.disconnect();
+      const name = await device.name();
+      const created = unwrap(await api.POST("/api/calendar/app-passwords", { body: { name } }));
+      await device.connect({
+        serverUrl: serverUrl.replace(/\/$/, ""),
+        username: email,
+        password: created.secret,
+        calendars: false,
+        contacts: true,
+      });
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: deviceKey }),
   });
 }
@@ -113,7 +152,9 @@ export function useCalendarDeviceOffer(): boolean {
   const status = useCalendarDeviceStatus();
   const on = useAppEnabled("calendar");
   if (!device || !on) return false;
-  return device.kind === "apple" || status.data?.connected === false;
+  if (device.kind === "apple") return true;
+  // An account from before contacts sync has no flags: it syncs calendars.
+  return status.data?.connected === false || status.data?.calendars === false;
 }
 
 /** Signing out of Homy removes the account from the phone. */

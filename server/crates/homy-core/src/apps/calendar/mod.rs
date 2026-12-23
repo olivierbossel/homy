@@ -718,19 +718,23 @@ struct SubRow {
 /// dates (Invoices), renewals and cancel-by deadlines (Subscriptions) and birthdays (Contacts).
 async fn linked_items(
     db: &PgPool,
-    household_id: Uuid,
+    v: &Viewer,
+    scope: &crate::spaces::Scope,
     apps: AppSet,
     from: NaiveDate,
     to: NaiveDate,
     tz: Tz,
 ) -> Result<Vec<Occurrence>> {
+    let household_id = v.household_id;
     let mut out = Vec::new();
-    if apps.contains(AppId::Money) {
+    // Bills and renewals are the Family's.
+    if apps.contains(AppId::Money) && scope.family {
         out.extend(bill_dates(db, household_id, from, to, tz).await?);
         out.extend(subscription_dates(db, household_id, from, to, tz).await?);
     }
+    // Birthdays follow the space of their address book.
     if apps.contains(AppId::Contacts) {
-        out.extend(crate::contacts::birthday_items(db, household_id, from, to, tz).await?);
+        out.extend(crate::contacts::birthday_items(db, v, scope, from, to, tz).await?);
     }
     Ok(out)
 }
@@ -964,10 +968,7 @@ pub async fn range_in(
             });
         }
     }
-    // Bills, renewals and birthdays are the Family's.
-    if scope.family {
-        out.extend(linked_items(db, household_id, apps, q.from, q.to, tz).await?);
-    }
+    out.extend(linked_items(db, v, &scope, apps, q.from, q.to, tz).await?);
     out.sort_by(|a, b| {
         (a.date, !a.all_day, a.starts_at, &a.title).cmp(&(
             b.date,
@@ -1075,7 +1076,7 @@ pub async fn export_ics(db: &PgPool, v: &Viewer, apps: AppSet, today: NaiveDate)
     let mut out: Vec<ics::OutEvent> = events.into_iter().map(out_event).collect();
     let from = today - Days::new(31);
     let to = today + Days::new(366);
-    for m in linked_items(db, household_id, apps, from, to, chrono_tz::UTC).await? {
+    for m in linked_items(db, v, &v.scope(None), apps, from, to, chrono_tz::UTC).await? {
         let amount = m
             .amount_minor
             .zip(m.currency.as_deref())

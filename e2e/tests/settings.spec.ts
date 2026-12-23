@@ -85,6 +85,10 @@ test("a guest has no Email section and the member's household page", async ({ br
 
   await page.goto("/settings/preferences");
   await expect(mine(page).getByRole("link", { name: "Preferences" })).toBeVisible();
+  // The household switcher says Guest, not Member.
+  const switcher = page.getByRole("button", { name: /Keller/ }).first();
+  await expect(switcher).toContainText("Guest");
+  await expect(switcher).not.toContainText("Member");
   await expect(mine(page).getByRole("link", { name: "Email" })).toHaveCount(0);
   await expect(mine(page).getByRole("link", { name: "Agent & API tokens" })).toBeVisible();
   await page.goto("/settings/email");

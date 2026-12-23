@@ -6,13 +6,18 @@ TBD - created by archiving change contacts. Update Purpose after archive.
 ## Requirements
 
 ### Requirement: Address book
-Members SHALL create, search, edit and delete contacts (people and organisations) with several
-emails and phone numbers, an address, a birthday, notes, tags and a favourite flag. Contacts are
-shared by the household.
+Members SHALL create, search, edit and delete contacts (people and organisations). Every contact
+SHALL belong to one address book and be visible to whoever can see that book. A search SHALL
+match names, organisation, emails, phones and groups, in the books the member can see and
+doesn't hide.
 
 #### Scenario: Search
 - **WHEN** a member searches for "favre"
 - **THEN** the contact "Dr Anne Favre" is returned, and contacts of other households are not
+
+#### Scenario: Private contact
+- **WHEN** a member adds a contact to an address book in their own space
+- **THEN** another adult member doesn't find it, and opening it answers 404
 
 ### Requirement: Linked activity
 The server SHALL list the invoices, subscriptions, documents and upcoming events that mention a
@@ -23,13 +28,209 @@ contact's name or organisation, with the amount paid to it over the last 12 mont
 - **THEN** its activity lists both invoices and totals their amounts
 
 ### Requirement: Birthdays and vCard
-The calendar SHALL show contacts' birthdays as yearly all-day items. Members SHALL import vCard
-files (upserting by UID) and export the address book as vCard.
+The calendar SHALL show the birthdays of the contacts a member can see, in books they don't
+hide, as yearly all-day items. Members SHALL import vCard files into a book they choose (upserting
+by UID) and export one book or all the books they see as vCard.
 
 #### Scenario: Import then export
-- **WHEN** a vCard with two contacts is imported twice
-- **THEN** there are two contacts, and the export contains both `FN` lines
+- **WHEN** a vCard with two contacts is imported twice into the same book
+- **THEN** the book has two contacts, and the export contains both `FN` lines
 
 #### Scenario: Birthday item
 - **WHEN** a contact was born on 1990-03-14
 - **THEN** the calendar range for March 2027 has a `birthday` item on 2027-03-14 with age 37
+
+#### Scenario: Hidden book
+- **WHEN** a member hides the book of a contact with a birthday
+- **THEN** that birthday leaves their calendar but stays in the other members'
+
+### Requirement: Address books
+Members SHALL be able to create several address books, each with a name, a color and a space:
+their own or the Family's. Each space SHALL have a default book, used when a contact names a
+space but no book; a default book SHALL NOT be deleted. Deleting a book SHALL delete its
+contacts. Existing contacts SHALL move to the Family default book.
+
+#### Scenario: Contact by space
+- **WHEN** a client creates a contact with `space: mine` and no book
+- **THEN** the contact is in the member's default book
+
+#### Scenario: Delete the default
+- **WHEN** a member deletes a default address book
+- **THEN** the server answers 400
+
+### Requirement: Who manages address books
+Every member SHALL be able to create, change and delete address books in their own space. Only
+the owner and admins SHALL create, change, delete or move Family books; every member SHALL still
+see Family books and add, change and delete contacts in them.
+
+#### Scenario: Member adds a Family book
+- **WHEN** a member who is not an admin creates an address book in the Family space
+- **THEN** the server answers 403
+
+#### Scenario: Member edits a Family contact
+- **WHEN** a member who is not an admin changes a contact in a Family book
+- **THEN** the change is saved
+
+### Requirement: Hidden address books
+A member SHALL be able to hide an address book from their own view; the contact list SHALL
+leave out hidden books for that member only.
+
+#### Scenario: Hide the Family book
+- **WHEN** a member hides the Family book
+- **THEN** its contacts leave their list but stay in the other members'
+
+### Requirement: Agent access per address book
+Each address book SHALL have an agent access level: none, read or write (read by default). The
+assistant, the MCP endpoint and chat channels SHALL only read contacts of books with read or
+write access, and SHALL only create or change contacts in books with write access.
+
+#### Scenario: Book closed to agents
+- **WHEN** a book has agent access none and an agent searches contacts over MCP
+- **THEN** its contacts are not in the result
+
+#### Scenario: Read-only book
+- **WHEN** an agent calls `add_contact` for a book with read access
+- **THEN** the call fails and no contact is created
+
+### Requirement: Contact fields
+A contact SHALL carry a structured name (prefix, given, middle, family, suffix), a nickname,
+phonetic given and family names, an organisation, a job title and a department. It SHALL also
+carry labeled lists of phones, emails, postal addresses (street, city, region, postal code,
+country), websites, messaging and social profiles, related people and dates. On top of these: a
+birthday, notes, groups, and a favourite flag. These fields SHALL round-trip through vCard 3.0
+and 4.0, including Apple's `X-ABLabel` labels.
+
+#### Scenario: Labeled phone
+- **WHEN** a member saves a phone `+41 79 123 45 67` labeled "mobile" and imports a vCard with
+  `item1.TEL:+41 21 555 00 00` and `item1.X-ABLabel:Cabinet`
+- **THEN** the contact shows both numbers with their labels, and the export writes them back
+
+### Requirement: Contact photos
+A member SHALL be able to set, replace and remove a contact's photo. The server SHALL store it
+as a square JPEG of at most 512 px, serve it with an ETag, and carry it in vCard import and
+export.
+
+#### Scenario: Upload a photo
+- **WHEN** a member uploads a 3000×2000 photo for a contact
+- **THEN** the contact's photo is a 512×512 JPEG and the contact list shows it
+
+#### Scenario: Photo in a vCard
+- **WHEN** a vCard with an inline `PHOTO` is imported
+- **THEN** the contact has that photo
+
+### Requirement: Household member link
+A contact SHALL be linkable to a member of the household, at most once per address book.
+
+#### Scenario: Link a member
+- **WHEN** a member links a contact to another member of the household
+- **THEN** the contact shows that it is a household member, and linking a second contact of the
+  same book to that member is refused
+
+### Requirement: Duplicates and merge
+The app SHALL list likely duplicates among the contacts a member can change: the same email, the
+same phone number (digits only), or very similar names. A member SHALL merge them into one
+contact. The kept contact keeps its own values and takes the others' values where it has none.
+Phones, emails, addresses, websites, profiles, related people, dates and groups SHALL be
+combined. The merged contacts SHALL be deleted.
+
+#### Scenario: Same email
+- **WHEN** two contacts in the Family book share `anne@favre.ch`
+- **THEN** they are listed as duplicates, and merging them leaves one contact with both phone
+  numbers
+
+### Requirement: Copy and move
+A member SHALL copy or move a contact to another address book they can write.
+
+#### Scenario: Move to Mine
+- **WHEN** a member moves a Family contact to their own book
+- **THEN** other members no longer see it
+
+### Requirement: Share a contact
+A member SHALL download one contact as a vCard file and show it as a QR code that a phone camera
+can add.
+
+#### Scenario: Share as a file
+- **WHEN** a member shares a contact
+- **THEN** they get a `.vcf` with that contact only, including its photo
+
+### Requirement: CardDAV access
+The server SHALL serve each member's visible address books over CardDAV at `/dav/addressbooks/`,
+with discovery at `/.well-known/carddav` and through `addressbook-home-set` on the principal.
+Clients SHALL be able to list the books, read the contacts, create, change and delete them with
+ETag preconditions, and sync with `sync-collection`. Any change made in Homy (the app, the
+assistant, a merge, a move, a photo) SHALL appear in the next sync. When the Contacts app is off,
+the CardDAV paths SHALL answer 404 while CalDAV keeps working.
+
+#### Scenario: Phone adds a contact
+- **WHEN** a CardDAV client PUTs a new card to the Family book with `If-None-Match: *`
+- **THEN** the server answers 201 with an ETag, and the contact is in every member's list
+
+#### Scenario: Stale write
+- **WHEN** a client PUTs a card with an `If-Match` ETag that is no longer current
+- **THEN** the server answers 412 and the contact is unchanged
+
+#### Scenario: Sync after an edit in Homy
+- **WHEN** a member renames a contact in the app after a client synced
+- **THEN** a `sync-collection` with the client's token lists that contact with a new ETag
+
+#### Scenario: Another member's book
+- **WHEN** a client asks for an address book in another member's own space
+- **THEN** the server answers 404
+
+#### Scenario: Read-only book
+- **WHEN** a client PUTs a card to a read-only book
+- **THEN** the server answers 403
+
+#### Scenario: Contacts off
+- **WHEN** the household turns Contacts off
+- **THEN** `/dav/addressbooks/` answers 404 and the principal no longer lists an address book home
+
+### Requirement: Contact data round trip
+Properties a contacts app sends that Homy doesn't model SHALL be kept and served back, also after
+the contact is changed in Homy. Homy-only fields (favorite, household member link) SHALL survive a
+client's write. A card without a photo SHALL remove the contact's photo, unless it has a photo
+Homy can't read.
+
+#### Scenario: Unknown property survives an edit in Homy
+- **WHEN** a client PUTs a card with `X-CUSTOM:1` and a member then changes its phone in the app
+- **THEN** a GET returns the new phone and `X-CUSTOM:1`
+
+### Requirement: Contact groups over CardDAV
+Apple group cards (`X-ADDRESSBOOKSERVER-KIND:group`) SHALL map to the contacts' groups: a group
+card's members get the group, others in the book lose it, and a renamed group is renamed on its
+members. A group card SHALL list the book's contacts that have its group, also after groups change
+in Homy.
+
+#### Scenario: Group made on a Mac
+- **WHEN** a client PUTs a group card "School" listing two contacts' UIDs
+- **THEN** both contacts have the group "School" in Homy
+
+#### Scenario: Group changed in Homy
+- **WHEN** a member adds "School" to a third contact in the app
+- **THEN** the next sync lists the group card with a new ETag, and its members include the third contact
+
+### Requirement: Contacts device setup
+Adding Homy to a device SHALL include the member's address books when Contacts is on: the Apple
+profile SHALL carry a CardDAV account next to the CalDAV one, under one app password, and the
+Android "Homy" account SHALL sync the phone's contacts both ways, one group per address book.
+
+#### Scenario: Apple profile with contacts
+- **WHEN** a member with Calendar and Contacts on opens a profile link
+- **THEN** the profile has a CalDAV and a CardDAV account for their email and one new app password
+
+#### Scenario: Contacts only
+- **WHEN** Calendar is off and Contacts is on
+- **THEN** the profile link can be made from Contacts and has only the CardDAV account
+
+#### Scenario: Android contacts
+- **WHEN** a member adds Homy contacts on Android
+- **THEN** the Homy account syncs their address books, and contacts edited in the phone's contacts app sync back
+
+### Requirement: Contacts device setup offer
+When Contacts is on and the device can add contacts, the Contacts page SHALL offer it once. The
+member SHALL be able to dismiss it, and the Contacts Sync dialog SHALL always offer it with the
+server address, the username and app passwords.
+
+#### Scenario: Dismiss
+- **WHEN** the member dismisses the offer
+- **THEN** it doesn't come back on that device

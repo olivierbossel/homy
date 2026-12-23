@@ -756,7 +756,7 @@ async fn apple_profile_links_work_once(db: PgPool) {
         404
     );
 
-    // Expired links and links of a member without Calendar don't work either.
+    // Expired links and links of a member without Calendar or Contacts don't work either.
     let r = send(
         &app,
         "POST",
@@ -786,7 +786,7 @@ async fn apple_profile_links_work_once(db: PgPool) {
         "PUT",
         "/api/households/current/apps",
         Some(&t),
-        Some(json!({"enabled": ["contacts"]})),
+        Some(json!({"enabled": ["shopping"]})),
     )
     .await;
     assert!(r.status < 300, "{:?}", r.json);

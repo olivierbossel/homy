@@ -3141,6 +3141,124 @@
         }
       }
     },
+    "/api/contact-books": {
+      "get": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "The address books the member can see: the Family's and their own.",
+        "operationId": "list_books",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AddressBook"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Create an address book. Family books are for the owner and admins.",
+        "operationId": "create_book",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAddressBook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressBook"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contact-books/{id}": {
+      "delete": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Delete an address book and its contacts.",
+        "operationId": "delete_book",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Rename, recolor, change agent access, move or hide an address book.",
+        "operationId": "update_book",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAddressBook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressBook"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts": {
       "get": {
         "tags": [
@@ -3151,7 +3269,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Matches name, organisation, emails, phones and tags.",
+            "description": "Matches names, organisation, emails, phones and groups.",
             "required": false,
             "schema": {
               "type": "string"
@@ -3164,6 +3282,25 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "address_book_id",
+            "in": "query",
+            "description": "Only this book (even if hidden); otherwise every visible book the member doesn't hide.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Only contacts in this group.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3212,13 +3349,157 @@
         }
       }
     },
+    "/api/contacts/app-passwords": {
+      "get": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "My app passwords for contacts and calendar apps (CardDAV and CalDAV), without their secrets.",
+        "operationId": "contacts_app_passwords",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiToken"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Create an app password: sign in to CardDAV (and CalDAV) with your email and it. Shown once.",
+        "operationId": "create_contacts_app_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAppPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/app-passwords/{id}": {
+      "delete": {
+        "tags": [
+          "contacts"
+        ],
+        "operationId": "revoke_contacts_app_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/contacts/devices/profile": {
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "A one-use link to an Apple configuration profile that adds my address books (and calendars,\nwhen Calendar is on) to an iPhone, iPad or Mac.",
+        "operationId": "create_contacts_device_profile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDeviceProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceProfileLink"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/duplicates": {
+      "get": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Contacts that look like the same person (same email, phone or a very similar name), in the\nbooks the member can change.",
+        "operationId": "contact_duplicates",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactDuplicates"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/export.vcf": {
       "get": {
         "tags": [
           "contacts"
         ],
-        "summary": "Every contact as a vCard 3.0 file.",
+        "summary": "Contacts as a vCard 3.0 file.",
         "operationId": "export_contacts",
+        "parameters": [
+          {
+            "name": "address_book_id",
+            "in": "query",
+            "description": "The address book; defaults to the Family default book (import) or every book the member\nsees and doesn't hide (export).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -3238,8 +3519,20 @@
         "tags": [
           "contacts"
         ],
-        "summary": "Import a .vcf file; contacts with a known UID are updated.",
+        "summary": "Import a .vcf file into an address book; contacts with a known UID are updated.",
         "operationId": "import_contacts",
+        "parameters": [
+          {
+            "name": "address_book_id",
+            "in": "query",
+            "description": "The address book; defaults to the Family default book (import) or every book the member\nsees and doesn't hide (export).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -3260,6 +3553,71 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/contacts/merge": {
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Merge contacts of one address book into one; the others are deleted.",
+        "operationId": "merge_contacts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeContacts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/profile/{file}": {
+      "get": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "The configuration profile behind a link; makes its app password. No session needed.",
+        "operationId": "contacts_device_profile",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/x-apple-aspen-config": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -3391,6 +3749,235 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ContactActivity"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/copy": {
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Copy a contact, with its photo, to another address book.",
+        "operationId": "copy_contact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/move": {
+      "post": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Move a contact to another address book.",
+        "operationId": "move_contact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/photo": {
+      "get": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "The contact's photo: a square JPEG of at most 512 px.",
+        "operationId": "contact_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Set or replace the contact's photo.",
+        "operationId": "set_contact_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "Remove the contact's photo.",
+        "operationId": "delete_contact_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/vcard": {
+      "get": {
+        "tags": [
+          "contacts"
+        ],
+        "summary": "One contact as a vCard 3.0 file, with its photo.",
+        "operationId": "contact_vcard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/vcard": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -11706,6 +12293,102 @@
           }
         }
       },
+      "AddressBook": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "source",
+          "agent_access",
+          "is_default",
+          "position",
+          "hidden",
+          "read_only",
+          "count",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The external account it comes from (`None` for a book on Homy)."
+          },
+          "agent_access": {
+            "type": "string",
+            "description": "`none`, `read` or `write`."
+          },
+          "color": {
+            "type": "string",
+            "description": "One of `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red`, `pink`."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many contacts it holds."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden from the requesting member's view."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "The book contacts of its space go to when no book is named. It can't be deleted."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member whose own book it is; `None` for a Family book."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "Nobody can change its contacts in Homy."
+          },
+          "source": {
+            "type": "string",
+            "description": "`local`, or where an external book comes from (`carddav`, `google`, `microsoft`)."
+          },
+          "sync_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "synced_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "AgentAccess": {
         "type": "string",
         "description": "What agents (the assistant, MCP clients and chat channels) may do with a calendar.",
@@ -13366,13 +14049,28 @@
         "type": "object",
         "required": [
           "id",
+          "address_book_id",
           "uid",
           "kind",
           "name",
+          "prefix",
+          "given_name",
+          "middle_name",
+          "family_name",
+          "suffix",
+          "nickname",
+          "phonetic_given",
+          "phonetic_family",
           "organization",
+          "department",
+          "job_title",
           "emails",
           "phones",
-          "address",
+          "urls",
+          "addresses",
+          "profiles",
+          "related",
+          "dates",
           "notes",
           "tags",
           "favorite",
@@ -13380,8 +14078,15 @@
           "updated_at"
         ],
         "properties": {
-          "address": {
-            "type": "string"
+          "address_book_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostalAddress"
+            }
           },
           "birthday": {
             "type": [
@@ -13395,24 +14100,50 @@
             "type": "string",
             "format": "date-time"
           },
+          "dates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactDate"
+            }
+          },
+          "department": {
+            "type": "string"
+          },
           "emails": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "$ref": "#/components/schemas/Labeled"
+            },
+            "description": "The first of each list is the preferred one."
+          },
+          "family_name": {
+            "type": "string"
           },
           "favorite": {
             "type": "boolean"
+          },
+          "given_name": {
+            "type": "string"
           },
           "id": {
             "type": "string",
             "format": "uuid"
           },
+          "job_title": {
+            "type": "string"
+          },
           "kind": {
             "type": "string",
             "description": "`person` or `organization`."
           },
+          "middle_name": {
+            "type": "string"
+          },
           "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "nickname": {
             "type": "string"
           },
           "notes": {
@@ -13420,19 +14151,60 @@
           },
           "organization": {
             "type": "string",
-            "description": "For people: where they work or which practice they belong to."
+            "description": "For people: where they work."
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The book's owner: `None` for a Family book."
           },
           "phones": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Labeled"
             }
+          },
+          "phonetic_family": {
+            "type": "string"
+          },
+          "phonetic_given": {
+            "type": "string"
+          },
+          "photo_etag": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Changes when the photo does; `None` without a photo."
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactProfile"
+            },
+            "description": "Messaging accounts and social profiles."
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Related"
+            }
+          },
+          "suffix": {
+            "type": "string"
           },
           "tags": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Groups (vCard CATEGORIES)."
           },
           "uid": {
             "type": "string"
@@ -13440,6 +14212,20 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The household member this contact is."
           }
         }
       },
@@ -13487,6 +14273,70 @@
             "items": {
               "$ref": "#/components/schemas/LinkedSubscription"
             }
+          }
+        }
+      },
+      "ContactDate": {
+        "type": "object",
+        "description": "An anniversary or another date to remember; year 1604 means no year.",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "ContactDuplicates": {
+        "type": "object",
+        "description": "Contacts that look like the same person.",
+        "required": [
+          "contacts"
+        ],
+        "properties": {
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Contact"
+            }
+          }
+        }
+      },
+      "ContactProfile": {
+        "type": "object",
+        "description": "A messaging account or social profile.",
+        "required": [
+          "service",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string",
+            "description": "`skype`, `signal`, `telegram`, `whatsapp`, `x`, `linkedin`… or any name."
+          },
+          "value": {
+            "type": "string",
+            "description": "The handle or the profile's address."
+          }
+        }
+      },
+      "ContactTarget": {
+        "type": "object",
+        "required": [
+          "address_book_id"
+        ],
+        "properties": {
+          "address_book_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -15511,6 +16361,7 @@
           "name",
           "currency",
           "role",
+          "profile",
           "apps",
           "my_apps",
           "apps_setup_done"
@@ -15543,6 +16394,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile",
+            "description": "My profile in the household: a guest's role is always member."
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -16408,6 +17263,21 @@
           "running": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Labeled": {
+        "type": "object",
+        "description": "A phone number, email address or website, with its label. Clients may also send a plain\nstring, which has no label.",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
           }
         }
       },
@@ -17792,6 +18662,28 @@
           }
         }
       },
+      "MergeContacts": {
+        "type": "object",
+        "required": [
+          "keep",
+          "merge"
+        ],
+        "properties": {
+          "keep": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The contact that stays."
+          },
+          "merge": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Contacts merged into it, then deleted."
+          }
+        }
+      },
       "MergeMerchant": {
         "type": "object",
         "required": [
@@ -18273,6 +19165,46 @@
           }
         }
       },
+      "NewAddressBook": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "agent_access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentAccess",
+                "description": "Defaults to `read`."
+              }
+            ]
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to `blue`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to the Family space."
+              }
+            ]
+          }
+        }
+      },
       "NewAlbum": {
         "type": "object",
         "required": [
@@ -18543,12 +19475,20 @@
       },
       "NewContact": {
         "type": "object",
-        "required": [
-          "name"
-        ],
         "properties": {
-          "address": {
-            "type": "string"
+          "address_book_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The book; defaults to the default book of `space`."
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostalAddress"
+            }
           },
           "birthday": {
             "type": [
@@ -18557,14 +19497,32 @@
             ],
             "format": "date"
           },
+          "dates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactDate"
+            }
+          },
+          "department": {
+            "type": "string"
+          },
           "emails": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Labeled"
             }
+          },
+          "family_name": {
+            "type": "string"
           },
           "favorite": {
             "type": "boolean"
+          },
+          "given_name": {
+            "type": "string"
+          },
+          "job_title": {
+            "type": "string"
           },
           "kind": {
             "type": [
@@ -18573,7 +19531,14 @@
             ],
             "description": "`person` (default) or `organization`."
           },
+          "middle_name": {
+            "type": "string"
+          },
           "name": {
+            "type": "string",
+            "description": "Built from the other names when empty."
+          },
+          "nickname": {
             "type": "string"
           },
           "notes": {
@@ -18585,14 +19550,62 @@
           "phones": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Labeled"
             }
+          },
+          "phonetic_family": {
+            "type": "string"
+          },
+          "phonetic_given": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactProfile"
+            }
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Related"
+            }
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to the Family space."
+              }
+            ]
+          },
+          "suffix": {
+            "type": "string"
           },
           "tags": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -19926,21 +20939,14 @@
       },
       "PhotoForm": {
         "type": "object",
-        "description": "Multipart upload form.",
         "required": [
           "file"
         ],
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary"
-          },
-          "space": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`mine` or `family` (default: the member's preference)."
+            "format": "binary",
+            "description": "An image (JPEG, PNG, WebP or HEIC); it is cropped to a square."
           }
         }
       },
@@ -20339,6 +21345,31 @@
           }
         }
       },
+      "PostalAddress": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "locality": {
+            "type": "string",
+            "description": "City."
+          },
+          "postal_code": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string",
+            "description": "State, canton or province."
+          },
+          "street": {
+            "type": "string"
+          }
+        }
+      },
       "Preferences": {
         "type": "object",
         "description": "A member's own settings; they follow them across devices and into chat.",
@@ -20546,6 +21577,29 @@
             "type": "string"
           },
           "password": {
+            "type": "string"
+          }
+        }
+      },
+      "Related": {
+        "type": "object",
+        "description": "Someone related to the contact (spouse, child, assistant…).",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The contact it is, when it is one in Homy."
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -22460,6 +23514,58 @@
           }
         }
       },
+      "UpdateAddressBook": {
+        "type": "object",
+        "properties": {
+          "agent_access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentAccess"
+              }
+            ]
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hide it from (or show it in) the requesting member's view."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Move it, with its contacts, to the member's own space or to the Family's."
+              }
+            ]
+          }
+        }
+      },
       "UpdateAlbum": {
         "type": "object",
         "properties": {
@@ -22673,13 +23779,16 @@
       },
       "UpdateContact": {
         "type": "object",
-        "description": "Partial update; `birthday: null` clears it.",
+        "description": "Partial update; `birthday: null` and `user_id: null` clear them. Lists replace the whole list.",
         "properties": {
-          "address": {
+          "addresses": {
             "type": [
-              "string",
+              "array",
               "null"
-            ]
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PostalAddress"
+            }
           },
           "birthday": {
             "type": [
@@ -22688,18 +23797,51 @@
             ],
             "format": "date"
           },
+          "dates": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContactDate"
+            }
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "emails": {
             "type": [
               "array",
               "null"
             ],
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Labeled"
             }
+          },
+          "family_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "favorite": {
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "given_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "job_title": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -22709,7 +23851,19 @@
               "null"
             ]
           },
+          "middle_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nickname": {
             "type": [
               "string",
               "null"
@@ -22733,8 +23887,50 @@
               "null"
             ],
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Labeled"
             }
+          },
+          "phonetic_family": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phonetic_given": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profiles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContactProfile"
+            }
+          },
+          "related": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Related"
+            }
+          },
+          "suffix": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tags": {
             "type": [
@@ -22744,6 +23940,22 @@
             "items": {
               "type": "string"
             }
+          },
+          "urls": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Labeled"
+            }
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },

@@ -157,6 +157,9 @@ export function HouseholdSwitcher() {
   const switchTo = useSwitchHousehold();
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"new" | "join" | null>(null);
+  // A guest's role is member: say guest instead.
+  const roleLabel = (h: { role: string; profile: string }) =>
+    h.profile === "guest" ? t("members.guest") : t(`roles.${h.role}`);
   if (!me || !current) return <div className="h-12" />;
   return (
     <>
@@ -167,9 +170,7 @@ export function HouseholdSwitcher() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{current.name}</span>
-            <span className="block text-xs text-muted-foreground">
-              {t(`roles.${current.role}`)}
-            </span>
+            <span className="block text-xs text-muted-foreground">{roleLabel(current)}</span>
           </span>
           <ChevronsUpDown className="size-4 text-muted-foreground" />
         </DropdownMenuTrigger>
@@ -185,7 +186,7 @@ export function HouseholdSwitcher() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{h.name}</span>
-                <span className="block text-xs text-muted-foreground">{t(`roles.${h.role}`)}</span>
+                <span className="block text-xs text-muted-foreground">{roleLabel(h)}</span>
               </span>
               {h.id === current.id && <Check className="size-4" />}
             </DropdownMenuItem>

@@ -362,6 +362,12 @@ pub fn item_links(tool: &str, content: &str) -> Vec<ItemLink> {
         "contact_details" => one("contact", &v["contact"], "id", "name", None)
             .into_iter()
             .collect(),
+        "add_contact" => one("contact", &v["created"], "id", "name", None)
+            .into_iter()
+            .collect(),
+        "update_contact" => one("contact", &v["updated"], "id", "name", None)
+            .into_iter()
+            .collect(),
         "shopping_list" | "add_shopping_items" => one("list", &v, "list_id", "list", None)
             .into_iter()
             .collect(),
@@ -795,11 +801,11 @@ mod tests {
     #[test]
     fn tool_names_are_unique_and_schemas_are_objects() {
         let t = tools(AppSet::all(), true);
-        assert_eq!(t.len(), 28);
+        assert_eq!(t.len(), 31);
         let none = tools(AppSet::none(), true);
         assert_eq!(none.len(), 1);
         let read_only = tools(AppSet::all(), false);
-        assert_eq!(read_only.len(), 19);
+        assert_eq!(read_only.len(), 20);
         assert!(read_only.iter().all(|t| !apps::is_write(&t.name)));
         for app in AppId::ALL {
             assert!(

@@ -15,6 +15,9 @@ data class RemoteCalendar(
     val writable: Boolean,
 )
 
+/** An address book on the server. */
+data class RemoteBook(val href: String, val name: String, val writable: Boolean)
+
 /** An object's href and ETag. */
 data class Etagged(val href: String, val etag: String?)
 
@@ -24,10 +27,24 @@ data class Changes(val changed: List<Etagged>, val deleted: List<String>, val to
 /** An object's href, ETag and iCalendar text. */
 data class Fetched(val href: String, val etag: String?, val data: String)
 
-/** CalDAV request bodies and multistatus parsing; no network, so it is unit tested. */
+/** CalDAV and CardDAV request bodies and multistatus parsing; no network, so it is unit tested. */
 object Dav {
     const val DAV = "DAV:"
     const val CALDAV = "urn:ietf:params:xml:ns:caldav"
+    const val CARDDAV = "urn:ietf:params:xml:ns:carddav"
+
+    const val PROPFIND_BOOKS = """<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:">
+  <d:prop><d:resourcetype/><d:displayname/><d:current-user-privilege-set/></d:prop>
+</d:propfind>"""
+
+    fun cardMultiget(hrefs: List<String>): String = buildString {
+        append("""<?xml version="1.0" encoding="utf-8"?>""")
+        append("""<card:addressbook-multiget xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav">""")
+        append("<d:prop><d:getetag/><card:address-data/></d:prop>")
+        for (h in hrefs) append("<d:href>").append(esc(h)).append("</d:href>")
+        append("</card:addressbook-multiget>")
+    }
     const val APPLE = "http://apple.com/ns/ical/"
 
     const val PROPFIND_CALENDARS = """<?xml version="1.0" encoding="utf-8"?>
@@ -118,6 +135,20 @@ object Dav {
         )
     }
 
+    fun parseBooks(xml: String): List<RemoteBook> = responses(xml).mapNotNull { r ->
+        val type = r.prop(DAV, "resourcetype") ?: return@mapNotNull null
+        if (type.child(CARDDAV, "addressbook") == null) return@mapNotNull null
+        val privileges = r.prop(DAV, "current-user-privilege-set")
+        val writable = privileges == null || listOf("write", "write-content", "all").any {
+            privileges.descendants(DAV, it).isNotEmpty()
+        }
+        RemoteBook(
+            href = r.href,
+            name = r.prop(DAV, "displayname")?.textContent?.trim().orEmpty().ifEmpty { "Homy" },
+            writable = writable,
+        )
+    }
+
     fun parseChanges(xml: String): Changes {
         val root = parse(xml)
         val changed = ArrayList<Etagged>()
@@ -130,7 +161,8 @@ object Dav {
     }
 
     fun parseMultiget(xml: String): List<Fetched> = responses(xml).mapNotNull { r ->
-        val data = r.prop(CALDAV, "calendar-data")?.textContent ?: return@mapNotNull null
+        val data = (r.prop(CALDAV, "calendar-data") ?: r.prop(CARDDAV, "address-data"))?.textContent
+            ?: return@mapNotNull null
         Fetched(r.href, r.prop(DAV, "getetag")?.textContent?.trim(), data)
     }
 

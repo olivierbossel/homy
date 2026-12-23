@@ -289,8 +289,15 @@ async fn range(ctx: &ToolCtx<'_>, from: NaiveDate, to: NaiveDate) -> Result<Vec<
         false,
     )
     .await?;
+    // Birthdays of contacts in address books closed to agents stay out.
+    let closed = if ctx.apps.contains(crate::apps::AppId::Contacts) {
+        crate::contacts::closed_to_agents(ctx.db, &ctx.viewer).await?
+    } else {
+        vec![]
+    };
     Ok(items
         .iter()
+        .filter(|o| !(o.kind == "birthday" && closed.contains(&o.ref_id)))
         .map(|o| occurrence_json(o, ctx.tz, &cals))
         .collect())
 }

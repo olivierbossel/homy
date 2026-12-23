@@ -1,5 +1,5 @@
-//! Apple configuration profiles (`.mobileconfig`) that add a member's calendars to an iPhone, iPad
-//! or Mac as a CalDAV account. The app asks for a one-use link; opening it (in Safari or System
+//! Apple configuration profiles (`.mobileconfig`) that add a member's calendars (CalDAV) and
+//! address books (CardDAV) to an iPhone, iPad or Mac, each when its app is on. The app asks for a one-use link; opening it (in Safari or System
 //! Settings, without the app's session) makes the app password and returns the profile.
 
 use chrono::{Duration, Utc};
@@ -51,8 +51,8 @@ pub async fn create_link(
     Ok(token)
 }
 
-/// Use a link: once, before it expires, while the member still has Calendar. Makes the app
-/// password and returns the profile.
+/// Use a link: once, before it expires, while the member still has Calendar or Contacts. Makes
+/// the app password and returns the profile.
 pub async fn redeem(db: &PgPool, token: &str) -> Result<String> {
     let row: Option<(Uuid, Uuid, Uuid, String, String)> = sqlx::query_as(
         "UPDATE calendar_profile_links SET used_at = now()
@@ -65,7 +65,11 @@ pub async fn redeem(db: &PgPool, token: &str) -> Result<String> {
     let (link_id, hid, user_id, name, server_url) =
         row.ok_or_else(|| Error::not_found("profile link"))?;
     let ctx = members::context(db, hid, user_id).await?;
-    ctx.apps.require(crate::apps::AppId::Calendar)?;
+    let calendars = ctx.apps.contains(crate::apps::AppId::Calendar);
+    let contacts = ctx.apps.contains(crate::apps::AppId::Contacts);
+    if !calendars && !contacts {
+        return Err(Error::not_found("profile link"));
+    }
     let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
         .bind(user_id)
         .fetch_one(db)
@@ -81,6 +85,8 @@ pub async fn redeem(db: &PgPool, token: &str) -> Result<String> {
         household: &household,
         email: &email,
         password: &password.secret,
+        calendars,
+        contacts,
     }))
 }
 
@@ -136,6 +142,10 @@ pub struct Profile<'a> {
     pub household: &'a str,
     pub email: &'a str,
     pub password: &'a str,
+    /// A CalDAV account (Calendar is on).
+    pub calendars: bool,
+    /// A CardDAV account (Contacts is on).
+    pub contacts: bool,
 }
 
 fn esc(s: &str) -> String {
@@ -145,16 +155,75 @@ fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// A configuration profile with one CalDAV account.
-pub fn mobileconfig(p: &Profile) -> String {
-    // A second UUID derived from the link's, so reinstalling the same profile replaces it.
-    let digest = sha2::Sha256::digest([p.id.as_bytes().as_slice(), b"caldav"].concat());
+/// A UUID derived from the link's, so reinstalling the same profile replaces its accounts.
+fn derived(id: Uuid, kind: &[u8]) -> String {
+    let digest = sha2::Sha256::digest([id.as_bytes().as_slice(), kind].concat());
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
-    let account = Uuid::from_bytes(bytes).to_string().to_uppercase();
-    let outer = p.id.to_string().to_uppercase();
-    let description = format!("Homy · {}", p.household);
+    Uuid::from_bytes(bytes).to_string().to_uppercase()
+}
+
+/// One account payload: `kind` is `CalDAV` or `CardDAV`.
+fn account(p: &Profile, kind: &str, what: &str) -> String {
+    let lower = kind.to_lowercase();
+    let uuid = derived(p.id, lower.as_bytes());
     let s = &p.server;
+    let desc = esc(&format!("Homy · {}", p.household));
+    format!(
+        r#"		<dict>
+			<key>{kind}AccountDescription</key>
+			<string>{desc}</string>
+			<key>{kind}HostName</key>
+			<string>{host}</string>
+			<key>{kind}Port</key>
+			<integer>{port}</integer>
+			<key>{kind}PrincipalURL</key>
+			<string>{base}/dav/principal/</string>
+			<key>{kind}UseSSL</key>
+			<{ssl}/>
+			<key>{kind}Username</key>
+			<string>{user}</string>
+			<key>{kind}Password</key>
+			<string>{password}</string>
+			<key>PayloadDescription</key>
+			<string>Your Homy {what}</string>
+			<key>PayloadDisplayName</key>
+			<string>{desc}</string>
+			<key>PayloadIdentifier</key>
+			<string>app.homy.{lower}.{uuid}</string>
+			<key>PayloadType</key>
+			<string>com.apple.{lower}.account</string>
+			<key>PayloadUUID</key>
+			<string>{uuid}</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+		</dict>
+"#,
+        host = esc(&s.host),
+        port = s.port,
+        base = esc(&s.base),
+        ssl = if s.ssl { "true" } else { "false" },
+        user = esc(p.email),
+        password = esc(p.password),
+    )
+}
+
+/// A configuration profile with a CalDAV account, a CardDAV account, or both.
+pub fn mobileconfig(p: &Profile) -> String {
+    let outer = p.id.to_string().to_uppercase();
+    let description = esc(&format!("Homy · {}", p.household));
+    let mut payloads = String::new();
+    if p.calendars {
+        payloads.push_str(&account(p, "CalDAV", "calendars"));
+    }
+    if p.contacts {
+        payloads.push_str(&account(p, "CardDAV", "contacts"));
+    }
+    let adds = match (p.calendars, p.contacts) {
+        (true, true) => "calendars and contacts",
+        (false, true) => "contacts",
+        _ => "calendars",
+    };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -162,39 +231,11 @@ pub fn mobileconfig(p: &Profile) -> String {
 <dict>
 	<key>PayloadContent</key>
 	<array>
-		<dict>
-			<key>CalDAVAccountDescription</key>
-			<string>{desc}</string>
-			<key>CalDAVHostName</key>
-			<string>{host}</string>
-			<key>CalDAVPort</key>
-			<integer>{port}</integer>
-			<key>CalDAVPrincipalURL</key>
-			<string>{base}/dav/principal/</string>
-			<key>CalDAVUseSSL</key>
-			<{ssl}/>
-			<key>CalDAVUsername</key>
-			<string>{user}</string>
-			<key>CalDAVPassword</key>
-			<string>{password}</string>
-			<key>PayloadDescription</key>
-			<string>Your Homy calendars</string>
-			<key>PayloadDisplayName</key>
-			<string>{desc}</string>
-			<key>PayloadIdentifier</key>
-			<string>app.homy.caldav.{account}</string>
-			<key>PayloadType</key>
-			<string>com.apple.caldav.account</string>
-			<key>PayloadUUID</key>
-			<string>{account}</string>
-			<key>PayloadVersion</key>
-			<integer>1</integer>
-		</dict>
-	</array>
+{payloads}	</array>
 	<key>PayloadDescription</key>
-	<string>Adds your Homy calendars to this device.</string>
+	<string>Adds your Homy {adds} to this device.</string>
 	<key>PayloadDisplayName</key>
-	<string>{desc}</string>
+	<string>{description}</string>
 	<key>PayloadIdentifier</key>
 	<string>app.homy.calendars.{outer}</string>
 	<key>PayloadOrganization</key>
@@ -209,14 +250,7 @@ pub fn mobileconfig(p: &Profile) -> String {
 	<integer>1</integer>
 </dict>
 </plist>
-"#,
-        desc = esc(&description),
-        host = esc(&s.host),
-        port = s.port,
-        base = esc(&s.base),
-        ssl = if s.ssl { "true" } else { "false" },
-        user = esc(p.email),
-        password = esc(p.password),
+"#
     )
 }
 
@@ -257,13 +291,39 @@ mod tests {
             household: "Keller & co",
             email: "ana@example.org",
             password: "hdav_x",
+            calendars: true,
+            contacts: false,
         });
         assert!(p.contains("<string>com.apple.caldav.account</string>"));
+        assert!(!p.contains("carddav"));
         assert!(p.contains("<string>h.example</string>"));
         assert!(p.contains("<integer>8443</integer>"));
         assert!(p.contains("<true/>"));
         assert!(p.contains("<string>/dav/principal/</string>"));
         assert!(p.contains("Homy · Keller &amp; co"));
         assert!(p.contains("<string>hdav_x</string>"));
+    }
+
+    #[test]
+    fn profile_with_contacts() {
+        let p = |calendars, contacts| {
+            mobileconfig(&Profile {
+                id: Uuid::nil(),
+                server: Server::parse("https://h.example").unwrap(),
+                household: "Keller",
+                email: "ana@example.org",
+                password: "hdav_x",
+                calendars,
+                contacts,
+            })
+        };
+        let both = p(true, true);
+        assert!(both.contains("<string>com.apple.caldav.account</string>"));
+        assert!(both.contains("<string>com.apple.carddav.account</string>"));
+        assert!(both.contains("<key>CardDAVUsername</key>"));
+        assert!(both.contains("calendars and contacts"));
+        let only = p(false, true);
+        assert!(!only.contains("caldav.account"));
+        assert!(only.contains("<key>CardDAVPrincipalURL</key>"));
     }
 }

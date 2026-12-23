@@ -138,6 +138,7 @@ pub fn app(state: AppState) -> Router {
         )
         // CalDAV for calendar apps (Basic auth with an app password).
         .route("/.well-known/caldav", any(routes::dav::well_known))
+        .route("/.well-known/carddav", any(routes::dav::well_known))
         .route("/dav", any(routes::dav::handle))
         .route("/dav/", any(routes::dav::handle))
         .route("/dav/{*rest}", any(routes::dav::handle))

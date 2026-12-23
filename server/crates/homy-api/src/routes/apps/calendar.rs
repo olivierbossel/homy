@@ -281,9 +281,9 @@ async fn list_app_passwords(State(s): State<AppState>, a: Auth) -> Result<Json<V
 }
 
 #[derive(Deserialize, ToSchema)]
-struct NewAppPassword {
+pub(crate) struct NewAppPassword {
     /// Which device or app it is for, e.g. "Ana's iPhone".
-    name: String,
+    pub(crate) name: String,
 }
 
 /// Create an app password: sign in to CalDAV with your email and it. Shown once.
@@ -310,18 +310,18 @@ async fn revoke_app_password(
 }
 
 #[derive(Deserialize, ToSchema)]
-struct NewDeviceProfile {
+pub(crate) struct NewDeviceProfile {
     /// The device, e.g. "Ana's iPhone"; it names the app password.
-    name: String,
+    pub(crate) name: String,
     /// The address the app reaches this server at; the device uses the same one.
-    server_url: String,
+    pub(crate) server_url: String,
 }
 
 #[derive(Serialize, ToSchema)]
-struct DeviceProfileLink {
+pub(crate) struct DeviceProfileLink {
     /// Path of the profile on this server, to open in the system browser. Works once, for 15
     /// minutes, without a session.
-    path: String,
+    pub(crate) path: String,
 }
 
 /// A one-use link to an Apple configuration profile that adds my calendars to an iPhone, iPad or

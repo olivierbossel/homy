@@ -18,7 +18,7 @@ class PreconditionException : IOException("changed on the server")
 /** The calendar or object can't be written by this member. */
 class ForbiddenException : IOException("not allowed")
 
-/** CalDAV over HTTP, signed in with the member's email and app password. */
+/** CalDAV and CardDAV over HTTP, signed in with the member's email and app password. */
 class DavClient(config: SyncConfig) {
     private val base: HttpUrl = config.serverUrl.trimEnd('/').plus("/").toHttpUrl()
     private val auth = Credentials.basic(config.username, config.password, Charsets.UTF_8)
@@ -29,6 +29,7 @@ class DavClient(config: SyncConfig) {
         .build()
     private val xml = "application/xml; charset=utf-8".toMediaType()
     private val ics = "text/calendar; charset=utf-8".toMediaType()
+    private val vcf = "text/vcard; charset=utf-8".toMediaType()
 
     /** An href (absolute path or URL) on this server. */
     fun url(href: String): HttpUrl = base.resolve(href) ?: throw IOException("bad href $href")
@@ -59,6 +60,31 @@ class DavClient(config: SyncConfig) {
                 .method("PROPFIND", Dav.PROPFIND_CALENDARS.toRequestBody(xml)),
         )
         return Dav.parseCalendars(expect(a, 207).body)
+    }
+
+    /** The member's address books: the collections in the address book home. */
+    fun addressBooks(): List<RemoteBook> {
+        val a = call(
+            Request.Builder().url(url("dav/addressbooks/")).header("Depth", "1")
+                .method("PROPFIND", Dav.PROPFIND_BOOKS.toRequestBody(xml)),
+        )
+        return Dav.parseBooks(expect(a, 207).body)
+    }
+
+    fun fetchCards(book: String, hrefs: List<String>): List<Fetched> =
+        hrefs.chunked(50).flatMap { chunk ->
+            val a = call(
+                Request.Builder().url(url(book)).header("Depth", "1")
+                    .method("REPORT", Dav.cardMultiget(chunk).toRequestBody(xml)),
+            )
+            Dav.parseMultiget(expect(a, 207).body)
+        }
+
+    /** Write a card; a new one only if nothing is there, else only over `etag`. New ETag. */
+    fun putCard(href: String, body: String, etag: String?): String? {
+        val req = Request.Builder().url(url(href)).put(body.toRequestBody(vcf))
+        if (etag == null) req.header("If-None-Match", "*") else req.header("If-Match", etag)
+        return expect(call(req), 200, 201, 204).etag
     }
 
     /** Objects changed and removed since `token` (all objects when it is null). */

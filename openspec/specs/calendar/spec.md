@@ -112,8 +112,9 @@ write access, and SHALL only create, change or delete events in calendars with w
 The server SHALL serve each member's calendars over CalDAV at `/dav/`, with discovery at
 `/.well-known/caldav`. Clients SHALL be able to list the calendars, read the events, and create,
 change and delete them with ETag preconditions, and to sync with `sync-collection`. A change
-made anywhere in Homy SHALL appear in the next sync. When the Calendar app is off, the DAV paths
-SHALL answer 404.
+made anywhere in Homy SHALL appear in the next sync. When the Calendar app is off, the CalDAV paths
+SHALL answer 404 and the principal SHALL no longer list a calendar home; CardDAV follows the
+Contacts app.
 
 #### Scenario: Phone adds an event
 - **WHEN** a CalDAV client PUTs a new event to the Family calendar with `If-None-Match: *`
@@ -132,8 +133,9 @@ SHALL answer 404.
 - **THEN** the server answers 404
 
 ### Requirement: App passwords
-A member SHALL sign in to CalDAV with their email and an app password they create in the app.
-The password SHALL be shown once and SHALL only work for CalDAV; members SHALL be able to list
+A member SHALL sign in to CalDAV and CardDAV with their email and an app password they create in the app (from
+Calendar or Contacts).
+The password SHALL be shown once and SHALL only work for CalDAV and CardDAV; members SHALL be able to list
 and revoke their app passwords.
 
 #### Scenario: App password on the API
@@ -166,7 +168,7 @@ two-way sync on Android.
 #### Scenario: Apple profile
 - **WHEN** a member asks to add Homy calendars on an Apple device
 - **THEN** Homy opens a one-use link to a `.mobileconfig` with a CalDAV account for their email
-  and a new app password, valid for 15 minutes
+  and a new app password, valid for 15 minutes, plus a CardDAV account when Contacts is on
 
 #### Scenario: Profile link used twice
 - **WHEN** the profile link is opened a second time, or after it expired
@@ -179,7 +181,7 @@ two-way sync on Android.
 
 #### Scenario: Sign out
 - **WHEN** the member signs out of the app on Android
-- **THEN** the Homy account and its calendars are removed from the phone
+- **THEN** the Homy account, its calendars and its contacts are removed from the phone
 
 ### Requirement: Device setup offer
 When Calendar is on and the device can add calendars, the Calendar page SHALL offer it once. The

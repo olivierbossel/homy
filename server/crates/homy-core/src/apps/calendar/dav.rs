@@ -167,7 +167,8 @@ pub struct Preconditions {
 /// The message of the [`Error::Conflict`] a failed precondition gives (HTTP 412 in CalDAV).
 pub const PRECONDITION_FAILED: &str = "precondition failed";
 
-fn check_pre(pre: &Preconditions, current: Option<&str>) -> Result<()> {
+/// Check `If-Match`/`If-None-Match` against an object's current ETag (`None`: it doesn't exist).
+pub fn check_pre(pre: &Preconditions, current: Option<&str>) -> Result<()> {
     let failed = || Error::Conflict(PRECONDITION_FAILED.into());
     if pre.if_none_match_any && current.is_some() {
         return Err(failed());

@@ -1,16 +1,22 @@
+use super::calendar::{DeviceProfileLink, NewAppPassword, NewDeviceProfile};
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
-    http::{StatusCode, header},
-    response::IntoResponse,
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use chrono::{NaiveDate, Utc};
 use homy_core::{
     Result,
+    auth::{self, ApiToken, CreatedApiToken},
+    calendar::profiles,
     contacts::{
-        self, Contact, ContactActivity, ContactQuery, NewContact, UpdateContact, VcardImportResult,
+        self, Contact, ContactActivity, ContactDuplicates, ContactQuery, ContactTarget,
+        MergeContacts, NewContact, UpdateContact, VcardImportResult,
+        books::{self, AddressBook, NewAddressBook, UpdateAddressBook},
     },
+    households::Role,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -18,16 +24,88 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 pub fn router() -> OpenApiRouter<AppState> {
-    let import = OpenApiRouter::new()
+    let uploads = OpenApiRouter::new()
         .routes(routes!(import_contacts))
+        .routes(routes!(
+            contact_photo,
+            set_contact_photo,
+            delete_contact_photo
+        ))
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
-        .merge(import)
+        .merge(uploads)
+        .routes(routes!(list_books, create_book))
+        .routes(routes!(update_book, delete_book))
         .routes(routes!(list_contacts, create_contact))
         .routes(routes!(export_contacts))
+        .routes(routes!(contact_duplicates))
+        .routes(routes!(merge_contacts))
         .routes(routes!(get_contact, update_contact, delete_contact))
         .routes(routes!(contact_activity))
+        .routes(routes!(contact_vcard))
+        .routes(routes!(copy_contact))
+        .routes(routes!(move_contact))
+        .routes(routes!(
+            contacts_app_passwords,
+            create_contacts_app_password
+        ))
+        .routes(routes!(revoke_contacts_app_password))
+        .routes(routes!(create_contacts_device_profile))
+        .routes(routes!(contacts_device_profile))
 }
+
+fn manager(a: &Auth) -> bool {
+    a.role >= Role::Admin
+}
+
+// ---------------------------------------------------------------- address books
+
+/// The address books the member can see: the Family's and their own.
+#[utoipa::path(get, path = "/contact-books", tag = "contacts",
+    responses((status = 200, body = Vec<AddressBook>)))]
+async fn list_books(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<AddressBook>>> {
+    Ok(Json(books::list(&s.db, &a.viewer()).await?))
+}
+
+/// Create an address book. Family books are for the owner and admins.
+#[utoipa::path(post, path = "/contact-books", tag = "contacts", request_body = NewAddressBook,
+    responses((status = 201, body = AddressBook)))]
+async fn create_book(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewAddressBook>,
+) -> Result<(StatusCode, Json<AddressBook>)> {
+    let b = books::create(&s.db, &a.viewer(), manager(&a), input).await?;
+    Ok((StatusCode::CREATED, Json(b)))
+}
+
+/// Rename, recolor, change agent access, move or hide an address book.
+#[utoipa::path(patch, path = "/contact-books/{id}", tag = "contacts",
+    request_body = UpdateAddressBook, responses((status = 200, body = AddressBook)))]
+async fn update_book(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateAddressBook>,
+) -> Result<Json<AddressBook>> {
+    Ok(Json(
+        books::update(&s.db, &a.viewer(), manager(&a), id, input).await?,
+    ))
+}
+
+/// Delete an address book and its contacts.
+#[utoipa::path(delete, path = "/contact-books/{id}", tag = "contacts",
+    responses((status = 204)))]
+async fn delete_book(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    books::delete(&s.db, &a.viewer(), manager(&a), id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------- contacts
 
 #[utoipa::path(get, path = "/contacts", tag = "contacts", params(ContactQuery),
     responses((status = 200, body = Vec<Contact>)))]
@@ -36,7 +114,7 @@ async fn list_contacts(
     a: Auth,
     Query(q): Query<ContactQuery>,
 ) -> Result<Json<Vec<Contact>>> {
-    Ok(Json(contacts::list(&s.db, a.household_id, q).await?))
+    Ok(Json(contacts::list(&s.db, &a.viewer(), q).await?))
 }
 
 #[utoipa::path(post, path = "/contacts", tag = "contacts", request_body = NewContact,
@@ -46,7 +124,7 @@ async fn create_contact(
     a: Auth,
     Json(input): Json<NewContact>,
 ) -> Result<(StatusCode, Json<Contact>)> {
-    let c = contacts::create(&s.db, a.household_id, input).await?;
+    let c = contacts::create(&s.db, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(c)))
 }
 
@@ -57,7 +135,7 @@ async fn get_contact(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Contact>> {
-    Ok(Json(contacts::get(&s.db, a.household_id, id).await?))
+    Ok(Json(contacts::get(&s.db, &a.viewer(), id).await?))
 }
 
 #[utoipa::path(patch, path = "/contacts/{id}", tag = "contacts", request_body = UpdateContact,
@@ -68,9 +146,7 @@ async fn update_contact(
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateContact>,
 ) -> Result<Json<Contact>> {
-    Ok(Json(
-        contacts::update(&s.db, a.household_id, id, input).await?,
-    ))
+    Ok(Json(contacts::update(&s.db, &a.viewer(), id, input).await?))
 }
 
 #[utoipa::path(delete, path = "/contacts/{id}", tag = "contacts",
@@ -80,7 +156,7 @@ async fn delete_contact(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    contacts::delete(&s.db, a.household_id, id).await?;
+    contacts::delete(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -106,6 +182,167 @@ async fn contact_activity(
     ))
 }
 
+/// Contacts that look like the same person (same email, phone or a very similar name), in the
+/// books the member can change.
+#[utoipa::path(get, path = "/contacts/duplicates", tag = "contacts",
+    responses((status = 200, body = Vec<ContactDuplicates>)))]
+async fn contact_duplicates(
+    State(s): State<AppState>,
+    a: Auth,
+) -> Result<Json<Vec<ContactDuplicates>>> {
+    Ok(Json(contacts::duplicates(&s.db, &a.viewer()).await?))
+}
+
+/// Merge contacts of one address book into one; the others are deleted.
+#[utoipa::path(post, path = "/contacts/merge", tag = "contacts", request_body = MergeContacts,
+    responses((status = 200, body = Contact)))]
+async fn merge_contacts(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<MergeContacts>,
+) -> Result<Json<Contact>> {
+    Ok(Json(contacts::merge(&s.db, &a.viewer(), input).await?))
+}
+
+/// Copy a contact, with its photo, to another address book.
+#[utoipa::path(post, path = "/contacts/{id}/copy", tag = "contacts", request_body = ContactTarget,
+    responses((status = 201, body = Contact)))]
+async fn copy_contact(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(t): Json<ContactTarget>,
+) -> Result<(StatusCode, Json<Contact>)> {
+    let c = contacts::copy(&s.db, &a.viewer(), id, t.address_book_id).await?;
+    Ok((StatusCode::CREATED, Json(c)))
+}
+
+/// Move a contact to another address book.
+#[utoipa::path(post, path = "/contacts/{id}/move", tag = "contacts", request_body = ContactTarget,
+    responses((status = 200, body = Contact)))]
+async fn move_contact(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(t): Json<ContactTarget>,
+) -> Result<Json<Contact>> {
+    Ok(Json(
+        contacts::move_to(&s.db, &a.viewer(), id, t.address_book_id).await?,
+    ))
+}
+
+fn vcard_response(filename: &str, body: String) -> Response {
+    let ascii: String = filename
+        .chars()
+        .map(|c| if c.is_ascii() && c != '"' { c } else { '_' })
+        .collect();
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                "text/vcard; charset=utf-8".to_string(),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{ascii}\""),
+            ),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// One contact as a vCard 3.0 file, with its photo.
+#[utoipa::path(get, path = "/contacts/{id}/vcard", tag = "contacts",
+    responses((status = 200, content_type = "text/vcard", body = String)))]
+async fn contact_vcard(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    let (name, body) = contacts::contact_vcard(&s.db, &a.viewer(), id).await?;
+    Ok(vcard_response(&name, body))
+}
+
+// ---------------------------------------------------------------- photos
+
+/// The contact's photo: a square JPEG of at most 512 px.
+#[utoipa::path(get, path = "/contacts/{id}/photo", tag = "contacts",
+    responses((status = 200, content_type = "image/jpeg", body = Vec<u8>),
+              (status = 304), (status = 404)))]
+async fn contact_photo(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Result<Response> {
+    let (bytes, etag) = contacts::photo(&s.db, &a.viewer(), id).await?;
+    let etag = format!("\"{etag}\"");
+    let cache = [
+        (header::ETAG, etag.clone()),
+        (header::CACHE_CONTROL, "private, no-cache".to_string()),
+    ];
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|t| t.trim() == etag))
+    {
+        return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
+    }
+    Ok((
+        cache,
+        [(header::CONTENT_TYPE, "image/jpeg".to_string())],
+        bytes,
+    )
+        .into_response())
+}
+
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct PhotoForm {
+    /// An image (JPEG, PNG, WebP or HEIC); it is cropped to a square.
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+}
+
+/// Set or replace the contact's photo.
+#[utoipa::path(put, path = "/contacts/{id}/photo", tag = "contacts",
+    request_body(content = PhotoForm, content_type = "multipart/form-data"),
+    responses((status = 200, body = Contact)))]
+async fn set_contact_photo(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    form: Multipart,
+) -> Result<Json<Contact>> {
+    let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
+    let mime = up.mime.clone().unwrap_or_default();
+    Ok(Json(
+        contacts::set_photo(&s.db, &a.viewer(), id, up.bytes.to_vec(), &mime).await?,
+    ))
+}
+
+/// Remove the contact's photo.
+#[utoipa::path(delete, path = "/contacts/{id}/photo", tag = "contacts",
+    responses((status = 200, body = Contact)))]
+async fn delete_contact_photo(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Contact>> {
+    Ok(Json(contacts::delete_photo(&s.db, &a.viewer(), id).await?))
+}
+
+// ---------------------------------------------------------------- vCard files
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct BookParam {
+    /// The address book; defaults to the Family default book (import) or every book the member
+    /// sees and doesn't hide (export).
+    address_book_id: Option<Uuid>,
+}
+
 #[derive(ToSchema)]
 #[allow(dead_code)]
 struct VcardForm {
@@ -114,32 +351,101 @@ struct VcardForm {
     file: Vec<u8>,
 }
 
-/// Import a .vcf file; contacts with a known UID are updated.
-#[utoipa::path(post, path = "/contacts/import", tag = "contacts",
+/// Import a .vcf file into an address book; contacts with a known UID are updated.
+#[utoipa::path(post, path = "/contacts/import", tag = "contacts", params(BookParam),
     request_body(content = VcardForm, content_type = "multipart/form-data"),
     responses((status = 200, body = VcardImportResult)))]
 async fn import_contacts(
     State(s): State<AppState>,
     a: Auth,
+    Query(p): Query<BookParam>,
     form: Multipart,
 ) -> Result<Json<VcardImportResult>> {
     let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
     Ok(Json(
-        contacts::import_vcard(&s.db, a.household_id, &up.bytes).await?,
+        contacts::import_vcard(&s.db, &a.viewer(), p.address_book_id, &up.bytes).await?,
     ))
 }
 
-/// Every contact as a vCard 3.0 file.
-#[utoipa::path(get, path = "/contacts/export.vcf", tag = "contacts",
+/// Contacts as a vCard 3.0 file.
+#[utoipa::path(get, path = "/contacts/export.vcf", tag = "contacts", params(BookParam),
     responses((status = 200, content_type = "text/vcard", body = String)))]
-async fn export_contacts(State(s): State<AppState>, a: Auth) -> Result<impl IntoResponse> {
-    let body = contacts::export_vcard(&s.db, a.household_id).await?;
+async fn export_contacts(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(p): Query<BookParam>,
+) -> Result<Response> {
+    let body = contacts::export_vcard(&s.db, &a.viewer(), p.address_book_id).await?;
+    Ok(vcard_response("homy-contacts.vcf", body))
+}
+
+// ---------------------------------------------------------------- devices (CardDAV)
+
+/// My app passwords for contacts and calendar apps (CardDAV and CalDAV), without their secrets.
+#[utoipa::path(get, path = "/contacts/app-passwords", tag = "contacts",
+    responses((status = 200, body = Vec<ApiToken>)))]
+async fn contacts_app_passwords(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<ApiToken>>> {
+    Ok(Json(auth::list_app_passwords(&s.db, &a).await?))
+}
+
+/// Create an app password: sign in to CardDAV (and CalDAV) with your email and it. Shown once.
+#[utoipa::path(post, path = "/contacts/app-passwords", tag = "contacts",
+    request_body = NewAppPassword, responses((status = 201, body = CreatedApiToken)))]
+async fn create_contacts_app_password(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewAppPassword>,
+) -> Result<(StatusCode, Json<CreatedApiToken>)> {
+    let t = auth::create_app_password(&s.db, &a, &input.name).await?;
+    Ok((StatusCode::CREATED, Json(t)))
+}
+
+#[utoipa::path(delete, path = "/contacts/app-passwords/{id}", tag = "contacts",
+    responses((status = 204)))]
+async fn revoke_contacts_app_password(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    auth::revoke_app_password(&s.db, &a, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A one-use link to an Apple configuration profile that adds my address books (and calendars,
+/// when Calendar is on) to an iPhone, iPad or Mac.
+#[utoipa::path(post, path = "/contacts/devices/profile", tag = "contacts",
+    request_body = NewDeviceProfile, responses((status = 201, body = DeviceProfileLink)))]
+async fn create_contacts_device_profile(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewDeviceProfile>,
+) -> Result<(StatusCode, Json<DeviceProfileLink>)> {
+    let token = profiles::create_link(&s.db, &a, &input.name, &input.server_url).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(DeviceProfileLink {
+            path: format!("/api/contacts/profile/{token}.mobileconfig"),
+        }),
+    ))
+}
+
+/// The configuration profile behind a link; makes its app password. No session needed.
+#[utoipa::path(get, path = "/contacts/profile/{file}", tag = "contacts",
+    responses((status = 200, content_type = "application/x-apple-aspen-config", body = String),
+        (status = 404)))]
+async fn contacts_device_profile(
+    State(s): State<AppState>,
+    Path(file): Path<String>,
+) -> Result<impl IntoResponse> {
+    let token = file.strip_suffix(".mobileconfig").unwrap_or(&file);
+    let body = profiles::redeem(&s.db, token).await?;
     Ok((
         [
-            (header::CONTENT_TYPE, "text/vcard; charset=utf-8"),
+            (header::CONTENT_TYPE, "application/x-apple-aspen-config"),
+            (header::CACHE_CONTROL, "no-store"),
             (
                 header::CONTENT_DISPOSITION,
-                "attachment; filename=\"homy-contacts.vcf\"",
+                "attachment; filename=\"homy.mobileconfig\"",
             ),
         ],
         body,
