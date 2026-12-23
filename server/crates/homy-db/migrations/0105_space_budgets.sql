@@ -17,3 +17,7 @@ ALTER TABLE budgets ADD CONSTRAINT budgets_space_category UNIQUE (space_id, cate
 ALTER TABLE budget_months DROP CONSTRAINT budget_months_category_id_month_key;
 ALTER TABLE budget_months ADD CONSTRAINT budget_months_space_category_month UNIQUE (space_id, category_id, month);
 CREATE INDEX budget_items_space ON budget_items (space_id, category_id);
+
+-- Who set a monthly or one-month amount (planned costs already say).
+ALTER TABLE budgets ADD COLUMN created_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE budget_months ADD COLUMN created_by UUID REFERENCES users(id) ON DELETE SET NULL;

@@ -442,8 +442,9 @@ pub async fn set(
     let household_id = v.household_id;
     expense_category(db, household_id, category_id).await?;
     sqlx::query(
-        "INSERT INTO budgets (id, household_id, category_id, amount_minor, rollover_since, space_id)
-         VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN $6::date END, $8)
+        "INSERT INTO budgets (id, household_id, category_id, amount_minor, rollover_since, space_id,
+                              created_by)
+         VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN $6::date END, $8, $9)
          ON CONFLICT (space_id, category_id) DO UPDATE SET amount_minor = EXCLUDED.amount_minor,
              rollover_since = CASE
                  WHEN $7::bool IS NULL THEN budgets.rollover_since
@@ -458,6 +459,7 @@ pub async fn set(
     .bind(month_start(today))
     .bind(input.rollover)
     .bind(space)
+    .bind(v.user_id)
     .execute(db)
     .await?;
     Ok(())
@@ -495,8 +497,9 @@ pub async fn set_month(
     v.require_edit(space)?;
     expense_category(db, v.household_id, category_id).await?;
     sqlx::query(
-        "INSERT INTO budget_months (id, household_id, category_id, month, amount_minor, space_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        "INSERT INTO budget_months (id, household_id, category_id, month, amount_minor, space_id,
+                                    created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (space_id, category_id, month)
          DO UPDATE SET amount_minor = EXCLUDED.amount_minor",
     )
@@ -506,6 +509,7 @@ pub async fn set_month(
     .bind(month_start(month))
     .bind(amount_minor)
     .bind(space)
+    .bind(v.user_id)
     .execute(db)
     .await?;
     Ok(())

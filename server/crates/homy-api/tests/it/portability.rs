@@ -235,6 +235,26 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
 
+    // Léa plans groceries in her own budget; Mom plans leisure in the Family's.
+    let cats = send(&app, "GET", "/api/categories", Some(&lea), None).await;
+    let cat = |key: &str| {
+        items(&cats.json).iter().find(|c| c["key"] == key).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    for (t, key, space) in [(&lea, "groceries", "mine"), (&mom, "leisure", "family")] {
+        let r = send(
+            &app,
+            "PUT",
+            &format!("/api/budget/{}?space={space}", cat(key)),
+            Some(t),
+            Some(json!({"amount_minor": 40000})),
+        )
+        .await;
+        assert_eq!(r.status, 204, "{:?}", r.json);
+    }
+
     // Léa exports what is hers.
     let e = export(&app, &state, &lea, "mine").await;
     let id = e["id"].as_str().unwrap();
@@ -257,6 +277,7 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
     assert_eq!(manifest["counts"]["shopping_items"], 2, "{manifest:?}");
     assert_eq!(manifest["counts"]["documents"], 2, "{manifest:?}");
     assert_eq!(manifest["counts"]["invoices"], 1, "{manifest:?}");
+    assert_eq!(manifest["counts"]["budgets"], 1, "{manifest:?}");
     let text = String::from_utf8_lossy(&files["data/shopping_lists.ndjson"]).to_string();
     assert!(
         text.contains("Gift for Dad") && !text.contains("Mom's secret"),
@@ -280,6 +301,10 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
     assert_eq!(done["status"], "done", "{done:?}");
     assert_eq!(done["summary"]["imported"]["shopping_lists"], 2, "{done:?}");
     assert_eq!(done["summary"]["imported"]["documents"], 2, "{done:?}");
+
+    // Her budget comes along, into the Family budget of her new household.
+    let b = send(&app, "GET", "/api/budget?space=family", Some(&home), None).await;
+    assert_eq!(b.json["planned_minor"], 40000, "{:?}", b.json);
 
     let r = send(&app, "GET", "/api/shopping/lists", Some(&home), None).await;
     let lists = items(&r.json);

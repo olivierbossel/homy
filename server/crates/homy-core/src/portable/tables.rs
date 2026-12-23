@@ -252,6 +252,25 @@ pub const TABLES: &[Table] = &[
         drop: &["merchant_id"],
         ..T
     },
+    // One budget per space (0105): monthly amounts, one-month amounts and planned costs.
+    Table {
+        name: "budgets",
+        app: Some(AppId::Money),
+        refs: &[("category_id", "categories")],
+        ..T
+    },
+    Table {
+        name: "budget_months",
+        app: Some(AppId::Money),
+        refs: &[("category_id", "categories")],
+        ..T
+    },
+    Table {
+        name: "budget_items",
+        app: Some(AppId::Money),
+        refs: &[("category_id", "categories")],
+        ..T
+    },
     Table {
         name: "assistant_conversations",
         app: None,
