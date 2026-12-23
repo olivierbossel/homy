@@ -6,6 +6,7 @@ import { CalendarToday } from "./today";
 
 export const manifest: AppManifest = {
   id: "calendar",
+  spaces: "merged",
   path: "/calendar",
   icon: CalendarDays,
   Page: CalendarPage,

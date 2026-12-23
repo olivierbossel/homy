@@ -7,6 +7,7 @@ import { PhotosToday } from "./today";
 
 export const manifest: AppManifest = {
   id: "photos",
+  spaces: "merged",
   path: "/photos",
   icon: Images,
   Page: PhotosPage,

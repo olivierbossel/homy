@@ -5,6 +5,7 @@ import { ChoresPill } from "./today";
 
 export const manifest: AppManifest = {
   id: "chores",
+  spaces: "none",
   path: "/chores",
   icon: ListChecks,
   Page: ChoresPage,

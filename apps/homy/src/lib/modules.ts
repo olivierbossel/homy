@@ -11,10 +11,23 @@ export interface ModuleDef {
   dock?: boolean;
 }
 
+/**
+ * How an app shows what is in several spaces (Family, Mine, shared spaces):
+ * - `merged`: independent items, all in one view, each with its badge (`PrivateMark`) and, when
+ *   they are in more than one space, the filter tabs (`useSpaceFilter`).
+ * - `scoped`: totals that only make sense for one space (a budget, net worth): one space at a
+ *   time, picked with `SpaceSelect`.
+ * - `none`: about people, not spaces (chores between members).
+ * An app may mix them per section; its `spaces` then says how its sections do.
+ */
+export type SpaceMode = "merged" | "scoped" | "none";
+
 /** What an app brings to the shell. Each app declares one in `src/apps/<id>/manifest.ts`. */
 export interface AppManifest extends ModuleDef {
   id: AppId;
   Page: ComponentType;
+  /** How the app shows several spaces; per section when it has sections. */
+  spaces: SpaceMode | Readonly<Record<string, SpaceMode>>;
   /** Sub-pages at `<path>/<section>`, all shown by `Page`. */
   sections?: readonly string[];
   /** A card on Today. */

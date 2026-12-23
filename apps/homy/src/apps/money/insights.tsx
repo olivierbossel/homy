@@ -6,6 +6,7 @@ import {
   formatMoney,
   type MoneyAlert,
   parseMoney,
+  type SpaceFilter,
   toDate,
   useCategories,
   useDismissAlert,
@@ -13,6 +14,7 @@ import {
   useMoneyAlerts,
   useMonthReview,
   useUpdateAccount,
+  useViewSpace,
 } from "@homy/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, BellRing, CircleAlert, EyeOff, Settings2, TrendingDown } from "lucide-react";
@@ -77,9 +79,9 @@ export function useAlertText() {
 }
 
 /** The member's alerts, each with its actions. */
-export function AlertsList({ limit }: { limit?: number }) {
+export function AlertsList({ limit, space = "all" }: { limit?: number; space?: SpaceFilter }) {
   const { t } = useTranslation();
-  const alerts = useMoneyAlerts();
+  const alerts = useMoneyAlerts(space);
   const dismiss = useDismissAlert();
   const navigate = useNavigate();
   const text = useAlertText();
@@ -156,7 +158,7 @@ export function AlertsCard() {
           <Settings2 className="size-4" />
         </Link>
       </header>
-      <AlertsList />
+      <AlertsList space={useViewSpace()[0]} />
     </section>
   );
 }
@@ -164,7 +166,8 @@ export function AlertsCard() {
 /** Where each account is heading until the end of the month. */
 export function ForecastCard() {
   const { t, i18n } = useTranslation();
-  const forecast = useForecast();
+  // On the Money overview, the space picked in its header.
+  const forecast = useForecast(useViewSpace()[0]);
   const f = forecast.data;
   return (
     <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-forecast">

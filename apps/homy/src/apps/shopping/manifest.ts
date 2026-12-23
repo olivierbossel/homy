@@ -5,6 +5,7 @@ import { ShoppingPill } from "./today";
 
 export const manifest: AppManifest = {
   id: "shopping",
+  spaces: "merged",
   path: "/shopping",
   icon: ShoppingBasket,
   Page: ShoppingPage,

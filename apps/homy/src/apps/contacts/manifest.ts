@@ -4,6 +4,7 @@ import { ContactsPage } from "./page";
 
 export const manifest: AppManifest = {
   id: "contacts",
+  spaces: "merged",
   path: "/contacts",
   icon: Users,
   Page: ContactsPage,

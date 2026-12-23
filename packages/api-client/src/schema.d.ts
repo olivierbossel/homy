@@ -4106,7 +4106,8 @@ export interface paths {
          */
         get: operations["list_spaces"];
         put?: never;
-        post?: never;
+        /** Create a named shared space up front, such as "Parents", before anything is in it. */
+        post: operations["create_space"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5203,6 +5204,11 @@ export interface components {
             name: string;
             /** @description `once` or `yearly`. */
             repeat: string;
+            /**
+             * Format: uuid
+             * @description The space whose budget plans it.
+             */
+            space_id: string;
             /** @description Spread over the months before it is due instead of planned in that month. */
             spread: boolean;
             /**
@@ -5283,6 +5289,11 @@ export interface components {
              * @description What can be spent in planned categories (planned plus carried).
              */
             planned_minor: number;
+            /**
+             * Format: uuid
+             * @description The space whose budget this is.
+             */
+            space_id: string;
             /**
              * Format: int64
              * @description All spending (planned, unplanned and uncategorised).
@@ -7907,6 +7918,18 @@ export interface components {
              */
             transaction_id?: string | null;
         };
+        NewSpace: {
+            /** @description The other members and their role; the caller is always in, with `edit`. */
+            members: components["schemas"]["NewSpaceMember"][];
+            name: string;
+        };
+        /** @description A member of a space being created. */
+        NewSpaceMember: {
+            /** @description `edit` (default) or `read`. */
+            role?: string;
+            /** Format: uuid */
+            user_id: string;
+        };
         NewSubscription: {
             /** Format: int64 */
             amount_minor: number;
@@ -10492,6 +10515,8 @@ export interface operations {
                 today?: string;
                 /** @description History length in months (default 6). */
                 months?: number;
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
             };
             header?: never;
             path?: never;
@@ -10518,6 +10543,8 @@ export interface operations {
                 today?: string;
                 /** @description History length in months (default 6). */
                 months?: number;
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
             };
             header?: never;
             path?: never;
@@ -10537,7 +10564,10 @@ export interface operations {
     };
     list_budget_items: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10556,7 +10586,10 @@ export interface operations {
     };
     add_budget_item: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10574,6 +10607,12 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BudgetItem"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10630,6 +10669,8 @@ export interface operations {
                 today?: string;
                 /** @description History length in months (default 6). */
                 months?: number;
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
             };
             header?: never;
             path?: never;
@@ -10649,7 +10690,10 @@ export interface operations {
     };
     set_budget: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
+            };
             header?: never;
             path: {
                 category_id: string;
@@ -10668,11 +10712,20 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     remove_budget: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
+            };
             header?: never;
             path: {
                 category_id: string;
@@ -10687,11 +10740,20 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     set_budget_month: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
+            };
             header?: never;
             path: {
                 category_id: string;
@@ -10711,11 +10773,20 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     clear_budget_month: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
+            };
             header?: never;
             path: {
                 category_id: string;
@@ -10726,6 +10797,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15437,6 +15514,8 @@ export interface operations {
             query?: {
                 /** @description The client's local date (defaults to today in UTC). */
                 today?: string;
+                /** @description Only this space (`mine`, `family` or a space id); every space the member sees when absent. */
+                space?: components["schemas"]["Space"];
             };
             header?: never;
             path?: never;
@@ -15480,6 +15559,8 @@ export interface operations {
             query?: {
                 /** @description The client's local date (defaults to today in UTC). */
                 today?: string;
+                /** @description Only this space (`mine`, `family` or a space id); every space the member sees when absent. */
+                space?: components["schemas"]["Space"];
             };
             header?: never;
             path?: never;
@@ -15598,6 +15679,8 @@ export interface operations {
                 /** @description How many months to show, this one included (default 12). */
                 months?: number;
                 today?: string;
+                /** @description Whose net worth: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
             };
             header?: never;
             path?: never;
@@ -15620,6 +15703,8 @@ export interface operations {
             query?: {
                 /** @description `YYYY-MM`; defaults to last month. */
                 month?: string;
+                /** @description Whose month: `mine`, `family` or a space id; the member's default space when absent. */
+                space?: components["schemas"]["Space"];
             };
             header?: never;
             path?: never;
@@ -17449,6 +17534,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SpaceInfo"][];
                 };
+            };
+        };
+    };
+    create_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSpace"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceInfo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -17,6 +17,7 @@ import {
   useBudgetHistory,
   useBudgetItems,
   useBudgetSuggestions,
+  useCanEditSpace,
   useCategories,
   useDeleteBudgetItem,
   useSetBudget,
@@ -24,6 +25,7 @@ import {
   useSetBudgetPlan,
   useUpdateBudgetItem,
   useUpdateTransaction,
+  useViewSpace,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import {
@@ -41,6 +43,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { SpaceSelect } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -120,6 +123,8 @@ export function BudgetPage() {
   const accounts = useAccounts().data;
   const suggestions = useBudgetSuggestions(month).data ?? [];
   const setBudget = useSetBudget();
+  const [space] = useViewSpace();
+  const canEdit = useCanEditSpace(space);
   const [editing, setEditing] = useState<Category | null>(null);
   const [item, setItem] = useState<BudgetItem | "new" | null>(null);
   const b = budget.data;
@@ -146,30 +151,34 @@ export function BudgetPage() {
   return (
     <div className="grid gap-4">
       <MoneyHeader>
-        <div className="flex items-center gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-9 rounded-full"
-            aria-label={t("budget.prev")}
-            onClick={() => setMonth((m) => shiftMonth(m, -1))}
-          >
-            <ChevronLeft />
-          </Button>
-          <span className="min-w-32 text-center text-sm font-medium first-letter:uppercase">
-            {monthLabel(month, lang)}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-9 rounded-full"
-            aria-label={t("budget.next")}
-            onClick={() => setMonth((m) => shiftMonth(m, 1))}
-          >
-            <ChevronRight />
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <SpaceSelect />
+          <div className="flex items-center gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-full"
+              aria-label={t("budget.prev")}
+              onClick={() => setMonth((m) => shiftMonth(m, -1))}
+            >
+              <ChevronLeft />
+            </Button>
+            <span className="min-w-32 text-center text-sm font-medium first-letter:uppercase">
+              {monthLabel(month, lang)}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-full"
+              aria-label={t("budget.next")}
+              onClick={() => setMonth((m) => shiftMonth(m, 1))}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
         </div>
       </MoneyHeader>
+      {!canEdit && <p className="px-2 text-sm text-muted-foreground">{t("spaces.viewOnly")}</p>}
 
       {accounts && accounts.length === 0 ? (
         <section className="panel grid justify-items-center gap-4 px-6 py-14 text-center">

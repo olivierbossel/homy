@@ -22,7 +22,13 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { PrivateMark, SpacePicker, useShareAction } from "@/components/spaces";
+import {
+  PrivateMark,
+  SpacePicker,
+  SpaceSelect,
+  useShareAction,
+  useSpaceFilter,
+} from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -77,6 +83,7 @@ export function GoalsPage() {
 function GoalsCard({ onEdit }: { onEdit: (g: Goal) => void }) {
   const { t } = useTranslation();
   const goals = useGoals();
+  const { shown, tabs } = useSpaceFilter(goals.data ?? [], "mb-4");
   return (
     <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-goals">
       <header className="mb-4 flex items-center gap-3">
@@ -90,13 +97,14 @@ function GoalsCard({ onEdit }: { onEdit: (g: Goal) => void }) {
           {t("planning.goals.title")}
         </h2>
       </header>
+      {tabs}
       {goals.isLoading ? (
         <Skeleton className="h-24 rounded-2xl" />
-      ) : !goals.data?.length ? (
+      ) : !shown.length ? (
         <TodayEmpty text={t("planning.goals.empty")} />
       ) : (
         <ul className="grid gap-5" aria-label={t("planning.goals.title")}>
-          {goals.data.map((g) => (
+          {shown.map((g) => (
             <GoalRow key={g.id} goal={g} onEdit={() => onEdit(g)} />
           ))}
         </ul>
@@ -356,6 +364,7 @@ function NetWorthCard() {
         <h2 id="money-net-worth" className="flex-1 font-medium">
           {t("planning.netWorth.title")}
         </h2>
+        <SpaceSelect className="h-9 min-w-0" />
       </header>
       {nw.isLoading ? (
         <Skeleton className="h-40 rounded-2xl" />

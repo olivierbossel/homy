@@ -2,6 +2,7 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isoDay } from "../format";
 import { useApi, useSession } from "../provider";
+import { useViewSpace } from "../spaces";
 import { useAppEnabled } from "./index";
 
 export type BudgetMonth = Schemas["BudgetMonth"];
@@ -19,16 +20,18 @@ export function shiftMonth(key: string, n: number): string {
   return monthKey(new Date(y ?? 2000, (m ?? 1) - 1 + n, 1));
 }
 
+/** The budget of the space the member is viewing ([`useViewSpace`]). */
 export function useBudget(month: string) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
+  const [space] = useViewSpace();
   const today = isoDay();
   const on = useAppEnabled("money");
   return useQuery({
-    queryKey: ["budget", hid, "month", month, today],
+    queryKey: ["budget", hid, space, "month", month, today],
     enabled: on,
     queryFn: async () =>
-      unwrap(await api.GET("/api/budget", { params: { query: { month, today } } })),
+      unwrap(await api.GET("/api/budget", { params: { query: { month, today, space } } })),
     placeholderData: keepPreviousData,
   });
 }
@@ -36,10 +39,11 @@ export function useBudget(month: string) {
 export function useBudgetHistory(month: string, months = 6) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
+  const [space] = useViewSpace();
   return useQuery({
-    queryKey: ["budget", hid, "history", month, months],
+    queryKey: ["budget", hid, space, "history", month, months],
     queryFn: async () =>
-      unwrap(await api.GET("/api/budget/history", { params: { query: { month, months } } })),
+      unwrap(await api.GET("/api/budget/history", { params: { query: { month, months, space } } })),
     placeholderData: keepPreviousData,
   });
 }
@@ -47,19 +51,24 @@ export function useBudgetHistory(month: string, months = 6) {
 export function useBudgetSuggestions(month: string) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
+  const [space] = useViewSpace();
   return useQuery({
-    queryKey: ["budget", hid, "suggestions", month],
+    queryKey: ["budget", hid, space, "suggestions", month],
     queryFn: async () =>
-      unwrap(await api.GET("/api/budget/suggestions", { params: { query: { month } } })),
+      unwrap(await api.GET("/api/budget/suggestions", { params: { query: { month, space } } })),
   });
 }
 
-function useBudgetMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => Promise<R>) {
+/** A change to the budget of the space the member is viewing. */
+function useBudgetMutation<T, R>(
+  fn: (api: ReturnType<typeof useApi>, arg: T, space: string) => Promise<R>,
+) {
   const api = useApi();
   const qc = useQueryClient();
   const hid = useSession((s) => s.householdId);
+  const [space] = useViewSpace();
   return useMutation({
-    mutationFn: (arg: T) => fn(api, arg),
+    mutationFn: (arg: T) => fn(api, arg, space),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["budget", hid] }),
   });
 }
@@ -67,8 +76,8 @@ function useBudgetMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) =>
 /** Set (amount) or remove (null) a category's monthly budget. */
 export function useSetBudget() {
   return useBudgetMutation(
-    async (api, { categoryId, amount }: { categoryId: string; amount: number | null }) => {
-      const params = { path: { category_id: categoryId } };
+    async (api, { categoryId, amount }: { categoryId: string; amount: number | null }, space) => {
+      const params = { path: { category_id: categoryId }, query: { space } };
       return amount === null
         ? unwrap(await api.DELETE("/api/budget/{category_id}", { params }))
         : unwrap(
@@ -88,10 +97,11 @@ export function useSetBudgetPlan() {
     async (
       api,
       { categoryId, amount, rollover }: { categoryId: string; amount: number; rollover?: boolean },
+      space,
     ) =>
       unwrap(
         await api.PUT("/api/budget/{category_id}", {
-          params: { path: { category_id: categoryId } },
+          params: { path: { category_id: categoryId }, query: { space } },
           body: { amount_minor: amount, rollover },
         }),
       ),
@@ -104,8 +114,9 @@ export function useSetBudgetMonth() {
     async (
       api,
       { categoryId, month, amount }: { categoryId: string; month: string; amount: number | null },
+      space,
     ) => {
-      const params = { path: { category_id: categoryId, month } };
+      const params = { path: { category_id: categoryId, month }, query: { space } };
       return amount === null
         ? unwrap(await api.DELETE("/api/budget/{category_id}/months/{month}", { params }))
         : unwrap(
@@ -122,17 +133,19 @@ export function useSetBudgetMonth() {
 export function useBudgetItems() {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
+  const [space] = useViewSpace();
   const on = useAppEnabled("money");
   return useQuery({
-    queryKey: ["budget", hid, "items"],
+    queryKey: ["budget", hid, space, "items"],
     enabled: on,
-    queryFn: async () => unwrap(await api.GET("/api/budget/items")),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/budget/items", { params: { query: { space } } })),
   });
 }
 
 export function useAddBudgetItem() {
-  return useBudgetMutation(async (api, body: NewBudgetItem) =>
-    unwrap(await api.POST("/api/budget/items", { body })),
+  return useBudgetMutation(async (api, body: NewBudgetItem, space) =>
+    unwrap(await api.POST("/api/budget/items", { params: { query: { space } }, body })),
   );
 }
 

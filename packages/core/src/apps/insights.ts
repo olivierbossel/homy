@@ -2,6 +2,7 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isoDay } from "../format";
 import { useApi, useSession } from "../provider";
+import { type SpaceFilter, useViewSpace } from "../spaces";
 import { useAppEnabled } from "./index";
 
 export type MoneyAlert = Schemas["Alert"];
@@ -15,44 +16,50 @@ export type MoneySettings = Schemas["MoneySettings"];
 // refreshes them.
 const key = (hid: string | null, ...rest: unknown[]) => ["accounts", hid, "insights", ...rest];
 
-/** What stands out in the member's money, newest first. */
-export function useMoneyAlerts() {
+/** One space of a merged view, or none for every space the member sees. */
+const only = (filter: SpaceFilter) => (filter === "all" ? undefined : filter);
+
+/** What stands out in the member's money, newest first (in every space, or one). */
+export function useMoneyAlerts(filter: SpaceFilter = "all") {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const on = useAppEnabled("money");
   const today = isoDay();
+  const space = only(filter);
   return useQuery({
-    queryKey: key(hid, "alerts", today),
+    queryKey: key(hid, "alerts", today, filter),
     enabled: on,
     queryFn: async () =>
-      unwrap(await api.GET("/api/money/alerts", { params: { query: { today } } })),
+      unwrap(await api.GET("/api/money/alerts", { params: { query: { today, space } } })),
   });
 }
 
-/** Where each account is heading until the end of the month. */
-export function useForecast() {
+/** Where each account is heading until the end of the month (every space, or one). */
+export function useForecast(filter: SpaceFilter = "all") {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const on = useAppEnabled("money");
   const today = isoDay();
+  const space = only(filter);
   return useQuery({
-    queryKey: key(hid, "forecast", today),
+    queryKey: key(hid, "forecast", today, filter),
     enabled: on,
     queryFn: async () =>
-      unwrap(await api.GET("/api/money/forecast", { params: { query: { today } } })),
+      unwrap(await api.GET("/api/money/forecast", { params: { query: { today, space } } })),
   });
 }
 
-/** A month in review (`YYYY-MM`; last month by default). */
+/** A month in review (`YYYY-MM`; last month by default) of the space the member is viewing. */
 export function useMonthReview(month?: string) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const on = useAppEnabled("money");
+  const [space] = useViewSpace();
   return useQuery({
-    queryKey: key(hid, "review", month ?? "last"),
+    queryKey: key(hid, "review", month ?? "last", space),
     enabled: on,
     queryFn: async () =>
-      unwrap(await api.GET("/api/money/review", { params: { query: { month } } })),
+      unwrap(await api.GET("/api/money/review", { params: { query: { month, space } } })),
   });
 }
 

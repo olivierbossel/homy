@@ -4,18 +4,21 @@ import {
   categoryName,
   formatDate,
   formatMoney,
+  inSpace,
   monthKey,
   useAccounts,
   useBudget,
   useCategories,
   useCurrentHousehold,
+  useOwnership,
   useSubscriptions,
+  useViewSpace,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Landmark, PiggyBank, Receipt, Repeat } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { PrivateMark } from "@/components/spaces";
+import { PrivateMark, SpaceSelect } from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
@@ -62,7 +65,9 @@ function Overview() {
   const { t } = useTranslation();
   return (
     <div className="grid gap-4">
-      <MoneyHeader />
+      <MoneyHeader>
+        <SpaceSelect />
+      </MoneyHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
         <AlertsCard />
         <ForecastCard />
@@ -146,8 +151,11 @@ function Balances() {
   const { t, i18n } = useTranslation();
   const accounts = useAccounts();
   const currency = useCurrentHousehold()?.currency ?? "CHF";
+  const [space] = useViewSpace();
+  const ownership = useOwnership();
   if (accounts.isLoading) return <Skeleton className="h-24 rounded-2xl" />;
-  const list = (accounts.data ?? []).filter((a) => !a.archived);
+  // The overview is about the space picked in its header.
+  const list = inSpace(accounts.data ?? [], space, ownership).filter((a) => !a.archived);
   if (!list.length)
     return (
       <TodayEmpty

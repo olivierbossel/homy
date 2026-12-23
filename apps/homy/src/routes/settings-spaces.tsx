@@ -17,6 +17,7 @@ import {
   Download,
   LogOut,
   Pencil,
+  Plus,
   Trash2,
   UserMinus,
   UserPlus,
@@ -32,7 +33,7 @@ import {
   ItemMenu,
   ItemMenuButton,
 } from "@/components/item-menu";
-import { spaceLabel } from "@/components/spaces";
+import { CreateSpaceDialog, spaceLabel } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -57,6 +58,7 @@ import { Section } from "./settings-ui";
 export function SpacesSettings() {
   const { t } = useTranslation();
   const shared = (useSpaces().data ?? []).filter((s) => s.kind === "shared");
+  const [creating, setCreating] = useState(false);
   return (
     <Section title={t("spaces.title")} hint={t("spaces.settingsHint")}>
       {shared.length === 0 ? (
@@ -68,6 +70,11 @@ export function SpacesSettings() {
           ))}
         </ul>
       )}
+      <Button variant="outline" className="justify-self-start" onClick={() => setCreating(true)}>
+        <Plus aria-hidden />
+        {t("spaces.newSpaceTitle")}
+      </Button>
+      {creating && <CreateSpaceDialog onClose={() => setCreating(false)} />}
     </Section>
   );
 }

@@ -5,6 +5,7 @@ import { DocumentPreferencesPanel, DocumentSettingsPanel } from "./settings";
 
 export const manifest: AppManifest = {
   id: "documents",
+  spaces: "merged",
   path: "/documents",
   icon: FileText,
   Page: DocumentsPage,

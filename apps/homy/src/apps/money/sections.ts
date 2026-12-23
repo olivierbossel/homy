@@ -11,6 +11,23 @@ export const MONEY_SECTIONS = [
 ] as const;
 export type MoneySection = (typeof MONEY_SECTIONS)[number];
 
+/**
+ * How each part of Money shows several spaces: lists are merged (every account, bill or goal the
+ * member sees, with its badge); totals (the overview, the budget) show one space at a time; shared
+ * expenses and taxes are between members.
+ */
+export const MONEY_SPACES = {
+  overview: "scoped",
+  accounts: "merged",
+  budget: "scoped",
+  bills: "merged",
+  recurring: "merged",
+  goals: "merged",
+  shared: "none",
+  taxes: "none",
+  companies: "merged",
+} as const satisfies Record<MoneySection | "overview", "merged" | "scoped" | "none">;
+
 /** Where each part of Money lives. */
 export const moneyPath = (section: MoneySection | "overview") =>
   section === "overview" ? "/money" : `/money/${section}`;

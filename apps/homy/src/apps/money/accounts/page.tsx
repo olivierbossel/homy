@@ -48,7 +48,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { PrivateMark, SpacePicker } from "@/components/spaces";
+import { PrivateMark, SpacePicker, useSpaceFilter } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -103,7 +103,8 @@ export function AccountsPage() {
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const [importing, setImporting] = useState(false);
   const main = useCurrentHousehold()?.currency ?? "CHF";
-  const list = accounts.data ?? [];
+  const all = accounts.data ?? [];
+  const { shown: list, tabs } = useSpaceFilter(all, "px-2");
   const active = list.filter((a) => !a.archived);
   const totals = useMemo(
     () =>
@@ -117,7 +118,7 @@ export function AccountsPage() {
     <div className="grid gap-4">
       <MoneyHeader>
         <div className="flex shrink-0 gap-2">
-          {list.length > 0 && (
+          {all.length > 0 && (
             <Button
               variant="outline"
               className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
@@ -138,6 +139,7 @@ export function AccountsPage() {
           </Button>
         </div>
       </MoneyHeader>
+      {tabs}
 
       {accounts.isLoading ? (
         <Skeleton className="h-36 rounded-3xl" />

@@ -1,17 +1,21 @@
 import {
+  inSpace,
   SPACE_FILTERS,
   type Space,
   type SpaceFilter,
   type SpaceInfo,
+  useCreateSpace,
   useMe,
   useMembers,
+  useOwnership,
   useShareItem,
   useSpaceFor,
   useSpaceOf,
   useSpaces,
+  useViewSpace,
 } from "@homy/core";
 import { cn } from "cn";
-import { Clock, Lock, Share2, UserRound, Users, UsersRound } from "lucide-react";
+import { Clock, Lock, Plus, Share2, UserRound, Users, UsersRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -26,6 +30,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/errors";
@@ -71,6 +85,27 @@ export function SpaceFilterTabs({
       </TabsList>
     </Tabs>
   );
+}
+
+/**
+ * The space filter of a merged list (every item the member sees, each with its badge): the items
+ * it shows, and the tabs to change it. The tabs only appear when the items are in more than one
+ * space; otherwise there is nothing to filter.
+ */
+export function useSpaceFilter<T extends { space_id: string }>(
+  items: T[],
+  className?: string,
+): { shown: T[]; tabs: ReactNode } {
+  const [filter, setFilter] = useState<SpaceFilter>("all");
+  const ownership = useOwnership();
+  const mixed = new Set(items.map((i) => i.space_id)).size > 1;
+  return {
+    shown: inSpace(items, mixed ? filter : "all", ownership),
+    tabs:
+      mixed || filter !== "all" ? (
+        <SpaceFilterTabs value={filter} onChange={setFilter} className={className} />
+      ) : null,
+  };
 }
 
 /** "Save to: Mine / Family" in create and upload forms, with who will see it. */
@@ -408,6 +443,187 @@ export function ShareDialog({
             </Button>
             <Button type="submit" disabled={busy || (audience === "some" && picked.length === 0)}>
               {t("spaces.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const NEW_SPACE = "__new";
+
+/**
+ * The space a scoped view shows (a budget, net worth, the month review): Family, Mine, each
+ * shared space, and "New space…". The choice is shared by every scoped view.
+ */
+export function SpaceSelect({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  const [space, setSpace] = useViewSpace();
+  const shared = useSharedSpaces();
+  const [creating, setCreating] = useState(false);
+  return (
+    <>
+      <Select
+        value={space}
+        onValueChange={(v) => (v === NEW_SPACE ? setCreating(true) : setSpace(v))}
+      >
+        <SelectTrigger
+          aria-label={t("spaces.view")}
+          title={t("spaces.viewHint")}
+          className={cn("h-11 min-w-36 max-w-60 rounded-full", className)}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="family">
+            <Users className="size-4" aria-hidden />
+            {t("spaces.family")}
+          </SelectItem>
+          <SelectItem value="mine">
+            <Lock className="size-4" aria-hidden />
+            {t("spaces.mine")}
+          </SelectItem>
+          {shared.map((sp) => (
+            <SelectItem key={sp.id} value={sp.id}>
+              <UsersRound className="size-4" aria-hidden />
+              <span className="truncate">{spaceLabel(sp)}</span>
+            </SelectItem>
+          ))}
+          <SelectSeparator />
+          <SelectItem value={NEW_SPACE}>
+            <Plus className="size-4" aria-hidden />
+            {t("spaces.newSpace")}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      {creating && (
+        <CreateSpaceDialog onClose={() => setCreating(false)} onCreated={(sp) => setSpace(sp.id)} />
+      )}
+    </>
+  );
+}
+
+/** Create a named space up front: a name, the people in it and what each may do. */
+export function CreateSpaceDialog({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated?: (space: SpaceInfo) => void;
+}) {
+  const { t } = useTranslation();
+  const me = useMe().data?.user.id;
+  const members = (useMembers().data ?? []).filter((m) => m.user_id !== me);
+  const create = useCreateSpace();
+  const [name, setName] = useState("");
+  const [roles, setRoles] = useState<Record<string, "edit" | "read">>({});
+  const picked = Object.keys(roles);
+
+  const submit = async () => {
+    if (!name.trim() || picked.length === 0) return;
+    try {
+      const sp = await create.mutateAsync({
+        name: name.trim(),
+        members: picked.map((user_id) => ({ user_id, role: roles[user_id] ?? "edit" })),
+      });
+      toast.success(t("spaces.created"));
+      onCreated?.(sp);
+      onClose();
+    } catch (e) {
+      toast.error(errorMessage(e, t));
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("spaces.newSpaceTitle")}</DialogTitle>
+            <DialogDescription>{t("spaces.newSpaceHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label htmlFor="new-space-name">{t("spaces.name")}</Label>
+            <Input
+              id="new-space-name"
+              value={name}
+              maxLength={80}
+              placeholder={t("spaces.newSpacePlaceholder")}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <fieldset className="grid gap-1">
+            <legend className="mb-2 text-sm font-medium">{t("spaces.members")}</legend>
+            {members.map((m) => {
+              const id = `new-space-${m.user_id}`;
+              const role = roles[m.user_id];
+              return (
+                <div
+                  key={m.user_id}
+                  className="flex min-h-11 items-center gap-3 rounded-xl px-2 hover:bg-secondary/60"
+                >
+                  <Checkbox
+                    id={id}
+                    checked={!!role}
+                    onCheckedChange={(c) =>
+                      setRoles((r) => {
+                        const next = { ...r };
+                        if (c) next[m.user_id] = "edit";
+                        else delete next[m.user_id];
+                        return next;
+                      })
+                    }
+                  />
+                  <label
+                    htmlFor={id}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3"
+                  >
+                    <UserRound className="size-4 text-muted-foreground" aria-hidden />
+                    <span className="truncate text-sm">{m.name}</span>
+                  </label>
+                  {role && (
+                    <Select
+                      value={role}
+                      onValueChange={(v) =>
+                        setRoles((r) => ({ ...r, [m.user_id]: v as "edit" | "read" }))
+                      }
+                    >
+                      <SelectTrigger
+                        aria-label={t("spaces.roleOf", { name: m.name })}
+                        className="h-9 w-auto rounded-full text-xs"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="edit">{t("spaces.canEdit")}</SelectItem>
+                        <SelectItem value="read">{t("spaces.canRead")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              );
+            })}
+            {picked.length === 0 && (
+              <p className="text-xs text-muted-foreground">{t("spaces.pickMembers")}</p>
+            )}
+          </fieldset>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {t("spaces.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              disabled={!name.trim() || picked.length === 0 || create.isPending}
+            >
+              {t("spaces.newSpaceTitle")}
             </Button>
           </DialogFooter>
         </form>

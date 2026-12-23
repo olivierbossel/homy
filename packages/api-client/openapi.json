@@ -1183,6 +1183,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
           }
         ],
         "responses": {
@@ -1236,6 +1245,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
           }
         ],
         "responses": {
@@ -1262,6 +1280,17 @@
         ],
         "summary": "Yearly and one-off costs planned in the budget.",
         "operationId": "list_budget_items",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -1283,6 +1312,17 @@
           "budget"
         ],
         "operationId": "add_budget_item",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1303,6 +1343,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": ""
           }
         }
       }
@@ -1407,6 +1450,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
           }
         ],
         "responses": {
@@ -1435,6 +1487,15 @@
         "operationId": "set_budget",
         "parameters": [
           {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
+          },
+          {
             "name": "category_id",
             "in": "path",
             "required": true,
@@ -1457,6 +1518,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "403": {
+            "description": ""
           }
         }
       },
@@ -1467,6 +1531,15 @@
         "summary": "Stop planning a category monthly (its month amounts too; planned costs stay).",
         "operationId": "remove_budget",
         "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
+          },
           {
             "name": "category_id",
             "in": "path",
@@ -1480,6 +1553,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "403": {
+            "description": ""
           }
         }
       }
@@ -1492,6 +1568,15 @@
         "summary": "A different amount for one month (`YYYY-MM`).",
         "operationId": "set_budget_month",
         "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
+          },
           {
             "name": "category_id",
             "in": "path",
@@ -1523,6 +1608,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "403": {
+            "description": ""
           }
         }
       },
@@ -1533,6 +1621,15 @@
         "summary": "Back to the monthly amount for that month.",
         "operationId": "clear_budget_month",
         "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
+          },
           {
             "name": "category_id",
             "in": "path",
@@ -1553,6 +1650,9 @@
         ],
         "responses": {
           "204": {
+            "description": ""
+          },
+          "403": {
             "description": ""
           }
         }
@@ -7830,6 +7930,15 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Only this space (`mine`, `family` or a space id); every space the member sees when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
           }
         ],
         "responses": {
@@ -7889,6 +7998,15 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Only this space (`mine`, `family` or a space id); every space the member sees when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
             }
           }
         ],
@@ -8082,6 +8200,15 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose net worth: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
+            }
           }
         ],
         "responses": {
@@ -8113,6 +8240,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "description": "Whose month: `mine`, `family` or a space id; the member's default space when absent.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Space"
             }
           }
         ],
@@ -10798,6 +10934,38 @@
                 }
               }
             }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Create a named shared space up front, such as \"Parents\", before anything is in it.",
+        "operationId": "create_space",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSpace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
           }
         }
       }
@@ -13728,6 +13896,7 @@
         "type": "object",
         "required": [
           "id",
+          "space_id",
           "category_id",
           "name",
           "amount_minor",
@@ -13760,6 +13929,11 @@
           "repeat": {
             "type": "string",
             "description": "`once` or `yearly`."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space whose budget plans it."
           },
           "spread": {
             "type": "boolean",
@@ -13855,6 +14029,7 @@
       "BudgetMonth": {
         "type": "object",
         "required": [
+          "space_id",
           "month",
           "currency",
           "lines",
@@ -13901,6 +14076,11 @@
             "type": "integer",
             "format": "int64",
             "description": "What can be spent in planned categories (planned plus carried)."
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space whose budget this is."
           },
           "spent_minor": {
             "type": "integer",
@@ -20990,6 +21170,42 @@
             ],
             "format": "uuid",
             "description": "Record it from a bank transaction the member sees."
+          }
+        }
+      },
+      "NewSpace": {
+        "type": "object",
+        "required": [
+          "name",
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewSpaceMember"
+            },
+            "description": "The other members and their role; the caller is always in, with `edit`."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "NewSpaceMember": {
+        "type": "object",
+        "description": "A member of a space being created.",
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "`edit` (default) or `read`."
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

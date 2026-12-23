@@ -1,6 +1,7 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { create } from "zustand";
 import { useMe } from "./hooks/households";
 import { keys } from "./hooks/keys";
 import { usePreferences } from "./hooks/members";
@@ -188,4 +189,46 @@ export function useHouseholdStorage(enabled = true) {
     enabled,
     queryFn: async () => unwrap(await api.GET("/api/households/current/storage")),
   });
+}
+
+/** Create a named shared space up front ("Parents"); the caller is always in it, with `edit`. */
+export function useCreateSpace() {
+  return useSpacesMutation(async (api, body: Schemas["NewSpace"]) =>
+    unwrap(await api.POST("/api/spaces", { body })),
+  );
+}
+
+const viewSpaces = create<{ byHousehold: Record<string, Space> }>(() => ({ byHousehold: {} }));
+
+/**
+ * The one space a scoped view shows (a budget, net worth, the month review): what the member
+ * picked last in this household, else their default space. Every scoped view shares it, so the
+ * Money pages stay on the same space.
+ */
+export function useViewSpace(): [Space, (space: Space) => void] {
+  const hid = useSession((s) => s.householdId) ?? "";
+  const fallback = useDefaultSpace();
+  const picked = viewSpaces((s) => s.byHousehold[hid]);
+  const spaces = useSpaces().data;
+  // A shared space the member left or deleted falls back to the default.
+  const gone =
+    !!picked &&
+    !!spaces &&
+    picked !== "mine" &&
+    picked !== "family" &&
+    !spaces.some((sp) => sp.id === picked);
+  const space = picked && !gone ? picked : fallback;
+  const set = useCallback(
+    (next: Space) =>
+      viewSpaces.setState((s) => ({ byHousehold: { ...s.byHousehold, [hid]: next } })),
+    [hid],
+  );
+  return [space, set];
+}
+
+/** Whether the member may change things in `space` (`edit` role; their own and Family always). */
+export function useCanEditSpace(space: Space): boolean {
+  const spaces = useSpaces().data;
+  if (space === "mine" || space === "family") return true;
+  return spaces?.find((s) => s.id === space)?.role === "edit";
 }
