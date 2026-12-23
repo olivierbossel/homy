@@ -133,11 +133,7 @@ test("a member connects a CalDAV account, adds a calendar, and edits sync both w
   await expect(page.getByText("Synced", { exact: true })).toBeVisible({ timeout: 20_000 });
   const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   const to = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-  const theirs = await api(
-    "GET",
-    `/api/events?from=${from}&to=${to}&tz=UTC`,
-    bea.owner.token,
-  );
+  const theirs = await api("GET", `/api/events?from=${from}&to=${to}&tz=UTC`, bea.owner.token);
   expect(JSON.stringify(theirs.json)).toContain("Rehearsal");
 
   // Disconnecting removes its calendars from Homy, not from the account.

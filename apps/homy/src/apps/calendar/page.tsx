@@ -18,6 +18,7 @@ import {
   useDeleteEvent,
   useEvent,
   useImportIcs,
+  useMe,
   useSkipOccurrence,
   useUpdateEvent,
 } from "@homy/core";
@@ -78,6 +79,15 @@ import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { CalendarList, CalendarPicker, CalendarSettingsSheet, calStyle } from "./calendars";
 import { RemindersField } from "./reminders";
+import {
+  AnswerButtons,
+  CalendarSettingsButton,
+  type GuestRow,
+  GuestsField,
+  InvitationsPanel,
+  MeetingField,
+  myInvite,
+} from "./scheduling";
 import { DeviceOffer, SyncDialog } from "./sync";
 
 // ---------------------------------------------------------------- date helpers (local days)
@@ -136,7 +146,7 @@ export function CalendarPage() {
   // A link asks for an event: go to its day and open it.
   const linked = useOpenParam("/calendar");
   useEffect(() => {
-    if (!linked) return;
+    if (!linked || linked.id === "settings") return;
     if (linked.date) setSelected(linked.date);
     setOpen({ event: { id: linked.id } });
   }, [linked]);
@@ -234,6 +244,7 @@ export function CalendarPage() {
             <RefreshCw />
             <span className="max-md:sr-only">{t("calendar.sync.button")}</span>
           </Button>
+          <CalendarSettingsButton initiallyOpen={linked?.id === "settings"} />
           <Button
             className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
             onClick={() => setOpen({ event: { starts_at: selected } })}
@@ -323,6 +334,12 @@ export function CalendarPage() {
 
         <div className="grid content-start gap-4">
           <DeviceOffer />
+          <InvitationsPanel
+            onOpen={(ev) => {
+              setSelected(localParts(ev.starts_at).date);
+              setOpen({ event: { id: ev.id } });
+            }}
+          />
           <DayAgenda
             day={selected}
             items={byDay.get(selected) ?? []}
@@ -582,6 +599,8 @@ type Form = {
   calendarId: string;
   /** null on a new event until the member changes them: the calendar's defaults apply. */
   reminders: number[] | null;
+  guests: GuestRow[];
+  meetingUrl: string | null;
 };
 
 /** The default calendar of a space, from the list. */
@@ -611,6 +630,8 @@ function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
       notes: "",
       calendarId: defaultCal,
       reminders: null,
+      guests: [],
+      meetingUrl: null,
     };
   }
   const s = localParts(ev.starts_at ?? "");
@@ -630,6 +651,13 @@ function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
     notes: ev.notes ?? "",
     calendarId: ev.calendar_id ?? defaultCal,
     reminders: ev.reminders ?? [],
+    guests: (ev.guests ?? []).map((g) => ({
+      email: g.email,
+      name: g.name,
+      partstat: g.partstat as GuestRow["partstat"],
+      user_id: g.user_id,
+    })),
+    meetingUrl: ev.meeting_url ?? null,
   };
 }
 
@@ -648,6 +676,9 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   const cals = useCalendars().data;
   const defaultCal = defaultCalendar(cals, defaultSpace);
   const [f, setF] = useState<Form>(() => formFrom({}, defaultCal));
+  const meData = useMe().data;
+  const me = meData?.user.id;
+  const myEmail = meData?.user.email;
 
   // Reset the form when another event opens; not when the calendars load, which would drop
   // what the member already typed.
@@ -693,6 +724,10 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
       location: f.location,
       notes: f.notes,
     };
+    const guests = f.guests.map(({ email, name }) => ({ email, name }));
+    const sameGuests =
+      !!existing &&
+      guests.map((g) => g.email).join() === (existing.guests ?? []).map((g) => g.email).join();
     // Keep an imported rule untouched unless the user picks a preset.
     const rrule = f.repeat === "custom" ? undefined : rruleOf(f.repeat);
     if (existing)
@@ -707,6 +742,8 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
             f.reminders.join() !== (existing.reminders ?? []).join() && {
               reminders: f.reminders,
             }),
+          ...(!sameGuests && { guests }),
+          ...(f.meetingUrl !== (existing.meeting_url ?? null) && { meeting_url: f.meetingUrl }),
         },
         { onSuccess: onClose, onError },
       );
@@ -717,6 +754,8 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
           rrule: rrule ?? null,
           ...(f.calendarId ? { calendar_id: f.calendarId } : { space: defaultSpace }),
           ...(f.reminders && { reminders: f.reminders }),
+          guests,
+          meeting_url: f.meetingUrl,
         },
         { onSuccess: onClose, onError },
       );
@@ -743,8 +782,13 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
 
   const occ = open?.occurrence;
   const recurring = !!existing?.rrule;
-  // Events of subscriptions and read-only remote calendars are shown, not edited.
-  const locked = !!existing && !!cals?.find((c) => c.id === existing.calendar_id)?.read_only;
+  // Events of subscriptions and read-only remote calendars are shown, not edited; so are
+  // events of other people's calendars I'm invited to.
+  const mine = !!existing && !!cals?.some((c) => c.id === existing.calendar_id);
+  const invite = myInvite(existing, me);
+  const invited = !!existing && !mine && !!invite;
+  const readOnly = !!existing && !!cals?.find((c) => c.id === existing.calendar_id)?.read_only;
+  const locked = readOnly || invited;
 
   return (
     <Sheet open={!!open} onOpenChange={(o) => !o && onClose()}>
@@ -767,11 +811,23 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
           </div>
         ) : (
           <div className="grid gap-6 px-6 pb-8">
-            {locked && (
+            {readOnly && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Lock className="size-4 shrink-0" aria-hidden />
                 {t("calendar.external.readOnlyEvent")}
               </p>
+            )}
+            {existing && invite && (
+              <div className="grid gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {existing.organizer_name || existing.organizer_email
+                    ? t("calendar.invitations.invitedBy", {
+                        name: existing.organizer_name || existing.organizer_email,
+                      })
+                    : t("calendar.guests.going")}
+                </p>
+                <AnswerButtons id={existing.id} current={invite.partstat as GuestRow["partstat"]} />
+              </div>
             )}
             {recurring && occ && !locked && (
               <Button
@@ -867,18 +923,43 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
                   )}
                 </div>
                 <div className="col-span-2">{input("location", t("calendar.location"))}</div>
-                <CalendarPicker
-                  className="col-span-2"
-                  value={f.calendarId}
-                  onChange={(calendarId) => setF({ ...f, calendarId })}
-                />
-                <RemindersField
-                  className="col-span-2"
-                  value={
-                    f.reminders ?? cals?.find((c) => c.id === f.calendarId)?.default_reminders ?? []
-                  }
-                  onChange={(reminders) => setF({ ...f, reminders })}
-                />
+                {(!locked || f.meetingUrl) && (
+                  <MeetingField
+                    className="col-span-2"
+                    value={f.meetingUrl}
+                    onChange={(meetingUrl) => setF((prev) => ({ ...prev, meetingUrl }))}
+                    title={f.title}
+                    startsAt={existing?.starts_at}
+                    endsAt={existing?.ends_at}
+                  />
+                )}
+                {!invited && (
+                  <CalendarPicker
+                    className="col-span-2"
+                    value={f.calendarId}
+                    onChange={(calendarId) => setF({ ...f, calendarId })}
+                  />
+                )}
+                {(!locked || f.guests.length > 0) && (
+                  <GuestsField
+                    className="col-span-2"
+                    value={f.guests}
+                    organizer={existing?.organizer_email ?? myEmail}
+                    readOnly={locked}
+                    onChange={(guests) => setF((prev) => ({ ...prev, guests }))}
+                  />
+                )}
+                {!invited && (
+                  <RemindersField
+                    className="col-span-2"
+                    value={
+                      f.reminders ??
+                      cals?.find((c) => c.id === f.calendarId)?.default_reminders ??
+                      []
+                    }
+                    onChange={(reminders) => setF({ ...f, reminders })}
+                  />
+                )}
                 <div className="col-span-2 grid gap-2">
                   <Label htmlFor={`${ids}-notes`}>{t("calendar.notes")}</Label>
                   <Textarea

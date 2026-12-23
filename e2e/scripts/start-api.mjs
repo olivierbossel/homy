@@ -117,6 +117,13 @@ createServer(async (req, res) => {
     mailboxes.set(user, box);
     return reply(200, { uid: box.length });
   }
+  if (url.pathname === "/e2e/mail") {
+    const to = url.searchParams.get("to");
+    return reply(
+      200,
+      outbox.filter((m) => !to || m.to.includes(to)),
+    );
+  }
   if (url.pathname === "/e2e/sent") {
     const chat = url.searchParams.get("chat_id");
     return reply(
@@ -241,6 +248,48 @@ createTcpServer((sock) => {
   });
 }).listen(imapPort, "127.0.0.1");
 
+// A fake SMTP server (plain TCP) for calendar invitations: messages are listed with
+// GET /e2e/mail?to= on the fake Telegram server above.
+const smtpPort = Number(process.env.E2E_SMTP_PORT ?? "8793");
+const outbox = []; // [{to: [addr], data}]
+createTcpServer((sock) => {
+  sock.setEncoding("utf8");
+  sock.write("220 fake ESMTP\r\n");
+  let buf = "";
+  let to = [];
+  let data = null; // the message while in DATA
+  sock.on("data", (chunk) => {
+    buf += chunk;
+    let i = buf.indexOf("\r\n");
+    while (i >= 0) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      if (data !== null) {
+        if (line === ".") {
+          outbox.push({ to, data });
+          to = [];
+          data = null;
+          sock.write("250 queued\r\n");
+        } else data += `${line.startsWith("..") ? line.slice(1) : line}\r\n`;
+      } else {
+        const cmd = line.toUpperCase();
+        if (cmd.startsWith("EHLO")) sock.write("250-fake\r\n250 8BITMIME\r\n");
+        else if (cmd.startsWith("RCPT TO:")) {
+          to.push(line.slice(8).trim().replace(/^<|>$/g, ""));
+          sock.write("250 OK\r\n");
+        } else if (cmd.startsWith("DATA")) {
+          data = "";
+          sock.write("354 go on\r\n");
+        } else if (cmd.startsWith("QUIT")) {
+          sock.end("221 bye\r\n");
+        } else sock.write("250 OK\r\n");
+      }
+      i = buf.indexOf("\r\n");
+    }
+  });
+  sock.on("error", () => {});
+}).listen(smtpPort, "127.0.0.1");
+
 const storageRoot = join(root, "e2e", ".data", "storages");
 mkdirSync(storageRoot, { recursive: true });
 
@@ -266,6 +315,8 @@ const child = spawn(
       // Tiny models served from files, so Installation → Models downloads without the network.
       HOMY_MODEL_CATALOG: join(root, "e2e", "fixtures", "models", "catalog.json"),
       HOMY_TELEGRAM_API: `http://127.0.0.1:${telegramPort}`,
+      HOMY_SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,
+      HOMY_SMTP_FROM: "Homy <homy@e2e.test>",
       RUST_LOG: "warn",
     },
   },

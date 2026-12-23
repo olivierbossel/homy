@@ -23,10 +23,30 @@ pub struct IcsEvent {
     pub reminders: Vec<i32>,
     /// The VEVENT's content lines as read (unfolded), from BEGIN to END.
     pub raw: Vec<String>,
+    pub organizer: Option<Person>,
+    pub attendees: Vec<Attendee>,
+    /// A video meeting link (CONFERENCE, X-GOOGLE-CONFERENCE, Teams, or a meeting URL).
+    pub meeting_url: Option<String>,
+    pub sequence: i32,
+}
+
+/// Someone named in an event: an email and a display name.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Person {
+    pub email: String,
+    pub name: String,
+}
+
+/// A guest and their answer: `needs-action`, `accepted`, `tentative` or `declined`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Attendee {
+    pub email: String,
+    pub name: String,
+    pub partstat: String,
 }
 
 /// A VEVENT to write.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct OutEvent {
     pub uid: String,
     pub title: String,
@@ -42,6 +62,12 @@ pub struct OutEvent {
     pub reminders: Vec<i32>,
     /// The VEVENT as a client sent it (unfolded lines): written verbatim instead of the fields.
     pub raw: Option<String>,
+    pub organizer: Option<Person>,
+    pub attendees: Vec<Attendee>,
+    pub meeting_url: Option<String>,
+    pub sequence: i32,
+    /// Written with `STATUS:CANCELLED` (an iMIP CANCEL).
+    pub cancelled: bool,
 }
 
 impl OutEvent {
@@ -71,6 +97,7 @@ impl OutEvent {
             recurrence_id: None,
             reminders: vec![],
             raw: None,
+            ..Default::default()
         }
     }
 }
@@ -168,6 +195,55 @@ fn escape(s: &str) -> String {
         .replace(',', "\\,")
         .replace("\r\n", "\\n")
         .replace('\n', "\\n")
+}
+
+/// `mailto:a@b` → `a@b` (lowercased); `None` for other addresses.
+fn mailto(value: &str) -> Option<String> {
+    let v = value.trim();
+    let addr = v
+        .get(..7)
+        .filter(|p| p.eq_ignore_ascii_case("mailto:"))
+        .map(|_| &v[7..])?;
+    let addr = addr.trim();
+    (addr.contains('@') && !addr.starts_with('@')).then(|| addr.to_ascii_lowercase())
+}
+
+fn partstat_of(v: Option<&str>) -> String {
+    match v.map(str::to_ascii_uppercase).as_deref() {
+        Some("ACCEPTED") => "accepted",
+        Some("TENTATIVE") => "tentative",
+        Some("DECLINED") => "declined",
+        _ => "needs-action",
+    }
+    .to_string()
+}
+
+/// Whether a URL looks like a video meeting (for events that only carry `URL:`).
+pub fn is_meeting_url(url: &str) -> bool {
+    let u = url.to_ascii_lowercase();
+    (u.starts_with("https://") || u.starts_with("http://"))
+        && [
+            "meet.google.com/",
+            "zoom.us/",
+            "teams.microsoft.com/",
+            "teams.live.com/",
+            "meet.jit.si/",
+            "jitsi",
+            "whereby.com/",
+            "webex.com/",
+        ]
+        .iter()
+        .any(|m| u.contains(m))
+}
+
+/// A `CN` parameter value: quoted when it holds separators.
+fn cn(name: &str) -> String {
+    let n = name.replace(['"', '\r', '\n'], "");
+    if n.contains([',', ';', ':']) {
+        format!("\"{n}\"")
+    } else {
+        n
+    }
 }
 
 /// Resolve a local wall-clock time in `tz` (earliest instant on DST overlaps, shifted on gaps).
@@ -388,6 +464,45 @@ fn build(props: &[Line], fallback: Tz) -> Option<IcsEvent> {
             .map(|t| t.0),
         reminders: vec![],
         raw: vec![],
+        organizer: get("ORGANIZER").and_then(|l| {
+            Some(Person {
+                email: mailto(&l.value)?,
+                name: l.param("CN").unwrap_or_default().to_string(),
+            })
+        }),
+        attendees: props
+            .iter()
+            .filter(|l| l.name == "ATTENDEE")
+            .filter(|l| {
+                !l.param("CUTYPE").is_some_and(|c| {
+                    c.eq_ignore_ascii_case("ROOM") || c.eq_ignore_ascii_case("RESOURCE")
+                })
+            })
+            .filter_map(|l| {
+                Some(Attendee {
+                    email: mailto(&l.value)?,
+                    name: l.param("CN").unwrap_or_default().to_string(),
+                    partstat: partstat_of(l.param("PARTSTAT")),
+                })
+            })
+            .collect(),
+        meeting_url: [
+            "CONFERENCE",
+            "X-GOOGLE-CONFERENCE",
+            "X-MICROSOFT-SKYPETEAMSMEETINGURL",
+        ]
+        .iter()
+        .find_map(|n| get(n))
+        .map(|l| l.value.trim().to_string())
+        .or_else(|| {
+            get("URL")
+                .map(|l| l.value.trim().to_string())
+                .filter(|u| is_meeting_url(u))
+        })
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://")),
+        sequence: get("SEQUENCE")
+            .and_then(|l| l.value.trim().parse().ok())
+            .unwrap_or(0),
     })
 }
 
@@ -456,6 +571,30 @@ pub fn write_object(events: &[OutEvent], timezones: &str, now: DateTime<Utc>) ->
     out
 }
 
+/// An iMIP message (`REQUEST` or `CANCEL`) with one event and its changed occurrences.
+pub fn write_itip(method: &str, events: &[OutEvent], now: DateTime<Utc>) -> String {
+    let mut out = String::new();
+    for l in [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Homy//Homy Calendar//EN",
+        "CALSCALE:GREGORIAN",
+    ] {
+        fold(l, &mut out);
+    }
+    fold(&format!("METHOD:{method}"), &mut out);
+    for e in events {
+        let e = OutEvent {
+            raw: None,
+            cancelled: method == "CANCEL",
+            ..e.clone()
+        };
+        write_event(&e, now, &mut out);
+    }
+    fold("END:VCALENDAR", &mut out);
+    out
+}
+
 fn write_time(name: &str, t: DateTime<Utc>, tz: Tz, all_day: bool, out: &mut String) {
     if all_day {
         fold(
@@ -499,6 +638,47 @@ fn write_event(e: &OutEvent, now: DateTime<Utc>, out: &mut String) {
     }
     if !e.notes.is_empty() {
         fold(&format!("DESCRIPTION:{}", escape(&e.notes)), out);
+    }
+    if e.sequence > 0 {
+        fold(&format!("SEQUENCE:{}", e.sequence), out);
+    }
+    if e.cancelled {
+        fold("STATUS:CANCELLED", out);
+    }
+    if let Some(o) = &e.organizer {
+        let name = if o.name.is_empty() {
+            String::new()
+        } else {
+            format!(";CN={}", cn(&o.name))
+        };
+        fold(&format!("ORGANIZER{name}:mailto:{}", o.email), out);
+    }
+    for a in &e.attendees {
+        let name = if a.name.is_empty() {
+            String::new()
+        } else {
+            format!(";CN={}", cn(&a.name))
+        };
+        let rsvp = if a.partstat == "needs-action" {
+            ";RSVP=TRUE"
+        } else {
+            ""
+        };
+        fold(
+            &format!(
+                "ATTENDEE{name};ROLE=REQ-PARTICIPANT;PARTSTAT={}{rsvp}:mailto:{}",
+                a.partstat.to_ascii_uppercase(),
+                a.email
+            ),
+            out,
+        );
+    }
+    if let Some(u) = &e.meeting_url {
+        fold(
+            &format!("CONFERENCE;VALUE=URI;FEATURE=VIDEO;LABEL=Join:{u}"),
+            out,
+        );
+        fold(&format!("URL:{u}"), out);
     }
     if let Some(r) = &e.rrule {
         fold(&format!("RRULE:{r}"), out);
@@ -574,6 +754,7 @@ END:VCALENDAR\r\n";
             recurrence_id: None,
             reminders: vec![15, 1440],
             raw: None,
+            ..Default::default()
         };
         let text = write("Famille", std::slice::from_ref(&ev), Utc::now());
         assert!(text.lines().all(|l| l.len() <= 76));

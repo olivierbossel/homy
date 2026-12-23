@@ -39,6 +39,9 @@ pub struct Config {
     /// External calendar providers: Google and Microsoft OAuth clients
     /// (`HOMY_GOOGLE_CLIENT_ID`/`_SECRET`, `HOMY_MICROSOFT_CLIENT_ID`/`_SECRET`).
     pub calendar_providers: homy_core::calendar::providers::Providers,
+    /// `HOMY_SMTP_URL` and `HOMY_SMTP_FROM`: the mail server for calendar invitations. Unset:
+    /// no email is sent.
+    pub mail: Option<homy_core::mail::Mailer>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -132,8 +135,11 @@ impl Config {
             None => 30,
         };
         let calendar_providers = homy_core::calendar::providers::Providers::from_env(&get);
+        let mail = homy_core::mail::Mailer::from_env(&get)
+            .map_err(|e| ConfigError::Invalid("HOMY_SMTP_URL", e))?;
         Ok(Self {
             calendar_providers,
+            mail,
             database_url,
             bind,
             allowed_origins,

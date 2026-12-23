@@ -2,7 +2,7 @@ use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
     extract::{DefaultBodyLimit, Multipart, Path, Query, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::IntoResponse,
 };
 use chrono::Utc;
@@ -13,11 +13,13 @@ use homy_core::{
         self, Event, FeedStatus, FeedToken, IcsImportResult, NewEvent, Occurrence, RangeQuery,
         SkipOccurrence, UpdateEvent,
         calendars::{self as cals, Calendar, NewCalendar, UpdateCalendar},
+        meetings::{self, CalendarSettings, MeetingLink, MeetingOption, NewMeeting},
         profiles,
         providers::{
             self, Account, AddRemoteCalendar, Availability, NewCaldavAccount, NewIcsCalendar,
             OAuthStart, RemoteCalendarEntry,
         },
+        scheduling::{self, Answer},
     },
     households::Role,
     spaces::Space,
@@ -58,6 +60,23 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(oauth_start))
         .routes(routes!(oauth_callback))
         .routes(routes!(oauth_done))
+        .routes(routes!(list_invitations))
+        .routes(routes!(answer_event))
+        .routes(routes!(guest_answer_page, guest_answer))
+        .routes(routes!(get_calendar_settings, set_calendar_settings))
+        .routes(routes!(meeting_options, create_meeting))
+}
+
+/// Where answer links in invitation emails point: `HOMY_PUBLIC_URL`, else this request's origin.
+fn base_url(s: &AppState, headers: &HeaderMap) -> String {
+    s.config.public_url.clone().unwrap_or_else(|| {
+        let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+        let proto = get("x-forwarded-proto").unwrap_or("http");
+        let host = get("x-forwarded-host")
+            .or_else(|| get(header::HOST.as_str()))
+            .unwrap_or("localhost:8787");
+        format!("{proto}://{host}")
+    })
 }
 
 /// The calendars the member can see: the Family's and their own.
@@ -128,8 +147,10 @@ async fn list_events(
 async fn create_event(
     State(s): State<AppState>,
     a: Auth,
-    Json(input): Json<NewEvent>,
+    headers: HeaderMap,
+    Json(mut input): Json<NewEvent>,
 ) -> Result<(StatusCode, Json<Event>)> {
+    input.base_url = Some(base_url(&s, &headers));
     let e = calendar::create(&s.db, &a.viewer(), input).await?;
     Ok((StatusCode::CREATED, Json(e)))
 }
@@ -141,7 +162,13 @@ async fn get_event(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Event>> {
-    Ok(Json(calendar::get(&s.db, &a.viewer(), id).await?))
+    // Events of the member's calendars, or ones they are invited to.
+    match calendar::get(&s.db, &a.viewer(), id).await {
+        Err(homy_core::Error::NotFound(_)) => {
+            Ok(Json(scheduling::get_invited(&s.db, &a.viewer(), id).await?))
+        }
+        r => Ok(Json(r?)),
+    }
 }
 
 #[utoipa::path(patch, path = "/events/{id}", tag = "calendar", request_body = UpdateEvent,
@@ -150,8 +177,10 @@ async fn update_event(
     State(s): State<AppState>,
     a: Auth,
     Path(id): Path<Uuid>,
-    Json(input): Json<UpdateEvent>,
+    headers: HeaderMap,
+    Json(mut input): Json<UpdateEvent>,
 ) -> Result<Json<Event>> {
+    input.base_url = Some(base_url(&s, &headers));
     Ok(Json(calendar::update(&s.db, &a.viewer(), id, input).await?))
 }
 
@@ -342,9 +371,9 @@ async fn device_profile(
 #[utoipa::path(get, path = "/calendar/providers", tag = "calendar",
     responses((status = 200, body = Availability)))]
 async fn calendar_providers(State(s): State<AppState>, _a: Auth) -> Result<Json<Availability>> {
-    Ok(Json(
-        providers::availability(&s.db, &s.config.calendar_providers).await?,
-    ))
+    let mut a = providers::availability(&s.db, &s.config.calendar_providers).await?;
+    a.email = s.config.mail.is_some();
+    Ok(Json(a))
 }
 
 /// My connected calendar accounts.
@@ -520,6 +549,8 @@ struct OAuthDone {
     calendar_account: Option<String>,
     #[serde(rename = "calendarError")]
     calendar_error: Option<String>,
+    #[serde(rename = "meetingAccount")]
+    meeting_account: Option<String>,
 }
 
 /// The page the system browser lands on after a sign-in started from the desktop or phone app:
@@ -532,6 +563,10 @@ async fn oauth_done(Query(q): Query<OAuthDone>) -> impl IntoResponse {
         (Some(_), None) => (
             "Account connected",
             "Go back to Homy to pick the calendars to add.".to_string(),
+        ),
+        (None, None) if q.meeting_account.is_some() => (
+            "Account connected",
+            "Go back to Homy to add meeting links.".to_string(),
         ),
         _ => ("Homy", String::new()),
     };
@@ -609,4 +644,161 @@ async fn calendar_feed_ics(
         ],
         body,
     ))
+}
+
+// ---------------------------------------------------------------- invitations and meetings
+
+/// Upcoming events the member was invited to and hasn't answered.
+#[utoipa::path(get, path = "/calendar/invitations", tag = "calendar",
+    responses((status = 200, body = Vec<Event>)))]
+async fn list_invitations(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Event>>> {
+    Ok(Json(scheduling::invitations(&s.db, &a.viewer()).await?))
+}
+
+/// Answer an invitation: accepted, tentative or declined.
+#[utoipa::path(post, path = "/events/{id}/answer", tag = "calendar", request_body = Answer,
+    responses((status = 200, body = Event), (status = 404)))]
+async fn answer_event(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<Answer>,
+) -> Result<Json<Event>> {
+    Ok(Json(
+        scheduling::answer(&s.db, &a.viewer(), id, input).await?,
+    ))
+}
+
+fn page(title: &str, body: &str) -> axum::response::Html<String> {
+    axum::response::Html(format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+         <meta name=\"robots\" content=\"noindex\">\
+         <title>{}</title></head>\
+         <body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1.5rem;line-height:1.5\">\
+         {body}</body></html>",
+        html_escape(title)
+    ))
+}
+
+fn guest_page(token: &str, g: &scheduling::GuestView, done: bool) -> axum::response::Html<String> {
+    let mut body = format!(
+        "<h1 style=\"font-weight:500\">{}</h1>",
+        html_escape(&g.title)
+    );
+    body += &format!("<p>{}</p>", html_escape(&g.when));
+    if !g.location.is_empty() {
+        body += &format!("<p>{}</p>", html_escape(&g.location));
+    }
+    if let Some(url) = &g.meeting_url {
+        body += &format!("<p><a href=\"{0}\">{0}</a></p>", html_escape(url));
+    }
+    if !g.organizer.is_empty() {
+        body += &format!("<p>Invited by {}</p>", html_escape(&g.organizer));
+    }
+    let answer = match g.partstat.as_str() {
+        "accepted" => "You're going.",
+        "tentative" => "You might go.",
+        "declined" => "You're not going.",
+        _ => "Will you go?",
+    };
+    if done {
+        body += "<p><strong>Thanks, your answer was sent.</strong></p>";
+    }
+    body += &format!("<p>{answer}</p>");
+    // A form, so that link scanners opening the page don't answer for the guest.
+    body += &format!(
+        "<form method=\"post\" action=\"{}\" style=\"display:flex;gap:.5rem\">",
+        html_escape(token)
+    );
+    for (value, label) in [
+        ("accepted", "Yes"),
+        ("tentative", "Maybe"),
+        ("declined", "No"),
+    ] {
+        body += &format!(
+            "<button name=\"answer\" value=\"{value}\" style=\"padding:.5rem 1rem\">{label}</button>"
+        );
+    }
+    body += "</form>";
+    page(&g.title, &body)
+}
+
+/// The page an outside guest opens from an invitation email. No session needed.
+#[utoipa::path(get, path = "/calendar/answer/{token}", tag = "calendar",
+    responses((status = 200, content_type = "text/html", body = String), (status = 404)))]
+async fn guest_answer_page(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+) -> Result<impl IntoResponse> {
+    let g = scheduling::guest_view(&s.db, s.storage.key(), &token).await?;
+    Ok(guest_page(&token, &g, false))
+}
+
+#[derive(Deserialize, ToSchema)]
+struct GuestAnswer {
+    answer: String,
+}
+
+/// An outside guest answers from the answer page. No session needed.
+#[utoipa::path(post, path = "/calendar/answer/{token}", tag = "calendar",
+    request_body(content = GuestAnswer, content_type = "application/x-www-form-urlencoded"),
+    responses((status = 200, content_type = "text/html", body = String), (status = 404)))]
+async fn guest_answer(
+    State(s): State<AppState>,
+    Path(token): Path<String>,
+    axum::Form(input): axum::Form<GuestAnswer>,
+) -> Result<impl IntoResponse> {
+    scheduling::answer_by_token(&s.db, s.storage.key(), &token, &input.answer).await?;
+    let g = scheduling::guest_view(&s.db, s.storage.key(), &token).await?;
+    Ok(guest_page(&token, &g, true))
+}
+
+/// The household's Calendar settings: which meeting providers are offered.
+#[utoipa::path(get, path = "/calendar/settings", tag = "calendar",
+    responses((status = 200, body = CalendarSettings)))]
+async fn get_calendar_settings(
+    State(s): State<AppState>,
+    a: Auth,
+) -> Result<Json<CalendarSettings>> {
+    Ok(Json(meetings::settings(&s.db, a.household_id).await?))
+}
+
+/// Change the household's Calendar settings (owner and admins).
+#[utoipa::path(put, path = "/calendar/settings", tag = "calendar", request_body = CalendarSettings,
+    responses((status = 200, body = CalendarSettings), (status = 403)))]
+async fn set_calendar_settings(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<CalendarSettings>,
+) -> Result<Json<CalendarSettings>> {
+    Ok(Json(meetings::set_settings(&s.db, &a, input).await?))
+}
+
+/// The meeting providers the member can add a link with.
+#[utoipa::path(get, path = "/calendar/meetings", tag = "calendar",
+    responses((status = 200, body = Vec<MeetingOption>)))]
+async fn meeting_options(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<MeetingOption>>> {
+    Ok(Json(
+        meetings::options(&s.db, &s.config.calendar_providers, &a).await?,
+    ))
+}
+
+/// Create a meeting link (Jitsi, Google Meet, Teams or Zoom).
+#[utoipa::path(post, path = "/calendar/meetings", tag = "calendar", request_body = NewMeeting,
+    responses((status = 201, body = MeetingLink), (status = 400)))]
+async fn create_meeting(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewMeeting>,
+) -> Result<(StatusCode, Json<MeetingLink>)> {
+    let link = meetings::create(
+        &s.db,
+        &s.config.calendar_providers,
+        s.storage.key(),
+        &a,
+        input,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(link)))
 }

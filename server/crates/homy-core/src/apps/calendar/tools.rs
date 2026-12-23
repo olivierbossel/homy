@@ -4,6 +4,8 @@ use crate::assistant::{ToolCtx, amount, date_schema, obj, parse, parse_id, parse
 use crate::calendar::{
     self,
     calendars::{self, AgentAccess, Calendar},
+    meetings,
+    scheduling::NewGuest,
 };
 use crate::error::{Error, Result};
 use crate::ics::local_to_utc;
@@ -25,7 +27,9 @@ fn time_props() -> Value {
         "location": {"type": "string"},
         "notes": {"type": "string"},
         "repeat": {"type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"]},
-        "calendar": {"type": "string", "description": "Name or id of a calendar with write access (see `calendars`)"}
+        "calendar": {"type": "string", "description": "Name or id of a calendar with write access (see `calendars`)"},
+        "invite": {"type": "array", "items": {"type": "string"}, "description": "Email addresses to invite (household members see it in Homy, others get an email)"},
+        "meeting": {"type": "boolean", "description": "Add a video meeting link (Jitsi)"}
     })
 }
 
@@ -184,6 +188,10 @@ struct EventInput {
     calendar: Option<String>,
     #[serde(default)]
     private: bool,
+    #[serde(default)]
+    invite: Vec<String>,
+    #[serde(default)]
+    meeting: bool,
 }
 
 #[derive(Deserialize)]
@@ -196,6 +204,10 @@ struct UpdateInput {
     notes: Option<String>,
     repeat: Option<String>,
     calendar: Option<String>,
+    #[serde(default)]
+    invite: Vec<String>,
+    #[serde(default)]
+    meeting: bool,
 }
 
 #[derive(Deserialize)]
@@ -255,6 +267,8 @@ fn event_json(ev: &calendar::Event, tz: Tz, cal: &str) -> Value {
         "date": ev.starts_at.with_timezone(&tz).date_naive(),
         "time": (!ev.all_day).then(|| ev.starts_at.with_timezone(&tz).format("%H:%M").to_string()),
         "repeats": ev.rrule,
+        "guests": ev.guests.iter().map(|g| json!({"email": g.email, "answer": g.partstat})).collect::<Vec<_>>(),
+        "meeting": ev.meeting_url,
     })
 }
 
@@ -272,6 +286,7 @@ async fn range(ctx: &ToolCtx<'_>, from: NaiveDate, to: NaiveDate) -> Result<Vec<
             calendars: None,
         },
         &cals,
+        false,
     )
     .await?;
     Ok(items
@@ -319,6 +334,18 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 .ok_or_else(|| Error::validation("date is required"))?;
             let cal = writable(ctx, i.calendar.as_deref(), i.private).await?;
             let (all_day, starts_at, ends_at) = times(&i.times, date, ctx.tz)?;
+            let meeting_url = match i.meeting {
+                true => Some(meetings::jitsi_link(ctx.db, ctx.household_id).await?),
+                false => None,
+            };
+            let guests = i
+                .invite
+                .iter()
+                .map(|e| NewGuest {
+                    email: e.clone(),
+                    name: String::new(),
+                })
+                .collect();
             let ev = calendar::create(
                 ctx.db,
                 &ctx.viewer,
@@ -334,6 +361,9 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     reminders: None,
                     calendar_id: Some(cal.id),
                     space: None,
+                    guests,
+                    meeting_url,
+                    ..Default::default()
                 },
             )
             .await?;
@@ -375,6 +405,26 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 };
                 (all_day, starts_at, ends_at) = (Some(a), Some(s), Some(e));
             }
+            // Invites add to the current guests.
+            let guests = (!i.invite.is_empty()).then(|| {
+                let mut list: Vec<NewGuest> = ev
+                    .guests
+                    .iter()
+                    .map(|g| NewGuest {
+                        email: g.email.clone(),
+                        name: g.name.clone(),
+                    })
+                    .collect();
+                list.extend(i.invite.iter().map(|e| NewGuest {
+                    email: e.clone(),
+                    name: String::new(),
+                }));
+                list
+            });
+            let meeting_url = match (i.meeting, &ev.meeting_url) {
+                (true, None) => Some(Some(meetings::jitsi_link(ctx.db, ctx.household_id).await?)),
+                _ => None,
+            };
             let ev = calendar::update(
                 ctx.db,
                 &ctx.viewer,
@@ -391,6 +441,9 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     reminders: None,
                     calendar_id: Some(cal.id),
                     space: None,
+                    guests,
+                    meeting_url,
+                    ..Default::default()
                 },
             )
             .await?;

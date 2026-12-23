@@ -672,6 +672,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calendar/answer/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The page an outside guest opens from an invitation email. No session needed. */
+        get: operations["guest_answer_page"];
+        put?: never;
+        /** An outside guest answers from the answer page. No session needed. */
+        post: operations["guest_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calendar/app-passwords": {
         parameters: {
             query?: never;
@@ -760,6 +778,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calendar/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upcoming events the member was invited to and hasn't answered. */
+        get: operations["list_invitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The meeting providers the member can add a link with. */
+        get: operations["meeting_options"];
+        put?: never;
+        /** Create a meeting link (Jitsi, Google Meet, Teams or Zoom). */
+        post: operations["create_meeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calendar/oauth/callback": {
         parameters: {
             query?: never;
@@ -841,6 +894,24 @@ export interface paths {
         /** Which providers this server can connect to. */
         get: operations["calendar_providers"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household's Calendar settings: which meeting providers are offered. */
+        get: operations["get_calendar_settings"];
+        /** Change the household's Calendar settings (owner and admins). */
+        put: operations["set_calendar_settings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1566,6 +1637,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_event"];
+        trace?: never;
+    };
+    "/api/events/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer an invitation: accepted, tentative or declined. */
+        post: operations["answer_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/events/{id}/skip": {
@@ -3939,6 +4027,10 @@ export interface components {
              */
             total: number;
         };
+        Answer: {
+            /** @description `accepted`, `tentative` or `declined`. */
+            answer: string;
+        };
         ApiToken: {
             /** Format: date-time */
             created_at: string;
@@ -4215,8 +4307,25 @@ export interface components {
             status: string;
         };
         CalendarProviders: {
+            /** @description Invitations are emailed (the server has a mail server set up). */
+            email: boolean;
             google: boolean;
             microsoft: boolean;
+            /** @description Zoom meeting links can be connected. */
+            zoom: boolean;
+        };
+        /** @description The Calendar app's household settings. */
+        CalendarSettings: {
+            /**
+             * @default {
+             *       "jitsi": true,
+             *       "jitsi_url": "https://meet.jit.si",
+             *       "google_meet": true,
+             *       "teams": true,
+             *       "zoom": true
+             *     }
+             */
+            meetings: components["schemas"]["MeetingSettings"];
         };
         /**
          * @description Something Homy does with AI. Each one is set separately.
@@ -4836,10 +4945,16 @@ export interface components {
             ends_at: string;
             /** @description Start times of skipped occurrences. */
             exdates: string[];
+            guests: components["schemas"]["Guest"][];
             /** Format: uuid */
             id: string;
             location: string;
+            /** @description The video meeting link. */
+            meeting_url?: string | null;
             notes: string;
+            /** @description Who invited the guests (set once the event has guests). */
+            organizer_email?: string | null;
+            organizer_name: string;
             /**
              * Format: uuid
              * @description The member whose own calendar holds it; `None` for the Family calendar.
@@ -4859,6 +4974,11 @@ export interface components {
             reminders: number[];
             /** @description RFC 5545 RRULE value (without `RRULE:`), e.g. `FREQ=WEEKLY;BYDAY=FR`. */
             rrule?: string | null;
+            /**
+             * Format: int32
+             * @description Bumped when guests need to hear about a change.
+             */
+            sequence: number;
             /** @description `homy` or `ics`. */
             source: string;
             /** Format: date-time */
@@ -5117,6 +5237,20 @@ export interface components {
          * @enum {string}
          */
         Grouping: "day" | "month" | "year";
+        /** @description A guest and their answer: `needs-action`, `accepted`, `tentative` or `declined`. */
+        Guest: {
+            email: string;
+            name?: string;
+            partstat: string;
+            /**
+             * Format: uuid
+             * @description The household member with this email.
+             */
+            user_id?: string | null;
+        };
+        GuestAnswer: {
+            answer: string;
+        };
         Health: {
             database: string;
             /** @description No account exists yet: the first one to register sets the server up. */
@@ -5687,6 +5821,35 @@ export interface components {
             supervised: string[];
             user: components["schemas"]["User"];
         };
+        MeetingLink: {
+            provider: string;
+            url: string;
+        };
+        /** @description A provider as the member sees it in the event editor. */
+        MeetingOption: {
+            /** @description What's missing: `account` (connect one), `server` (not set up on this server). */
+            needs?: string | null;
+            /** @description `jitsi`, `google_meet`, `teams` or `zoom`. */
+            provider: string;
+            /** @description The member can create a link now. */
+            ready: boolean;
+        };
+        /** @description Which meeting providers members may use. */
+        MeetingSettings: {
+            /** @default true */
+            google_meet: boolean;
+            /** @default true */
+            jitsi: boolean;
+            /**
+             * @description The Jitsi server rooms are made on.
+             * @default https://meet.jit.si
+             */
+            jitsi_url: string;
+            /** @default true */
+            teams: boolean;
+            /** @default true */
+            zoom: boolean;
+        };
         Member: {
             /**
              * Format: date
@@ -5990,7 +6153,11 @@ export interface components {
              * @description Defaults to `starts_at` (+1 day for all-day events).
              */
             ends_at?: string | null;
+            /** @description Guests: household members or anyone by email. */
+            guests?: components["schemas"]["NewGuest"][];
             location?: string;
+            /** @description A video meeting link (from `POST /calendar/meetings` or pasted). */
+            meeting_url?: string | null;
             notes?: string;
             /** @description Minutes before the start; defaults to the calendar's default reminders. */
             reminders?: number[] | null;
@@ -6007,6 +6174,10 @@ export interface components {
             /** Format: uuid */
             parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
+        };
+        NewGuest: {
+            email: string;
+            name?: string;
         };
         NewIcsCalendar: {
             color?: string | null;
@@ -6080,6 +6251,15 @@ export interface components {
             tls?: boolean | null;
             /** @description Defaults to the address. */
             username?: string | null;
+        };
+        NewMeeting: {
+            /** Format: date-time */
+            ends_at?: string | null;
+            /** @description `jitsi`, `google_meet`, `teams` or `zoom`. */
+            provider: string;
+            /** Format: date-time */
+            starts_at?: string | null;
+            title?: string;
         };
         NewRule: {
             /** Format: uuid */
@@ -6158,6 +6338,8 @@ export interface components {
              *     `<server_url>/api/calendar/oauth/callback`, which must be registered with it.
              */
             server_url: string;
+            /** @description Microsoft: also allow creating Teams meetings (work and school accounts). */
+            teams?: boolean;
         };
         OAuthUrl: {
             /** @description The provider's sign-in page, to open in the browser. */
@@ -6195,6 +6377,8 @@ export interface components {
             ends_at: string;
             /** @description Stable per occurrence. */
             id: string;
+            /** @description An event the member is a guest of, in a calendar they don't see. */
+            invited?: boolean;
             /** @description `event`, `invoice`, `renewal`, `cancel_by` or `birthday`. */
             kind: string;
             location: string;
@@ -7254,7 +7438,11 @@ export interface components {
             calendar_id?: string | null;
             /** Format: date-time */
             ends_at?: string | null;
+            /** @description Replace the guests. */
+            guests?: components["schemas"]["NewGuest"][] | null;
             location?: string | null;
+            /** @description Set or (`null`) remove the meeting link. */
+            meeting_url?: string | null;
             notes?: string | null;
             reminders?: number[] | null;
             rrule?: string | null;
@@ -8598,6 +8786,64 @@ export interface operations {
             };
         };
     };
+    guest_answer_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    guest_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["GuestAnswer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_app_passwords: {
         parameters: {
             query?: never;
@@ -8764,6 +9010,73 @@ export interface operations {
             };
         };
     };
+    list_invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"][];
+                };
+            };
+        };
+    };
+    meeting_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingOption"][];
+                };
+            };
+        };
+    };
+    create_meeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMeeting"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     oauth_callback: {
         parameters: {
             query: {
@@ -8796,6 +9109,7 @@ export interface operations {
             query?: {
                 calendarAccount?: string;
                 calendarError?: string;
+                meetingAccount?: string;
             };
             header?: never;
             path?: never;
@@ -8887,6 +9201,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CalendarProviders"];
                 };
+            };
+        };
+    };
+    get_calendar_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSettings"];
+                };
+            };
+        };
+    };
+    set_calendar_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10492,6 +10854,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Event"];
                 };
+            };
+        };
+    };
+    answer_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Answer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -292,6 +292,10 @@ pub async fn put_in(
         ));
     }
 
+    let before = match existing {
+        Some(id) => Some(super::fetch(&mut *tx, id).await?),
+        None => None,
+    };
     let f = fields(master);
     let raw = master.raw.join("\r\n");
     let id = match existing {
@@ -343,6 +347,7 @@ pub async fn put_in(
             id
         }
     };
+    schedule(&mut *tx, v, id, master, before.as_ref()).await?;
     for child in obj.events.iter().skip(1) {
         let cf = fields(child);
         let craw = child.raw.join("\r\n");
@@ -369,6 +374,70 @@ pub async fn put_in(
     } else {
         Put::Created(tag)
     })
+}
+
+/// Keep the organizer, guests and meeting link a client sent. For an event of a Homy calendar
+/// that a member organizes, outside guests are emailed like for an event made in the app.
+async fn schedule(
+    tx: &mut sqlx::PgConnection,
+    v: &Viewer,
+    id: Uuid,
+    master: &crate::ics::IcsEvent,
+    before: Option<&Event>,
+) -> Result<()> {
+    let organizer = master.organizer.as_ref().and_then(|o| {
+        super::scheduling::clean_email(&o.email)
+            .ok()
+            .map(|e| (e, o.name.trim().to_string()))
+    });
+    let meeting = master
+        .meeting_url
+        .clone()
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+        .map(|u| u.chars().take(2000).collect::<String>());
+    sqlx::query(
+        "UPDATE events SET organizer_email = $2, organizer_name = $3, meeting_url = $4,
+                sequence = greatest(sequence, $5)
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(organizer.as_ref().map(|o| o.0.as_str()))
+    .bind(organizer.as_ref().map(|o| o.1.as_str()).unwrap_or(""))
+    .bind(&meeting)
+    .bind(master.sequence)
+    .execute(&mut *tx)
+    .await?;
+    let wanted = super::scheduling::wanted_from_ics(
+        &master.attendees,
+        organizer.as_ref().map(|o| o.0.as_str()),
+    );
+    if organizer.is_none()
+        && !wanted.is_empty()
+        && let Some(u) = v.user_id
+    {
+        super::scheduling::set_organizer(&mut *tx, id, u).await?;
+    }
+    let changes = super::scheduling::replace(&mut *tx, v.household_id, id, &wanted).await?;
+    let after = super::fetch(&mut *tx, id).await?;
+    // Only a member's own event sends email: a copy of someone else's invitation does not.
+    let by_member = match &after.organizer_email {
+        None => true,
+        Some(email) => {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM users u
+                JOIN household_members m ON m.user_id = u.id AND m.household_id = $1
+                WHERE lower(u.email) = $2)",
+            )
+            .bind(v.household_id)
+            .bind(email)
+            .fetch_one(&mut *tx)
+            .await?
+        }
+    };
+    if by_member {
+        super::scheduling::after_change(&mut *tx, before, &after, &changes, None).await?;
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

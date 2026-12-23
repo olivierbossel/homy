@@ -220,6 +220,35 @@ the redirect URI.
 Without either, Google and Microsoft show as "Not set up on this server". Microsoft events that
 changed one occurrence of a repeating event keep the series' time in Homy.
 
+## Invitations and meeting links
+Members add guests to an event: household members get the invitation in Homy (and on their
+devices), other people get an email with the event attached (`.ics`) and a link to answer. Email
+needs a mail server:
+
+```bash
+HOMY_SMTP_URL=smtps://homy%40example.com:app-password@smtp.example.com:465
+# or STARTTLS on 587:
+# HOMY_SMTP_URL=smtp://user:password@smtp.example.com:587?tls=required
+HOMY_SMTP_FROM="Homy <homy@example.com>"
+```
+
+Without `HOMY_SMTP_URL`, guests are kept and members are still invited in Homy, but nobody is
+emailed. Answer links use `HOMY_PUBLIC_URL` when set, otherwise the address the event was saved
+from. Events of Google and Microsoft calendars are left to those services, which email their
+guests themselves.
+
+The owner chooses the meeting links members can add in **Calendar → Calendar settings**:
+- **Jitsi Meet**: on by default, with rooms on `meet.jit.si`; set your own Jitsi server there.
+- **Google Meet**: members use their Google calendar account. Turn on the *Google Meet REST API*
+  in your Google Cloud project; Homy asks for the `meetings.space.created` scope on sign-in, so
+  accounts connected before need to sign in again.
+- **Microsoft Teams**: work and school accounts only. Add the delegated permission
+  `OnlineMeetings.ReadWrite` to the Entra app; members sign in again from the meeting menu.
+- **Zoom**: create a *General app* (user-managed OAuth) in the Zoom Marketplace with the redirect
+  URI `https://<your homy address>/api/calendar/oauth/callback` and the scopes
+  `meeting:write:meeting` and `user:read:user`, then set `HOMY_ZOOM_CLIENT_ID` and
+  `HOMY_ZOOM_CLIENT_SECRET`. Each member connects their own Zoom account.
+
 Homy fetches the CalDAV and `.ics` addresses members give it. On a shared server, turn off
 **Installation → Allow storages, mail and calendar servers on private networks** so those
 addresses can't reach into the server's own network.
@@ -290,6 +319,8 @@ before the upgrade, with the previous version.
 | `HOMY_MODEL_CATALOG` | built in | A JSON catalog of models to download in Installation → Models, replacing the built-in one. |
 | `HOMY_GOOGLE_CLIENT_ID`, `HOMY_GOOGLE_CLIENT_SECRET` | | OAuth app for Google Calendar accounts (see [Calendar accounts](#calendar-accounts)). |
 | `HOMY_MICROSOFT_CLIENT_ID`, `HOMY_MICROSOFT_CLIENT_SECRET` | | OAuth app for Microsoft 365 / Outlook calendars. |
+| `HOMY_SMTP_URL`, `HOMY_SMTP_FROM` | | Mail server and sender for calendar invitations (see [Invitations and meeting links](#invitations-and-meeting-links)). |
+| `HOMY_ZOOM_CLIENT_ID`, `HOMY_ZOOM_CLIENT_SECRET` | | OAuth app for Zoom meeting links. |
 | `HOMY_JOB_RETRY_SECS` | `30` | How long a failed background job waits before its first retry; each next retry waits twice as long, up to an hour. Failures, pauses and retries are in Settings → Activity. |
 | `HOMY_S3_BUCKET`, `HOMY_S3_REGION`, `HOMY_S3_ENDPOINT`, `HOMY_S3_ACCESS_KEY_ID`, `HOMY_S3_SECRET_ACCESS_KEY` | | Store files in S3-compatible storage. |
 | `HOMY_SECRET_KEY` | generated into `$HOMY_DATA_DIR/secret.key` | 32 bytes, base64 or hex. Encrypts the credentials of connected storages and AI provider keys. |

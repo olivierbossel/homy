@@ -502,7 +502,10 @@ async fn accounts_are_their_members_and_family_needs_a_manager(db: PgPool) {
 
     // Google and Microsoft aren't set up here.
     let p = send(&app, "GET", "/api/calendar/providers", Some(&ana), None).await;
-    assert_eq!(p.json, json!({"google": false, "microsoft": false}));
+    assert_eq!(
+        p.json,
+        json!({"google": false, "microsoft": false, "zoom": false, "email": false})
+    );
     let r = send(
         &app,
         "POST",
@@ -1081,7 +1084,10 @@ async fn installation_sign_in_clients_serve_calendars(db: PgPool) {
     let app = test_app(db);
     let t = owner(&app).await;
     let r = send(&app, "GET", "/api/calendar/providers", Some(&t), None).await;
-    assert_eq!(r.json, json!({"google": false, "microsoft": false}));
+    assert_eq!(
+        r.json,
+        json!({"google": false, "microsoft": false, "zoom": false, "email": false})
+    );
     let start = json!({"server_url": "https://homy.example.org", "return_to": "https://homy.example.org/calendar"});
     let r = send(
         &app,
@@ -1104,7 +1110,10 @@ async fn installation_sign_in_clients_serve_calendars(db: PgPool) {
     .await;
     assert_eq!(r.status, 204, "{:?}", r.json);
     let r = send(&app, "GET", "/api/calendar/providers", Some(&t), None).await;
-    assert_eq!(r.json, json!({"google": false, "microsoft": true}));
+    assert_eq!(
+        r.json,
+        json!({"google": false, "microsoft": true, "zoom": false, "email": false})
+    );
     let r = send(
         &app,
         "POST",

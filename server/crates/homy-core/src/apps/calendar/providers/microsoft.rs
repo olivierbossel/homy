@@ -12,6 +12,8 @@ use super::{Endpoints, RemoteCalendar, RemoteError, RemoteObject};
 use crate::ics;
 
 pub const SCOPES: &str = "offline_access User.Read Calendars.ReadWrite";
+/// Asked on top of [`SCOPES`] to create Teams meetings (work and school accounts only).
+pub const TEAMS_SCOPE: &str = "OnlineMeetings.ReadWrite";
 
 pub fn authorize_url(
     ep: &Endpoints,
@@ -19,7 +21,13 @@ pub fn authorize_url(
     redirect_uri: &str,
     state: &str,
     challenge: &str,
+    teams: bool,
 ) -> String {
+    let scopes = if teams {
+        format!("{SCOPES} {TEAMS_SCOPE}")
+    } else {
+        SCOPES.to_string()
+    };
     format!(
         "{}?{}",
         app.tenanted(&ep.ms_auth),
@@ -28,7 +36,7 @@ pub fn authorize_url(
             ("redirect_uri", redirect_uri),
             ("response_type", "code"),
             ("response_mode", "query"),
-            ("scope", SCOPES),
+            ("scope", &scopes),
             ("state", state),
             ("code_challenge", challenge),
             ("code_challenge_method", "S256"),
@@ -118,7 +126,8 @@ pub async fn calendars(
 }
 
 const SELECT: &str = "id,changeKey,iCalUId,subject,body,location,start,end,isAllDay,recurrence,\
-                      type,isReminderOn,reminderMinutesBeforeStart,originalStartTimeZone,isCancelled";
+                      type,isReminderOn,reminderMinutesBeforeStart,originalStartTimeZone,isCancelled,\
+                      organizer,attendees,onlineMeeting";
 
 /// Every single event and series of a calendar, as objects keyed by Graph id.
 pub async fn objects(
@@ -309,6 +318,48 @@ pub fn to_ics(e: &Value) -> Option<String> {
     if let Some(rule) = rrule_from_graph(&e["recurrence"], all_day) {
         l.push(format!("RRULE:{rule}"));
     }
+    if let Some(url) = e["onlineMeeting"]["joinUrl"]
+        .as_str()
+        .filter(|u| !u.is_empty())
+    {
+        l.push(format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{url}"));
+    }
+    let organizer = e["organizer"]["emailAddress"]["address"]
+        .as_str()
+        .filter(|a| a.contains('@'));
+    if let Some(org) = organizer {
+        let name = e["organizer"]["emailAddress"]["name"]
+            .as_str()
+            .unwrap_or("");
+        l.push(format!(
+            "ORGANIZER;CN=\"{}\":mailto:{org}",
+            name.replace('"', "")
+        ));
+    }
+    for a in e["attendees"].as_array().into_iter().flatten() {
+        let Some(addr) = a["emailAddress"]["address"]
+            .as_str()
+            .filter(|a| a.contains('@'))
+        else {
+            continue;
+        };
+        if a["type"].as_str() == Some("resource") {
+            continue;
+        }
+        let name = a["emailAddress"]["name"]
+            .as_str()
+            .unwrap_or("")
+            .replace('"', "");
+        let partstat = match a["status"]["response"].as_str() {
+            Some("accepted") | Some("organizer") => "ACCEPTED",
+            Some("tentativelyAccepted") => "TENTATIVE",
+            Some("declined") => "DECLINED",
+            _ => "NEEDS-ACTION",
+        };
+        l.push(format!(
+            "ATTENDEE;CN=\"{name}\";PARTSTAT={partstat}:mailto:{addr}"
+        ));
+    }
     if e["isReminderOn"].as_bool().unwrap_or(false)
         && let Some(m) = e["reminderMinutesBeforeStart"].as_i64()
     {
@@ -346,6 +397,20 @@ pub fn to_graph(e: &ics::IcsEvent) -> Result<Value, RemoteError> {
     if let Some(m) = e.reminders.first() {
         body["reminderMinutesBeforeStart"] = json!(m);
     }
+    // Outlook emails the guests itself.
+    body["attendees"] = json!(
+        e.attendees
+            .iter()
+            .filter(|a| e
+                .organizer
+                .as_ref()
+                .is_none_or(|o| !o.email.eq_ignore_ascii_case(&a.email)))
+            .map(|a| json!({
+                "emailAddress": {"address": a.email, "name": a.name},
+                "type": "required",
+            }))
+            .collect::<Vec<_>>()
+    );
     body["recurrence"] = match &e.rrule {
         Some(rule) => rrule_to_graph(rule, e.starts_at.with_timezone(&tz).date_naive(), tz)?,
         None => Value::Null,
@@ -632,5 +697,38 @@ mod tests {
             json!(["wednesday"])
         );
         assert_eq!(back["reminderMinutesBeforeStart"], 15);
+    }
+
+    #[test]
+    fn graph_guests_and_teams_links_round_trip() {
+        let e = json!({
+            "id": "AAMk=", "iCalUId": "uid-2", "subject": "Review",
+            "start": {"dateTime": "2026-12-23T08:00:00", "timeZone": "UTC"},
+            "end": {"dateTime": "2026-12-23T09:00:00", "timeZone": "UTC"},
+            "organizer": {"emailAddress": {"address": "ann@example.com", "name": "Ann"}},
+            "attendees": [
+                {"emailAddress": {"address": "bob@example.com", "name": "Bob"},
+                 "status": {"response": "tentativelyAccepted"}, "type": "required"},
+                {"emailAddress": {"address": "room@example.com", "name": "Room"},
+                 "status": {"response": "none"}, "type": "resource"}
+            ],
+            "onlineMeeting": {"joinUrl": "https://teams.microsoft.com/l/meetup-join/x"}
+        });
+        let text = to_ics(&e).unwrap();
+        let obj = ics::parse_object(&text, Tz::UTC).unwrap();
+        let ev = &obj.events[0];
+        assert_eq!(ev.organizer.as_ref().unwrap().email, "ann@example.com");
+        assert_eq!(ev.attendees.len(), 1);
+        assert_eq!(ev.attendees[0].email, "bob@example.com");
+        assert_eq!(ev.attendees[0].partstat, "tentative");
+        assert_eq!(
+            ev.meeting_url.as_deref(),
+            Some("https://teams.microsoft.com/l/meetup-join/x")
+        );
+        let back = to_graph(ev).unwrap();
+        assert_eq!(
+            back["attendees"][0]["emailAddress"]["address"],
+            "bob@example.com"
+        );
     }
 }

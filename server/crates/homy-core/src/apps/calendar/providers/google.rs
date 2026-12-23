@@ -7,7 +7,8 @@ use serde::Deserialize;
 use super::oauth::{self, OAuthApp};
 use super::{Endpoints, RemoteCalendar, RemoteError};
 
-pub const SCOPES: &str = "openid email https://www.googleapis.com/auth/calendar";
+pub const SCOPES: &str = "openid email https://www.googleapis.com/auth/calendar \
+                          https://www.googleapis.com/auth/meetings.space.created";
 
 pub fn authorize_url(
     ep: &Endpoints,

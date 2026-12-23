@@ -481,6 +481,7 @@ pub async fn birthday_items(
                 owner_id: None,
                 calendar_id: None,
                 color: None,
+                invited: false,
             });
         }
     }

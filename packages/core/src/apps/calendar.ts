@@ -243,7 +243,9 @@ export type RemoteCalendarEntry = Schemas["RemoteCalendarEntry"];
 export type NewCaldavAccount = Schemas["NewCaldavAccount"];
 export type NewIcsCalendar = Schemas["NewIcsCalendar"];
 export type AddRemoteCalendar = Schemas["AddRemoteCalendar"];
-export type OAuthProvider = "google" | "microsoft";
+export type OAuthProvider = "google" | "microsoft" | "zoom";
+/** The sign-in providers that have calendars. */
+export type CalendarOAuthProvider = "google" | "microsoft";
 
 /** Which sign-in providers this server is set up for (Google and Microsoft need app keys). */
 export function useCalendarProviders() {
@@ -335,6 +337,8 @@ export function useStartCalendarOAuth() {
       server_url: string;
       return_to: string;
       account_id?: string | null;
+      /** Microsoft: also allow Teams meetings. */
+      teams?: boolean;
     }) =>
       unwrap(
         await api.POST("/api/calendar/oauth/{provider}/start", {
@@ -348,6 +352,88 @@ export function useStartCalendarOAuth() {
 /** Where the provider sends the browser back when sign-in happens outside the app. */
 export function oauthDoneUrl(serverUrl: string): string {
   return `${serverUrl.replace(/\/$/, "")}/api/calendar/oauth/done`;
+}
+
+// ---------------------------------------------------------------- guests and meetings
+
+export type Guest = Schemas["Guest"];
+export type NewGuest = Schemas["NewGuest"];
+export type GuestAnswer = "accepted" | "tentative" | "declined";
+export type Partstat = GuestAnswer | "needs-action";
+export type CalendarSettings = Schemas["CalendarSettings"];
+export type MeetingOption = Schemas["MeetingOption"];
+export type MeetingProvider = "jitsi" | "google_meet" | "teams" | "zoom";
+export const MEETING_PROVIDERS: MeetingProvider[] = ["jitsi", "google_meet", "teams", "zoom"];
+
+/** The account a meeting provider needs (Jitsi needs none). */
+export const MEETING_ACCOUNT: Record<MeetingProvider, OAuthProvider | null> = {
+  jitsi: null,
+  google_meet: "google",
+  teams: "microsoft",
+  zoom: "zoom",
+};
+
+/** Upcoming events I'm invited to and haven't answered. */
+export function useInvitations() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("calendar");
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "invitations"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/calendar/invitations")),
+  });
+}
+
+export function useAnswerEvent() {
+  return useCalendarMutation(async (api, { id, answer }: { id: string; answer: GuestAnswer }) =>
+    unwrap(
+      await api.POST("/api/events/{id}/answer", { params: { path: { id } }, body: { answer } }),
+    ),
+  );
+}
+
+/** The household's Calendar settings (meeting providers). */
+export function useCalendarSettings() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("calendar");
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "settings"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/calendar/settings")),
+  });
+}
+
+export function useSetCalendarSettings() {
+  return useCalendarMutation(async (api, body: CalendarSettings) =>
+    unwrap(await api.PUT("/api/calendar/settings", { body })),
+  );
+}
+
+/** The meeting providers that are on, and whether I can use each. */
+export function useMeetingOptions() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("calendar");
+  return useQuery({
+    queryKey: [...calendarKeys.all(hid), "meetings"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/calendar/meetings")),
+  });
+}
+
+export function useCreateMeeting() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async (body: Schemas["NewMeeting"]) =>
+      unwrap(await api.POST("/api/calendar/meetings", { body })),
+  });
+}
+
+/** A simple email check before sending a guest to the server. */
+export function looksLikeEmail(s: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 }
 
 // ---------------------------------------------------------------- reminders

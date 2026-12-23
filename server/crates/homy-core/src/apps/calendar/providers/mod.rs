@@ -13,6 +13,7 @@ pub mod google;
 pub mod microsoft;
 pub mod oauth;
 pub mod xml;
+pub mod zoom;
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,10 @@ pub struct Endpoints {
     pub ms_auth: String,
     pub ms_token: String,
     pub graph: String,
+    pub google_meet: String,
+    pub zoom_auth: String,
+    pub zoom_token: String,
+    pub zoom_api: String,
 }
 
 impl Default for Endpoints {
@@ -59,6 +64,10 @@ impl Default for Endpoints {
             ms_auth: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize".into(),
             ms_token: "https://login.microsoftonline.com/common/oauth2/v2.0/token".into(),
             graph: "https://graph.microsoft.com/v1.0".into(),
+            google_meet: "https://meet.googleapis.com/v2/spaces".into(),
+            zoom_auth: "https://zoom.us/oauth/authorize".into(),
+            zoom_token: "https://zoom.us/oauth/token".into(),
+            zoom_api: "https://api.zoom.us/v2".into(),
         }
     }
 }
@@ -70,6 +79,8 @@ pub struct Providers {
     pub http: reqwest::Client,
     pub google: Option<OAuthApp>,
     pub microsoft: Option<OAuthApp>,
+    /// For Zoom meeting links (`HOMY_ZOOM_CLIENT_ID`/`_SECRET`).
+    pub zoom: Option<OAuthApp>,
     pub endpoints: Endpoints,
 }
 
@@ -86,6 +97,7 @@ impl Providers {
                 client_id,
                 client_secret,
                 tenant: "common".into(),
+                basic_auth: false,
             }),
             _ => None,
         };
@@ -102,6 +114,10 @@ impl Providers {
             ("HOMY_MICROSOFT_AUTH_URL", &mut ep.ms_auth),
             ("HOMY_MICROSOFT_TOKEN_URL", &mut ep.ms_token),
             ("HOMY_MICROSOFT_GRAPH_URL", &mut ep.graph),
+            ("HOMY_GOOGLE_MEET_URL", &mut ep.google_meet),
+            ("HOMY_ZOOM_AUTH_URL", &mut ep.zoom_auth),
+            ("HOMY_ZOOM_TOKEN_URL", &mut ep.zoom_token),
+            ("HOMY_ZOOM_API_URL", &mut ep.zoom_api),
         ] {
             if let Some(v) = get(var).filter(|v| !v.is_empty()) {
                 *field = v;
@@ -116,7 +132,20 @@ impl Providers {
                 .expect("http client"),
             google: app("HOMY_GOOGLE_CLIENT_ID", "HOMY_GOOGLE_CLIENT_SECRET"),
             microsoft: app("HOMY_MICROSOFT_CLIENT_ID", "HOMY_MICROSOFT_CLIENT_SECRET"),
+            zoom: app("HOMY_ZOOM_CLIENT_ID", "HOMY_ZOOM_CLIENT_SECRET").map(|a| OAuthApp {
+                basic_auth: true,
+                ..a
+            }),
             endpoints: ep,
+        }
+    }
+
+    /// Where tokens for `provider` come from.
+    pub fn token_url(&self, provider: &str, app: &OAuthApp) -> String {
+        match provider {
+            "google" => self.endpoints.google_token.clone(),
+            "zoom" => self.endpoints.zoom_token.clone(),
+            _ => app.tenanted(&self.endpoints.ms_token),
         }
     }
 
@@ -131,6 +160,12 @@ impl Providers {
         let env = match provider {
             "google" => self.google.as_ref(),
             "microsoft" => self.microsoft.as_ref(),
+            "zoom" => {
+                return self
+                    .zoom
+                    .clone()
+                    .ok_or_else(|| Error::validation("Zoom isn't set up on this server"));
+            }
             _ => return Err(Error::not_found("provider")),
         };
         if let Some(app) = env {
@@ -148,6 +183,7 @@ impl Providers {
             client_id,
             client_secret: String::from_utf8(key.open(&secret)?).map_err(Error::internal)?,
             tenant,
+            basic_auth: false,
         })
     }
 }
@@ -238,6 +274,10 @@ pub struct RemoteCalendarEntry {
 pub struct Availability {
     pub google: bool,
     pub microsoft: bool,
+    /// Zoom meeting links can be connected.
+    pub zoom: bool,
+    /// Invitations are emailed (the server has a mail server set up).
+    pub email: bool,
 }
 
 pub async fn availability(db: &PgPool, p: &Providers) -> Result<Availability> {
@@ -248,6 +288,8 @@ pub async fn availability(db: &PgPool, p: &Providers) -> Result<Availability> {
     Ok(Availability {
         google: p.google.is_some() || has("google"),
         microsoft: p.microsoft.is_some() || has("microsoft"),
+        zoom: p.zoom.is_some(),
+        email: false,
     })
 }
 
@@ -684,6 +726,43 @@ struct AccountRow {
     credentials: Vec<u8>,
 }
 
+/// The member's newest account of `provider` and a fresh access token for it; `None` without
+/// one. A refused refresh asks the member to sign in again.
+pub(crate) async fn member_token(
+    db: &PgPool,
+    p: &Providers,
+    key: &ServerKey,
+    ctx: &AuthContext,
+    provider: &str,
+) -> Result<Option<String>> {
+    let account: Option<AccountRow> = sqlx::query_as(
+        "SELECT id, household_id, user_id, provider, display, credentials FROM calendar_accounts
+         WHERE household_id = $1 AND user_id = $2 AND provider = $3
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(ctx.household_id)
+    .bind(ctx.user_id)
+    .bind(provider)
+    .fetch_optional(db)
+    .await?;
+    let Some(account) = account else {
+        return Ok(None);
+    };
+    let id = account.id;
+    let mut session = Session::open(db, p, key, account)?;
+    match session.token().await {
+        Ok(t) => Ok(Some(t)),
+        Err(RemoteError::Auth) => {
+            sqlx::query("UPDATE calendar_accounts SET status = 'reauth' WHERE id = $1")
+                .bind(id)
+                .execute(db)
+                .await?;
+            Err(Error::validation("sign in to this account again"))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Writes made by the sync aren't sent back to the provider.
 async fn syncing(tx: &mut sqlx::PgConnection) -> Result<()> {
     sqlx::query("SELECT set_config('homy.syncing', 'on', true)")
@@ -743,11 +822,7 @@ impl<'a> Session<'a> {
             .oauth_app(self.db, self.key, &self.account.provider)
             .await
             .map_err(|e| RemoteError::Other(e.to_string()))?;
-        let url = if self.account.provider == "google" {
-            self.p.endpoints.google_token.clone()
-        } else {
-            app.tenanted(&self.p.endpoints.ms_token)
-        };
+        let url = self.p.token_url(&self.account.provider, &app);
         let t = oauth::refresh(&self.p.http, &url, &app, &refresh).await?;
         self.creds = Credentials::OAuth {
             access_token: t.access_token.clone(),
@@ -1212,6 +1287,9 @@ pub struct OAuthStart {
     pub return_to: String,
     /// Sign an existing account in again.
     pub account_id: Option<Uuid>,
+    /// Microsoft: also allow creating Teams meetings (work and school accounts).
+    #[serde(default)]
+    pub teams: bool,
 }
 
 /// Start connecting a Google or Microsoft account: the provider's sign-in page.
@@ -1265,7 +1343,15 @@ pub async fn oauth_start(
     let challenge = oauth::challenge(&verifier);
     Ok(match provider {
         "google" => google::authorize_url(&p.endpoints, &app, &redirect_uri, &state, &challenge),
-        _ => microsoft::authorize_url(&p.endpoints, &app, &redirect_uri, &state, &challenge),
+        "zoom" => zoom::authorize_url(&p.endpoints, &app, &redirect_uri, &state, &challenge),
+        _ => microsoft::authorize_url(
+            &p.endpoints,
+            &app,
+            &redirect_uri,
+            &state,
+            &challenge,
+            input.teams,
+        ),
     })
 }
 
@@ -1315,11 +1401,7 @@ pub async fn oauth_finish(
         }
         let code = code.ok_or_else(|| Error::validation("no sign-in code"))?;
         let app = p.oauth_app(db, key, &pending.provider).await?;
-        let token_url = if pending.provider == "google" {
-            p.endpoints.google_token.clone()
-        } else {
-            app.tenanted(&p.endpoints.ms_token)
-        };
+        let token_url = p.token_url(&pending.provider, &app);
         let t = oauth::exchange(
             &p.http,
             &token_url,
@@ -1329,10 +1411,10 @@ pub async fn oauth_finish(
             &pending.verifier,
         )
         .await?;
-        let email = if pending.provider == "google" {
-            google::email(&p.http, &p.endpoints, &t.access_token).await?
-        } else {
-            microsoft::email(&p.http, &p.endpoints, &t.access_token).await?
+        let email = match pending.provider.as_str() {
+            "google" => google::email(&p.http, &p.endpoints, &t.access_token).await?,
+            "zoom" => zoom::email(&p.http, &p.endpoints, &t.access_token).await?,
+            _ => microsoft::email(&p.http, &p.endpoints, &t.access_token).await?,
         };
         let creds = Credentials::OAuth {
             access_token: t.access_token,
@@ -1364,6 +1446,8 @@ pub async fn oauth_finish(
     }
     .await;
     Ok(match result {
+        // A Zoom account only makes meeting links: no calendars to pick.
+        Ok(id) if pending.provider == "zoom" => back("meetingAccount", &id.to_string()),
         Ok(id) => back("calendarAccount", &id.to_string()),
         Err(e) => back("calendarError", &e.to_string()),
     })

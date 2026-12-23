@@ -2,6 +2,7 @@ import {
   type Calendar,
   type CalendarAccount,
   type CalendarColor,
+  type CalendarOAuthProvider,
   formatDate,
   type OAuthProvider,
   oauthDoneUrl,
@@ -39,7 +40,7 @@ import { CalendarDot } from "./calendars";
 
 export type ExternalSource = "caldav" | "google" | "microsoft" | "ics";
 
-const PROVIDER_NAMES: Record<OAuthProvider, string> = {
+const PROVIDER_NAMES: Record<CalendarOAuthProvider, string> = {
   google: "Google",
   microsoft: "Microsoft",
 };
@@ -56,7 +57,7 @@ export function useOAuthSignIn() {
   const { t } = useTranslation();
   const server = useServer();
   const start = useStartCalendarOAuth();
-  const signIn = (provider: OAuthProvider, accountId?: string) => {
+  const signIn = (provider: OAuthProvider, accountId?: string, opts?: { teams?: boolean }) => {
     const app = inTauri();
     start.mutate(
       {
@@ -64,6 +65,7 @@ export function useOAuthSignIn() {
         server_url: server,
         return_to: app ? oauthDoneUrl(server) : `${window.location.origin}/calendar`,
         account_id: accountId ?? null,
+        teams: opts?.teams ?? false,
       },
       {
         onSuccess: async ({ url }) => {
@@ -233,7 +235,7 @@ export function OAuthConnect({
   onPick,
   onCancel,
 }: {
-  provider: OAuthProvider;
+  provider: CalendarOAuthProvider;
   onPick: (a: CalendarAccount) => void;
   onCancel: () => void;
 }) {

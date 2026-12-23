@@ -381,3 +381,8 @@ export function textPdf(lines: string[]): Buffer {
   out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
 }
+
+/** Emails the server sent to `to` (through the e2e fake SMTP server), oldest first. */
+export async function sentMail(to: string): Promise<{ to: string[]; data: string }[]> {
+  return (await fetch(`${TELEGRAM_URL}/e2e/mail?to=${encodeURIComponent(to)}`)).json();
+}

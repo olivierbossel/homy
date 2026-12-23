@@ -110,11 +110,17 @@ export function CalendarList({ onSettings, onImport }: Actions) {
   const [returned, setReturned] = useState<string | null>(null);
   const navigate = useNavigate();
   const search = useRouterState({
-    select: (s) => s.location.search as { calendarAccount?: string; calendarError?: string },
+    select: (s) =>
+      s.location.search as {
+        calendarAccount?: string;
+        calendarError?: string;
+        meetingAccount?: string;
+      },
   });
   // Back from Google's or Microsoft's sign-in page: pick the new account's calendars.
   useEffect(() => {
-    if (!search.calendarAccount && !search.calendarError) return;
+    if (!search.calendarAccount && !search.calendarError && !search.meetingAccount) return;
+    if (search.meetingAccount) toast.success(t("calendar.meeting.connected"));
     if (search.calendarError)
       toast.error(t("calendar.external.error", { error: search.calendarError }));
     if (search.calendarAccount) {
@@ -122,7 +128,7 @@ export function CalendarList({ onSettings, onImport }: Actions) {
       setCreating(true);
     }
     void navigate({ to: "/calendar", replace: true });
-  }, [search.calendarAccount, search.calendarError, navigate, t]);
+  }, [search.calendarAccount, search.calendarError, search.meetingAccount, navigate, t]);
   const family = (cals.data ?? []).filter((c) => !c.owner_id);
   const mine = (cals.data ?? []).filter((c) => c.owner_id);
 

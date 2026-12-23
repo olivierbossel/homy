@@ -3,15 +3,17 @@
 pub mod calendars;
 pub mod dav;
 pub mod ics;
+pub mod meetings;
 pub mod profiles;
 pub mod providers;
 pub mod reminders;
+pub mod scheduling;
 pub mod tools;
 
 use crate::apps::{AppId, AppSet};
 use crate::error::{Error, Result};
 use crate::invoices::double_option;
-use crate::spaces::{self, Scope, Space, SpaceFilter, Viewer};
+use crate::spaces::{Scope, Space, SpaceFilter, Viewer};
 use crate::{auth, new_id, subscriptions};
 use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
@@ -56,11 +58,20 @@ pub struct Event {
     pub parent_id: Option<Uuid>,
     /// For a changed occurrence: the start of the occurrence it replaces.
     pub recurrence_id: Option<DateTime<Utc>>,
+    /// Who invited the guests (set once the event has guests).
+    pub organizer_email: Option<String>,
+    pub organizer_name: String,
+    /// The video meeting link.
+    pub meeting_url: Option<String>,
+    /// Bumped when guests need to hear about a change.
+    pub sequence: i32,
+    #[sqlx(json)]
+    pub guests: Vec<scheduling::Guest>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct NewEvent {
     pub title: String,
     pub starts_at: DateTime<Utc>,
@@ -81,6 +92,14 @@ pub struct NewEvent {
     pub calendar_id: Option<Uuid>,
     /// Defaults to the Family space.
     pub space: Option<Space>,
+    /// Guests: household members or anyone by email.
+    #[serde(default)]
+    pub guests: Vec<scheduling::NewGuest>,
+    /// A video meeting link (from `POST /calendar/meetings` or pasted).
+    pub meeting_url: Option<String>,
+    /// Where guests' answer links point (set by the server, not clients).
+    #[serde(skip)]
+    pub base_url: Option<String>,
 }
 
 /// Partial update; `rrule: null` makes the event non-recurring.
@@ -101,6 +120,15 @@ pub struct UpdateEvent {
     pub calendar_id: Option<Uuid>,
     /// Move it to the default calendar of the member's own space or of the Family's.
     pub space: Option<Space>,
+    /// Replace the guests.
+    pub guests: Option<Vec<scheduling::NewGuest>>,
+    /// Set or (`null`) remove the meeting link.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub meeting_url: Option<Option<String>>,
+    /// Where guests' answer links point (set by the server, not clients).
+    #[serde(skip)]
+    pub base_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -154,6 +182,9 @@ pub struct Occurrence {
     pub calendar_id: Option<Uuid>,
     /// For events, their calendar's color.
     pub color: Option<String>,
+    /// An event the member is a guest of, in a calendar they don't see.
+    #[serde(default)]
+    pub invited: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -283,7 +314,12 @@ fn check_rrule(rule: Option<String>, start: DateTime<Utc>, tz: Tz) -> Result<Opt
 
 const COLUMNS: &str = "id, uid, title, starts_at, ends_at, all_day, tz, location, notes, rrule, \
                        exdates, source, owner_id, calendar_id, reminders, parent_id, \
-                       recurrence_id, created_at, updated_at";
+                       recurrence_id, organizer_email, organizer_name, meeting_url, sequence, \
+                       (SELECT coalesce(json_agg(json_build_object('email', a.email, \
+                           'name', a.name, 'user_id', a.user_id, 'partstat', a.partstat) \
+                           ORDER BY a.created_at, a.email), '[]'::json) \
+                        FROM event_attendees a WHERE a.event_id = events.id) AS guests, \
+                       created_at, updated_at";
 
 pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Event> {
     sqlx::query_as::<_, Event>(&format!(
@@ -327,6 +363,49 @@ fn resolve(f: Fields) -> Result<Fields> {
     })
 }
 
+/// A meeting link as given: an http(s) address, or nothing.
+fn clean_meeting(url: Option<String>) -> Result<Option<String>> {
+    let Some(u) = url.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()) else {
+        return Ok(None);
+    };
+    if !(u.starts_with("https://") || u.starts_with("http://"))
+        || u.len() > 2000
+        || u.contains(char::is_whitespace)
+    {
+        return Err(Error::validation(
+            "the meeting link must be an https:// address",
+        ));
+    }
+    Ok(Some(u))
+}
+
+async fn email_of(conn: &mut sqlx::PgConnection, user: Option<Uuid>) -> Result<Option<String>> {
+    let Some(u) = user else { return Ok(None) };
+    Ok(
+        sqlx::query_scalar("SELECT lower(email) FROM users WHERE id = $1")
+            .bind(u)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
+}
+
+async fn fetch(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<Event> {
+    Ok(
+        sqlx::query_as::<_, Event>(&format!("SELECT {COLUMNS} FROM events WHERE id = $1"))
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// Refuse changes to events of read-only calendars (subscriptions, read-only remote ones).
+async fn check_writable(db: &PgPool, v: &Viewer, ev: &Event) -> Result<()> {
+    if calendars::get(db, v, ev.calendar_id).await?.read_only() {
+        return Err(Error::validation("this calendar is read-only"));
+    }
+    Ok(())
+}
+
 pub async fn create(db: &PgPool, v: &Viewer, input: NewEvent) -> Result<Event> {
     let (household_id, user_id) = (v.household_id, v.user_id);
     let tz = parse_tz(input.tz.as_deref().unwrap_or("UTC"))?;
@@ -338,16 +417,19 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewEvent) -> Result<Event> {
         tz,
         rrule: input.rrule,
     })?;
+    let meeting = clean_meeting(input.meeting_url)?;
     let cal = calendars::for_event(db, v, input.calendar_id, input.space, None).await?;
     let reminders = check_reminders(input.reminders.unwrap_or(cal.default_reminders.clone()))?;
     let id = new_id();
-    sqlx::query_as::<_, Event>(&format!(
+    let mut tx = db.begin().await?;
+    let organizer = email_of(&mut tx, user_id).await?;
+    let guests = scheduling::wanted(&input.guests, organizer.as_deref())?;
+    sqlx::query(
         "INSERT INTO events (id, household_id, uid, title, starts_at, ends_at, all_day, tz,
                              location, notes, rrule, created_by, owner_id, calendar_id, reminders,
-                             dav_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $1::text || '.ics')
-         RETURNING {COLUMNS}"
-    ))
+                             dav_name, meeting_url)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $1::text || '.ics', $16)",
+    )
     .bind(id)
     .bind(household_id)
     .bind(format!("{id}@homy"))
@@ -363,14 +445,30 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewEvent) -> Result<Event> {
     .bind(cal.owner_id)
     .bind(cal.id)
     .bind(&reminders)
-    .fetch_one(db)
-    .await
-    .map_err(Into::into)
+    .bind(&meeting)
+    .execute(&mut *tx)
+    .await?;
+    let mut changes = scheduling::Changes::default();
+    if !guests.is_empty() {
+        if let Some(u) = user_id {
+            scheduling::set_organizer(&mut tx, id, u).await?;
+        }
+        changes = scheduling::replace(&mut tx, household_id, id, &guests).await?;
+    }
+    let ev = fetch(&mut tx, id).await?;
+    scheduling::after_change(&mut tx, None, &ev, &changes, input.base_url.as_deref()).await?;
+    tx.commit().await?;
+    Ok(ev)
 }
 
 pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Result<Event> {
     let household_id = v.household_id;
     let cur = get(db, v, id).await?;
+    check_writable(db, v, &cur).await?;
+    let meeting = match input.meeting_url {
+        Some(m) => clean_meeting(m)?,
+        None => cur.meeting_url.clone(),
+    };
     let target = if input.calendar_id.is_some()
         || input.space.is_some_and(|s| s != Space::of(cur.owner_id))
     {
@@ -398,33 +496,48 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Re
     let tz = parse_tz(input.tz.as_deref().unwrap_or(&cur.tz))?;
     let moved = input.starts_at.is_some_and(|s| s != cur.starts_at);
     let f = resolve(Fields {
-        title: input.title.unwrap_or(cur.title),
+        title: input.title.unwrap_or(cur.title.clone()),
         starts_at: input.starts_at.unwrap_or(cur.starts_at),
         ends_at: input.ends_at.unwrap_or(cur.ends_at),
         all_day: input.all_day.unwrap_or(cur.all_day),
         tz,
-        rrule: input.rrule.unwrap_or(cur.rrule),
+        rrule: input.rrule.unwrap_or(cur.rrule.clone()),
     })?;
-    let reminders = check_reminders(input.reminders.unwrap_or(cur.reminders))?;
+    let reminders = check_reminders(input.reminders.unwrap_or(cur.reminders.clone()))?;
+    let mut tx = db.begin().await?;
     // Skipped and changed occurrences belong to the old series once it moves.
     let exdates = if moved || f.rrule.is_none() {
         if cur.parent_id.is_none() {
             sqlx::query("DELETE FROM events WHERE parent_id = $1")
                 .bind(id)
-                .execute(db)
+                .execute(&mut *tx)
                 .await?;
         }
         vec![]
     } else {
-        cur.exdates
+        cur.exdates.clone()
     };
+    let mut changes = scheduling::Changes::default();
+    if let Some(list) = &input.guests {
+        let organizer = match &cur.organizer_email {
+            Some(e) => Some(e.clone()),
+            None => email_of(&mut tx, v.user_id).await?,
+        };
+        let guests = scheduling::wanted(list, organizer.as_deref())?;
+        if !guests.is_empty()
+            && let Some(u) = v.user_id
+        {
+            scheduling::set_organizer(&mut tx, id, u).await?;
+        }
+        changes = scheduling::replace(&mut tx, household_id, id, &guests).await?;
+    }
     // Edited in Homy: the VEVENT is generated again from the fields.
-    sqlx::query_as::<_, Event>(&format!(
+    sqlx::query(
         "UPDATE events SET title = $3, starts_at = $4, ends_at = $5, all_day = $6, tz = $7,
-                location = $8, notes = $9, rrule = $10, exdates = $11, reminders = $12, ics = NULL
-         WHERE id = $1 AND household_id = $2
-         RETURNING {COLUMNS}"
-    ))
+                location = $8, notes = $9, rrule = $10, exdates = $11, reminders = $12,
+                meeting_url = $13, ics = NULL, updated_at = now()
+         WHERE id = $1 AND household_id = $2",
+    )
     .bind(id)
     .bind(household_id)
     .bind(&f.title)
@@ -437,29 +550,45 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateEvent) -> Re
     .bind(&f.rrule)
     .bind(&exdates)
     .bind(&reminders)
-    .fetch_one(db)
-    .await
-    .map_err(Into::into)
+    .bind(&meeting)
+    .execute(&mut *tx)
+    .await?;
+    let ev = fetch(&mut tx, id).await?;
+    scheduling::after_change(
+        &mut tx,
+        Some(&cur),
+        &ev,
+        &changes,
+        input.base_url.as_deref(),
+    )
+    .await?;
+    let ev = fetch(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(ev)
 }
 
 pub async fn delete(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
-    spaces::visible_owner(db, v, "events", id).await?;
+    let ev = get(db, v, id).await?;
+    check_writable(db, v, &ev).await?;
+    let mut tx = db.begin().await?;
+    scheduling::before_delete(&mut tx, &ev).await?;
     // Deleting a changed occurrence skips it in its series.
     sqlx::query(
         "UPDATE events p SET exdates = array_append(p.exdates, c.recurrence_id), ics = NULL
          FROM events c WHERE c.id = $1 AND p.id = c.parent_id",
     )
     .bind(id)
-    .execute(db)
+    .execute(&mut *tx)
     .await?;
     let r = sqlx::query("DELETE FROM events WHERE id = $1 AND household_id = $2")
         .bind(id)
         .bind(v.household_id)
-        .execute(db)
+        .execute(&mut *tx)
         .await?;
     if r.rows_affected() == 0 {
         return Err(Error::not_found("event"));
     }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -467,6 +596,7 @@ pub async fn delete(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
 pub async fn skip(db: &PgPool, v: &Viewer, id: Uuid, input: SkipOccurrence) -> Result<Event> {
     let household_id = v.household_id;
     let ev = get(db, v, id).await?;
+    check_writable(db, v, &ev).await?;
     if ev.rrule.is_none() {
         return Err(Error::validation(
             "only recurring events have occurrences to skip",
@@ -558,6 +688,7 @@ fn money_item(
         owner_id: None,
         calendar_id: None,
         color: None,
+        invited: false,
     }
 }
 
@@ -723,7 +854,7 @@ pub async fn range(
         .into_iter()
         .filter(|c| !c.hidden && only.as_ref().is_none_or(|o| o.contains(&c.id)))
         .collect();
-    range_in(db, v, apps, q, &cals).await
+    range_in(db, v, apps, q, &cals, true).await
 }
 
 /// The range over the given calendars (which the viewer can see).
@@ -733,6 +864,7 @@ pub async fn range_in(
     apps: AppSet,
     q: RangeQuery,
     cals: &[calendars::Calendar],
+    invited: bool,
 ) -> Result<Vec<Occurrence>> {
     let household_id = v.household_id;
     let ids: Vec<Uuid> = cals.iter().map(|c| c.id).collect();
@@ -750,8 +882,10 @@ pub async fn range_in(
     let events = sqlx::query_as::<_, Event>(&format!(
         "SELECT {COLUMNS} FROM events
          WHERE household_id = $1 AND starts_at < $3
-           AND (rrule IS NOT NULL OR ends_at > $2 OR starts_at >= $2) AND {}
-           AND calendar_id = ANY($6)",
+           AND (rrule IS NOT NULL OR ends_at > $2 OR starts_at >= $2)
+           AND (({} AND calendar_id = ANY($6))
+                OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.event_id = events.id
+                           AND a.user_id = $7 AND a.partstat <> 'declined'))",
         Scope::sql("owner_id", 4)
     ))
     .bind(household_id)
@@ -760,6 +894,11 @@ pub async fn range_in(
     .bind(scope.family)
     .bind(&scope.owners)
     .bind(&ids)
+    // Events the member is invited to show unless they look at the Family's only.
+    .bind(
+        v.user_id
+            .filter(|_| invited && q.space != Some(SpaceFilter::Family)),
+    )
     .fetch_all(db)
     .await?;
     // Occurrences a calendar app changed are shown by their own rows instead.
@@ -821,6 +960,7 @@ pub async fn range_in(
                 owner_id: ev.owner_id,
                 calendar_id: Some(ev.calendar_id),
                 color: color(ev.calendar_id),
+                invited: !ids.contains(&ev.calendar_id),
             });
         }
     }
@@ -968,6 +1108,21 @@ pub(crate) fn out_event(e: Event) -> ics::OutEvent {
         exdates: e.exdates,
         recurrence_id: e.recurrence_id,
         reminders: e.reminders,
+        organizer: e.organizer_email.map(|email| ics::Person {
+            email,
+            name: e.organizer_name,
+        }),
+        attendees: e
+            .guests
+            .into_iter()
+            .map(|g| ics::Attendee {
+                email: g.email,
+                name: g.name,
+                partstat: g.partstat,
+            })
+            .collect(),
+        meeting_url: e.meeting_url,
+        sequence: e.sequence,
         ..ics::OutEvent::new(
             e.uid,
             e.title,

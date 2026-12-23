@@ -200,5 +200,43 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(homy_core::calendar::scheduling::INVITE_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "event_id")?;
+                    // Answer links point at the address the change came from, else the public one.
+                    let base = job.payload["base_url"]
+                        .as_str()
+                        .map(str::to_string)
+                        .or_else(|| s.config.public_url.clone());
+                    homy_core::calendar::scheduling::send_invites(
+                        &s.db,
+                        s.config.mail.as_ref(),
+                        s.storage.key(),
+                        id,
+                        base.as_deref(),
+                    )
+                    .await
+                    .map(|n| if n > 0 { tracing::info!(event = %id, sent = n, "invitations sent") })
+                    .map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(homy_core::calendar::scheduling::CANCEL_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let input = serde_json::from_value(job.payload.clone())
+                        .map_err(|e| format!("bad cancel job: {e}"))?;
+                    homy_core::calendar::scheduling::send_cancel(s.config.mail.as_ref(), input)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .build()
 }

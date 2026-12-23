@@ -13,6 +13,8 @@ pub struct OAuthApp {
     pub client_secret: String,
     /// Microsoft only: `common`, `consumers`, `organizations` or a tenant id.
     pub tenant: String,
+    /// Send the client id and secret as HTTP Basic auth instead of in the form (Zoom).
+    pub basic_auth: bool,
 }
 
 impl OAuthApp {
@@ -68,17 +70,21 @@ struct TokenAnswer {
 async fn token(
     http: &reqwest::Client,
     url: &str,
+    app: &OAuthApp,
     form: &[(&str, &str)],
 ) -> Result<Tokens, RemoteError> {
-    let resp = http
-        .post(url)
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            "application/x-www-form-urlencoded",
-        )
-        .body(query(form))
-        .send()
-        .await?;
+    let mut form = form.to_vec();
+    let mut req = http.post(url).header(
+        reqwest::header::CONTENT_TYPE,
+        "application/x-www-form-urlencoded",
+    );
+    if app.basic_auth {
+        req = req.basic_auth(&app.client_id, Some(&app.client_secret));
+    } else {
+        form.push(("client_id", &app.client_id));
+        form.push(("client_secret", &app.client_secret));
+    }
+    let resp = req.body(query(&form)).send().await?;
     let status = resp.status();
     if status.as_u16() == 400 || status.as_u16() == 401 {
         return Err(RemoteError::Auth);
@@ -108,12 +114,11 @@ pub async fn exchange(
     token(
         http,
         url,
+        app,
         &[
             ("grant_type", "authorization_code"),
             ("code", code),
             ("redirect_uri", redirect_uri),
-            ("client_id", &app.client_id),
-            ("client_secret", &app.client_secret),
             ("code_verifier", verifier),
         ],
     )
@@ -129,11 +134,10 @@ pub async fn refresh(
     token(
         http,
         url,
+        app,
         &[
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token),
-            ("client_id", &app.client_id),
-            ("client_secret", &app.client_secret),
         ],
     )
     .await

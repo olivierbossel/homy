@@ -1584,6 +1584,82 @@
         }
       }
     },
+    "/api/calendar/answer/{token}": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The page an outside guest opens from an invitation email. No session needed.",
+        "operationId": "guest_answer_page",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "An outside guest answers from the answer page. No session needed.",
+        "operationId": "guest_answer",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/calendar/app-passwords": {
       "get": {
         "tags": [
@@ -1776,6 +1852,86 @@
         }
       }
     },
+    "/api/calendar/invitations": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Upcoming events the member was invited to and hasn't answered.",
+        "operationId": "list_invitations",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/meetings": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The meeting providers the member can add a link with.",
+        "operationId": "meeting_options",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MeetingOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Create a meeting link (Jitsi, Google Meet, Teams or Zoom).",
+        "operationId": "create_meeting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMeeting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/calendar/oauth/callback": {
       "get": {
         "tags": [
@@ -1837,6 +1993,14 @@
           },
           {
             "name": "calendarError",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "meetingAccount",
             "in": "query",
             "required": false,
             "schema": {
@@ -1953,6 +2117,59 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/calendar/settings": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "The household's Calendar settings: which meeting providers are offered.",
+        "operationId": "get_calendar_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Change the household's Calendar settings (owner and admins).",
+        "operationId": "set_calendar_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
           }
         }
       }
@@ -4237,6 +4454,51 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/events/{id}/answer": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Answer an invitation: accepted, tentative or declined.",
+        "operationId": "answer_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Answer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -10514,6 +10776,18 @@
           }
         }
       },
+      "Answer": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "`accepted`, `tentative` or `declined`."
+          }
+        }
+      },
       "ApiToken": {
         "type": "object",
         "required": [
@@ -11170,14 +11444,44 @@
         "type": "object",
         "required": [
           "google",
-          "microsoft"
+          "microsoft",
+          "zoom",
+          "email"
         ],
         "properties": {
+          "email": {
+            "type": "boolean",
+            "description": "Invitations are emailed (the server has a mail server set up)."
+          },
           "google": {
             "type": "boolean"
           },
           "microsoft": {
             "type": "boolean"
+          },
+          "zoom": {
+            "type": "boolean",
+            "description": "Zoom meeting links can be connected."
+          }
+        }
+      },
+      "CalendarSettings": {
+        "type": "object",
+        "description": "The Calendar app's household settings.",
+        "properties": {
+          "meetings": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeetingSettings"
+              }
+            ],
+            "default": {
+              "jitsi": true,
+              "jitsi_url": "https://meet.jit.si",
+              "google_meet": true,
+              "teams": true,
+              "zoom": true
+            }
           }
         }
       },
@@ -12763,6 +13067,9 @@
           "source",
           "calendar_id",
           "reminders",
+          "organizer_name",
+          "sequence",
+          "guests",
           "created_at",
           "updated_at"
         ],
@@ -12791,6 +13098,12 @@
             },
             "description": "Start times of skipped occurrences."
           },
+          "guests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Guest"
+            }
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12798,7 +13111,24 @@
           "location": {
             "type": "string"
           },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video meeting link."
+          },
           "notes": {
+            "type": "string"
+          },
+          "organizer_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who invited the guests (set once the event has guests)."
+          },
+          "organizer_name": {
             "type": "string"
           },
           "owner_id": {
@@ -12839,6 +13169,11 @@
               "null"
             ],
             "description": "RFC 5545 RRULE value (without `RRULE:`), e.g. `FREQ=WEEKLY;BYDAY=FR`."
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Bumped when guests need to hear about a change."
           },
           "source": {
             "type": "string",
@@ -13494,6 +13829,44 @@
           "month",
           "year"
         ]
+      },
+      "Guest": {
+        "type": "object",
+        "description": "A guest and their answer: `needs-action`, `accepted`, `tentative` or `declined`.",
+        "required": [
+          "email",
+          "partstat"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "partstat": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The household member with this email."
+          }
+        }
+      },
+      "GuestAnswer": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          }
+        }
       },
       "Health": {
         "type": "object",
@@ -15238,6 +15611,73 @@
           }
         }
       },
+      "MeetingLink": {
+        "type": "object",
+        "required": [
+          "provider",
+          "url"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "MeetingOption": {
+        "type": "object",
+        "description": "A provider as the member sees it in the event editor.",
+        "required": [
+          "provider",
+          "ready"
+        ],
+        "properties": {
+          "needs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What's missing: `account` (connect one), `server` (not set up on this server)."
+          },
+          "provider": {
+            "type": "string",
+            "description": "`jitsi`, `google_meet`, `teams` or `zoom`."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "The member can create a link now."
+          }
+        }
+      },
+      "MeetingSettings": {
+        "type": "object",
+        "description": "Which meeting providers members may use.",
+        "properties": {
+          "google_meet": {
+            "type": "boolean",
+            "default": true
+          },
+          "jitsi": {
+            "type": "boolean",
+            "default": true
+          },
+          "jitsi_url": {
+            "type": "string",
+            "description": "The Jitsi server rooms are made on.",
+            "default": "https://meet.jit.si"
+          },
+          "teams": {
+            "type": "boolean",
+            "default": true
+          },
+          "zoom": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -16062,8 +16502,22 @@
             "format": "date-time",
             "description": "Defaults to `starts_at` (+1 day for all-day events)."
           },
+          "guests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewGuest"
+            },
+            "description": "Guests: household members or anyone by email."
+          },
           "location": {
             "type": "string"
+          },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A video meeting link (from `POST /calendar/meetings` or pasted)."
           },
           "notes": {
             "type": "string"
@@ -16138,6 +16592,20 @@
                 "description": "Defaults to the Family space."
               }
             ]
+          }
+        }
+      },
+      "NewGuest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -16384,6 +16852,35 @@
           }
         }
       },
+      "NewMeeting": {
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string",
+            "description": "`jitsi`, `google_meet`, `teams` or `zoom`."
+          },
+          "starts_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "NewRule": {
         "type": "object",
         "required": [
@@ -16593,6 +17090,10 @@
           "server_url": {
             "type": "string",
             "description": "The address the app reaches this server at; the provider sends the browser back to\n`<server_url>/api/calendar/oauth/callback`, which must be registered with it."
+          },
+          "teams": {
+            "type": "boolean",
+            "description": "Microsoft: also allow creating Teams meetings (work and school accounts)."
           }
         }
       },
@@ -16681,6 +17182,10 @@
           "id": {
             "type": "string",
             "description": "Stable per occurrence."
+          },
+          "invited": {
+            "type": "boolean",
+            "description": "An event the member is a guest of, in a calendar they don't see."
           },
           "kind": {
             "type": "string",
@@ -19456,11 +19961,28 @@
             ],
             "format": "date-time"
           },
+          "guests": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NewGuest"
+            },
+            "description": "Replace the guests."
+          },
           "location": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set or (`null`) remove the meeting link."
           },
           "notes": {
             "type": [

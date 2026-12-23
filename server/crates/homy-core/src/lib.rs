@@ -17,6 +17,7 @@ pub mod heif;
 pub mod households;
 pub mod inbox;
 pub mod instance;
+pub mod mail;
 pub mod mailboxes;
 pub mod members;
 pub mod models;
