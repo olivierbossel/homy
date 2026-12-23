@@ -28,17 +28,26 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { PATTERN_KEYS } from "./albums";
+import { PhotoPreferencesPanel } from "./preferences";
 
 const NONE = "none";
 
-/** The gear in the Photos header and the sheet it opens. `open` comes from `?open=settings`. */
+type Tab = "me" | "household";
+
+/** The gear in the Photos header and the sheet it opens, on my preferences. A link with
+ * `?open=settings` opens it on the household's settings. */
 export function PhotoSettingsButton({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(initiallyOpen);
+  const [tab, setTab] = useState<Tab>(initiallyOpen ? "household" : "me");
   useEffect(() => {
-    if (initiallyOpen) setOpen(true);
+    if (initiallyOpen) {
+      setTab("household");
+      setOpen(true);
+    }
   }, [initiallyOpen]);
   return (
     <>
@@ -46,7 +55,10 @@ export function PhotoSettingsButton({ initiallyOpen = false }: { initiallyOpen?:
         variant="outline"
         className="size-11 shrink-0 rounded-full"
         aria-label={t("photoSettings.open")}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setTab("me");
+          setOpen(true);
+        }}
       >
         <Settings2 />
       </Button>
@@ -54,11 +66,22 @@ export function PhotoSettingsButton({ initiallyOpen = false }: { initiallyOpen?:
         <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
           <SheetHeader className="border-b border-border p-6">
             <SheetTitle>{t("photoSettings.title")}</SheetTitle>
-            <SheetDescription>{t("photoSettings.householdHint")}</SheetDescription>
+            <SheetDescription>
+              {tab === "me" ? t("photoPrefs.meHint") : t("photoSettings.householdHint")}
+            </SheetDescription>
           </SheetHeader>
-          <div className="p-6">
-            <PhotoSettingsPanel />
-          </div>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-6 p-6">
+            <TabsList className="w-full">
+              <TabsTrigger value="me">{t("photoPrefs.tabMe")}</TabsTrigger>
+              <TabsTrigger value="household">{t("photoPrefs.tabHousehold")}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="me">
+              <PhotoPreferencesPanel />
+            </TabsContent>
+            <TabsContent value="household">
+              <PhotoSettingsPanel />
+            </TabsContent>
+          </Tabs>
         </SheetContent>
       </Sheet>
     </>
@@ -238,7 +261,7 @@ export function PhotoSettingsPanel() {
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="grid gap-5">
       <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>
@@ -247,7 +270,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Toggle({
+export function Toggle({
   label,
   hint,
   checked,
@@ -277,7 +300,7 @@ function Toggle({
   );
 }
 
-function Choice({
+export function Choice({
   label,
   hint,
   value,
@@ -317,7 +340,7 @@ function Choice({
   );
 }
 
-function NumberField({
+export function NumberField({
   label,
   unit,
   value,

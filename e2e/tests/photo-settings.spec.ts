@@ -6,16 +6,12 @@ import {
   BLUE,
   fakeDescriber,
   ORANGE,
+  openPhotoSettings,
   openPhotos,
   useFaces,
 } from "./photo-helpers";
 
-async function openSettings(page: Page) {
-  await page.getByRole("button", { name: "Photos settings" }).click();
-  const sheet = page.getByRole("dialog", { name: "Photos settings" });
-  await expect(sheet).toBeVisible();
-  return sheet;
-}
+const openSettings = (page: Page) => openPhotoSettings(page, "Household");
 
 async function useProviderForCaptions(owner: Member, url: string) {
   const r = await api("POST", "/api/ai/providers", owner.token, {

@@ -308,6 +308,8 @@ async fn delete_photo(
 struct DownloadParams {
     /// Send as an attachment instead of inline.
     download: Option<bool>,
+    /// With `download`, a file any device opens (a JPEG for HEIC, an MP4 for converted videos).
+    compatible: Option<bool>,
 }
 
 /// The image to show (a JPEG for HEIC photos), or with `download` the original file.
@@ -320,7 +322,9 @@ async fn photo_file(
     Query(p): Query<DownloadParams>,
 ) -> Result<Response> {
     let download = p.download.unwrap_or(false);
-    let rendition = if download {
+    let rendition = if download && p.compatible.unwrap_or(false) {
+        photos::Rendition::Compatible
+    } else if download {
         photos::Rendition::Original
     } else {
         photos::Rendition::View

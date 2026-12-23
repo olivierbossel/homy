@@ -86,3 +86,12 @@ export async function openPhotos(page: Page) {
   await page.goto("/photos");
   await expect(page.getByRole("heading", { level: 1, name: "Photos" })).toBeVisible();
 }
+
+/** Open the Photos settings sheet on a tab: my preferences or the household's settings. */
+export async function openPhotoSettings(page: Page, tab: "For me" | "Household" = "For me") {
+  await page.getByRole("button", { name: "Photos settings" }).click();
+  const sheet = page.getByRole("dialog", { name: "Photos settings" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("tab", { name: tab }).click();
+  return sheet;
+}

@@ -6,6 +6,7 @@ pub mod analysis;
 pub mod devices;
 pub mod explore;
 pub mod people;
+pub mod preferences;
 pub mod settings;
 mod smart_sort;
 pub mod tools;
@@ -118,6 +119,10 @@ pub struct PhotoQuery {
     pub nested: Option<bool>,
     /// `YYYY-MM`: only photos of that month.
     pub month: Option<String>,
+    /// Oldest first (else newest first).
+    pub oldest_first: Option<bool>,
+    /// Leave out screenshots and photos of documents.
+    pub hide_documents: Option<bool>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -246,14 +251,25 @@ pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
                 SELECT 1 FROM album_photos ap WHERE ap.photo_id = p.id
                   AND (ap.album_id = $4 OR ($6 AND ap.album_id IN ({})))))
            AND ($5::text IS NULL
-                OR to_char(coalesce(p.taken_at, p.created_at), 'YYYY-MM') = $5)",
+                OR to_char(coalesce(p.taken_at, p.created_at), 'YYYY-MM') = $5)
+           {}",
         Scope::sql("p.owner_id", 2),
-        albums::subtree(4)
+        albums::subtree(4),
+        if q.hide_documents.unwrap_or(false) {
+            "AND p.document_kind IS NULL"
+        } else {
+            ""
+        }
     );
+    let order = if q.oldest_first.unwrap_or(false) {
+        "ASC"
+    } else {
+        "DESC"
+    };
     let nested = q.nested.unwrap_or(false);
     let items = sqlx::query_as::<_, Photo>(&format!(
         "{SELECT} WHERE {filters}
-         ORDER BY coalesce(p.taken_at, p.created_at) DESC, p.id DESC LIMIT $7 OFFSET $8"
+         ORDER BY coalesce(p.taken_at, p.created_at) {order}, p.id {order} LIMIT $7 OFFSET $8"
     ))
     .bind(v.household_id)
     .bind(family)
@@ -310,12 +326,15 @@ pub async fn on_this_day(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Ve
     if days[0] == "02-28" && NaiveDate::from_ymd_opt(today.year(), 2, 29).is_none() {
         days.push("02-29".into());
     }
+    let hidden = preferences::get(db, v).await?.hidden_people;
     let Scope { family, owners } = v.scope(None);
     Ok(sqlx::query_as(&format!(
         "{SELECT} WHERE p.household_id = $1 AND {}
            AND p.status = 'ready' AND p.taken_at IS NOT NULL
            AND to_char(p.taken_at AT TIME ZONE $4, 'MM-DD') = ANY($5)
            AND extract(year FROM p.taken_at AT TIME ZONE $4)::int < $6
+           AND NOT EXISTS (SELECT 1 FROM photo_faces hf WHERE hf.photo_id = p.id
+                           AND NOT hf.hidden AND hf.person_id = ANY($7))
          ORDER BY p.taken_at DESC LIMIT 12",
         Scope::sql("p.owner_id", 2)
     ))
@@ -325,7 +344,23 @@ pub async fn on_this_day(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Ve
     .bind(&tz)
     .bind(&days)
     .bind(today.year())
+    .bind(&hidden)
     .fetch_all(db)
+    .await?)
+}
+
+/// How many Family photos other members added in the last `days` days.
+pub async fn new_family_photos(db: &PgPool, v: &Viewer, days: i32) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM photos
+         WHERE household_id = $1 AND owner_id IS NULL AND status = 'ready'
+           AND created_by IS DISTINCT FROM $2
+           AND created_at >= now() - make_interval(days => $3)",
+    )
+    .bind(v.household_id)
+    .bind(v.user_id)
+    .bind(days)
+    .fetch_one(db)
     .await?)
 }
 
@@ -365,6 +400,9 @@ pub enum Rendition {
     View,
     /// The thumbnail (the view until the thumbnail exists).
     Thumbnail,
+    /// A file any device opens: the JPEG of a HEIC photo, the H.264 copy of a video, else the
+    /// original.
+    Compatible,
 }
 
 /// A photo's image in the given rendition, and whether it is final: until the photo is processed,
@@ -377,20 +415,25 @@ pub async fn content(
     rendition: Rendition,
 ) -> Result<(FileContent, bool)> {
     spaces::visible_owner(db, v, "photos", id).await?;
-    let (file_id, thumb, preview, status, kind): (
+    let (file_id, thumb, preview, status, kind, copy): (
         Uuid,
         Option<Uuid>,
         Option<Uuid>,
         String,
         String,
+        Option<Uuid>,
     ) = sqlx::query_as(
-        "SELECT file_id, thumb_file_id, preview_file_id, status, kind FROM photos WHERE id = $1",
+        "SELECT file_id, thumb_file_id, preview_file_id, status, kind, video_file_id
+         FROM photos WHERE id = $1",
     )
     .bind(id)
     .fetch_one(db)
     .await?;
     // A video's image is its poster; without one (no ffmpeg) there is no image to show.
-    if kind == "video" && rendition != Rendition::Original && preview.is_none() {
+    if kind == "video"
+        && matches!(rendition, Rendition::View | Rendition::Thumbnail)
+        && preview.is_none()
+    {
         return Err(Error::not_found("poster"));
     }
     let view = preview.unwrap_or(file_id);
@@ -398,6 +441,8 @@ pub async fn content(
         Rendition::Original => file_id,
         Rendition::View => view,
         Rendition::Thumbnail => thumb.unwrap_or(view),
+        Rendition::Compatible if kind == "video" => copy.unwrap_or(file_id),
+        Rendition::Compatible => view,
     };
     let fixed = rendition == Rendition::Original || status != "pending";
     Ok((
@@ -670,24 +715,11 @@ async fn make_still(
 }
 
 /// Record where a photo was taken and name the place (offline, see [`crate::places`]).
-/// Where a member's new photo goes: their own choice of default space, else the household's
-/// default for photos.
+/// Where a member's new photo goes: their Photos choice, their default space, else the
+/// household's default for photos.
 async fn default_space(db: &PgPool, v: &Viewer) -> Result<Space> {
-    if let Some(user) = v.user_id
-        && let Some(s) = crate::members::preferences(db, user).await?.default_space
-    {
-        return Ok(if s == "mine" {
-            Space::Mine
-        } else {
-            Space::Family
-        });
-    }
-    Ok(
-        match settings::get(db, v.household_id).await?.default_space {
-            settings::PhotoSpace::Mine if v.user_id.is_some() => Space::Mine,
-            _ => Space::Family,
-        },
-    )
+    let p = preferences::get(db, v).await?;
+    preferences::upload_space(db, v, &p).await
 }
 
 async fn set_location(db: &PgPool, id: Uuid, at: Option<(f64, f64)>) -> Result<()> {

@@ -2019,6 +2019,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say which person is me, and keep me out of face recognition (my faces are deleted) or let me
+         *     back in. Guests can't.
+         */
+        put: operations["set_photo_me"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/months": {
         parameters: {
             query?: never;
@@ -2114,6 +2134,24 @@ export interface paths {
         /** Where the member's photos were taken, most photographed first. */
         get: operations["list_photo_places"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My own Photos preferences, where my uploads go, and who I am in the photos. */
+        get: operations["get_photo_preferences"];
+        /** Change my own Photos preferences. */
+        put: operations["set_photo_preferences"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3605,6 +3643,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /**
+         * @description What Download gives.
+         * @enum {string}
+         */
+        DownloadFormat: "original" | "compatible";
         DuplicateGroup: {
             /** @description Best first: the largest image, then the largest file. */
             photos: components["schemas"]["Photo"][];
@@ -3796,6 +3839,13 @@ export interface components {
             /** @description Assets the phone no longer has (it freed them). */
             local_ids: string[];
         };
+        /** @enum {string} */
+        GridSize: "small" | "medium" | "large";
+        /**
+         * @description How the timeline is split into sections.
+         * @enum {string}
+         */
+        Grouping: "day" | "month" | "year";
         Health: {
             database: string;
             /** @description No account exists yet: the first one to register sets the server up. */
@@ -4146,6 +4196,11 @@ export interface components {
             name: string;
             status: string;
         };
+        /**
+         * @description When a Live Photo plays its motion.
+         * @enum {string}
+         */
+        LivePlay: "hover" | "press" | "never";
         /** @description A downloaded model a household can choose. */
         LocalChoice: {
             capabilities: components["schemas"]["ModelCapability"][];
@@ -4426,6 +4481,19 @@ export interface components {
              * @description Files waiting to be moved.
              */
             pending: number;
+        };
+        /** @description A member's Photos preferences, with what follows from them. */
+        MyPhotos: {
+            /** @description I keep out of face recognition. */
+            keep_out: boolean;
+            /**
+             * Format: uuid
+             * @description The person who is me in the photos.
+             */
+            me?: string | null;
+            preferences: components["schemas"]["PhotoPreferences"];
+            /** @description Where an upload goes when it names no space: my choice, else the household's. */
+            upload_space: components["schemas"]["Space"];
         };
         NewAccount: {
             /** @description Defaults to the household currency. */
@@ -4828,6 +4896,69 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PhotoPreferences: {
+            /**
+             * Format: uuid
+             * @description The album my uploads are filed in when no album is open.
+             * @default null
+             */
+            default_album: string | null;
+            /** @default null */
+            default_space: null | components["schemas"]["PhotoSpace"];
+            /**
+             * @description Show the details under a photo in the viewer (else behind a button).
+             * @default true
+             */
+            details: boolean;
+            /** @default original */
+            download: components["schemas"]["DownloadFormat"];
+            /** @default medium */
+            grid: components["schemas"]["GridSize"];
+            /** @default month */
+            grouping: components["schemas"]["Grouping"];
+            /**
+             * @description People left out of my On this day and event covers.
+             * @default []
+             */
+            hidden_people: string[];
+            /**
+             * @description Leave screenshots and photos of documents out of the timeline.
+             * @default false
+             */
+            hide_documents: boolean;
+            /** @default hover */
+            live: components["schemas"]["LivePlay"];
+            /**
+             * @description Tell me in my digest when others add Family photos.
+             * @default false
+             */
+            new_photos: boolean;
+            /** @default false */
+            oldest_first: boolean;
+            /**
+             * @description Show "On this day" on Today and in my digest.
+             * @default true
+             */
+            on_this_day: boolean;
+            /**
+             * Format: int32
+             * @description Seconds each photo stays in a slideshow (2 to 30).
+             * @default 5
+             */
+            slideshow_seconds: number;
+            /**
+             * @description Play videos in a slideshow (else skip them).
+             * @default true
+             */
+            slideshow_videos: boolean;
+            /** @default all */
+            start_view: components["schemas"]["StartView"];
+            /**
+             * @description Videos start with sound (else muted).
+             * @default false
+             */
+            video_sound: boolean;
+        };
         PhotoSettings: {
             /**
              * @description Sub-albums offered when filing into an album, such as `%year/%month`.
@@ -5072,6 +5203,15 @@ export interface components {
             /** Format: int32 */
             weekday?: number | null;
         };
+        /** @description Who I am in the photos, and whether I keep out of face recognition. */
+        SetMe: {
+            keep_out?: boolean;
+            /**
+             * Format: uuid
+             * @description The person who is me; `null` unlinks me.
+             */
+            person_id?: string | null;
+        };
         SetPrivateEncryption: {
             enabled: boolean;
         };
@@ -5160,6 +5300,11 @@ export interface components {
             /** Format: int32 */
             times: number;
         };
+        /**
+         * @description Which photos the page opens on.
+         * @enum {string}
+         */
+        StartView: "all" | "mine" | "family";
         StatementForm: {
             /**
              * Format: binary
@@ -9377,6 +9522,10 @@ export interface operations {
                 nested?: boolean;
                 /** @description `YYYY-MM`: only photos of that month. */
                 month?: string;
+                /** @description Oldest first (else newest first). */
+                oldest_first?: boolean;
+                /** @description Leave out screenshots and photos of documents. */
+                hide_documents?: boolean;
                 limit?: number;
                 offset?: number;
             };
@@ -9564,6 +9713,29 @@ export interface operations {
             };
         };
     };
+    set_photo_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetMe"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPhotos"];
+                };
+            };
+        };
+    };
     photo_months: {
         parameters: {
             query?: {
@@ -9694,6 +9866,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaceCount"][];
+                };
+            };
+        };
+    };
+    get_photo_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPhotos"];
+                };
+            };
+        };
+    };
+    set_photo_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoPreferences"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPhotos"];
                 };
             };
         };
@@ -9896,6 +10110,8 @@ export interface operations {
             query?: {
                 /** @description Send as an attachment instead of inline. */
                 download?: boolean;
+                /** @description With `download`, a file any device opens (a JPEG for HEIC, an MP4 for converted videos). */
+                compatible?: boolean;
             };
             header?: never;
             path: {

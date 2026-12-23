@@ -207,6 +207,8 @@ struct Words {
     shopping_other: &'static str,
     photos_one: &'static str,
     photos_other: &'static str,
+    new_photos_one: &'static str,
+    new_photos_other: &'static str,
     footer: &'static str,
     weekdays: [&'static str; 7],
     months: [&'static str; 12],
@@ -231,6 +233,8 @@ const EN: Words = Words {
     shopping_other: "{n} items on your shopping lists",
     photos_one: "{n} photo taken on this day in earlier years",
     photos_other: "{n} photos taken on this day in earlier years",
+    new_photos_one: "{n} new Family photo from others",
+    new_photos_other: "{n} new Family photos from others",
     footer: "Change or stop this in Homy: Settings → My account.",
     weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     months: [
@@ -268,6 +272,8 @@ const FR: Words = Words {
     shopping_other: "{n} articles sur vos listes de courses",
     photos_one: "{n} photo prise ce jour-là les années passées",
     photos_other: "{n} photos prises ce jour-là les années passées",
+    new_photos_one: "{n} nouvelle photo de famille ajoutée par d’autres",
+    new_photos_other: "{n} nouvelles photos de famille ajoutées par d’autres",
     footer: "Pour modifier ou arrêter : Homy → Réglages → Mon compte.",
     weekdays: ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"],
     months: [
@@ -439,10 +445,19 @@ pub async fn build(
             notes.push(count(w.shopping_one, w.shopping_other, n));
         }
     }
-    if !weekly && apps.contains(AppId::Photos) {
-        let n = photos::on_this_day(db, &v, today).await?.len() as i64;
-        if n > 0 {
-            notes.push(count(w.photos_one, w.photos_other, n));
+    if apps.contains(AppId::Photos) {
+        let prefs = photos::preferences::get(db, &v).await?;
+        if !weekly && prefs.on_this_day {
+            let n = photos::on_this_day(db, &v, today).await?.len() as i64;
+            if n > 0 {
+                notes.push(count(w.photos_one, w.photos_other, n));
+            }
+        }
+        if prefs.new_photos {
+            let n = photos::new_family_photos(db, &v, if weekly { 7 } else { 1 }).await?;
+            if n > 0 {
+                notes.push(count(w.new_photos_one, w.new_photos_other, n));
+            }
         }
     }
 

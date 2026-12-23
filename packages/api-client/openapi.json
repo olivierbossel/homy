@@ -5083,6 +5083,24 @@
             }
           },
           {
+            "name": "oldest_first",
+            "in": "query",
+            "description": "Oldest first (else newest first).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hide_documents",
+            "in": "query",
+            "description": "Leave out screenshots and photos of documents.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -5337,6 +5355,37 @@
         }
       }
     },
+    "/api/photos/me": {
+      "put": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Say which person is me, and keep me out of face recognition (my faces are deleted) or let me\nback in. Guests can't.",
+        "operationId": "set_photo_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPhotos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos/months": {
       "get": {
         "tags": [
@@ -5549,6 +5598,56 @@
                   "items": {
                     "$ref": "#/components/schemas/PlaceCount"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/preferences": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "My own Photos preferences, where my uploads go, and who I am in the photos.",
+        "operationId": "get_photo_preferences",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPhotos"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Change my own Photos preferences.",
+        "operationId": "set_photo_preferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoPreferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPhotos"
                 }
               }
             }
@@ -5896,6 +5995,15 @@
             "name": "download",
             "in": "query",
             "description": "Send as an attachment instead of inline.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "compatible",
+            "in": "query",
+            "description": "With `download`, a file any device opens (a JPEG for HEIC, an MP4 for converted videos).",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -9832,6 +9940,14 @@
           }
         }
       },
+      "DownloadFormat": {
+        "type": "string",
+        "description": "What Download gives.",
+        "enum": [
+          "original",
+          "compatible"
+        ]
+      },
       "DuplicateGroup": {
         "type": "object",
         "required": [
@@ -10362,6 +10478,23 @@
             "description": "Assets the phone no longer has (it freed them)."
           }
         }
+      },
+      "GridSize": {
+        "type": "string",
+        "enum": [
+          "small",
+          "medium",
+          "large"
+        ]
+      },
+      "Grouping": {
+        "type": "string",
+        "description": "How the timeline is split into sections.",
+        "enum": [
+          "day",
+          "month",
+          "year"
+        ]
       },
       "Health": {
         "type": "object",
@@ -11366,6 +11499,15 @@
           }
         }
       },
+      "LivePlay": {
+        "type": "string",
+        "description": "When a Live Photo plays its motion.",
+        "enum": [
+          "hover",
+          "press",
+          "never"
+        ]
+      },
       "LocalChoice": {
         "type": "object",
         "description": "A downloaded model a household can choose.",
@@ -12166,6 +12308,36 @@
             "type": "integer",
             "format": "int64",
             "description": "Files waiting to be moved."
+          }
+        }
+      },
+      "MyPhotos": {
+        "type": "object",
+        "description": "A member's Photos preferences, with what follows from them.",
+        "required": [
+          "preferences",
+          "upload_space",
+          "keep_out"
+        ],
+        "properties": {
+          "keep_out": {
+            "type": "boolean",
+            "description": "I keep out of face recognition."
+          },
+          "me": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The person who is me in the photos."
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PhotoPreferences"
+          },
+          "upload_space": {
+            "$ref": "#/components/schemas/Space",
+            "description": "Where an upload goes when it names no space: my choice, else the household's."
           }
         }
       },
@@ -13312,6 +13484,122 @@
           }
         }
       },
+      "PhotoPreferences": {
+        "type": "object",
+        "properties": {
+          "default_album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The album my uploads are filed in when no album is open.",
+            "default": null
+          },
+          "default_space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PhotoSpace",
+                "description": "Where my uploads go; `None` follows the household's Photos settings."
+              }
+            ],
+            "default": null
+          },
+          "details": {
+            "type": "boolean",
+            "description": "Show the details under a photo in the viewer (else behind a button).",
+            "default": true
+          },
+          "download": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadFormat"
+              }
+            ],
+            "default": "original"
+          },
+          "grid": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GridSize"
+              }
+            ],
+            "default": "medium"
+          },
+          "grouping": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Grouping"
+              }
+            ],
+            "default": "month"
+          },
+          "hidden_people": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "People left out of my On this day and event covers.",
+            "default": []
+          },
+          "hide_documents": {
+            "type": "boolean",
+            "description": "Leave screenshots and photos of documents out of the timeline.",
+            "default": false
+          },
+          "live": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LivePlay"
+              }
+            ],
+            "default": "hover"
+          },
+          "new_photos": {
+            "type": "boolean",
+            "description": "Tell me in my digest when others add Family photos.",
+            "default": false
+          },
+          "oldest_first": {
+            "type": "boolean",
+            "default": false
+          },
+          "on_this_day": {
+            "type": "boolean",
+            "description": "Show \"On this day\" on Today and in my digest.",
+            "default": true
+          },
+          "slideshow_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Seconds each photo stays in a slideshow (2 to 30).",
+            "default": 5,
+            "minimum": 0
+          },
+          "slideshow_videos": {
+            "type": "boolean",
+            "description": "Play videos in a slideshow (else skip them).",
+            "default": true
+          },
+          "start_view": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartView"
+              }
+            ],
+            "default": "all"
+          },
+          "video_sound": {
+            "type": "boolean",
+            "description": "Videos start with sound (else muted).",
+            "default": false
+          }
+        }
+      },
       "PhotoSettings": {
         "type": "object",
         "properties": {
@@ -13902,6 +14190,23 @@
           }
         }
       },
+      "SetMe": {
+        "type": "object",
+        "description": "Who I am in the photos, and whether I keep out of face recognition.",
+        "properties": {
+          "keep_out": {
+            "type": "boolean"
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The person who is me; `null` unlinks me."
+          }
+        }
+      },
       "SetPrivateEncryption": {
         "type": "object",
         "required": [
@@ -14112,6 +14417,15 @@
             "format": "int32"
           }
         }
+      },
+      "StartView": {
+        "type": "string",
+        "description": "Which photos the page opens on.",
+        "enum": [
+          "all",
+          "mine",
+          "family"
+        ]
       },
       "StatementForm": {
         "type": "object",
@@ -15901,5 +16215,6 @@
     {
       "bearer": []
     }
-  ]
+  ],
+  "tags": null
 }

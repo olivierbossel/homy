@@ -1,15 +1,23 @@
-import { type Photo, useOnThisDay, usePhotoImage, usePhotos } from "@homy/core";
+import {
+  type Photo,
+  useOnThisDay,
+  usePhotoImage,
+  usePhotoPreferences,
+  usePhotos,
+} from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "@/components/file-preview";
 import { TodayEmpty } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** Today: photos taken on this day in earlier years, else the latest Family photos. */
+/** Today: photos taken on this day in earlier years (unless the member turned that off), else
+ * the latest Family photos. */
 export function PhotosToday() {
   const memories = useOnThisDay();
-  if (memories.isLoading) return <Skeleton className="h-24 rounded-2xl" />;
-  const items = memories.data ?? [];
+  const prefs = usePhotoPreferences();
+  if (memories.isLoading || prefs.isLoading) return <Skeleton className="h-24 rounded-2xl" />;
+  const items = prefs.data?.preferences.on_this_day === false ? [] : (memories.data ?? []);
   return items.length > 0 ? <OnThisDay photos={items} /> : <Latest />;
 }
 

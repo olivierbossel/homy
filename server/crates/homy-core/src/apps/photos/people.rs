@@ -20,6 +20,25 @@ const NEIGHBOURS: i64 = 5;
 /// Give a new face its person: the nearest close face's, or a new person with that face. Run
 /// under [`lock`], so two photos analysed at once can't each make the same person.
 pub(crate) async fn recognise(db: &mut PgConnection, face: Uuid) -> Result<()> {
+    // A member who keeps out: a face like theirs is not kept.
+    let theirs: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM photo_faces f JOIN people pe
+               ON pe.household_id = f.household_id AND pe.opted_out
+              AND pe.signature_model = f.model
+             WHERE f.id = $1 AND (pe.signature <=> f.embedding) < $2)",
+    )
+    .bind(face)
+    .bind(SAME_PERSON)
+    .fetch_one(&mut *db)
+    .await?;
+    if theirs {
+        sqlx::query("DELETE FROM photo_faces WHERE id = $1")
+            .bind(face)
+            .execute(&mut *db)
+            .await?;
+        return Ok(());
+    }
     let near: Vec<(Uuid, Option<Uuid>, f64)> = sqlx::query_as(
         "SELECT o.id, o.person_id, (o.embedding <=> f.embedding)::float8 AS d
          FROM photo_faces f
@@ -166,7 +185,7 @@ pub async fn list(db: &PgPool, v: &Viewer, hidden: bool) -> Result<Vec<Person>> 
              WHERE f.person_id = pe.id AND {vis}
              ORDER BY f.score DESC, f.id LIMIT 1
          ) cv ON true
-         WHERE pe.household_id = $1 AND ($4 OR NOT pe.hidden)
+         WHERE pe.household_id = $1 AND NOT pe.opted_out AND ($4 OR NOT pe.hidden)
          ORDER BY pe.name IS NULL, c.photos DESC, pe.name, pe.created_at",
         vis = visible_faces(2)
     ))
@@ -214,6 +233,19 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePerson) -> R
                 "user_id is not a member of the household",
             ));
         }
+        let out: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM people
+                            WHERE household_id = $1 AND user_id = $2 AND opted_out)",
+        )
+        .bind(v.household_id)
+        .bind(user)
+        .fetch_one(db)
+        .await?;
+        if out {
+            return Err(Error::Conflict(
+                "this member keeps out of face recognition".into(),
+            ));
+        }
     }
     if let Some(contact) = input.contact_id {
         let found: bool = sqlx::query_scalar(
@@ -231,6 +263,18 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePerson) -> R
     if name.is_some_and(|n| n.chars().count() > 80) {
         return Err(Error::validation("a name is at most 80 characters"));
     }
+    let mut tx = db.begin().await?;
+    if let Some(user) = input.user_id.filter(|_| !input.clear_links) {
+        // A member is one person: linking them here unlinks them elsewhere.
+        sqlx::query(
+            "UPDATE people SET user_id = NULL WHERE household_id = $1 AND user_id = $2 AND id <> $3",
+        )
+        .bind(v.household_id)
+        .bind(user)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     sqlx::query(
         "UPDATE people SET
             name = CASE WHEN $3 THEN nullif($4, '') ELSE name END,
@@ -247,8 +291,9 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePerson) -> R
     .bind(input.user_id)
     .bind(input.contact_id)
     .bind(input.clear_links)
-    .execute(db)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     get(db, v, id).await
 }
 

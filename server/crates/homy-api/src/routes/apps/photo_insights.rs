@@ -16,6 +16,7 @@ use homy_core::{
         analysis::{self, AnalysisStatus},
         explore::{self, DuplicateGroup, Event, PhotoDetails, PlaceCount, SearchQuery},
         people::{self, Face, MergePeople, Person, UpdateFace, UpdatePerson},
+        preferences::{self, MyPhotos, PhotoPreferences, SetMe},
         settings::{self, PeopleManagers, PhotoSettings},
     },
 };
@@ -38,6 +39,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_photo_duplicates))
         .routes(routes!(analysis_status, analyse_library))
         .routes(routes!(get_photo_settings, set_photo_settings))
+        .routes(routes!(get_photo_preferences, set_photo_preferences))
+        .routes(routes!(set_photo_me))
 }
 
 /// Guests look; members name people and sort faces, or only admins when the household says so.
@@ -230,4 +233,37 @@ async fn set_photo_settings(
 ) -> Result<Json<PhotoSettings>> {
     a.require(Role::Admin)?;
     Ok(Json(settings::set(&s.db, a.household_id, body).await?))
+}
+
+/// My own Photos preferences, where my uploads go, and who I am in the photos.
+#[utoipa::path(get, path = "/photos/preferences", tag = "photos",
+    responses((status = 200, body = MyPhotos)))]
+async fn get_photo_preferences(State(s): State<AppState>, a: Auth) -> Result<Json<MyPhotos>> {
+    Ok(Json(preferences::mine(&s.db, &a.viewer()).await?))
+}
+
+/// Change my own Photos preferences.
+#[utoipa::path(put, path = "/photos/preferences", tag = "photos", request_body = PhotoPreferences,
+    responses((status = 200, body = MyPhotos)))]
+async fn set_photo_preferences(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(body): Json<PhotoPreferences>,
+) -> Result<Json<MyPhotos>> {
+    Ok(Json(preferences::set(&s.db, &a.viewer(), body).await?))
+}
+
+/// Say which person is me, and keep me out of face recognition (my faces are deleted) or let me
+/// back in. Guests can't.
+#[utoipa::path(put, path = "/photos/me", tag = "photos", request_body = SetMe,
+    responses((status = 200, body = MyPhotos)))]
+async fn set_photo_me(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(body): Json<SetMe>,
+) -> Result<Json<MyPhotos>> {
+    if a.policy.profile == Profile::Guest {
+        return Err(Error::Forbidden("guests cannot change people".into()));
+    }
+    Ok(Json(preferences::set_me(&s.db, &a.viewer(), body).await?))
 }

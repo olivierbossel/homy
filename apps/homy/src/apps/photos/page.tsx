@@ -2,6 +2,7 @@ import {
   type Album,
   albumOptions,
   albumTrail,
+  downloadName,
   eventSearch,
   formatDuration,
   isPhotoFile,
@@ -10,10 +11,12 @@ import {
   PHOTO_ACCEPT,
   type Photo,
   type PhotoEvent,
+  type PhotoPreferences,
   pairLivePhotos,
-  photoMonth,
+  photoSection,
   type Space,
   type SpaceFilter,
+  sectionLabel,
   subAlbums,
   topAlbums,
   useAddToAlbum,
@@ -29,6 +32,7 @@ import {
   useOwnership,
   usePeople,
   usePhotoImage,
+  usePhotoPreferences,
   usePhotoSearch,
   usePhotoSettings,
   usePhotoSupport,
@@ -48,6 +52,7 @@ import {
   FolderInput,
   FolderPlus,
   Images,
+  Info,
   Loader2,
   Lock,
   MoreHorizontal,
@@ -98,6 +103,14 @@ import {
   personName,
 } from "./insights";
 import { PhotoSettingsButton } from "./settings";
+import { Slideshow } from "./slideshow";
+
+/** Thumbnail columns for each size. */
+const GRID: Record<PhotoPreferences["grid"], string> = {
+  small: "grid-cols-4 gap-1 sm:grid-cols-6 lg:grid-cols-8",
+  medium: "grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6",
+  large: "grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4",
+};
 
 const VIEWS = ["photos", "people", "places", "events", "duplicates"] as const;
 type View = (typeof VIEWS)[number];
@@ -117,14 +130,6 @@ function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(id);
   }, [value, ms]);
   return v;
-}
-
-function monthLabel(month: string, locale: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(y ?? 2000, (m ?? 1) - 1, 1).toLocaleDateString(locale, {
-    month: "long",
-    year: "numeric",
-  });
 }
 
 export function PhotosPage() {
@@ -147,9 +152,25 @@ export function PhotosPage() {
   const dragDepth = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const defaultSpace = useDefaultSpace();
-  const target: Space = space === "all" ? defaultSpace : space;
+  const mine = usePhotoPreferences().data;
+  const prefs = mine?.preferences;
+  const target: Space = space === "all" ? (mine?.upload_space ?? defaultSpace) : space;
+  const [slideshow, setSlideshow] = useState(false);
+  // The page opens on the member's chosen view, once their preferences are known.
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (started || !prefs) return;
+    setSpace(prefs.start_view);
+    setStarted(true);
+  }, [prefs, started]);
 
-  const photos = usePhotos({ space, album_id: albumId, limit: 500 });
+  const photos = usePhotos({
+    space,
+    album_id: albumId,
+    limit: 500,
+    oldest_first: prefs?.oldest_first || undefined,
+    hide_documents: prefs?.hide_documents || undefined,
+  });
   const query = {
     q: q || undefined,
     person_id: person?.id,
@@ -185,16 +206,18 @@ export function PhotosPage() {
   const trail = albumTrail(albums, albumId);
   const children = albumId ? subAlbums(albums, albumId) : [];
 
-  // Words rank by relevance; filters alone keep the timeline's months.
-  const byMonth = useMemo(() => {
+  // Words rank by relevance; filters alone keep the timeline's sections.
+  const grouping = prefs?.grouping ?? "month";
+  const sections = useMemo(() => {
     if (q) return [["", items] as [string, Photo[]]];
     const map = new Map<string, Photo[]>();
     for (const p of items) {
-      const m = photoMonth(p);
-      map.set(m, [...(map.get(m) ?? []), p]);
+      const k = photoSection(p, grouping);
+      map.set(k, [...(map.get(k) ?? []), p]);
     }
     return [...map.entries()];
-  }, [items, q]);
+  }, [items, q, grouping]);
+  const grid = GRID[prefs?.grid ?? "medium"];
 
   // Leaving selection mode, or changing what is shown, clears the selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
@@ -272,9 +295,9 @@ export function PhotosPage() {
         toast.error(`${file.name}: ${errorMessage(err, t)}`);
       }
     }
-    // Added in an album: filed there, so they get its folder on storages.
-    if (album && added.length)
-      await filePhotos.mutateAsync({ photo_ids: added, album_id: album.id });
+    // Added in an album (or my default album): filed there, so they get its folder on storages.
+    const into = album?.id ?? prefs?.default_album;
+    if (into && added.length) await filePhotos.mutateAsync({ photo_ids: added, album_id: into });
     if (added.length)
       toast.success(t("photos.uploaded", { count: added.length }), {
         id: toastId,
@@ -453,14 +476,26 @@ export function PhotosPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SpaceFilterTabs value={space} onChange={setSpace} />
           {view === "photos" && items.length > 0 && (
-            <Button
-              variant={selecting ? "secondary" : "ghost"}
-              className="h-9 rounded-full px-4"
-              onClick={() => setSelecting(!selecting)}
-              aria-pressed={selecting}
-            >
-              {selecting ? t("photos.cancel") : t("photos.select")}
-            </Button>
+            <div className="flex gap-1">
+              {!selecting && (
+                <Button
+                  variant="ghost"
+                  className="h-9 rounded-full px-4"
+                  onClick={() => setSlideshow(true)}
+                >
+                  <Play />
+                  {t("slideshow.play")}
+                </Button>
+              )}
+              <Button
+                variant={selecting ? "secondary" : "ghost"}
+                className="h-9 rounded-full px-4"
+                onClick={() => setSelecting(!selecting)}
+                aria-pressed={selecting}
+              >
+                {selecting ? t("photos.cancel") : t("photos.select")}
+              </Button>
+            </div>
           )}
         </div>
         {!searching && (
@@ -578,7 +613,7 @@ export function PhotosPage() {
           )}
 
           {shown.isLoading ? (
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
+            <div className={cn("grid", grid)}>
               {Array.from({ length: 12 }, (_, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
                 <Skeleton key={i} className="aspect-square rounded-xl" />
@@ -620,17 +655,17 @@ export function PhotosPage() {
             )
           ) : (
             <div className="grid gap-6 pb-24">
-              {byMonth.map(([month, list]) => (
+              {sections.map(([key, list]) => (
                 <section
-                  key={month || "results"}
-                  aria-label={month ? monthLabel(month, i18n.language) : t("photos.search")}
+                  key={key || "results"}
+                  aria-label={key ? sectionLabel(key, i18n.language) : t("photos.search")}
                 >
-                  {month && (
+                  {key && (
                     <h2 className="mb-2 px-2 text-sm font-medium text-muted-foreground first-letter:uppercase">
-                      {monthLabel(month, i18n.language)}
+                      {sectionLabel(key, i18n.language)}
                     </h2>
                   )}
-                  <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
+                  <ul className={cn("grid", grid)}>
                     {list.map((p) => {
                       const i = index++;
                       return (
@@ -723,6 +758,7 @@ export function PhotosPage() {
         index={openIndex}
         album={album}
         albums={albums}
+        prefs={prefs}
         onIndex={setOpenIndex}
         onClose={() => setOpenIndex(null)}
         onPerson={(id) => {
@@ -732,6 +768,15 @@ export function PhotosPage() {
           open({ person: p });
         }}
       />
+      {slideshow && (
+        <Slideshow
+          photos={items}
+          seconds={prefs?.slideshow_seconds ?? 5}
+          videos={prefs?.slideshow_videos ?? true}
+          sound={prefs?.video_sound ?? false}
+          onClose={() => setSlideshow(false)}
+        />
+      )}
       <AlbumDialog
         state={albumDialog}
         albums={albums}
@@ -900,6 +945,7 @@ function Lightbox({
   index,
   album,
   albums,
+  prefs,
   onIndex,
   onClose,
   onPerson,
@@ -908,6 +954,7 @@ function Lightbox({
   index: number | null;
   album?: Album;
   albums: Album[];
+  prefs?: PhotoPreferences;
   onIndex: (i: number) => void;
   onClose: () => void;
   onPerson: (personId: string) => void;
@@ -936,12 +983,17 @@ function Lightbox({
       })
     : "";
 
-  const original = useDownloadPhoto();
+  const [details, setDetails] = useState(prefs?.details ?? true);
+  useEffect(() => setDetails(prefs?.details ?? true), [prefs?.details]);
+  const fetchFile = useDownloadPhoto();
   const download = async () => {
     if (!photo) return;
     try {
-      const href = URL.createObjectURL(await original(photo.id));
-      Object.assign(document.createElement("a"), { href, download: photo.filename }).click();
+      const compatible = prefs?.download === "compatible";
+      const blob = await fetchFile(photo.id, compatible);
+      const href = URL.createObjectURL(blob);
+      const name = compatible ? downloadName(photo.filename, blob.type) : photo.filename;
+      Object.assign(document.createElement("a"), { href, download: name }).click();
       setTimeout(() => URL.revokeObjectURL(href), 1000);
     } catch (e) {
       onError(e);
@@ -964,13 +1016,13 @@ function Lightbox({
         <div className="relative grid min-h-0 place-items-center">
           {photo?.kind === "video" ? (
             stream.data ? (
-              // biome-ignore lint/a11y/useMediaCaption: home videos have no captions
               <video
                 key={photo.id}
                 src={stream.data}
                 poster={url}
                 controls
                 autoPlay
+                muted={!prefs?.video_sound}
                 playsInline
                 className="max-h-full max-w-full rounded-lg"
               />
@@ -980,7 +1032,12 @@ function Lightbox({
               <Loader2 className="size-6 animate-spin opacity-60" />
             )
           ) : photo?.kind === "live" && url ? (
-            <LivePhoto key={photo.id} still={url} motion={stream.data} />
+            <LivePhoto
+              key={photo.id}
+              still={url}
+              motion={stream.data}
+              mode={prefs?.live ?? "hover"}
+            />
           ) : url ? (
             <img src={url} alt="" className="max-h-full max-w-full rounded-lg object-contain" />
           ) : (
@@ -1011,7 +1068,7 @@ function Lightbox({
         </div>
         {photo && (
           <div className="grid gap-2">
-            <PhotoInsights photo={photo} onPerson={onPerson} />
+            {details && <PhotoInsights photo={photo} onPerson={onPerson} />}
             <div className="flex flex-wrap items-center gap-2 px-1">
               <div className="mr-auto min-w-0">
                 <p className="text-sm">
@@ -1080,6 +1137,16 @@ function Lightbox({
               <Button
                 variant="ghost"
                 size="icon"
+                className="size-9 rounded-full text-white hover:bg-white/10 hover:text-white aria-pressed:bg-white/15"
+                onClick={() => setDetails((d) => !d)}
+                aria-pressed={details}
+                aria-label={t("photoPrefs.detailsButton")}
+              >
+                <Info />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
                 className="size-9 rounded-full text-white hover:bg-white/10 hover:text-white"
                 onClick={download}
                 disabled={!full.data && !full.isError}
@@ -1104,8 +1171,17 @@ function Lightbox({
   );
 }
 
-/** A Live Photo: the still, with its motion played on hover, press or the Live button. */
-function LivePhoto({ still, motion }: { still: string; motion?: string }) {
+/** A Live Photo: the still, with its motion played on hover or press (as the member chose), or
+ * with the Live button. */
+function LivePhoto({
+  still,
+  motion,
+  mode,
+}: {
+  still: string;
+  motion?: string;
+  mode: PhotoPreferences["live"];
+}) {
   const { t } = useTranslation();
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -1124,10 +1200,12 @@ function LivePhoto({ still, motion }: { still: string; motion?: string }) {
     // biome-ignore lint/a11y/noStaticElementInteractions: hover and press preview; the Live button is the accessible path
     <div
       className="absolute inset-0"
-      onMouseEnter={play}
-      onMouseLeave={stop}
-      onTouchStart={play}
-      onTouchEnd={stop}
+      onMouseEnter={mode === "hover" ? play : undefined}
+      onMouseLeave={mode === "hover" ? stop : undefined}
+      onMouseDown={mode === "press" ? play : undefined}
+      onMouseUp={mode === "press" ? stop : undefined}
+      onTouchStart={mode !== "never" ? play : undefined}
+      onTouchEnd={mode !== "never" ? stop : undefined}
     >
       <img src={still} alt="" className="size-full object-contain" />
       {motion && (

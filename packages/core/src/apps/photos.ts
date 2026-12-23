@@ -83,6 +83,10 @@ export interface PhotoFilters {
   /** With `album_id`, the photos of its sub-albums too. */
   nested?: boolean;
   month?: string;
+  /** Oldest first (else newest first). */
+  oldest_first?: boolean;
+  /** Leave out screenshots and photos of documents. */
+  hide_documents?: boolean;
   limit?: number;
 }
 
@@ -152,16 +156,25 @@ export function usePhotoImage(id: string | null, thumb: boolean, version = "") {
   });
 }
 
-/** The original file of a photo (HEIC stays HEIC), to download. */
+/** A photo's file to download: the original (HEIC stays HEIC), or with `compatible` one any
+ * device opens (a JPEG for HEIC, an MP4 for converted videos). */
 export function useDownloadPhoto() {
   const api = useApi();
-  return async (id: string): Promise<Blob> =>
+  return async (id: string, compatible = false): Promise<Blob> =>
     unwrap(
       await api.GET("/api/photos/{id}/file", {
-        params: { path: { id }, query: { download: true } },
+        params: { path: { id }, query: { download: true, compatible: compatible || undefined } },
         parseAs: "blob",
       }),
     ) as unknown as Blob;
+}
+
+/** The file name a download gets: a compatible file takes the extension of its type. */
+export function downloadName(filename: string, type: string): string {
+  const ext = type === "image/jpeg" ? "jpg" : type === "video/mp4" ? "mp4" : null;
+  if (!ext) return filename;
+  const base = filename.replace(/\.[^.]+$/, "");
+  return `${base}.${ext}`;
 }
 
 function usePhotoMutation<T, R>(fn: (api: ReturnType<typeof useApi>, arg: T) => Promise<R>) {
@@ -366,6 +379,28 @@ export function photoMonth(p: Photo): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** The timeline section of a photo, in local time: `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. */
+export function photoSection(p: Photo, grouping: "day" | "month" | "year"): string {
+  const d = new Date(p.taken_at ?? p.created_at);
+  const y = String(d.getFullYear());
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  if (grouping === "year") return y;
+  if (grouping === "month") return `${y}-${m}`;
+  return `${y}-${m}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** A section's title, such as "12 May 2026", "May 2026" or "2026". */
+export function sectionLabel(key: string, locale: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  if (m === undefined) return String(y);
+  const date = new Date(y ?? 2000, m - 1, d ?? 1);
+  return date.toLocaleDateString(locale, {
+    year: "numeric",
+    month: "long",
+    ...(d !== undefined ? { day: "numeric", weekday: "long" } : {}),
+  });
+}
+
 // ---------------------------------------------------------------- what analysis finds
 
 export type Person = Schemas["Person"];
@@ -546,11 +581,15 @@ export function useSetPhotoSettings() {
       unwrap(await api.PUT("/api/photos/settings", { body })),
     onSuccess: (data) => qc.setQueryData([...photoKeys.all(hid), "settings"], data),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: photoKeys.all(hid) });
+      qc.invalidateQueries({ queryKey: photoKeys.all(hid), predicate: notImage });
       qc.invalidateQueries({ queryKey: ["households", hid, "activity"] });
     },
   });
 }
+
+/** Every photos query but images: those don't change with settings and would all reload. */
+const notImage = (q: { queryKey: readonly unknown[] }) =>
+  q.queryKey[2] !== "image" && q.queryKey[2] !== "stream";
 
 /** Whether I may name, hide and merge people and fix faces: not guests, and only the owner and
  * admins when the household's Photos settings say so. */
@@ -560,4 +599,51 @@ export function useCanManagePeople(): boolean {
   const managers = usePhotoSettings().data?.people_managers;
   if (guest) return false;
   return managers !== "admins" || role === "owner" || role === "admin";
+}
+
+export type PhotoPreferences = Schemas["PhotoPreferences"];
+export type MyPhotos = Schemas["MyPhotos"];
+
+/** My own Photos preferences, where my uploads go, and who I am in the photos. */
+export function usePhotoPreferences() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "preferences"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/photos/preferences")),
+  });
+}
+
+function useMyPhotosMutation<T>(
+  fn: (api: ReturnType<typeof useApi>, body: T) => Promise<MyPhotos>,
+) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: (body: T) => fn(api, body),
+    onSuccess: (data) => qc.setQueryData([...photoKeys.all(hid), "preferences"], data),
+    onSettled: () => {
+      qc.invalidateQueries({
+        queryKey: photoKeys.all(hid),
+        predicate: (q) => notImage(q) && q.queryKey[2] !== "preferences",
+      });
+    },
+  });
+}
+
+/** Change my own Photos preferences. */
+export function useSetPhotoPreferences() {
+  return useMyPhotosMutation(async (api, body: PhotoPreferences) =>
+    unwrap(await api.PUT("/api/photos/preferences", { body })),
+  );
+}
+
+/** Say which person I am, and keep me out of face recognition or let me back in. */
+export function useSetPhotoMe() {
+  return useMyPhotosMutation(async (api, body: Schemas["SetMe"]) =>
+    unwrap(await api.PUT("/api/photos/me", { body })),
+  );
 }

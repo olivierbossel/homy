@@ -823,3 +823,261 @@ async fn household_photo_settings_shape_analysis_and_views(db: PgPool) {
     let r = send(&app, "GET", "/api/photos/events", Some(&owner), None).await;
     assert_eq!(r.json, json!([]));
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn member_photo_preferences(db: PgPool) {
+    let (app, state) = app_with_models(db);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    use_test_faces(&app, &owner).await;
+
+    // Defaults, and validation.
+    let r = send(&app, "GET", "/api/photos/preferences", Some(&ana), None).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["preferences"]["grid"], "medium");
+    assert_eq!(r.json["upload_space"], "family");
+    assert_eq!(r.json["me"], Value::Null);
+    let mut prefs = r.json["preferences"].clone();
+    prefs["slideshow_seconds"] = json!(1);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/preferences",
+        Some(&ana),
+        Some(prefs.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 400, "{:?}", r.json);
+
+    // My default space wins over the household's: Ana's upload without a space is hers.
+    prefs["slideshow_seconds"] = json!(5);
+    prefs["default_space"] = json!("mine");
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/preferences",
+        Some(&ana),
+        Some(prefs.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["upload_space"], "mine");
+    let private = upload(&app, &ana, &jpeg([10, 200, 10], None), "mine.jpg", "").await;
+
+    let o1 = upload(&app, &owner, &jpeg(ORANGE, None), "o1.jpg", "family").await;
+    let o2 = upload(
+        &app,
+        &owner,
+        &jpeg([222, 142, 62], None),
+        "o2.jpg",
+        "family",
+    )
+    .await;
+    let b1 = upload(&app, &owner, &jpeg(BLUE, None), "b1.jpg", "family").await;
+    let b2 = upload(
+        &app,
+        &owner,
+        &jpeg([62, 142, 222], None),
+        "b2.jpg",
+        "family",
+    )
+    .await;
+    drain(&state, 100).await;
+    let r = send(&app, "GET", "/api/photos", Some(&owner), None).await;
+    assert!(!ids(&r.json).contains(&private));
+
+    // Oldest first, and screenshots left out.
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos?oldest_first=true",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(ids(&r.json)[0], o1);
+    sqlx::query("UPDATE photos SET document_kind = 'screenshot' WHERE id = $1::uuid")
+        .bind(&b2)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos?hide_documents=true",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert!(!ids(&r.json).contains(&b2));
+    assert!(ids(&r.json).contains(&b1));
+    sqlx::query("UPDATE photos SET document_kind = NULL WHERE id = $1::uuid")
+        .bind(&b2)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+    // The compatible download of a JPEG is the JPEG.
+    let r = send_raw(
+        &app,
+        Request::get(format!(
+            "/api/photos/{o1}/file?download=true&compatible=true"
+        ))
+        .header("authorization", format!("Bearer {owner}"))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(r.0, 200);
+
+    let r = send(&app, "GET", "/api/photos/people", Some(&ana), None).await;
+    let people = r.json.as_array().unwrap().clone();
+    assert_eq!(people.len(), 2, "{people:?}");
+    let person_of = |photo: &str| {
+        people
+            .iter()
+            .find(|p| p["cover_photo_id"] == photo)
+            .map(|p| p["id"].as_str().unwrap().to_string())
+    };
+    let orange = person_of(&o1).or_else(|| person_of(&o2)).unwrap();
+    let blue = person_of(&b1).or_else(|| person_of(&b2)).unwrap();
+
+    // Ana is the orange person; nobody else can say they are.
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/me",
+        Some(&ana),
+        Some(json!({"person_id": orange})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["me"], orange.as_str());
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/me",
+        Some(&owner),
+        Some(json!({"person_id": orange})),
+    )
+    .await;
+    assert_eq!(r.status, 409, "{:?}", r.json);
+
+    // Ana hides the blue person: they are no event cover for her.
+    prefs["hidden_people"] = json!([blue]);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/preferences",
+        Some(&ana),
+        Some(prefs.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let r = send(&app, "GET", "/api/photos/events", Some(&ana), None).await;
+    let covers: Vec<&str> = r.json[0]["cover_photo_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    assert!(!covers.is_empty());
+    assert!(!covers.contains(&b1.as_str()) && !covers.contains(&b2.as_str()));
+    let r = send(&app, "GET", "/api/photos/events", Some(&owner), None).await;
+    assert_eq!(r.json[0]["cover_photo_ids"].as_array().unwrap().len(), 4);
+
+    // Ana keeps out of face recognition: her faces go, and new ones of her are not kept.
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/me",
+        Some(&ana),
+        Some(json!({"person_id": orange, "keep_out": true})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["keep_out"], true);
+    let faces: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM photo_faces WHERE person_id = $1::uuid")
+            .bind(&orange)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(faces, 0);
+    let o3 = upload(
+        &app,
+        &owner,
+        &jpeg([221, 141, 61], None),
+        "o3.jpg",
+        "family",
+    )
+    .await;
+    drain(&state, 100).await;
+    let faces: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM photo_faces WHERE photo_id = $1::uuid")
+            .bind(&o3)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(faces, 0, "a new face of Ana is dropped");
+    let r = send(&app, "GET", "/api/photos/people", Some(&owner), None).await;
+    let listed: Vec<&str> = r
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed, vec![blue.as_str()]);
+    // Nobody can link her to another person meanwhile.
+    let me = send(&app, "GET", "/api/me", Some(&ana), None).await;
+    let ana_id = me.json["user"]["id"].as_str().unwrap().to_string();
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/photos/people/{blue}"),
+        Some(&owner),
+        Some(json!({"user_id": ana_id})),
+    )
+    .await;
+    assert_eq!(r.status, 409, "{:?}", r.json);
+
+    // Her digest tells her about the Family photos others added.
+    prefs["new_photos"] = json!(true);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/preferences",
+        Some(&ana),
+        Some(prefs.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let household: uuid::Uuid = me.json["current_household_id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let text = homy_core::digests::build(
+        &state.db,
+        household,
+        ana_id.parse().unwrap(),
+        chrono::Utc::now().date_naive(),
+        false,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(text.contains("5 new Family photos from others"), "{text}");
+
+    // Back in: her person is no longer kept out.
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/me",
+        Some(&ana),
+        Some(json!({"person_id": orange, "keep_out": false})),
+    )
+    .await;
+    assert_eq!(r.json["keep_out"], false);
+}

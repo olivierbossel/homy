@@ -276,6 +276,8 @@ struct Moment {
     at: DateTime<Utc>,
     city: Option<String>,
     country: Option<String>,
+    /// Shows someone the member hid: not a cover.
+    hidden: bool,
 }
 
 /// Group photos (oldest first) into events: runs without a gap longer than `gap_hours`, of at
@@ -303,9 +305,10 @@ fn group(moments: &[Moment], min: usize, gap_hours: i64) -> Vec<Event> {
             .into_iter()
             .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
             .map(|(p, _)| p);
-        let n = run.len().min(4);
+        let shown: Vec<&Moment> = run.iter().filter(|m| !m.hidden).collect();
+        let n = shown.len().min(4);
         let cover_photo_ids = (0..n)
-            .map(|k| run[k * (run.len() - 1) / (n - 1).max(1)].id)
+            .map(|k| shown[k * (shown.len() - 1) / (n - 1).max(1)].id)
             .collect();
         events.push(Event {
             start: run[0].at,
@@ -326,10 +329,13 @@ pub async fn events(db: &PgPool, v: &Viewer, limit: Option<i64>) -> Result<Vec<E
     if !settings.on {
         return Ok(Vec::new());
     }
+    let hidden = super::preferences::get(db, v).await?.hidden_people;
     let Scope { family, owners } = v.scope(None);
     let moments: Vec<Moment> = sqlx::query_as(&format!(
         "SELECT p.id, coalesce(p.taken_at, p.created_at) AS at, p.place_city AS city,
-                p.place_country AS country
+                p.place_country AS country,
+                EXISTS (SELECT 1 FROM photo_faces hf WHERE hf.photo_id = p.id
+                        AND NOT hf.hidden AND hf.person_id = ANY($4)) AS hidden
          FROM photos p
          WHERE p.household_id = $1 AND p.status = 'ready' AND p.document_kind IS NULL AND {}
          ORDER BY 2, 1",
@@ -338,6 +344,7 @@ pub async fn events(db: &PgPool, v: &Viewer, limit: Option<i64>) -> Result<Vec<E
     .bind(v.household_id)
     .bind(family)
     .bind(&owners)
+    .bind(&hidden)
     .fetch_all(db)
     .await?;
     let mut events = group(
@@ -471,7 +478,18 @@ mod tests {
             at: at(h),
             city: city.map(String::from),
             country: city.map(|_| "Portugal".to_string()),
+            hidden: false,
         }
+    }
+
+    #[test]
+    fn covers_leave_out_hidden_people() {
+        let mut m: Vec<Moment> = (0..4).map(|h| moment(h, None)).collect();
+        m[0].hidden = true;
+        m[2].hidden = true;
+        let e = group(&m, 3, 8);
+        assert_eq!(e[0].photos, 4);
+        assert_eq!(e[0].cover_photo_ids, vec![m[1].id, m[3].id]);
     }
 
     #[test]
