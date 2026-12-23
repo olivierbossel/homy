@@ -13,6 +13,9 @@ export default defineConfig({
   // Puts the installation settings back to open signup, in case a run stopped mid-way.
   globalSetup: "./global-setup.ts",
   fullyParallel: true,
+  // One API and one database serve every worker: more than two and background jobs (photo
+  // analysis, storage, compression) overrun their timeouts. `E2E_WORKERS` overrides it.
+  workers: Number(process.env.E2E_WORKERS ?? 2),
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",

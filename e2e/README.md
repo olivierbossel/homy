@@ -8,6 +8,7 @@ docker compose up -d db   # Postgres
 pnpm e2e                  # starts the API (port 8790, database homy_e2e) and the app if needed
 pnpm e2e -- --ui          # interactive
 pnpm e2e -- --project=mobile
+E2E_WORKERS=4 pnpm e2e    # more workers (default 2: one API serves them all)
 ```
 
 - `scripts/start-api.mjs` creates the `homy_e2e` database if missing and runs the API on it with
