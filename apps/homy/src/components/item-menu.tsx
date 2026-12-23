@@ -73,7 +73,9 @@ export function ItemMenu({
         asChild
         className="[-webkit-touch-callout:none]"
         onClickCapture={(e) => {
-          if (Date.now() - openedAt.current < 1000) {
+          // Only the item's own click: menus opened from it (portals) bubble here too.
+          const own = e.currentTarget.contains(e.target as Node);
+          if (own && Date.now() - openedAt.current < 1000) {
             e.preventDefault();
             e.stopPropagation();
           }
