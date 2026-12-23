@@ -7,13 +7,16 @@ TBD - created by archiving change household-apps. Update Purpose after archive.
 
 ### Requirement: Core and apps
 The platform SHALL consist of an always-on core (accounts and households, Today, Inbox and scanning,
-file storage, AI settings, the assistant, MCP, chat channels and settings) and eight apps that can be
-turned on or off per household: Calendar, Documents, Contacts, Shopping, Budget, Subscriptions,
-Invoices and Accounts.
+file storage, AI settings, the assistant, MCP, chat channels and settings) and apps that can be
+turned on or off per household: Money, Documents, Calendar, Contacts, Shopping, Photos and Chores.
 
 #### Scenario: Catalog
 - **WHEN** a member requests `GET /api/apps/catalog`
-- **THEN** the response lists the eight apps with the apps each one requires
+- **THEN** the response lists the seven apps, none of which requires another
+
+#### Scenario: Former money apps
+- **WHEN** a household had Invoices, Subscriptions, Budget and Accounts all turned off
+- **THEN** after the upgrade Money is off for it; if any of them was on, Money is on
 
 ### Requirement: Disabled apps are hidden and kept
 When an app is turned off for a household, its API endpoints SHALL answer 404 for that household,
@@ -29,17 +32,6 @@ Its data SHALL be kept and SHALL be available again when the app is turned back 
 #### Scenario: Open a disabled app by URL
 - **WHEN** a member opens `/shopping` while Shopping is off
 - **THEN** the app says Shopping is turned off; the owner gets a link to Settings → Apps
-
-### Requirement: App dependencies
-Budget SHALL require Accounts. Links between other apps SHALL only show when both apps are on.
-
-#### Scenario: Budget without Accounts
-- **WHEN** the owner saves a set with Budget on and Accounts off
-- **THEN** the server answers 400
-
-#### Scenario: Turning Accounts off in the app
-- **WHEN** the owner turns Accounts off in Settings → Apps
-- **THEN** Budget is turned off too, with a note saying why
 
 ### Requirement: Photos app
 Photos SHALL be an app of the registry: turned off for the household or a member, its routes
@@ -70,3 +62,11 @@ while the app is on.
 #### Scenario: Link from Settings → Apps
 - **WHEN** the owner opens Settings → Apps and Photos is on
 - **THEN** a "Photos settings" link opens the settings in the Photos app
+
+### Requirement: Apps stand alone
+No app SHALL require another. Links between apps SHALL only show when both apps are on, and an app id
+the server no longer knows SHALL be rejected when the owner saves the household's apps.
+
+#### Scenario: Unknown app
+- **WHEN** the owner saves a set with `accounts` in it
+- **THEN** the server answers 400
