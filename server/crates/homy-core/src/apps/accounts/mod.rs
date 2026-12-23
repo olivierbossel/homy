@@ -190,11 +190,13 @@ pub struct Transaction {
     pub description: String,
     pub payee: String,
     pub category_id: Option<Uuid>,
-    /// `rule`, `ai` or `user`.
+    /// `rule`, `ai`, `user` or `merchant`.
     pub categorized_by: Option<String>,
     pub notes: String,
     /// Shared by both sides of a transfer between own accounts.
     pub transfer_id: Option<Uuid>,
+    /// The company paid or paying, from the payee.
+    pub merchant_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -786,7 +788,9 @@ async fn apply_rules<'e, E: PgExecutor<'e>>(
            FROM transactions t2
            JOIN category_rules cr ON cr.household_id = t2.household_id
             AND position(cr.pattern IN lower(t2.payee || ' ' || t2.description)) > 0
-           WHERE t2.household_id = $1 AND t2.category_id IS NULL AND t2.transfer_id IS NULL
+           -- A member's rule beats a company's default category.
+           WHERE t2.household_id = $1 AND t2.transfer_id IS NULL
+             AND (t2.category_id IS NULL OR t2.categorized_by = 'merchant')
              AND ($2::uuid[] IS NULL OR t2.id = ANY($2))
            ORDER BY t2.id, length(cr.pattern) DESC
          ) m
@@ -802,7 +806,7 @@ async fn apply_rules<'e, E: PgExecutor<'e>>(
 // ================================================================ transactions
 
 const TX_COLUMNS: &str = "id, account_id, booked_on, amount_minor, currency, description, payee, \
-     category_id, categorized_by, notes, transfer_id, created_at, updated_at";
+     category_id, categorized_by, notes, transfer_id, merchant_id, created_at, updated_at";
 
 pub async fn get_transaction(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Transaction> {
     sqlx::query_as::<_, Transaction>(&format!(
@@ -930,6 +934,7 @@ pub async fn create_transaction(
     if input.category_id.is_none() {
         apply_rules(db, household_id, Some(&[id])).await?;
     }
+    crate::apps::money::merchants::after_change(db, household_id).await;
     get_transaction(db, v, id).await
 }
 
@@ -965,6 +970,8 @@ pub async fn update_transaction(
             booked_on = coalesce($3, booked_on),
             amount_minor = coalesce($4, amount_minor),
             payee = coalesce($5, payee),
+            merchant_id = CASE WHEN $5 IS DISTINCT FROM payee AND $5 IS NOT NULL THEN NULL
+                               ELSE merchant_id END,
             notes = coalesce($6, notes),
             category_id = CASE WHEN $7 THEN $8 ELSE category_id END,
             categorized_by = CASE WHEN $7 THEN (CASE WHEN $8::uuid IS NULL THEN NULL ELSE 'user' END)
@@ -1004,6 +1011,7 @@ pub async fn update_transaction(
             .await?;
         }
     }
+    crate::apps::money::merchants::after_change(db, household_id).await;
     get_transaction(db, v, id).await
 }
 
@@ -1158,6 +1166,7 @@ pub async fn import_statement(
         .await?;
     }
     tx.commit().await?;
+    crate::apps::money::merchants::after_change(db, household_id).await;
     Ok(ImportResult {
         format: format.into(),
         imported: new_ids.len() as i64,

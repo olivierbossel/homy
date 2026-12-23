@@ -22,6 +22,7 @@ import { tileStyle } from "@/lib/modules";
 import { AccountsPage } from "./accounts/page";
 import { BudgetPage } from "./budget/page";
 import { BudgetToday } from "./budget/today";
+import { CompaniesPage } from "./companies/page";
 import { MoneyHeader, useMoneySection } from "./header";
 import { InvoicesPage } from "./invoices/page";
 import { InvoicesToday } from "./invoices/today";
@@ -40,6 +41,8 @@ export function MoneyPage() {
       return <InvoicesPage />;
     case "recurring":
       return <SubscriptionsPage />;
+    case "companies":
+      return <CompaniesPage />;
     default:
       return <Overview />;
   }

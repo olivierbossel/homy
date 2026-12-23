@@ -2552,6 +2552,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/merchants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Companies the member pays, most spent over the last 12 months first. */
+        get: operations["list_merchants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merchants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One company: spending by month, transactions, bills, subscriptions and documents. */
+        get: operations["get_merchant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a company or set its category (its transactions without one take it). */
+        patch: operations["update_merchant"];
+        trace?: never;
+    };
+    "/api/merchants/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge a company into another; its names are kept as the other's aliases. */
+        post: operations["merge_merchant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos": {
         parameters: {
             query?: never;
@@ -5496,9 +5548,21 @@ export interface components {
             id: string;
             /** Format: date */
             issue_date?: string | null;
+            /**
+             * Format: uuid
+             * @description The company it is paid to.
+             */
+            merchant_id?: string | null;
             notes: string;
+            /** @description Who marked it paid: `member`, or `auto` when Homy matched a payment. */
+            paid_by?: string | null;
             /** Format: date */
             paid_on?: string | null;
+            /**
+             * Format: uuid
+             * @description The payment that settled it, when known.
+             */
+            paid_transaction_id?: string | null;
             payee: string;
             reference: string;
             /** @description `open`, `paid` or `cancelled`. */
@@ -5953,6 +6017,86 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        Merchant: {
+            /** @description Other names it is known by. */
+            aliases: string[];
+            /** Format: int64 */
+            bills: number;
+            /** Format: uuid */
+            category_id?: string | null;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            last_seen?: string | null;
+            name: string;
+            /**
+             * Format: int64
+             * @description Spent over the last 12 months, in the household currency.
+             */
+            spent_minor: number;
+            /** Format: int64 */
+            subscriptions: number;
+            /**
+             * Format: int64
+             * @description Transactions the member sees.
+             */
+            transactions: number;
+        };
+        /** @description Everything about one company the member sees. */
+        MerchantDetail: {
+            bills: components["schemas"]["Invoice"][];
+            /** @description Only while Documents is on. */
+            documents: components["schemas"]["MerchantDocument"][];
+            merchant: components["schemas"]["Merchant"];
+            /** @description The last 12 months, oldest first, in the household currency. */
+            months: components["schemas"]["MonthSpent"][];
+            subscriptions: components["schemas"]["MerchantSubscription"][];
+            /** @description The latest 50. */
+            transactions: components["schemas"]["MerchantTransaction"][];
+        };
+        MerchantDocument: {
+            /** Format: date */
+            doc_date?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            title: string;
+        };
+        MerchantSubscription: {
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            interval: string;
+            /** Format: int32 */
+            interval_count: number;
+            name: string;
+            status: string;
+        };
+        MerchantTransaction: {
+            /** Format: uuid */
+            account_id: string;
+            account_name: string;
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: uuid */
+            category_id?: string | null;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            payee: string;
+        };
+        MergeMerchant: {
+            /**
+             * Format: uuid
+             * @description The merchant that stays.
+             */
+            into: string;
+        };
         MergePeople: {
             /**
              * Format: uuid
@@ -6006,6 +6150,15 @@ export interface components {
             count: number;
             /** @description `YYYY-MM`. */
             month: string;
+        };
+        MonthSpent: {
+            /**
+             * Format: date
+             * @description First day of the month.
+             */
+            month: string;
+            /** Format: int64 */
+            spent_minor: number;
         };
         MonthTotals: {
             /** Format: int64 */
@@ -7180,6 +7333,11 @@ export interface components {
             interval: string;
             /** Format: int32 */
             interval_count: number;
+            /**
+             * Format: uuid
+             * @description The company it is paid to.
+             */
+            merchant_id?: string | null;
             /** Format: int64 */
             monthly_minor: number;
             name: string;
@@ -7302,7 +7460,7 @@ export interface components {
             amount_minor: number;
             /** Format: date */
             booked_on: string;
-            /** @description `rule`, `ai` or `user`. */
+            /** @description `rule`, `ai`, `user` or `merchant`. */
             categorized_by?: string | null;
             /** Format: uuid */
             category_id?: string | null;
@@ -7312,6 +7470,11 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description The company paid or paying, from the payee.
+             */
+            merchant_id?: string | null;
             notes: string;
             payee: string;
             /**
@@ -7549,6 +7712,12 @@ export interface components {
         };
         UpdateMemberInput: {
             role: components["schemas"]["Role"];
+        };
+        /** @description Rename a merchant or set its category; `null` clears the category. */
+        UpdateMerchant: {
+            /** Format: uuid */
+            category_id?: string | null;
+            name?: string | null;
         };
         UpdatePerson: {
             /** @description Unlink the member and the contact. */
@@ -12698,6 +12867,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberUsage"];
+                };
+            };
+        };
+    };
+    list_merchants: {
+        parameters: {
+            query?: {
+                /** @description Part of the name. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Merchant"][];
+                };
+            };
+        };
+    };
+    get_merchant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantDetail"];
+                };
+            };
+        };
+    };
+    update_merchant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMerchant"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Merchant"];
+                };
+            };
+        };
+    };
+    merge_merchant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeMerchant"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Merchant"];
                 };
             };
         };

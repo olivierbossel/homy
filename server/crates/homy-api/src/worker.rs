@@ -50,6 +50,19 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(homy_core::apps::money::merchants::LINK_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let hid = job.household_id.ok_or("job has no household")?;
+                    homy_core::apps::money::merchants::link_pending(&s.db, hid)
+                        .await
+                        .map(|n| tracing::info!(household = %hid, linked = n, "merchants linked"))
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .handler(accounts::CATEGORIZE_JOB, {
             let s = state.clone();
             move |job: Job| {

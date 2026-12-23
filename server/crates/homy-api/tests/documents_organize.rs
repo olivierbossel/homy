@@ -224,7 +224,8 @@ async fn the_ai_names_the_issuer_and_the_member_for_folders_and_tags(db: PgPool)
         Some("Health/ana")
     );
     let d = send(&app, "GET", &format!("/api/documents/{id}"), Some(&t), None).await;
-    assert_eq!(d.json["tags"], json!(["assura", "health"]));
+    // "insurance": Money tags a document with its company's category.
+    assert_eq!(d.json["tags"], json!(["assura", "health", "insurance"]));
     // Tags a member chose are left alone.
     let d = send(
         &app,

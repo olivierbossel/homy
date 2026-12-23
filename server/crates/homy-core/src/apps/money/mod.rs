@@ -3,6 +3,7 @@
 //! `apps::subscriptions`); this module joins them for the registry.
 
 pub mod bank;
+pub mod merchants;
 
 use super::{accounts, budget, invoices, subscriptions};
 use crate::Result;

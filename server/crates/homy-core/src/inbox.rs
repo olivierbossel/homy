@@ -620,6 +620,9 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
     .await?;
     tx.commit().await?;
     spaces::set_awaiting(db, "documents", doc_id, awaiting).await?;
+    if filed_as == "invoice" {
+        crate::apps::money::merchants::after_change(db, household_id).await;
+    }
     get(db, v, id).await
 }
 

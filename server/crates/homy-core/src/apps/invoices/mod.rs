@@ -27,6 +27,12 @@ pub struct Invoice {
     pub iban: String,
     pub notes: String,
     pub document_id: Option<Uuid>,
+    /// The company it is paid to.
+    pub merchant_id: Option<Uuid>,
+    /// The payment that settled it, when known.
+    pub paid_transaction_id: Option<Uuid>,
+    /// Who marked it paid: `member`, or `auto` when Homy matched a payment.
+    pub paid_by: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -110,7 +116,8 @@ pub struct PayInvoice {
 }
 
 const COLUMNS: &str = "id, payee, amount_minor, currency, issue_date, due_date, status, paid_on, \
-     reference, iban, notes, document_id, created_at, updated_at";
+     reference, iban, notes, document_id, merchant_id, paid_transaction_id, paid_by, created_at, \
+     updated_at";
 
 fn clean_payee(p: &str) -> Result<String> {
     let p = p.trim();
@@ -202,6 +209,7 @@ pub async fn create(
         }
     }
     let id = insert(db, household_id, Some(user_id), &currency, &input).await?;
+    crate::apps::money::merchants::after_change(db, household_id).await;
     get(db, household_id, id).await
 }
 
@@ -272,6 +280,8 @@ pub async fn update(
     sqlx::query(
         "UPDATE invoices SET
             payee = coalesce($3, payee),
+            merchant_id = CASE WHEN $3 IS DISTINCT FROM payee AND $3 IS NOT NULL THEN NULL
+                               ELSE merchant_id END,
             amount_minor = coalesce($4, amount_minor),
             currency = coalesce($5, currency),
             issue_date = CASE WHEN $6 THEN $7 ELSE issue_date END,
@@ -280,7 +290,11 @@ pub async fn update(
             iban = coalesce($11, iban),
             notes = coalesce($12, notes),
             status = coalesce($13, status),
-            paid_on = CASE WHEN $13 IS NOT NULL THEN NULL ELSE paid_on END
+            paid_on = CASE WHEN $13 IS NOT NULL THEN NULL ELSE paid_on END,
+            paid_by = CASE WHEN $13 IS NOT NULL THEN NULL ELSE paid_by END,
+            unmatched = CASE WHEN $13 IS NOT NULL AND paid_transaction_id IS NOT NULL
+                             THEN array_append(unmatched, paid_transaction_id) ELSE unmatched END,
+            paid_transaction_id = CASE WHEN $13 IS NOT NULL THEN NULL ELSE paid_transaction_id END
          WHERE id = $1 AND household_id = $2",
     )
     .bind(id)
@@ -298,6 +312,7 @@ pub async fn update(
     .bind(input.status)
     .execute(db)
     .await?;
+    crate::apps::money::merchants::after_change(db, household_id).await;
     get(db, household_id, id).await
 }
 
@@ -309,7 +324,8 @@ pub async fn pay(
 ) -> Result<Invoice> {
     get(db, household_id, id).await?;
     sqlx::query(
-        "UPDATE invoices SET status = 'paid', paid_on = coalesce($3, current_date)
+        "UPDATE invoices SET status = 'paid', paid_on = coalesce($3, current_date),
+                paid_by = 'member'
          WHERE id = $1 AND household_id = $2",
     )
     .bind(id)
@@ -323,7 +339,11 @@ pub async fn pay(
 pub async fn reopen(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Invoice> {
     get(db, household_id, id).await?;
     sqlx::query(
-        "UPDATE invoices SET status = 'open', paid_on = NULL WHERE id = $1 AND household_id = $2",
+        "UPDATE invoices SET status = 'open', paid_on = NULL, paid_by = NULL,
+                unmatched = CASE WHEN paid_transaction_id IS NULL THEN unmatched
+                                 ELSE array_append(unmatched, paid_transaction_id) END,
+                paid_transaction_id = NULL
+         WHERE id = $1 AND household_id = $2",
     )
     .bind(id)
     .bind(household_id)

@@ -6746,6 +6746,155 @@
         }
       }
     },
+    "/api/merchants": {
+      "get": {
+        "tags": [
+          "merchants"
+        ],
+        "summary": "Companies the member pays, most spent over the last 12 months first.",
+        "operationId": "list_merchants",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Merchant"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/merchants/{id}": {
+      "get": {
+        "tags": [
+          "merchants"
+        ],
+        "summary": "One company: spending by month, transactions, bills, subscriptions and documents.",
+        "operationId": "get_merchant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "merchants"
+        ],
+        "summary": "Rename a company or set its category (its transactions without one take it).",
+        "operationId": "update_merchant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMerchant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Merchant"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/merchants/{id}/merge": {
+      "post": {
+        "tags": [
+          "merchants"
+        ],
+        "summary": "Merge a company into another; its names are kept as the other's aliases.",
+        "operationId": "merge_merchant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeMerchant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Merchant"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos": {
       "get": {
         "tags": [
@@ -14560,8 +14709,23 @@
             ],
             "format": "date"
           },
+          "merchant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The company it is paid to."
+          },
           "notes": {
             "type": "string"
+          },
+          "paid_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who marked it paid: `member`, or `auto` when Homy matched a payment."
           },
           "paid_on": {
             "type": [
@@ -14569,6 +14733,14 @@
               "null"
             ],
             "format": "date"
+          },
+          "paid_transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The payment that settled it, when known."
           },
           "payee": {
             "type": "string"
@@ -15932,6 +16104,244 @@
           }
         }
       },
+      "Merchant": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "aliases",
+          "transactions",
+          "spent_minor",
+          "currency",
+          "bills",
+          "subscriptions"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other names it is known by."
+          },
+          "bills": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_seen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spent over the last 12 months, in the household currency."
+          },
+          "subscriptions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transactions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Transactions the member sees."
+          }
+        }
+      },
+      "MerchantDetail": {
+        "type": "object",
+        "description": "Everything about one company the member sees.",
+        "required": [
+          "merchant",
+          "months",
+          "transactions",
+          "bills",
+          "subscriptions",
+          "documents"
+        ],
+        "properties": {
+          "bills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invoice"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerchantDocument"
+            },
+            "description": "Only while Documents is on."
+          },
+          "merchant": {
+            "$ref": "#/components/schemas/Merchant"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthSpent"
+            },
+            "description": "The last 12 months, oldest first, in the household currency."
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerchantSubscription"
+            }
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerchantTransaction"
+            },
+            "description": "The latest 50."
+          }
+        }
+      },
+      "MerchantDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "properties": {
+          "doc_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "MerchantSubscription": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "amount_minor",
+          "currency",
+          "interval",
+          "interval_count",
+          "status"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interval": {
+            "type": "string"
+          },
+          "interval_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "MerchantTransaction": {
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "account_name",
+          "booked_on",
+          "amount_minor",
+          "currency",
+          "payee"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "account_name": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payee": {
+            "type": "string"
+          }
+        }
+      },
+      "MergeMerchant": {
+        "type": "object",
+        "required": [
+          "into"
+        ],
+        "properties": {
+          "into": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The merchant that stays."
+          }
+        }
+      },
       "MergePeople": {
         "type": "object",
         "required": [
@@ -16057,6 +16467,24 @@
           "month": {
             "type": "string",
             "description": "`YYYY-MM`."
+          }
+        }
+      },
+      "MonthSpent": {
+        "type": "object",
+        "required": [
+          "month",
+          "spent_minor"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the month."
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -19100,6 +19528,14 @@
             "type": "integer",
             "format": "int32"
           },
+          "merchant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The company it is paid to."
+          },
           "monthly_minor": {
             "type": "integer",
             "format": "int64"
@@ -19432,7 +19868,7 @@
               "string",
               "null"
             ],
-            "description": "`rule`, `ai` or `user`."
+            "description": "`rule`, `ai`, `user` or `merchant`."
           },
           "category_id": {
             "type": [
@@ -19454,6 +19890,14 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "merchant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The company paid or paying, from the payee."
           },
           "notes": {
             "type": "string"
@@ -20415,6 +20859,25 @@
         "properties": {
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "UpdateMerchant": {
+        "type": "object",
+        "description": "Rename a merchant or set its category; `null` clears the category.",
+        "properties": {
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

@@ -65,7 +65,12 @@ import { MoneyHeader } from "../header";
 /** "Due in 3 days" / "Overdue · 2 days ago" / "Paid 3 Dec 2026". */
 export function dueLabel(inv: Invoice, t: TFunction, locale: string) {
   if (inv.status === "paid" && inv.paid_on)
-    return { text: t("invoices.paidOn", { date: formatDate(inv.paid_on, locale) }), tone: "muted" };
+    return {
+      text: t(inv.paid_by === "auto" ? "invoices.paidAuto" : "invoices.paidOn", {
+        date: formatDate(inv.paid_on, locale),
+      }),
+      tone: "muted",
+    };
   if (!inv.due_date) return { text: t("invoices.noDueDate"), tone: "muted" };
   const d = daysUntil(inv.due_date);
   if (inv.status === "open" && d < 0)

@@ -134,6 +134,7 @@ struct Row {
     ends_on: Option<NaiveDate>,
     category: String,
     category_id: Option<Uuid>,
+    merchant_id: Option<Uuid>,
     url: String,
     notes: String,
     created_at: DateTime<Utc>,
@@ -158,6 +159,8 @@ pub struct Subscription {
     pub category: String,
     /// A Money category (the same as transactions and the budget).
     pub category_id: Option<Uuid>,
+    /// The company it is paid to.
+    pub merchant_id: Option<Uuid>,
     pub url: String,
     pub notes: String,
     /// Next billing date on or after the requested day (active subscriptions only).
@@ -204,6 +207,7 @@ impl Row {
             ends_on: self.ends_on,
             category: self.category,
             category_id: self.category_id,
+            merchant_id: self.merchant_id,
             url: self.url,
             notes: self.notes,
             created_at: self.created_at,
@@ -348,7 +352,7 @@ fn check_amount(a: i64) -> Result<()> {
 // ---------------------------------------------------------------- queries
 
 const COLUMNS: &str = "id, name, amount_minor, currency, interval, interval_count, anchor_date, status, \
-     notice_days, ends_on, category, category_id, url, notes, created_at, updated_at";
+     notice_days, ends_on, category, category_id, merchant_id, url, notes, created_at, updated_at";
 
 async fn row(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<Row> {
     sqlx::query_as::<_, Row>(&format!(
@@ -426,6 +430,7 @@ pub async fn create(
     .bind(input.category_id)
     .execute(db)
     .await?;
+    crate::apps::money::merchants::after_change(db, household_id).await;
     get(db, household_id, id, today).await
 }
 
@@ -495,6 +500,8 @@ pub async fn update(
     sqlx::query(
         "UPDATE subscriptions SET
             name = coalesce($3, name),
+            merchant_id = CASE WHEN $3 IS DISTINCT FROM name AND $3 IS NOT NULL THEN NULL
+                               ELSE merchant_id END,
             amount_minor = coalesce($4, amount_minor),
             currency = coalesce($5, currency),
             interval = coalesce($6, interval),
@@ -529,6 +536,7 @@ pub async fn update(
     .bind(input.category_id.flatten())
     .execute(db)
     .await?;
+    crate::apps::money::merchants::after_change(db, household_id).await;
     get(db, household_id, id, today).await
 }
 
