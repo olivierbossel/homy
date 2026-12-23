@@ -7,7 +7,10 @@ use axum::{
 use chrono::{NaiveDate, Utc};
 use homy_core::{
     Error, Result,
-    budget::{self, BudgetMonth, BudgetSuggestion, MonthTotals, SetBudget},
+    budget::{
+        self, BudgetItem, BudgetMonth, BudgetSuggestion, MonthTotals, NewBudgetItem, SetBudget,
+        SetBudgetMonth, UpdateBudgetItem,
+    },
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -20,6 +23,14 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(budget_suggestions))
         .routes(routes!(budget_history))
         .routes(routes!(set_budget, remove_budget))
+        .routes(routes!(set_budget_month, clear_budget_month))
+        .routes(routes!(list_budget_items, add_budget_item))
+        .routes(routes!(update_budget_item, delete_budget_item))
+}
+
+fn parse_month(m: &str) -> Result<NaiveDate> {
+    NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d")
+        .map_err(|_| Error::validation("month must be YYYY-MM"))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -39,8 +50,7 @@ impl MonthParams {
     }
     fn month(&self) -> Result<NaiveDate> {
         match &self.month {
-            Some(m) => NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d")
-                .map_err(|_| Error::validation("month must be YYYY-MM")),
+            Some(m) => parse_month(m),
             None => Ok(budget::month_start(self.today())),
         }
     }
@@ -84,6 +94,7 @@ async fn budget_history(
     ))
 }
 
+/// Set a category's monthly amount; `rollover` carries what is left into the next months.
 #[utoipa::path(put, path = "/budget/{category_id}", tag = "budget", request_body = SetBudget,
     responses((status = 204)))]
 async fn set_budget(
@@ -92,10 +103,12 @@ async fn set_budget(
     Path(category_id): Path<Uuid>,
     Json(input): Json<SetBudget>,
 ) -> Result<StatusCode> {
-    budget::set(&s.db, a.household_id, category_id, input.amount_minor).await?;
+    let today = Utc::now().date_naive();
+    budget::set(&s.db, a.household_id, category_id, input, today).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Stop planning a category monthly (its month amounts too; planned costs stay).
 #[utoipa::path(delete, path = "/budget/{category_id}", tag = "budget", responses((status = 204)))]
 async fn remove_budget(
     State(s): State<AppState>,
@@ -103,5 +116,82 @@ async fn remove_budget(
     Path(category_id): Path<Uuid>,
 ) -> Result<StatusCode> {
     budget::remove(&s.db, a.household_id, category_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A different amount for one month (`YYYY-MM`).
+#[utoipa::path(put, path = "/budget/{category_id}/months/{month}", tag = "budget",
+    request_body = SetBudgetMonth, responses((status = 204)))]
+async fn set_budget_month(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((category_id, month)): Path<(Uuid, String)>,
+    Json(input): Json<SetBudgetMonth>,
+) -> Result<StatusCode> {
+    let month = parse_month(&month)?;
+    budget::set_month(
+        &s.db,
+        a.household_id,
+        category_id,
+        month,
+        input.amount_minor,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Back to the monthly amount for that month.
+#[utoipa::path(delete, path = "/budget/{category_id}/months/{month}", tag = "budget",
+    responses((status = 204)))]
+async fn clear_budget_month(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((category_id, month)): Path<(Uuid, String)>,
+) -> Result<StatusCode> {
+    let month = parse_month(&month)?;
+    budget::clear_month(&s.db, a.household_id, category_id, month).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Yearly and one-off costs planned in the budget.
+#[utoipa::path(get, path = "/budget/items", tag = "budget",
+    responses((status = 200, body = Vec<BudgetItem>)))]
+async fn list_budget_items(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<BudgetItem>>> {
+    Ok(Json(budget::list_items(&s.db, a.household_id).await?))
+}
+
+#[utoipa::path(post, path = "/budget/items", tag = "budget", request_body = NewBudgetItem,
+    responses((status = 201, body = BudgetItem)))]
+async fn add_budget_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<NewBudgetItem>,
+) -> Result<(StatusCode, Json<BudgetItem>)> {
+    let today = Utc::now().date_naive();
+    let item = budget::add_item(&s.db, a.household_id, a.user_id, input, today).await?;
+    Ok((StatusCode::CREATED, Json(item)))
+}
+
+#[utoipa::path(patch, path = "/budget/items/{id}", tag = "budget", request_body = UpdateBudgetItem,
+    responses((status = 200, body = BudgetItem)))]
+async fn update_budget_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<UpdateBudgetItem>,
+) -> Result<Json<BudgetItem>> {
+    let today = Utc::now().date_naive();
+    Ok(Json(
+        budget::update_item(&s.db, a.household_id, id, input, today).await?,
+    ))
+}
+
+#[utoipa::path(delete, path = "/budget/items/{id}", tag = "budget", responses((status = 204)))]
+async fn delete_budget_item(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    budget::delete_item(&s.db, a.household_id, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

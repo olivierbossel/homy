@@ -1,5 +1,7 @@
 import {
+  type BudgetItem,
   type BudgetLine,
+  type BudgetMonth,
   type Category,
   categoryName,
   currencyDigits,
@@ -10,11 +12,18 @@ import {
   shiftMonth,
   toDate,
   useAccounts,
+  useAddBudgetItem,
   useBudget,
   useBudgetHistory,
+  useBudgetItems,
   useBudgetSuggestions,
   useCategories,
+  useDeleteBudgetItem,
   useSetBudget,
+  useSetBudgetMonth,
+  useSetBudgetPlan,
+  useUpdateBudgetItem,
+  useUpdateTransaction,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import {
@@ -22,13 +31,16 @@ import {
   ChevronRight,
   CircleAlert,
   Loader2,
+  Pencil,
   PiggyBank,
   Plus,
+  Trash2,
   Wand2,
 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,11 +52,20 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
+import { CategorySelect } from "../accounts/page";
 import { MoneyHeader } from "../header";
 
 function monthLabel(key: string, locale: string, short = false) {
@@ -52,6 +73,12 @@ function monthLabel(key: string, locale: string, short = false) {
     month: short ? "short" : "long",
     year: short ? undefined : "numeric",
   }).format(toDate(`${key}-01`));
+}
+
+/** Minor units to the text of an amount field. */
+function amountText(v: number | null | undefined, currency: string) {
+  const d = currencyDigits(currency);
+  return v == null ? "" : (v / 10 ** d).toFixed(d);
 }
 
 /** A thin single-ink meter; over budget switches to the status colour (always with a label). */
@@ -94,6 +121,7 @@ export function BudgetPage() {
   const suggestions = useBudgetSuggestions(month).data ?? [];
   const setBudget = useSetBudget();
   const [editing, setEditing] = useState<Category | null>(null);
+  const [item, setItem] = useState<BudgetItem | "new" | null>(null);
   const b = budget.data;
   const cur = b?.currency ?? "CHF";
   const money = (v: number) => formatMoney(v, cur, lang);
@@ -244,7 +272,7 @@ export function BudgetPage() {
             </section>
           )}
 
-          {(unplanned.length > 0 || b.uncategorized_minor > 0) && (
+          {unplanned.length > 0 && (
             <section className="panel overflow-hidden">
               <h2 className="border-b border-border/60 p-4 font-medium sm:p-5">
                 {t("budget.unplanned")}
@@ -269,23 +297,20 @@ export function BudgetPage() {
                     )
                   );
                 })}
-                {b.uncategorized_minor > 0 && (
-                  <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                    <Link
-                      to="/money/accounts"
-                      className="min-w-0 flex-1 truncate text-muted-foreground underline-offset-4 hover:underline"
-                    >
-                      {t("budget.uncategorized")}
-                    </Link>
-                    <span className="numeral tabular-nums text-muted-foreground">
-                      {money(b.uncategorized_minor)}
-                    </span>
-                    <span className="w-9 sm:w-[7.5rem]" />
-                  </li>
-                )}
               </ul>
             </section>
           )}
+
+          {b.uncategorized.length > 0 && (
+            <Uncategorized month={b} categories={categories} currency={cur} />
+          )}
+
+          <PlannedCosts
+            categories={categories}
+            currency={cur}
+            onAdd={() => setItem("new")}
+            onEdit={setItem}
+          />
 
           {planned.length === 0 && (
             <AddBudget categories={categories} lines={b.lines} onPick={setEditing} />
@@ -294,11 +319,20 @@ export function BudgetPage() {
       )}
 
       <BudgetDialog
+        key={`${editing?.id}-${month}`}
         category={editing}
-        current={b?.lines.find((l) => l.category_id === editing?.id)?.planned_minor ?? null}
+        month={month}
+        line={b?.lines.find((l) => l.category_id === editing?.id) ?? null}
         suggestion={suggestions.find((s) => s.category_id === editing?.id)?.amount_minor ?? null}
         currency={cur}
         onClose={() => setEditing(null)}
+      />
+      <ItemDialog
+        key={item === "new" ? "new" : item?.id}
+        item={item}
+        categories={categories}
+        currency={cur}
+        onClose={() => setItem(null)}
       />
     </div>
   );
@@ -318,7 +352,7 @@ function PlannedRow({
   onEdit: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const planned = line.planned_minor ?? 0;
+  const planned = line.available_minor ?? line.planned_minor ?? 0;
   const spent = Math.max(0, line.spent_minor);
   const money = (v: number) => formatMoney(v, currency, i18n.language);
   const over = spent > planned;
@@ -326,6 +360,18 @@ function PlannedRow({
   // Fixed bills (rent, insurance) land in one go: only warn on clearly early, partial spending.
   const used = !over && ratio >= 0.97;
   const ahead = !over && !used && pace !== undefined && ratio > pace + 0.15;
+  const heading =
+    !over && line.projected_minor != null && line.projected_minor > planned * 1.05
+      ? line.projected_minor
+      : null;
+  const notes = [
+    line.override_minor != null && t("budget.thisMonthOnly"),
+    line.carried_minor > 0 && t("budget.carried", { amount: money(line.carried_minor) }),
+    line.carried_minor < 0 && t("budget.carriedOver", { amount: money(-line.carried_minor) }),
+    line.items_minor > 0 && t("budget.withCosts", { amount: money(line.items_minor) }),
+    heading != null && t("budget.heading", { amount: money(heading) }),
+    line.last_month_minor > 0 && t("budget.lastMonth", { amount: money(line.last_month_minor) }),
+  ].filter(Boolean);
   return (
     <li>
       <button
@@ -356,6 +402,9 @@ function PlannedRow({
                 ? t("budget.used")
                 : t("budget.left", { amount: money(planned - spent) })}
         </span>
+        {notes.length > 0 && (
+          <span className="text-xs text-muted-foreground">{notes.join(" · ")}</span>
+        )}
       </button>
     </li>
   );
@@ -487,13 +536,15 @@ function HistoryChart({
 
 function BudgetDialog({
   category,
-  current,
+  month,
+  line,
   suggestion,
   currency,
   onClose,
 }: {
   category: Category | null;
-  current: number | null;
+  month: string;
+  line: BudgetLine | null;
   suggestion: number | null;
   currency: string;
   onClose: () => void;
@@ -501,18 +552,34 @@ function BudgetDialog({
   const { t, i18n } = useTranslation();
   const ids = useId();
   const setBudget = useSetBudget();
-  const [value, setValue] = useState("");
-  useEffect(() => {
+  const setPlan = useSetBudgetPlan();
+  const setMonthAmount = useSetBudgetMonth();
+  const monthly = line?.monthly_minor ?? null;
+  const [value, setValue] = useState(() => amountText(monthly ?? suggestion, currency));
+  const [rollover, setRollover] = useState(line?.rollover ?? false);
+  const [only, setOnly] = useState(() => amountText(line?.override_minor, currency));
+  const busy = setPlan.isPending || setMonthAmount.isPending || setBudget.isPending;
+  const save = async () => {
     if (!category) return;
-    const v = current ?? suggestion;
-    const d = currencyDigits(currency);
-    setValue(v == null ? "" : (v / 10 ** d).toFixed(d));
-  }, [category, current, suggestion, currency]);
-  const onError = (e: unknown) => toast.error(errorMessage(e, t));
-  const save = () => {
-    const amount = parseMoney(value, currency);
-    if (amount === null || !category) return toast.error(t("validation.required"));
-    setBudget.mutate({ categoryId: category.id, amount }, { onSuccess: onClose, onError });
+    const amount = value.trim() ? parseMoney(value, currency) : null;
+    const override = only.trim() ? parseMoney(only, currency) : null;
+    if ((value.trim() && amount === null) || (only.trim() && override === null)) {
+      return toast.error(t("validation.required"));
+    }
+    if (amount === null && override === null && monthly === null) {
+      return toast.error(t("validation.required"));
+    }
+    try {
+      if (amount !== null && (amount !== monthly || rollover !== (line?.rollover ?? false))) {
+        await setPlan.mutateAsync({ categoryId: category.id, amount, rollover });
+      }
+      if (override !== (line?.override_minor ?? null)) {
+        await setMonthAmount.mutateAsync({ categoryId: category.id, month, amount: override });
+      }
+      onClose();
+    } catch (e) {
+      toast.error(errorMessage(e, t));
+    }
   };
   return (
     <Dialog open={!!category} onOpenChange={(o) => !o && onClose()}>
@@ -526,40 +593,340 @@ function BudgetDialog({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-2"
+          className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            save();
+            void save();
           }}
         >
-          <Label htmlFor={`${ids}-amount`}>
-            {t("budget.monthlyAmount")} ({currency})
-          </Label>
-          <Input
-            id={`${ids}-amount`}
-            inputMode="decimal"
-            autoFocus
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            className="h-11 rounded-xl"
-          />
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-amount`}>
+              {t("budget.monthlyAmount")} ({currency})
+            </Label>
+            <Input
+              id={`${ids}-amount`}
+              inputMode="decimal"
+              autoFocus
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-only`}>
+              {t("budget.onlyIn", { month: monthLabel(month, i18n.language) })} ({currency})
+            </Label>
+            <Input
+              id={`${ids}-only`}
+              inputMode="decimal"
+              value={only}
+              placeholder={value}
+              onChange={(e) => setOnly(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+            <p className="text-xs text-muted-foreground">{t("budget.onlyHint")}</p>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="grid gap-1">
+              <Label htmlFor={`${ids}-rollover`}>{t("budget.rollover")}</Label>
+              <p className="text-xs text-muted-foreground">{t("budget.rolloverHint")}</p>
+            </div>
+            <Switch id={`${ids}-rollover`} checked={rollover} onCheckedChange={setRollover} />
+          </div>
+          <button type="submit" hidden />
         </form>
         <DialogFooter>
-          {current != null && category && (
+          {monthly != null && category && (
             <Button
               variant="ghost"
               className="mr-auto rounded-full text-destructive hover:text-destructive"
               onClick={() =>
                 setBudget.mutate(
                   { categoryId: category.id, amount: null },
-                  { onSuccess: onClose, onError },
+                  { onSuccess: onClose, onError: (e) => toast.error(errorMessage(e, t)) },
                 )
               }
             >
               {t("budget.remove")}
             </Button>
           )}
-          <Button className="rounded-full px-5" onClick={save} disabled={setBudget.isPending}>
+          <Button className="rounded-full px-5" onClick={() => void save()} disabled={busy}>
+            {t("subs.save")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Spending with no category this month, sorted from here in one pick. */
+function Uncategorized({
+  month,
+  categories,
+  currency,
+}: {
+  month: { uncategorized: BudgetMonth["uncategorized"]; uncategorized_minor: number };
+  categories: Category[];
+  currency: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const update = useUpdateTransaction();
+  const money = (v: number) => formatMoney(v, currency, i18n.language);
+  const day = (d: string) =>
+    new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }).format(toDate(d));
+  return (
+    <section className="panel overflow-hidden" aria-labelledby="budget-uncategorized">
+      <header className="flex items-baseline gap-3 border-b border-border/60 p-4 sm:p-5">
+        <h2 id="budget-uncategorized" className="mr-auto font-medium">
+          {t("budget.uncategorized")}
+        </h2>
+        <span className="numeral tabular-nums text-muted-foreground">
+          {money(month.uncategorized_minor)}
+        </span>
+      </header>
+      <ul className="divide-y divide-border/60">
+        {month.uncategorized.map((tx) => (
+          <li key={tx.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-5">
+            <span className="grid min-w-0 flex-1">
+              <span className="truncate">{tx.payee}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                {day(tx.booked_on)} · {tx.account_name}
+              </span>
+            </span>
+            <span className="numeral tabular-nums">{money(-tx.amount_minor)}</span>
+            <CategorySelect
+              compact
+              value={null}
+              categories={categories}
+              onChange={(category_id) =>
+                category_id &&
+                update.mutate(
+                  { id: tx.id, category_id },
+                  { onError: (e) => toast.error(errorMessage(e, t)) },
+                )
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Yearly and one-off costs, planned in the month they fall due or saved for month by month. */
+function PlannedCosts({
+  categories,
+  currency,
+  onAdd,
+  onEdit,
+}: {
+  categories: Category[];
+  currency: string;
+  onAdd: () => void;
+  onEdit: (item: BudgetItem) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const items = useBudgetItems().data;
+  const remove = useDeleteBudgetItem();
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const money = (v: number) => formatMoney(v, currency, i18n.language);
+  const when = (i: BudgetItem) => {
+    const due = monthLabel(i.month.slice(0, 7), i18n.language);
+    const base = i.repeat === "yearly" ? t("budget.costs.yearly", { month: due }) : due;
+    return i.spread
+      ? `${base} · ${t("budget.costs.spreadFrom", { month: monthLabel(i.starts.slice(0, 7), i18n.language) })}`
+      : base;
+  };
+  return (
+    <section className="panel overflow-hidden" aria-labelledby="budget-costs">
+      <header className="flex flex-wrap items-center gap-2 border-b border-border/60 p-4 sm:p-5">
+        <div className="mr-auto grid gap-0.5">
+          <h2 id="budget-costs" className="font-medium">
+            {t("budget.costs.title")}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t("budget.costs.hint")}</p>
+        </div>
+        <Button variant="outline" className="h-10 rounded-full px-4" onClick={onAdd}>
+          <Plus />
+          {t("budget.costs.add")}
+        </Button>
+      </header>
+      {!items ? (
+        <Skeleton className="m-4 h-12 rounded-xl" />
+      ) : items.length === 0 ? (
+        <p className="p-4 text-sm text-muted-foreground sm:p-5">{t("budget.costs.empty")}</p>
+      ) : (
+        <ul className="divide-y divide-border/60">
+          {items.map((i) => {
+            const c = byId.get(i.category_id);
+            const actions = [
+              { label: t("budget.costs.edit"), icon: Pencil, onSelect: () => onEdit(i) },
+              {
+                label: t("budget.costs.delete"),
+                icon: Trash2,
+                destructive: true,
+                separated: true,
+                onSelect: () =>
+                  remove.mutate(i.id, { onError: (e) => toast.error(errorMessage(e, t)) }),
+              },
+            ];
+            return (
+              <ItemMenu key={i.id} actions={actions}>
+                <li className="flex items-center gap-2 pr-2">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(i)}
+                    className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/40 sm:px-5"
+                  >
+                    <span className="grid min-w-0 flex-1">
+                      <span className="truncate font-medium">{i.name}</span>
+                      <span className="truncate text-xs text-muted-foreground first-letter:uppercase">
+                        {[c && categoryName(c, t), when(i)].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <span className="numeral tabular-nums">{money(i.amount_minor)}</span>
+                  </button>
+                  <ItemMenuButton
+                    actions={actions}
+                    label={t("budget.costs.actions", { name: i.name })}
+                  />
+                </li>
+              </ItemMenu>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ItemDialog({
+  item,
+  categories,
+  currency,
+  onClose,
+}: {
+  item: BudgetItem | "new" | null;
+  categories: Category[];
+  currency: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const ids = useId();
+  const add = useAddBudgetItem();
+  const update = useUpdateBudgetItem();
+  const existing = item && item !== "new" ? item : null;
+  const [name, setName] = useState(existing?.name ?? "");
+  const [category, setCategory] = useState<string | null>(existing?.category_id ?? null);
+  const [amount, setAmount] = useState(amountText(existing?.amount_minor, currency));
+  const [due, setDue] = useState(existing?.month.slice(0, 7) ?? shiftMonth(monthKey(), 1));
+  const [repeat, setRepeat] = useState(existing?.repeat ?? "once");
+  const [spread, setSpread] = useState(existing?.spread ?? false);
+  const expenses = categories.filter((c) => c.kind === "expense");
+  const save = () => {
+    const minor = parseMoney(amount, currency);
+    if (!name.trim() || !category || minor === null || minor <= 0 || !/^\d{4}-\d{2}$/.test(due)) {
+      return toast.error(t("validation.required"));
+    }
+    const body = {
+      name: name.trim(),
+      category_id: category,
+      amount_minor: minor,
+      month: `${due}-01`,
+      repeat,
+      spread,
+    };
+    const done = { onSuccess: onClose, onError: (e: unknown) => toast.error(errorMessage(e, t)) };
+    if (existing) update.mutate({ id: existing.id, ...body }, done);
+    else add.mutate(body, done);
+  };
+  return (
+    <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{existing ? existing.name : t("budget.costs.add")}</DialogTitle>
+          <DialogDescription>{t("budget.costs.hint")}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor={`${ids}-name`}>{t("budget.costs.name")}</Label>
+            <Input
+              id={`${ids}-name`}
+              value={name}
+              autoFocus
+              onChange={(e) => setName(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-amount`}>
+                {t("budget.costs.amount")} ({currency})
+              </Label>
+              <Input
+                id={`${ids}-amount`}
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-category`}>{t("accounts.category")}</Label>
+              <CategorySelect
+                id={`${ids}-category`}
+                value={category}
+                categories={expenses}
+                onChange={setCategory}
+                className="h-11 rounded-xl"
+              />
+            </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-due`}>{t("budget.costs.due")}</Label>
+              <Input
+                id={`${ids}-due`}
+                type="month"
+                value={due}
+                onChange={(e) => setDue(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-repeat`}>{t("budget.costs.repeat")}</Label>
+              <Select value={repeat} onValueChange={setRepeat}>
+                <SelectTrigger id={`${ids}-repeat`} className="h-11 w-full rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="once">{t("budget.costs.once")}</SelectItem>
+                  <SelectItem value="yearly">{t("budget.costs.everyYear")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="grid gap-1">
+              <Label htmlFor={`${ids}-spread`}>{t("budget.costs.spread")}</Label>
+              <p className="text-xs text-muted-foreground">{t("budget.costs.spreadHint")}</p>
+            </div>
+            <Switch id={`${ids}-spread`} checked={spread} onCheckedChange={setSpread} />
+          </div>
+          <button type="submit" hidden />
+        </form>
+        <DialogFooter>
+          <Button
+            className="rounded-full px-5"
+            onClick={save}
+            disabled={add.isPending || update.isPending}
+          >
             {t("subs.save")}
           </Button>
         </DialogFooter>
