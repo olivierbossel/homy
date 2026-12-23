@@ -24,6 +24,7 @@ import { BudgetPage } from "./budget/page";
 import { BudgetToday } from "./budget/today";
 import { CompaniesPage } from "./companies/page";
 import { MoneyHeader, useMoneySection } from "./header";
+import { AlertsCard, ForecastCard, ReviewCard } from "./insights";
 import { InvoicesPage } from "./invoices/page";
 import { InvoicesToday } from "./invoices/today";
 import { moneyPath } from "./sections";
@@ -54,6 +55,8 @@ function Overview() {
     <div className="grid gap-4">
       <MoneyHeader />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
+        <AlertsCard />
+        <ForecastCard />
         <Card icon={<Landmark />} tile="accounts" title={t("money.balances")} to="accounts">
           <Balances />
         </Card>
@@ -69,6 +72,7 @@ function Overview() {
         <Card icon={<Repeat />} tile="subscriptions" title={t("money.nextRenewals")} to="recurring">
           <Renewals />
         </Card>
+        <ReviewCard />
       </div>
     </div>
   );

@@ -72,6 +72,8 @@ pub struct Account {
     pub archived: bool,
     /// The member whose own account it is; `None` for a Family account.
     pub owner_id: Option<Uuid>,
+    /// Warn when the balance is, or is forecast to go, below this.
+    pub low_balance_minor: Option<i64>,
     /// The latest balance the bank stated (or a member entered), as of `balance_as_of`; `None`
     /// until there is one. Never computed from transactions.
     pub balance_minor: Option<i64>,
@@ -114,6 +116,10 @@ pub struct UpdateAccount {
     pub archived: Option<bool>,
     /// Move it to the member's own space or to the Family's.
     pub space: Option<Space>,
+    /// Warn below this balance; `null` turns the warning off.
+    #[serde(default, deserialize_with = "crate::invoices::double_option")]
+    #[schema(value_type = Option<i64>)]
+    pub low_balance_minor: Option<Option<i64>>,
 }
 
 /// A balance of an account on a day.
@@ -337,7 +343,7 @@ pub(crate) async fn check_category<'e, E: PgExecutor<'e>>(
 // ================================================================ accounts
 
 const ACCOUNT_SELECT: &str = "SELECT a.id, a.name, a.kind, a.institution, a.iban, a.currency,
-        a.archived, a.owner_id,
+        a.archived, a.owner_id, a.low_balance_minor,
         b.balance_minor, b.as_of AS balance_as_of, b.source AS balance_source,
         coalesce(sum(t.amount_minor) FILTER (WHERE b.as_of IS NULL OR t.booked_on > b.as_of), 0)::bigint
           AS since_balance_minor,
@@ -469,6 +475,16 @@ pub async fn update_account(
     .bind(input.archived)
     .execute(db)
     .await?;
+    if let Some(low) = input.low_balance_minor {
+        sqlx::query(
+            "UPDATE accounts SET low_balance_minor = $3 WHERE id = $1 AND household_id = $2",
+        )
+        .bind(id)
+        .bind(v.household_id)
+        .bind(low)
+        .execute(db)
+        .await?;
+    }
     if let Some(space) = input.space {
         spaces::move_owner(db, v, "accounts", id, space).await?;
     }

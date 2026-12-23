@@ -2288,6 +2288,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What stands out in the member's money, newest first, without the ones they dismissed. */
+        get: operations["money_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/alerts/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide an alert for me. */
+        post: operations["dismiss_money_alert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where each account the member sees is heading: its balance, open bills, renewals and the
+         *     payments that come back every month, until the end of the month.
+         */
+        get: operations["money_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A month in review: spending against the plan and the month before, where it went, the
+         *     largest payments.
+         */
+        get: operations["money_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Money settings: alerts and what goes to my chats. */
+        get: operations["money_settings"];
+        put: operations["set_money_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos": {
         parameters: {
             query?: never;
@@ -3604,6 +3695,11 @@ export interface components {
             kind: string;
             /** Format: date */
             last_booked_on?: string | null;
+            /**
+             * Format: int64
+             * @description Warn when the balance is, or is forecast to go, below this.
+             */
+            low_balance_minor?: number | null;
             name: string;
             /**
              * Format: uuid
@@ -3642,6 +3738,41 @@ export interface components {
              * @description The statement document it was read from.
              */
             source_document_id?: string | null;
+        };
+        AccountForecast: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            balance_as_of: string;
+            /**
+             * Format: int64
+             * @description The latest balance the bank stated, and its day.
+             */
+            balance_minor: number;
+            /** @description The forecast goes below the warning balance. */
+            below: boolean;
+            currency: string;
+            /** Format: int64 */
+            end_minor: number;
+            events: components["schemas"]["ForecastEvent"][];
+            /**
+             * Format: int64
+             * @description The member's warning balance for the account.
+             */
+            low_balance_minor?: number | null;
+            /**
+             * Format: int64
+             * @description The lowest point until the end, and its day.
+             */
+            low_minor: number;
+            /** Format: date */
+            low_on: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description That balance with the movements booked since: where the account stands today.
+             */
+            start_minor: number;
         };
         /** @description The household's background work. */
         Activity: {
@@ -3735,6 +3866,43 @@ export interface components {
         };
         AlbumPhotos: {
             photo_ids: string[];
+        };
+        /** @description Something in the member's money worth a look. */
+        Alert: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /**
+             * Format: int64
+             * @description Spent this month (spike), the charge (recurring, price, double, large), or the lowest
+             *     forecast balance (low balance).
+             */
+            amount_minor: number;
+            /** Format: uuid */
+            category_id?: string | null;
+            currency: string;
+            /** @description Stable id: the same alert keeps it, so it is sent once and stays dismissed. */
+            key: string;
+            /**
+             * @description `category_spike`, `new_recurring`, `price_increase`, `double_charge`,
+             *     `large_transaction` or `low_balance`.
+             */
+            kind: string;
+            /** @description The category, company, payee or account it is about. */
+            label: string;
+            /** Format: uuid */
+            merchant_id?: string | null;
+            /** Format: date */
+            on: string;
+            /**
+             * Format: int64
+             * @description The usual monthly spending (spike), the previous charge (price), or the warning balance
+             *     (low balance).
+             */
+            previous_minor?: number | null;
+            /** Format: uuid */
+            subscription_id?: string | null;
+            /** Format: uuid */
+            transaction_id?: string | null;
         };
         Allowance: {
             /** Format: int64 */
@@ -4439,6 +4607,9 @@ export interface components {
              */
             weekday: number;
         };
+        DismissAlert: {
+            key: string;
+        };
         /** @description How many failures were dismissed. */
         Dismissed: {
             /** Format: int64 */
@@ -4919,6 +5090,37 @@ export interface components {
          * @enum {string}
          */
         FolderLanguage: "en" | "fr";
+        Forecast: {
+            /** @description Accounts with a stated balance; the others can't be forecast. */
+            accounts: components["schemas"]["AccountForecast"][];
+            /** Format: date */
+            today: string;
+            /**
+             * Format: date
+             * @description The end of the month, or of the next one in the last week of a month.
+             */
+            until: string;
+        };
+        /** @description Something expected to move money before the forecast ends. */
+        ForecastEvent: {
+            /**
+             * Format: int64
+             * @description Signed: negative for money leaving the account.
+             */
+            amount_minor: number;
+            /** Format: uuid */
+            invoice_id?: string | null;
+            /**
+             * @description `bill` (an open bill), `subscription` (a renewal), `income` or `regular` (a payment that
+             *     comes back every month, like the salary or the rent).
+             */
+            kind: string;
+            label: string;
+            /** Format: date */
+            on: string;
+            /** Format: uuid */
+            subscription_id?: string | null;
+        };
         ForgetAssets: {
             /** @description Assets the phone no longer has (it freed them). */
             local_ids: string[];
@@ -5709,6 +5911,55 @@ export interface components {
             payee?: string;
             reference?: string;
         };
+        /** @description A member's Money settings: which alerts they want, and what goes to their chats. */
+        MoneySettings: {
+            /**
+             * @description A category well above its usual monthly spending.
+             * @default true
+             */
+            category_spike: boolean;
+            /**
+             * @description The same amount to the same company twice within a few days.
+             * @default true
+             */
+            double_charge: boolean;
+            /**
+             * Format: int64
+             * @description What counts as a large payment, in minor units of its account's currency.
+             * @default 100000
+             */
+            large_minor: number;
+            /**
+             * @description A payment of at least `large_minor`.
+             * @default true
+             */
+            large_transaction: boolean;
+            /**
+             * @description An account below, or heading below, its warning balance.
+             * @default true
+             */
+            low_balance: boolean;
+            /**
+             * @description Send a review of the month to the member's linked chats when it ends.
+             * @default true
+             */
+            monthly_review: boolean;
+            /**
+             * @description A company charging every month, not yet in Recurring.
+             * @default true
+             */
+            new_recurring: boolean;
+            /**
+             * @description A recurring charge that went up.
+             * @default true
+             */
+            price_increase: boolean;
+            /**
+             * @description Send new alerts to the member's linked chats.
+             * @default true
+             */
+            push_alerts: boolean;
+        };
         Monitor: {
             /** @description Comma-separated words, one of which must be in the sender's address or name. Empty: any. */
             from?: string;
@@ -5722,6 +5973,32 @@ export interface components {
             count: number;
             /** @description `YYYY-MM`. */
             month: string;
+        };
+        /** @description A month, compared with its plan and with the month before. */
+        MonthReview: {
+            /** @description Where most of the money went, most first (at most 6). */
+            categories: components["schemas"]["ReviewCategory"][];
+            currency: string;
+            /** Format: int64 */
+            income_minor: number;
+            /** @description The largest payments (at most 3). */
+            largest: components["schemas"]["ReviewPayment"][];
+            /**
+             * Format: date
+             * @description First day of the month.
+             */
+            month: string;
+            /**
+             * Format: int64
+             * @description What the budget made available (none without a budget).
+             */
+            planned_minor?: number | null;
+            /** Format: int64 */
+            previous_minor: number;
+            /** Format: int64 */
+            spent_minor: number;
+            /** Format: int64 */
+            uncategorized_minor: number;
         };
         MonthSpent: {
             /**
@@ -6514,6 +6791,27 @@ export interface components {
             /** @description The new name; an existing tag's name merges the two. */
             name: string;
         };
+        ReviewCategory: {
+            /** Format: uuid */
+            category_id: string;
+            key?: string | null;
+            name: string;
+            /** Format: int64 */
+            planned_minor?: number | null;
+            /** Format: int64 */
+            previous_minor: number;
+            /** Format: int64 */
+            spent_minor: number;
+        };
+        ReviewPayment: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
         /**
          * @description Ordered from least to most privileged.
          * @enum {string}
@@ -7047,6 +7345,11 @@ export interface components {
             iban?: string | null;
             institution?: string | null;
             kind?: string | null;
+            /**
+             * Format: int64
+             * @description Warn below this balance; `null` turns the warning off.
+             */
+            low_balance_minor?: number | null;
             name?: string | null;
             space?: null | components["schemas"]["Space"];
         };
@@ -11906,6 +12209,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Merchant"];
+                };
+            };
+        };
+    };
+    money_alerts: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"][];
+                };
+            };
+        };
+    };
+    dismiss_money_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissAlert"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    money_forecast: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Forecast"];
+                };
+            };
+        };
+    };
+    money_review: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`; defaults to last month. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthReview"];
+                };
+            };
+        };
+    };
+    money_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneySettings"];
+                };
+            };
+        };
+    };
+    set_money_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoneySettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneySettings"];
                 };
             };
         };

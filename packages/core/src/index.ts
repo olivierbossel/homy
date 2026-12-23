@@ -9,6 +9,7 @@ export * from "./apps/chores";
 export * from "./apps/contacts";
 export * from "./apps/devices";
 export * from "./apps/documents";
+export * from "./apps/insights";
 export * from "./apps/invoices";
 export * from "./apps/merchants";
 export * from "./apps/phone-backup";

@@ -6182,6 +6182,180 @@
         }
       }
     },
+    "/api/money/alerts": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "What stands out in the member's money, newest first, without the ones they dismissed.",
+        "operationId": "money_alerts",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Alert"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/alerts/dismiss": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Hide an alert for me.",
+        "operationId": "dismiss_money_alert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissAlert"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/money/forecast": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Where each account the member sees is heading: its balance, open bills, renewals and the\npayments that come back every month, until the end of the month.",
+        "operationId": "money_forecast",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/review": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "A month in review: spending against the plan and the month before, where it went, the\nlargest payments.",
+        "operationId": "money_review",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`; defaults to last month.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthReview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/settings": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "My Money settings: alerts and what goes to my chats.",
+        "operationId": "money_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoneySettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "operationId": "set_money_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoneySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoneySettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos": {
       "get": {
         "tags": [
@@ -9803,6 +9977,14 @@
             ],
             "format": "date"
           },
+          "low_balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Warn when the balance is, or is forecast to go, below this."
+          },
           "name": {
             "type": "string"
           },
@@ -9876,6 +10058,79 @@
             ],
             "format": "uuid",
             "description": "The statement document it was read from."
+          }
+        }
+      },
+      "AccountForecast": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "currency",
+          "balance_minor",
+          "balance_as_of",
+          "start_minor",
+          "low_minor",
+          "low_on",
+          "end_minor",
+          "below",
+          "events"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "balance_as_of": {
+            "type": "string",
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The latest balance the bank stated, and its day."
+          },
+          "below": {
+            "type": "boolean",
+            "description": "The forecast goes below the warning balance."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "end_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastEvent"
+            }
+          },
+          "low_balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The member's warning balance for the account."
+          },
+          "low_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The lowest point until the end, and its day."
+          },
+          "low_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "start_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "That balance with the movements booked since: where the account stands today."
           }
         }
       },
@@ -10162,6 +10417,87 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "Alert": {
+        "type": "object",
+        "description": "Something in the member's money worth a look.",
+        "required": [
+          "key",
+          "kind",
+          "on",
+          "label",
+          "amount_minor",
+          "currency"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spent this month (spike), the charge (recurring, price, double, large), or the lowest\nforecast balance (low balance)."
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable id: the same alert keeps it, so it is sent once and stays dismissed."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`category_spike`, `new_recurring`, `price_increase`, `double_charge`,\n`large_transaction` or `low_balance`."
+          },
+          "label": {
+            "type": "string",
+            "description": "The category, company, payee or account it is about."
+          },
+          "merchant_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "previous_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The usual monthly spending (spike), the previous charge (price), or the warning balance\n(low balance)."
+          },
+          "subscription_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -11827,6 +12163,17 @@
           }
         }
       },
+      "DismissAlert": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        }
+      },
       "Dismissed": {
         "type": "object",
         "description": "How many failures were dismissed.",
@@ -13090,6 +13437,74 @@
           "en",
           "fr"
         ]
+      },
+      "Forecast": {
+        "type": "object",
+        "required": [
+          "today",
+          "until",
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountForecast"
+            },
+            "description": "Accounts with a stated balance; the others can't be forecast."
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "description": "The end of the month, or of the next one in the last week of a month."
+          }
+        }
+      },
+      "ForecastEvent": {
+        "type": "object",
+        "description": "Something expected to move money before the forecast ends.",
+        "required": [
+          "on",
+          "kind",
+          "label",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Signed: negative for money leaving the account."
+          },
+          "invoice_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`bill` (an open bill), `subscription` (a renewal), `income` or `regular` (a payment that\ncomes back every month, like the salary or the rent)."
+          },
+          "label": {
+            "type": "string"
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "subscription_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
       },
       "ForgetAssets": {
         "type": "object",
@@ -15404,6 +15819,58 @@
           }
         }
       },
+      "MoneySettings": {
+        "type": "object",
+        "description": "A member's Money settings: which alerts they want, and what goes to their chats.",
+        "properties": {
+          "category_spike": {
+            "type": "boolean",
+            "description": "A category well above its usual monthly spending.",
+            "default": true
+          },
+          "double_charge": {
+            "type": "boolean",
+            "description": "The same amount to the same company twice within a few days.",
+            "default": true
+          },
+          "large_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What counts as a large payment, in minor units of its account's currency.",
+            "default": 100000
+          },
+          "large_transaction": {
+            "type": "boolean",
+            "description": "A payment of at least `large_minor`.",
+            "default": true
+          },
+          "low_balance": {
+            "type": "boolean",
+            "description": "An account below, or heading below, its warning balance.",
+            "default": true
+          },
+          "monthly_review": {
+            "type": "boolean",
+            "description": "Send a review of the month to the member's linked chats when it ends.",
+            "default": true
+          },
+          "new_recurring": {
+            "type": "boolean",
+            "description": "A company charging every month, not yet in Recurring.",
+            "default": true
+          },
+          "price_increase": {
+            "type": "boolean",
+            "description": "A recurring charge that went up.",
+            "default": true
+          },
+          "push_alerts": {
+            "type": "boolean",
+            "description": "Send new alerts to the member's linked chats.",
+            "default": true
+          }
+        }
+      },
       "Monitor": {
         "type": "object",
         "required": [
@@ -15438,6 +15905,68 @@
           "month": {
             "type": "string",
             "description": "`YYYY-MM`."
+          }
+        }
+      },
+      "MonthReview": {
+        "type": "object",
+        "description": "A month, compared with its plan and with the month before.",
+        "required": [
+          "month",
+          "currency",
+          "spent_minor",
+          "previous_minor",
+          "income_minor",
+          "uncategorized_minor",
+          "categories",
+          "largest"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewCategory"
+            },
+            "description": "Where most of the money went, most first (at most 6)."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "income_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "largest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewPayment"
+            },
+            "description": "The largest payments (at most 3)."
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the month."
+          },
+          "planned_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the budget made available (none without a budget)."
+          },
+          "previous_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uncategorized_minor": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -17446,6 +17975,71 @@
           }
         }
       },
+      "ReviewCategory": {
+        "type": "object",
+        "required": [
+          "category_id",
+          "name",
+          "spent_minor",
+          "previous_minor"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "planned_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "previous_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReviewPayment": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "amount_minor",
+          "booked_on"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "description": "Ordered from least to most privileged.",
@@ -18853,6 +19447,14 @@
               "string",
               "null"
             ]
+          },
+          "low_balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Warn below this balance; `null` turns the warning off."
           },
           "name": {
             "type": [

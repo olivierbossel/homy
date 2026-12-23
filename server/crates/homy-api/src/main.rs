@@ -68,6 +68,7 @@ async fn main() -> anyhow::Result<()> {
     let _storage_checks = homy_api::routes::storage::schedule(state.clone());
     let _job_cleanup = homy_api::routes::activity::schedule(state.clone());
     let _mail_checks = homy_api::routes::mailboxes::schedule(state.clone());
+    let _money_notices = homy_api::routes::apps::insights::schedule(state.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");
     axum::serve(listener, app(state))
