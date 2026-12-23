@@ -6,10 +6,12 @@ TBD - created by archiving change personal-spaces. Update Purpose after archive.
 ## Requirements
 
 ### Requirement: Personal and Family spaces
-Documents, folders, events, shopping lists and inbox items SHALL belong either to the Family space
-(visible to every member) or to one member's own space. An item in a member's space SHALL be
-visible only to that member, and, when the member has a child profile, to the household owner and
-admins. An item that is not visible SHALL answer 404.
+Every item SHALL belong to exactly one space of its household: the Family space (every member), one
+member's personal space, or a shared space of chosen members. Documents, folders, files, events,
+calendars, shopping lists, inbox items, photos, albums, accounts, savings goals, address books,
+contacts, bills and subscriptions SHALL all follow this rule. A member SHALL see the Family space,
+their personal space, the shared spaces they belong to, and, as the household owner or an admin, the
+personal spaces of child members. An item that is not visible SHALL answer 404.
 
 #### Scenario: Another adult cannot see a private document
 - **WHEN** a member uploads a document to their own space and another adult, the owner included, opens it
@@ -19,19 +21,62 @@ admins. An item that is not visible SHALL answer 404.
 - **WHEN** a child saves a document to their own space
 - **THEN** the household owner can open it and sees it in their list
 
+#### Scenario: Existing items keep their visibility
+- **WHEN** the household is upgraded
+- **THEN** every item that was in the Family space is in the Family space, every private item is in its owner's personal space, and bills and subscriptions are in the Family space
+
 ### Requirement: Space filter and moving items
-Lists of documents and events SHALL accept a space filter: all visible items, the member's own
-space, or the Family space. The owner of a visible item SHALL be able to move it between their own
-space and the Family space; its file moves with it.
+Lists SHALL accept a space filter: all visible items, the member's own space, the Family space, or
+one shared space. A member who created a visible item, or who can edit the space it is in, SHALL be
+able to move it to any space they can edit. Its file, the events of a calendar and the contacts of an
+address book SHALL move with it.
 
 #### Scenario: Sharing a private document
 - **WHEN** a member moves their private document to the Family space
 - **THEN** every member can open it
 
+#### Scenario: Moving a calendar
+- **WHEN** a member moves their calendar to a shared space
+- **THEN** its events are visible to that space's members only
+
 ### Requirement: Moving to Family may need approval
-Moving a document or photo to Family SHALL ask for approval instead when the member moving it needs
-approval; a guardian moving a child's item SHALL share it directly.
+Moving a document or photo into any space other than the member's own SHALL ask for approval
+instead when the member moving it needs approval; a guardian moving a child's item SHALL share it
+directly.
 
 #### Scenario: Child moves their document
 - **WHEN** a child with approval on moves their own document to Family
 - **THEN** it stays theirs, marked waiting, and appears in the guardian's approvals
+
+#### Scenario: Child shares with one parent
+- **WHEN** a child with approval on moves their own photo to a space shared with their mother
+- **THEN** it stays theirs, marked waiting, until a guardian shares it
+
+### Requirement: Shared spaces
+Members SHALL be able to share items with chosen members of their household. Choosing a set of
+members SHALL give the one active shared space whose members are exactly that set, creating it on
+first use with a name made of their first names. Its members SHALL be able to rename it, and a member
+with the edit role SHALL be able to add or remove members; any member SHALL be able to leave it. A
+member with the read role SHALL see its items but get 403 when changing them or adding to it. A space
+with items SHALL NOT be deleted.
+
+#### Scenario: A gift list hidden from dad
+- **WHEN** the mother shares a shopping list with her daughter
+- **THEN** the list is in the space of the mother and the daughter, both can add items, and the father gets 404 for it, in lists and through the assistant
+
+#### Scenario: Same people, same space
+- **WHEN** the daughter later shares a document with her mother
+- **THEN** it goes to the same shared space, whatever its name is now
+
+#### Scenario: Read-only member
+- **WHEN** a member with the read role adds an item to a shopping list in that space
+- **THEN** the server answers 403
+
+### Requirement: Spaces of a member who leaves
+When a member leaves or is removed, their personal space SHALL be kept, hidden from every list, and
+the household owner SHALL be able to move its items to Family or delete them. The member SHALL be
+removed from every shared space.
+
+#### Scenario: Removed member
+- **WHEN** the owner removes a member who had private documents
+- **THEN** no member sees those documents, and the owner can move them to Family from the member's former entry
