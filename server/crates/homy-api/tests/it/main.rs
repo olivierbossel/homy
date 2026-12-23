@@ -26,6 +26,7 @@ mod chores;
 mod connections;
 mod contact_books;
 mod contacts;
+mod contacts_external;
 mod digests;
 mod document_scans;
 mod documents;

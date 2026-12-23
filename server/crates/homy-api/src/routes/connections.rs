@@ -19,6 +19,10 @@ use homy_core::{
         nextcloud::{self, NextcloudLogin, StartNextcloud},
         sign_in::{self, SignInUrl, StartSignIn},
     },
+    contacts::{
+        books::AddressBook,
+        remote::{self, AddRemoteAddressBook, RemoteAddressBook},
+    },
 };
 use serde::Deserialize;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -34,6 +38,10 @@ pub fn router() -> OpenApiRouter<AppState> {
             delete_connection
         ))
         .routes(routes!(check_connection))
+        .routes(routes!(
+            connection_address_books,
+            add_connection_address_book
+        ))
         .routes(routes!(start_connection_sign_in))
         .routes(routes!(start_nextcloud))
         .routes(routes!(poll_nextcloud))
@@ -155,6 +163,56 @@ async fn check_connection(
         connections::check_now(&s.db, &s.config.calendar_providers, s.storage.key(), &a, id)
             .await?,
     ))
+}
+
+/// The address books of one of my accounts with contacts on, and which are in Homy.
+#[utoipa::path(get, path = "/connections/{id}/address-books", tag = "connections",
+    responses((status = 200, body = Vec<RemoteAddressBook>), (status = 404)))]
+async fn connection_address_books(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<RemoteAddressBook>>> {
+    Ok(Json(
+        remote::remote_books(&s.db, &s.config.calendar_providers, s.storage.key(), &a, id).await?,
+    ))
+}
+
+/// Add one of the account's address books to Homy; it syncs both ways from then on.
+#[utoipa::path(post, path = "/connections/{id}/address-books", tag = "connections",
+    request_body = AddRemoteAddressBook,
+    responses((status = 201, body = AddressBook), (status = 404), (status = 409)))]
+async fn add_connection_address_book(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<AddRemoteAddressBook>,
+) -> Result<(StatusCode, Json<AddressBook>)> {
+    let book = remote::add_book(
+        &s.db,
+        &s.config.calendar_providers,
+        s.storage.key(),
+        &a,
+        id,
+        input,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(book)))
+}
+
+/// Sync external address books that are due, every minute.
+pub fn schedule_contacts_sync(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            let p = &state.config.calendar_providers;
+            if let Err(e) = remote::run_due(&state.db, p, state.storage.key()).await {
+                tracing::warn!("external address book sync: {e}");
+            }
+        }
+    })
 }
 
 /// Start signing in with Google (`google`) or Microsoft (`microsoft`).

@@ -7,6 +7,7 @@
 
 pub mod books;
 pub mod dav;
+pub mod remote;
 pub mod tools;
 pub mod vcard;
 
@@ -928,14 +929,27 @@ async fn insert(
     uid: &str,
     d: &Data,
 ) -> Result<()> {
-    insert_named(tx, v, book, id, uid, d, None, None).await
+    insert_named(
+        &mut *tx,
+        v.household_id,
+        v.user_id,
+        book,
+        id,
+        uid,
+        d,
+        None,
+        None,
+    )
+    .await
 }
 
 /// [`insert`] with a CardDAV resource name (else `<id>.vcf`) and the card the client sent.
 #[allow(clippy::too_many_arguments)]
 async fn insert_named(
-    tx: &mut Transaction<'_, Postgres>,
-    v: &Viewer,
+    tx: &mut sqlx::PgConnection,
+    household_id: Uuid,
+    // The member who added it; none for a card synced from an account.
+    created_by: Option<Uuid>,
     book: &AddressBook,
     id: Uuid,
     uid: &str,
@@ -951,18 +965,18 @@ async fn insert_named(
     );
     let q = sqlx::query(&sql)
         .bind(id)
-        .bind(v.household_id)
+        .bind(household_id)
         .bind(book.id)
         .bind(book.space_id)
         .bind(uid)
         .bind(dav_name)
         .bind(vcard)
-        .bind(v.user_id);
-    bind_data(q, d).execute(&mut **tx).await?;
+        .bind(created_by);
+    bind_data(q, d).execute(&mut *tx).await?;
     Ok(())
 }
 
-async fn write(tx: &mut Transaction<'_, Postgres>, id: Uuid, d: &Data) -> Result<()> {
+async fn write(tx: &mut sqlx::PgConnection, id: Uuid, d: &Data) -> Result<()> {
     let sets = DATA_COLUMNS
         .split(", ")
         .enumerate()
@@ -971,7 +985,7 @@ async fn write(tx: &mut Transaction<'_, Postgres>, id: Uuid, d: &Data) -> Result
         .join(", ");
     let sql = format!("UPDATE contacts SET {sets} WHERE id = $1");
     bind_data(sqlx::query(&sql).bind(id), d)
-        .execute(&mut **tx)
+        .execute(&mut *tx)
         .await?;
     Ok(())
 }
@@ -1046,7 +1060,7 @@ async fn process_photo(bytes: Vec<u8>, mime: String) -> Result<Vec<u8>> {
         .map_err(|e| Error::validation(format!("not an image Homy can read: {e}")))
 }
 
-async fn store_photo(tx: &mut Transaction<'_, Postgres>, id: Uuid, jpeg: &[u8]) -> Result<()> {
+async fn store_photo(tx: &mut sqlx::PgConnection, id: Uuid, jpeg: &[u8]) -> Result<()> {
     let etag = hex::encode(&sha2::Sha256::digest(jpeg)[..8]);
     sqlx::query(
         "INSERT INTO contact_photos (contact_id, bytes, etag) VALUES ($1, $2, $3)
@@ -1056,12 +1070,12 @@ async fn store_photo(tx: &mut Transaction<'_, Postgres>, id: Uuid, jpeg: &[u8]) 
     .bind(id)
     .bind(jpeg)
     .bind(etag)
-    .execute(&mut **tx)
+    .execute(&mut *tx)
     .await?;
     // Clients sync on the contact's change.
     sqlx::query("UPDATE contacts SET updated_at = now() WHERE id = $1")
         .bind(id)
-        .execute(&mut **tx)
+        .execute(&mut *tx)
         .await?;
     Ok(())
 }

@@ -482,7 +482,11 @@ async fn check_services(
                 cal::check_caldav(db, p, url, username, password).await?;
             }
             Service::Contacts => {
-                return Err(Error::validation("contacts can't be synced yet"));
+                let url = servers
+                    .carddav
+                    .as_deref()
+                    .ok_or_else(|| Error::validation("enter the CardDAV address"))?;
+                crate::contacts::remote::check_carddav(db, p, url, username, password).await?;
             }
         }
     }
@@ -693,7 +697,8 @@ pub(crate) async fn link(
                 };
                 cal::link_account(db, ctx, id, &provider, &display).await?;
             }
-            Service::Contacts => return Err(Error::validation("contacts can't be synced yet")),
+            // Books are added from the account's list, one by one.
+            Service::Contacts => ctx.apps.require(AppId::Contacts)?,
         }
         sqlx::query(
             "UPDATE connections SET services = array_append(services, $2)
@@ -718,7 +723,7 @@ pub(crate) async fn unlink(db: &PgPool, id: Uuid, service: Service) -> Result<()
                 .await?;
         }
         Service::Calendar => cal::unlink_account(db, id).await?,
-        Service::Contacts => {}
+        Service::Contacts => crate::contacts::remote::unlink(db, id).await?,
     }
     sqlx::query("UPDATE connections SET services = array_remove(services, $2) WHERE id = $1")
         .bind(id)
@@ -909,6 +914,7 @@ pub async fn delete(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
     if c.services.contains(&Service::Calendar) {
         cal::unlink_account(db, id).await?;
     }
+    crate::contacts::remote::unlink(db, id).await?;
     sqlx::query("DELETE FROM connections WHERE id = $1")
         .bind(id)
         .execute(db)
@@ -932,6 +938,9 @@ pub async fn check_now(
         && ctx.apps.contains(AppId::Calendar)
     {
         cal::sync_account(db, p, key, ctx, a).await?;
+    }
+    if c.services.contains(&Service::Contacts) {
+        crate::contacts::remote::sync_connection(db, p, key, ctx, id).await?;
     }
     get(db, ctx, id).await
 }

@@ -11,6 +11,7 @@ export type NewConnection = Schemas["NewConnection"];
 export type UpdateConnection = Schemas["UpdateConnection"];
 export type ConnectionSettings = Schemas["ConnectionSettings"];
 export type ProviderSetting = Schemas["ProviderSetting"];
+export type RemoteAddressBook = Schemas["RemoteAddressBook"];
 
 export const MAIL_ACCESS: MailAccess[] = ["none", "read", "draft", "send"];
 
@@ -27,6 +28,7 @@ function useInvalidate() {
     void qc.invalidateQueries({ queryKey: keys.all(hid) });
     void qc.invalidateQueries({ queryKey: ["mailboxes", hid] });
     void qc.invalidateQueries({ queryKey: ["calendar", hid] });
+    void qc.invalidateQueries({ queryKey: ["contacts", hid] });
   };
 }
 
@@ -85,6 +87,36 @@ export function useDeleteConnection() {
 export function useCheckConnection() {
   return useConnectionMutation(async (api, id: string) =>
     unwrap(await api.POST("/api/connections/{id}/check", { params: { path: { id } } })),
+  );
+}
+
+/** The address books of one of my accounts with contacts on, and which are in Homy. */
+export function useRemoteAddressBooks(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...keys.all(hid), "address-books", id],
+    enabled: !!id,
+    retry: false,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/connections/{id}/address-books", {
+          params: { path: { id: id ?? "" } },
+        }),
+      ),
+  });
+}
+
+/** Add one of the account's address books to Homy, in a space (mine by default). */
+export function useAddRemoteAddressBook() {
+  return useConnectionMutation(
+    async (api, arg: { id: string; body: Schemas["AddRemoteAddressBook"] }) =>
+      unwrap(
+        await api.POST("/api/connections/{id}/address-books", {
+          params: { path: { id: arg.id } },
+          body: arg.body,
+        }),
+      ),
   );
 }
 

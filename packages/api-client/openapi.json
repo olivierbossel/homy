@@ -3555,6 +3555,90 @@
         }
       }
     },
+    "/api/connections/{id}/address-books": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "The address books of one of my accounts with contacts on, and which are in Homy.",
+        "operationId": "connection_address_books",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteAddressBook"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Add one of the account's address books to Homy; it syncs both ways from then on.",
+        "operationId": "add_connection_address_book",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRemoteAddressBook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressBook"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/connections/{id}/check": {
       "post": {
         "tags": [
@@ -13420,6 +13504,35 @@
           "text": {
             "type": "string",
             "description": "Free text: items separated by commas, semicolons or new lines, e.g. `lait, 2 kg pommes`."
+          }
+        }
+      },
+      "AddRemoteAddressBook": {
+        "type": "object",
+        "required": [
+          "remote_id"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its name in Homy; the account's name by default."
+          },
+          "remote_id": {
+            "type": "string"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Where it goes: the member's own space by default. The Family's needs the owner or an\nadmin, as for any Family book."
+              }
+            ]
           }
         }
       },
@@ -23429,6 +23542,35 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "RemoteAddressBook": {
+        "type": "object",
+        "description": "An address book of a connected account, and the Homy book it was added as.",
+        "required": [
+          "remote_id",
+          "name",
+          "writable"
+        ],
+        "properties": {
+          "address_book_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Added to Homy as this book."
+          },
+          "name": {
+            "type": "string"
+          },
+          "remote_id": {
+            "type": "string"
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "The account lets the member change it."
           }
         }
       },

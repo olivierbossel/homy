@@ -28,9 +28,9 @@ impl Service {
         Service::ALL.into_iter().find(|v| v.as_str() == s)
     }
 
-    /// Homy can use it already (contacts sync comes with `contacts-external-sync`).
+    /// Homy can use it already.
     pub fn ready(self) -> bool {
-        !matches!(self, Service::Contacts)
+        true
     }
 }
 
@@ -217,7 +217,8 @@ impl Resource {
 const GOOGLE_MAIL: &str = "https://mail.google.com/";
 const GOOGLE_CALENDAR: &str = "https://www.googleapis.com/auth/calendar \
                                https://www.googleapis.com/auth/meetings.space.created";
-const GOOGLE_CONTACTS: &str = "https://www.googleapis.com/auth/contacts";
+/// Google CardDAV.
+const GOOGLE_CONTACTS: &str = "https://www.googleapis.com/auth/carddav";
 const MS_MAIL: &str =
     "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send";
 const MS_CALENDAR: &str = "User.Read Calendars.ReadWrite";

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { api, household, IMAP_PORT, PASSWORD, signedIn } from "./helpers";
+import { API_URL, api, household, IMAP_PORT, PASSWORD, signedIn } from "./helpers";
 
 const address = () =>
   `me-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}@mail.test`;
@@ -9,9 +9,11 @@ async function otherServer(page: Page, email: string, password: string): Promise
   await page.getByRole("button", { name: "Connect an account" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /^Other server/ }).click();
-  // Mail only: no CalDAV server in this test.
-  const calendars = dialog.getByRole("checkbox", { name: /^Calendars/ });
-  if ((await calendars.count()) > 0 && (await calendars.isChecked())) await calendars.click();
+  // Mail only: no CalDAV or CardDAV server in this test.
+  for (const name of [/^Calendars/, /^Contacts/]) {
+    const box = dialog.getByRole("checkbox", { name });
+    if ((await box.count()) > 0 && (await box.isChecked())) await box.click();
+  }
   await expect(dialog.getByRole("checkbox", { name: /^Mail/ })).toBeChecked();
   await dialog.getByLabel("Email address or login").fill(email);
   await dialog.getByLabel("Password", { exact: true }).fill(password);
@@ -82,6 +84,64 @@ test("a member connects a mail server once; it feeds their addresses and stays t
   await expect(page.getByTestId("connection")).toHaveCount(0);
   await page.goto("/settings/email");
   await expect(page.getByTestId("mailbox")).toHaveCount(0);
+});
+
+test("a member syncs an address book of a CardDAV account both ways", async ({ browser }) => {
+  // Bea's household on the same server plays the CardDAV account.
+  const bea = (await household()).owner;
+  const secret = (await api("POST", "/api/contacts/app-passwords", bea.token, { name: "Kellers" }))
+    .json.secret;
+  const beaBooks = (await api("GET", "/api/contact-books", bea.token)).json;
+  const beaBook = beaBooks.find((b: { is_default: boolean }) => b.is_default).id;
+  await api("POST", "/api/contacts", bea.token, { name: "Ana Remote", address_book_id: beaBook });
+  const beaNames = async () =>
+    (await api("GET", `/api/contacts?address_book_id=${beaBook}`, bea.token)).json
+      .map((c: { name: string }) => c.name)
+      .sort();
+
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/settings/connections");
+  await page.getByRole("button", { name: "Connect an account" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Other server/ }).click();
+  for (const s of [/^Mail/, /^Calendars/]) {
+    const box = dialog.getByRole("checkbox", { name: s });
+    if (await box.isChecked()) await box.click();
+  }
+  await expect(dialog.getByRole("checkbox", { name: /^Contacts/ })).toBeChecked();
+  await dialog.getByLabel("Email address or login").fill(bea.email);
+  await dialog.getByLabel("Password", { exact: true }).fill(secret);
+  await dialog.getByLabel("CardDAV address").fill(`${API_URL}/dav/`);
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+
+  // Then its address books, one by one.
+  const picker = page.getByRole("dialog", { name: "Add address books" });
+  await expect(picker.getByTestId("remote-book").first()).toBeVisible();
+  const row = picker.getByTestId("remote-book").filter({ hasText: /./ }).first();
+  await row.getByRole("button", { name: /^Add:/ }).click();
+  await expect(page.getByText(/is in Contacts$/)).toBeVisible();
+  await expect(row).toContainText("Added");
+  await picker.getByRole("button", { name: "Done" }).click();
+
+  const books = (await api("GET", "/api/contact-books", owner.token)).json;
+  const synced = books.find((b: { source: string }) => b.source === "carddav");
+  expect(synced, JSON.stringify(books)).toBeTruthy();
+  const mine = (await api("GET", `/api/contacts?address_book_id=${synced.id}`, owner.token)).json;
+  expect(mine.map((c: { name: string }) => c.name)).toEqual(["Ana Remote"]);
+
+  // An edit in Homy reaches the account when the member checks it, from the context menu.
+  await api("PATCH", `/api/contacts/${mine[0].id}`, owner.token, { name: "Ana Edited" });
+  const account = page.getByTestId("connection");
+  await expect(account).toContainText("Contacts");
+  await account.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Check now" }).click();
+  await expect.poll(beaNames).toEqual(["Ana Edited"]);
+
+  // The address books stay one gesture away.
+  await account.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Address books" }).click();
+  await expect(page.getByRole("dialog", { name: "Add address books" })).toContainText("Added");
 });
 
 test("a guest can't connect accounts", async ({ browser }) => {

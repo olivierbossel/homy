@@ -6,7 +6,10 @@ import {
   type MailAccess,
   type MailMonitor,
   type OfferedProvider,
+  type Space,
+  useAddRemoteAddressBook,
   useAppEnabled,
+  useCanManageFamilyBooks,
   useCheckConnection,
   useConnectionProviders,
   useConnections,
@@ -14,12 +17,15 @@ import {
   useDeleteConnection,
   useMailboxes,
   usePollNextcloud,
+  useRemoteAddressBooks,
   useStartConnectionSignIn,
   useStartNextcloud,
   useUpdateConnection,
 } from "@homy/core";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  BookUser,
+  Check,
   ChevronDown,
   ChevronLeft,
   ExternalLink,
@@ -35,6 +41,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { RemotePicker } from "@/apps/calendar/external";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { SpacePicker } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -48,6 +55,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { LookbackSelect, MonitorsEditor } from "./settings-email";
 import { Section } from "./settings-ui";
@@ -81,6 +89,7 @@ export function ConnectionsSettings() {
   const [connecting, setConnecting] = useState(false);
   const [managing, setManaging] = useState<Connection | null>(null);
   const [picking, setPicking] = useState<Connection | null>(null);
+  const [pickingBooks, setPickingBooks] = useState<Connection | null>(null);
   const navigate = useNavigate();
   const search = useRouterState({
     select: (s) =>
@@ -91,6 +100,12 @@ export function ConnectionsSettings() {
       },
   });
   const calendarOn = useAppEnabled("calendar");
+  const contactsOn = useAppEnabled("contacts");
+  /** After connecting: calendars to add, then address books. */
+  const pickFor = (c: Connection) => {
+    if (c.calendar_account_id && calendarOn) setPicking(c);
+    else if (c.services.includes("contacts") && contactsOn) setPickingBooks(c);
+  };
 
   // Back from Google's or Microsoft's sign-in page.
   useEffect(() => {
@@ -102,9 +117,10 @@ export function ConnectionsSettings() {
       if (!c) return; // wait for the list
       toast.success(t("connections.connected", { account: c.account }));
       if (c.calendar_account_id && calendarOn) setPicking(c);
+      else if (c.services.includes("contacts") && contactsOn) setPickingBooks(c);
     }
     void navigate({ to: "/settings/$section", params: { section: "connections" }, replace: true });
-  }, [search, list.data, navigate, t, calendarOn]);
+  }, [search, list.data, navigate, t, calendarOn, contactsOn]);
 
   return (
     <Section title={t("connections.title")} hint={t("connections.hint")}>
@@ -117,6 +133,7 @@ export function ConnectionsSettings() {
             key={c.id}
             connection={c}
             onManage={() => setManaging(c)}
+            onBooks={contactsOn ? () => setPickingBooks(c) : undefined}
             onWaiting={() => setWaiting(true)}
           />
         ))}
@@ -149,7 +166,7 @@ export function ConnectionsSettings() {
             setWaiting(false);
             setConnecting(false);
             toast.success(t("connections.connected", { account: c.account }));
-            if (c.calendar_account_id && calendarOn) setPicking(c);
+            pickFor(c);
           }}
         />
       )}
@@ -178,8 +195,25 @@ export function ConnectionsSettings() {
                   created_at: picking.created_at,
                 } as CalendarAccount
               }
-              onDone={() => setPicking(null)}
+              onDone={() => {
+                const c = picking;
+                setPicking(null);
+                if (c.services.includes("contacts") && contactsOn) setPickingBooks(c);
+              }}
             />
+          </DialogContent>
+        </Dialog>
+      )}
+      {pickingBooks && (
+        <Dialog open onOpenChange={(o) => !o && setPickingBooks(null)}>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>{t("connections.pickBooks")}</DialogTitle>
+              <DialogDescription>
+                {t("connections.pickBooksHint", { account: pickingBooks.account })}
+              </DialogDescription>
+            </DialogHeader>
+            <BookPicker connection={pickingBooks} onDone={() => setPickingBooks(null)} />
           </DialogContent>
         </Dialog>
       )}
@@ -232,10 +266,13 @@ function useSignInAgain(onWaiting: () => void) {
 function ConnectionRow({
   connection: c,
   onManage,
+  onBooks,
   onWaiting,
 }: {
   connection: Connection;
   onManage: () => void;
+  /** Contacts is on: pick the account's address books. */
+  onBooks?: () => void;
   onWaiting: () => void;
 }) {
   const { t } = useTranslation();
@@ -260,6 +297,12 @@ function ConnectionRow({
   const actions = [
     { label: t("connections.checkNow"), icon: RefreshCw, onSelect: doCheck },
     { label: t("connections.manage"), icon: Settings2, onSelect: onManage },
+    onBooks &&
+      c.services.includes("contacts") && {
+        label: t("connections.addressBooks"),
+        icon: BookUser,
+        onSelect: onBooks,
+      },
     oauth && { label: t("connections.signInAgain"), icon: LogIn, onSelect: () => signInAgain(c) },
     {
       label: t("connections.disconnect"),
@@ -533,6 +576,7 @@ function ConnectForm({
   const [imapHost, setImapHost] = useState(p.servers.imap?.host ?? "");
   const [imapPort, setImapPort] = useState(String(p.servers.imap?.port ?? 993));
   const [caldav, setCaldav] = useState(p.servers.caldav ?? "");
+  const [carddav, setCarddav] = useState(p.servers.carddav ?? "");
   const [nextcloud, setNextcloud] = useState("");
   const [waiting, setWaiting] = useState(false);
   const create = useCreateConnection();
@@ -619,6 +663,7 @@ function ConnectForm({
               ? { host: imapHost.trim(), port: Number(imapPort), tls: !isLoopback(imapHost) }
               : null,
           caldav: services.includes("calendar") && caldav.trim() ? caldav.trim() : null,
+          carddav: services.includes("contacts") && carddav.trim() ? carddav.trim() : null,
         },
         mail: { address: account.includes("@") ? account.trim() : null, ...mailOptions },
       },
@@ -731,6 +776,17 @@ function ConnectForm({
                     label={t("connections.caldav")}
                     value={caldav}
                     onChange={setCaldav}
+                    placeholder="https://dav.example.org/"
+                  />
+                </div>
+              )}
+              {services.includes("contacts") && (
+                <div className="sm:col-span-2">
+                  <Field
+                    id={`${id}-carddav`}
+                    label={t("connections.carddav")}
+                    value={carddav}
+                    onChange={setCarddav}
                     placeholder="https://dav.example.org/"
                   />
                 </div>
@@ -893,5 +949,83 @@ function ManageDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The address books of a connection: add each to Homy, in the member's space or the Family's. */
+function BookPicker({ connection: c, onDone }: { connection: Connection; onDone: () => void }) {
+  const { t } = useTranslation();
+  const manager = useCanManageFamilyBooks();
+  const remote = useRemoteAddressBooks(c.id);
+  const add = useAddRemoteAddressBook();
+  const [space, setSpace] = useState<Space>("mine");
+  const [adding, setAdding] = useState<string | null>(null);
+  return (
+    <div className="grid gap-5">
+      {manager && <SpacePicker value={space} onChange={setSpace} />}
+      {remote.isLoading ? (
+        <Skeleton className="h-24 rounded-2xl" />
+      ) : remote.isError ? (
+        <p className="text-sm text-destructive" role="alert">
+          {errorMessage(remote.error, t)}
+        </p>
+      ) : (remote.data ?? []).length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("connections.noBooks")}</p>
+      ) : (
+        <ul className="grid gap-1" aria-label={t("connections.addressBooks")}>
+          {(remote.data ?? []).map((b) => (
+            <li
+              key={b.remote_id}
+              className="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-accent"
+              data-testid="remote-book"
+            >
+              <BookUser className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{b.name}</span>
+                {!b.writable && (
+                  <span className="text-xs text-muted-foreground">
+                    {t("connections.readOnlyBook")}
+                  </span>
+                )}
+              </span>
+              {b.address_book_id ? (
+                <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                  <Check className="size-4" aria-hidden />
+                  {t("connections.bookAdded")}
+                </span>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={add.isPending}
+                  aria-label={`${t("connections.addBook")}: ${b.name}`}
+                  onClick={() => {
+                    setAdding(b.remote_id);
+                    add.mutate(
+                      { id: c.id, body: { remote_id: b.remote_id, space } },
+                      {
+                        onSuccess: (book) =>
+                          toast.success(t("connections.bookAddedToast", { name: book.name })),
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                        onSettled: () => setAdding(null),
+                      },
+                    );
+                  }}
+                >
+                  {adding === b.remote_id ? <Loader2 className="animate-spin" /> : <Plus />}
+                  {t("connections.addBook")}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <DialogFooter>
+        <Button type="button" className="rounded-full" onClick={onDone}>
+          {t("connections.done")}
+        </Button>
+      </DialogFooter>
+    </div>
   );
 }

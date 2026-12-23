@@ -1245,7 +1245,7 @@ export const fr: Messages = {
   },
   connections: {
     title: "Comptes connectés",
-    hint: "Connectez-vous une fois à un compte et choisissez ce qu’il apporte à Homy : votre messagerie, vos calendriers. Vous seul voyez vos comptes.",
+    hint: "Connectez-vous une fois à un compte et choisissez ce qu’il apporte à Homy : votre messagerie, vos calendriers et vos contacts. Vous seul voyez vos comptes.",
     empty: "Aucun compte connecté pour l’instant.",
     connect: "Connecter un compte",
     connectTitle: "Connecter un compte",
@@ -1292,6 +1292,15 @@ export const fr: Messages = {
     connected: "{{account}} est connecté",
     pickCalendars: "Ajouter des calendriers",
     pickCalendarsHint: "Choisissez les calendriers de ce compte à afficher dans Homy.",
+    addressBooks: "Carnets d’adresses",
+    pickBooks: "Ajouter des carnets d’adresses",
+    pickBooksHint:
+      "Choisissez les carnets d’adresses de {{account}} à synchroniser avec Homy. Les changements vont dans les deux sens ; le compte l’emporte si les deux ont changé.",
+    noBooks: "Ce compte n’a pas de carnet d’adresses.",
+    addBook: "Ajouter",
+    bookAdded: "Ajouté",
+    bookAddedToast: "{{name}} est dans Contacts",
+    readOnlyBook: "Lecture seule",
     done: "Terminé",
     checkNow: "Vérifier maintenant",
     checked: "Vérification de {{account}}",
@@ -1302,7 +1311,7 @@ export const fr: Messages = {
     signInAgain: "Se reconnecter",
     disconnect: "Déconnecter",
     disconnectConfirm:
-      "Déconnecter {{account}} ? Ses e-mails et calendriers quittent Homy ; rien ne change chez {{provider}}.",
+      "Déconnecter {{account}} ? Ses e-mails, calendriers et contacts quittent Homy ; rien ne change chez {{provider}}.",
     disconnected: "{{account}} est déconnecté",
     save: "Enregistrer",
     saved: "Enregistré",
@@ -1312,7 +1321,7 @@ export const fr: Messages = {
     status_reauth: "À reconnecter",
     accessBadge: "Assistant : {{access}}",
     moreServices:
-      "Connectez une seule fois vos comptes Google, Microsoft et autres, pour la messagerie et les calendriers :",
+      "Connectez une seule fois vos comptes Google, Microsoft et autres, pour la messagerie, les calendriers et les contacts :",
     moreServicesLink: "Comptes connectés",
     reauthNeeded: "Reconnectez-vous pour donner à Homy l’accès à ce service.",
     admin: {

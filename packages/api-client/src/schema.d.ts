@@ -1350,6 +1350,24 @@ export interface paths {
         patch: operations["update_connection"];
         trace?: never;
     };
+    "/api/connections/{id}/address-books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The address books of one of my accounts with contacts on, and which are in Homy. */
+        get: operations["connection_address_books"];
+        put?: never;
+        /** Add one of the account's address books to Homy; it syncs both ways from then on. */
+        post: operations["add_connection_address_book"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connections/{id}/check": {
         parameters: {
             query?: never;
@@ -4989,6 +5007,12 @@ export interface components {
         AddItems: {
             /** @description Free text: items separated by commas, semicolons or new lines, e.g. `lait, 2 kg pommes`. */
             text: string;
+        };
+        AddRemoteAddressBook: {
+            /** @description Its name in Homy; the account's name by default. */
+            name?: string | null;
+            remote_id: string;
+            space?: null | components["schemas"]["Space"];
         };
         AddRemoteCalendar: {
             color?: string | null;
@@ -8819,6 +8843,18 @@ export interface components {
             contact_id?: string | null;
             label?: string;
             name: string;
+        };
+        /** @description An address book of a connected account, and the Homy book it was added as. */
+        RemoteAddressBook: {
+            /**
+             * Format: uuid
+             * @description Added to Homy as this book.
+             */
+            address_book_id?: string | null;
+            name: string;
+            remote_id: string;
+            /** @description The account lets the member change it. */
+            writable: boolean;
         };
         /** @description A calendar of an account, and the Homy calendar it was added as. */
         RemoteCalendarEntry: {
@@ -12654,6 +12690,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Connection"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connection_address_books: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteAddressBook"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_connection_address_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddRemoteAddressBook"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBook"];
                 };
             };
             404: {

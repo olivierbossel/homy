@@ -1208,7 +1208,7 @@ export const en = {
   },
   connections: {
     title: "Connected accounts",
-    hint: "Sign in once to an account and choose what it gives Homy: your mail, your calendars. Only you see your accounts.",
+    hint: "Sign in once to an account and choose what it gives Homy: your mail, calendars and contacts. Only you see your accounts.",
     empty: "No account connected yet.",
     connect: "Connect an account",
     connectTitle: "Connect an account",
@@ -1254,6 +1254,15 @@ export const en = {
     connected: "{{account}} is connected",
     pickCalendars: "Add calendars",
     pickCalendarsHint: "Choose which calendars of this account to show in Homy.",
+    addressBooks: "Address books",
+    pickBooks: "Add address books",
+    pickBooksHint:
+      "Choose which address books of {{account}} to sync with Homy. Changes go both ways; the account wins when both changed.",
+    noBooks: "This account has no address book.",
+    addBook: "Add",
+    bookAdded: "Added",
+    bookAddedToast: "{{name}} is in Contacts",
+    readOnlyBook: "Read-only",
     done: "Done",
     checkNow: "Check now",
     checked: "Checking {{account}}",
@@ -1264,7 +1273,7 @@ export const en = {
     signInAgain: "Sign in again",
     disconnect: "Disconnect",
     disconnectConfirm:
-      "Disconnect {{account}}? Its mail and calendars leave Homy; nothing changes on {{provider}}.",
+      "Disconnect {{account}}? Its mail, calendars and contacts leave Homy; nothing changes on {{provider}}.",
     disconnected: "{{account}} is disconnected",
     save: "Save",
     saved: "Saved",
@@ -1274,7 +1283,7 @@ export const en = {
     status_reauth: "Sign in again",
     accessBadge: "Assistant: {{access}}",
     moreServices:
-      "Connect Google, Microsoft and other accounts once, for mail and calendars together:",
+      "Connect Google, Microsoft and other accounts once, for mail, calendars and contacts together:",
     moreServicesLink: "Connected accounts",
     reauthNeeded: "Sign in again to give Homy access to this service.",
     admin: {

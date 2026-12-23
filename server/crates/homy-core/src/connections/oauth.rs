@@ -194,6 +194,8 @@ pub struct Endpoints {
     pub google_userinfo: String,
     pub google_calendar_list: String,
     pub google_caldav: String,
+    /// Where Google CardDAV discovery starts.
+    pub google_carddav: String,
     pub ms_auth: String,
     pub ms_token: String,
     pub graph: String,
@@ -215,6 +217,7 @@ impl Default for Endpoints {
             google_calendar_list: "https://www.googleapis.com/calendar/v3/users/me/calendarList"
                 .into(),
             google_caldav: "https://apidata.googleusercontent.com/caldav/v2".into(),
+            google_carddav: "https://www.googleapis.com/.well-known/carddav".into(),
             ms_auth: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize".into(),
             ms_token: "https://login.microsoftonline.com/common/oauth2/v2.0/token".into(),
             graph: "https://graph.microsoft.com/v1.0".into(),
@@ -267,6 +270,7 @@ impl Providers {
                 &mut ep.google_calendar_list,
             ),
             ("HOMY_GOOGLE_CALDAV_URL", &mut ep.google_caldav),
+            ("HOMY_GOOGLE_CARDDAV_URL", &mut ep.google_carddav),
             ("HOMY_MICROSOFT_AUTH_URL", &mut ep.ms_auth),
             ("HOMY_MICROSOFT_TOKEN_URL", &mut ep.ms_token),
             ("HOMY_MICROSOFT_GRAPH_URL", &mut ep.graph),

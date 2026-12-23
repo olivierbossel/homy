@@ -205,15 +205,61 @@ pub async fn put(
     pre: &Preconditions,
 ) -> Result<Put> {
     writable(book)?;
+    let card = prepare(body).await?;
+    let mut tx = db.begin().await?;
+    let put = put_in(
+        &mut tx,
+        v.household_id,
+        v.user_id,
+        book,
+        name,
+        body,
+        card,
+        pre,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(put)
+}
+
+/// Store a card read from the account of a synced book, in the sync's transaction: read-only
+/// books take it too.
+pub(crate) async fn put_synced(
+    tx: &mut sqlx::PgConnection,
+    book: &AddressBook,
+    name: &str,
+    body: &str,
+) -> Result<Put> {
+    let card = prepare(body).await?;
+    let household_id: Uuid =
+        sqlx::query_scalar("SELECT household_id FROM address_books WHERE id = $1")
+            .bind(book.id)
+            .fetch_one(&mut *tx)
+            .await?;
+    put_in(
+        tx,
+        household_id,
+        None,
+        book,
+        name,
+        body,
+        card,
+        &Preconditions::default(),
+    )
+    .await
+}
+
+/// The card of a body, its photo decoded (slow: before any transaction). A photo Homy can't
+/// read is left alone.
+async fn prepare(body: &str) -> Result<(Card, Option<Vec<u8>>)> {
     let mut card = vcard::parse(body)
         .map_err(Error::validation)?
         .into_iter()
         .next()
         .ok_or_else(|| Error::validation("no vCard in the body"))?;
     if card.group {
-        return put_group(db, book, name, body, card, pre).await;
+        return Ok((card, None));
     }
-    // Decoding a photo is slow: before the transaction. One Homy can't read is left alone.
     let photo = match card.photo.take() {
         Some(p) => match process_photo(p, String::new()).await {
             Ok(jpeg) => Some(jpeg),
@@ -224,6 +270,23 @@ pub async fn put(
         },
         None => None,
     };
+    Ok((card, photo))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn put_in(
+    tx: &mut sqlx::PgConnection,
+    household_id: Uuid,
+    created_by: Option<Uuid>,
+    book: &AddressBook,
+    name: &str,
+    body: &str,
+    (card, photo): (Card, Option<Vec<u8>>),
+    pre: &Preconditions,
+) -> Result<Put> {
+    if card.group {
+        return put_group(tx, book, name, body, card, pre).await;
+    }
     let unreadable = card.photo_unreadable;
     let uid: String = card.uid.chars().take(500).collect();
     let mut d = Data::of_card(card);
@@ -233,7 +296,6 @@ pub async fn put(
     let d = d.clean()?;
     let raw = vcard::without_photo(body);
 
-    let mut tx = db.begin().await?;
     let existing: Option<(Uuid, bool, Option<Uuid>)> = sqlx::query_as(
         "SELECT id, favorite, user_id FROM contacts
          WHERE address_book_id = $1 AND dav_name = $2 FOR UPDATE",
@@ -253,7 +315,7 @@ pub async fn put(
         return Err(Error::Conflict("a group card has this name".into()));
     }
     let cur = match existing {
-        Some(_) => current_etag(&mut tx, book.id, name).await?,
+        Some(_) => current_etag(&mut *tx, book.id, name).await?,
         None => None,
     };
     check_pre(pre, cur.as_deref())?;
@@ -287,7 +349,7 @@ pub async fn put(
                 user_id,
                 ..d
             };
-            super::write(&mut tx, id, &d).await?;
+            super::write(&mut *tx, id, &d).await?;
             sqlx::query("UPDATE contacts SET uid = $2, vcard = $3 WHERE id = $1")
                 .bind(id)
                 .bind(&uid)
@@ -298,12 +360,23 @@ pub async fn put(
         }
         None => {
             let id = new_id();
-            insert_named(&mut tx, v, book, id, &uid, &d, Some(name), Some(&raw)).await?;
+            insert_named(
+                &mut *tx,
+                household_id,
+                created_by,
+                book,
+                id,
+                &uid,
+                &d,
+                Some(name),
+                Some(&raw),
+            )
+            .await?;
             id
         }
     };
     match photo {
-        Some(jpeg) => store_photo(&mut tx, id, &jpeg).await?,
+        Some(jpeg) => store_photo(&mut *tx, id, &jpeg).await?,
         None if !unreadable => {
             sqlx::query("DELETE FROM contact_photos WHERE contact_id = $1")
                 .bind(id)
@@ -312,10 +385,9 @@ pub async fn put(
         }
         None => {}
     }
-    let tag = current_etag(&mut tx, book.id, name)
+    let tag = current_etag(&mut *tx, book.id, name)
         .await?
         .unwrap_or_else(|| etag(0));
-    tx.commit().await?;
     Ok(if existing.is_some() {
         Put::Updated(tag)
     } else {
@@ -344,7 +416,7 @@ async fn drop_group(
 
 /// An Apple group card: its members get the group, the book's other contacts lose it.
 async fn put_group(
-    db: &PgPool,
+    tx: &mut sqlx::PgConnection,
     book: &AddressBook,
     name: &str,
     body: &str,
@@ -358,7 +430,6 @@ async fn put_group(
     .chars()
     .take(100)
     .collect();
-    let mut tx = db.begin().await?;
     let existing: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT id, name FROM contact_group_cards
          WHERE address_book_id = $1 AND dav_name = $2 FOR UPDATE",
@@ -378,7 +449,7 @@ async fn put_group(
         return Err(Error::Conflict("a contact has this name".into()));
     }
     let cur = match existing {
-        Some(_) => current_etag(&mut tx, book.id, name).await?,
+        Some(_) => current_etag(&mut *tx, book.id, name).await?,
         None => None,
     };
     check_pre(pre, cur.as_deref())?;
@@ -391,7 +462,7 @@ async fn put_group(
     match &existing {
         Some((id, old)) => {
             if *old != group {
-                drop_group(&mut tx, book.id, old, &[]).await?;
+                drop_group(&mut *tx, book.id, old, &[]).await?;
             }
             sqlx::query(
                 "UPDATE contact_group_cards SET uid = $2, name = $3, vcard = $4 WHERE id = $1",
@@ -425,12 +496,11 @@ async fn put_group(
             })?;
         }
     }
-    drop_group(&mut tx, book.id, &group, &card.members).await?;
-    super::add_group(&mut tx, book.id, &group, &card.members).await?;
-    let tag = current_etag(&mut tx, book.id, name)
+    drop_group(&mut *tx, book.id, &group, &card.members).await?;
+    super::add_group(&mut *tx, book.id, &group, &card.members).await?;
+    let tag = current_etag(&mut *tx, book.id, name)
         .await?
         .unwrap_or_else(|| etag(0));
-    tx.commit().await?;
     Ok(if existing.is_some() {
         Put::Updated(tag)
     } else {
