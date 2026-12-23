@@ -117,3 +117,13 @@ Their results SHALL link the bill or event made and the document.
 #### Scenario: Read-only member
 - **WHEN** a read-only member's agent lists the MCP tools
 - **THEN** `document_entries` is listed, and `add_document_entry` and `dismiss_document_entry` are not
+
+### Requirement: Calendar tools
+The calendar tools SHALL include `calendars` (the calendars an agent may use, with their access),
+`calendar` (a range), `add_event`, `update_event` and `delete_event`. The write tools SHALL name a
+calendar by name or id, defaulting to the Family default calendar, or the member's own for a
+private event.
+
+#### Scenario: Add to a named calendar
+- **WHEN** the assistant calls `add_event` with `calendar: "Sport"` and Sport has write access
+- **THEN** the event is created in Sport
