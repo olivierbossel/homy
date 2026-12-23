@@ -1,6 +1,8 @@
 //! Telegram Bot API: a small client, update handling and the long-polling loop.
 
-use super::{ChannelCtx, Content, Inbound, TELEGRAM, describe_when_done, handle, telegram_html};
+use super::{
+    ChannelCtx, Content, Inbound, Photo, TELEGRAM, describe_when_done, handle, telegram_html,
+};
 use crate::error::{Error, Result};
 use bytes::Bytes;
 use serde_json::{Value, json};
@@ -139,27 +141,12 @@ pub async fn handle_update(
     update: &Value,
     follow_up: Duration,
 ) -> Result<()> {
-    let msg = &update["message"];
-    if msg.is_null() || msg["chat"]["type"].as_str() != Some("private") {
-        return Ok(());
-    }
-    let chat_id = msg["chat"]["id"]
-        .as_i64()
-        .map(|i| i.to_string())
-        .unwrap_or_default();
-    if chat_id.is_empty() {
-        return Ok(());
-    }
-    let from = &msg["from"];
-    let name = [from["first_name"].as_str(), from["last_name"].as_str()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let caption = msg["caption"].as_str().unwrap_or_default().to_string();
+    handle_updates(ctx, tg, std::slice::from_ref(update), follow_up).await
+}
 
-    // Largest photo size, or a document.
-    let file = if let Some(sizes) = msg["photo"].as_array() {
+/// The file a message carries: its largest photo size, or a document. (file id, size, name, type)
+fn attachment(msg: &Value) -> Option<(String, i64, String, Option<String>)> {
+    if let Some(sizes) = msg["photo"].as_array() {
         sizes.last().map(|p| {
             (
                 p["file_id"].as_str().unwrap_or_default().to_string(),
@@ -183,31 +170,88 @@ pub async fn handle_update(
         ))
     } else {
         None
+    }
+}
+
+/// The album an update belongs to: Telegram sends each photo of an album as its own message,
+/// with the same `media_group_id`. (chat, group)
+fn album_of(update: &Value) -> Option<(i64, &str)> {
+    let msg = &update["message"];
+    Some((msg["chat"]["id"].as_i64()?, msg["media_group_id"].as_str()?))
+}
+
+/// Handle one message, or the messages of one album as one: its files arrive together.
+async fn handle_updates(
+    ctx: &ChannelCtx,
+    tg: &Telegram,
+    updates: &[Value],
+    follow_up: Duration,
+) -> Result<()> {
+    let Some(first) = updates.first() else {
+        return Ok(());
     };
+    let msg = &first["message"];
+    if msg.is_null() || msg["chat"]["type"].as_str() != Some("private") {
+        return Ok(());
+    }
+    let chat_id = msg["chat"]["id"]
+        .as_i64()
+        .map(|i| i.to_string())
+        .unwrap_or_default();
+    if chat_id.is_empty() {
+        return Ok(());
+    }
+    let from = &msg["from"];
+    let name = [from["first_name"].as_str(), from["last_name"].as_str()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+    // An album's caption is on one of its messages, usually the first.
+    let caption = updates
+        .iter()
+        .filter_map(|u| u["message"]["caption"].as_str())
+        .find(|c| !c.trim().is_empty())
+        .unwrap_or_default()
+        .to_string();
 
     tg.typing(&chat_id).await;
-    let content = match (file, msg["text"].as_str()) {
-        (Some((id, size, filename, mime)), _) => {
-            if size > MAX_FILE {
-                tg.send_message(&chat_id, "This file is larger than 20 MB: send it from the app instead. / Ce fichier dépasse 20 Mo : envoyez-le depuis l'app.").await?;
-                return Ok(());
-            }
-            let (bytes, path) = tg.download(&id).await?;
-            let filename = if filename == "photo.jpg" {
-                path.rsplit('/').next().unwrap_or("photo.jpg").to_string()
-            } else {
-                filename
-            };
-            let mime = mime.or_else(|| mime_of(&filename));
-            Content::File {
-                filename,
-                mime,
-                bytes,
-                caption,
-            }
+    let mut files = Vec::new();
+    for u in updates {
+        let Some((id, size, filename, mime)) = attachment(&u["message"]) else {
+            continue;
+        };
+        if size > MAX_FILE {
+            tg.send_message(&chat_id, "This file is larger than 20 MB: send it from the app instead. / Ce fichier dépasse 20 Mo : envoyez-le depuis l'app.").await?;
+            return Ok(());
         }
-        (None, Some(text)) => Content::Text(text.to_string()),
-        (None, None) => Content::Text(String::new()),
+        let (bytes, path) = tg.download(&id).await?;
+        let filename = if filename == "photo.jpg" {
+            path.rsplit('/').next().unwrap_or("photo.jpg").to_string()
+        } else {
+            filename
+        };
+        let mime = mime.or_else(|| mime_of(&filename));
+        files.push(Photo {
+            filename,
+            mime,
+            bytes,
+        });
+    }
+    let content = if files.len() > 1 {
+        Content::Album {
+            photos: files,
+            caption,
+        }
+    } else if let Some(f) = files.pop() {
+        Content::File {
+            filename: f.filename,
+            mime: f.mime,
+            bytes: f.bytes,
+            caption,
+        }
+    } else {
+        Content::Text(msg["text"].as_str().unwrap_or_default().to_string())
     };
 
     let outcome = handle(
@@ -223,8 +267,8 @@ pub async fn handle_update(
     for r in &outcome.replies {
         tg.send_message(&chat_id, r).await?;
     }
-    if let Some(watch) = outcome.watch {
-        let (ctx, tg) = (ctx.clone(), tg.clone());
+    for watch in outcome.watch {
+        let (ctx, tg, chat_id) = (ctx.clone(), tg.clone(), chat_id.clone());
         tokio::spawn(async move {
             match describe_when_done(&ctx.db, ctx.household_id, &watch, follow_up).await {
                 Ok(text) => {
@@ -236,6 +280,9 @@ pub async fn handle_update(
     }
     Ok(())
 }
+
+/// How long to wait for the rest of an album cut at the end of a batch of updates.
+const ALBUM_WAIT_SECS: u64 = 1;
 
 /// Fetch and handle one batch of updates. Returns how many were handled.
 pub async fn poll_once(
@@ -249,18 +296,44 @@ pub async fn poll_once(
             .bind(ctx.household_id)
             .fetch_one(&ctx.db)
             .await?;
-    let updates = tg.get_updates(offset, timeout).await?;
-    for u in &updates {
-        let Some(id) = u["update_id"].as_i64() else {
+    let mut updates = tg.get_updates(offset, timeout).await?;
+    // An album at the end of the batch may go on in the next one: wait a moment for the rest.
+    for _ in 0..3 {
+        let Some(next) = updates
+            .last()
+            .filter(|u| album_of(u).is_some())
+            .and_then(|u| u["update_id"].as_i64())
+        else {
+            break;
+        };
+        let more = tg.get_updates(next + 1, ALBUM_WAIT_SECS).await?;
+        if more.is_empty() {
+            break;
+        }
+        updates.extend(more);
+    }
+    let mut rest = updates.as_slice();
+    while let Some(u) = rest.first() {
+        // The update, with the ones after it from the same album.
+        let len = match album_of(u) {
+            Some(album) => rest
+                .iter()
+                .take_while(|v| album_of(v) == Some(album))
+                .count(),
+            None => 1,
+        };
+        let (group, after) = rest.split_at(len);
+        rest = after;
+        let Some(last) = group.last().and_then(|u| u["update_id"].as_i64()) else {
             continue;
         };
         // Store the offset first: a message that crashes the handler is not retried forever.
         sqlx::query("UPDATE channel_settings SET telegram_offset = $2 WHERE household_id = $1")
             .bind(ctx.household_id)
-            .bind(id + 1)
+            .bind(last + 1)
             .execute(&ctx.db)
             .await?;
-        if let Err(e) = handle_update(ctx, tg, u, follow_up).await {
+        if let Err(e) = handle_updates(ctx, tg, group, follow_up).await {
             tracing::warn!(household = %ctx.household_id, error = %e, "telegram update failed");
         }
     }

@@ -164,6 +164,43 @@ export async function telegramSent(chatId: string): Promise<{ text: string }[]> 
   return (await fetch(`${TELEGRAM_URL}/e2e/sent?chat_id=${chatId}`)).json();
 }
 
+/** The bot token and the next update id of each chat `linkTelegram` linked. */
+const telegramChats = new Map<string, { token: string; next: number }>();
+
+/** Messages from a linked Telegram chat to the household's bot, as the e2e fake receives them. */
+export async function sendTelegram(chatId: string, messages: object[]) {
+  const chat = telegramChats.get(chatId);
+  if (!chat) throw new Error(`chat ${chatId} isn't linked`);
+  for (const message of messages) {
+    const id = chat.next++;
+    await fetch(`${TELEGRAM_URL}/e2e/updates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        token: chat.token,
+        update: {
+          update_id: id,
+          message: {
+            message_id: id,
+            chat: { id: Number(chatId), type: "private" },
+            from: { id: Number(chatId), first_name: "E2E" },
+            ...message,
+          },
+        },
+      }),
+    });
+  }
+}
+
+/** A file the household's bot can download by its `file_id` (a photo in a message). */
+export async function telegramFile(fileId: string, bytes: Uint8Array) {
+  await fetch(`${TELEGRAM_URL}/e2e/files`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ file_id: fileId, base64: Buffer.from(bytes).toString("base64") }),
+  });
+}
+
 /**
  * Connect the household's Telegram bot (the e2e fake) and link `member`'s chat the way a member
  * does: a link code, sent to the bot as `/start <code>`. Returns the chat id.
@@ -201,6 +238,7 @@ export async function linkTelegram(owner: Member, member: Member): Promise<strin
       timeout: 30_000,
     })
     .toBe(1);
+  telegramChats.set(chatId, { token, next: 2 });
   return chatId;
 }
 

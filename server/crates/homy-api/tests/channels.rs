@@ -17,7 +17,11 @@ use uuid::Uuid;
 #[derive(Default)]
 struct Fake {
     updates: Vec<Value>,
+    /// Updates for the next `getUpdates`, once `updates` are taken.
+    later: Vec<Value>,
     sent: Vec<Value>,
+    /// What the file server answers; a few bytes that aren't an image when empty.
+    file: Vec<u8>,
 }
 type Shared = Arc<Mutex<Fake>>;
 
@@ -38,6 +42,7 @@ async fn fake_telegram(fake: Shared) -> String {
         let mut f = f.lock().unwrap();
         let result = match method.as_str() {
             "getMe" => json!({"id": 1, "is_bot": true, "username": "homy_test_bot"}),
+            "getUpdates" if f.updates.is_empty() => Value::Array(std::mem::take(&mut f.later)),
             "getUpdates" => Value::Array(std::mem::take(&mut f.updates)),
             "getFile" => json!({"file_id": "x", "file_path": "photos/file_7.jpg"}),
             "sendMessage" => {
@@ -52,7 +57,14 @@ async fn fake_telegram(fake: Shared) -> String {
         .route("/{bot}/{method}", post(method))
         .route(
             "/file/{bot}/{*path}",
-            get(|| async { vec![0x89u8, b'P', b'N', b'G', 1, 2, 3] }),
+            get(|State(f): State<Shared>| async move {
+                let f = f.lock().unwrap();
+                if f.file.is_empty() {
+                    vec![0x89u8, b'P', b'N', b'G', 1, 2, 3]
+                } else {
+                    f.file.clone()
+                }
+            }),
         )
         .with_state(fake);
     serve(app).await
@@ -314,6 +326,125 @@ async fn telegram_links_chats_and_routes_messages(db: PgPool) {
     assert_eq!(r.status, 403);
     let r = send(&app, "GET", "/api/channels", Some(&kid), None).await;
     assert_eq!(r.json["telegram"]["configured"], true);
+}
+
+/// Telegram photos sent together, one a message with the same `media_group_id`.
+fn album_photo(update_id: i64, group: &str, caption: &str) -> Value {
+    private(
+        update_id,
+        42,
+        json!({"media_group_id": group, "caption": caption,
+               "photo": [{"file_id": format!("p{update_id}"), "file_size": 10}]}),
+    )
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn telegram_albums_of_pages_become_one_scanned_document(db: PgPool) {
+    let fake: Shared = Default::default();
+    let tg_url = fake_telegram(fake.clone()).await;
+    let (app, state) = test_app_with_state(db.clone(), &[("HOMY_TELEGRAM_API", &tg_url)]);
+    let t = owner(&app).await;
+    let hid = household_id(&app, &t).await;
+    let r = send(
+        &app,
+        "PUT",
+        "/api/channels/telegram",
+        Some(&t),
+        Some(json!({"token": "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let code = send(
+        &app,
+        "POST",
+        "/api/channels/link-codes",
+        Some(&t),
+        Some(json!({"channel": "telegram", "lang": "fr", "tz": "Europe/Zurich"})),
+    )
+    .await;
+    let c = code.json["code"].as_str().unwrap().to_string();
+    let ctx = homy_api::routes::channels::ctx(&state, hid);
+    let tg = telegram::Telegram::new(&tg_url, "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    let poll = |updates: Vec<Value>, later: Vec<Value>| {
+        let (ctx, tg, fake) = (ctx.clone(), tg.clone(), fake.clone());
+        async move {
+            {
+                let mut f = fake.lock().unwrap();
+                f.updates = updates;
+                f.later = later;
+                f.sent.clear();
+            }
+            telegram::poll_once(&ctx, &tg, 0, Duration::ZERO)
+                .await
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            fake.lock()
+                .unwrap()
+                .sent
+                .iter()
+                .map(|m| m["text"].as_str().unwrap_or("").to_string())
+                .collect::<Vec<_>>()
+        }
+    };
+    poll(
+        vec![private(1, 42, json!({"text": format!("/start {c}")}))],
+        vec![],
+    )
+    .await;
+    let inbox = || async {
+        send(&app, "GET", "/api/inbox", Some(&t), None).await.json["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+
+    // Two photos of a page, the album cut across two batches: one scanned PDF of two pages.
+    fake.lock().unwrap().file = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../homy-core/tests/fixtures/scan/invoice-photo.jpg"
+    ))
+    .unwrap();
+    let sent = poll(
+        vec![album_photo(2, "g1", "contrat")],
+        vec![album_photo(3, "g1", "")],
+    )
+    .await;
+    assert!(sent[0].starts_with("Bien reçu"), "{sent:?}");
+    assert_eq!(
+        sent.iter().filter(|s| s.starts_with("Bien reçu")).count(),
+        1
+    );
+    let items = inbox().await;
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["mime"], "application/pdf");
+    assert_eq!(items[0]["note"], "Telegram · Claire: contrat");
+    let id = items[0]["id"].as_str().unwrap();
+    let (status, _, pdf) = send_raw(
+        &app,
+        Request::get(format!("/api/inbox/{id}/file"))
+            .header("authorization", format!("Bearer {t}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(pdf.windows(12).filter(|w| w == b"/Type /Page ").count(), 2);
+
+    // Photos without a page in them stay photos, one item each.
+    fake.lock().unwrap().file.clear();
+    poll(
+        vec![album_photo(4, "g2", ""), album_photo(5, "g2", "")],
+        vec![],
+    )
+    .await;
+    assert_eq!(inbox().await.len(), 3);
+    let (offset,): (i64,) =
+        sqlx::query_as("SELECT telegram_offset FROM channel_settings WHERE household_id = $1")
+            .bind(hid)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(offset, 6);
 }
 
 async fn webhook(app: &Router, hid: Uuid, body: &Value, secret: Option<&str>) -> u16 {

@@ -73,6 +73,8 @@ if (!own)
 const telegramPort = Number(process.env.E2E_TELEGRAM_PORT ?? "8791");
 const queued = new Map(); // token -> updates
 const sent = [];
+// Files a bot can download: file_id -> bytes, served at /file/bot<token>/photos/<file_id>.jpg.
+const files = new Map();
 const readJson = (req) =>
   new Promise((resolve) => {
     let body = "";
@@ -87,6 +89,18 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(value));
   };
   const url = new URL(req.url ?? "/", "http://fake");
+  if (url.pathname === "/e2e/files") {
+    const { file_id, base64 } = await readJson(req);
+    files.set(file_id, Buffer.from(base64, "base64"));
+    return reply(200, { ok: true });
+  }
+  const file = url.pathname.match(/^\/file\/bot[^/]+\/photos\/(.+)\.jpg$/);
+  if (file) {
+    const bytes = files.get(file[1]);
+    if (!bytes) return reply(404, { ok: false, description: "Not Found" });
+    res.writeHead(200, { "content-type": "image/jpeg" });
+    return res.end(bytes);
+  }
   if (url.pathname === "/e2e/updates") {
     const { token, update } = await readJson(req);
     queued.set(token, [...(queued.get(token) ?? []), update]);
@@ -130,6 +144,11 @@ createServer(async (req, res) => {
       }
       return reply(200, { ok: true, result: [] });
     }
+    case "getFile":
+      return reply(200, {
+        ok: true,
+        result: { file_id: body.file_id, file_path: `photos/${body.file_id}.jpg` },
+      });
     case "sendMessage":
       sent.push({ token, chat_id: body.chat_id, text: body.text });
       return reply(200, { ok: true, result: { message_id: sent.length } });

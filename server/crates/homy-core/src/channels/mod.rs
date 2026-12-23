@@ -397,13 +397,25 @@ pub enum Content {
         bytes: Bytes,
         caption: String,
     },
+    /// Photos sent together (a Telegram album).
+    Album {
+        photos: Vec<Photo>,
+        caption: String,
+    },
 }
 
-/// What to send back. `watch` asks the adapter to report on an inbox item once it is read.
+/// One photo of an album.
+pub struct Photo {
+    pub filename: String,
+    pub mime: Option<String>,
+    pub bytes: Bytes,
+}
+
+/// What to send back. `watch` asks the adapter to report on inbox items once they are read.
 #[derive(Debug, Default)]
 pub struct Outcome {
     pub replies: Vec<String>,
-    pub watch: Option<Watch>,
+    pub watch: Vec<Watch>,
 }
 
 #[derive(Debug, Clone)]
@@ -496,7 +508,7 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
 
     let reply = |s: &str| Outcome {
         replies: vec![s.to_string()],
-        watch: None,
+        watch: Vec::new(),
     };
 
     let Some(link) = link else {
@@ -605,44 +617,132 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
             bytes,
             caption,
         } => {
-            let who = if msg.name.is_empty() {
-                msg.channel.to_string()
-            } else {
-                msg.name.clone()
-            };
-            let channel_name = if msg.channel == TELEGRAM {
-                "Telegram"
-            } else {
-                "WhatsApp"
-            };
-            let note = if caption.trim().is_empty() {
-                format!("{channel_name} · {who}")
-            } else {
-                format!("{channel_name} · {who}: {}", caption.trim())
-            };
-            let item = inbox::receive(
-                db,
-                &ctx.storage,
-                ctx.household_id,
+            let files = vec![Photo {
+                filename,
+                mime,
+                bytes,
+            }];
+            receive_files(
+                ctx,
+                msg.channel,
+                &msg.name,
                 link.user_id,
-                Incoming {
-                    filename,
-                    mime,
-                    bytes,
-                    source: "agent".into(),
-                    note,
-                },
+                lang,
+                files,
+                &caption,
             )
-            .await?;
-            Ok(Outcome {
-                replies: vec![t(lang, "reading").into()],
-                watch: Some(Watch {
-                    item_id: item.id,
-                    lang,
-                }),
-            })
+            .await
+        }
+        Content::Album { photos, caption } => {
+            let files = match album_scan(ctx, link.user_id, &photos).await? {
+                Some(pdf) => vec![pdf],
+                None => photos,
+            };
+            receive_files(
+                ctx,
+                msg.channel,
+                &msg.name,
+                link.user_id,
+                lang,
+                files,
+                &caption,
+            )
+            .await
         }
     }
+}
+
+/// Put files from a chat in the sender's inbox, to be read; the adapter reports on each.
+async fn receive_files(
+    ctx: &ChannelCtx,
+    channel: &str,
+    name: &str,
+    user_id: Uuid,
+    lang: &'static str,
+    files: Vec<Photo>,
+    caption: &str,
+) -> Result<Outcome> {
+    let who = if name.is_empty() { channel } else { name };
+    let channel_name = if channel == TELEGRAM {
+        "Telegram"
+    } else {
+        "WhatsApp"
+    };
+    let note = if caption.trim().is_empty() {
+        format!("{channel_name} · {who}")
+    } else {
+        format!("{channel_name} · {who}: {}", caption.trim())
+    };
+    let mut watch = Vec::with_capacity(files.len());
+    for f in files {
+        let item = inbox::receive(
+            &ctx.db,
+            &ctx.storage,
+            ctx.household_id,
+            user_id,
+            Incoming {
+                filename: f.filename,
+                mime: f.mime,
+                bytes: f.bytes,
+                source: "agent".into(),
+                note: note.clone(),
+            },
+        )
+        .await?;
+        watch.push(Watch {
+            item_id: item.id,
+            lang,
+        });
+    }
+    Ok(Outcome {
+        replies: vec![t(lang, "reading").into()],
+        watch,
+    })
+}
+
+/// An album of photos of pages becomes one scanned PDF, a page per photo, when Documents is on,
+/// the sender scans their photos, and a page is found in every photo. `None` otherwise: the
+/// photos go to the inbox one by one.
+async fn album_scan(ctx: &ChannelCtx, user_id: Uuid, photos: &[Photo]) -> Result<Option<Photo>> {
+    use crate::apps::{self, AppId};
+    use crate::documents::settings;
+    let images = photos
+        .iter()
+        .all(|p| p.mime.as_deref().is_some_and(|m| m.starts_with("image/")));
+    if photos.len() < 2
+        || !images
+        || !apps::enabled(&ctx.db, ctx.household_id)
+            .await?
+            .contains(AppId::Documents)
+    {
+        return Ok(None);
+    }
+    let prefs = settings::preferences(&ctx.db, ctx.household_id, user_id).await?;
+    if !prefs.auto_crop {
+        return Ok(None);
+    }
+    let mode = match prefs.scan_mode {
+        Some(m) => m,
+        None => settings::get(&ctx.db, ctx.household_id).await?.scan_mode,
+    };
+    let pages: Vec<(Bytes, String)> = photos
+        .iter()
+        .map(|p| (p.bytes.clone(), p.mime.clone().unwrap_or_default()))
+        .collect();
+    let pdf = tokio::task::spawn_blocking(move || {
+        let pages: Vec<(&[u8], &str)> = pages
+            .iter()
+            .map(|(b, m)| (b.as_ref(), m.as_str()))
+            .collect();
+        crate::documents::scans::photos_to_pdf(&pages, mode)
+    })
+    .await
+    .map_err(Error::internal)?;
+    Ok(pdf.map(|pdf| Photo {
+        filename: format!("Scan {}.pdf", Utc::now().format("%Y-%m-%d %H.%M")),
+        mime: Some("application/pdf".into()),
+        bytes: Bytes::from(pdf),
+    }))
 }
 
 impl Outcome {
@@ -690,7 +790,7 @@ async fn link_chat(ctx: &ChannelCtx, msg: &Inbound, code: &str) -> Result<Outcom
                 t("en", "bad_code"),
                 t("fr", "bad_code")
             )],
-            watch: None,
+            watch: Vec::new(),
         });
     };
     if !crate::members::policy_of(&ctx.db, ctx.household_id, user_id)
@@ -699,7 +799,7 @@ async fn link_chat(ctx: &ChannelCtx, msg: &Inbound, code: &str) -> Result<Outcom
     {
         return Ok(Outcome {
             replies: vec![t(lang_of(Some(&lang)), "channels_off").into()],
-            watch: None,
+            watch: Vec::new(),
         });
     }
     sqlx::query(
@@ -721,7 +821,7 @@ async fn link_chat(ctx: &ChannelCtx, msg: &Inbound, code: &str) -> Result<Outcom
     .await?;
     Ok(Outcome {
         replies: vec![t(lang_of(Some(&lang)), "linked").into()],
-        watch: None,
+        watch: Vec::new(),
     })
 }
 

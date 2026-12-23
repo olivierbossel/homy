@@ -214,8 +214,8 @@ async fn message(
     for r in &outcome.replies {
         wa.send_text(&from, r).await?;
     }
-    if let Some(watch) = outcome.watch {
-        let text = describe_when_done(&ctx.db, ctx.household_id, &watch, follow_up).await?;
+    for watch in &outcome.watch {
+        let text = describe_when_done(&ctx.db, ctx.household_id, watch, follow_up).await?;
         wa.send_text(&from, &text).await?;
     }
     Ok(())

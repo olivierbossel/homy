@@ -409,9 +409,21 @@ pub fn pdf(pages: Vec<(DynamicImage, Corners, i32, Mode)>) -> Vec<u8> {
 /// Turn a photo of a page into a one-page scanned PDF, when a page outline is found in it.
 /// `None` for anything else (a screenshot, a photo without a clear page). Blocking.
 pub fn photo_to_pdf(bytes: &[u8], mime: &str, mode: Mode) -> Option<Vec<u8>> {
-    let img = load_photo(bytes, mime).ok()?;
-    let corners = scan::detect(&img)?;
-    Some(pdf(vec![(img, corners, 0, mode)]))
+    photos_to_pdf(&[(bytes, mime)], mode)
+}
+
+/// Turn photos of pages into one scanned PDF, a page per photo, when a page outline is found in
+/// every one of them. `None` otherwise: an album of holiday photos stays photos. Blocking.
+pub fn photos_to_pdf(photos: &[(&[u8], &str)], mode: Mode) -> Option<Vec<u8>> {
+    let pages = photos
+        .iter()
+        .map(|(bytes, mime)| {
+            let img = load_photo(bytes, mime).ok()?;
+            let corners = scan::detect(&img)?;
+            Some((img, corners, 0, mode))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!pages.is_empty()).then(|| pdf(pages))
 }
 
 /// Save the pages as one PDF document and close the scan.
