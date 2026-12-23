@@ -263,6 +263,7 @@ export const en = {
       "photos.compress": "Photo library compression",
       "inbox.process": "Reading scans and files",
       "document.index": "Document search",
+      "documents.text_layers": "Making scans searchable",
       "transactions.categorize": "Sorting transactions",
       "storage.place": "Filing to storage",
       "storage.import_scan": "Storage imports",

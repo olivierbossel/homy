@@ -53,6 +53,13 @@ async fn main() -> anyhow::Result<()> {
         storage,
         models: Arc::new(models),
     };
+    // Scans stored before they carried text get it, in the background.
+    if let Err(e) =
+        homy_core::documents::text_layers::backfill_all(&state.db, &state.config.ai, &state.models)
+            .await
+    {
+        tracing::warn!("cannot queue text layers: {e}");
+    }
     let _worker = homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2));
     let _bots = homy_api::routes::channels::supervise(state.clone());
     let _digests = homy_api::routes::digests::schedule(state.clone());

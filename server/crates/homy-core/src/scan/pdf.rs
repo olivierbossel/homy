@@ -162,9 +162,10 @@ fn win_ansi(s: &str) -> Vec<u8> {
         .collect()
 }
 
-/// The pages of a PDF Homy scanned (see [`build`]), without their text. `None` for any other PDF.
+/// The pages of a PDF Homy scanned (see [`build`]), without their text: one marked as a Homy
+/// scan, or one made before scans were marked. `None` for any other PDF.
 pub fn parse(pdf: &[u8]) -> Option<Vec<Page>> {
-    if !is_scan(pdf) {
+    if !is_scan(pdf) && !is_unmarked_scan(pdf) {
         return None;
     }
     let head = b"/Subtype /Image /Width ";
@@ -190,7 +191,23 @@ pub fn parse(pdf: &[u8]) -> Option<Vec<Page>> {
         });
         at = data + len;
     }
-    (!pages.is_empty()).then_some(pages)
+    // Every page is one image: as many as the page tree counts.
+    let count = {
+        let tree = &pdf[find(pdf, b"<< /Type /Pages ")?..];
+        let rest = std::str::from_utf8(&tree[..find(tree, b">>")?]).ok()?;
+        rest.split("/Count ").nth(1)?.trim().parse::<usize>().ok()?
+    };
+    (!pages.is_empty() && pages.len() == count).then_some(pages)
+}
+
+/// A scan Homy made before its scans carried a producer: the same layout, with images only (no
+/// font, no document info).
+fn is_unmarked_scan(pdf: &[u8]) -> bool {
+    pdf.starts_with(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>")
+        && find(pdf, b"/Im0 Do Q").is_some()
+        && find(pdf, b"/Font").is_none()
+        && find(pdf, b"/Producer").is_none()
+        && find(pdf, b"/Root 1 0 R >>\nstartxref").is_some()
 }
 
 /// A PDF Homy made with [`build`].
@@ -268,6 +285,89 @@ mod tests {
         assert_eq!(parse(&two).unwrap().len(), 2);
         // Any other PDF isn't one.
         assert!(parse(b"%PDF-1.4 something else").is_none());
+    }
+
+    /// A scan as Homy wrote them before they were marked: no font, no producer.
+    fn unmarked(pages: &[Page]) -> Vec<u8> {
+        let mut out: Vec<u8> = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
+        let mut offsets = Vec::new();
+        let mut object = |out: &mut Vec<u8>, body: &[u8]| {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n", offsets.len()).as_bytes());
+            out.extend_from_slice(body);
+            out.extend_from_slice(b"\nendobj\n");
+        };
+        object(&mut out, b"<< /Type /Catalog /Pages 2 0 R >>");
+        let kids: String = (0..pages.len())
+            .map(|i| format!("{} 0 R ", 3 + 3 * i))
+            .collect();
+        object(
+            &mut out,
+            format!("<< /Type /Pages /Kids [{kids}] /Count {} >>", pages.len()).as_bytes(),
+        );
+        for (i, p) in pages.iter().enumerate() {
+            object(
+                &mut out,
+                format!(
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.00 842.00] \
+                     /Resources << /XObject << /Im0 {} 0 R >> >> /Contents {} 0 R >>",
+                    4 + 3 * i,
+                    5 + 3 * i
+                )
+                .as_bytes(),
+            );
+            let mut img = format!(
+                "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceGray \
+                 /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+                p.width,
+                p.height,
+                p.jpeg.len()
+            )
+            .into_bytes();
+            img.extend_from_slice(&p.jpeg);
+            img.extend_from_slice(b"\nendstream");
+            object(&mut out, &img);
+            let draw = "q 595.00 0 0 842.00 0 0 cm /Im0 Do Q";
+            object(
+                &mut out,
+                format!("<< /Length {} >>\nstream\n{draw}\nendstream", draw.len()).as_bytes(),
+            );
+        }
+        let xref = out.len();
+        let mut table = format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1);
+        for o in &offsets {
+            table.push_str(&format!("{o:010} 00000 n \n"));
+        }
+        table.push_str(&format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            offsets.len() + 1
+        ));
+        out.extend_from_slice(table.as_bytes());
+        out
+    }
+
+    #[test]
+    fn scans_from_before_the_mark_are_known_too() {
+        let img = DynamicImage::new_luma8(100, 141);
+        let page = Page {
+            jpeg: crate::scan::jpeg(&img, 80),
+            width: 100,
+            height: 141,
+            gray: true,
+            text: Vec::new(),
+        };
+        let old = unmarked(&[page.clone(), page.clone()]);
+        assert!(!is_scan(&old));
+        let back = parse(&old).unwrap();
+        assert_eq!(back.len(), 2);
+        assert_eq!(back[0].jpeg, page.jpeg);
+        // Rebuilt, it is marked.
+        assert!(is_scan(&build(&back)));
+        // A page whose image went missing isn't taken for a scan.
+        let mut cut = old.clone();
+        let at = find(&cut, b"/Count 2").unwrap();
+        cut[at + 7] = b'3';
+        assert!(parse(&cut).is_none());
     }
 
     /// Count the pages and check every xref offset points at its object.

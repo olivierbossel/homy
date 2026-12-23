@@ -273,6 +273,20 @@ async fn run_download(db: PgPool, m: Arc<Models>, spec: ModelSpec) {
                 tracing::warn!(household = %h, "cannot queue photo analysis: {e}");
             }
         }
+        // Households that read documents with it give their scans a text layer.
+        let readers: Vec<uuid::Uuid> = sqlx::query_scalar(
+            "SELECT household_id FROM ai_capabilities
+             WHERE model_id = $1 AND capability = 'document_text' AND source = 'local'",
+        )
+        .bind(&spec.id)
+        .fetch_all(&db)
+        .await
+        .unwrap_or_default();
+        for h in readers {
+            if let Err(e) = crate::documents::text_layers::backfill(&db, h).await {
+                tracing::warn!(household = %h, "cannot queue text layers: {e}");
+            }
+        }
     }
 }
 

@@ -271,6 +271,7 @@ export const fr: Messages = {
       "photos.compress": "Compression de la photothèque",
       "inbox.process": "Lecture des scans et fichiers",
       "document.index": "Recherche dans les documents",
+      "documents.text_layers": "Rendre les scans cherchables",
       "transactions.categorize": "Classement des transactions",
       "storage.place": "Rangement vers le stockage",
       "storage.import_scan": "Imports de stockage",

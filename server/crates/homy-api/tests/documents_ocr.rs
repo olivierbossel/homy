@@ -301,3 +301,196 @@ async fn a_scan_gets_a_text_layer_other_viewers_can_search(db: PgPool) {
     let _ = std::fs::remove_dir_all(&data);
     let _ = std::fs::remove_file(&catalog);
 }
+
+/// A scan as Homy wrote them before its scans were marked: images only, no producer.
+fn unmarked_scan(pages: &[homy_core::scan::pdf::Page]) -> Vec<u8> {
+    let mut out: Vec<u8> = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
+    let mut offsets = Vec::new();
+    let mut object = |out: &mut Vec<u8>, body: &[u8]| {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", offsets.len()).as_bytes());
+        out.extend_from_slice(body);
+        out.extend_from_slice(b"\nendobj\n");
+    };
+    object(&mut out, b"<< /Type /Catalog /Pages 2 0 R >>");
+    let kids: String = (0..pages.len())
+        .map(|i| format!("{} 0 R ", 3 + 3 * i))
+        .collect();
+    object(
+        &mut out,
+        format!("<< /Type /Pages /Kids [{kids}] /Count {} >>", pages.len()).as_bytes(),
+    );
+    for (i, p) in pages.iter().enumerate() {
+        let scale = 842.0 / p.width.max(p.height) as f32;
+        let (w, h) = (p.width as f32 * scale, p.height as f32 * scale);
+        object(
+            &mut out,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.2} {h:.2}] \
+                 /Resources << /XObject << /Im0 {} 0 R >> >> /Contents {} 0 R >>",
+                4 + 3 * i,
+                5 + 3 * i
+            )
+            .as_bytes(),
+        );
+        let mut img = format!(
+            "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /{} \
+             /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+            p.width,
+            p.height,
+            if p.gray { "DeviceGray" } else { "DeviceRGB" },
+            p.jpeg.len()
+        )
+        .into_bytes();
+        img.extend_from_slice(&p.jpeg);
+        img.extend_from_slice(b"\nendstream");
+        object(&mut out, &img);
+        let draw = format!("q {w:.2} 0 0 {h:.2} 0 0 cm /Im0 Do Q");
+        object(
+            &mut out,
+            format!("<< /Length {} >>\nstream\n{draw}\nendstream", draw.len()).as_bytes(),
+        );
+    }
+    let xref = out.len();
+    let mut table = format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1);
+    for o in &offsets {
+        table.push_str(&format!("{o:010} 00000 n \n"));
+    }
+    table.push_str(&format!(
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+        offsets.len() + 1
+    ));
+    out.extend_from_slice(table.as_bytes());
+    out
+}
+
+/// Scans stored before the text layer get it once the household reads with the local OCR;
+/// other PDFs stay as they are.
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn older_scans_get_their_text_layer_in_the_background(db: PgPool) {
+    let Ok(dir) = std::env::var("HOMY_TEST_OCR_DIR") else {
+        return;
+    };
+    let dir = Path::new(&dir).canonicalize().unwrap();
+    let catalog = catalog(&dir);
+    let data = std::env::temp_dir().join(format!("homy-ocr-{}", uuid::Uuid::new_v4()));
+    let (app, state) = test_app_with_state(
+        db.clone(),
+        &[
+            ("HOMY_MODEL_CATALOG", catalog.to_str().unwrap()),
+            ("HOMY_DATA_DIR", data.to_str().unwrap()),
+        ],
+    );
+    let t = owner(&app).await;
+    ai_off(&app, &t).await;
+    let worker = homy_api::worker::worker(&state);
+
+    // Stored while nothing read text: an old, unmarked scan, and a PDF from elsewhere.
+    let fixture = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../homy-core/tests/fixtures/scan/invoice-photo.jpg"
+    ))
+    .unwrap();
+    let pages = homy_core::scan::pdf::parse(
+        &homy_core::documents::scans::photo_to_pdf(
+            &fixture,
+            "image/jpeg",
+            homy_core::scan::Mode::Gray,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let old = unmarked_scan(&pages);
+    assert!(!homy_core::scan::pdf::is_scan(&old));
+    let other =
+        b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+    let scan = upload(
+        &app,
+        &t,
+        "Scan 2026-11-02 09.14.pdf",
+        "application/pdf",
+        &old,
+    )
+    .await;
+    let elsewhere = upload(&app, &t, "notice.pdf", "application/pdf", other).await;
+    while worker.run_once().await.unwrap() {}
+    let file_of = |id: String| {
+        let db = db.clone();
+        async move {
+            sqlx::query_scalar::<_, uuid::Uuid>("SELECT file_id FROM documents WHERE id = $1::uuid")
+                .bind(id)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    let (scan, elsewhere) = (
+        scan["id"].as_str().unwrap().to_string(),
+        elsewhere["id"].as_str().unwrap().to_string(),
+    );
+    let (scan_file, other_file) = (
+        file_of(scan.clone()).await,
+        file_of(elsewhere.clone()).await,
+    );
+
+    // The household starts reading with the local OCR: the check runs in the background.
+    let r = send(&app, "PUT", "/api/instance/models/ocr", Some(&t), None).await;
+    assert_eq!(r.status, 202, "{:?}", r.json);
+    for _ in 0..600 {
+        let r = send(&app, "GET", "/api/instance/models", Some(&t), None).await;
+        if r.json["models"][0]["status"] == "ready" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let r = send(
+        &app,
+        "PUT",
+        "/api/ai/capabilities/document_text",
+        Some(&t),
+        Some(json!({"source": "local", "model_id": "ocr"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let queued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = 'documents.text_layers'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(queued >= 1);
+    while worker.run_once().await.unwrap() {}
+
+    assert_ne!(file_of(scan.clone()).await, scan_file);
+    let req = Request::get(format!("/api/documents/{scan}/file"))
+        .header("authorization", format!("Bearer {t}"))
+        .body(Body::empty())
+        .unwrap();
+    let (_, _, pdf) = send_raw(&app, req).await;
+    assert!(homy_core::scan::pdf::is_scan(&pdf));
+    let layer = homy_core::reader::pdf_text(pdf.into()).await;
+    assert!(layer.contains("84.50"), "{layer}");
+    assert_eq!(file_of(elsewhere.clone()).await, other_file);
+    let unchecked: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM documents WHERE NOT text_layer_checked")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(unchecked, 0);
+    // Nothing is left to check: nothing more is queued.
+    homy_core::documents::text_layers::backfill(&db, state_household(&app, &t).await)
+        .await
+        .unwrap();
+    assert!(!worker.run_once().await.unwrap());
+
+    let _ = std::fs::remove_dir_all(&data);
+    let _ = std::fs::remove_file(&catalog);
+}
+
+async fn state_household(app: &Router, t: &str) -> uuid::Uuid {
+    let me = send(app, "GET", "/api/me", Some(t), None).await;
+    me.json["households"][0]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap()
+}

@@ -111,6 +111,18 @@ async fn set_capability(
     if homy_core::photos::analysis::CAPABILITIES.contains(&cap) {
         homy_core::photos::analysis::backfill(&s.db, a.household_id).await?;
     }
+    // Reading with the local OCR gives stored scans their text layer.
+    if cap == Capability::DocumentText
+        && homy_core::documents::text_layers::local_ocr(
+            &s.db,
+            a.household_id,
+            &s.config.ai,
+            &s.models,
+        )
+        .await?
+    {
+        homy_core::documents::text_layers::backfill(&s.db, a.household_id).await?;
+    }
     Ok(Json(settings))
 }
 

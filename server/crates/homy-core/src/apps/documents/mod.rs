@@ -5,6 +5,7 @@ pub mod entries;
 pub mod filing;
 pub mod scans;
 pub mod settings;
+pub mod text_layers;
 pub mod tools;
 
 use crate::ai::{self, AiDefaults};
@@ -867,7 +868,7 @@ pub async fn delete_tag(db: &PgPool, v: &Viewer, tag: &str) -> Result<u64> {
 // ---------- reading ----------
 
 /// Replace a scanned document's file with the same scan carrying its text layer.
-async fn searchable_scan(
+pub(crate) async fn searchable_scan(
     db: &PgPool,
     storage: &Stores,
     document_id: Uuid,
@@ -983,6 +984,10 @@ pub async fn index(
     // imported folder are the member's own and stay as they are.
     if let Some(pdf) = reading.searchable.clone().filter(|_| !row.imported) {
         searchable_scan(db, storage, document_id, &row.filename, row.file_id, pdf).await?;
+        sqlx::query("UPDATE documents SET text_layer_checked = true WHERE id = $1")
+            .bind(document_id)
+            .execute(db)
+            .await?;
     }
     let text = reading.text();
 
