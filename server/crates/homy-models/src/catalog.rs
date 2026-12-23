@@ -18,6 +18,8 @@ pub enum Capability {
     Tags,
     /// Tell documents and receipts apart from photos.
     Documents,
+    /// Read the text in scans and photos of documents.
+    Ocr,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -154,6 +156,8 @@ mod tests {
         assert!(clip.can(Capability::ImageSearch));
         assert!(clip.size() > 500_000_000);
         assert!(c.models.iter().any(|m| m.can(Capability::Faces)));
+        let ocr = c.get("paddleocr-latin").unwrap();
+        assert!(ocr.can(Capability::Ocr) && ocr.file("dict.txt").is_some());
     }
 
     #[test]

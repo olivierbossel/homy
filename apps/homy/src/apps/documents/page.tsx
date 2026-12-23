@@ -4,16 +4,19 @@ import {
   documentKinds,
   formatBytes,
   formatDate,
+  highlightSnippet,
   type Space,
   type SpaceFilter,
   useCreateFolder,
   useDefaultSpace,
   useDeleteDocument,
   useDeleteFolder,
+  useDeleteTag,
   useDocument,
   useDocumentFile,
   useDocuments,
   useFolders,
+  useRenameTag,
   useTags,
   useUpdateDocument,
   useUpdateFolder,
@@ -28,6 +31,7 @@ import {
   Loader2,
   MoreHorizontal,
   Search,
+  Tags,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -95,6 +99,7 @@ export function DocumentsPage() {
   const [q, setQ] = useState("");
   const [folderId, setFolderId] = useState<string | undefined>();
   const [tag, setTag] = useState<string | undefined>();
+  const [managingTags, setManagingTags] = useState(false);
   const [space, setSpace] = useState<SpaceFilter>("all");
   const defaultSpace = useDefaultSpace();
   const target: Space = space === "all" ? defaultSpace : space;
@@ -303,6 +308,14 @@ export function DocumentsPage() {
                 #{tc.tag}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setManagingTags(true)}
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <Tags className="size-3.5" />
+              {t("docs.manageTags")}
+            </button>
           </div>
         )}
       </div>
@@ -342,6 +355,7 @@ export function DocumentsPage() {
               <DocumentRow
                 key={d.id}
                 doc={d}
+                query={search}
                 locale={i18n.language}
                 onOpen={() => setOpenId(d.id)}
               />
@@ -360,6 +374,12 @@ export function DocumentsPage() {
       )}
 
       <DocumentSheet id={openId} onClose={() => setOpenId(null)} />
+      <TagManager
+        open={managingTags}
+        onClose={() => setManagingTags(false)}
+        onRenamed={(from, to) => tag === from && setTag(to)}
+        onDeleted={(gone) => tag === gone && setTag(undefined)}
+      />
       <FolderDialog
         state={folderDialog}
         parentId={folderId}
@@ -403,10 +423,12 @@ function Chip({
 
 function DocumentRow({
   doc,
+  query,
   locale,
   onOpen,
 }: {
   doc: Document;
+  query?: string;
   locale: string;
   onOpen: () => void;
 }) {
@@ -449,6 +471,7 @@ function DocumentRow({
               {formatBytes(doc.size_bytes, locale)}
             </span>
           </span>
+          {doc.snippet && <Snippet text={doc.snippet} page={doc.page} query={query ?? ""} />}
         </span>
         {doc.tags.length > 0 && (
           <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">
@@ -461,6 +484,190 @@ function DocumentRow({
         )}
       </button>
     </li>
+  );
+}
+
+/** The passage a search matched, its words marked. */
+function Snippet({ text, page, query }: { text: string; page?: number | null; query: string }) {
+  const { t } = useTranslation();
+  return (
+    <span className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+      {page != null && (
+        <span className="mr-1.5 font-medium text-foreground/70 tabular-nums">
+          {t("docs.page", { page })}
+        </span>
+      )}
+      {highlightSnippet(text, query).map((part, i) =>
+        part.match ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts never move
+          <mark key={i} className="rounded-sm bg-primary/15 px-0.5 text-foreground">
+            {part.text}
+          </mark>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts never move
+          <span key={i}>{part.text}</span>
+        ),
+      )}
+    </span>
+  );
+}
+
+/** Rename, merge or remove the household's tags. */
+function TagManager({
+  open,
+  onClose,
+  onRenamed,
+  onDeleted,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onRenamed: (from: string, to: string) => void;
+  onDeleted: (tag: string) => void;
+}) {
+  const { t } = useTranslation();
+  const tags = useTags().data ?? [];
+  const rename = useRenameTag();
+  const remove = useDeleteTag();
+  const [editing, setEditing] = useState<{ tag: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) {
+      setEditing(null);
+      setDeleting(null);
+    }
+  }, [open]);
+  const target = editing?.name.trim().replace(/^#/, "").toLowerCase() ?? "";
+  const merges = !!editing && target !== editing.tag && tags.some((x) => x.tag === target);
+  const done = { onError: (err: unknown) => toast.error(errorMessage(err, t)) };
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t("docs.manageTags")}</DialogTitle>
+          <DialogDescription>{t("docs.manageTagsHint")}</DialogDescription>
+        </DialogHeader>
+        {tags.length === 0 ? (
+          <p className="py-6 text-center text-muted-foreground">{t("docs.noTags")}</p>
+        ) : (
+          <ul className="grid gap-1">
+            {tags.map((tc) =>
+              editing?.tag === tc.tag ? (
+                <li key={tc.tag}>
+                  <form
+                    className="grid gap-2 rounded-2xl bg-secondary/60 p-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!target || target === tc.tag) return setEditing(null);
+                      rename.mutate(
+                        { tag: tc.tag, name: target },
+                        {
+                          ...done,
+                          onSuccess: () => {
+                            onRenamed(tc.tag, target);
+                            setEditing(null);
+                          },
+                        },
+                      );
+                    }}
+                  >
+                    <Input
+                      autoFocus
+                      aria-label={t("docs.tagName")}
+                      value={editing.name}
+                      onChange={(e) => setEditing({ tag: tc.tag, name: e.target.value })}
+                      className="h-10 rounded-xl bg-background"
+                    />
+                    {merges && (
+                      <p className="px-1 text-sm text-muted-foreground">
+                        {t("docs.mergeHint", { from: tc.tag, to: target })}
+                      </p>
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="rounded-full"
+                        onClick={() => setEditing(null)}
+                      >
+                        {t("docs.cancel")}
+                      </Button>
+                      <Button
+                        type="submit"
+                        className="rounded-full"
+                        disabled={!target || rename.isPending}
+                      >
+                        {merges ? t("docs.merge") : t("docs.rename")}
+                      </Button>
+                    </div>
+                  </form>
+                </li>
+              ) : deleting === tc.tag ? (
+                <li
+                  key={tc.tag}
+                  className="flex items-center gap-2 rounded-2xl bg-destructive/10 px-3 py-2"
+                >
+                  <span className="min-w-0 flex-1 text-sm">
+                    {t("docs.deleteTagConfirm", { tag: tc.tag, count: tc.count })}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => setDeleting(null)}
+                  >
+                    {t("docs.cancel")}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="rounded-full"
+                    disabled={remove.isPending}
+                    onClick={() =>
+                      remove.mutate(tc.tag, {
+                        ...done,
+                        onSuccess: () => {
+                          onDeleted(tc.tag);
+                          setDeleting(null);
+                        },
+                      })
+                    }
+                  >
+                    {t("docs.removeTag")}
+                  </Button>
+                </li>
+              ) : (
+                <li
+                  key={tc.tag}
+                  className="group flex items-center gap-2 rounded-2xl px-3 py-1.5 hover:bg-accent/50"
+                >
+                  <span className="min-w-0 flex-1 truncate">#{tc.tag}</span>
+                  <span className="text-sm text-muted-foreground tabular-nums">
+                    {t("docs.count", { count: tc.count })}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => setEditing({ tag: tc.tag, name: tc.tag })}
+                  >
+                    {t("docs.rename")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 rounded-full text-muted-foreground"
+                    aria-label={t("docs.removeTagNamed", { tag: tc.tag })}
+                    onClick={() => setDeleting(tc.tag)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

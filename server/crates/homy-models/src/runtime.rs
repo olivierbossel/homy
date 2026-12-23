@@ -89,6 +89,10 @@ impl Runtime {
             .map_err(rt)?
             .with_intra_threads(self.threads)
             .map_err(rt)?
+            // ort picks the most efficient device by default: CoreML on a Mac, whose reduced
+            // precision misreads OCR models. The CPU gives the same results everywhere.
+            .with_auto_device(ort::session::builder::AutoDevicePolicy::PreferCPU)
+            .map_err(rt)?
             .commit_from_file(&path)
             .map_err(rt)?;
         let shared = Arc::new(Mutex::new(session));
@@ -118,6 +122,16 @@ impl Runtime {
             .collect())
     }
 
+    /// The shape of a model file's first input (`-1` for dynamic dimensions).
+    pub fn input_shape(&self, spec: &ModelSpec, file: &str) -> Result<Vec<i64>> {
+        let session = self.session(spec, file)?;
+        let s = session.lock().unwrap();
+        Ok(match s.inputs().first().map(|i| i.dtype()) {
+            Some(ValueType::Tensor { shape, .. }) => shape.iter().copied().collect(),
+            _ => Vec::new(),
+        })
+    }
+
     /// Run one file of a model with `inputs`, in the model's input order.
     pub async fn run(
         &self,
@@ -136,7 +150,8 @@ impl Runtime {
     /// runtime can execute. Returns the time it took.
     pub async fn self_test(&self, spec: &ModelSpec) -> Result<u64> {
         let start = Instant::now();
-        for f in &spec.files {
+        // Other files (an OCR dictionary) are data, not models.
+        for f in spec.files.iter().filter(|f| f.name.ends_with(".onnx")) {
             let session = self.session(spec, &f.name)?;
             let hint = f.test_shape.clone();
             let inputs = {

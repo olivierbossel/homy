@@ -28,9 +28,11 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
 # ---- runtime ---------------------------------------------------------------
 FROM debian:bookworm-slim
 # libheif-examples: heif-convert, to show iPhone (HEIC) photos. ffmpeg: video posters, and
-# H.264 copies of HEVC videos and Live Photos for browsers that can't play HEVC.
+# H.264 copies of HEVC videos and Live Photos for browsers that can't play HEVC. poppler-utils:
+# pdftoppm, to read scanned PDFs with a local OCR model.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tzdata libheif-examples ffmpeg \
+    poppler-utils \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home /data homy \
  && mkdir -p /data && chown homy /data

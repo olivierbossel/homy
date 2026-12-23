@@ -1,18 +1,21 @@
 //! Household documents: blobs, folders, tags, indexing and hybrid search.
 
+pub mod chunks;
 pub mod tools;
 
 use crate::ai::{self, AiDefaults};
 use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
+use crate::models::Models;
 use crate::new_id;
+use crate::reader::{self, MIN_TEXT, Options, Reader};
 use crate::spaces::{self, Scope, Space, SpaceFilter, Viewer};
 use crate::storage::Stores;
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
-use homy_ai::{Attachment, ExtractRequest};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
+use sqlx::types::Json;
 use sqlx::{FromRow, PgPool};
 use std::collections::HashMap;
 use utoipa::ToSchema;
@@ -38,8 +41,8 @@ pub const KINDS: &[&str] = &[
     "other",
 ];
 
-const MAX_TEXT: usize = 200_000;
-const EMBED_CHARS: usize = 8_000;
+/// Passages embedded in one request.
+const EMBED_BATCH: usize = 32;
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct Document {
@@ -61,6 +64,12 @@ pub struct Document {
     pub awaiting_approval: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// With a search: the passage that matched best.
+    #[sqlx(skip)]
+    pub snippet: Option<String>,
+    /// With a search: the page of that passage, when the file has pages.
+    #[sqlx(skip)]
+    pub page: Option<i32>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -487,14 +496,15 @@ pub async fn list(
     .await?;
     let mut lists = vec![text.into_iter().map(|(id,)| id).collect::<Vec<_>>()];
 
+    let mut query_vector = None;
     if let Some(embedder) = ai::embedder(db, household_id, defaults).await? {
         match embedder.embed(std::slice::from_ref(&q)).await {
             Ok(mut v) if !v.is_empty() => {
                 let vector = pgvector::Vector::from(v.swap_remove(0));
                 let near: Vec<(Uuid,)> = sqlx::query_as(&format!(
-                    "SELECT d.id FROM documents d
-                     WHERE {} AND d.embedding IS NOT NULL AND d.embed_model = $5
-                     ORDER BY d.embedding <=> $6 LIMIT 50",
+                    "SELECT d.id FROM document_chunks c JOIN documents d ON d.id = c.document_id
+                     WHERE {} AND c.embedding IS NOT NULL AND c.embed_model = $5
+                     GROUP BY d.id ORDER BY min(c.embedding <=> $6) LIMIT 50",
                     filters(7)
                 ))
                 .bind(household_id)
@@ -502,12 +512,13 @@ pub async fn list(
                 .bind(&tag)
                 .bind(&kind)
                 .bind(embedder.model())
-                .bind(vector)
+                .bind(&vector)
                 .bind(scope.family)
                 .bind(&scope.owners)
                 .fetch_all(db)
                 .await?;
                 lists.push(near.into_iter().map(|(id,)| id).collect());
+                query_vector = Some((vector, embedder.model().to_string()));
             }
             Ok(_) => {}
             Err(e) => tracing::warn!("query embedding failed, text search only: {e}"),
@@ -530,6 +541,13 @@ pub async fn list(
     .await?;
     let pos: HashMap<Uuid, usize> = page.iter().enumerate().map(|(i, id)| (*id, i)).collect();
     items.sort_by_key(|d| pos[&d.id]);
+    let mut found = snippets(db, &page, tsq.as_deref(), query_vector.as_ref()).await?;
+    for d in &mut items {
+        if let Some((page, text)) = found.remove(&d.id) {
+            d.page = page;
+            d.snippet = Some(text);
+        }
+    }
     Ok(DocumentPage { items, total })
 }
 
@@ -670,62 +688,135 @@ pub async fn delete_folder(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
     Ok(())
 }
 
-// ---------- indexing ----------
+// ---------- search snippets ----------
 
-#[derive(Debug, Deserialize)]
-struct Suggestion {
-    #[serde(default)]
-    text: String,
-    #[serde(default)]
-    title: String,
-    #[serde(default)]
-    tags: Vec<String>,
-    #[serde(default)]
-    date: String,
-    #[serde(default)]
-    kind: String,
-}
+/// Marks around matched words in `ts_headline`, removed before sending.
+const MARK_START: char = '⟦';
+const MARK_STOP: char = '⟧';
 
-fn suggestion_schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "text": { "type": "string", "description": "Full text transcription; empty if already provided" },
-            "title": { "type": "string", "description": "Short human title, in the document's language" },
-            "tags": { "type": "array", "items": { "type": "string" }, "description": "1-5 lowercase tags" },
-            "date": { "type": "string", "description": "Document date as YYYY-MM-DD, or empty" },
-            "kind": { "type": "string", "enum": KINDS }
-        },
-        "required": ["text", "title", "tags", "date", "kind"],
-        "additionalProperties": false
-    })
-}
-
-const SYSTEM: &str = "You file household paperwork. Read the document and describe it for a \
-    family's archive: a short specific title (e.g. \"Lease – Rue du Lac 12\"), a few tags, the \
-    document date and its kind. Use the document's own language for the title.";
-
-pub(crate) fn truncate(s: &str, max: usize) -> &str {
-    match s.char_indices().nth(max) {
-        Some((i, _)) => &s[..i],
-        None => s,
+/// The best passage of each document: the one matching the words best, else the one closest in
+/// meaning. Returns the page and the text, trimmed to about 35 words.
+async fn snippets(
+    db: &PgPool,
+    ids: &[Uuid],
+    tsq: Option<&str>,
+    vector: Option<&(pgvector::Vector, String)>,
+) -> Result<HashMap<Uuid, (Option<i32>, String)>> {
+    let mut out: HashMap<Uuid, (Option<i32>, String)> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
     }
+    if let Some(tsq) = tsq {
+        let rows: Vec<(Uuid, Option<i32>, String)> = sqlx::query_as(&format!(
+            "SELECT DISTINCT ON (c.document_id) c.document_id, c.page,
+                    ts_headline('simple', c.text, to_tsquery('simple', $2),
+                        'MaxWords=35, MinWords=15, ShortWord=2, MaxFragments=2,
+                         FragmentDelimiter=\" … \", StartSel={MARK_START}, StopSel={MARK_STOP}')
+             FROM document_chunks c
+             WHERE c.document_id = ANY($1) AND c.search @@ to_tsquery('simple', $2)
+             ORDER BY c.document_id, ts_rank(c.search, to_tsquery('simple', $2)) DESC, c.ord"
+        ))
+        .bind(ids)
+        .bind(tsq)
+        .fetch_all(db)
+        .await?;
+        for (id, page, text) in rows {
+            let text = text.replace([MARK_START, MARK_STOP], "");
+            out.insert(id, (page, clean_snippet(&text)));
+        }
+    }
+    if let Some((vector, model)) = vector {
+        let missing: Vec<Uuid> = ids
+            .iter()
+            .copied()
+            .filter(|id| !out.contains_key(id))
+            .collect();
+        if !missing.is_empty() {
+            let rows: Vec<(Uuid, Option<i32>, String)> = sqlx::query_as(
+                "SELECT DISTINCT ON (c.document_id) c.document_id, c.page, left(c.text, 400)
+                 FROM document_chunks c
+                 WHERE c.document_id = ANY($1) AND c.embedding IS NOT NULL AND c.embed_model = $3
+                 ORDER BY c.document_id, c.embedding <=> $2",
+            )
+            .bind(&missing)
+            .bind(vector)
+            .bind(model)
+            .fetch_all(db)
+            .await?;
+            for (id, page, text) in rows {
+                out.insert(id, (page, clean_snippet(reader::truncate(&text, 240))));
+            }
+        }
+    }
+    Ok(out)
 }
 
-pub(crate) async fn pdf_text(bytes: Bytes) -> String {
-    tokio::task::spawn_blocking(move || pdf_extract::extract_text_from_mem(&bytes).ok())
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_default()
+/// One line of text: whitespace collapsed.
+fn clean_snippet(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Extract text, fill empty metadata with AI suggestions, and embed. Idempotent.
+// ---------- tags ----------
+
+/// Rename a tag on every document the member can see; renaming onto an existing tag merges them.
+/// Returns how many documents changed.
+pub async fn rename_tag(db: &PgPool, v: &Viewer, from: &str, to: &str) -> Result<u64> {
+    let from = normalize_tags([from.to_string()]);
+    let to = normalize_tags([to.to_string()]);
+    let (Some(from), Some(to)) = (from.first(), to.first()) else {
+        return Err(Error::validation("a tag needs a name"));
+    };
+    if from == to {
+        return Ok(0);
+    }
+    let r = sqlx::query(&format!(
+        "UPDATE documents d SET tags = (
+            SELECT coalesce(array_agg(t ORDER BY o), '{{}}') FROM (
+                SELECT CASE WHEN t = $2 THEN $3 ELSE t END AS t, min(o) AS o
+                FROM unnest(d.tags) WITH ORDINALITY u(t, o) GROUP BY 1
+            ) s)
+         WHERE d.household_id = $1 AND $2 = ANY(d.tags) AND {}",
+        Viewer::sql("d.owner_id", 4)
+    ))
+    .bind(v.household_id)
+    .bind(from)
+    .bind(to)
+    .bind(v.bind())
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+/// Take a tag off every document the member can see. Returns how many documents changed.
+pub async fn delete_tag(db: &PgPool, v: &Viewer, tag: &str) -> Result<u64> {
+    let Some(tag) = normalize_tags([tag.to_string()]).pop() else {
+        return Ok(0);
+    };
+    let r = sqlx::query(&format!(
+        "UPDATE documents d SET tags = array_remove(d.tags, $2)
+         WHERE d.household_id = $1 AND $2 = ANY(d.tags) AND {}",
+        Viewer::sql("d.owner_id", 3)
+    ))
+    .bind(v.household_id)
+    .bind(tag)
+    .bind(v.bind())
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+// ---------- reading ----------
+
+/// Read a document, fill the metadata the member left empty with what the reader found, cut its
+/// text into passages and embed them. With `reindex`, only the passages are rebuilt from the text
+/// already read (no AI). Idempotent.
 pub async fn index(
     db: &PgPool,
     storage: &Stores,
     defaults: &AiDefaults,
+    models: &Models,
     document_id: Uuid,
+    reindex: bool,
 ) -> Result<()> {
     #[derive(FromRow)]
     struct IndexRow {
@@ -748,162 +839,168 @@ pub async fn index(
     .bind(document_id)
     .fetch_optional(db)
     .await?;
-    let Some(IndexRow {
-        household_id,
-        title,
-        filename,
-        mime,
-        doc_date,
-        tags,
-        file_id,
-        content_text: existing_text,
-        created_by,
-        imported,
-    }) = row
-    else {
+    let Some(row) = row else {
         return Ok(()); // deleted meanwhile
     };
-    let bytes = crate::files::content(db, storage, household_id, file_id)
-        .await?
-        .bytes;
+    let household_id = row.household_id;
 
-    let mut text = if mime == "application/pdf" {
-        pdf_text(bytes.clone()).await
-    } else if mime.starts_with("text/") || mime == "application/json" {
-        String::from_utf8_lossy(&bytes).into_owned()
-    } else {
-        // Images: keep a transcription made earlier (e.g. by the inbox).
-        existing_text
-    };
-    text = truncate(text.trim(), MAX_TEXT).to_string();
-
-    let auto_title = title == title_from_filename(&filename);
-    let mut new_title = None;
-    let mut new_tags = None;
-    let mut new_date = None;
-    let mut new_kind = None;
-
-    // Reading counts as a scan for the member who added the document, within their limit.
-    // Imported folders can hold thousands of files: they aren't read by the AI on their own.
-    let provider = match ai::provider_if_ready(db, household_id, defaults).await? {
-        Some(_) if imported => None,
-        Some(p)
-            if ai::blocked(db, household_id, created_by, ai::UsageKind::Scan)
-                .await?
-                .is_none() =>
-        {
-            Some(p)
-        }
-        _ => None,
-    };
-    if let Some(provider) = provider {
-        let readable = mime.starts_with("image/") || mime == "application/pdf";
-        let needs_reading = readable && text.chars().count() < 50;
-        let needs_meta = auto_title || tags.is_empty() || doc_date.is_none();
-        let req = if needs_reading {
-            Some(ExtractRequest {
-                system: SYSTEM.into(),
-                instructions: "Transcribe all text in this document into `text`, then describe it."
-                    .into(),
-                schema: suggestion_schema(),
-                attachments: vec![Attachment::new(bytes.to_vec(), mime.clone())],
-            })
-        } else if needs_meta && !text.is_empty() {
-            Some(ExtractRequest {
-                system: SYSTEM.into(),
-                instructions: format!(
-                    "File name: {filename}\nLeave `text` empty. Document text:\n\n{}",
-                    truncate(&text, 20_000)
-                ),
-                schema: suggestion_schema(),
-                attachments: vec![],
-            })
-        } else {
-            None
-        };
-        if let Some(req) = req {
-            let out = provider.extract(&req).await;
-            if let Ok(x) = &out {
-                ai::record(
-                    db,
-                    household_id,
-                    created_by,
-                    ai::UsageKind::Scan,
-                    1,
-                    x.usage,
-                )
-                .await?;
-            }
-            match out.map(|x| x.value) {
-                Ok(v) => match serde_json::from_value::<Suggestion>(v) {
-                    Ok(s) => {
-                        if needs_reading && !s.text.trim().is_empty() {
-                            text = truncate(s.text.trim(), MAX_TEXT).to_string();
-                        }
-                        if auto_title && !s.title.trim().is_empty() {
-                            new_title = Some(truncate(s.title.trim(), 200).to_string());
-                        }
-                        if tags.is_empty() && !s.tags.is_empty() {
-                            new_tags = Some(normalize_tags(s.tags.into_iter().take(5)));
-                        }
-                        if doc_date.is_none() {
-                            new_date = NaiveDate::parse_from_str(s.date.trim(), "%Y-%m-%d").ok();
-                        }
-                        if KINDS.contains(&s.kind.as_str()) && s.kind != "other" {
-                            new_kind = Some(s.kind);
-                        }
-                    }
-                    Err(e) => tracing::warn!(%document_id, "unexpected AI output: {e}"),
-                },
-                Err(e) => tracing::warn!(%document_id, "AI indexing skipped: {e}"),
-            }
-        }
+    if reindex {
+        let pages = vec![row.content_text];
+        return store_chunks(
+            db,
+            defaults,
+            household_id,
+            document_id,
+            &row.title,
+            &pages,
+            false,
+        )
+        .await;
     }
 
-    // Only replace the kind when the user left it as "other".
+    let file = crate::files::content(db, storage, household_id, row.file_id).await?;
+    let auto_title = row.title == title_from_filename(&row.filename);
+    let needs_meta = auto_title || row.tags.is_empty() || row.doc_date.is_none();
+    let readable = row.mime.starts_with("image/") || row.mime == "application/pdf";
+    let short = row.content_text.trim().chars().count() < MIN_TEXT;
+    // Imported folders can hold thousands of files: they aren't read by the AI on their own.
+    let classify = !row.imported && (needs_meta || (readable && short));
+    let reading = Reader {
+        db,
+        defaults,
+        models,
+        household_id,
+        uploader: row.created_by,
+    }
+    .read(
+        file,
+        Options {
+            classify,
+            // Images keep a transcription made earlier (e.g. by the inbox).
+            known_text: Some(row.content_text.clone()).filter(|t| !t.trim().is_empty()),
+        },
+    )
+    .await?;
+    let text = reading.text();
+
+    let x = reading.extraction.as_ref();
+    let new_title = x
+        .filter(|_| auto_title)
+        .map(|x| reader::truncate(x.title.trim(), 200).to_string())
+        .filter(|t| !t.is_empty());
+    let new_tags = x
+        .filter(|x| row.tags.is_empty() && !x.tags.is_empty())
+        .map(|x| normalize_tags(x.tags.iter().take(5).cloned()));
+    let new_date = x.and_then(|x| x.date());
+    // Only replace the kind when the member left it as "other".
+    let new_kind = x
+        .map(|x| x.kind.clone())
+        .filter(|k| KINDS.contains(&k.as_str()) && k != "other");
+
     sqlx::query(
         "UPDATE documents SET content_text = $2, status = 'indexed',
             title = coalesce($3, title),
             tags = CASE WHEN cardinality(tags) = 0 THEN coalesce($4, tags) ELSE tags END,
             doc_date = coalesce(doc_date, $5),
-            kind = CASE WHEN kind = 'other' THEN coalesce($6, kind) ELSE kind END
+            kind = CASE WHEN kind = 'other' THEN coalesce($6, kind) ELSE kind END,
+            reading = coalesce($7, reading)
          WHERE id = $1",
     )
     .bind(document_id)
     .bind(&text)
-    .bind(new_title)
+    .bind(&new_title)
     .bind(new_tags)
     .bind(new_date)
     .bind(new_kind)
+    .bind(x.map(Json))
     .execute(db)
     .await?;
 
-    if let Some(embedder) = ai::embedder(db, household_id, defaults).await? {
-        let (title, tags): (String, Vec<String>) =
-            sqlx::query_as("SELECT title, tags FROM documents WHERE id = $1")
-                .bind(document_id)
-                .fetch_one(db)
-                .await?;
-        let input = format!(
-            "{title}\n{}\n{}",
-            tags.join(", "),
-            truncate(&text, EMBED_CHARS)
-        );
-        match embedder.embed(&[input]).await {
-            Ok(mut v) if !v.is_empty() => {
-                sqlx::query("UPDATE documents SET embedding = $2, embed_model = $3 WHERE id = $1")
-                    .bind(document_id)
-                    .bind(pgvector::Vector::from(v.swap_remove(0)))
-                    .bind(embedder.model())
-                    .execute(db)
-                    .await?;
-            }
-            Ok(_) => {}
-            Err(e) => tracing::warn!(%document_id, "embedding skipped: {e}"),
-        }
-    }
+    let title = new_title.unwrap_or(row.title);
+    store_chunks(
+        db,
+        defaults,
+        household_id,
+        document_id,
+        &title,
+        &reading.pages,
+        reading.paged,
+    )
+    .await?;
     // Its title is final now: on to its storage.
     crate::storage::place::relayout_item(db, household_id, "documents", document_id).await
+}
+
+/// Replace a document's passages, embedded when the household has an embedder.
+async fn store_chunks(
+    db: &PgPool,
+    defaults: &AiDefaults,
+    household_id: Uuid,
+    document_id: Uuid,
+    title: &str,
+    pages: &[String],
+    paged: bool,
+) -> Result<()> {
+    let pieces = chunks::split(pages, paged);
+    let mut vectors: Vec<Option<pgvector::Vector>> = vec![None; pieces.len()];
+    let mut model = None;
+    if !pieces.is_empty()
+        && let Some(embedder) = ai::embedder(db, household_id, defaults).await?
+    {
+        let inputs: Vec<String> = pieces
+            .iter()
+            .map(|c| format!("{title}\n{}", c.text))
+            .collect();
+        let mut ok = true;
+        for (i, batch) in inputs.chunks(EMBED_BATCH).enumerate() {
+            match embedder.embed(batch).await {
+                Ok(v) if v.len() == batch.len() => {
+                    for (j, e) in v.into_iter().enumerate() {
+                        vectors[i * EMBED_BATCH + j] = Some(pgvector::Vector::from(e));
+                    }
+                }
+                Ok(_) => {
+                    tracing::warn!(%document_id, "the embedder skipped passages");
+                    ok = false;
+                    break;
+                }
+                Err(e) => {
+                    tracing::warn!(%document_id, "embedding skipped: {e}");
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if ok {
+            model = Some(embedder.model().to_string());
+        } else {
+            vectors = vec![None; pieces.len()];
+        }
+    }
+    let mut tx = db.begin().await?;
+    sqlx::query("DELETE FROM document_chunks WHERE document_id = $1")
+        .bind(document_id)
+        .execute(&mut *tx)
+        .await?;
+    for (ord, (c, vector)) in pieces.iter().zip(vectors).enumerate() {
+        sqlx::query(
+            "INSERT INTO document_chunks (id, document_id, household_id, page, ord, text,
+                                          embedding, embed_model)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(new_id())
+        .bind(document_id)
+        .bind(household_id)
+        .bind(c.page)
+        .bind(ord as i32)
+        .bind(&c.text)
+        .bind(&vector)
+        .bind(vector.as_ref().and(model.as_deref()))
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Mark a document whose indexing gave up.

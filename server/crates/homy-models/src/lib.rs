@@ -7,6 +7,7 @@ mod catalog;
 pub mod clip;
 mod download;
 pub mod faces;
+pub mod ocr;
 mod runtime;
 pub mod vision;
 

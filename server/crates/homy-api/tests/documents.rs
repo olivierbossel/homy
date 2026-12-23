@@ -390,3 +390,219 @@ async fn rejects_oversized_and_empty_uploads(db: PgPool) {
         400
     );
 }
+
+/// A long letter: the word `résiliation` only appears in its last paragraph.
+fn long_letter() -> String {
+    let filler = "Le présent contrat règle la location de l'appartement et de ses annexes. ";
+    format!(
+        "{}\n\nEn cas de résiliation, le préavis est de trois mois pour la fin d'un trimestre.",
+        filler.repeat(40)
+    )
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn search_shows_the_passage_that_matched(db: PgPool) {
+    let (app, state) = test_app_with_state(db.clone(), &[]);
+    let t = owner(&app).await;
+    let (status, doc) = upload(
+        &app,
+        &t,
+        "bail.txt",
+        "text/plain",
+        long_letter().as_bytes(),
+        &[("tags", "logement")],
+    )
+    .await;
+    assert_eq!(status, 201, "{doc:?}");
+    let id = doc["id"].as_str().unwrap().to_string();
+    let worker = homy_api::worker::worker(&state);
+    while worker.run_once().await.unwrap() {}
+
+    let (passages,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM document_chunks WHERE document_id = $1::uuid")
+            .bind(&id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(passages >= 3, "{passages} passages");
+
+    let r = send(&app, "GET", "/api/documents?q=resiliation", Some(&t), None).await;
+    assert_eq!(r.json["total"], 0, "accents count: {:?}", r.json);
+    let r = send(&app, "GET", "/api/documents?q=résiliation", Some(&t), None).await;
+    assert_eq!(r.json["total"], 1, "{:?}", r.json);
+    let snippet = r.json["items"][0]["snippet"].as_str().unwrap();
+    assert!(snippet.contains("résiliation"), "{snippet}");
+    assert!(snippet.contains("préavis"), "{snippet}");
+    assert!(!snippet.contains('⟦'), "{snippet}");
+    assert!(snippet.chars().count() < 400, "{snippet}");
+    assert!(r.json["items"][0]["page"].is_null());
+
+    // Without a query there is no snippet.
+    let r = send(&app, "GET", "/api/documents", Some(&t), None).await;
+    assert!(r.json["items"][0]["snippet"].is_null());
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn pdf_passages_know_their_page(db: PgPool) {
+    let (app, state) = test_app_with_state(db.clone(), &[]);
+    let t = owner(&app).await;
+    let (_, doc) = upload(
+        &app,
+        &t,
+        "police.pdf",
+        "application/pdf",
+        &pdf("Police assurance menage Mobiliere"),
+        &[],
+    )
+    .await;
+    homy_api::worker::worker(&state).run_once().await.unwrap();
+    let r = send(&app, "GET", "/api/documents?q=mobiliere", Some(&t), None).await;
+    assert_eq!(r.json["items"][0]["id"], doc["id"]);
+    assert_eq!(r.json["items"][0]["page"], 1, "{:?}", r.json);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn another_adults_private_passages_stay_hidden(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let inv = send(
+        &app,
+        "POST",
+        "/api/households/current/invites",
+        Some(&t),
+        Some(json!({"role": "member"})),
+    )
+    .await;
+    let ana = register(&app, "ana@example.com", inv.json["code"].as_str()).await;
+    let ana = ana.json["token"].as_str().unwrap().to_string();
+    let (status, _) = upload(
+        &app,
+        &ana,
+        "journal.txt",
+        "text/plain",
+        b"Mon journal: la cachette est sous le parquet.",
+        &[("space", "mine")],
+    )
+    .await;
+    assert_eq!(status, 201);
+    while homy_api::worker::worker(&state).run_once().await.unwrap() {}
+
+    let r = send(&app, "GET", "/api/documents?q=cachette", Some(&ana), None).await;
+    assert_eq!(r.json["total"], 1);
+    assert!(
+        r.json["items"][0]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("cachette")
+    );
+    let r = send(&app, "GET", "/api/documents?q=cachette", Some(&t), None).await;
+    assert_eq!(r.json["total"], 0, "{:?}", r.json);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn tags_are_renamed_merged_and_removed(db: PgPool) {
+    let (app, _) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    for (name, tags) in [
+        ("a.txt", "impots, 2026"),
+        ("b.txt", "impôts"),
+        ("c.txt", "impots"),
+    ] {
+        let (s, _) = upload(&app, &t, name, "text/plain", b"x", &[("tags", tags)]).await;
+        assert_eq!(s, 201);
+    }
+    let tags = |r: &Value| {
+        let mut v: Vec<(String, i64)> = r
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                (
+                    t["tag"].as_str().unwrap().into(),
+                    t["count"].as_i64().unwrap(),
+                )
+            })
+            .collect();
+        v.sort();
+        v
+    };
+
+    // Merge `impots` into `impôts`, keeping each document's other tags and order.
+    let r = send(
+        &app,
+        "PATCH",
+        "/api/tags/impots",
+        Some(&t),
+        Some(json!({"name": "Impôts"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["documents"], 2);
+    let r = send(&app, "GET", "/api/tags", Some(&t), None).await;
+    assert_eq!(
+        tags(&r.json),
+        vec![("2026".into(), 1), ("impôts".into(), 3)]
+    );
+    let r = send(&app, "GET", "/api/documents?tag=2026", Some(&t), None).await;
+    assert_eq!(r.json["items"][0]["tags"], json!(["impôts", "2026"]));
+
+    let r = send(
+        &app,
+        "PATCH",
+        "/api/tags/2026",
+        Some(&t),
+        Some(json!({"name": "  "})),
+    )
+    .await;
+    assert_eq!(r.status, 400);
+
+    let r = send(&app, "DELETE", "/api/tags/imp%C3%B4ts", Some(&t), None).await;
+    assert_eq!(r.json["documents"], 3, "{:?}", r.json);
+    let r = send(&app, "GET", "/api/tags", Some(&t), None).await;
+    assert_eq!(tags(&r.json), vec![("2026".into(), 1)]);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn reindexing_rebuilds_passages_without_reading(db: PgPool) {
+    let (app, state) = test_app_with_state(db.clone(), &[]);
+    let t = owner(&app).await;
+    let (_, doc) = upload(
+        &app,
+        &t,
+        "note.txt",
+        "text/plain",
+        b"Code du portail: 4512",
+        &[],
+    )
+    .await;
+    let id = doc["id"].as_str().unwrap().to_string();
+    let worker = homy_api::worker::worker(&state);
+    while worker.run_once().await.unwrap() {}
+
+    // As the migration does for documents read before passages existed.
+    sqlx::query("DELETE FROM document_chunks")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE documents SET content_text = 'Texte lu plus tôt: portail 4512'")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO jobs (id, household_id, kind, payload)
+         SELECT gen_random_uuid(), household_id, 'document.index',
+                jsonb_build_object('document_id', id, 'reindex', true) FROM documents",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    while worker.run_once().await.unwrap() {}
+    let (text,): (String,) = sqlx::query_as("SELECT text FROM document_chunks")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    // The text already read is kept: the file is not read again.
+    assert_eq!(text, "Texte lu plus tôt: portail 4512");
+    let r = send(&app, "GET", "/api/documents?q=portail", Some(&t), None).await;
+    assert_eq!(r.json["items"][0]["id"], id.as_str());
+}

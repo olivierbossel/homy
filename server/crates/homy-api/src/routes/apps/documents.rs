@@ -28,6 +28,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_document, update_document, delete_document))
         .routes(routes!(download_file))
         .routes(routes!(list_tags))
+        .routes(routes!(rename_tag, delete_tag))
         .routes(routes!(list_folders, create_folder))
         .routes(routes!(update_folder, delete_folder))
 }
@@ -236,4 +237,41 @@ async fn delete_folder(
 ) -> Result<StatusCode> {
     documents::delete_folder(&s.db, &a.viewer(), id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, ToSchema)]
+struct RenameTag {
+    /// The new name; an existing tag's name merges the two.
+    name: String,
+}
+
+#[derive(serde::Serialize, ToSchema)]
+struct TagChange {
+    /// Documents that changed.
+    documents: u64,
+}
+
+/// Rename a tag on every document the member can see, or merge it into another tag.
+#[utoipa::path(patch, path = "/tags/{tag}", tag = "documents", request_body = RenameTag,
+    responses((status = 200, body = TagChange)))]
+async fn rename_tag(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(tag): Path<String>,
+    Json(input): Json<RenameTag>,
+) -> Result<Json<TagChange>> {
+    let documents = documents::rename_tag(&s.db, &a.viewer(), &tag, &input.name).await?;
+    Ok(Json(TagChange { documents }))
+}
+
+/// Take a tag off every document the member can see.
+#[utoipa::path(delete, path = "/tags/{tag}", tag = "documents",
+    responses((status = 200, body = TagChange)))]
+async fn delete_tag(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(tag): Path<String>,
+) -> Result<Json<TagChange>> {
+    let documents = documents::delete_tag(&s.db, &a.viewer(), &tag).await?;
+    Ok(Json(TagChange { documents }))
 }

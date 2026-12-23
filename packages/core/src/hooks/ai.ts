@@ -14,6 +14,7 @@ export type LocalModel = Schemas["LocalModel"];
 export const AI_CAPABILITIES: AiCapability[] = [
   "chat",
   "embeddings",
+  "document_text",
   "photo_search",
   "photo_tags",
   "photo_captions",
@@ -163,6 +164,7 @@ export function modelServes(
     photo_tags: "tags",
     photo_documents: "documents",
     faces: "faces",
+    document_text: "ocr",
   };
   const n = need[capability];
   return n !== undefined && capabilities.includes(n);

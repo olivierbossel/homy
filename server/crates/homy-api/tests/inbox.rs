@@ -179,7 +179,7 @@ async fn confident_documents_are_filed_automatically(db: PgPool) {
     // hybrid search with the fake embedder
     let s = send(&app, "GET", "/api/documents?q=swisscom", Some(&t), None).await;
     assert_eq!(s.json["total"], 1, "{:?}", s.json);
-    let (emb,): (Option<String>,) = sqlx::query_as("SELECT embed_model FROM documents")
+    let (emb,): (Option<String>,) = sqlx::query_as("SELECT embed_model FROM document_chunks")
         .fetch_one(&state.db)
         .await
         .unwrap();

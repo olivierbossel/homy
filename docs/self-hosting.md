@@ -54,10 +54,21 @@ owner or an admin:
 - **Server default**: what `HOMY_AI_PROVIDER` sets for the whole server. The assistant and
   document search use it until a household chooses otherwise.
 - **Models on this server**: an installation admin downloads open models in **Installation →
-  Models** (CLIP for photo search, tags and documents; InsightFace for faces). They run on the
-  server's CPU with ONNX Runtime, so photos analysed with them never leave it. They take about
-  600 MB (CLIP) and 16 to 190 MB (faces) in `$HOMY_DATA_DIR/models`. The InsightFace models are
+  Models** (CLIP for photo search, tags and documents; InsightFace for faces; PaddleOCR to read
+  documents). They run on the server's CPU with ONNX Runtime, so files read with them never leave
+  it. They take about 600 MB (CLIP), 16 to 190 MB (faces) and 96 MB (PaddleOCR, Latin script:
+  French, German, Italian, English…) in `$HOMY_DATA_DIR/models`. The InsightFace models are
   licensed for non-commercial use only.
+- **Reading documents** (Settings → AI → Text in scans): with PaddleOCR chosen, scans, photos of
+  paper and scanned PDFs are read on the server, so they are searchable with no provider at all;
+  the AI provider then only classifies them from their text. Scanned PDFs are turned into page
+  images with `pdftoppm` (poppler-utils, in the Docker image). Without a local model, the
+  provider reads the images itself, as before.
+- **Searching documents**: each document's text is cut into passages of about 1,000 characters.
+  Search matches words in all of them and, with an embeddings provider, their meaning, and shows
+  the passage that matched. The assistant reads documents through the same passages and cites
+  them. Documents added before this version are cut into passages once, in the background,
+  without any AI reading.
 - **Faces** are biometric data: Homy only analyses them with models on this server, and only once
   the owner turns it on. Photo analysis is off by default. Face features never leave the server,
   deleting a photo deletes its faces, and the owner can delete every face and person at once in

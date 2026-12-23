@@ -1,22 +1,22 @@
 //! Universal inbox: every incoming file is read, classified and filed (or reviewed).
 
-use crate::ai::{self, AiDefaults};
+use crate::ai::AiDefaults;
 use crate::apps::{self, AppId};
-use crate::documents::{self, KINDS, normalize_tags, pdf_text, truncate};
+use crate::documents::{self, KINDS, normalize_tags};
 use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
 use crate::invoices::{self, NewInvoice};
+use crate::models::Models;
 use crate::money;
 use crate::new_id;
 use crate::photos;
-use crate::qrbill::{self, QrBill};
+use crate::reader::{Options, Reader};
 use crate::spaces::{self, Space, Viewer};
 use crate::storage::Stores;
 use bytes::Bytes;
 use chrono::{DateTime, NaiveDate, Utc};
-use homy_ai::{Attachment, ExtractRequest};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::types::Json;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
@@ -28,62 +28,7 @@ pub const PROCESS_JOB: &str = "inbox.process";
 pub const AUTO_FILE_CONFIDENCE: f32 = 0.9;
 /// Kinds that need payment details confirmed (reviewed unless a QR-bill makes them exact).
 pub const MONEY_KINDS: &[&str] = &["invoice", "receipt"];
-/// What the reader calls a personal photograph (not paperwork): it can go to Photos.
-pub const PHOTO_KIND: &str = "photo";
-
-/// Kinds the reader may answer: the document kinds plus `photo`.
-fn read_kinds() -> Vec<&'static str> {
-    KINDS.iter().copied().chain([PHOTO_KIND]).collect()
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
-pub struct Money {
-    #[serde(default)]
-    pub payee: String,
-    /// Amount in major units (e.g. 84.50); 0 when unknown.
-    #[serde(default)]
-    pub amount: f64,
-    #[serde(default)]
-    pub currency: String,
-    /// YYYY-MM-DD or empty.
-    #[serde(default)]
-    pub due_date: String,
-    #[serde(default)]
-    pub reference: String,
-    #[serde(default)]
-    pub iban: String,
-}
-
-/// What the model read from the file.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
-pub struct Extraction {
-    #[serde(default)]
-    pub kind: String,
-    #[serde(default)]
-    pub title: String,
-    /// Document date, YYYY-MM-DD or empty.
-    #[serde(default)]
-    pub date: String,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    #[serde(default)]
-    pub summary: String,
-    #[serde(default)]
-    pub text: String,
-    #[serde(default)]
-    pub confidence: f32,
-    #[serde(default)]
-    pub money: Money,
-    /// Payment data comes from a Swiss QR-bill (exact, not guessed).
-    #[serde(default)]
-    pub qr_bill: bool,
-}
-
-impl Extraction {
-    pub fn date(&self) -> Option<NaiveDate> {
-        NaiveDate::parse_from_str(self.date.trim(), "%Y-%m-%d").ok()
-    }
-}
+pub use crate::reader::{Extraction, Money, PHOTO_KIND};
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct InboxItem {
@@ -286,44 +231,6 @@ pub async fn file_content(
     files::content(db, storage, v.household_id, file_id).await
 }
 
-fn extraction_schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "kind": { "type": "string", "enum": read_kinds() },
-            "title": { "type": "string", "description": "Short specific title in the document's language, e.g. \"Swisscom – December 2026\"" },
-            "date": { "type": "string", "description": "Document date YYYY-MM-DD, or empty" },
-            "tags": { "type": "array", "items": { "type": "string" }, "description": "1-5 lowercase tags" },
-            "summary": { "type": "string", "description": "One sentence: what this is and what (if anything) the household must do" },
-            "text": { "type": "string", "description": "Full transcription of the text" },
-            "confidence": { "type": "number", "description": "0-1: how sure you are of kind and key fields" },
-            "money": {
-                "type": "object",
-                "description": "For invoices, bills and receipts; otherwise empty strings and 0",
-                "properties": {
-                    "payee": { "type": "string" },
-                    "amount": { "type": "number", "description": "Total to pay or paid, major units" },
-                    "currency": { "type": "string", "description": "ISO 4217, e.g. CHF" },
-                    "due_date": { "type": "string", "description": "YYYY-MM-DD or empty" },
-                    "reference": { "type": "string", "description": "Payment reference (QR/ESR/SCOR) or invoice number" },
-                    "iban": { "type": "string" }
-                },
-                "required": ["payee", "amount", "currency", "due_date", "reference", "iban"],
-                "additionalProperties": false
-            }
-        },
-        "required": ["kind", "title", "date", "tags", "summary", "text", "confidence", "money"],
-        "additionalProperties": false
-    })
-}
-
-const SYSTEM: &str = "You sort a family's incoming paperwork (Switzerland/France, often French, \
-    German or English). Classify the file, transcribe it and pull out what the household needs: \
-    who it is from, dates and, for bills and receipts, the amount, currency, due date, payment \
-    reference and IBAN. Be honest in `confidence`: below 0.6 when the image is blurry or the kind \
-    is unclear. A personal photograph (people, places, a moment) rather than paperwork is kind \
-    `photo`, with a short title of what it shows.";
-
 async fn set_status(db: &PgPool, id: Uuid, status: &str, error: Option<&str>) -> Result<()> {
     sqlx::query("UPDATE inbox_items SET status = $2, error = $3 WHERE id = $1")
         .bind(id)
@@ -334,80 +241,15 @@ async fn set_status(db: &PgPool, id: Uuid, status: &str, error: Option<&str>) ->
     Ok(())
 }
 
-/// Overlay exact QR-bill data on whatever the model read.
-fn apply_qr(x: &mut Extraction, q: &QrBill, ai_read: bool) {
-    x.kind = "invoice".into();
-    x.qr_bill = true;
-    if !q.creditor.is_empty() {
-        x.money.payee = q.creditor.clone();
-    }
-    if let Some(minor) = q.amount_minor {
-        x.money.amount = minor as f64 / 10f64.powi(money::currency_digits(&q.currency) as i32);
-    }
-    x.money.currency = q.currency.clone();
-    x.money.iban = q.iban.clone();
-    if !q.reference.is_empty() {
-        x.money.reference = q.reference.clone();
-    }
-    if x.title.trim().is_empty() {
-        x.title = q.creditor.clone();
-    }
-    if x.summary.trim().is_empty() && !q.message.is_empty() {
-        x.summary = q.message.clone();
-    }
-    x.confidence = if ai_read { x.confidence.max(0.95) } else { 1.0 };
-}
-
-/// Ask the household's model to read the file. `Ok(None)` when the file can't be sent.
-async fn read_with_ai(
-    provider: &dyn homy_ai::AiProvider,
-    f: &FileContent,
-) -> Result<std::result::Result<(Extraction, homy_ai::Usage), String>> {
-    let mut attachments = Vec::new();
-    let mut instructions = format!("File name: {}\n", f.filename);
-    if f.mime == "application/pdf" {
-        let text = pdf_text(f.bytes.clone()).await;
-        if text.trim().chars().count() >= 50 {
-            instructions.push_str(&format!(
-                "The PDF's text layer follows; copy it into `text`.\n\n{}",
-                truncate(text.trim(), 30_000)
-            ));
-        } else {
-            attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
-        }
-    } else if f.mime.starts_with("image/") && !crate::heif::is_heif(&f.mime) {
-        attachments.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
-    } else if f.mime.starts_with("text/") {
-        instructions.push_str(truncate(&String::from_utf8_lossy(&f.bytes), 30_000));
-    } else {
-        return Ok(Err("This file type can't be read automatically.".into()));
-    }
-    let request = ExtractRequest {
-        system: SYSTEM.into(),
-        instructions,
-        schema: extraction_schema(),
-        attachments,
-    };
-    match provider.extract(&request).await {
-        Ok(out) => {
-            let mut x: Extraction = serde_json::from_value(out.value)
-                .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?;
-            if !read_kinds().contains(&x.kind.as_str()) {
-                x.kind = "other".into();
-            }
-            x.tags = normalize_tags(std::mem::take(&mut x.tags).into_iter().take(5));
-            x.confidence = x.confidence.clamp(0.0, 1.0);
-            x.money.currency = x.money.currency.trim().to_uppercase();
-            Ok(Ok((x, out.usage)))
-        }
-        Err(homy_ai::AiError::Unsupported(m)) => Ok(Err(m)),
-        Err(e) => Err(ai::ai_error(e)),
-    }
-}
-
 /// Read and classify an item; file it automatically when confident. Returns `Err` for retryable
 /// provider failures (the job retries).
-pub async fn process(db: &PgPool, storage: &Stores, defaults: &AiDefaults, id: Uuid) -> Result<()> {
+pub async fn process(
+    db: &PgPool,
+    storage: &Stores,
+    defaults: &AiDefaults,
+    models: &Models,
+    id: Uuid,
+) -> Result<()> {
     let row: Option<(Uuid, Uuid, String, Option<Uuid>)> = sqlx::query_as(
         "SELECT household_id, file_id, status, created_by FROM inbox_items WHERE id = $1",
     )
@@ -421,72 +263,26 @@ pub async fn process(db: &PgPool, storage: &Stores, defaults: &AiDefaults, id: U
         return Ok(());
     }
     let f = files::content(db, storage, household_id, file_id).await?;
-    // HEIC (iPhone photos) is read as the JPEG it converts to.
-    let f = if crate::heif::is_heif(&f.mime) {
-        let bytes = f.bytes.clone();
-        match tokio::task::spawn_blocking(move || crate::heif::to_jpeg(&bytes))
-            .await
-            .map_err(Error::internal)?
-        {
-            Ok(jpeg) => FileContent {
-                bytes: Bytes::from(jpeg),
-                mime: "image/jpeg".into(),
-                ..f
-            },
-            Err(e) => {
-                tracing::warn!(item = %id, "{e}");
-                f
-            }
-        }
-    } else {
-        f
-    };
-
-    // A Swiss QR-bill gives exact payment data, with or without AI.
-    let qr = if f.mime.starts_with("image/") {
-        let bytes = f.bytes.clone();
-        tokio::task::spawn_blocking(move || qrbill::decode_image(&bytes))
-            .await
-            .ok()
-            .flatten()
-    } else {
-        None
-    };
-
-    let mut provider = ai::provider_if_ready(db, household_id, defaults).await?;
-    let mut note: Option<String> = None;
-    // Reading counts as a scan for the uploader, within their monthly limit.
-    if provider.is_some()
-        && let Some(b) = ai::blocked(db, household_id, uploader, ai::UsageKind::Scan).await?
-    {
-        provider = None;
-        note = Some(b.message());
+    let mime = f.mime.clone();
+    let reading = Reader {
+        db,
+        defaults,
+        models,
+        household_id,
+        uploader,
     }
-    let mut x = match &provider {
-        Some(p) => match read_with_ai(p.as_ref(), &f).await {
-            Ok(Ok((x, usage))) => {
-                ai::record(db, household_id, uploader, ai::UsageKind::Scan, 1, usage).await?;
-                Some(x)
-            }
-            Ok(Err(msg)) => {
-                note = Some(msg);
-                None
-            }
-            // With a QR-bill in hand, a provider outage is not worth a retry.
-            Err(e) if qr.is_some() => {
-                tracing::warn!(item = %id, "AI read failed, using the QR-bill only: {e}");
-                None
-            }
-            Err(e) => return Err(e),
+    .read(
+        f,
+        Options {
+            classify: true,
+            known_text: None,
         },
-        None => None,
-    };
-    if let Some(q) = &qr {
-        let ai_read = x.is_some();
-        let e = x.get_or_insert_with(Extraction::default);
-        apply_qr(e, q, ai_read);
-    }
-    let Some(x) = x else {
+    )
+    .await?;
+    let note = reading.note.clone();
+    // Without AI (or a QR-bill) there is nothing to suggest; the text read on this server is read
+    // again once the item is filed.
+    let Some(x) = reading.extraction else {
         return set_status(db, id, "review", note.as_deref()).await;
     };
 
@@ -498,20 +294,19 @@ pub async fn process(db: &PgPool, storage: &Stores, defaults: &AiDefaults, id: U
     .bind(id)
     .bind(Json(&x))
     .bind(x.confidence)
-    .bind(&x.kind)
+    .bind(Some(&x.kind).filter(|k| !k.is_empty()))
     .execute(db)
     .await?;
 
     // Auto-file only into apps that are on: a QR bill becomes a bill (or a document when
     // Invoices is off); a confident non-money document goes to Documents.
     let apps = apps::enabled(db, household_id).await?;
-    let is_qr_bill =
-        qr.as_ref().is_some_and(|q| q.amount_minor.is_some()) && !x.money.payee.is_empty();
+    let is_qr_bill = x.qr_bill && x.money.amount > 0.0 && !x.money.payee.is_empty();
     let confident = x.confidence >= AUTO_FILE_CONFIDENCE;
     let confident_photo = confident
         && x.kind == PHOTO_KIND
         && !is_qr_bill
-        && photos::IMAGE_TYPES.contains(&f.mime.as_str());
+        && photos::IMAGE_TYPES.contains(&mime.as_str());
     let confident_document =
         confident && !MONEY_KINDS.contains(&x.kind.as_str()) && x.kind != PHOTO_KIND;
     let target = if is_qr_bill && apps.contains(AppId::Invoices) {

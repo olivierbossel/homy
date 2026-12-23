@@ -21,7 +21,10 @@ pub fn worker(state: &AppState) -> Worker {
             let s = s.clone();
             async move {
                 let id = id_from(&job, "document_id")?;
-                let result = documents::index(&s.db, &s.storage, &s.config.ai, id).await;
+                let reindex = job.payload["reindex"].as_bool().unwrap_or(false);
+                let result =
+                    documents::index(&s.db, &s.storage, &s.config.ai, &s.models, id, reindex)
+                        .await;
                 if result.is_err() && job.attempts >= job.max_attempts {
                     let _ = documents::mark_failed(&s.db, id).await;
                 }
@@ -47,7 +50,7 @@ pub fn worker(state: &AppState) -> Worker {
                 let s = s.clone();
                 async move {
                     let id = id_from(&job, "item_id")?;
-                    let result = inbox::process(&s.db, &s.storage, &s.config.ai, id).await;
+                    let result = inbox::process(&s.db, &s.storage, &s.config.ai, &s.models, id).await;
                     if let Err(e) = &result
                         && job.attempts >= job.max_attempts
                     {

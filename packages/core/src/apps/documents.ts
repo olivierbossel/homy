@@ -201,3 +201,57 @@ export function useTags() {
     queryFn: async () => unwrap(await api.GET("/api/tags")),
   });
 }
+
+/** Rename a tag on every document the member can see; an existing tag's name merges the two. */
+export function useRenameTag() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({ tag, name }: { tag: string; name: string }) =>
+      unwrap(await api.PATCH("/api/tags/{tag}", { params: { path: { tag } }, body: { name } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: docKeys.all(hid) }),
+  });
+}
+
+/** Take a tag off every document the member can see. */
+export function useDeleteTag() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (tag: string) =>
+      unwrap(await api.DELETE("/api/tags/{tag}", { params: { path: { tag } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: docKeys.all(hid) }),
+  });
+}
+
+/** A piece of a search snippet, marked when it matches a word of the query. */
+export interface SnippetPart {
+  text: string;
+  match: boolean;
+}
+
+/**
+ * Split a snippet into parts, marking the words that start with a query word (as search matches
+ * prefixes), case-insensitively.
+ */
+export function highlightSnippet(snippet: string, query: string): SnippetPart[] {
+  const words = query
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length > 0);
+  if (words.length === 0) return [{ text: snippet, match: false }];
+  const parts: SnippetPart[] = [];
+  const push = (text: string, match: boolean) => {
+    const last = parts[parts.length - 1];
+    if (last && last.match === match) last.text += text;
+    else parts.push({ text, match });
+  };
+  for (const token of snippet.split(/([\p{L}\p{N}]+)/u)) {
+    if (token === "") continue;
+    const lower = token.toLowerCase();
+    push(token, /[\p{L}\p{N}]/u.test(token) && words.some((w) => lower.startsWith(w)));
+  }
+  return parts;
+}

@@ -20,6 +20,7 @@ pub mod models;
 pub mod money;
 pub mod places;
 pub mod secret;
+pub mod reader;
 pub mod spaces;
 pub mod storage;
 pub mod uploads;

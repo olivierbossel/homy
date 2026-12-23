@@ -7435,6 +7435,76 @@
         }
       }
     },
+    "/api/tags/{tag}": {
+      "delete": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Take a tag off every document the member can see.",
+        "operationId": "delete_tag",
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagChange"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Rename a tag on every document the member can see, or merge it into another tag.",
+        "operationId": "rename_tag",
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameTag"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagChange"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tokens": {
       "get": {
         "tags": [
@@ -8749,7 +8819,8 @@
           "photo_tags",
           "photo_captions",
           "photo_documents",
-          "faces"
+          "faces",
+          "document_text"
         ]
       },
       "CapabilityInput": {
@@ -9635,9 +9706,24 @@
             "format": "uuid",
             "description": "The member whose own space holds it; `None` for the Family space."
           },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "With a search: the page of that passage, when the file has pages."
+          },
           "size_bytes": {
             "type": "integer",
             "format": "int64"
+          },
+          "snippet": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With a search: the passage that matched best."
           },
           "status": {
             "type": "string",
@@ -9881,7 +9967,7 @@
       },
       "Extraction": {
         "type": "object",
-        "description": "What the model read from the file.",
+        "description": "What the reader found in a file.",
         "properties": {
           "confidence": {
             "type": "number",
@@ -9890,6 +9976,10 @@
           "date": {
             "type": "string",
             "description": "Document date, YYYY-MM-DD or empty."
+          },
+          "issuer": {
+            "type": "string",
+            "description": "Who sent or issued it (a company, an office, a person), or empty."
           },
           "kind": {
             "type": "string"
@@ -11887,7 +11977,8 @@
           "faces",
           "image_search",
           "tags",
-          "documents"
+          "documents",
+          "ocr"
         ]
       },
       "ModelStatus": {
@@ -13428,6 +13519,18 @@
           }
         }
       },
+      "RenameTag": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The new name; an existing tag's name merges the two."
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "description": "Ordered from least to most privileged.",
@@ -14098,6 +14201,20 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "TagChange": {
+        "type": "object",
+        "required": [
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Documents that changed.",
+            "minimum": 0
           }
         }
       },

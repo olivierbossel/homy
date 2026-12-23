@@ -2771,6 +2771,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tags/{tag}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a tag off every document the member can see. */
+        delete: operations["delete_tag"];
+        options?: never;
+        head?: never;
+        /** Rename a tag on every document the member can see, or merge it into another tag. */
+        patch: operations["rename_tag"];
+        trace?: never;
+    };
     "/api/tokens": {
         parameters: {
             query?: never;
@@ -3219,7 +3237,7 @@ export interface components {
          * @description Something Homy does with AI. Each one is set separately.
          * @enum {string}
          */
-        Capability: "chat" | "embeddings" | "photo_search" | "photo_tags" | "photo_captions" | "photo_documents" | "faces";
+        Capability: "chat" | "embeddings" | "photo_search" | "photo_tags" | "photo_captions" | "photo_documents" | "faces" | "document_text";
         /** @description Choose what a capability uses. */
         CapabilityInput: {
             model_id?: string | null;
@@ -3541,8 +3559,15 @@ export interface components {
              * @description The member whose own space holds it; `None` for the Family space.
              */
             owner_id?: string | null;
+            /**
+             * Format: int32
+             * @description With a search: the page of that passage, when the file has pages.
+             */
+            page?: number | null;
             /** Format: int64 */
             size_bytes: number;
+            /** @description With a search: the passage that matched best. */
+            snippet?: string | null;
             /** @description `pending`, `indexed` or `failed`. */
             status: string;
             tags: string[];
@@ -3626,12 +3651,14 @@ export interface components {
         };
         /** @enum {string} */
         ExternalStorage: "off" | "admins" | "owners";
-        /** @description What the model read from the file. */
+        /** @description What the reader found in a file. */
         Extraction: {
             /** Format: float */
             confidence?: number;
             /** @description Document date, YYYY-MM-DD or empty. */
             date?: string;
+            /** @description Who sent or issued it (a company, an office, a person), or empty. */
+            issuer?: string;
             kind?: string;
             money?: components["schemas"]["Money"];
             /** @description Payment data comes from a Swiss QR-bill (exact, not guessed). */
@@ -4312,7 +4339,7 @@ export interface components {
          * @description What a local model can be used for.
          * @enum {string}
          */
-        ModelCapability: "faces" | "image_search" | "tags" | "documents";
+        ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr";
         /** @enum {string} */
         ModelStatus: "available" | "downloading" | "ready" | "failed";
         ModelsOverview: {
@@ -4857,6 +4884,10 @@ export interface components {
             name: string;
             password: string;
         };
+        RenameTag: {
+            /** @description The new name; an existing tag's name merges the two. */
+            name: string;
+        };
         /**
          * @description Ordered from least to most privileged.
          * @enum {string}
@@ -5116,6 +5147,13 @@ export interface components {
             yearly_total: {
                 [key: string]: number;
             };
+        };
+        TagChange: {
+            /**
+             * Format: int64
+             * @description Documents that changed.
+             */
+            documents: number;
         };
         TagCount: {
             /** Format: int64 */
@@ -10858,6 +10896,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagCount"][];
+                };
+            };
+        };
+    };
+    delete_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagChange"];
+                };
+            };
+        };
+    };
+    rename_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameTag"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagChange"];
                 };
             };
         };

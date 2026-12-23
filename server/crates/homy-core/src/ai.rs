@@ -130,6 +130,8 @@ pub enum Capability {
     PhotoDocuments,
     /// Finding and recognising faces. Biometric data: local models only.
     Faces,
+    /// Reading the text in scans and photos of documents (OCR).
+    DocumentText,
 }
 
 /// Where a capability gets its AI from.
@@ -166,7 +168,7 @@ impl Source {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 7] = [
+    pub const ALL: [Capability; 8] = [
         Self::Chat,
         Self::Embeddings,
         Self::PhotoSearch,
@@ -174,6 +176,7 @@ impl Capability {
         Self::PhotoCaptions,
         Self::PhotoDocuments,
         Self::Faces,
+        Self::DocumentText,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -185,6 +188,7 @@ impl Capability {
             Self::PhotoCaptions => "photo_captions",
             Self::PhotoDocuments => "photo_documents",
             Self::Faces => "faces",
+            Self::DocumentText => "document_text",
         }
     }
 
@@ -200,13 +204,15 @@ impl Capability {
             Self::PhotoSearch | Self::Faces => &[Local, Off],
             Self::PhotoTags | Self::PhotoDocuments => &[Local, Provider, Off],
             Self::PhotoCaptions => &[Provider, Off],
+            Self::DocumentText => &[Local, Default, Provider, Off],
         }
     }
 
-    /// What it uses until the owner chooses. Photo analysis waits for the owner.
+    /// What it uses until the owner chooses. Photo analysis waits for the owner; documents are
+    /// read by the server's default provider, as they were before reading had its own choice.
     fn default_source(self) -> Source {
         match self {
-            Self::Chat | Self::Embeddings => Source::Default,
+            Self::Chat | Self::Embeddings | Self::DocumentText => Source::Default,
             _ => Source::Off,
         }
     }
@@ -218,6 +224,7 @@ impl Capability {
             Self::PhotoTags => Some(homy_models::Capability::Tags),
             Self::PhotoDocuments => Some(homy_models::Capability::Documents),
             Self::Faces => Some(homy_models::Capability::Faces),
+            Self::DocumentText => Some(homy_models::Capability::Ocr),
             _ => None,
         }
     }
@@ -1180,7 +1187,10 @@ mod tests {
                 .contains(&Source::Provider)
         );
         for c in Capability::ALL {
-            let photo = !matches!(c, Capability::Chat | Capability::Embeddings);
+            let photo = !matches!(
+                c,
+                Capability::Chat | Capability::Embeddings | Capability::DocumentText
+            );
             assert_eq!(c.default_source() == Source::Off, photo, "{c:?}");
             assert_eq!(Capability::parse(c.as_str()), Some(c));
         }

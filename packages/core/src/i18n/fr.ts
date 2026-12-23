@@ -437,6 +437,7 @@ export const fr: Messages = {
       photo_tags: "Objets et animaux sur les photos",
       photo_captions: "Descriptions des photos",
       photo_documents: "Documents parmi les photos",
+      document_text: "Texte des scans",
       faces: "Visages",
     },
     capabilityHints: {
@@ -447,6 +448,8 @@ export const fr: Messages = {
       photo_captions: "Une phrase sur chaque photo. Les photos sont envoyées au fournisseur.",
       photo_documents:
         "Envoie dans la boîte de réception les reçus et documents photographiés avec le téléphone.",
+      document_text:
+        "Lit le texte des scans, des photos de papiers et des PDF scannés pour pouvoir les chercher. Un modèle sur ce serveur les garde à la maison.",
       faces:
         "Regroupe les photos par personne. Les visages sont des données biométriques : ils ne quittent jamais ce serveur.",
     },
@@ -486,6 +489,7 @@ export const fr: Messages = {
       image_search: "Recherche de photos",
       tags: "Objets et animaux",
       documents: "Documents",
+      ocr: "Texte des scans",
     },
   },
   admin: {
@@ -800,6 +804,18 @@ export const fr: Messages = {
     count_one: "{{count}} document",
     count_other: "{{count}} documents",
   },
+    page: "p. {{page}}",
+    manageTags: "Gérer les étiquettes",
+    manageTagsHint:
+      "Renommez une étiquette sur tous les documents d'un coup. Donnez-lui le nom d'une autre étiquette pour fusionner les deux.",
+    noTags: "Pas encore d'étiquettes.",
+    tagName: "Nom de l'étiquette",
+    merge: "Fusionner",
+    mergeHint: "#{{from}} sera fusionnée avec #{{to}}.",
+    removeTag: "Retirer",
+    removeTagNamed: "Retirer #{{tag}}",
+    deleteTagConfirm_one: "Retirer #{{tag}} de {{count}} document ? Le document reste.",
+    deleteTagConfirm_other: "Retirer #{{tag}} de {{count}} documents ? Les documents restent.",
   kinds: {
     contract: "Contrat",
     invoice: "Facture",

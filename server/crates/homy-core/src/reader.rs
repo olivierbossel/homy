@@ -1,0 +1,575 @@
+//! One reader for every file that comes in, whether through the Inbox, a chat or an upload to
+//! Documents. In order: HEIC becomes JPEG, a Swiss QR-bill gives exact payment data, the text comes
+//! from the PDF's text layer or from OCR (a local model when the household chose one), then the
+//! household's AI classifies the file and pulls out what the household needs.
+
+use crate::ai::{self, AiDefaults, Capability, Choice};
+use crate::error::{Error, Result};
+use crate::files::FileContent;
+use crate::models::Models;
+use crate::money;
+use crate::qrbill::{self, QrBill};
+use bytes::Bytes;
+use chrono::NaiveDate;
+use homy_ai::{Attachment, ExtractRequest};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// What the reader calls a personal photograph (not paperwork): it can go to Photos.
+pub const PHOTO_KIND: &str = "photo";
+/// Below this many characters, a file has no text worth the name (a photo, a blank scan).
+pub const MIN_TEXT: usize = 50;
+/// Pages of a scanned PDF that are read with OCR.
+const MAX_OCR_PAGES: usize = 30;
+/// Text kept from one file.
+const MAX_TEXT: usize = 200_000;
+/// Text sent to the AI to classify a file.
+const AI_TEXT: usize = 30_000;
+/// The household's most used tags offered to the AI.
+const KNOWN_TAGS: i64 = 100;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct Money {
+    #[serde(default)]
+    pub payee: String,
+    /// Amount in major units (e.g. 84.50); 0 when unknown.
+    #[serde(default)]
+    pub amount: f64,
+    #[serde(default)]
+    pub currency: String,
+    /// YYYY-MM-DD or empty.
+    #[serde(default)]
+    pub due_date: String,
+    #[serde(default)]
+    pub reference: String,
+    #[serde(default)]
+    pub iban: String,
+}
+
+/// What the reader found in a file.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct Extraction {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub title: String,
+    /// Who sent or issued it (a company, an office, a person), or empty.
+    #[serde(default)]
+    pub issuer: String,
+    /// Document date, YYYY-MM-DD or empty.
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub confidence: f32,
+    #[serde(default)]
+    pub money: Money,
+    /// Payment data comes from a Swiss QR-bill (exact, not guessed).
+    #[serde(default)]
+    pub qr_bill: bool,
+}
+
+impl Extraction {
+    pub fn date(&self) -> Option<NaiveDate> {
+        NaiveDate::parse_from_str(self.date.trim(), "%Y-%m-%d").ok()
+    }
+}
+
+/// Kinds the reader may answer: the document kinds plus `photo`.
+pub fn read_kinds() -> Vec<&'static str> {
+    crate::documents::KINDS
+        .iter()
+        .copied()
+        .chain([PHOTO_KIND])
+        .collect()
+}
+
+/// Who reads, for whom.
+pub struct Reader<'a> {
+    pub db: &'a PgPool,
+    pub defaults: &'a AiDefaults,
+    pub models: &'a Models,
+    pub household_id: Uuid,
+    /// Whose AI scan allowance the reading uses.
+    pub uploader: Option<Uuid>,
+}
+
+#[derive(Debug, Default)]
+pub struct Options {
+    /// Ask the household's AI to classify the file (within the uploader's allowance).
+    pub classify: bool,
+    /// Text already read from this file (for an image, an earlier transcription).
+    pub known_text: Option<String>,
+}
+
+/// What came out of reading a file.
+#[derive(Debug, Default)]
+pub struct Reading {
+    /// The file's text, page by page (one page for a file without pages).
+    pub pages: Vec<String>,
+    /// Pages are real pages (a PDF), so passages can name theirs.
+    pub paged: bool,
+    /// The AI's classification, the QR-bill, or both. `None` when neither was available.
+    pub extraction: Option<Extraction>,
+    /// Why the AI didn't read the file, to show the member.
+    pub note: Option<String>,
+}
+
+impl Reading {
+    pub fn text(&self) -> String {
+        self.pages
+            .iter()
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+}
+
+pub(crate) fn truncate(s: &str, max: usize) -> &str {
+    match s.char_indices().nth(max) {
+        Some((i, _)) => &s[..i],
+        None => s,
+    }
+}
+
+fn chars(pages: &[String]) -> usize {
+    pages.iter().map(|p| p.trim().chars().count()).sum()
+}
+
+/// The PDF's text layer, page by page.
+pub async fn pdf_pages(bytes: Bytes) -> Vec<String> {
+    tokio::task::spawn_blocking(move || pdf_extract::extract_text_from_mem_by_pages(&bytes).ok())
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// The PDF's whole text layer.
+pub async fn pdf_text(bytes: Bytes) -> String {
+    pdf_pages(bytes).await.join("\n")
+}
+
+/// A folder in the temp directory, removed when dropped.
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Render the first pages of a PDF as PNG images with poppler's `pdftoppm`. Blocking. Empty when
+/// the tool is missing or the PDF can't be rendered.
+fn render_pdf(bytes: &[u8], max_pages: usize) -> Vec<Vec<u8>> {
+    let dir = TempDir(std::env::temp_dir().join(format!("homy-pdf-{}", crate::new_id())));
+    if std::fs::create_dir_all(&dir.0).is_err() {
+        return Vec::new();
+    }
+    let input = dir.0.join("in.pdf");
+    if std::fs::write(&input, bytes).is_err() {
+        return Vec::new();
+    }
+    let ok = Command::new("pdftoppm")
+        .args(["-r", "200", "-png", "-l", &max_pages.to_string()])
+        .arg(&input)
+        .arg(dir.0.join("page"))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        tracing::warn!("pdftoppm failed or is not installed: scanned PDFs are not read locally");
+        return Vec::new();
+    }
+    let mut pages: Vec<PathBuf> = std::fs::read_dir(&dir.0)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "png"))
+                .collect()
+        })
+        .unwrap_or_default();
+    // page-01.png, page-02.png, … (zero-padded to the page count's width)
+    pages.sort();
+    pages
+        .iter()
+        .filter_map(|p| std::fs::read(Path::new(p)).ok())
+        .collect()
+}
+
+/// Read the text in one image with a local OCR model.
+async fn ocr_image(models: &Models, model_id: &str, bytes: Bytes, mime: String) -> Option<String> {
+    let spec = models.ready(model_id)?;
+    let img = tokio::task::spawn_blocking(move || {
+        let exif = crate::photos::read_exif(&bytes);
+        crate::photos::upright(&bytes, &mime, exif.as_ref())
+    })
+    .await
+    .ok()?;
+    let img = match img {
+        Ok(img) => img,
+        Err(e) => {
+            tracing::warn!("OCR skipped, the image can't be decoded: {e}");
+            return None;
+        }
+    };
+    match models.runtime.ocr(spec, &img).await {
+        Ok(page) => Some(page.text()),
+        Err(e) => {
+            tracing::warn!("OCR failed: {e}");
+            None
+        }
+    }
+}
+
+fn extraction_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "kind": { "type": "string", "enum": read_kinds() },
+            "title": { "type": "string", "description": "Short specific title in the document's language, e.g. \"Swisscom – December 2026\"" },
+            "issuer": { "type": "string", "description": "Who sent or issued it (company, office, person), or empty" },
+            "date": { "type": "string", "description": "Document date YYYY-MM-DD, or empty" },
+            "tags": { "type": "array", "items": { "type": "string" }, "description": "1-5 lowercase tags" },
+            "summary": { "type": "string", "description": "One sentence: what this is and what (if anything) the household must do" },
+            "text": { "type": "string", "description": "Full transcription of the text; empty when the text was given to you" },
+            "confidence": { "type": "number", "description": "0-1: how sure you are of kind and key fields" },
+            "money": {
+                "type": "object",
+                "description": "For invoices, bills and receipts; otherwise empty strings and 0",
+                "properties": {
+                    "payee": { "type": "string" },
+                    "amount": { "type": "number", "description": "Total to pay or paid, major units" },
+                    "currency": { "type": "string", "description": "ISO 4217, e.g. CHF" },
+                    "due_date": { "type": "string", "description": "YYYY-MM-DD or empty" },
+                    "reference": { "type": "string", "description": "Payment reference (QR/ESR/SCOR) or invoice number" },
+                    "iban": { "type": "string" }
+                },
+                "required": ["payee", "amount", "currency", "due_date", "reference", "iban"],
+                "additionalProperties": false
+            }
+        },
+        "required": ["kind", "title", "issuer", "date", "tags", "summary", "text", "confidence", "money"],
+        "additionalProperties": false
+    })
+}
+
+const SYSTEM: &str = "You sort a family's incoming paperwork (Switzerland/France, often French, \
+    German or English). Classify the file, transcribe it and pull out what the household needs: \
+    who it is from, dates and, for bills and receipts, the amount, currency, due date, payment \
+    reference and IBAN. Be honest in `confidence`: below 0.6 when the image is blurry or the kind \
+    is unclear. A personal photograph (people, places, a moment) rather than paperwork is kind \
+    `photo`, with a short title of what it shows.";
+
+/// Overlay exact QR-bill data on whatever the model read.
+pub fn apply_qr(x: &mut Extraction, q: &QrBill, ai_read: bool) {
+    x.kind = "invoice".into();
+    x.qr_bill = true;
+    if !q.creditor.is_empty() {
+        x.money.payee = q.creditor.clone();
+        if x.issuer.trim().is_empty() {
+            x.issuer = q.creditor.clone();
+        }
+    }
+    if let Some(minor) = q.amount_minor {
+        x.money.amount = minor as f64 / 10f64.powi(money::currency_digits(&q.currency) as i32);
+    }
+    x.money.currency = q.currency.clone();
+    x.money.iban = q.iban.clone();
+    if !q.reference.is_empty() {
+        x.money.reference = q.reference.clone();
+    }
+    if x.title.trim().is_empty() {
+        x.title = q.creditor.clone();
+    }
+    if x.summary.trim().is_empty() && !q.message.is_empty() {
+        x.summary = q.message.clone();
+    }
+    x.confidence = if ai_read { x.confidence.max(0.95) } else { 1.0 };
+}
+
+/// The household's most used document tags, for the AI to reuse.
+async fn known_tags(db: &PgPool, household_id: Uuid) -> Result<Vec<String>> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT t FROM documents d, unnest(d.tags) t WHERE d.household_id = $1
+         GROUP BY t ORDER BY count(*) DESC, t LIMIT $2",
+    )
+    .bind(household_id)
+    .bind(KNOWN_TAGS)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|(t,)| t).collect())
+}
+
+/// What the AI is given: the text when there is enough of it, otherwise the file itself.
+enum AiInput {
+    Text(String),
+    File(Attachment),
+}
+
+/// Turn HEIC into JPEG, which every reader understands.
+async fn readable(f: FileContent) -> FileContent {
+    if !crate::heif::is_heif(&f.mime) {
+        return f;
+    }
+    let bytes = f.bytes.clone();
+    match tokio::task::spawn_blocking(move || crate::heif::to_jpeg(&bytes)).await {
+        Ok(Ok(jpeg)) => FileContent {
+            bytes: Bytes::from(jpeg),
+            mime: "image/jpeg".into(),
+            ..f
+        },
+        Ok(Err(e)) => {
+            tracing::warn!("{e}");
+            f
+        }
+        Err(e) => {
+            tracing::warn!("{e}");
+            f
+        }
+    }
+}
+
+impl Reader<'_> {
+    /// Read a file. `Err` only for provider failures worth a retry.
+    pub async fn read(&self, f: FileContent, opts: Options) -> Result<Reading> {
+        let f = readable(f).await;
+        let image = f.mime.starts_with("image/") && !crate::heif::is_heif(&f.mime);
+        let pdf = f.mime == "application/pdf";
+
+        // A Swiss QR-bill gives exact payment data, with or without AI.
+        let qr = if image {
+            let bytes = f.bytes.clone();
+            tokio::task::spawn_blocking(move || qrbill::decode_image(&bytes))
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
+
+        let text_choice = ai::choice(
+            self.db,
+            self.household_id,
+            self.defaults,
+            self.models,
+            Capability::DocumentText,
+        )
+        .await?;
+        let local_ocr = match &text_choice {
+            Choice::Local(id) => Some(id.clone()),
+            _ => None,
+        };
+
+        // The text: the PDF's layer, text files as they are, OCR for images and scanned PDFs.
+        let mut reading = Reading::default();
+        if pdf {
+            reading.pages = pdf_pages(f.bytes.clone()).await;
+            reading.paged = true;
+            if chars(&reading.pages) < MIN_TEXT
+                && let Some(model) = &local_ocr
+            {
+                let bytes = f.bytes.clone();
+                let images = tokio::task::spawn_blocking(move || render_pdf(&bytes, MAX_OCR_PAGES))
+                    .await
+                    .unwrap_or_default();
+                let mut pages = Vec::new();
+                for png in images {
+                    let text = ocr_image(self.models, model, Bytes::from(png), "image/png".into())
+                        .await
+                        .unwrap_or_default();
+                    pages.push(text);
+                }
+                if chars(&pages) > chars(&reading.pages) {
+                    reading.pages = pages;
+                }
+            }
+        } else if f.mime.starts_with("text/") || f.mime == "application/json" {
+            reading.pages = vec![String::from_utf8_lossy(&f.bytes).into_owned()];
+        } else if let Some(t) = opts.known_text.filter(|t| !t.trim().is_empty()) {
+            reading.pages = vec![t];
+        } else if image
+            && let Some(model) = &local_ocr
+            && let Some(t) = ocr_image(self.models, model, f.bytes.clone(), f.mime.clone()).await
+        {
+            reading.pages = vec![t];
+        }
+        for p in &mut reading.pages {
+            *p = truncate(p.trim(), MAX_TEXT).to_string();
+        }
+
+        // The AI classifies, from the text when there is enough, else from the file (unless the
+        // household turned reading files with AI off).
+        let mut x: Option<Extraction> = None;
+        if opts.classify {
+            let mut provider =
+                ai::provider_if_ready(self.db, self.household_id, self.defaults).await?;
+            if provider.is_some()
+                && let Some(b) = ai::blocked(
+                    self.db,
+                    self.household_id,
+                    self.uploader,
+                    ai::UsageKind::Scan,
+                )
+                .await?
+            {
+                provider = None;
+                reading.note = Some(b.message());
+            }
+            let text = reading.text();
+            let input = if text.chars().count() >= MIN_TEXT {
+                Some(AiInput::Text(text))
+            } else if matches!(text_choice, Choice::Off) && !image {
+                None
+            } else if image || pdf {
+                Some(AiInput::File(Attachment::new(
+                    f.bytes.to_vec(),
+                    f.mime.clone(),
+                )))
+            } else {
+                None
+            };
+            match (provider, input) {
+                (Some(p), Some(input)) => {
+                    let tags = known_tags(self.db, self.household_id).await?;
+                    match self.classify(p.as_ref(), &f.filename, input, &tags).await {
+                        Ok(Ok((e, usage))) => {
+                            ai::record(
+                                self.db,
+                                self.household_id,
+                                self.uploader,
+                                ai::UsageKind::Scan,
+                                1,
+                                usage,
+                            )
+                            .await?;
+                            // The AI's transcription when nothing better was read.
+                            if chars(&reading.pages) < MIN_TEXT && !e.text.trim().is_empty() {
+                                reading.pages = vec![truncate(e.text.trim(), MAX_TEXT).to_string()];
+                                reading.paged = false;
+                            }
+                            x = Some(e);
+                        }
+                        Ok(Err(msg)) => reading.note = Some(msg),
+                        // With a QR-bill in hand, a provider outage is not worth a retry.
+                        Err(e) if qr.is_some() => {
+                            tracing::warn!("AI read failed, using the QR-bill only: {e}");
+                        }
+                        Err(e) => return Err(e),
+                    }
+                }
+                (None, _) => {}
+                (Some(_), None) => {
+                    reading.note = Some("This file type can't be read automatically.".into());
+                }
+            }
+        }
+        if let Some(q) = &qr {
+            let ai_read = x.is_some();
+            apply_qr(x.get_or_insert_with(Extraction::default), q, ai_read);
+        }
+        if let Some(e) = &mut x {
+            e.text = reading.text();
+        }
+        reading.extraction = x;
+        Ok(reading)
+    }
+
+    async fn classify(
+        &self,
+        provider: &dyn homy_ai::AiProvider,
+        filename: &str,
+        input: AiInput,
+        tags: &[String],
+    ) -> Result<std::result::Result<(Extraction, homy_ai::Usage), String>> {
+        let mut instructions = format!("File name: {filename}\n");
+        if !tags.is_empty() {
+            instructions.push_str(&format!(
+                "Tags the household already uses (prefer these when they fit): {}\n",
+                tags.join(", ")
+            ));
+        }
+        let mut attachments = Vec::new();
+        match input {
+            AiInput::Text(text) => instructions.push_str(&format!(
+                "Leave `text` empty. The file's text follows.\n\n{}",
+                truncate(&text, AI_TEXT)
+            )),
+            AiInput::File(a) => {
+                instructions.push_str("Transcribe all the text into `text`, then describe it.");
+                attachments.push(a);
+            }
+        }
+        let request = ExtractRequest {
+            system: SYSTEM.into(),
+            instructions,
+            schema: extraction_schema(),
+            attachments,
+        };
+        match provider.extract(&request).await {
+            Ok(out) => {
+                let mut x: Extraction = serde_json::from_value(out.value)
+                    .map_err(|e| Error::internal(format!("unexpected AI output: {e}")))?;
+                if !read_kinds().contains(&x.kind.as_str()) {
+                    x.kind = "other".into();
+                }
+                x.tags = crate::documents::normalize_tags(
+                    std::mem::take(&mut x.tags).into_iter().take(5),
+                );
+                x.confidence = x.confidence.clamp(0.0, 1.0);
+                x.money.currency = x.money.currency.trim().to_uppercase();
+                x.issuer = truncate(x.issuer.trim(), 200).to_string();
+                Ok(Ok((x, out.usage)))
+            }
+            Err(homy_ai::AiError::Unsupported(m)) => Ok(Err(m)),
+            Err(e) => Err(ai::ai_error(e)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn qr_bill_overlays_the_reading() {
+        let q = QrBill {
+            creditor: "Électricité Romande SA".into(),
+            creditor_address: String::new(),
+            reference_type: "QRR".into(),
+            amount_minor: Some(8450),
+            currency: "CHF".into(),
+            iban: "CH4431999123000889012".into(),
+            reference: "210000000003139471430009017".into(),
+            message: String::new(),
+        };
+        let mut x = Extraction::default();
+        apply_qr(&mut x, &q, false);
+        assert_eq!(x.kind, "invoice");
+        assert_eq!(x.issuer, "Électricité Romande SA");
+        assert!((x.money.amount - 84.5).abs() < 1e-9);
+        assert_eq!(x.confidence, 1.0);
+    }
+
+    #[test]
+    fn reading_joins_non_empty_pages() {
+        let r = Reading {
+            pages: vec!["Page one".into(), "  ".into(), "Page three".into()],
+            ..Default::default()
+        };
+        assert_eq!(r.text(), "Page one\n\nPage three");
+    }
+}

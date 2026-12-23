@@ -420,6 +420,7 @@ export const en = {
     capabilities: {
       chat: "Assistant and reading",
       embeddings: "Document search",
+      document_text: "Text in scans",
       photo_search: "Photo search",
       photo_tags: "Things and animals in photos",
       photo_captions: "Photo descriptions",
@@ -429,6 +430,8 @@ export const en = {
     capabilityHints: {
       chat: "Answers questions, reads bills and documents, sorts transactions.",
       embeddings: "Finds documents by meaning, not only by words.",
+      document_text:
+        "Reads the text in scans, photos of paper and scanned PDFs so you can search them. A model on this server keeps them at home.",
       photo_search: "Find photos by describing them: “dog on the beach”.",
       photo_tags: "Labels what photos show, to browse and search them.",
       photo_captions: "A sentence about each photo. Photos are sent to the provider.",
@@ -471,6 +474,7 @@ export const en = {
       image_search: "Photo search",
       tags: "Things and animals",
       documents: "Documents",
+      ocr: "Text in scans",
     },
   },
   admin: {
@@ -776,6 +780,18 @@ export const en = {
     count_one: "{{count}} document",
     count_other: "{{count}} documents",
   },
+    page: "p. {{page}}",
+    manageTags: "Manage tags",
+    manageTagsHint:
+      "Rename a tag on every document at once. Give it the name of another tag to merge the two.",
+    noTags: "No tags yet.",
+    tagName: "Tag name",
+    merge: "Merge",
+    mergeHint: "#{{from}} will be merged into #{{to}}.",
+    removeTag: "Remove",
+    removeTagNamed: "Remove #{{tag}}",
+    deleteTagConfirm_one: "Remove #{{tag}} from {{count}} document? The document stays.",
+    deleteTagConfirm_other: "Remove #{{tag}} from {{count}} documents? The documents stay.",
   kinds: {
     contract: "Contract",
     invoice: "Invoice",

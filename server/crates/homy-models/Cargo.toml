@@ -18,6 +18,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
+imageproc = { version = "0.25", default-features = false }
 
 [dev-dependencies]
 axum.workspace = true
