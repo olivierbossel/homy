@@ -76,7 +76,7 @@ test("back up this phone into albums, then free up space @mobile", async ({ brow
   expect(album.status).toBe(201);
   const page = await signedIn(browser, owner);
   await fakePhone(page, PHONE);
-  await page.goto("/settings?tab=devices");
+  await page.goto("/settings/devices");
 
   // Access, then turn it on: the whole library goes to the timeline.
   await expect(page.getByText("Let Homy see your photos")).toBeVisible();
@@ -131,7 +131,7 @@ test("turning backup off keeps the photos; signing out stops it", async ({ brows
   const { owner } = await household();
   const page = await signedIn(browser, owner);
   await fakePhone(page, PHONE);
-  await page.goto("/settings?tab=devices");
+  await page.goto("/settings/devices");
   await page.getByRole("button", { name: "Allow access" }).click();
   await page.getByRole("button", { name: "Turn on Phone backup" }).click();
   await expect(page.getByText(/^Up to date · Last backup/)).toBeVisible({ timeout: 15_000 });

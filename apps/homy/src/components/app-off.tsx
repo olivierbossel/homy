@@ -28,8 +28,8 @@ function AppOff({ id }: { id: AppId }) {
       <p className="text-muted-foreground">{t(owner ? "apps.off.owner" : "apps.off.member")}</p>
       {owner && (
         <Link
-          to="/settings"
-          search={{ tab: "apps" }}
+          to="/household/$section"
+          params={{ section: "apps" }}
           className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
         >
           {t("apps.off.openSettings")}

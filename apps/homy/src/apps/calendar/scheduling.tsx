@@ -28,13 +28,13 @@ import {
   Loader2,
   MailWarning,
   Plus,
-  Settings2,
   Video,
   X,
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { AppSettingsLink } from "@/components/app-settings-link";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { Group, Toggle } from "@/components/settings-fields";
 import { Badge } from "@/components/ui/badge";
@@ -49,13 +49,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { errorMessage } from "@/lib/errors";
 import { useOAuthSignIn } from "./external";
 
@@ -552,36 +545,11 @@ export function InvitationsPanel({ onOpen }: { onOpen: (ev: CalendarEvent) => vo
 
 // ---------------------------------------------------------------- settings
 
-/** The gear in the Calendar header: the household's meeting providers. A link with
- * `?open=settings` opens it. */
+/** The gear in the Calendar header: my Calendar preferences, in Settings. */
 export function CalendarSettingsButton({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(initiallyOpen);
-  useEffect(() => {
-    if (initiallyOpen) setOpen(true);
-  }, [initiallyOpen]);
   return (
-    <>
-      <Button
-        variant="outline"
-        className="size-11 shrink-0 rounded-full"
-        aria-label={t("calendar.settings.title")}
-        onClick={() => setOpen(true)}
-      >
-        <Settings2 />
-      </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
-          <SheetHeader className="border-b border-border p-6">
-            <SheetTitle>{t("calendar.settings.title")}</SheetTitle>
-            <SheetDescription>{t("calendar.settings.hint")}</SheetDescription>
-          </SheetHeader>
-          <div className="p-6">
-            <CalendarSettingsPanel />
-          </div>
-        </SheetContent>
-      </Sheet>
-    </>
+    <AppSettingsLink app="calendar" label={t("calendar.settings.title")} redirect={initiallyOpen} />
   );
 }
 
@@ -689,7 +657,6 @@ export function CalendarSettingsPanel() {
           onChange={(zoom) => set({ zoom })}
         />
       </Group>
-      <ZoomAccounts />
       <Group title={t("calendar.settings.email")}>
         <p className="text-sm text-muted-foreground">
           {providers?.email ? t("calendar.settings.emailOn") : t("calendar.settings.emailOff")}
@@ -699,14 +666,18 @@ export function CalendarSettingsPanel() {
   );
 }
 
-/** My Zoom connection (it has no calendars, so it is managed here). */
-function ZoomAccounts() {
+/** My Calendar preferences: my Zoom connection (it has no calendars, so it is managed here). */
+export function CalendarPreferencesPanel() {
   const { t } = useTranslation();
-  const zoom = (useCalendarAccounts().data ?? []).filter((a) => a.provider === "zoom");
+  const accounts = useCalendarAccounts().data;
+  const zoom = (accounts ?? []).filter((a) => a.provider === "zoom");
   const del = useDeleteCalendarAccount();
-  if (zoom.length === 0) return null;
+  if (!accounts) return null;
   return (
     <Group title={t("calendar.settings.zoomAccount")}>
+      {zoom.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t("calendar.settings.zoomNone")}</p>
+      )}
       {zoom.map((a) => (
         <div key={a.id} className="flex items-center justify-between gap-3">
           <span className="min-w-0 truncate text-sm">{a.display}</span>

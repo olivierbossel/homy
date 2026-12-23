@@ -111,26 +111,27 @@ test("the owner chooses the meeting providers; members can't", async ({ browser 
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const [ana] = members;
 
+  // Ana's gear opens her own Calendar settings; the household's providers are not hers.
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/calendar");
-  await anaPage.getByRole("button", { name: "Calendar settings" }).click();
-  const anaSettings = anaPage.getByRole("dialog", { name: "Calendar settings" });
-  await expect(
-    anaSettings.getByText("Only the owner and admins can change these settings."),
-  ).toBeVisible();
-  await expect(anaSettings.getByRole("switch", { name: "Jitsi Meet" })).toBeDisabled();
+  await anaPage.getByRole("link", { name: "Calendar settings" }).click();
+  await expect(anaPage).toHaveURL(/\/settings\/calendar$/);
+  await expect(anaPage.getByText(/No Zoom account connected/)).toBeVisible();
+  await expect(anaPage.getByRole("switch", { name: "Jitsi Meet" })).toHaveCount(0);
+  await anaPage.goto("/household/calendar");
+  await expect(anaPage).toHaveURL(/\/household\/general$/);
 
   const page = await signedIn(browser, owner);
-  await page.goto("/calendar");
-  await page.getByRole("button", { name: "Calendar settings" }).click();
-  const settings = page.getByRole("dialog", { name: "Calendar settings" });
+  await page.goto("/household/calendar");
+  const settings = page.locator("section", {
+    has: page.getByRole("heading", { level: 2, name: "Calendar" }),
+  });
   // This server has no Google, Microsoft or Zoom keys.
   await expect(settings.getByText(/Not set up on this server yet/).first()).toBeVisible();
   await settings.getByRole("switch", { name: "Jitsi Meet" }).click();
   await expect(page.getByText("Settings saved")).toBeVisible();
-  await page.keyboard.press("Escape");
 
-  await anaPage.reload();
+  await anaPage.goto("/calendar");
   await anaPage.getByRole("button", { name: "New event" }).first().click();
   await anaPage.getByRole("dialog").getByRole("button", { name: "Add meeting link" }).click();
   await expect(anaPage.getByRole("menuitem", { name: "Jitsi Meet" })).toHaveCount(0);

@@ -1,6 +1,7 @@
 import {
   type ChannelKind,
   formatDate,
+  isManager,
   type LinkCode,
   useChannelLinks,
   useChannels,
@@ -14,6 +15,7 @@ import {
   useSetTelegram,
   useSetWhatsapp,
 } from "@homy/core";
+import { Link } from "@tanstack/react-router";
 import { ExternalLink, Link2, Loader2, MessageCircle, Send, Unlink } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,32 +24,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
-import { CopyField, Section } from "./settings";
+import { CopyField, Section } from "./settings-ui";
 
 /** Telegram and WhatsApp: admins connect the household's bot/number, members link their chats. */
-export function ChannelSettings() {
+/** Household settings → Channels: the owner and admins connect the household's bot and number. */
+export function ChannelSetup() {
   const { t } = useTranslation();
   const status = useChannels();
-  const household = useCurrentHousehold();
-  const admin = household?.role !== "member";
   const tg = status.data?.telegram;
   const wa = status.data?.whatsapp;
   return (
     <div className="grid gap-4">
       <Section title="Telegram" hint={t("channels.telegramHint")}>
         {tg?.configured ? (
-          <div className="grid gap-6">
-            <Connected
-              label={t("channels.connectedAs", { name: `@${tg.username ?? "bot"}` })}
-              admin={admin}
-              channel="telegram"
-            />
-            <LinkMine channel="telegram" bot={tg.username ?? undefined} />
-          </div>
-        ) : admin ? (
-          <TelegramSetup />
+          <Connected
+            label={t("channels.connectedAs", { name: `@${tg.username ?? "bot"}` })}
+            channel="telegram"
+          />
         ) : (
-          <p className="text-sm text-muted-foreground">{t("channels.askAdmin")}</p>
+          <TelegramSetup />
         )}
       </Section>
       <Section title="WhatsApp" hint={t("channels.whatsappHint")}>
@@ -55,33 +50,53 @@ export function ChannelSettings() {
           <div className="grid gap-6">
             <Connected
               label={t("channels.connectedNumber", { id: wa.phone_number_id ?? "" })}
-              admin={admin}
               channel="whatsapp"
             />
-            {admin && wa.verify_token && (
-              <WebhookInfo path={wa.webhook_path} verify={wa.verify_token} />
-            )}
-            <LinkMine channel="whatsapp" />
+            {wa.verify_token && <WebhookInfo path={wa.webhook_path} verify={wa.verify_token} />}
           </div>
-        ) : admin ? (
-          <WhatsappSetup />
         ) : (
-          <p className="text-sm text-muted-foreground">{t("channels.askAdmin")}</p>
+          <WhatsappSetup />
         )}
       </Section>
     </div>
   );
 }
 
-function Connected({
-  label,
-  admin,
-  channel,
-}: {
-  label: string;
-  admin: boolean;
-  channel: ChannelKind;
-}) {
+/** Settings → Messaging: I link my own Telegram and WhatsApp chats to Homy. */
+export function MessagingSettings() {
+  const { t } = useTranslation();
+  const status = useChannels();
+  const manager = isManager(useCurrentHousehold()?.role);
+  const tg = status.data?.telegram;
+  const wa = status.data?.whatsapp;
+  const notSetUp = (
+    <p className="text-sm text-muted-foreground">
+      {manager ? (
+        <Link
+          to="/household/$section"
+          params={{ section: "channels" }}
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          {t("channels.setUpLink")}
+        </Link>
+      ) : (
+        t("channels.askAdmin")
+      )}
+    </p>
+  );
+  return (
+    <div className="grid gap-4">
+      <Section title="Telegram" hint={t("channels.telegramMineHint")}>
+        {tg?.configured ? <LinkMine channel="telegram" bot={tg.username ?? undefined} /> : notSetUp}
+      </Section>
+      <Section title="WhatsApp" hint={t("channels.whatsappMineHint")}>
+        {wa?.configured ? <LinkMine channel="whatsapp" /> : notSetUp}
+      </Section>
+    </div>
+  );
+}
+
+function Connected({ label, channel }: { label: string; channel: ChannelKind }) {
   const { t } = useTranslation();
   const removeTg = useRemoveTelegram();
   const removeWa = useRemoveWhatsapp();
@@ -90,19 +105,17 @@ function Connected({
     <div className="flex flex-wrap items-center gap-3">
       <span className="size-2 rounded-full bg-success" />
       <p className="flex-1 font-medium">{label}</p>
-      {admin && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="rounded-full text-destructive hover:text-destructive"
-          disabled={remove.isPending}
-          onClick={() => {
-            if (window.confirm(t("channels.disconnectConfirm"))) remove.mutate(undefined);
-          }}
-        >
-          {t("channels.disconnect")}
-        </Button>
-      )}
+      <Button
+        variant="outline"
+        size="sm"
+        className="rounded-full text-destructive hover:text-destructive"
+        disabled={remove.isPending}
+        onClick={() => {
+          if (window.confirm(t("channels.disconnectConfirm"))) remove.mutate(undefined);
+        }}
+      >
+        {t("channels.disconnect")}
+      </Button>
     </div>
   );
 }
@@ -236,13 +249,13 @@ function LinkMine({ channel, bot }: { channel: ChannelKind; bot?: string }) {
   const command = channel === "telegram" ? `/start ${code?.code}` : `link ${code?.code}`;
   if (allowed === false)
     return (
-      <div className="grid gap-1 border-t border-border pt-6">
+      <div className="grid gap-1">
         <p className="font-medium">{t("channels.yourChats")}</p>
         <p className="text-sm text-muted-foreground">{t("channels.offForYou")}</p>
       </div>
     );
   return (
-    <div className="grid gap-4 border-t border-border pt-6">
+    <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-medium">{t("channels.yourChats")}</p>

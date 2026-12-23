@@ -98,43 +98,41 @@ test("the household's filing settings are for admins; each member keeps their ow
   await indexed(owner.token, later.id);
 
   const page = await signedIn(browser, owner);
-  await page.goto("/documents?open=settings");
-  const settings = page.getByRole("dialog", { name: "Documents settings" });
-  await expect(settings.getByRole("tab", { name: "Household" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await page.goto("/household/documents");
+  const settings = page.locator("section", {
+    has: page.getByRole("heading", { level: 2, name: "Documents" }),
+  });
   await settings.getByRole("combobox", { name: "Organise documents" }).click();
   await page.getByRole("option", { name: "By year only" }).click();
   await expect(page.getByText("Documents settings saved")).toBeVisible();
   await settings.getByRole("button", { name: "File unfiled documents" }).click();
   await expect(page.getByText("1 document filed")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.goto("/documents");
   await expect(tree(page).getByRole("button", { name: /^2026/ })).toBeVisible();
 
-  // Ana reads the household's settings but can't change them.
+  // The household's Documents settings are not Ana's, and the server agrees.
   const anaPage = await signedIn(browser, ana);
-  await anaPage.goto("/documents");
-  await anaPage.getByRole("button", { name: "Documents settings" }).click();
-  const anaSettings = anaPage.getByRole("dialog", { name: "Documents settings" });
-  await anaSettings.getByRole("tab", { name: "Household" }).click();
-  await expect(
-    anaSettings.getByText("Only the owner and admins change these settings."),
-  ).toBeVisible();
-  await expect(anaSettings.getByRole("combobox", { name: "Organise documents" })).toBeDisabled();
+  await anaPage.goto("/household/documents");
+  await expect(anaPage).toHaveURL(/\/household\/general$/);
   const r = await api("PUT", "/api/documents/settings", ana.token, {
     ...(await api("GET", "/api/documents/settings", ana.token)).json,
     warn_duplicates: false,
   });
   expect(r.status).toBe(403);
 
-  // Her own preferences: no folder tree, and her chat documents wait in her Inbox.
-  await anaSettings.getByRole("tab", { name: "Me" }).click();
+  // Her own preferences, from the gear: no folder tree, and her chat documents wait in her Inbox.
+  await anaPage.goto("/documents");
+  await anaPage.getByRole("link", { name: "Documents settings" }).click();
+  await expect(anaPage).toHaveURL(/\/settings\/documents$/);
+  const anaSettings = anaPage.locator("section", {
+    has: anaPage.getByRole("heading", { level: 2, name: "Documents" }),
+  });
   await anaSettings.getByRole("switch", { name: "Show the folder tree" }).click();
   await expect(anaPage.getByText("Preferences saved")).toBeVisible();
   await anaSettings.getByRole("combobox", { name: "Documents I send to the assistant" }).click();
   await anaPage.getByRole("option", { name: "Always wait in my Inbox" }).click();
-  await anaPage.keyboard.press("Escape");
+  await expect(anaPage.getByText("Preferences saved").first()).toBeVisible();
+  await anaPage.goto("/documents");
   await expect(tree(anaPage)).toHaveCount(0);
   await expect(anaPage.getByRole("button", { name: "Folders" })).toBeVisible();
   const prefs = await api("GET", "/api/documents/preferences", ana.token);

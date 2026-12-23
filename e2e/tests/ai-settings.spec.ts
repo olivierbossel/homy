@@ -30,7 +30,7 @@ test("the owner adds a provider, uses it for the assistant, then removes it", as
   try {
     const { owner, members } = await household([{ name: "Ana Keller" }]);
     const page = await signedIn(browser, owner);
-    await page.goto("/settings?tab=ai");
+    await page.goto("/household/ai");
     await expect(page.getByText("No provider yet.", { exact: false })).toBeVisible();
 
     await page.getByRole("button", { name: "Add a provider" }).click();
@@ -66,13 +66,10 @@ test("the owner adds a provider, uses it for the assistant, then removes it", as
       expect(option === "Off" || option.endsWith("on this server"), option).toBe(true);
     await page.keyboard.press("Escape");
 
-    // A member sees the choices without being able to change them.
+    // AI settings are not a plain member's: their household page has no AI section.
     const ana = await signedIn(browser, members[0]);
-    await ana.goto("/settings?tab=ai");
-    await expect(ana.getByRole("combobox", { name: "Assistant and reading" })).toContainText(
-      "Basement GPU · test",
-    );
-    await expect(ana.getByRole("combobox", { name: "Assistant and reading" })).toBeDisabled();
+    await ana.goto("/household/ai");
+    await expect(ana).toHaveURL(/\/household\/general$/);
     await expect(ana.getByRole("button", { name: "Test Basement GPU" })).toHaveCount(0);
 
     // Removing it puts the assistant back on the server default.

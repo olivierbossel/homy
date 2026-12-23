@@ -87,11 +87,23 @@ export async function openPhotos(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Photos" })).toBeVisible();
 }
 
-/** Open the Photos settings sheet on a tab: my preferences or the household's settings. */
+/** The Photos section of Settings (mine) or of Household settings. */
+export const photoSettingsSection = (page: Page) =>
+  page.locator("section", { has: page.getByRole("heading", { level: 2, name: "Photos" }) });
+
+/**
+ * Open Photos settings: my preferences (through the gear on the Photos page) or the household's
+ * settings (Household settings → Photos). Back on the Photos page with `openPhotos`.
+ */
 export async function openPhotoSettings(page: Page, tab: "For me" | "Household" = "For me") {
-  await page.getByRole("button", { name: "Photos settings" }).click();
-  const sheet = page.getByRole("dialog", { name: "Photos settings" });
-  await expect(sheet).toBeVisible();
-  await sheet.getByRole("tab", { name: tab }).click();
-  return sheet;
+  if (tab === "For me") {
+    await page.getByRole("link", { name: "Photos settings" }).click();
+    await expect(page).toHaveURL(/\/settings\/photos$/);
+  } else {
+    await page.goto("/household/photos");
+    await expect(page).toHaveURL(/\/household\/photos$/);
+  }
+  const section = photoSettingsSection(page);
+  await expect(section).toBeVisible();
+  return section;
 }

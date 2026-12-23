@@ -284,19 +284,20 @@ test("settings: right click a member, a phone and a storage", async ({ browser }
   const page = await signedIn(browser, owner);
 
   // Members: remove one.
-  await page.goto("/settings?tab=members");
+  await page.goto("/household/members");
   await page.getByText(ana.email).click({ button: "right" });
   await menu(page).getByRole("menuitem", { name: "Remove" }).click();
   await expect(page.getByText(ana.email)).toHaveCount(0);
   // Nothing to do on yourself: no menu.
   await page
-    .getByRole("tabpanel", { name: "Members" })
+    .getByRole("listitem")
+    .filter({ hasText: owner.email })
     .getByText(owner.email)
     .click({ button: "right" });
   await expect(menu(page)).toHaveCount(0);
 
   // Phones: forget one, after confirming.
-  await page.goto("/settings?tab=devices");
+  await page.goto("/settings/devices");
   await page.getByText("Nora's iPhone").click({ button: "right" });
   await menu(page).getByRole("menuitem", { name: "Forget" }).click();
   await page
@@ -316,7 +317,7 @@ test("settings: right click a member, a phone and a storage", async ({ browser }
     settings: { kind: "folder", path: dir },
   });
   expect(r.status, JSON.stringify(r.json)).toBe(201);
-  await page.goto("/settings?tab=storage");
+  await page.goto("/household/storage");
   await page.getByText("Attic disk", { exact: true }).click({ button: "right" });
   await menu(page).getByRole("menuitem", { name: "Test now" }).click();
   await expect(page.getByTestId("storage-status")).toHaveText("Connected");

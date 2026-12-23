@@ -31,8 +31,8 @@ import { errorMessage } from "@/lib/errors";
 import { saveLanguage } from "@/lib/language";
 import { type ThemeMode, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { Section } from "./settings";
 import { Meter } from "./settings-member";
+import { Section } from "./settings-ui";
 
 const LANGUAGE_LABELS: Record<Language, string> = { en: "English", fr: "Français" };
 
@@ -65,8 +65,8 @@ export function PreferencesSync() {
   return null;
 }
 
-/** Settings → My account: my preferences and my usage this month. */
-export function AccountSettings() {
+/** Settings → Preferences: language, theme, time zone and where my files go. */
+export function PreferencesSettings() {
   const { t, i18n } = useTranslation();
   const { mode, setMode } = useTheme();
   const prefs = usePreferences();
@@ -77,82 +77,78 @@ export function AccountSettings() {
     update.mutate(body, { onError: (e) => toast.error(errorMessage(e, t)) });
 
   return (
-    <div className="grid gap-4">
-      <Section title={t("account.preferences")} hint={t("account.preferencesHint")}>
-        <div className="grid gap-6 sm:grid-cols-2">
-          <Field label={t("settings.language")}>
-            <Select
-              value={i18n.language}
-              onValueChange={(v) => {
-                void i18n.changeLanguage(v);
-                saveLanguage(v as Language);
-                save({ language: v });
-              }}
-            >
-              <SelectTrigger className="h-11 rounded-xl">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {languages.map((l) => (
-                  <SelectItem key={l} value={l}>
-                    {LANGUAGE_LABELS[l]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label={t("settings.theme")}>
-            <Select
-              value={mode}
-              onValueChange={(v) => {
-                setMode(v as ThemeMode);
-                save({ theme: v });
-              }}
-            >
-              <SelectTrigger className="h-11 rounded-xl">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="light">{t("settings.themeLight")}</SelectItem>
-                <SelectItem value="dark">{t("settings.themeDark")}</SelectItem>
-                <SelectItem value="system">{t("settings.themeSystem")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label={t("account.timeZone")}>
-            <Select value={tz} onValueChange={(v) => save({ time_zone: v })}>
-              <SelectTrigger className="h-11 rounded-xl">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-72">
-                {zones.map((z) => (
-                  <SelectItem key={z} value={z}>
-                    {z.replaceAll("_", " ")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label={t("account.defaultSpace")}>
-            <Select
-              value={prefs?.default_space === "mine" ? "mine" : "family"}
-              onValueChange={(v) => save({ default_space: v })}
-            >
-              <SelectTrigger className="h-11 rounded-xl">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="family">{t("spaces.family")}</SelectItem>
-                <SelectItem value="mine">{t("spaces.mine")}</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">{t("account.defaultSpaceHint")}</p>
-          </Field>
-        </div>
-      </Section>
-      <Digest />
-      <MyUsage />
-    </div>
+    <Section title={t("account.preferences")} hint={t("account.preferencesHint")}>
+      <div className="grid gap-6 sm:grid-cols-2">
+        <Field label={t("settings.language")}>
+          <Select
+            value={i18n.language}
+            onValueChange={(v) => {
+              void i18n.changeLanguage(v);
+              saveLanguage(v as Language);
+              save({ language: v });
+            }}
+          >
+            <SelectTrigger className="h-11 rounded-xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {languages.map((l) => (
+                <SelectItem key={l} value={l}>
+                  {LANGUAGE_LABELS[l]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label={t("settings.theme")}>
+          <Select
+            value={mode}
+            onValueChange={(v) => {
+              setMode(v as ThemeMode);
+              save({ theme: v });
+            }}
+          >
+            <SelectTrigger className="h-11 rounded-xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="light">{t("settings.themeLight")}</SelectItem>
+              <SelectItem value="dark">{t("settings.themeDark")}</SelectItem>
+              <SelectItem value="system">{t("settings.themeSystem")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label={t("account.timeZone")}>
+          <Select value={tz} onValueChange={(v) => save({ time_zone: v })}>
+            <SelectTrigger className="h-11 rounded-xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="max-h-72">
+              {zones.map((z) => (
+                <SelectItem key={z} value={z}>
+                  {z.replaceAll("_", " ")}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label={t("account.defaultSpace")}>
+          <Select
+            value={prefs?.default_space === "mine" ? "mine" : "family"}
+            onValueChange={(v) => save({ default_space: v })}
+          >
+            <SelectTrigger className="h-11 rounded-xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="family">{t("spaces.family")}</SelectItem>
+              <SelectItem value="mine">{t("spaces.mine")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">{t("account.defaultSpaceHint")}</p>
+        </Field>
+      </div>
+    </Section>
   );
 }
 
@@ -165,7 +161,8 @@ function weekdays(locale: string): string[] {
   );
 }
 
-function Digest() {
+/** Settings → Digest. */
+export function DigestSettings() {
   const { t, i18n } = useTranslation();
   const digest = useDigest();
   const preview = useDigestPreview();
@@ -325,7 +322,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function MyUsage() {
+/** Settings → Usage: my storage and AI use this month. */
+export function UsageSettings() {
   const { t, i18n } = useTranslation();
   const u = useMyUsage().data;
   const owner = useMe().data?.role === "owner";

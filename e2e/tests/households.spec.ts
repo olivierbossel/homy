@@ -66,12 +66,12 @@ test("a member joins a second household with a code, then leaves it", async ({ b
 
   // The owner can't leave: they're its only owner.
   const ownerPage = await signedIn(browser, owner);
-  await ownerPage.goto("/settings");
+  await ownerPage.goto("/household/general");
   const ownerDanger = ownerPage.getByRole("region", { name: "Danger zone" });
   await expect(ownerDanger.getByText(/You're its only owner/)).toBeVisible();
   await expect(ownerDanger.getByRole("button", { name: "Leave household" })).toBeDisabled();
 
-  await page.goto("/settings");
+  await page.goto("/household/general");
   const danger = page.getByRole("region", { name: "Danger zone" });
   await expect(danger.getByRole("button", { name: "Delete household" })).toHaveCount(0);
   await danger.getByRole("button", { name: "Leave household" }).click();
@@ -100,7 +100,7 @@ test("the owner deletes a household; a member left with none can join another", 
   await expect(switcher(anaPage, "Keller")).toBeVisible();
 
   const page = await signedIn(browser, owner);
-  await page.goto("/settings");
+  await page.goto("/household/general");
   await page
     .getByRole("region", { name: "Danger zone" })
     .getByRole("button", { name: "Delete household" })

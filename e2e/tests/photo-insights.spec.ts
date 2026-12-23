@@ -82,7 +82,7 @@ test("a provider describes photos; search finds them by what they show, in Frenc
 
     // The owner turns tags and captions on in Settings → AI; the photo already there is analysed.
     const page = await signedIn(browser, owner);
-    await page.goto("/settings?tab=ai");
+    await page.goto("/household/ai");
     for (const name of ["Things and animals in photos", "Photo descriptions"]) {
       await page.getByRole("combobox", { name }).click();
       await page.getByRole("option", { name: /Ollama/ }).click();
@@ -167,16 +167,17 @@ test("duplicates: keep the best and delete the others", async ({ browser }) => {
   expect(left.sort()).toEqual(["big.png", "other.png"]);
 });
 
-test("only the owner deletes face data; members see the progress", async ({ browser }) => {
+test("only the owner deletes face data; admins see the progress", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const [ana] = members;
+  await api("PATCH", `/api/households/current/members/${ana.id}`, owner.token, { role: "admin" });
   await useFaces(owner);
   await addPhoto(owner, "a.png", ORANGE);
   await addPhoto(owner, "b.png", ORANGE);
   await analysed(owner);
 
   const member = await signedIn(browser, ana);
-  await member.goto("/settings?tab=ai");
+  await member.goto("/household/ai");
   const memberSection = member.locator("section", {
     has: member.getByRole("heading", { name: "Photo analysis" }),
   });
@@ -185,7 +186,7 @@ test("only the owner deletes face data; members see the progress", async ({ brow
   await expect(memberSection.getByRole("button", { name: "Delete face data" })).toHaveCount(0);
 
   const page = await signedIn(browser, owner);
-  await page.goto("/settings?tab=ai");
+  await page.goto("/household/ai");
   const section = page.locator("section", {
     has: page.getByRole("heading", { name: "Photo analysis" }),
   });

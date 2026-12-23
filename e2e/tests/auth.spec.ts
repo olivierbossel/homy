@@ -77,7 +77,7 @@ test("a member joins the household with an invite code", async ({ browser }) => 
     [API_URL, owner.token],
   );
   const ownerPage = await ownerCtx.newPage();
-  await ownerPage.goto("/settings?tab=members");
+  await ownerPage.goto("/household/members");
   await ownerPage.getByRole("button", { name: "Invite someone" }).click();
   await expect(ownerPage.getByText(/Share this code/)).toBeVisible();
   const code = (await ownerPage.locator("code").first().textContent())?.trim() ?? "";

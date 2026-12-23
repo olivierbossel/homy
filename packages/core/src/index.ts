@@ -34,5 +34,6 @@ export * from "./i18n";
 export * from "./provider";
 export * from "./schemas";
 export * from "./session";
+export * from "./settings";
 export * from "./spaces";
 export * from "./storage";

@@ -16,15 +16,14 @@ test("a member gets a one-time code to link their WhatsApp", async ({ browser })
   await connectWhatsapp(owner);
 
   const page = await signedIn(browser, members[0]);
-  await page.goto("/settings?tab=channels");
+  await page.goto("/settings/messaging");
   const whatsapp = page.locator("section", {
     has: page.getByRole("heading", { name: "WhatsApp" }),
   });
   const telegram = page.locator("section", {
     has: page.getByRole("heading", { name: "Telegram" }),
   });
-  await expect(whatsapp.getByText("Connected · number id 1098765432")).toBeVisible();
-  // Members cannot disconnect it, nor set up Telegram.
+  // Messaging holds my own chats only: nothing to disconnect or set up there.
   await expect(whatsapp.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
   await expect(telegram.getByText(/^Not connected yet/)).toBeVisible();
   await expect(telegram.getByLabel("Bot token")).toHaveCount(0);
@@ -48,14 +47,22 @@ test("a member gets a one-time code to link their WhatsApp", async ({ browser })
 test("the owner sets up a channel; a member is asked to wait for an admin", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const ownerPage = await signedIn(browser, owner);
-  await ownerPage.goto("/settings?tab=channels");
+  await ownerPage.goto("/household/channels");
   await expect(ownerPage.getByLabel("Bot token")).toBeVisible();
   await expect(ownerPage.getByLabel("Phone number ID")).toBeVisible();
+  // The owner's own Messaging page points to the setup.
+  await ownerPage.goto("/settings/messaging");
+  await expect(
+    ownerPage.getByRole("link", { name: /Set it up in Household settings/ }),
+  ).toHaveCount(2);
 
   const page = await signedIn(browser, members[0]);
-  await page.goto("/settings?tab=channels");
+  await page.goto("/settings/messaging");
   await expect(page.getByText(/^Not connected yet/)).toHaveCount(2);
   await expect(page.getByRole("button", { name: /^Link my/ })).toHaveCount(0);
+  // Setting up the household's channels is not theirs.
+  await page.goto("/household/channels");
+  await expect(page).toHaveURL(/\/household\/general$/);
 });
 
 test("a member whose channels are turned off is told so and cannot get a code", async ({
@@ -70,7 +77,7 @@ test("a member whose channels are turned off is told so and cannot get a code", 
   expect(off.status, JSON.stringify(off.json)).toBe(200);
 
   const page = await signedIn(browser, ana);
-  await page.goto("/settings?tab=channels");
+  await page.goto("/settings/messaging");
   const whatsapp = page.locator("section", {
     has: page.getByRole("heading", { name: "WhatsApp" }),
   });

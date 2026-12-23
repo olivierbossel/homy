@@ -1,7 +1,7 @@
 import { FileText } from "lucide-react";
 import type { AppManifest } from "@/lib/modules";
 import { DocumentsPage } from "./page";
-import { DocumentSettingsPanel } from "./settings";
+import { DocumentPreferencesPanel, DocumentSettingsPanel } from "./settings";
 
 export const manifest: AppManifest = {
   id: "documents",
@@ -9,4 +9,5 @@ export const manifest: AppManifest = {
   icon: FileText,
   Page: DocumentsPage,
   settings: DocumentSettingsPanel,
+  preferences: DocumentPreferencesPanel,
 };

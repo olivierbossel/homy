@@ -39,7 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
-import { Section } from "./settings";
+import { Section } from "./settings-ui";
 
 const LOOKBACK = [0, 7, 30, 90] as const;
 

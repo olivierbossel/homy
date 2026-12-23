@@ -1,6 +1,7 @@
 import { Images } from "lucide-react";
 import type { AppManifest } from "@/lib/modules";
 import { PhotosPage } from "./page";
+import { PhotoPreferencesPanel } from "./preferences";
 import { PhotoSettingsPanel } from "./settings";
 import { PhotosToday } from "./today";
 
@@ -11,4 +12,5 @@ export const manifest: AppManifest = {
   Page: PhotosPage,
   today: { title: "photos.today", Widget: PhotosToday },
   settings: PhotoSettingsPanel,
+  preferences: PhotoPreferencesPanel,
 };

@@ -384,7 +384,10 @@ export function AssistantSheet() {
                   className="w-fit rounded-full"
                   onClick={() => {
                     setOpen(false);
-                    void navigate({ to: "/settings", search: { tab: "ai" } as never });
+                    void navigate({
+                      to: "/household/$section",
+                      params: { section: "ai" },
+                    });
                   }}
                 >
                   {t("assistant.openSettings")}

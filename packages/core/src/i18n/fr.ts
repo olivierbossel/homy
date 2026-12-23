@@ -18,6 +18,7 @@ export const fr: Messages = {
     photos: "Photos",
     chores: "Tâches",
     settings: "Réglages",
+    householdSettings: "Réglages du foyer",
     more: "Plus",
     assistant: "Demander à Homy",
   },
@@ -51,7 +52,10 @@ export const fr: Messages = {
     disconnect: "Déconnecter",
     disconnectConfirm:
       "Déconnecter ce canal ? Les chats reliés ne fonctionneront plus jusqu'à la reconnexion.",
-    askAdmin: "Pas encore connecté. Un admin du foyer peut le configurer ici.",
+    askAdmin: "Pas encore connecté. Le propriétaire ou un admin du foyer le configure.",
+    setUpLink: "Pas encore connecté. Configurez-le dans Réglages du foyer → Canaux.",
+    telegramMineHint: "Reliez votre chat Telegram pour parler à Homy en votre nom.",
+    whatsappMineHint: "Reliez votre numéro WhatsApp pour parler à Homy en votre nom.",
     tgStep1: "Dans Telegram, ouvrez @BotFather et envoyez /newbot.",
     tgStep2: "Choisissez un nom, par exemple « Homy Dupont ».",
     tgStep3: "Copiez le jeton qu'il vous donne et collez-le ci-dessous.",
@@ -181,6 +185,19 @@ export const fr: Messages = {
     account: "Mon compte",
     apps: "Apps",
     title: "Réglages",
+    householdTitle: "Réglages du foyer",
+    youHint: "Vous seul les voyez et les modifiez.",
+    householdHint: "Ils s'appliquent à tout le foyer {{name}}.",
+    inApps: "Dans les apps",
+    general: "Général",
+    digest: "Résumé",
+    usage: "Utilisation",
+    messaging: "Messagerie",
+    readOnly: "Seuls le propriétaire et les admins peuvent modifier ceci.",
+    appHouseholdLink: "Réglages {{app}} pour tout le foyer",
+    appYouLink: "Vos préférences {{app}}",
+    appYouHint: "Rien que pour vous, sur tous vos appareils.",
+    appHouseholdHint: "Pour tout le foyer.",
     household: "Foyer",
     householdName: "Nom",
     currency: "Devise par défaut",
@@ -469,7 +486,7 @@ export const fr: Messages = {
   },
   models: {
     title: "Modèles",
-    hint: "Des modèles ouverts qui tournent sur ce serveur : les photos qu'ils analysent ne le quittent jamais. Les foyers choisissent parmi ceux téléchargés dans Réglages → IA.",
+    hint: "Des modèles ouverts qui tournent sur ce serveur : les photos qu'ils analysent ne le quittent jamais. Les foyers choisissent parmi ceux téléchargés dans Réglages du foyer → IA.",
     disk: "{{size}} sur ce serveur",
     size: "{{size}} à télécharger",
     download: "Télécharger",
@@ -714,7 +731,7 @@ export const fr: Messages = {
     sent_one: "Envoyé dans votre chat",
     sent_other: "Envoyé dans {{count}} chats",
     needsChat:
-      "Les résumés arrivent dans Telegram ou WhatsApp. Reliez d’abord un chat dans Réglages → Canaux.",
+      "Les résumés arrivent dans Telegram ou WhatsApp. Reliez d’abord un chat dans Réglages → Messagerie.",
     channelsOff:
       "Les apps de chat sont désactivées pour vous. Le propriétaire du foyer peut les activer.",
     saved: "Résumé enregistré",
@@ -1765,6 +1782,8 @@ export const fr: Messages = {
       emailOff:
         "L’e-mail n’est pas configuré sur ce serveur : seuls les membres du foyer reçoivent les invitations (dans Homy). Définissez HOMY_SMTP_URL pour envoyer des e-mails.",
       zoomAccount: "Compte Zoom",
+      zoomNone:
+        "Aucun compte Zoom connecté. Ajoutez une réunion Zoom à un événement pour connecter le vôtre.",
       disconnect: "Déconnecter",
     },
     feed: {
@@ -1961,7 +1980,7 @@ export const fr: Messages = {
     viewEvents: "Événements",
     viewDuplicates: "Doublons",
     peopleOff:
-      "Homy peut reconnaître les personnes sur vos photos avec un modèle de visages qui tourne sur ce serveur. Un administrateur l’active dans Réglages → IA.",
+      "Homy peut reconnaître les personnes sur vos photos avec un modèle de visages qui tourne sur ce serveur. Un administrateur l’active dans Réglages du foyer → IA.",
     peopleWaiting:
       "Pas encore de personnes. Elles apparaissent ici à mesure que les photos sont analysées.",
     unnamed: "Ajouter un nom",
@@ -2103,7 +2122,7 @@ export const fr: Messages = {
     contentSearch: "Recherche par contenu",
     contentSearchHint: "Trouver les photos par ce qu'elles montrent, même sans étiquettes.",
     uses: "Utilise {{model}}",
-    noModel: "Choisissez un modèle dans Réglages → IA",
+    noModel: "Choisissez un modèle dans Réglages du foyer → IA",
     organising: "Organisation",
     places: "Lieux",
     placesHint:

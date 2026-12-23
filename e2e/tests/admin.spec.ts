@@ -126,7 +126,7 @@ test("the admin downloads a model, a household uses it, and deleting it turns th
   await expect(page.getByText(/Tiny CLIP ran in \d+ ms/)).toBeVisible();
 
   // The admin's own household picks it for photo search.
-  await page.goto("/settings?tab=ai");
+  await page.goto("/household/ai");
   const search = page.getByRole("combobox", { name: "Photo search" });
   await search.click();
   await page.getByRole("option", { name: "Tiny CLIP · on this server" }).click();
@@ -146,7 +146,7 @@ test("the admin downloads a model, a household uses it, and deleting it turns th
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(row.getByRole("button", { name: "Download" })).toBeVisible();
 
-  await page.goto("/settings?tab=ai");
+  await page.goto("/household/ai");
   await expect(page.getByRole("combobox", { name: "Photo search" })).toContainText("Off");
 });
 
@@ -184,7 +184,7 @@ test("the admin sets up Google sign-in for email addresses; members then see it"
   });
   expect(r.status).toBe(403);
   const member = await signedIn(browser, owner);
-  await member.goto("/settings?tab=email");
+  await member.goto("/settings/email");
   await member.getByRole("button", { name: "Add an address" }).click();
   await expect(member.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(member.getByRole("button", { name: "Sign in with Microsoft" })).toHaveCount(0);

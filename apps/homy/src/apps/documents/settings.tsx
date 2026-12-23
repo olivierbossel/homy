@@ -12,79 +12,25 @@ import {
   useSetDocumentPreferences,
   useSetDocumentSettings,
 } from "@homy/core";
-import { FolderTree, Loader2, Settings2 } from "lucide-react";
+import { FolderTree, Loader2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { AppSettingsLink } from "@/components/app-settings-link";
 import { Choice, Group, NumberField, Toggle } from "@/components/settings-fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
-
-type Tab = "me" | "household";
 
 /** The household's choice of scan colour, in the member's list. */
 const HOUSEHOLD = "household";
 /** What a member types to keep a kind out of folders (an empty rule on the server). */
 const NO_FOLDER = "-";
 
-/** The gear in the Documents header and the sheet it opens, on my preferences. A link with
- * `?open=settings` opens it on the household's settings. */
+/** The gear in the Documents header: my Documents preferences, in Settings. */
 export function DocumentSettingsButton({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(initiallyOpen);
-  const [tab, setTab] = useState<Tab>(initiallyOpen ? "household" : "me");
-  useEffect(() => {
-    if (initiallyOpen) {
-      setTab("household");
-      setOpen(true);
-    }
-  }, [initiallyOpen]);
-  return (
-    <>
-      <Button
-        variant="outline"
-        className="size-11 shrink-0 rounded-full"
-        aria-label={t("docs.settings")}
-        onClick={() => {
-          setTab("me");
-          setOpen(true);
-        }}
-      >
-        <Settings2 />
-      </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
-          <SheetHeader className="border-b border-border p-6">
-            <SheetTitle>{t("docs.settings")}</SheetTitle>
-            <SheetDescription>
-              {tab === "me" ? t("docSettings.meHint") : t("docSettings.householdHint")}
-            </SheetDescription>
-          </SheetHeader>
-          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-6 p-6">
-            <TabsList className="w-full">
-              <TabsTrigger value="me">{t("docSettings.tabMe")}</TabsTrigger>
-              <TabsTrigger value="household">{t("docSettings.tabHousehold")}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="me">
-              <DocumentPreferencesPanel />
-            </TabsContent>
-            <TabsContent value="household">
-              <DocumentSettingsPanel />
-            </TabsContent>
-          </Tabs>
-        </SheetContent>
-      </Sheet>
-    </>
-  );
+  return <AppSettingsLink app="documents" label={t("docs.settings")} redirect={initiallyOpen} />;
 }
 
 /** The household's Documents settings: the owner and admins change them, others read them. */

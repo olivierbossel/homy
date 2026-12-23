@@ -23,8 +23,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/errors";
-import { Section } from "./settings";
 import { ThisPhone } from "./settings-phone";
+import { Section } from "./settings-ui";
 
 /** The member's phones that back up photos, with how each one stands. */
 export function DeviceSettings() {
