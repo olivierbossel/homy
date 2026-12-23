@@ -1,7 +1,7 @@
 //! Background job handlers.
 
 use crate::state::AppState;
-use homy_core::{accounts, documents, inbox, photos, storage::place};
+use homy_core::{accounts, documents, inbox, mailboxes, photos, storage::place};
 use homy_jobs::{Job, Worker};
 use uuid::Uuid;
 
@@ -57,6 +57,23 @@ pub fn worker(state: &AppState) -> Worker {
                         let _ = inbox::mark_failed(&s.db, id, &e.to_string()).await;
                     }
                     result.map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(mailboxes::POLL_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "mailbox_id")?;
+                    mailboxes::poll(&s.db, &s.storage, s.config.max_upload_bytes, id)
+                        .await
+                        .map(|c| {
+                            if c.read > 0 {
+                                tracing::info!(mailbox = %id, read = c.read, picked = c.picked, "mail checked");
+                            }
+                        })
+                        .map_err(|e| e.to_string())
                 }
             }
         })

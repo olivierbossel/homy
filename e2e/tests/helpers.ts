@@ -1,8 +1,8 @@
 import zlib from "node:zlib";
 import { type Browser, expect, type Page } from "@playwright/test";
-import { API_URL, TELEGRAM_URL } from "../playwright.config";
+import { API_URL, IMAP_PORT, TELEGRAM_URL } from "../playwright.config";
 
-export { API_URL, TELEGRAM_URL };
+export { API_URL, IMAP_PORT, TELEGRAM_URL };
 
 export const PASSWORD = "correct horse battery";
 
@@ -244,4 +244,46 @@ export async function useOllama(token: string, url: string): Promise<string> {
     expect(c.status, JSON.stringify(c.json)).toBe(200);
   }
   return r.json.id;
+}
+
+/** Deliver a message to `user`'s mailbox on the e2e fake IMAP server (password "app-pass"). */
+export async function deliverMail(user: string, raw: string, date?: Date) {
+  const r = await fetch(`${TELEGRAM_URL}/e2e/imap/deliver`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ user, raw, date: date?.toISOString() }),
+  });
+  expect(r.status).toBe(200);
+}
+
+/** A message from `from`, with a small PDF named `filename` when given. */
+export function mailWithPdf(from: string, subject: string, filename?: string): string {
+  const id = `${Date.now()}${Math.random().toString(36).slice(2)}`;
+  const pdf = Buffer.from("%PDF-1.4\n%%EOF\n").toString("base64");
+  return [
+    `From: ${from}`,
+    "To: me@mail.test",
+    `Subject: ${subject}`,
+    `Message-ID: <${id}@mail.test>`,
+    `Date: ${new Date().toUTCString()}`,
+    "MIME-Version: 1.0",
+    'Content-Type: multipart/mixed; boundary="b"',
+    "",
+    "--b",
+    "Content-Type: text/plain",
+    "",
+    "Hello",
+    ...(filename
+      ? [
+          "--b",
+          `Content-Type: application/pdf; name="${filename}"`,
+          `Content-Disposition: attachment; filename="${filename}"`,
+          "Content-Transfer-Encoding: base64",
+          "",
+          pdf,
+        ]
+      : []),
+    "--b--",
+    "",
+  ].join("\r\n");
 }

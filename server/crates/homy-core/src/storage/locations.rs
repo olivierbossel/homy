@@ -503,7 +503,7 @@ pub async fn get(db: &PgPool, stores: &Stores, household_id: Uuid, id: Uuid) -> 
     Ok(to_location(row, stores.key()))
 }
 
-fn is_private(ip: IpAddr) -> bool {
+pub(crate) fn is_private(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
             let o = v4.octets();

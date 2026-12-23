@@ -3,6 +3,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createTcpServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -91,6 +92,17 @@ createServer(async (req, res) => {
     queued.set(token, [...(queued.get(token) ?? []), update]);
     return reply(200, { ok: true });
   }
+  if (url.pathname === "/e2e/imap/deliver") {
+    const { user, raw, date } = await readJson(req);
+    const box = mailboxes.get(user) ?? [];
+    box.push({
+      uid: box.length + 1,
+      raw: Buffer.from(raw, "utf8"),
+      date: date ?? new Date().toISOString(),
+    });
+    mailboxes.set(user, box);
+    return reply(200, { uid: box.length });
+  }
   if (url.pathname === "/e2e/sent") {
     const chat = url.searchParams.get("chat_id");
     return reply(
@@ -125,6 +137,90 @@ createServer(async (req, res) => {
       return reply(200, { ok: true, result: true });
   }
 }).listen(telegramPort, "127.0.0.1");
+
+// A fake IMAP server (plain TCP): any user logs in with the password "app-pass"; tests deliver
+// mail with POST /e2e/imap/deliver {user, raw, date?} on the fake Telegram server above.
+const imapPort = Number(process.env.E2E_IMAP_PORT ?? "8792");
+const mailboxes = new Map(); // user -> [{uid, raw, date}]
+const imapDate = (d) => {
+  const m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const [dd, mon, yyyy] = d.split("-");
+  return new Date(Date.UTC(Number(yyyy), m.indexOf(mon), Number(dd)));
+};
+createTcpServer((sock) => {
+  let user = null;
+  let buf = "";
+  sock.write("* OK [CAPABILITY IMAP4rev1] fake ready\r\n");
+  sock.on("error", () => {});
+  sock.on("data", (chunk) => {
+    buf += chunk.toString("utf8");
+    let i = buf.indexOf("\r\n");
+    while (i >= 0) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      i = buf.indexOf("\r\n");
+      const [tag, cmd = "", ...rest] = line.split(" ");
+      const args = rest.join(" ");
+      const ok = (pre = "") => sock.write(`${pre}${tag} OK done\r\n`);
+      const box = () => mailboxes.get(user) ?? [];
+      switch (cmd.toUpperCase()) {
+        case "CAPABILITY":
+          ok("* CAPABILITY IMAP4rev1\r\n");
+          break;
+        case "LOGIN": {
+          const [u, p] = args.split(" ").map((s) => s.replace(/^"|"$/g, ""));
+          if (p === "app-pass") {
+            user = u;
+            ok();
+          } else sock.write(`${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`);
+          break;
+        }
+        case "SELECT": {
+          const b = box();
+          ok(
+            `* ${b.length} EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 1] ok\r\n* OK [UIDNEXT ${b.length + 1}] ok\r\n`,
+          );
+          break;
+        }
+        case "UID": {
+          const [sub, ...q] = rest;
+          const b = box();
+          if (sub.toUpperCase() === "SEARCH") {
+            let uids;
+            if (q[0] === "UID") {
+              const from = Number(q[1].split(":")[0]);
+              uids = b.filter((m) => m.uid >= from).map((m) => m.uid);
+              if (!uids.length && b.length) uids = [b.at(-1).uid];
+            } else if (q[0] === "SINCE") {
+              const since = imapDate(q[1]);
+              uids = b.filter((m) => new Date(m.date) >= since).map((m) => m.uid);
+            } else uids = b.map((m) => m.uid);
+            ok(`* SEARCH${uids.map((u) => ` ${u}`).join("")}\r\n`);
+          } else if (sub.toUpperCase() === "FETCH") {
+            const uid = Number(q[0]);
+            const idx = b.findIndex((m) => m.uid === uid);
+            if (idx >= 0) {
+              const m = b[idx];
+              sock.write(`* ${idx + 1} FETCH (UID ${uid} BODY[] {${m.raw.length}}\r\n`);
+              sock.write(m.raw);
+              sock.write(")\r\n");
+            }
+            ok();
+          } else sock.write(`${tag} BAD unknown\r\n`);
+          break;
+        }
+        case "LOGOUT":
+          sock.end(`* BYE\r\n${tag} OK done\r\n`);
+          break;
+        case "NOOP":
+          ok();
+          break;
+        default:
+          sock.write(`${tag} BAD unknown\r\n`);
+      }
+    }
+  });
+}).listen(imapPort, "127.0.0.1");
 
 const storageRoot = join(root, "e2e", ".data", "storages");
 mkdirSync(storageRoot, { recursive: true });

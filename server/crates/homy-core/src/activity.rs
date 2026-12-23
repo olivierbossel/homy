@@ -29,6 +29,7 @@ pub const KINDS: &[(&str, Option<AppId>)] = &[
     ("storage.place", None),
     ("storage.import_scan", None),
     ("storage.delete", None),
+    (crate::mailboxes::POLL_JOB, None),
 ];
 
 /// How long finished jobs stay in the history.
@@ -375,6 +376,7 @@ mod tests {
             crate::storage::place::PLACE_JOB,
             crate::storage::place::DELETE_JOB,
             crate::storage::import::SCAN_JOB,
+            crate::mailboxes::POLL_JOB,
         ] {
             assert!(
                 KINDS.iter().any(|(k, _)| *k == kind),

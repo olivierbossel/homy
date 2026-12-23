@@ -68,6 +68,7 @@ import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
 import { ChannelSettings } from "./settings-channels";
 import { DeviceSettings } from "./settings-devices";
+import { EmailSettings } from "./settings-email";
 import { MemberSheet, Meter } from "./settings-member";
 import { StorageSettings } from "./settings-storage";
 
@@ -94,6 +95,7 @@ export function SettingsPage() {
               "apps",
               "members",
               "channels",
+              "email",
               "categories",
               "storage",
               "activity",
@@ -125,6 +127,9 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="channels">
           <ChannelSettings />
+        </TabsContent>
+        <TabsContent value="email">
+          <EmailSettings />
         </TabsContent>
         <TabsContent value="categories">
           <CategorySettings />

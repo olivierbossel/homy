@@ -10,6 +10,7 @@ pub mod health;
 pub mod households;
 pub mod inbox;
 pub mod instance;
+pub mod mailboxes;
 pub mod members;
 pub mod storage;
 pub mod upload;

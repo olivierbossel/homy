@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+pub mod fake_imap;
 use axum::{Router, body::Body, http::Request};
 use homy_api::{app, config::Config, state::AppState};
 use http_body_util::BodyExt;

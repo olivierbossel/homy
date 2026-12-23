@@ -33,6 +33,9 @@ pub struct Config {
     /// `HOMY_JOB_RETRY_SECS`: how long a failed job waits before its first retry (default 30);
     /// each next retry waits twice as long, up to an hour.
     pub job_retry: std::time::Duration,
+    /// `HOMY_PUBLIC_URL`: the address people reach Homy at, for sign-in redirects (Google,
+    /// Microsoft). Unset: the request's own origin.
+    pub public_url: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -153,6 +156,7 @@ impl Config {
             },
             model_catalog: non_empty("HOMY_MODEL_CATALOG").map(PathBuf::from),
             job_retry: std::time::Duration::from_secs(job_retry_secs),
+            public_url: non_empty("HOMY_PUBLIC_URL").map(|u| u.trim_end_matches('/').to_string()),
         })
     }
 }

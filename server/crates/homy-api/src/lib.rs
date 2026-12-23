@@ -64,6 +64,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::uploads::router())
         .merge(routes::assistant::router())
         .merge(routes::channels::router())
+        .merge(routes::mailboxes::router())
 }
 
 fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
@@ -123,6 +124,10 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/channels/whatsapp/{household}/webhook",
             get(routes::channels::whatsapp_verify).post(routes::channels::whatsapp_event),
+        )
+        .route(
+            "/api/mailboxes/oauth/callback",
+            get(routes::mailboxes::mailbox_sign_in_callback),
         )
         .route(
             "/mcp",

@@ -12,6 +12,12 @@ pnpm e2e -- --project=mobile
 
 - `scripts/start-api.mjs` creates the `homy_e2e` database if missing and runs the API on it with
   sign-up on and AI off. A server already listening on 8790 is reused (outside CI).
+- Next to the API it runs a fake Telegram Bot API (`E2E_TELEGRAM_PORT`, 8791) and a fake IMAP
+  server (`E2E_IMAP_PORT`, 8792; any user, password `app-pass`). `deliverMail()` in
+  `tests/helpers.ts` puts a message in a user's mailbox.
+- Running next to another checkout: give it its own ports and database, e.g.
+  `E2E_API_PORT=8890 E2E_TELEGRAM_PORT=8891 E2E_IMAP_PORT=8892 E2E_APP_URL=http://localhost:7520
+  E2E_DATABASE_URL=postgres://…/homy_e2e_other`, and start the app with `vite --port 7520`.
 - Each test makes its own household with `household()` in `tests/helpers.ts`, so tests never share
   data and can run in parallel. Seed with the API helpers, then act in the UI as a member with
   `signedIn()`.

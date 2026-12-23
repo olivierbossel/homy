@@ -1,0 +1,196 @@
+//! A tiny IMAP server for tests: one user, one folder, plain TCP on 127.0.0.1. It speaks just what
+//! Homy uses: LOGIN, SELECT, UID SEARCH (UID n:* and SINCE), UID FETCH BODY.PEEK[], LOGOUT.
+#![allow(dead_code)]
+
+use chrono::NaiveDate;
+use std::sync::{Arc, Mutex};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::TcpListener,
+};
+
+#[derive(Clone)]
+struct Mail {
+    uid: u32,
+    date: NaiveDate,
+    raw: Vec<u8>,
+}
+
+#[derive(Clone)]
+pub struct FakeImap {
+    pub port: u16,
+    pub user: String,
+    pub password: String,
+    mails: Arc<Mutex<Vec<Mail>>>,
+    validity: Arc<Mutex<u32>>,
+}
+
+impl FakeImap {
+    pub async fn start(user: &str, password: &str) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let me = FakeImap {
+            port: listener.local_addr().unwrap().port(),
+            user: user.into(),
+            password: password.into(),
+            mails: Arc::default(),
+            validity: Arc::new(Mutex::new(1)),
+        };
+        let server = me.clone();
+        tokio::spawn(async move {
+            while let Ok((sock, _)) = listener.accept().await {
+                let s = server.clone();
+                tokio::spawn(async move {
+                    let _ = s.serve(sock).await;
+                });
+            }
+        });
+        me
+    }
+
+    /// Deliver a message received on `date`.
+    pub fn deliver(&self, raw: Vec<u8>, date: NaiveDate) -> u32 {
+        let mut mails = self.mails.lock().unwrap();
+        let uid = mails.last().map_or(1, |m| m.uid + 1);
+        mails.push(Mail { uid, date, raw });
+        uid
+    }
+
+    /// Rebuild the folder: new UIDVALIDITY.
+    pub fn rebuild(&self) {
+        *self.validity.lock().unwrap() += 1;
+    }
+
+    async fn serve(&self, sock: tokio::net::TcpStream) -> std::io::Result<()> {
+        let (r, mut w) = sock.into_split();
+        let mut lines = BufReader::new(r).lines();
+        w.write_all(b"* OK [CAPABILITY IMAP4rev1] fake ready\r\n")
+            .await?;
+        let mut authed = false;
+        while let Some(line) = lines.next_line().await? {
+            let (tag, rest) = line.split_once(' ').unwrap_or((&line, ""));
+            let (cmd, args) = rest.split_once(' ').unwrap_or((rest, ""));
+            let mut out = Vec::new();
+            match cmd.to_uppercase().as_str() {
+                "CAPABILITY" => out.extend(b"* CAPABILITY IMAP4rev1\r\n"),
+                "LOGIN" => {
+                    let parts: Vec<String> = args
+                        .split(' ')
+                        .map(|p| p.trim_matches('"').replace("\\\"", "\""))
+                        .collect();
+                    if parts.len() == 2 && parts[0] == self.user && parts[1] == self.password {
+                        authed = true;
+                    } else {
+                        w.write_all(
+                            format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n")
+                                .as_bytes(),
+                        )
+                        .await?;
+                        continue;
+                    }
+                }
+                "SELECT" if authed => {
+                    let mails = self.mails.lock().unwrap().clone();
+                    let next = mails.last().map_or(1, |m| m.uid + 1);
+                    let v = *self.validity.lock().unwrap();
+                    out.extend(
+                        format!(
+                            "* {} EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen)\r\n* OK [UIDVALIDITY {v}] ok\r\n* OK [UIDNEXT {next}] ok\r\n",
+                            mails.len()
+                        )
+                        .as_bytes(),
+                    );
+                }
+                "UID" if authed => {
+                    let (sub, q) = args.split_once(' ').unwrap_or((args, ""));
+                    let mails = self.mails.lock().unwrap().clone();
+                    match sub.to_uppercase().as_str() {
+                        "SEARCH" => {
+                            let q = q.trim();
+                            let uids: Vec<u32> = if let Some(range) = q.strip_prefix("UID ") {
+                                let from: u32 = range.trim_end_matches(":*").parse().unwrap_or(1);
+                                let found: Vec<u32> =
+                                    mails.iter().map(|m| m.uid).filter(|u| *u >= from).collect();
+                                // Like real servers: `n:*` past the end matches the newest.
+                                if found.is_empty() {
+                                    mails.last().map(|m| vec![m.uid]).unwrap_or_default()
+                                } else {
+                                    found
+                                }
+                            } else if let Some(d) = q.strip_prefix("SINCE ") {
+                                let since = NaiveDate::parse_from_str(d, "%d-%b-%Y").unwrap();
+                                mails
+                                    .iter()
+                                    .filter(|m| m.date >= since)
+                                    .map(|m| m.uid)
+                                    .collect()
+                            } else {
+                                mails.iter().map(|m| m.uid).collect()
+                            };
+                            let list: Vec<String> = uids.iter().map(u32::to_string).collect();
+                            out.extend(
+                                format!("* SEARCH {}\r\n", list.join(" "))
+                                    .trim_end()
+                                    .as_bytes(),
+                            );
+                            out.extend(b"\r\n");
+                        }
+                        "FETCH" => {
+                            let uid: u32 = q.split(' ').next().unwrap_or("0").parse().unwrap_or(0);
+                            if let Some((seq, m)) =
+                                mails.iter().enumerate().find(|(_, m)| m.uid == uid)
+                            {
+                                out.extend(
+                                    format!(
+                                        "* {} FETCH (UID {} BODY[] {{{}}}\r\n",
+                                        seq + 1,
+                                        m.uid,
+                                        m.raw.len()
+                                    )
+                                    .as_bytes(),
+                                );
+                                out.extend(&m.raw);
+                                out.extend(b")\r\n");
+                            }
+                        }
+                        _ => {
+                            w.write_all(format!("{tag} BAD unknown\r\n").as_bytes())
+                                .await?;
+                            continue;
+                        }
+                    }
+                }
+                "LOGOUT" => {
+                    w.write_all(format!("* BYE\r\n{tag} OK done\r\n").as_bytes())
+                        .await?;
+                    return Ok(());
+                }
+                "NOOP" => {}
+                _ => {
+                    w.write_all(format!("{tag} BAD unknown\r\n").as_bytes())
+                        .await?;
+                    continue;
+                }
+            }
+            out.extend(format!("{tag} OK done\r\n").as_bytes());
+            w.write_all(&out).await?;
+        }
+        Ok(())
+    }
+}
+
+/// A message from `from` with a PDF attachment `filename` (or none).
+pub fn mail(id: &str, from: &str, subject: &str, filename: Option<&str>) -> Vec<u8> {
+    let mut m = format!(
+        "From: {from}\r\nTo: me@example.com\r\nSubject: {subject}\r\nMessage-ID: <{id}@example.com>\r\n\
+         Date: Tue, 22 Dec 2026 10:00:00 +0100\r\nMIME-Version: 1.0\r\n\
+         Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHello\r\n"
+    );
+    if let Some(f) = filename {
+        m.push_str(&format!(
+            "--b\r\nContent-Type: application/pdf; name=\"{f}\"\r\nContent-Disposition: attachment; filename=\"{f}\"\r\n\
+             Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQKJSVFT0YK\r\n"
+        ));
+    }
+    m.push_str("--b--\r\n");
+    m.into_bytes()
+}

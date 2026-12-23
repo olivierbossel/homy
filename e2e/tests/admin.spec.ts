@@ -155,3 +155,40 @@ test("only installation admins see Models", async () => {
   const r = await api("GET", "/api/instance/models", owner.token);
   expect(r.status).toBe(403);
 });
+
+test("the admin sets up Google sign-in for email addresses; members then see it", async ({
+  browser,
+}) => {
+  const page = await signedIn(browser, adminMember());
+  await page.goto("/admin");
+  await page.getByRole("tab", { name: "Settings" }).click();
+  const panel = page.locator("section", {
+    has: page.getByRole("heading", { name: "Email sign-in" }),
+  });
+  await expect(panel.getByTestId("redirect-uri")).toHaveText(/\/api\/mailboxes\/oauth\/callback$/);
+  const google = panel.locator("form", { has: page.getByRole("heading", { name: "Google" }) });
+  await expect(google).toContainText("Not set up");
+  await google.getByLabel("Client id").fill("e2e-client.apps.googleusercontent.com");
+  await google.getByLabel("Client secret").fill("e2e-secret");
+  await google.getByRole("button", { name: "Save" }).click();
+  await expect(google).toContainText("Set up · e2e-client.apps.googleusercontent.com");
+  // The secret is never sent back.
+  const settings = await api("GET", "/api/instance/mail-sign-in", adminToken);
+  expect(JSON.stringify(settings.json)).not.toContain("e2e-secret");
+
+  // A member can't change it, and now sees "Sign in with Google".
+  const { owner } = await household();
+  const r = await api("PUT", "/api/instance/mail-sign-in/google", owner.token, {
+    client_id: "x",
+    client_secret: "y",
+  });
+  expect(r.status).toBe(403);
+  const member = await signedIn(browser, owner);
+  await member.goto("/settings?tab=email");
+  await member.getByRole("button", { name: "Add an address" }).click();
+  await expect(member.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await expect(member.getByRole("button", { name: "Sign in with Microsoft" })).toHaveCount(0);
+
+  await google.getByRole("button", { name: "Remove" }).click();
+  await expect(google).toContainText("Not set up");
+});
