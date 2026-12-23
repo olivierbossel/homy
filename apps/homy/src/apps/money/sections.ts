@@ -1,5 +1,14 @@
 /** The parts of Money, each at `/money/<section>`; the overview is `/money`. */
-export const MONEY_SECTIONS = ["accounts", "budget", "bills", "recurring", "companies"] as const;
+export const MONEY_SECTIONS = [
+  "accounts",
+  "budget",
+  "bills",
+  "recurring",
+  "goals",
+  "shared",
+  "taxes",
+  "companies",
+] as const;
 export type MoneySection = (typeof MONEY_SECTIONS)[number];
 
 /** Where each part of Money lives. */

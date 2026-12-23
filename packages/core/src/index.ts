@@ -14,6 +14,7 @@ export * from "./apps/invoices";
 export * from "./apps/merchants";
 export * from "./apps/phone-backup";
 export * from "./apps/photos";
+export * from "./apps/planning";
 export * from "./apps/shopping";
 export * from "./apps/subscriptions";
 export * from "./format";

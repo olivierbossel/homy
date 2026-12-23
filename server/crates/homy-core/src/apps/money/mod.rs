@@ -3,8 +3,13 @@
 //! `apps::subscriptions`); this module joins them for the registry.
 
 pub mod bank;
+pub mod goals;
 pub mod insights;
 pub mod merchants;
+pub mod networth;
+pub mod report_pdf;
+pub mod shared;
+pub mod tax;
 pub mod tools;
 
 use super::{accounts, budget, invoices, subscriptions};

@@ -136,7 +136,7 @@ fn text_op(t: &TextBox, scale: f32, h: f32) -> Vec<u8> {
 }
 
 /// Text in WinAnsiEncoding (Latin-1 plus a few typographic signs); other characters become `?`.
-fn win_ansi(s: &str) -> Vec<u8> {
+pub(crate) fn win_ansi(s: &str) -> Vec<u8> {
     s.chars()
         .map(|c| match c {
             '€' => 0x80,

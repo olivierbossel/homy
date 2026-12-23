@@ -27,6 +27,9 @@ import { MoneyHeader, useMoneySection } from "./header";
 import { AlertsCard, ForecastCard, ReviewCard } from "./insights";
 import { InvoicesPage } from "./invoices/page";
 import { InvoicesToday } from "./invoices/today";
+import { GoalsPage } from "./planning/goals";
+import { SharedPage } from "./planning/shared";
+import { TaxesPage } from "./planning/taxes";
 import { moneyPath } from "./sections";
 import { SubscriptionsPage } from "./subscriptions/page";
 
@@ -42,6 +45,12 @@ export function MoneyPage() {
       return <InvoicesPage />;
     case "recurring":
       return <SubscriptionsPage />;
+    case "goals":
+      return <GoalsPage />;
+    case "shared":
+      return <SharedPage />;
+    case "taxes":
+      return <TaxesPage />;
     case "companies":
       return <CompaniesPage />;
     default:

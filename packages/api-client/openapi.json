@@ -7179,6 +7179,198 @@
         }
       }
     },
+    "/api/money/goals": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The savings goals the member sees: the Family's and their own.",
+        "operationId": "list_goals",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Goal"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "operationId": "create_goal",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGoal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/goals/{id}": {
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "operationId": "delete_goal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "money"
+        ],
+        "operationId": "update_goal",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGoal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/net-worth": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Net worth at the end of each month, from the balances banks stated.",
+        "operationId": "net_worth",
+        "parameters": [
+          {
+            "name": "months",
+            "in": "query",
+            "description": "How many months to show, this one included (default 12).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetWorth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/money/review": {
       "get": {
         "tags": [
@@ -7253,6 +7445,306 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MoneySettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/shared": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Who owes whom, the payments that settle it, and the latest shared expenses.",
+        "operationId": "shared_summary",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedSummary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Record an expense paid for others, split equally or by exact shares.",
+        "operationId": "create_shared_expense",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSharedExpense"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedExpense"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/shared/settle": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Record a payment from one member to another.",
+        "operationId": "settle_shared",
+        "parameters": [
+          {
+            "name": "today",
+            "in": "query",
+            "description": "The client's local date (defaults to today in UTC).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSettlement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedExpense"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/shared/{id}": {
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Delete an expense or a settlement: whoever recorded or paid it, the owner and admins.",
+        "operationId": "delete_shared_expense",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/money/tax": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The tax year: payments by group, year-end balances and documents. Indicative only.",
+        "operationId": "tax_report",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "description": "Defaults to last year.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "description": "`en` or `fr`, for the notice and the exports.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/tax/countries": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The countries the tax-year help knows, their regions and groups.",
+        "operationId": "tax_countries",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaxCountry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/tax/export": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The tax year as a CSV or PDF file, the notice included.",
+        "operationId": "export_tax_report",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`csv` (default) or `pdf`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/tax/settings": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "The household's tax country and region.",
+        "operationId": "tax_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Set the household's tax country and region (owner and admins).",
+        "operationId": "set_tax_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettings"
                 }
               }
             }
@@ -11038,6 +11530,52 @@
           }
         }
       },
+      "AccountWorth": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "currency"
+        ],
+        "properties": {
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`None` until the account has a balance."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "Activity": {
         "type": "object",
         "description": "The household's background work.",
@@ -13056,6 +13594,22 @@
           }
         ]
       },
+      "CurrencyTotal": {
+        "type": "object",
+        "required": [
+          "currency",
+          "total_minor"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "total_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Decision": {
         "type": "object",
         "required": [
@@ -14736,6 +15290,110 @@
               "type": "string"
             },
             "description": "Assets the phone no longer has (it freed them)."
+          }
+        }
+      },
+      "Goal": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "space",
+          "target_minor",
+          "currency",
+          "saved_minor",
+          "percent",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account the money is kept in, when the viewer sees it."
+          },
+          "account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "monthly_needed_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What still has to go in each month to reach the target on time; `None` without a date or\nonce reached."
+          },
+          "months_left": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Whole months left until the target date (0 in its own month, negative once past)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Share of the target reached, 0–100."
+          },
+          "saved_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date of the account balance the progress comes from."
+          },
+          "saved_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is saved: the account's latest balance, or the amount members entered."
+          },
+          "space": {
+            "$ref": "#/components/schemas/Space",
+            "description": "Mine (the member's own goal) or Family."
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "target_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -16668,6 +17326,32 @@
           }
         }
       },
+      "MemberBalance": {
+        "type": "object",
+        "description": "What a member is owed (positive) or owes (negative), in one currency.",
+        "required": [
+          "user_id",
+          "name",
+          "currency",
+          "net_minor"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "net_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "MemberPolicy": {
         "type": "object",
         "description": "What the owner lets a member use.",
@@ -17390,6 +18074,87 @@
           }
         }
       },
+      "NetWorth": {
+        "type": "object",
+        "required": [
+          "series",
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountWorth"
+            },
+            "description": "Each account's latest balance, as it counts (loans negative)."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetWorthSeries"
+            },
+            "description": "One line per currency, the household's first."
+          }
+        }
+      },
+      "NetWorthPoint": {
+        "type": "object",
+        "required": [
+          "month",
+          "total_minor",
+          "assets_minor",
+          "debts_minor"
+        ],
+        "properties": {
+          "assets_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "debts_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`."
+          },
+          "total_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NetWorthSeries": {
+        "type": "object",
+        "required": [
+          "currency",
+          "points",
+          "total_minor",
+          "change_minor"
+        ],
+        "properties": {
+          "change_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Change since the first month shown."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetWorthPoint"
+            },
+            "description": "Oldest month first."
+          },
+          "total_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Today's total: the latest point."
+          }
+        }
+      },
       "NewAccount": {
         "type": "object",
         "required": [
@@ -17951,6 +18716,62 @@
           }
         }
       },
+      "NewGoal": {
+        "type": "object",
+        "required": [
+          "name",
+          "target_minor"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to the linked account's currency, else the household's."
+          },
+          "name": {
+            "type": "string"
+          },
+          "saved_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Saved so far, for a goal without an account."
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space",
+                "description": "Defaults to Family."
+              }
+            ]
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "target_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "NewGuest": {
         "type": "object",
         "required": [
@@ -18250,6 +19071,111 @@
           },
           "pattern": {
             "type": "string"
+          }
+        }
+      },
+      "NewSettlement": {
+        "type": "object",
+        "required": [
+          "to",
+          "amount_minor"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who pays; defaults to the member recording it."
+          },
+          "to": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "NewSharedExpense": {
+        "type": "object",
+        "properties": {
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Defaults to what the transaction paid."
+          },
+          "booked_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to the transaction's payee or description."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Split equally between these members (defaults to every member of the household)."
+          },
+          "paid_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Defaults to the member recording it."
+          },
+          "shares": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ShareInput"
+            },
+            "description": "Or exact shares, which must add up to the amount."
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Record it from a bank transaction the member sees."
           }
         }
       },
@@ -20047,6 +20973,181 @@
           }
         }
       },
+      "Settlement": {
+        "type": "object",
+        "description": "A payment that settles the balances: `from` pays `to`.",
+        "required": [
+          "from",
+          "from_name",
+          "to",
+          "to_name",
+          "amount_minor",
+          "currency"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from_name": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to_name": {
+            "type": "string"
+          }
+        }
+      },
+      "Share": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "share_minor"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "share_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ShareInput": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "share_minor"
+        ],
+        "properties": {
+          "share_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SharedExpense": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "description",
+          "amount_minor",
+          "currency",
+          "booked_on",
+          "paid_by",
+          "paid_by_name",
+          "shares",
+          "created_at"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`expense` or `settlement`."
+          },
+          "paid_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paid_by_name": {
+            "type": "string"
+          },
+          "shares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Share"
+            }
+          },
+          "transaction_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The bank transaction it was recorded from, when the viewer sees it."
+          }
+        }
+      },
+      "SharedSummary": {
+        "type": "object",
+        "required": [
+          "balances",
+          "settle",
+          "expenses"
+        ],
+        "properties": {
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberBalance"
+            },
+            "description": "Members with a balance that is not zero."
+          },
+          "expenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedExpense"
+            },
+            "description": "The latest expenses and settlements, newest first."
+          },
+          "settle": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Settlement"
+            },
+            "description": "The fewest payments that bring every balance to zero, per currency."
+          }
+        }
+      },
       "ShoppingItem": {
         "type": "object",
         "required": [
@@ -20706,6 +21807,197 @@
           "inbox",
           "thumbnails"
         ]
+      },
+      "TaxCountry": {
+        "type": "object",
+        "required": [
+          "code",
+          "regions",
+          "groups"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Canton or state codes; empty when the country has none to choose."
+          }
+        }
+      },
+      "TaxDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TaxGroup": {
+        "type": "object",
+        "required": [
+          "key",
+          "reference",
+          "totals",
+          "lines"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxLine"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            }
+          }
+        }
+      },
+      "TaxLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "booked_on",
+          "payee",
+          "description",
+          "amount_minor",
+          "currency",
+          "account_name"
+        ],
+        "properties": {
+          "account_name": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Positive: what was paid, or received for income."
+          },
+          "booked_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payee": {
+            "type": "string"
+          }
+        }
+      },
+      "TaxReport": {
+        "type": "object",
+        "required": [
+          "year",
+          "notice",
+          "groups",
+          "year_end",
+          "documents"
+        ],
+        "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxDocument"
+            },
+            "description": "Statements and receipts behind the figures."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxGroup"
+            }
+          },
+          "notice": {
+            "type": "string",
+            "description": "Shown with the report, always."
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "year_end": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearEndBalance"
+            },
+            "description": "Each account's balance on December 31 (the latest stated on or before it)."
+          }
+        }
+      },
+      "TaxSettings": {
+        "type": "object",
+        "description": "The household's tax country, and its canton or state where it matters.",
+        "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 3166 code: CH, FR, DE, IT, ES, AT, BE, GB or US.",
+            "default": null
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canton (CH) or state (US) code.",
+            "default": null
+          }
+        }
       },
       "TelegramSetup": {
         "type": "object",
@@ -21618,6 +22910,55 @@
           }
         }
       },
+      "UpdateGoal": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saved_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "space": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Space"
+              }
+            ]
+          },
+          "target_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "target_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "UpdateHousehold": {
         "type": "object",
         "properties": {
@@ -22463,6 +23804,59 @@
           "webhook_path": {
             "type": "string",
             "description": "Path of the webhook on this server, to append to its public address."
+          }
+        }
+      },
+      "YearEndBalance": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "kind",
+          "institution",
+          "iban",
+          "currency"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "balance_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "iban": {
+            "type": "string"
+          },
+          "institution": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       }

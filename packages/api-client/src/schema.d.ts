@@ -2711,6 +2711,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The savings goals the member sees: the Family's and their own. */
+        get: operations["list_goals"];
+        put?: never;
+        post: operations["create_goal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_goal"];
+        options?: never;
+        head?: never;
+        patch: operations["update_goal"];
+        trace?: never;
+    };
+    "/api/money/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Net worth at the end of each month, from the balances banks stated. */
+        get: operations["net_worth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/money/review": {
         parameters: {
             query?: never;
@@ -2741,6 +2791,127 @@ export interface paths {
         /** My Money settings: alerts and what goes to my chats. */
         get: operations["money_settings"];
         put: operations["set_money_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who owes whom, the payments that settle it, and the latest shared expenses. */
+        get: operations["shared_summary"];
+        put?: never;
+        /** Record an expense paid for others, split equally or by exact shares. */
+        post: operations["create_shared_expense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/shared/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a payment from one member to another. */
+        post: operations["settle_shared"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/shared/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an expense or a settlement: whoever recorded or paid it, the owner and admins. */
+        delete: operations["delete_shared_expense"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/tax": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tax year: payments by group, year-end balances and documents. Indicative only. */
+        get: operations["tax_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/tax/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The countries the tax-year help knows, their regions and groups. */
+        get: operations["tax_countries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/tax/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tax year as a CSV or PDF file, the notice included. */
+        get: operations["export_tax_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/tax/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household's tax country and region. */
+        get: operations["tax_settings"];
+        /** Set the household's tax country and region (owner and admins). */
+        put: operations["set_tax_settings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4143,6 +4314,22 @@ export interface components {
              */
             start_minor: number;
         };
+        AccountWorth: {
+            /** Format: date */
+            as_of?: string | null;
+            /**
+             * Format: int64
+             * @description `None` until the account has a balance.
+             */
+            balance_minor?: number | null;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            name: string;
+            /** Format: uuid */
+            owner_id?: string | null;
+        };
         /** @description The household's background work. */
         Activity: {
             /** @description Kinds with something to show, in the registry's order. */
@@ -4944,6 +5131,11 @@ export interface components {
             /** @description The secret. Shown only once. */
             secret: string;
         };
+        CurrencyTotal: {
+            currency: string;
+            /** Format: int64 */
+            total_minor: number;
+        };
         Decision: {
             /** @description `true` approves (and pays the reward), `false` rejects. */
             approve: boolean;
@@ -5622,6 +5814,56 @@ export interface components {
             /** @description Assets the phone no longer has (it freed them). */
             local_ids: string[];
         };
+        Goal: {
+            /**
+             * Format: uuid
+             * @description The account the money is kept in, when the viewer sees it.
+             */
+            account_id?: string | null;
+            account_name?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            currency: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description What still has to go in each month to reach the target on time; `None` without a date or
+             *     once reached.
+             */
+            monthly_needed_minor?: number | null;
+            /**
+             * Format: int64
+             * @description Whole months left until the target date (0 in its own month, negative once past).
+             */
+            months_left?: number | null;
+            name: string;
+            /** Format: uuid */
+            owner_id?: string | null;
+            /**
+             * Format: int64
+             * @description Share of the target reached, 0–100.
+             */
+            percent: number;
+            /**
+             * Format: date
+             * @description The date of the account balance the progress comes from.
+             */
+            saved_as_of?: string | null;
+            /**
+             * Format: int64
+             * @description What is saved: the account's latest balance, or the amount members entered.
+             */
+            saved_minor: number;
+            /** @description Mine (the member's own goal) or Family. */
+            space: components["schemas"]["Space"];
+            /** Format: date */
+            target_date?: string | null;
+            /** Format: int64 */
+            target_minor: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
         /** @enum {string} */
         GridSize: "small" | "medium" | "large";
         /**
@@ -6269,6 +6511,15 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        /** @description What a member is owed (positive) or owes (negative), in one currency. */
+        MemberBalance: {
+            currency: string;
+            name: string;
+            /** Format: int64 */
+            net_minor: number;
+            /** Format: uuid */
+            user_id: string;
+        };
         /** @description What the owner lets a member use. */
         MemberPolicy: {
             /**
@@ -6587,6 +6838,37 @@ export interface components {
             /** @description Where an upload goes when it names no space: my choice, else the household's. */
             upload_space: components["schemas"]["Space"];
         };
+        NetWorth: {
+            /** @description Each account's latest balance, as it counts (loans negative). */
+            accounts: components["schemas"]["AccountWorth"][];
+            /** @description One line per currency, the household's first. */
+            series: components["schemas"]["NetWorthSeries"][];
+        };
+        NetWorthPoint: {
+            /** Format: int64 */
+            assets_minor: number;
+            /** Format: int64 */
+            debts_minor: number;
+            /** @description `YYYY-MM`. */
+            month: string;
+            /** Format: int64 */
+            total_minor: number;
+        };
+        NetWorthSeries: {
+            /**
+             * Format: int64
+             * @description Change since the first month shown.
+             */
+            change_minor: number;
+            currency: string;
+            /** @description Oldest month first. */
+            points: components["schemas"]["NetWorthPoint"][];
+            /**
+             * Format: int64
+             * @description Today's total: the latest point.
+             */
+            total_minor: number;
+        };
         NewAccount: {
             /** Format: date */
             balance_as_of?: string | null;
@@ -6758,6 +7040,23 @@ export interface components {
             parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
         };
+        NewGoal: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** @description Defaults to the linked account's currency, else the household's. */
+            currency?: string | null;
+            name: string;
+            /**
+             * Format: int64
+             * @description Saved so far, for a goal without an account.
+             */
+            saved_minor?: number | null;
+            space?: null | components["schemas"]["Space"];
+            /** Format: date */
+            target_date?: string | null;
+            /** Format: int64 */
+            target_minor: number;
+        };
         NewGuest: {
             email: string;
             name?: string;
@@ -6848,6 +7147,46 @@ export interface components {
             /** Format: uuid */
             category_id: string;
             pattern: string;
+        };
+        NewSettlement: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on?: string | null;
+            currency?: string | null;
+            /**
+             * Format: uuid
+             * @description Who pays; defaults to the member recording it.
+             */
+            from?: string | null;
+            /** Format: uuid */
+            to: string;
+        };
+        NewSharedExpense: {
+            /**
+             * Format: int64
+             * @description Defaults to what the transaction paid.
+             */
+            amount_minor?: number | null;
+            /** Format: date */
+            booked_on?: string | null;
+            currency?: string | null;
+            /** @description Defaults to the transaction's payee or description. */
+            description?: string | null;
+            /** @description Split equally between these members (defaults to every member of the household). */
+            members?: string[];
+            /**
+             * Format: uuid
+             * @description Defaults to the member recording it.
+             */
+            paid_by?: string | null;
+            /** @description Or exact shares, which must add up to the amount. */
+            shares?: components["schemas"]["ShareInput"][] | null;
+            /**
+             * Format: uuid
+             * @description Record it from a bank transaction the member sees.
+             */
+            transaction_id?: string | null;
         };
         NewSubscription: {
             /** Format: int64 */
@@ -7595,6 +7934,64 @@ export interface components {
             move_existing?: boolean;
             routes: components["schemas"]["Route"][];
         };
+        /** @description A payment that settles the balances: `from` pays `to`. */
+        Settlement: {
+            /** Format: int64 */
+            amount_minor: number;
+            currency: string;
+            /** Format: uuid */
+            from: string;
+            from_name: string;
+            /** Format: uuid */
+            to: string;
+            to_name: string;
+        };
+        Share: {
+            name: string;
+            /** Format: int64 */
+            share_minor: number;
+            /** Format: uuid */
+            user_id: string;
+        };
+        ShareInput: {
+            /** Format: int64 */
+            share_minor: number;
+            /** Format: uuid */
+            user_id: string;
+        };
+        SharedExpense: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            currency: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `expense` or `settlement`. */
+            kind: string;
+            /** Format: uuid */
+            paid_by: string;
+            paid_by_name: string;
+            shares: components["schemas"]["Share"][];
+            /**
+             * Format: uuid
+             * @description The bank transaction it was recorded from, when the viewer sees it.
+             */
+            transaction_id?: string | null;
+        };
+        SharedSummary: {
+            /** @description Members with a balance that is not zero. */
+            balances: components["schemas"]["MemberBalance"][];
+            /** @description The latest expenses and settlements, newest first. */
+            expenses: components["schemas"]["SharedExpense"][];
+            /** @description The fewest payments that bring every balance to zero, per currency. */
+            settle: components["schemas"]["Settlement"][];
+        };
         ShoppingItem: {
             /**
              * @description One of `produce`, `bakery`, `dairy`, `meat`, `frozen`, `pantry`, `drinks`, `household`,
@@ -7864,6 +8261,66 @@ export interface components {
          * @enum {string}
          */
         Target: "default" | "photos" | "documents" | "inbox" | "thumbnails";
+        TaxCountry: {
+            code: string;
+            groups: string[];
+            /** @description Canton or state codes; empty when the country has none to choose. */
+            regions: string[];
+        };
+        TaxDocument: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
+        TaxGroup: {
+            key: string;
+            lines: components["schemas"]["TaxLine"][];
+            reference: string;
+            totals: components["schemas"]["CurrencyTotal"][];
+        };
+        TaxLine: {
+            account_name: string;
+            /**
+             * Format: int64
+             * @description Positive: what was paid, or received for income.
+             */
+            amount_minor: number;
+            /** Format: date */
+            booked_on: string;
+            currency: string;
+            description: string;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            payee: string;
+        };
+        TaxReport: {
+            country?: string | null;
+            /** @description Statements and receipts behind the figures. */
+            documents: components["schemas"]["TaxDocument"][];
+            groups: components["schemas"]["TaxGroup"][];
+            /** @description Shown with the report, always. */
+            notice: string;
+            region?: string | null;
+            /** Format: int32 */
+            year: number;
+            /** @description Each account's balance on December 31 (the latest stated on or before it). */
+            year_end: components["schemas"]["YearEndBalance"][];
+        };
+        /** @description The household's tax country, and its canton or state where it matters. */
+        TaxSettings: {
+            /**
+             * @description ISO 3166 code: CH, FR, DE, IT, ES, AT, BE, GB or US.
+             * @default null
+             */
+            country: string | null;
+            /**
+             * @description Canton (CH) or state (US) code.
+             * @default null
+             */
+            region: string | null;
+        };
         TelegramSetup: {
             /** @description Bot token from @BotFather. */
             token: string;
@@ -8114,6 +8571,18 @@ export interface components {
             /** Format: uuid */
             parent_id?: string | null;
         };
+        UpdateGoal: {
+            /** Format: uuid */
+            account_id?: string | null;
+            name?: string | null;
+            /** Format: int64 */
+            saved_minor?: number | null;
+            space?: null | components["schemas"]["Space"];
+            /** Format: date */
+            target_date?: string | null;
+            /** Format: int64 */
+            target_minor?: number | null;
+        };
         UpdateHousehold: {
             /** @description ISO 4217 code, e.g. CHF. */
             currency?: string | null;
@@ -8352,6 +8821,21 @@ export interface components {
             verify_token?: string | null;
             /** @description Path of the webhook on this server, to append to its public address. */
             webhook_path: string;
+        };
+        YearEndBalance: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            as_of?: string | null;
+            /** Format: int64 */
+            balance_minor?: number | null;
+            currency: string;
+            /** Format: uuid */
+            document_id?: string | null;
+            iban: string;
+            institution: string;
+            kind: string;
+            name: string;
         };
     };
     responses: never;
@@ -13621,6 +14105,124 @@ export interface operations {
             };
         };
     };
+    list_goals: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"][];
+                };
+            };
+        };
+    };
+    create_goal: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGoal"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+        };
+    };
+    delete_goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_goal: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGoal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+        };
+    };
+    net_worth: {
+        parameters: {
+            query?: {
+                /** @description How many months to show, this one included (default 12). */
+                months?: number;
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorth"];
+                };
+            };
+        };
+    };
     money_review: {
         parameters: {
             query?: {
@@ -13681,6 +14283,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MoneySettings"];
+                };
+            };
+        };
+    };
+    shared_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSummary"];
+                };
+            };
+        };
+    };
+    create_shared_expense: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSharedExpense"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedExpense"];
+                };
+            };
+        };
+    };
+    settle_shared: {
+        parameters: {
+            query?: {
+                /** @description The client's local date (defaults to today in UTC). */
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSettlement"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedExpense"];
+                };
+            };
+        };
+    };
+    delete_shared_expense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tax_report: {
+        parameters: {
+            query?: {
+                /** @description Defaults to last year. */
+                year?: number;
+                /** @description `en` or `fr`, for the notice and the exports. */
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxReport"];
+                };
+            };
+        };
+    };
+    tax_countries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxCountry"][];
+                };
+            };
+        };
+    };
+    export_tax_report: {
+        parameters: {
+            query?: {
+                year?: number;
+                lang?: string;
+                /** @description `csv` (default) or `pdf`. */
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+        };
+    };
+    tax_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSettings"];
+                };
+            };
+        };
+    };
+    set_tax_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSettings"];
                 };
             };
         };
