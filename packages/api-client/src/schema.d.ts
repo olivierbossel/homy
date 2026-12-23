@@ -1245,6 +1245,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contact-books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The address books the member can see: the Family's and their own. */
+        get: operations["list_books"];
+        put?: never;
+        /** Create an address book. Family books are for the owner and admins. */
+        post: operations["create_book"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contact-books/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an address book and its contacts. */
+        delete: operations["delete_book"];
+        options?: never;
+        head?: never;
+        /** Rename, recolor, change agent access, move or hide an address book. */
+        patch: operations["update_book"];
+        trace?: never;
+    };
     "/api/contacts": {
         parameters: {
             query?: never;
@@ -1261,6 +1297,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/app-passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My app passwords for contacts and calendar apps (CardDAV and CalDAV), without their secrets. */
+        get: operations["contacts_app_passwords"];
+        put?: never;
+        /** Create an app password: sign in to CardDAV (and CalDAV) with your email and it. Shown once. */
+        post: operations["create_contacts_app_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/app-passwords/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revoke_contacts_app_password"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/devices/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A one-use link to an Apple configuration profile that adds my address books (and calendars,
+         *     when Calendar is on) to an iPhone, iPad or Mac.
+         */
+        post: operations["create_contacts_device_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contacts that look like the same person (same email, phone or a very similar name), in the
+         *     books the member can change.
+         */
+        get: operations["contact_duplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/export.vcf": {
         parameters: {
             query?: never;
@@ -1268,7 +1378,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every contact as a vCard 3.0 file. */
+        /** Contacts as a vCard 3.0 file. */
         get: operations["export_contacts"];
         put?: never;
         post?: never;
@@ -1287,8 +1397,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import a .vcf file; contacts with a known UID are updated. */
+        /** Import a .vcf file into an address book; contacts with a known UID are updated. */
         post: operations["import_contacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge contacts of one address book into one; the others are deleted. */
+        post: operations["merge_contacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/profile/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The configuration profile behind a link; makes its app password. No session needed. */
+        get: operations["contacts_device_profile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1320,6 +1464,76 @@ export interface paths {
         };
         /** Bills, subscriptions, documents and upcoming events that mention the contact. */
         get: operations["contact_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy a contact, with its photo, to another address book. */
+        post: operations["copy_contact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a contact to another address book. */
+        post: operations["move_contact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The contact's photo: a square JPEG of at most 512 px. */
+        get: operations["contact_photo"];
+        /** Set or replace the contact's photo. */
+        put: operations["set_contact_photo"];
+        post?: never;
+        /** Remove the contact's photo. */
+        delete: operations["delete_contact_photo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/vcard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One contact as a vCard 3.0 file, with its photo. */
+        get: operations["contact_vcard"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4364,6 +4578,47 @@ export interface components {
             /** @description Names skipped because they are already on the list. */
             skipped: string[];
         };
+        AddressBook: {
+            /**
+             * Format: uuid
+             * @description The external account it comes from (`None` for a book on Homy).
+             */
+            account_id?: string | null;
+            /** @description `none`, `read` or `write`. */
+            agent_access: string;
+            /** @description One of `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red`, `pink`. */
+            color: string;
+            /**
+             * Format: int64
+             * @description How many contacts it holds.
+             */
+            count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Hidden from the requesting member's view. */
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The book contacts of its space go to when no book is named. It can't be deleted. */
+            is_default: boolean;
+            name: string;
+            /**
+             * Format: uuid
+             * @description The member whose own book it is; `None` for a Family book.
+             */
+            owner_id?: string | null;
+            /** Format: int32 */
+            position: number;
+            /** @description Nobody can change its contacts in Homy. */
+            read_only: boolean;
+            /** @description `local`, or where an external book comes from (`carddav`, `google`, `microsoft`). */
+            source: string;
+            sync_error?: string | null;
+            /** Format: date-time */
+            synced_at?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
         /**
          * @description What agents (the assistant, MCP clients and chat channels) may do with a calendar.
          * @enum {string}
@@ -5058,7 +5313,9 @@ export interface components {
             waiting_bytes: number;
         };
         Contact: {
-            address: string;
+            /** Format: uuid */
+            address_book_id: string;
+            addresses: components["schemas"]["PostalAddress"][];
             /**
              * Format: date
              * @description Year 1604 means the year is unknown.
@@ -5066,21 +5323,51 @@ export interface components {
             birthday?: string | null;
             /** Format: date-time */
             created_at: string;
-            emails: string[];
+            dates: components["schemas"]["ContactDate"][];
+            department: string;
+            /** @description The first of each list is the preferred one. */
+            emails: components["schemas"]["Labeled"][];
+            family_name: string;
             favorite: boolean;
+            given_name: string;
             /** Format: uuid */
             id: string;
+            job_title: string;
             /** @description `person` or `organization`. */
             kind: string;
+            middle_name: string;
+            /** @description Display name. */
             name: string;
+            nickname: string;
             notes: string;
-            /** @description For people: where they work or which practice they belong to. */
+            /** @description For people: where they work. */
             organization: string;
-            phones: string[];
+            /**
+             * Format: uuid
+             * @description The book's owner: `None` for a Family book.
+             */
+            owner_id?: string | null;
+            phones: components["schemas"]["Labeled"][];
+            phonetic_family: string;
+            phonetic_given: string;
+            /** @description Changes when the photo does; `None` without a photo. */
+            photo_etag?: string | null;
+            prefix: string;
+            /** @description Messaging accounts and social profiles. */
+            profiles: components["schemas"]["ContactProfile"][];
+            related: components["schemas"]["Related"][];
+            suffix: string;
+            /** @description Groups (vCard CATEGORIES). */
             tags: string[];
             uid: string;
             /** Format: date-time */
             updated_at: string;
+            urls: components["schemas"]["Labeled"][];
+            /**
+             * Format: uuid
+             * @description The household member this contact is.
+             */
+            user_id?: string | null;
         };
         ContactActivity: {
             documents: components["schemas"]["LinkedDocument"][];
@@ -5091,6 +5378,28 @@ export interface components {
                 [key: string]: number;
             };
             subscriptions: components["schemas"]["LinkedSubscription"][];
+        };
+        /** @description An anniversary or another date to remember; year 1604 means no year. */
+        ContactDate: {
+            /** Format: date */
+            date: string;
+            label?: string;
+        };
+        /** @description Contacts that look like the same person. */
+        ContactDuplicates: {
+            contacts: components["schemas"]["Contact"][];
+        };
+        /** @description A messaging account or social profile. */
+        ContactProfile: {
+            label?: string;
+            /** @description `skype`, `signal`, `telegram`, `whatsapp`, `x`, `linkedin`… or any name. */
+            service: string;
+            /** @description The handle or the profile's address. */
+            value: string;
+        };
+        ContactTarget: {
+            /** Format: uuid */
+            address_book_id: string;
         };
         Conversation: {
             /** Format: date-time */
@@ -6211,6 +6520,14 @@ export interface components {
             /** Format: int64 */
             running: number;
         };
+        /**
+         * @description A phone number, email address or website, with its label. Clients may also send a plain
+         *     string, which has no label.
+         */
+        Labeled: {
+            label?: string;
+            value: string;
+        };
         LinkCode: {
             channel: string;
             code: string;
@@ -6662,6 +6979,15 @@ export interface components {
             id: string;
             payee: string;
         };
+        MergeContacts: {
+            /**
+             * Format: uuid
+             * @description The contact that stays.
+             */
+            keep: string;
+            /** @description Contacts merged into it, then deleted. */
+            merge: string[];
+        };
         MergeMerchant: {
             /**
              * Format: uuid
@@ -6887,6 +7213,13 @@ export interface components {
             name: string;
             space?: null | components["schemas"]["Space"];
         };
+        NewAddressBook: {
+            agent_access?: null | components["schemas"]["AgentAccess"];
+            /** @description Defaults to `blue`. */
+            color?: string | null;
+            name: string;
+            space?: null | components["schemas"]["Space"];
+        };
         NewAlbum: {
             name: string;
             /**
@@ -6972,18 +7305,41 @@ export interface components {
             title: string;
         };
         NewContact: {
-            address?: string;
+            /**
+             * Format: uuid
+             * @description The book; defaults to the default book of `space`.
+             */
+            address_book_id?: string | null;
+            addresses?: components["schemas"]["PostalAddress"][];
             /** Format: date */
             birthday?: string | null;
-            emails?: string[];
+            dates?: components["schemas"]["ContactDate"][];
+            department?: string;
+            emails?: components["schemas"]["Labeled"][];
+            family_name?: string;
             favorite?: boolean;
+            given_name?: string;
+            job_title?: string;
             /** @description `person` (default) or `organization`. */
             kind?: string | null;
-            name: string;
+            middle_name?: string;
+            /** @description Built from the other names when empty. */
+            name?: string;
+            nickname?: string;
             notes?: string;
             organization?: string;
-            phones?: string[];
+            phones?: components["schemas"]["Labeled"][];
+            phonetic_family?: string;
+            phonetic_given?: string;
+            prefix?: string;
+            profiles?: components["schemas"]["ContactProfile"][];
+            related?: components["schemas"]["Related"][];
+            space?: null | components["schemas"]["Space"];
+            suffix?: string;
             tags?: string[];
+            urls?: components["schemas"]["Labeled"][];
+            /** Format: uuid */
+            user_id?: string | null;
         };
         NewDevice: {
             app_version?: string;
@@ -7465,12 +7821,12 @@ export interface components {
              */
             start: string;
         };
-        /** @description Multipart upload form. */
         PhotoForm: {
-            /** Format: binary */
+            /**
+             * Format: binary
+             * @description An image (JPEG, PNG, WebP or HEIC); it is cropped to a square.
+             */
             file: string;
-            /** @description `mine` or `family` (default: the member's preference). */
-            space?: string | null;
         };
         PhotoPage: {
             items: components["schemas"]["Photo"][];
@@ -7675,6 +8031,16 @@ export interface components {
             /** Format: float */
             y: number;
         };
+        PostalAddress: {
+            country?: string;
+            label?: string;
+            /** @description City. */
+            locality?: string;
+            postal_code?: string;
+            /** @description State, canton or province. */
+            region?: string;
+            street?: string;
+        };
         /** @description A member's own settings; they follow them across devices and into chat. */
         Preferences: {
             /** @description Where new uploads go: `mine` or `family`. */
@@ -7757,6 +8123,16 @@ export interface components {
             invite_code?: string | null;
             name: string;
             password: string;
+        };
+        /** @description Someone related to the contact (spouse, child, assistant…). */
+        Related: {
+            /**
+             * Format: uuid
+             * @description The contact it is, when it is one in Homy.
+             */
+            contact_id?: string | null;
+            label?: string;
+            name: string;
         };
         /** @description A calendar of an account, and the Homy calendar it was added as. */
         RemoteCalendarEntry: {
@@ -8452,6 +8828,16 @@ export interface components {
             name?: string | null;
             space?: null | components["schemas"]["Space"];
         };
+        UpdateAddressBook: {
+            agent_access?: null | components["schemas"]["AgentAccess"];
+            color?: string | null;
+            /** @description Hide it from (or show it in) the requesting member's view. */
+            hidden?: boolean | null;
+            name?: string | null;
+            /** Format: int32 */
+            position?: number | null;
+            space?: null | components["schemas"]["Space"];
+        };
         UpdateAlbum: {
             name?: string | null;
             /**
@@ -8496,19 +8882,35 @@ export interface components {
             reward_minor?: number | null;
             title?: string | null;
         };
-        /** @description Partial update; `birthday: null` clears it. */
+        /** @description Partial update; `birthday: null` and `user_id: null` clear them. Lists replace the whole list. */
         UpdateContact: {
-            address?: string | null;
+            addresses?: components["schemas"]["PostalAddress"][] | null;
             /** Format: date */
             birthday?: string | null;
-            emails?: string[] | null;
+            dates?: components["schemas"]["ContactDate"][] | null;
+            department?: string | null;
+            emails?: components["schemas"]["Labeled"][] | null;
+            family_name?: string | null;
             favorite?: boolean | null;
+            given_name?: string | null;
+            job_title?: string | null;
             kind?: string | null;
+            middle_name?: string | null;
             name?: string | null;
+            nickname?: string | null;
             notes?: string | null;
             organization?: string | null;
-            phones?: string[] | null;
+            phones?: components["schemas"]["Labeled"][] | null;
+            phonetic_family?: string | null;
+            phonetic_given?: string | null;
+            prefix?: string | null;
+            profiles?: components["schemas"]["ContactProfile"][] | null;
+            related?: components["schemas"]["Related"][] | null;
+            suffix?: string | null;
             tags?: string[] | null;
+            urls?: components["schemas"]["Labeled"][] | null;
+            /** Format: uuid */
+            user_id?: string | null;
         };
         UpdateDevice: {
             app_version?: string | null;
@@ -11148,13 +11550,103 @@ export interface operations {
             };
         };
     };
+    list_books: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBook"][];
+                };
+            };
+        };
+    };
+    create_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAddressBook"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBook"];
+                };
+            };
+        };
+    };
+    delete_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAddressBook"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressBook"];
+                };
+            };
+        };
+    };
     list_contacts: {
         parameters: {
             query?: {
-                /** @description Matches name, organisation, emails, phones and tags. */
+                /** @description Matches names, organisation, emails, phones and groups. */
                 q?: string;
                 /** @description Only favourites. */
                 favorite?: boolean;
+                /** @description Only this book (even if hidden); otherwise every visible book the member doesn't hide. */
+                address_book_id?: string;
+                /** @description Only contacts in this group. */
+                group?: string;
             };
             header?: never;
             path?: never;
@@ -11195,9 +11687,118 @@ export interface operations {
             };
         };
     };
-    export_contacts: {
+    contacts_app_passwords: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiToken"][];
+                };
+            };
+        };
+    };
+    create_contacts_app_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAppPassword"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiToken"];
+                };
+            };
+        };
+    };
+    revoke_contacts_app_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_contacts_device_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDeviceProfile"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceProfileLink"];
+                };
+            };
+        };
+    };
+    contact_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactDuplicates"][];
+                };
+            };
+        };
+    };
+    export_contacts: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The address book; defaults to the Family default book (import) or every book the member
+                 *     sees and doesn't hide (export).
+                 */
+                address_book_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11216,7 +11817,13 @@ export interface operations {
     };
     import_contacts: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description The address book; defaults to the Family default book (import) or every book the member
+                 *     sees and doesn't hide (export).
+                 */
+                address_book_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11234,6 +11841,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VcardImportResult"];
                 };
+            };
+        };
+    };
+    merge_contacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeContacts"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+        };
+    };
+    contacts_device_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-apple-aspen-config": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11322,6 +11979,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContactActivity"];
+                };
+            };
+        };
+    };
+    copy_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactTarget"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+        };
+    };
+    move_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactTarget"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+        };
+    };
+    contact_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": number[];
+                };
+            };
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_contact_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PhotoForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+        };
+    };
+    delete_contact_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"];
+                };
+            };
+        };
+    };
+    contact_vcard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vcard": string;
                 };
             };
         };
