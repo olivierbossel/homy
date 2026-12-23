@@ -16,6 +16,7 @@ import {
   HardDrive,
   Home,
   KeyRound,
+  Link2,
   type LucideIcon,
   Mail,
   MessageCircle,
@@ -34,6 +35,7 @@ import { AiSettingsPanel } from "./settings-ai";
 import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
 import { ChannelSetup, MessagingSettings } from "./settings-channels";
+import { ConnectionsSettings } from "./settings-connections";
 import { DataSettings } from "./settings-data";
 import { DeviceSettings } from "./settings-devices";
 import { EmailSettings } from "./settings-email";
@@ -57,6 +59,7 @@ export const YOU: Record<string, CoreSection> = {
   },
   digest: { label: "settings.digest", icon: Newspaper, Component: DigestSettings },
   usage: { label: "settings.usage", icon: BarChart3, Component: UsageSettings },
+  connections: { label: "settings.connections", icon: Link2, Component: ConnectionsSettings },
   email: { label: "settings.email", icon: Mail, Component: EmailSettings },
   messaging: { label: "settings.messaging", icon: MessageCircle, Component: MessagingSettings },
   spaces: { label: "settings.spaces", icon: UsersRound, Component: SpacesSettings },

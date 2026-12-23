@@ -9,6 +9,7 @@ export const YOU_SECTIONS = [
   "preferences",
   "digest",
   "usage",
+  "connections",
   "email",
   "messaging",
   "spaces",
@@ -38,7 +39,7 @@ export interface SettingsContext {
   apps: readonly AppId[];
   /** This device or this member can back up a phone. */
   phoneBackup: boolean;
-  /** A guest: no mailboxes (the server refuses them) and no phones. */
+  /** A guest: no connected accounts or mailboxes (the server refuses them) and no phones. */
   guest: boolean;
   /** Apps that have personal preferences (their `preferences` panel). */
   appsWithPreferences: readonly AppId[];
@@ -58,7 +59,8 @@ export function settingsSections(group: SettingsGroup, ctx: SettingsContext): st
   if (group === "you") {
     const core = YOU_SECTIONS.filter(
       (s) =>
-        (s !== "devices" || ctx.phoneBackup) && ((s !== "email" && s !== "data") || !ctx.guest),
+        (s !== "devices" || ctx.phoneBackup) &&
+        ((s !== "email" && s !== "data" && s !== "connections") || !ctx.guest),
     );
     const apps = ctx.apps.filter((a) => ctx.appsWithPreferences.includes(a));
     return [...core, ...apps];
@@ -101,6 +103,7 @@ export function legacySettingsTab(
     case "account":
       return { group: "you", section: "preferences" };
     case "email":
+    case "connections":
     case "devices":
     case "tokens":
       return { group: "you", section: resolveSettingsSection("you", tab, ctx) };

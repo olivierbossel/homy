@@ -4,6 +4,7 @@ pub mod apps;
 pub mod assistant;
 pub mod auth;
 pub mod channels;
+pub mod connections;
 pub mod dav;
 pub mod digests;
 pub mod files;

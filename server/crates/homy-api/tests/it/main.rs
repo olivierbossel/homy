@@ -23,6 +23,7 @@ mod calendars;
 mod carddav;
 mod channels;
 mod chores;
+mod connections;
 mod contact_books;
 mod contacts;
 mod digests;

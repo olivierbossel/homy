@@ -1,0 +1,124 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { api, household, IMAP_PORT, PASSWORD, signedIn } from "./helpers";
+
+const address = () =>
+  `me-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}@mail.test`;
+
+/** Open "Connect an account" → "Other server" and fill it for the e2e fake IMAP server. */
+async function otherServer(page: Page, email: string, password: string): Promise<Locator> {
+  await page.getByRole("button", { name: "Connect an account" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Other server/ }).click();
+  // Mail only: no CalDAV server in this test.
+  const calendars = dialog.getByRole("checkbox", { name: /^Calendars/ });
+  if ((await calendars.count()) > 0 && (await calendars.isChecked())) await calendars.click();
+  await expect(dialog.getByRole("checkbox", { name: /^Mail/ })).toBeChecked();
+  await dialog.getByLabel("Email address or login").fill(email);
+  await dialog.getByLabel("Password", { exact: true }).fill(password);
+  await dialog.getByLabel("IMAP server").fill("127.0.0.1");
+  await dialog.getByLabel("Port").fill(String(IMAP_PORT));
+  return dialog;
+}
+
+test("a member connects a mail server once; it feeds their addresses and stays theirs", async ({
+  browser,
+}) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const ana = members[0];
+  const email = address();
+  const page = await signedIn(browser, ana);
+  await page.goto("/settings/connections");
+  await expect(page.getByText("No account connected yet.")).toBeVisible();
+
+  // A wrong password is refused and nothing is saved.
+  let dialog = await otherServer(page, email, "wrong");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText(/refused the login/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("connection")).toHaveCount(0);
+
+  dialog = await otherServer(page, email, "app-pass");
+  await dialog.getByRole("radio", { name: /^Read Search/ }).check();
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText(`${email} is connected`)).toBeVisible();
+  const row = page.getByTestId("connection");
+  await expect(row).toContainText(email);
+  await expect(row).toContainText("Other server · Connected");
+  await expect(row).toContainText("Assistant: Read");
+
+  // The address shows on the Email page, where its monitors live.
+  await page.goto("/settings/email");
+  await expect(page.getByTestId("mailbox")).toContainText(email);
+
+  // Its actions, from the context menu: the assistant no longer reads it.
+  await page.getByRole("link", { name: "Connected accounts" }).last().click();
+  await expect(page).toHaveURL(/\/settings\/connections$/);
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Services and access" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /^Nothing/ }).check();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).not.toContainText("Assistant:");
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Check now" }).click();
+  await expect(page.getByText(`Checking ${email}`)).toBeVisible();
+
+  // The owner sees none of it.
+  const mine = await api("GET", "/api/connections", ana.token);
+  expect(mine.json).toHaveLength(1);
+  const id = mine.json[0].id;
+  expect((await api("GET", `/api/connections/${id}`, owner.token)).status).toBe(404);
+  expect((await api("DELETE", `/api/connections/${id}`, owner.token)).status).toBe(404);
+  const ownerPage = await signedIn(browser, owner);
+  await ownerPage.goto("/settings/connections");
+  await expect(ownerPage.getByText("No account connected yet.")).toBeVisible();
+  await expect(ownerPage.getByText(email)).toHaveCount(0);
+
+  // Disconnect from the "…" menu: the address leaves Homy too.
+  page.once("dialog", (d) => d.accept());
+  await row.getByRole("button", { name: `Actions for ${email}` }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  await expect(page.getByTestId("connection")).toHaveCount(0);
+  await page.goto("/settings/email");
+  await expect(page.getByTestId("mailbox")).toHaveCount(0);
+});
+
+test("a guest can't connect accounts", async ({ browser }) => {
+  const { owner } = await household([], ["documents", "calendar"]);
+  const inv = await api("POST", "/api/households/current/invites", owner.token, {
+    role: "member",
+    profile: "guest",
+    access_until: null,
+  });
+  expect(inv.status, JSON.stringify(inv.json)).toBe(201);
+  const r = await api("POST", "/api/auth/register", undefined, {
+    email: `guest-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}@e2e.test`,
+    name: "Mamie Rose",
+    password: PASSWORD,
+    invite_code: inv.json.code,
+  });
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+  const guest = {
+    token: r.json.token,
+    id: r.json.user.id,
+    email: r.json.user.email,
+    name: "Mamie",
+  };
+  expect((await api("GET", "/api/connections/providers", guest.token)).json).toEqual([]);
+  const tried = await api("POST", "/api/connections", guest.token, {
+    provider: "other",
+    account: "rose@mail.test",
+    password: "app-pass",
+    services: ["mail"],
+    servers: { imap: { host: "127.0.0.1", port: IMAP_PORT, tls: false } },
+  });
+  expect(tried.status).toBe(403);
+
+  const page = await signedIn(browser, guest);
+  await page.goto("/settings/preferences");
+  await expect(page.getByRole("link", { name: "Preferences" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connected accounts" })).toHaveCount(0);
+  await page.goto("/settings/connections");
+  await expect(page).toHaveURL(/\/settings\/preferences$/);
+});

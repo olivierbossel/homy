@@ -514,7 +514,7 @@ async fn accounts_are_their_members_and_family_needs_a_manager(db: PgPool) {
         Some(json!({"server_url": base, "return_to": "http://localhost:7420/calendar"})),
     )
     .await;
-    assert_eq!(r.status, 400);
+    assert_eq!(r.status, 409, "not set up: {:?}", r.json);
 }
 
 // ---------------------------------------------------------------- Google
@@ -1097,7 +1097,7 @@ async fn installation_sign_in_clients_serve_calendars(db: PgPool) {
         Some(start.clone()),
     )
     .await;
-    assert_eq!(r.status, 400, "{:?}", r.json);
+    assert_eq!(r.status, 409, "{:?}", r.json);
 
     // The client an admin registered for mail sign-in, with its tenant.
     let r = send(

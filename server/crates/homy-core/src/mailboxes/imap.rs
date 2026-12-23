@@ -155,6 +155,7 @@ pub async fn connect(
 }
 
 /// The folder's UIDVALIDITY and the newest UID (`UIDNEXT - 1`).
+#[derive(Debug, Clone, Copy)]
 pub struct Folder {
     pub uid_validity: u32,
     pub newest: u32,

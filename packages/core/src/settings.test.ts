@@ -51,6 +51,9 @@ describe("settingsSections", () => {
     expect(settingsSections("you", ctx())).toContain("email");
     expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain("email");
     expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain("data");
+    expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain(
+      "connections",
+    );
   });
 
   it("lists my preferences for the apps that are on", () => {
@@ -58,6 +61,7 @@ describe("settingsSections", () => {
       "preferences",
       "digest",
       "usage",
+      "connections",
       "email",
       "messaging",
       "spaces",

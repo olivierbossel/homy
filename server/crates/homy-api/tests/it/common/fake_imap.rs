@@ -2,6 +2,7 @@
 //! Homy uses: LOGIN, SELECT, UID SEARCH (UID n:* and SINCE), UID FETCH BODY.PEEK[], LOGOUT.
 #![allow(dead_code)]
 
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use chrono::NaiveDate;
 use std::sync::{Arc, Mutex};
 use tokio::{
@@ -83,6 +84,29 @@ impl FakeImap {
                         w.write_all(
                             format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n")
                                 .as_bytes(),
+                        )
+                        .await?;
+                        continue;
+                    }
+                }
+                // XOAUTH2: the password plays the access token.
+                "AUTHENTICATE" => {
+                    w.write_all(b"+ \r\n").await?;
+                    let resp = lines.next_line().await?.unwrap_or_default();
+                    let sasl = B64
+                        .decode(resp.trim())
+                        .map(|b| String::from_utf8_lossy(&b).into_owned())
+                        .unwrap_or_default();
+                    if sasl
+                        == format!(
+                            "user={}\x01auth=Bearer {}\x01\x01",
+                            self.user, self.password
+                        )
+                    {
+                        authed = true;
+                    } else {
+                        w.write_all(
+                            format!("{tag} NO [AUTHENTICATIONFAILED] Invalid token\r\n").as_bytes(),
                         )
                         .await?;
                         continue;

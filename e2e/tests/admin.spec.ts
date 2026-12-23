@@ -170,39 +170,65 @@ test("only installation admins see Models", async () => {
   expect(r.status).toBe(403);
 });
 
-test("the admin sets up Google sign-in for email addresses; members then see it", async ({
+test("the admin chooses the connected services and sets up Google; members then see it", async ({
   browser,
 }) => {
   const page = await signedIn(browser, adminMember());
   await page.goto("/admin");
   await page.getByRole("tab", { name: "Settings" }).click();
   const panel = page.locator("section", {
-    has: page.getByRole("heading", { name: "Email sign-in" }),
+    has: page.getByRole("heading", { name: "Connected services" }),
   });
-  await expect(panel.getByTestId("redirect-uri")).toHaveText(/\/api\/mailboxes\/oauth\/callback$/);
-  const google = panel.locator("form", { has: page.getByRole("heading", { name: "Google" }) });
+  await expect(panel.getByTestId("redirect-uri")).toHaveText(
+    /\/api\/connections\/oauth\/callback$/,
+  );
+  const google = panel.getByRole("form", { name: "Google" });
   await expect(google).toContainText("Not set up");
   await google.getByLabel("Client id").fill("e2e-client.apps.googleusercontent.com");
   await google.getByLabel("Client secret").fill("e2e-secret");
   await google.getByRole("button", { name: "Save" }).click();
   await expect(google).toContainText("Set up · e2e-client.apps.googleusercontent.com");
   // The secret is never sent back.
-  const settings = await api("GET", "/api/instance/mail-sign-in", adminToken);
+  const settings = await api("GET", "/api/instance/connections", adminToken);
   expect(JSON.stringify(settings.json)).not.toContain("e2e-secret");
 
-  // A member can't change it, and now sees "Sign in with Google".
+  // iCloud is offered for mail only, Fastmail not at all.
+  const icloud = panel.getByTestId("provider-icloud");
+  await icloud.getByRole("checkbox", { name: "Calendars" }).click();
+  await expect(icloud.getByRole("checkbox", { name: "Calendars" })).not.toBeChecked();
+  await panel.getByRole("switch", { name: "Offered: Fastmail" }).click();
+  await expect(panel.getByRole("switch", { name: "Offered: Fastmail" })).not.toBeChecked();
+
+  // A member can't change any of it, and sees what the admin chose.
   const { owner } = await household();
-  const r = await api("PUT", "/api/instance/mail-sign-in/google", owner.token, {
+  const r = await api("PUT", "/api/instance/connections/google/client", owner.token, {
     client_id: "x",
     client_secret: "y",
   });
   expect(r.status).toBe(403);
+  expect(
+    (await api("PUT", "/api/instance/connections/fastmail", owner.token, { enabled: true })).status,
+  ).toBe(403);
   const member = await signedIn(browser, owner);
+  await member.goto("/settings/connections");
+  await member.getByRole("button", { name: "Connect an account" }).click();
+  const dialog = member.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: /^Google/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Microsoft/ })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /^Fastmail/ })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /^iCloud/ })).toHaveText(/Mail$/);
+  await dialog.getByRole("button", { name: /^Google/ }).click();
+  await expect(dialog.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  // The address page offers it too.
   await member.goto("/settings/email");
   await member.getByRole("button", { name: "Add an address" }).click();
   await expect(member.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
-  await expect(member.getByRole("button", { name: "Sign in with Microsoft" })).toHaveCount(0);
 
+  // Put everything back.
+  await panel.getByRole("switch", { name: "Offered: Fastmail" }).click();
+  await expect(panel.getByRole("switch", { name: "Offered: Fastmail" })).toBeChecked();
+  await icloud.getByRole("checkbox", { name: "Calendars" }).click();
+  await expect(icloud.getByRole("checkbox", { name: "Calendars" })).toBeChecked();
   await google.getByRole("button", { name: "Remove" }).click();
   await expect(google).toContainText("Not set up");
 });

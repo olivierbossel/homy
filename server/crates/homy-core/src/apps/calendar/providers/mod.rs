@@ -11,8 +11,9 @@ pub mod caldav;
 pub mod feed;
 pub mod google;
 pub mod microsoft;
-pub mod oauth;
 pub mod xml;
+
+pub use crate::connections::oauth::{self, Endpoints, Providers, RemoteError};
 pub mod zoom;
 
 use chrono::{DateTime, Duration, Utc};
@@ -31,199 +32,6 @@ use crate::{
     secret::ServerKey,
     spaces::{Space, Viewer},
 };
-use oauth::OAuthApp;
-
-// ---------------------------------------------------------------- configuration
-
-/// Provider addresses; tests point them at local stand-ins.
-#[derive(Clone, Debug)]
-pub struct Endpoints {
-    pub google_auth: String,
-    pub google_token: String,
-    pub google_userinfo: String,
-    pub google_calendar_list: String,
-    pub google_caldav: String,
-    pub ms_auth: String,
-    pub ms_token: String,
-    pub graph: String,
-    pub google_meet: String,
-    pub zoom_auth: String,
-    pub zoom_token: String,
-    pub zoom_api: String,
-}
-
-impl Default for Endpoints {
-    fn default() -> Self {
-        Endpoints {
-            google_auth: "https://accounts.google.com/o/oauth2/v2/auth".into(),
-            google_token: "https://oauth2.googleapis.com/token".into(),
-            google_userinfo: "https://openidconnect.googleapis.com/v1/userinfo".into(),
-            google_calendar_list: "https://www.googleapis.com/calendar/v3/users/me/calendarList"
-                .into(),
-            google_caldav: "https://apidata.googleusercontent.com/caldav/v2".into(),
-            ms_auth: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize".into(),
-            ms_token: "https://login.microsoftonline.com/common/oauth2/v2.0/token".into(),
-            graph: "https://graph.microsoft.com/v1.0".into(),
-            google_meet: "https://meet.googleapis.com/v2/spaces".into(),
-            zoom_auth: "https://zoom.us/oauth/authorize".into(),
-            zoom_token: "https://zoom.us/oauth/token".into(),
-            zoom_api: "https://api.zoom.us/v2".into(),
-        }
-    }
-}
-
-/// What this server can connect to: Google and Microsoft need an OAuth client registered by the
-/// admin (`HOMY_GOOGLE_CLIENT_ID`/`_SECRET`, `HOMY_MICROSOFT_CLIENT_ID`/`_SECRET`).
-#[derive(Clone, Debug)]
-pub struct Providers {
-    pub http: reqwest::Client,
-    pub google: Option<OAuthApp>,
-    pub microsoft: Option<OAuthApp>,
-    /// For Zoom meeting links (`HOMY_ZOOM_CLIENT_ID`/`_SECRET`).
-    pub zoom: Option<OAuthApp>,
-    pub endpoints: Endpoints,
-}
-
-impl Default for Providers {
-    fn default() -> Self {
-        Providers::from_env(|_| None)
-    }
-}
-
-impl Providers {
-    pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Self {
-        let app = |id: &str, secret: &str| match (get(id), get(secret)) {
-            (Some(client_id), Some(client_secret)) if !client_id.is_empty() => Some(OAuthApp {
-                client_id,
-                client_secret,
-                tenant: "common".into(),
-                basic_auth: false,
-            }),
-            _ => None,
-        };
-        let mut ep = Endpoints::default();
-        for (var, field) in [
-            ("HOMY_GOOGLE_AUTH_URL", &mut ep.google_auth),
-            ("HOMY_GOOGLE_TOKEN_URL", &mut ep.google_token),
-            ("HOMY_GOOGLE_USERINFO_URL", &mut ep.google_userinfo),
-            (
-                "HOMY_GOOGLE_CALENDAR_LIST_URL",
-                &mut ep.google_calendar_list,
-            ),
-            ("HOMY_GOOGLE_CALDAV_URL", &mut ep.google_caldav),
-            ("HOMY_MICROSOFT_AUTH_URL", &mut ep.ms_auth),
-            ("HOMY_MICROSOFT_TOKEN_URL", &mut ep.ms_token),
-            ("HOMY_MICROSOFT_GRAPH_URL", &mut ep.graph),
-            ("HOMY_GOOGLE_MEET_URL", &mut ep.google_meet),
-            ("HOMY_ZOOM_AUTH_URL", &mut ep.zoom_auth),
-            ("HOMY_ZOOM_TOKEN_URL", &mut ep.zoom_token),
-            ("HOMY_ZOOM_API_URL", &mut ep.zoom_api),
-        ] {
-            if let Some(v) = get(var).filter(|v| !v.is_empty()) {
-                *field = v;
-            }
-        }
-        Providers {
-            http: reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(60))
-                .redirect(reqwest::redirect::Policy::none())
-                .user_agent("Homy calendar sync")
-                .build()
-                .expect("http client"),
-            google: app("HOMY_GOOGLE_CLIENT_ID", "HOMY_GOOGLE_CLIENT_SECRET"),
-            microsoft: app("HOMY_MICROSOFT_CLIENT_ID", "HOMY_MICROSOFT_CLIENT_SECRET"),
-            zoom: app("HOMY_ZOOM_CLIENT_ID", "HOMY_ZOOM_CLIENT_SECRET").map(|a| OAuthApp {
-                basic_auth: true,
-                ..a
-            }),
-            endpoints: ep,
-        }
-    }
-
-    /// Where tokens for `provider` come from.
-    pub fn token_url(&self, provider: &str, app: &OAuthApp) -> String {
-        match provider {
-            "google" => self.endpoints.google_token.clone(),
-            "zoom" => self.endpoints.zoom_token.clone(),
-            _ => app.tenanted(&self.endpoints.ms_token),
-        }
-    }
-
-    /// The OAuth client for `google` or `microsoft`: the server's environment, else the one an
-    /// installation admin registered for mail sign-in (Installation → Mail sign-in).
-    pub async fn oauth_app(
-        &self,
-        db: &PgPool,
-        key: &ServerKey,
-        provider: &str,
-    ) -> Result<OAuthApp> {
-        let env = match provider {
-            "google" => self.google.as_ref(),
-            "microsoft" => self.microsoft.as_ref(),
-            "zoom" => {
-                return self
-                    .zoom
-                    .clone()
-                    .ok_or_else(|| Error::validation("Zoom isn't set up on this server"));
-            }
-            _ => return Err(Error::not_found("provider")),
-        };
-        if let Some(app) = env {
-            return Ok(app.clone());
-        }
-        let row: Option<(String, Vec<u8>, String)> = sqlx::query_as(
-            "SELECT client_id, client_secret, tenant FROM mail_oauth_clients WHERE provider = $1",
-        )
-        .bind(provider)
-        .fetch_optional(db)
-        .await?;
-        let (client_id, secret, tenant) = row
-            .ok_or_else(|| Error::validation(format!("{provider} isn't set up on this server")))?;
-        Ok(OAuthApp {
-            client_id,
-            client_secret: String::from_utf8(key.open(&secret)?).map_err(Error::internal)?,
-            tenant,
-            basic_auth: false,
-        })
-    }
-}
-
-// ---------------------------------------------------------------- types
-
-#[derive(Debug, thiserror::Error)]
-pub enum RemoteError {
-    #[error("the provider refused the sign-in")]
-    Auth,
-    #[error("changed on the provider meanwhile")]
-    Precondition,
-    #[error("the provider doesn't allow this change")]
-    Forbidden,
-    #[error("{0}")]
-    Other(String),
-}
-
-impl From<reqwest::Error> for RemoteError {
-    fn from(e: reqwest::Error) -> Self {
-        let what = if e.is_timeout() {
-            "timed out"
-        } else if e.is_connect() {
-            "could not connect"
-        } else {
-            "request failed"
-        };
-        RemoteError::Other(format!("the provider {what}"))
-    }
-}
-
-impl From<RemoteError> for Error {
-    fn from(e: RemoteError) -> Self {
-        match e {
-            RemoteError::Precondition => Error::Conflict(e.to_string()),
-            RemoteError::Forbidden => Error::Forbidden(e.to_string()),
-            e => Error::validation(e.to_string()),
-        }
-    }
-}
 
 /// A calendar on the provider.
 #[derive(Debug, Clone)]
@@ -281,7 +89,7 @@ pub struct Availability {
 }
 
 pub async fn availability(db: &PgPool, p: &Providers) -> Result<Availability> {
-    let registered: Vec<String> = sqlx::query_scalar("SELECT provider FROM mail_oauth_clients")
+    let registered: Vec<String> = sqlx::query_scalar("SELECT provider FROM oauth_providers")
         .fetch_all(db)
         .await?;
     let has = |name: &str| registered.iter().any(|r| r == name);
@@ -309,6 +117,47 @@ enum Credentials {
     Link {
         url: String,
     },
+    /// The credentials are on a connected account.
+    #[serde(skip)]
+    Connection(Uuid),
+}
+
+/// What a calendar account held before connected accounts (adopted at startup).
+pub(crate) enum Legacy {
+    Password {
+        url: String,
+        username: String,
+        password: String,
+    },
+    OAuth {
+        access_token: String,
+        refresh_token: Option<String>,
+        expires_at: i64,
+    },
+}
+
+pub(crate) fn legacy_credentials(key: &ServerKey, sealed: &[u8]) -> Option<Legacy> {
+    match unseal(key, sealed).ok()? {
+        Credentials::Password {
+            url,
+            username,
+            password,
+        } => Some(Legacy::Password {
+            url,
+            username,
+            password,
+        }),
+        Credentials::OAuth {
+            access_token,
+            refresh_token,
+            expires_at,
+        } => Some(Legacy::OAuth {
+            access_token,
+            refresh_token,
+            expires_at,
+        }),
+        _ => None,
+    }
 }
 
 fn seal(key: &ServerKey, c: &Credentials) -> Vec<u8> {
@@ -338,8 +187,8 @@ pub async fn list_accounts(db: &PgPool, ctx: &AuthContext) -> Result<Vec<Account
 
 async fn own_account(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<AccountRow> {
     sqlx::query_as(
-        "SELECT id, household_id, user_id, provider, display, credentials FROM calendar_accounts
-         WHERE id = $1 AND household_id = $2 AND user_id = $3",
+        "SELECT id, household_id, user_id, provider, display, connection_id, credentials
+         FROM calendar_accounts WHERE id = $1 AND household_id = $2 AND user_id = $3",
     )
     .bind(id)
     .bind(ctx.household_id)
@@ -351,7 +200,11 @@ async fn own_account(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<Account
 
 /// Disconnect an account: its calendars leave Homy (nothing changes on the provider).
 pub async fn delete_account(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
-    own_account(db, ctx, id).await?;
+    let row = own_account(db, ctx, id).await?;
+    if let Some(c) = row.connection_id {
+        return crate::connections::unlink(db, c, crate::connections::catalog::Service::Calendar)
+            .await;
+    }
     let mut tx = db.begin().await?;
     syncing(&mut tx).await?;
     sqlx::query("DELETE FROM calendar_accounts WHERE id = $1")
@@ -428,7 +281,33 @@ pub struct NewCaldavAccount {
     pub password: String,
 }
 
-/// Connect a CalDAV account; fails when the server doesn't answer as one.
+/// Log in to a CalDAV server and find its calendars; refuses one without any.
+pub(crate) async fn check_caldav(
+    db: &PgPool,
+    p: &Providers,
+    url: &str,
+    username: &str,
+    password: &str,
+) -> Result<()> {
+    check_address(db, url).await?;
+    let client = caldav::Client {
+        http: &p.http,
+        auth: caldav::Auth::Basic {
+            username: username.to_string(),
+            password: password.to_string(),
+        },
+    };
+    let found = client.discover(url).await.map_err(|e| match e {
+        RemoteError::Auth => Error::validation("the server refused this user name and password"),
+        e => Error::from(e),
+    })?;
+    if found.is_empty() {
+        return Err(Error::validation("no calendars on this account"));
+    }
+    Ok(())
+}
+
+/// Connect a CalDAV account: a connected account ("Other server") with calendars.
 pub async fn connect_caldav(
     db: &PgPool,
     p: &Providers,
@@ -436,39 +315,83 @@ pub async fn connect_caldav(
     ctx: &AuthContext,
     input: NewCaldavAccount,
 ) -> Result<Account> {
-    check_address(db, &input.url).await?;
-    let client = caldav::Client {
-        http: &p.http,
-        auth: caldav::Auth::Basic {
-            username: input.username.clone(),
-            password: input.password.clone(),
-        },
-    };
-    let found = client.discover(&input.url).await.map_err(|e| match e {
-        RemoteError::Auth => Error::validation("the server refused this user name and password"),
-        e => Error::from(e),
-    })?;
-    if found.is_empty() {
-        return Err(Error::validation("no calendars on this account"));
-    }
-    let host = reqwest::Url::parse(input.url.trim())
-        .ok()
-        .and_then(|u| u.host_str().map(str::to_string))
-        .unwrap_or_default();
-    let creds = Credentials::Password {
-        url: input.url.trim().to_string(),
-        username: input.username.clone(),
-        password: input.password,
-    };
-    insert_account(
+    let c = crate::connections::connect(
         db,
+        p,
         key,
         ctx,
-        "caldav",
-        &format!("{} · {host}", input.username),
-        &creds,
+        crate::connections::NewConnection {
+            provider: "other".into(),
+            account: input.username,
+            password: input.password,
+            services: vec![crate::connections::catalog::Service::Calendar],
+            mail_agent_access: crate::connections::MailAccess::None,
+            servers: Some(crate::connections::Servers {
+                caldav: Some(input.url.trim().to_string()),
+                ..Default::default()
+            }),
+            mail: Default::default(),
+        },
     )
-    .await
+    .await?;
+    let id = c
+        .calendar_account_id
+        .ok_or_else(|| Error::internal("the calendar account wasn't saved"))?;
+    Ok(sqlx::query_as(&format!(
+        "SELECT {ACCOUNT_COLUMNS} FROM calendar_accounts WHERE id = $1"
+    ))
+    .bind(id)
+    .fetch_one(db)
+    .await?)
+}
+
+/// The calendar account of a connection: made the first time, kept after.
+pub(crate) async fn link_account(
+    db: &PgPool,
+    ctx: &AuthContext,
+    connection_id: Uuid,
+    provider: &str,
+    display: &str,
+) -> Result<Uuid> {
+    let display: String = display.chars().take(200).collect();
+    if let Some(id) = sqlx::query_scalar::<_, Uuid>(
+        "UPDATE calendar_accounts SET provider = $2, display = $3, status = 'ok', last_error = NULL
+         WHERE connection_id = $1 RETURNING id",
+    )
+    .bind(connection_id)
+    .bind(provider)
+    .bind(&display)
+    .fetch_optional(db)
+    .await?
+    {
+        return Ok(id);
+    }
+    let id = new_id();
+    sqlx::query(
+        "INSERT INTO calendar_accounts (id, household_id, user_id, provider, display, connection_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(ctx.household_id)
+    .bind(ctx.user_id)
+    .bind(provider)
+    .bind(&display)
+    .bind(connection_id)
+    .execute(db)
+    .await?;
+    Ok(id)
+}
+
+/// A connection's calendars leave Homy (nothing changes on the provider).
+pub(crate) async fn unlink_account(db: &PgPool, connection_id: Uuid) -> Result<()> {
+    let mut tx = db.begin().await?;
+    syncing(&mut tx).await?;
+    sqlx::query("DELETE FROM calendar_accounts WHERE connection_id = $1")
+        .bind(connection_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -566,7 +489,7 @@ pub async fn remote_calendars(
     ctx: &AuthContext,
     account_id: Uuid,
 ) -> Result<Vec<RemoteCalendarEntry>> {
-    let mut s = Session::open(db, p, key, own_account(db, ctx, account_id).await?)?;
+    let mut s = Session::open(db, p, key, own_account(db, ctx, account_id).await?).await?;
     let list = s.calendars().await?;
     let added: HashMap<String, Uuid> = sqlx::query_as::<_, (String, Uuid)>(
         "SELECT remote_id, id FROM calendars WHERE account_id = $1 AND remote_id IS NOT NULL",
@@ -610,7 +533,7 @@ pub async fn add_remote(
 ) -> Result<Calendar> {
     let row = own_account(db, ctx, account_id).await?;
     let provider = row.provider.clone();
-    let mut s = Session::open(db, p, key, row)?;
+    let mut s = Session::open(db, p, key, row).await?;
     let remote = s
         .calendars()
         .await?
@@ -723,7 +646,8 @@ struct AccountRow {
     provider: String,
     #[allow(dead_code)]
     display: String,
-    credentials: Vec<u8>,
+    connection_id: Option<Uuid>,
+    credentials: Option<Vec<u8>>,
 }
 
 /// The member's newest account of `provider` and a fresh access token for it; `None` without
@@ -736,8 +660,8 @@ pub(crate) async fn member_token(
     provider: &str,
 ) -> Result<Option<String>> {
     let account: Option<AccountRow> = sqlx::query_as(
-        "SELECT id, household_id, user_id, provider, display, credentials FROM calendar_accounts
-         WHERE household_id = $1 AND user_id = $2 AND provider = $3
+        "SELECT id, household_id, user_id, provider, display, connection_id, credentials
+         FROM calendar_accounts WHERE household_id = $1 AND user_id = $2 AND provider = $3
          ORDER BY created_at DESC LIMIT 1",
     )
     .bind(ctx.household_id)
@@ -749,7 +673,7 @@ pub(crate) async fn member_token(
         return Ok(None);
     };
     let id = account.id;
-    let mut session = Session::open(db, p, key, account)?;
+    let mut session = Session::open(db, p, key, account).await?;
     match session.token().await {
         Ok(t) => Ok(Some(t)),
         Err(RemoteError::Auth) => {
@@ -787,13 +711,29 @@ enum Place<'a> {
 }
 
 impl<'a> Session<'a> {
-    fn open(
+    async fn open(
         db: &'a PgPool,
         p: &'a Providers,
         key: &'a ServerKey,
         account: AccountRow,
     ) -> Result<Self> {
-        let creds = unseal(key, &account.credentials)?;
+        let creds = match (account.connection_id, &account.credentials) {
+            (Some(id), _) => {
+                let c = crate::connections::load(db, key, id).await?;
+                match c.creds {
+                    crate::connections::Credentials::Password { username, password } => {
+                        Credentials::Password {
+                            url: c.servers.caldav.unwrap_or_default(),
+                            username,
+                            password,
+                        }
+                    }
+                    crate::connections::Credentials::Oauth { .. } => Credentials::Connection(id),
+                }
+            }
+            (None, Some(sealed)) => unseal(key, sealed)?,
+            (None, None) => return Err(Error::validation("this account has no credentials")),
+        };
         Ok(Session {
             db,
             p,
@@ -805,6 +745,16 @@ impl<'a> Session<'a> {
 
     /// A valid OAuth access token, refreshed when it is about to expire.
     async fn token(&mut self) -> std::result::Result<String, RemoteError> {
+        if let Credentials::Connection(id) = &self.creds {
+            return crate::connections::tokens::access_token(
+                self.db,
+                self.p,
+                self.key,
+                *id,
+                crate::connections::catalog::Service::Calendar,
+            )
+            .await;
+        }
         let Credentials::OAuth {
             access_token,
             refresh_token,
@@ -989,8 +939,8 @@ pub async fn sync_calendar(
         return Err(Error::not_found("external calendar"));
     };
     let account: AccountRow = sqlx::query_as(
-        "SELECT id, household_id, user_id, provider, display, credentials FROM calendar_accounts
-         WHERE id = $1",
+        "SELECT id, household_id, user_id, provider, display, connection_id, credentials
+         FROM calendar_accounts WHERE id = $1",
     )
     .bind(account_id)
     .fetch_one(db)
@@ -999,7 +949,7 @@ pub async fn sync_calendar(
     ctx.apps.require(crate::apps::AppId::Calendar)?;
     let viewer = Viewer::of(&ctx);
     let cal = cals::get(db, &Viewer::system(account.household_id), calendar_id).await?;
-    let mut s = Session::open(db, p, key, account)?;
+    let mut s = Session::open(db, p, key, account).await?;
 
     let outcome = async {
         let place = s.place(&remote_id).await?;
@@ -1301,11 +1251,40 @@ pub async fn oauth_start(
     provider: &str,
     input: OAuthStart,
 ) -> Result<String> {
+    super::profiles::Server::parse(&input.server_url)?;
+    let redirect_uri = format!(
+        "{}/api/calendar/oauth/callback",
+        input.server_url.trim().trim_end_matches('/')
+    );
+    // Google and Microsoft calendars are connected accounts.
+    if provider != "zoom" {
+        let connection_id = match input.account_id {
+            Some(id) => own_account(db, ctx, id).await?.connection_id,
+            None => None,
+        };
+        let r = crate::connections::sign_in::start(
+            db,
+            p,
+            key,
+            ctx,
+            provider,
+            "calendar",
+            &redirect_uri,
+            crate::connections::sign_in::StartSignIn {
+                services: vec![crate::connections::catalog::Service::Calendar],
+                return_to: Some(input.return_to.trim().to_string()),
+                connection_id,
+                teams: input.teams,
+                ..Default::default()
+            },
+        )
+        .await?;
+        return Ok(r.url);
+    }
     let app = p.oauth_app(db, key, provider).await?;
     if let Some(id) = input.account_id {
         own_account(db, ctx, id).await?;
     }
-    super::profiles::Server::parse(&input.server_url)?;
     let return_to = input.return_to.trim();
     if !(return_to.starts_with("https://")
         || return_to.starts_with("http://")
@@ -1314,10 +1293,6 @@ pub async fn oauth_start(
     {
         return Err(Error::validation("return_to must be an app address"));
     }
-    let redirect_uri = format!(
-        "{}/api/calendar/oauth/callback",
-        input.server_url.trim().trim_end_matches('/')
-    );
     let (state, hash) = auth::generate_token("hos_");
     let (verifier, _) = auth::generate_token("");
     sqlx::query(
@@ -1341,18 +1316,13 @@ pub async fn oauth_start(
         .execute(db)
         .await?;
     let challenge = oauth::challenge(&verifier);
-    Ok(match provider {
-        "google" => google::authorize_url(&p.endpoints, &app, &redirect_uri, &state, &challenge),
-        "zoom" => zoom::authorize_url(&p.endpoints, &app, &redirect_uri, &state, &challenge),
-        _ => microsoft::authorize_url(
-            &p.endpoints,
-            &app,
-            &redirect_uri,
-            &state,
-            &challenge,
-            input.teams,
-        ),
-    })
+    Ok(zoom::authorize_url(
+        &p.endpoints,
+        &app,
+        &redirect_uri,
+        &state,
+        &challenge,
+    ))
 }
 
 /// The provider sent the browser back: store the account. Returns where to send the browser,
@@ -1375,14 +1345,31 @@ pub async fn oauth_finish(
         return_to: String,
         account_id: Option<Uuid>,
     }
-    let pending: Pending = sqlx::query_as(
+    let pending: Option<Pending> = sqlx::query_as(
         "DELETE FROM calendar_oauth_states WHERE state_hash = $1 AND expires_at > now()
          RETURNING household_id, user_id, provider, verifier, redirect_uri, return_to, account_id",
     )
     .bind(auth::hash_token(state))
     .fetch_optional(db)
-    .await?
-    .ok_or_else(|| Error::not_found("sign-in"))?;
+    .await?;
+    // Google and Microsoft: a connected-account sign-in.
+    let Some(pending) = pending else {
+        let f = crate::connections::sign_in::finish(db, p, key, state, code, error).await?;
+        let calendar = f.outcome.as_ref().ok().and_then(|d| d.calendar_account_id);
+        let param = if f.origin == "calendar" {
+            "calendarAccount"
+        } else {
+            "connection"
+        };
+        let id = if f.origin == "calendar" {
+            calendar
+        } else {
+            None
+        };
+        return f
+            .back(param, id)
+            .ok_or_else(|| Error::validation("this sign-in has nowhere to go back to"));
+    };
     let back = |param: &str, value: &str| {
         let sep = if pending.return_to.contains('?') {
             '&'

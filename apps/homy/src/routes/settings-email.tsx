@@ -18,6 +18,7 @@ import { ChevronDown, Loader2, Mail, Pause, Play, Plus, RefreshCw, Trash2 } from
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ConnectedAccountsHint } from "@/components/connected-accounts-hint";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -96,6 +97,7 @@ export function EmailSettings() {
             {t("mailboxes.add")}
           </Button>
         )}
+        {!!data?.kinds.length && <ConnectedAccountsHint />}
       </div>
       {data && (
         <AddMailbox
@@ -297,7 +299,7 @@ function Messages({ id, checkedAt }: { id: string; checkedAt: string | null }) {
 }
 
 /** Pick the kinds to monitor, each with sender and subject words. */
-function MonitorsEditor({
+export function MonitorsEditor({
   kinds,
   value,
   onChange,
@@ -369,7 +371,13 @@ function MonitorsEditor({
   );
 }
 
-function LookbackSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+export function LookbackSelect({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="grid gap-1.5">

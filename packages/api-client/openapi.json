@@ -3241,6 +3241,355 @@
         }
       }
     },
+    "/api/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "My connected accounts.",
+        "operationId": "list_connections",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Connection"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Connect an account with a password (a preset or any server). Each service is tested first.",
+        "operationId": "create_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/connections/nextcloud": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Start Nextcloud's login flow: open `login_url`, then ask about `flow` until it answers.",
+        "operationId": "start_nextcloud",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartNextcloud"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextcloudLogin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/connections/nextcloud/{flow}": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Whether the member approved Homy on their Nextcloud: 202 while not yet.",
+        "operationId": "poll_nextcloud",
+        "parameters": [
+          {
+            "name": "flow",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/connections/oauth/{provider}": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Start signing in with Google (`google`) or Microsoft (`microsoft`).",
+        "operationId": "start_connection_sign_in",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInUrl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/connections/providers": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "What I can connect, and for which services.",
+        "operationId": "connection_providers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferedProvider"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connections/{id}": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "One of my connected accounts.",
+        "operationId": "get_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Disconnect an account: its services leave Homy; nothing changes on the provider.",
+        "operationId": "delete_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Change an account's services, assistant access, password or servers.",
+        "operationId": "update_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/connections/{id}/check": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Read the account's mail and sync its calendars now.",
+        "operationId": "check_connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/contact-books": {
       "get": {
         "tags": [
@@ -6633,6 +6982,134 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/connections": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "The providers members may connect, and the Google and Microsoft clients (admins).",
+        "operationId": "connection_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/connections/{provider}": {
+      "put": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Turn a provider on or off, and choose its services.",
+        "operationId": "set_connection_provider",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProvider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/connections/{provider}/client": {
+      "put": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Register the OAuth client of Google or Microsoft.",
+        "operationId": "set_oauth_client",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOAuthClient"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "remove_oauth_client",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "403": {
             "description": ""
@@ -13743,6 +14220,16 @@
           }
         }
       },
+      "AuthKind": {
+        "type": "string",
+        "description": "How a member signs in.",
+        "enum": [
+          "oauth",
+          "app_password",
+          "login_flow",
+          "manual"
+        ]
+      },
       "AuthSession": {
         "type": "object",
         "required": [
@@ -14772,6 +15259,166 @@
           "waiting_bytes": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Connection": {
+        "type": "object",
+        "description": "A connected account, as its member sees it.",
+        "required": [
+          "id",
+          "provider",
+          "name",
+          "auth",
+          "account",
+          "servers",
+          "services",
+          "mail_agent_access",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The login: an email address or a user name."
+          },
+          "auth": {
+            "$ref": "#/components/schemas/AuthKind"
+          },
+          "calendar_account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The calendar account that syncs its calendars."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mail_agent_access": {
+            "$ref": "#/components/schemas/MailAccess"
+          },
+          "mailbox_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The email address that reads this account's mail."
+          },
+          "name": {
+            "type": "string",
+            "description": "The provider's name."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "servers": {
+            "$ref": "#/components/schemas/Servers"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            }
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok`, `error`, or `reauth` (sign in again), including its services' state."
+          }
+        }
+      },
+      "ConnectionOAuthClient": {
+        "type": "object",
+        "required": [
+          "client_id",
+          "tenant"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "tenant": {
+            "type": "string",
+            "description": "Microsoft only: `common`, `consumers`, `organizations` or a tenant id."
+          }
+        }
+      },
+      "ConnectionSettings": {
+        "type": "object",
+        "required": [
+          "providers",
+          "redirect_uri"
+        ],
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderSetting"
+            }
+          },
+          "redirect_uri": {
+            "type": "string",
+            "description": "The address to register with Google and Microsoft."
+          }
+        }
+      },
+      "ConnectionSignIn": {
+        "type": "object",
+        "required": [
+          "services"
+        ],
+        "properties": {
+          "connection_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Sign one of my connections in again (or add services to it)."
+          },
+          "mail": {
+            "$ref": "#/components/schemas/MailOptions"
+          },
+          "mail_agent_access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MailAccess"
+              }
+            ]
+          },
+          "return_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The app page to come back to, with `connection=<id>` or `connectionError=<message>`.\nWithout it the browser lands on a page saying the account is connected."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "description": "What to give Homy: `mail`, `calendar`."
+          },
+          "teams": {
+            "type": "boolean",
+            "description": "Microsoft calendars: also allow Teams meetings."
           }
         }
       },
@@ -18734,6 +19381,58 @@
           }
         }
       },
+      "MailAccess": {
+        "type": "string",
+        "description": "What the assistant may do with an account's mail.",
+        "enum": [
+          "none",
+          "read",
+          "draft",
+          "send"
+        ]
+      },
+      "MailOptions": {
+        "type": "object",
+        "description": "Mail choices made when connecting.",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address to read (defaults to the account)."
+          },
+          "lookback_days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "monitors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Monitor"
+            }
+          }
+        }
+      },
+      "MailServer": {
+        "type": "object",
+        "required": [
+          "host",
+          "port"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tls": {
+            "type": "boolean"
+          }
+        }
+      },
       "MailSignIn": {
         "type": "object",
         "required": [
@@ -18772,6 +19471,14 @@
         "properties": {
           "address": {
             "type": "string"
+          },
+          "connection_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The connected account this address reads with."
           },
           "created_at": {
             "type": "string",
@@ -20351,6 +21058,51 @@
           }
         }
       },
+      "NewConnection": {
+        "type": "object",
+        "required": [
+          "provider",
+          "account",
+          "password",
+          "services"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The login: usually the email address."
+          },
+          "mail": {
+            "$ref": "#/components/schemas/MailOptions"
+          },
+          "mail_agent_access": {
+            "$ref": "#/components/schemas/MailAccess"
+          },
+          "password": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "description": "A catalog id that signs in with a password: a preset, or `other`."
+          },
+          "servers": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Servers",
+                "description": "Servers to use instead of the preset's (required for `other`)."
+              }
+            ]
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            }
+          }
+        }
+      },
       "NewContact": {
         "type": "object",
         "properties": {
@@ -21371,6 +22123,23 @@
           }
         }
       },
+      "NextcloudLogin": {
+        "type": "object",
+        "required": [
+          "login_url",
+          "flow"
+        ],
+        "properties": {
+          "flow": {
+            "type": "string",
+            "description": "Ask `/connections/nextcloud/{flow}` until it answers the connection."
+          },
+          "login_url": {
+            "type": "string",
+            "description": "The page where the member approves Homy."
+          }
+        }
+      },
       "OAuthClient": {
         "type": "object",
         "required": [
@@ -21539,6 +22308,46 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "OfferedProvider": {
+        "type": "object",
+        "description": "A provider a member can connect, and what for.",
+        "required": [
+          "id",
+          "name",
+          "auth",
+          "services",
+          "servers"
+        ],
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/AuthKind"
+          },
+          "help_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the provider explains app passwords."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "servers": {
+            "$ref": "#/components/schemas/Servers",
+            "description": "The servers it fills in."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "description": "The services this member can turn on with it."
           }
         }
       },
@@ -22421,6 +23230,61 @@
           "off"
         ]
       },
+      "ProviderSetting": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "auth",
+          "services",
+          "enabled",
+          "enabled_services",
+          "client_from_env"
+        ],
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/AuthKind"
+          },
+          "client": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectionOAuthClient",
+                "description": "Google and Microsoft: the client registered here (the secret is never returned)."
+              }
+            ]
+          },
+          "client_from_env": {
+            "type": "boolean",
+            "description": "Google and Microsoft: the server's environment sets the client."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "enabled_services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "description": "The services members may turn on."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "description": "What the provider can give Homy."
+          }
+        }
+      },
       "QrBill": {
         "type": "object",
         "required": [
@@ -22908,6 +23772,53 @@
           }
         }
       },
+      "Servers": {
+        "type": "object",
+        "description": "Where the account's services are. Google and Microsoft need none (Homy knows them).",
+        "properties": {
+          "caldav": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "carddav": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MailServer"
+              }
+            ]
+          },
+          "smtp": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MailServer"
+              }
+            ]
+          }
+        }
+      },
+      "Service": {
+        "type": "string",
+        "description": "What a connected account gives Homy.",
+        "enum": [
+          "mail",
+          "calendar",
+          "contacts"
+        ]
+      },
       "SetAllowance": {
         "type": "object",
         "required": [
@@ -23051,6 +23962,26 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "SetProvider": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "services": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            }
           }
         }
       },
@@ -23377,7 +24308,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "Open this page; it comes back to Homy, which adds the address."
+            "description": "The provider's sign-in page, to open in the browser."
           }
         }
       },
@@ -23563,6 +24494,25 @@
           "times": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "StartNextcloud": {
+        "type": "object",
+        "required": [
+          "server",
+          "services"
+        ],
+        "properties": {
+          "server": {
+            "type": "string",
+            "description": "The Nextcloud address, e.g. `https://cloud.example.org`."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            }
           }
         }
       },
@@ -24888,6 +25838,53 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "UpdateConnection": {
+        "type": "object",
+        "properties": {
+          "mail": {
+            "$ref": "#/components/schemas/MailOptions",
+            "description": "Options for mail when it is turned on."
+          },
+          "mail_agent_access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MailAccess"
+              }
+            ]
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new password (password accounts); every service is tested with it first."
+          },
+          "servers": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Servers",
+                "description": "Servers to change (password accounts)."
+              }
+            ]
+          },
+          "services": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "description": "The services wanted: new ones are tested and added, missing ones turned off."
           }
         }
       },

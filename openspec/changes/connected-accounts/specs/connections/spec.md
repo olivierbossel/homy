@@ -1,0 +1,100 @@
+## ADDED Requirements
+
+### Requirement: Connect an account
+A member SHALL connect an account by one of three ways:
+- sign-in with Google or Microsoft (OAuth with PKCE);
+- a provider preset with an app password, the servers filled in;
+- Nextcloud's login flow;
+- "Other server", with an IMAP and/or a CalDAV address.
+
+The member SHALL choose the services the account gives Homy. Each chosen service SHALL be
+tested before anything is saved. Secrets SHALL be stored sealed with the server key. Guests SHALL
+NOT connect accounts.
+
+#### Scenario: Preset with an app password
+- **WHEN** a member connects Fastmail for mail and calendar with an app password
+- **THEN** Homy logs in to imap.fastmail.com and finds calendars at caldav.fastmail.com
+- **AND** one connection is saved, with an email address and a calendar account linked to it
+
+#### Scenario: Wrong password
+- **WHEN** the IMAP server refuses the password
+- **THEN** the request is rejected with 400 and the server's message, and nothing is saved
+
+#### Scenario: One sign-in for several services
+- **WHEN** a member signs in with Google for mail and calendar
+- **THEN** the sign-in asks for the Gmail and Calendar scopes once
+- **AND** the address and the calendar account both use that connection
+
+#### Scenario: Same account again
+- **WHEN** a member signs in again with the same Google account
+- **THEN** the existing connection is renewed instead of a second one being created
+
+#### Scenario: Guest
+- **WHEN** a guest tries to connect an account
+- **THEN** the server answers 403
+
+### Requirement: Accounts are private to their member
+A member's connections SHALL be listed, changed and disconnected only by that member. Any other
+member, the owner included, SHALL get 404.
+
+#### Scenario: Owner opens a member's account
+- **WHEN** the owner asks for another member's connection
+- **THEN** the server answers 404
+
+### Requirement: Services of an account
+A member SHALL turn the services of a connection on and off:
+- Turning one off SHALL remove what it brought: the email address and its picked-up messages,
+  or the calendar account and its calendars, with nothing changed on the provider.
+- Turning one on for a password account SHALL test it first.
+- Turning one on for an OAuth account whose sign-in doesn't cover it SHALL answer 409 so that the
+  member signs in again.
+- Disconnecting SHALL remove every service. A connection whose last service is turned off SHALL
+  be removed.
+- The calendar service SHALL only be offered while Calendar is on for the member.
+
+#### Scenario: Turn calendar off
+- **WHEN** a member turns calendar off on a Google connection that has a calendar added
+- **THEN** that calendar leaves Homy and the email address keeps working
+
+#### Scenario: Missing scope
+- **WHEN** a member turns on calendar for a Google connection signed in for mail only
+- **THEN** the server answers 409 and the app offers to sign in again
+
+### Requirement: Assistant access to mail
+Each connection with mail SHALL record what the assistant may do with that mail: `none`, `read`,
+`draft` or `send`. The member chooses it when connecting, may change it later, and it defaults
+to `none`.
+
+#### Scenario: Chosen at connect
+- **WHEN** a member connects with assistant access `read`
+- **THEN** the connection shows `read` and only its member can change it
+
+### Requirement: Tokens and sign-in again
+Homy SHALL refresh access tokens when they expire, one refresh at a time per connection, and
+SHALL keep a rotated refresh token. When the provider refuses the refresh, the connection and
+its services SHALL show `reauth`. Signing in again SHALL clear that status.
+
+#### Scenario: Refused refresh
+- **WHEN** the provider answers `invalid_grant` to a refresh
+- **THEN** the connection's status is `reauth` and calendars stop syncing until the member
+  signs in again
+
+### Requirement: Providers the installation offers
+Installation admins SHALL turn each provider of the catalog on or off, and choose which of its
+services members may use. Members SHALL see only the providers that are on. Google and Microsoft
+SHALL be offered only once their OAuth client is set. A provider that is off SHALL be refused
+with 409.
+
+#### Scenario: Turn iCloud off
+- **WHEN** an admin turns iCloud off
+- **THEN** members don't see it, and connecting it answers 409
+- **AND** existing iCloud connections keep working
+
+### Requirement: Existing accounts become connections
+Email addresses and calendar accounts that were connected before connections existed SHALL become
+connections when the server starts. The ones of one member, with the same kind and login, SHALL
+be merged into one connection. Their monitors, calendars and sync state SHALL be kept.
+
+#### Scenario: Gmail address and Google calendar
+- **WHEN** a member had ann@gmail.com in Email and the same Google account in Calendar
+- **THEN** after the upgrade they have one Google connection with mail and calendar

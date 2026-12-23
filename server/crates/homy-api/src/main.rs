@@ -123,6 +123,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     config.ai.key = Some(key.clone());
     config.database_mode = opened.mode;
     homy_core::ai::seal_legacy_keys(&db, &key).await?;
+    // Email addresses and calendar accounts made before connected accounts become ones.
+    homy_core::connections::adopt(&db, &key).await?;
     homy_core::models::recover(&db).await?;
     let models = homy_core::models::Models::new(&config.data_dir, config.model_catalog.as_deref())
         .map_err(|e| anyhow::anyhow!(e))?;

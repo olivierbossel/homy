@@ -24,6 +24,7 @@ export * from "./hooks/ai";
 export * from "./hooks/assistant";
 export * from "./hooks/auth";
 export * from "./hooks/channels";
+export * from "./hooks/connections";
 export * from "./hooks/digests";
 export * from "./hooks/files";
 export * from "./hooks/households";

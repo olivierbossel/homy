@@ -70,6 +70,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::assistant::router())
         .merge(routes::channels::router())
         .merge(routes::mailboxes::router())
+        .merge(routes::connections::router())
 }
 
 fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
@@ -132,7 +133,11 @@ pub fn app(state: AppState) -> Router {
         )
         .route(
             "/api/mailboxes/oauth/callback",
-            get(routes::mailboxes::mailbox_sign_in_callback),
+            get(routes::connections::sign_in_callback),
+        )
+        .route(
+            "/api/connections/oauth/callback",
+            get(routes::connections::sign_in_callback),
         )
         .route(
             "/mcp",

@@ -1245,6 +1245,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My connected accounts. */
+        get: operations["list_connections"];
+        put?: never;
+        /** Connect an account with a password (a preset or any server). Each service is tested first. */
+        post: operations["create_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/nextcloud": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Nextcloud's login flow: open `login_url`, then ask about `flow` until it answers. */
+        post: operations["start_nextcloud"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/nextcloud/{flow}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether the member approved Homy on their Nextcloud: 202 while not yet. */
+        post: operations["poll_nextcloud"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/oauth/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start signing in with Google (`google`) or Microsoft (`microsoft`). */
+        post: operations["start_connection_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What I can connect, and for which services. */
+        get: operations["connection_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of my connected accounts. */
+        get: operations["get_connection"];
+        put?: never;
+        post?: never;
+        /** Disconnect an account: its services leave Homy; nothing changes on the provider. */
+        delete: operations["delete_connection"];
+        options?: never;
+        head?: never;
+        /** Change an account's services, assistant access, password or servers. */
+        patch: operations["update_connection"];
+        trace?: never;
+    };
+    "/api/connections/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the account's mail and sync its calendars now. */
+        post: operations["check_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contact-books": {
         parameters: {
             query?: never;
@@ -2442,6 +2564,57 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The providers members may connect, and the Google and Microsoft clients (admins). */
+        get: operations["connection_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/connections/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn a provider on or off, and choose its services. */
+        put: operations["set_connection_provider"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/connections/{provider}/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register the OAuth client of Google or Microsoft. */
+        put: operations["set_oauth_client"];
+        post?: never;
+        delete: operations["remove_oauth_client"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5119,6 +5292,11 @@ export interface components {
             text: string;
             tool_calls: components["schemas"]["ToolCallView"][];
         };
+        /**
+         * @description How a member signs in.
+         * @enum {string}
+         */
+        AuthKind: "oauth" | "app_password" | "login_flow" | "manual";
         AuthSession: {
             token: string;
             user: components["schemas"]["User"];
@@ -5582,6 +5760,63 @@ export interface components {
             waiting: number;
             /** Format: int64 */
             waiting_bytes: number;
+        };
+        /** @description A connected account, as its member sees it. */
+        Connection: {
+            /** @description The login: an email address or a user name. */
+            account: string;
+            auth: components["schemas"]["AuthKind"];
+            /**
+             * Format: uuid
+             * @description The calendar account that syncs its calendars.
+             */
+            calendar_account_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            last_error?: string | null;
+            mail_agent_access: components["schemas"]["MailAccess"];
+            /**
+             * Format: uuid
+             * @description The email address that reads this account's mail.
+             */
+            mailbox_id?: string | null;
+            /** @description The provider's name. */
+            name: string;
+            provider: string;
+            servers: components["schemas"]["Servers"];
+            services: components["schemas"]["Service"][];
+            /** @description `ok`, `error`, or `reauth` (sign in again), including its services' state. */
+            status: string;
+        };
+        ConnectionOAuthClient: {
+            client_id: string;
+            /** @description Microsoft only: `common`, `consumers`, `organizations` or a tenant id. */
+            tenant: string;
+        };
+        ConnectionSettings: {
+            providers: components["schemas"]["ProviderSetting"][];
+            /** @description The address to register with Google and Microsoft. */
+            redirect_uri: string;
+        };
+        ConnectionSignIn: {
+            /**
+             * Format: uuid
+             * @description Sign one of my connections in again (or add services to it).
+             */
+            connection_id?: string | null;
+            mail?: components["schemas"]["MailOptions"];
+            mail_agent_access?: null | components["schemas"]["MailAccess"];
+            /**
+             * @description The app page to come back to, with `connection=<id>` or `connectionError=<message>`.
+             *     Without it the browser lands on a page saying the account is connected.
+             */
+            return_to?: string | null;
+            /** @description What to give Homy: `mail`, `calendar`. */
+            services: components["schemas"]["Service"][];
+            /** @description Microsoft calendars: also allow Teams meetings. */
+            teams?: boolean;
         };
         Contact: {
             /** Format: uuid */
@@ -7059,6 +7294,25 @@ export interface components {
             email: string;
             password: string;
         };
+        /**
+         * @description What the assistant may do with an account's mail.
+         * @enum {string}
+         */
+        MailAccess: "none" | "read" | "draft" | "send";
+        /** @description Mail choices made when connecting. */
+        MailOptions: {
+            /** @description The address to read (defaults to the account). */
+            address?: string | null;
+            /** Format: int32 */
+            lookback_days?: number;
+            monitors?: components["schemas"]["Monitor"][];
+        };
+        MailServer: {
+            host: string;
+            /** Format: int32 */
+            port: number;
+            tls?: boolean;
+        };
         MailSignIn: {
             clients: components["schemas"]["OAuthClient"][];
             /** @description The redirect URI to register with Google and Microsoft. */
@@ -7066,6 +7320,11 @@ export interface components {
         };
         Mailbox: {
             address: string;
+            /**
+             * Format: uuid
+             * @description The connected account this address reads with.
+             */
+            connection_id?: string | null;
             /** Format: date-time */
             created_at: string;
             folder: string;
@@ -7659,6 +7918,17 @@ export interface components {
             reward_minor?: number | null;
             title: string;
         };
+        NewConnection: {
+            /** @description The login: usually the email address. */
+            account: string;
+            mail?: components["schemas"]["MailOptions"];
+            mail_agent_access?: components["schemas"]["MailAccess"];
+            password: string;
+            /** @description A catalog id that signs in with a password: a preset, or `other`. */
+            provider: string;
+            servers?: null | components["schemas"]["Servers"];
+            services: components["schemas"]["Service"][];
+        };
         NewContact: {
             /**
              * Format: uuid
@@ -7984,6 +8254,12 @@ export interface components {
              */
             size: number;
         };
+        NextcloudLogin: {
+            /** @description Ask `/connections/nextcloud/{flow}` until it answers the connection. */
+            flow: string;
+            /** @description The page where the member approves Homy. */
+            login_url: string;
+        };
         OAuthClient: {
             client_id: string;
             provider: components["schemas"]["Provider"];
@@ -8061,6 +8337,18 @@ export interface components {
             /** Format: date-time */
             starts_at: string;
             title: string;
+        };
+        /** @description A provider a member can connect, and what for. */
+        OfferedProvider: {
+            auth: components["schemas"]["AuthKind"];
+            /** @description Where the provider explains app passwords. */
+            help_url?: string | null;
+            id: string;
+            name: string;
+            /** @description The servers it fills in. */
+            servers: components["schemas"]["Servers"];
+            /** @description The services this member can turn on with it. */
+            services: components["schemas"]["Service"][];
         };
         Organized: {
             /**
@@ -8459,6 +8747,19 @@ export interface components {
         Provider: "google" | "microsoft";
         /** @enum {string} */
         ProviderKind: "claude" | "openai" | "ollama" | "compatible" | "off";
+        ProviderSetting: {
+            auth: components["schemas"]["AuthKind"];
+            client?: null | components["schemas"]["ConnectionOAuthClient"];
+            /** @description Google and Microsoft: the server's environment sets the client. */
+            client_from_env: boolean;
+            enabled: boolean;
+            /** @description The services members may turn on. */
+            enabled_services: components["schemas"]["Service"][];
+            id: string;
+            name: string;
+            /** @description What the provider can give Homy. */
+            services: components["schemas"]["Service"][];
+        };
         QrBill: {
             /**
              * Format: int64
@@ -8650,6 +8951,18 @@ export interface components {
             provider: components["schemas"]["ProviderKind"];
             ready: boolean;
         };
+        /** @description Where the account's services are. Google and Microsoft need none (Homy knows them). */
+        Servers: {
+            caldav?: string | null;
+            carddav?: string | null;
+            imap?: null | components["schemas"]["MailServer"];
+            smtp?: null | components["schemas"]["MailServer"];
+        };
+        /**
+         * @description What a connected account gives Homy.
+         * @enum {string}
+         */
+        Service: "mail" | "calendar" | "contacts";
         SetAllowance: {
             /** Format: int64 */
             amount_minor: number;
@@ -8699,6 +9012,10 @@ export interface components {
         };
         SetPrivateEncryption: {
             enabled: boolean;
+        };
+        SetProvider: {
+            enabled: boolean;
+            services?: components["schemas"]["Service"][] | null;
         };
         SetRoutes: {
             /** @description Also move the files already stored to their new storage. */
@@ -8819,7 +9136,7 @@ export interface components {
             space_id: string;
         };
         SignInUrl: {
-            /** @description Open this page; it comes back to Homy, which adds the address. */
+            /** @description The provider's sign-in page, to open in the browser. */
             url: string;
         };
         /** @enum {string} */
@@ -8900,6 +9217,11 @@ export interface components {
             name: string;
             /** Format: int32 */
             times: number;
+        };
+        StartNextcloud: {
+            /** @description The Nextcloud address, e.g. `https://cloud.example.org`. */
+            server: string;
+            services: components["schemas"]["Service"][];
         };
         StartSignIn: {
             /** Format: int32 */
@@ -9340,6 +9662,16 @@ export interface components {
             /** Format: int64 */
             reward_minor?: number | null;
             title?: string | null;
+        };
+        UpdateConnection: {
+            /** @description Options for mail when it is turned on. */
+            mail?: components["schemas"]["MailOptions"];
+            mail_agent_access?: null | components["schemas"]["MailAccess"];
+            /** @description A new password (password accounts); every service is tested with it first. */
+            password?: string | null;
+            servers?: null | components["schemas"]["Servers"];
+            /** @description The services wanted: new ones are tested and added, missing ones turned off. */
+            services?: components["schemas"]["Service"][] | null;
         };
         /** @description Partial update; `birthday: null` and `user_id: null` clear them. Lists replace the whole list. */
         UpdateContact: {
@@ -12065,6 +12397,306 @@ export interface operations {
             };
         };
     };
+    list_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"][];
+                };
+            };
+        };
+    };
+    create_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewConnection"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_nextcloud: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartNextcloud"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextcloudLogin"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    poll_nextcloud: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_connection_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionSignIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInUrl"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connection_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferedProvider"][];
+                };
+            };
+        };
+    };
+    get_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConnection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_books: {
         parameters: {
             query?: never;
@@ -14488,6 +15120,126 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InstanceAbout"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connection_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_connection_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProvider"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_oauth_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOAuthClient"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_oauth_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {

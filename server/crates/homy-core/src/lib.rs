@@ -9,6 +9,7 @@ pub mod assistant;
 pub mod auth;
 pub mod channels;
 pub mod compress;
+pub mod connections;
 pub mod digests;
 pub mod error;
 pub mod files;

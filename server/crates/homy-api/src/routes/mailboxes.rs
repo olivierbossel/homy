@@ -7,9 +7,8 @@ use crate::{
 };
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
-    response::Html,
 };
 use homy_core::{
     Result,
@@ -18,7 +17,6 @@ use homy_core::{
         oauth::{self, MailSignIn, Provider, SetOAuthClient, SignInUrl, StartSignIn},
     },
 };
-use serde::Deserialize;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
@@ -53,7 +51,9 @@ fn redirect_uri(s: &AppState, headers: &HeaderMap) -> String {
 #[utoipa::path(get, path = "/mailboxes", tag = "mailboxes",
     responses((status = 200, body = Mailboxes)))]
 async fn list_mailboxes(State(s): State<AppState>, a: Auth) -> Result<Json<Mailboxes>> {
-    Ok(Json(mailboxes::list(&s.db, &a).await?))
+    Ok(Json(
+        mailboxes::list(&s.db, &s.config.calendar_providers, &a).await?,
+    ))
 }
 
 /// Connect an address over IMAP; the connection is tested first.
@@ -64,7 +64,7 @@ async fn create_mailbox(
     a: Auth,
     Json(input): Json<NewMailbox>,
 ) -> Result<(StatusCode, Json<Mailbox>)> {
-    let m = mailboxes::create(&s.db, &s.storage, &a, input).await?;
+    let m = mailboxes::create(&s.db, &s.config.calendar_providers, &s.storage, &a, input).await?;
     Ok((StatusCode::CREATED, Json(m)))
 }
 
@@ -78,7 +78,15 @@ async fn update_mailbox(
     Json(input): Json<UpdateMailbox>,
 ) -> Result<Json<Mailbox>> {
     Ok(Json(
-        mailboxes::update(&s.db, &s.storage, &a, id, input).await?,
+        mailboxes::update(
+            &s.db,
+            &s.config.calendar_providers,
+            &s.storage,
+            &a,
+            id,
+            input,
+        )
+        .await?,
     ))
 }
 
@@ -130,67 +138,17 @@ async fn start_mailbox_sign_in(
     let provider = Provider::parse(&provider)?;
     let uri = redirect_uri(&s, &headers);
     Ok(Json(
-        oauth::start(&s.db, s.storage.key(), &a, provider, &uri, input).await?,
+        oauth::start(
+            &s.db,
+            &s.config.calendar_providers,
+            s.storage.key(),
+            &a,
+            provider,
+            &uri,
+            input,
+        )
+        .await?,
     ))
-}
-
-#[derive(Deserialize)]
-pub struct Callback {
-    #[serde(default)]
-    code: String,
-    #[serde(default)]
-    state: String,
-    #[serde(default)]
-    error: Option<String>,
-    #[serde(default)]
-    error_description: Option<String>,
-}
-
-fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
-fn page(title: &str, text: &str) -> Html<String> {
-    Html(format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
-         content=\"width=device-width\"><title>Homy</title><style>body{{font:16px system-ui;\
-         max-width:28rem;margin:4rem auto;padding:0 1rem;line-height:1.5}}</style></head><body>\
-         <h1>{}</h1><p>{}</p></body></html>",
-        escape(title),
-        escape(text)
-    ))
-}
-
-/// Google and Microsoft send the member back here (no session: the state identifies them).
-pub async fn mailbox_sign_in_callback(
-    State(s): State<AppState>,
-    Query(q): Query<Callback>,
-) -> (StatusCode, Html<String>) {
-    if let Some(e) = q.error {
-        let _ = sqlx::query("DELETE FROM mailbox_oauth_pending WHERE state = $1")
-            .bind(&q.state)
-            .execute(&s.db)
-            .await;
-        return (
-            StatusCode::BAD_REQUEST,
-            page("Not connected", &q.error_description.unwrap_or(e)),
-        );
-    }
-    match oauth::complete(&s.db, s.storage.key(), &q.state, &q.code).await {
-        Ok(address) => (
-            StatusCode::OK,
-            page(
-                "Connected",
-                &format!(
-                    "{address} is connected to Homy. You can close this window and go back to Homy."
-                ),
-            ),
-        ),
-        Err(e) => (e.status(), page("Not connected", &e.to_string())),
-    }
 }
 
 /// The installation's Google and Microsoft clients for email sign-in (admins).
@@ -217,7 +175,14 @@ async fn set_mail_sign_in(
     Json(input): Json<SetOAuthClient>,
 ) -> Result<StatusCode> {
     let provider = Provider::parse(&provider)?;
-    oauth::set_client(&s.db, s.storage.key(), a.0.user_id, provider, input).await?;
+    homy_core::connections::admin::set_client(
+        &s.db,
+        s.storage.key(),
+        a.0.user_id,
+        provider.as_str(),
+        input,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -229,7 +194,7 @@ async fn remove_mail_sign_in(
     Path(provider): Path<String>,
 ) -> Result<StatusCode> {
     let provider = Provider::parse(&provider)?;
-    oauth::remove_client(&s.db, a.0.user_id, provider).await?;
+    homy_core::connections::admin::remove_client(&s.db, a.0.user_id, provider.as_str()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

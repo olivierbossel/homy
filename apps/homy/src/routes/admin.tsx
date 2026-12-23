@@ -1,17 +1,18 @@
 import {
   formatBytes,
   formatDate,
-  type MailProvider,
+  type ProviderSetting,
   type Schemas,
+  useConnectionSettings,
   useDeleteInstanceHousehold,
   useInstanceAbout,
   useInstanceHouseholds,
   useInstanceSettings,
   useInstanceUsers,
-  useMailSignIn,
   useMe,
-  useRemoveMailSignIn,
-  useSetMailSignIn,
+  useRemoveOAuthClient,
+  useSetConnectionProvider,
+  useSetOAuthClient,
   useSetUserAdmin,
   useUpdateInstanceSettings,
 } from "@homy/core";
@@ -22,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -76,7 +78,7 @@ export function AdminPage() {
         <TabsContent value="settings" className="grid gap-4">
           <AboutPanel />
           <InstanceSettingsPanel />
-          <MailSignInPanel />
+          <ConnectedServicesPanel />
         </TabsContent>
       </Tabs>
     </div>
@@ -425,20 +427,20 @@ function AboutPanel() {
   );
 }
 
-/** Google and Microsoft OAuth clients so members can connect Gmail and Outlook addresses. */
-function MailSignInPanel() {
+/** Which accounts members can connect, and the Google and Microsoft OAuth clients. */
+function ConnectedServicesPanel() {
   const { t } = useTranslation();
-  const data = useMailSignIn().data;
+  const data = useConnectionSettings().data;
   return (
     <section className="panel grid max-w-3xl gap-6 p-6 sm:p-8">
       <div className="grid gap-1">
-        <h2 className="text-lg font-medium">{t("mailboxes.admin.title")}</h2>
-        <p className="text-sm text-muted-foreground">{t("mailboxes.admin.hint")}</p>
+        <h2 className="text-lg font-medium">{t("connections.admin.title")}</h2>
+        <p className="text-sm text-muted-foreground">{t("connections.admin.hint")}</p>
       </div>
       {data ? (
         <>
           <div className="grid gap-2">
-            <Label>{t("mailboxes.admin.redirect")}</Label>
+            <Label>{t("connections.admin.redirect")}</Label>
             <code
               className="rounded-xl bg-secondary px-3 py-2 text-sm break-all"
               data-testid="redirect-uri"
@@ -446,13 +448,16 @@ function MailSignInPanel() {
               {data.redirect_uri}
             </code>
           </div>
-          {(["google", "microsoft"] as const).map((p) => (
-            <MailClientForm
-              key={p}
-              provider={p}
-              current={data.clients.find((c) => c.provider === p)}
-            />
-          ))}
+          <ul className="grid gap-2" aria-label={t("connections.admin.providers")}>
+            {data.providers.map((p) => (
+              <ProviderToggle key={p.id} provider={p} />
+            ))}
+          </ul>
+          {data.providers
+            .filter((p) => p.auth === "oauth")
+            .map((p) => (
+              <OAuthClientForm key={p.id} provider={p} />
+            ))}
         </>
       ) : (
         <Loading />
@@ -461,21 +466,69 @@ function MailSignInPanel() {
   );
 }
 
-function MailClientForm({
-  provider,
-  current,
-}: {
-  provider: MailProvider;
-  current?: Schemas["OAuthClient"];
-}) {
+/** A provider: offered or not, and for which services. */
+function ProviderToggle({ provider: p }: { provider: ProviderSetting }) {
   const { t } = useTranslation();
-  const set = useSetMailSignIn();
-  const remove = useRemoveMailSignIn();
+  const set = useSetConnectionProvider();
+  const save = (enabled: boolean, services: ProviderSetting["services"]) =>
+    set.mutate(
+      { provider: p.id, body: { enabled, services } },
+      { onError: (err) => toast.error(errorMessage(err, t)) },
+    );
+  return (
+    <li className="grid gap-2 rounded-2xl border p-3" data-testid={`provider-${p.id}`}>
+      <div className="flex items-center gap-3">
+        <div className="grid min-w-0 flex-1">
+          <span className="font-medium">{p.name}</span>
+          <span className="text-sm text-muted-foreground">
+            {t(`connections.admin.auth_${p.auth}`)}
+          </span>
+        </div>
+        <Switch
+          checked={p.enabled}
+          aria-label={`${t("connections.admin.enabled")}: ${p.name}`}
+          disabled={set.isPending}
+          onCheckedChange={(v) =>
+            save(v, p.enabled_services.length ? p.enabled_services : p.services)
+          }
+        />
+      </div>
+      {p.enabled && p.services.length > 1 && (
+        <div className="flex flex-wrap gap-4">
+          {p.services.map((s) => {
+            const on = p.enabled_services.includes(s);
+            return (
+              <Label key={s} className="flex items-center gap-2 font-normal">
+                <Checkbox
+                  checked={on}
+                  disabled={set.isPending || (on && p.enabled_services.length === 1)}
+                  onCheckedChange={(c) =>
+                    save(
+                      true,
+                      p.services.filter((x) => (x === s ? !!c : p.enabled_services.includes(x))),
+                    )
+                  }
+                />
+                {t(`connections.service_${s}`)}
+              </Label>
+            );
+          })}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function OAuthClientForm({ provider: p }: { provider: ProviderSetting }) {
+  const { t } = useTranslation();
+  const set = useSetOAuthClient();
+  const remove = useRemoveOAuthClient();
+  const current = p.client;
   const [form, setForm] = useState({ client_id: "", client_secret: "", tenant: "" });
   const save = (e: FormEvent) => {
     e.preventDefault();
     set.mutate(
-      { provider, body: { ...form, tenant: form.tenant || null } },
+      { provider: p.id, body: { ...form, tenant: form.tenant || null } },
       {
         onSuccess: () => {
           setForm({ client_id: "", client_secret: "", tenant: "" });
@@ -487,9 +540,9 @@ function MailClientForm({
   };
   const input = (k: keyof typeof form, label: string, type = "text") => (
     <div className="grid gap-1.5">
-      <Label htmlFor={`${provider}-${k}`}>{label}</Label>
+      <Label htmlFor={`${p.id}-${k}`}>{label}</Label>
       <Input
-        id={`${provider}-${k}`}
+        id={`${p.id}-${k}`}
         type={type}
         value={form[k]}
         autoComplete="off"
@@ -500,23 +553,25 @@ function MailClientForm({
     </div>
   );
   return (
-    <form className="grid gap-4 border-t pt-6" onSubmit={save}>
+    <form className="grid gap-4 border-t pt-6" onSubmit={save} aria-label={p.name}>
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="flex-1 font-medium">{t(`mailboxes.provider_${provider}`)}</h3>
-        <Badge variant={current ? "default" : "secondary"}>
+        <h3 className="flex-1 font-medium">{p.name}</h3>
+        <Badge variant={current || p.client_from_env ? "default" : "secondary"}>
           {current
-            ? t("mailboxes.admin.configured", { id: current.client_id })
-            : t("mailboxes.admin.notConfigured")}
+            ? t("connections.admin.configured", { id: current.client_id })
+            : p.client_from_env
+              ? t("connections.admin.fromEnv")
+              : t("connections.admin.notConfigured")}
         </Badge>
       </div>
-      <p className="text-sm text-muted-foreground">{t(`mailboxes.admin.${provider}Help`)}</p>
+      <p className="text-sm text-muted-foreground">{t(`connections.admin.${p.id}Help`)}</p>
       <div className="grid gap-4 sm:grid-cols-2">
-        {input("client_id", t("mailboxes.admin.clientId"))}
-        {input("client_secret", t("mailboxes.admin.clientSecret"), "password")}
-        {provider === "microsoft" && (
+        {input("client_id", t("connections.admin.clientId"))}
+        {input("client_secret", t("connections.admin.clientSecret"), "password")}
+        {p.id === "microsoft" && (
           <div className="grid gap-1.5 sm:col-span-2">
-            {input("tenant", t("mailboxes.admin.tenant"))}
-            <p className="text-sm text-muted-foreground">{t("mailboxes.admin.tenantHint")}</p>
+            {input("tenant", t("connections.admin.tenant"))}
+            <p className="text-sm text-muted-foreground">{t("connections.admin.tenantHint")}</p>
           </div>
         )}
       </div>
@@ -527,7 +582,7 @@ function MailClientForm({
           disabled={set.isPending || !form.client_id.trim() || !form.client_secret.trim()}
         >
           {set.isPending && <Loader2 className="animate-spin" />}
-          {t("mailboxes.save")}
+          {t("connections.save")}
         </Button>
         {current && (
           <Button
@@ -535,9 +590,9 @@ function MailClientForm({
             variant="ghost"
             className="h-10 rounded-full text-destructive hover:text-destructive"
             disabled={remove.isPending}
-            onClick={() => remove.mutate(provider)}
+            onClick={() => remove.mutate(p.id)}
           >
-            {t("mailboxes.admin.remove")}
+            {t("connections.admin.remove")}
           </Button>
         )}
       </div>

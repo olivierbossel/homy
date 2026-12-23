@@ -38,6 +38,7 @@ import {
 import { type CSSProperties, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ConnectedAccountsHint } from "@/components/connected-accounts-hint";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { SpaceHint, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -492,6 +493,7 @@ function NewCalendarDialog({
                 </SelectContent>
               </Select>
             </div>
+            {external && <ConnectedAccountsHint />}
             {source === "caldav" && <CaldavConnect onConnected={setAccount} onCancel={onClose} />}
             {(source === "google" || source === "microsoft") && (
               <OAuthConnect provider={source} onPick={setAccount} onCancel={onClose} />

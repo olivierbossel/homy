@@ -13,10 +13,10 @@ use crate::{
         money::bank::{self, StatementReceived},
     },
     auth::AuthContext,
+    connections::{self, MailServer, oauth::Providers},
     inbox::{self, Incoming},
     members::{self, Profile},
     new_id,
-    secret::ServerKey,
 };
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
@@ -145,6 +145,8 @@ pub(crate) fn may_connect(ctx: &AuthContext) -> Result<()> {
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct Mailbox {
     pub id: Uuid,
+    /// The connected account this address reads with.
+    pub connection_id: Option<Uuid>,
     /// `imap`, `google` or `microsoft`.
     pub provider: String,
     pub address: String,
@@ -216,10 +218,10 @@ pub struct MailboxMessage {
     pub created_at: DateTime<Utc>,
 }
 
-const COLUMNS: &str = "id, provider, address, host, port, tls, username, folder, monitors, \
+const COLUMNS: &str = "id, connection_id, provider, address, host, port, tls, username, folder, monitors, \
      lookback_days, paused, last_error, last_checked_at, created_at";
 
-pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<Mailboxes> {
+pub async fn list(db: &PgPool, p: &Providers, ctx: &AuthContext) -> Result<Mailboxes> {
     let mailboxes = sqlx::query_as::<_, Mailbox>(&format!(
         "SELECT {COLUMNS} FROM mailboxes WHERE household_id = $1 AND user_id = $2 ORDER BY created_at"
     ))
@@ -227,11 +229,12 @@ pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<Mailboxes> {
     .bind(ctx.user_id)
     .fetch_all(db)
     .await?;
-    let sign_in = oauth::clients(db)
-        .await?
-        .into_iter()
-        .map(|c| c.provider)
-        .collect();
+    let mut sign_in = vec![];
+    for provider in [oauth::Provider::Google, oauth::Provider::Microsoft] {
+        if connections::oauth_ready(db, p, provider.as_str()).await? {
+            sign_in.push(provider);
+        }
+    }
     Ok(Mailboxes {
         mailboxes,
         kinds: if ctx.policy.profile == Profile::Guest {
@@ -261,7 +264,7 @@ fn is_private(ip: IpAddr) -> bool {
 }
 
 /// Refuse hosts the installation doesn't allow; a plain connection only to this machine.
-async fn check_host(db: &PgPool, host: &str, port: u16, tls: bool) -> Result<()> {
+pub(crate) async fn check_host(db: &PgPool, host: &str, port: u16, tls: bool) -> Result<()> {
     if host.is_empty() || host.len() > 253 || host.contains(['/', ' ', '@']) {
         return Err(Error::validation("enter the mail server's host name"));
     }
@@ -288,17 +291,15 @@ async fn check_host(db: &PgPool, host: &str, port: u16, tls: bool) -> Result<()>
 }
 
 /// Log in and open the folder, within the time limit.
-async fn try_login(
+pub(crate) async fn probe(
     host: &str,
     port: u16,
     tls: bool,
-    user: &str,
-    password: &str,
+    login: imap::Login<'_>,
     folder: &str,
 ) -> Result<imap::Folder> {
     let run = async {
-        let mut session =
-            imap::connect(host, port, tls, imap::Login::Password { user, password }).await?;
+        let mut session = imap::connect(host, port, tls, login).await?;
         let f = imap::select(&mut session, folder).await;
         imap::logout(session).await;
         f
@@ -307,6 +308,17 @@ async fn try_login(
         .await
         .map_err(|_| Error::validation("the mail server didn't answer in time"))?
         .map_err(Error::validation)
+}
+
+/// A server as the member typed it: host, port and TLS (only to this machine without it).
+pub(crate) fn clean_server(s: &MailServer) -> Result<(String, u16, bool)> {
+    let host = s.host.trim().to_lowercase();
+    let port = u16::try_from(s.port)
+        .ok()
+        .filter(|p| *p > 0)
+        .ok_or_else(|| Error::validation("the port isn't valid"))?;
+    let local = matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1");
+    Ok((host, port, s.tls || !local))
 }
 
 fn clean_folder(folder: Option<&str>) -> Result<String> {
@@ -333,25 +345,19 @@ fn start_uid(lookback_days: i32, folder: &imap::Folder) -> Option<i64> {
     (lookback_days == 0).then_some(i64::from(folder.newest))
 }
 
+/// Add an address with a password: it becomes a connected account ("Other server") with mail.
 pub async fn create(
     db: &PgPool,
+    p: &Providers,
     stores: &Stores,
     ctx: &AuthContext,
     input: NewMailbox,
 ) -> Result<Mailbox> {
     may_connect(ctx)?;
     let address = clean_address(&input.address)?;
-    check_monitors(&input.monitors, ctx.apps)?;
-    check_lookback(input.lookback_days)?;
-    let host = input.host.trim().to_lowercase();
     let port = input.port.unwrap_or(993);
-    let port = u16::try_from(port)
-        .ok()
-        .filter(|p| *p > 0)
-        .ok_or_else(|| Error::validation("the port isn't valid"))?;
+    let host = input.host.trim().to_lowercase();
     let local = matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1");
-    let tls = input.tls.unwrap_or(!local);
-    let folder = clean_folder(input.folder.as_deref())?;
     let username = input
         .username
         .as_deref()
@@ -359,85 +365,151 @@ pub async fn create(
         .filter(|u| !u.is_empty())
         .unwrap_or(&address)
         .to_string();
-    if input.password.is_empty() {
-        return Err(Error::validation("enter the password"));
-    }
-    check_host(db, &host, port, tls).await?;
-    let f = try_login(&host, port, tls, &username, &input.password, &folder).await?;
-    let id = new_id();
-    let inserted = sqlx::query(
-        "INSERT INTO mailboxes (id, household_id, user_id, provider, address, host, port, tls,
-             username, secret, folder, monitors, lookback_days, uid_validity, last_uid)
-         VALUES ($1, $2, $3, 'imap', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-         ON CONFLICT DO NOTHING",
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM mailboxes
+         WHERE household_id = $1 AND user_id = $2 AND lower(address) = $3)",
     )
-    .bind(id)
     .bind(ctx.household_id)
     .bind(ctx.user_id)
     .bind(&address)
-    .bind(&host)
-    .bind(i32::from(port))
-    .bind(tls)
-    .bind(&username)
-    .bind(stores.key().seal(input.password.as_bytes()))
-    .bind(&folder)
-    .bind(Json(&input.monitors))
-    .bind(input.lookback_days)
-    .bind(i64::from(f.uid_validity))
-    .bind(start_uid(input.lookback_days, &f))
-    .execute(db)
+    .fetch_one(db)
     .await?;
-    if inserted.rows_affected() == 0 {
+    if exists {
         return Err(Error::Conflict("this address is already connected".into()));
     }
-    queue_check(db, ctx.household_id, id).await?;
+    let folder = clean_folder(input.folder.as_deref())?;
+    let c = connections::connect(
+        db,
+        p,
+        stores.key(),
+        ctx,
+        connections::NewConnection {
+            provider: "other".into(),
+            account: username,
+            password: input.password,
+            services: vec![connections::catalog::Service::Mail],
+            mail_agent_access: connections::MailAccess::None,
+            servers: Some(connections::Servers {
+                imap: Some(MailServer {
+                    host,
+                    port,
+                    tls: input.tls.unwrap_or(!local),
+                }),
+                ..Default::default()
+            }),
+            mail: connections::MailOptions {
+                address: Some(address),
+                lookback_days: input.lookback_days,
+                monitors: input.monitors,
+            },
+        },
+    )
+    .await?;
+    let id = c
+        .mailbox_id
+        .ok_or_else(|| Error::internal("the address wasn't saved"))?;
+    if folder != "INBOX" {
+        return update(
+            db,
+            p,
+            stores,
+            ctx,
+            id,
+            UpdateMailbox {
+                folder: Some(folder),
+                ..Default::default()
+            },
+        )
+        .await;
+    }
     get(db, ctx, id).await
 }
 
-pub(crate) struct SignedIn<'a> {
+pub(crate) struct LinkMailbox<'a> {
+    pub connection_id: Uuid,
     pub household_id: Uuid,
     pub user_id: Uuid,
     pub provider: &'a str,
     pub address: &'a str,
-    pub refresh_token: &'a str,
+    pub host: &'a str,
+    pub port: u16,
+    pub tls: bool,
+    pub username: &'a str,
     pub lookback_days: i32,
-    pub monitors: Vec<Monitor>,
-    pub folder: imap::Folder,
+    pub monitors: &'a [Monitor],
+    /// The inbox as the connection test found it.
+    pub folder: Option<imap::Folder>,
 }
 
-/// Save a mailbox after Google or Microsoft sign-in; signing in again renews its token.
-pub(crate) async fn save_signed_in(db: &PgPool, key: &ServerKey, s: SignedIn<'_>) -> Result<Uuid> {
-    let provider = oauth::Provider::parse(s.provider)?;
-    let (host, port) = provider.imap();
-    let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO mailboxes (id, household_id, user_id, provider, address, host, port, tls,
-             username, secret, monitors, lookback_days, uid_validity, last_uid)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, true, $5, $8, $9, $10, $11, $12)
-         ON CONFLICT (household_id, user_id, lower(address)) DO UPDATE
-         SET provider = $4, host = $6, port = $7, tls = true, username = $5, secret = $8,
-             paused = false, last_error = NULL, next_check_at = now()
-         RETURNING id",
+/// The mailbox of a connection: made the first time, kept after. Another connection's address
+/// can't be taken over.
+pub(crate) async fn link(db: &PgPool, m: LinkMailbox<'_>) -> Result<Uuid> {
+    let address = clean_address(m.address)?;
+    let current: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT id, connection_id FROM mailboxes
+         WHERE connection_id = $1
+            OR (household_id = $2 AND user_id = $3 AND lower(address) = $4)
+         ORDER BY (connection_id = $1) DESC NULLS LAST LIMIT 1",
     )
-    .bind(new_id())
-    .bind(s.household_id)
-    .bind(s.user_id)
-    .bind(s.provider)
-    .bind(s.address)
-    .bind(host)
-    .bind(i32::from(port))
-    .bind(key.seal(s.refresh_token.as_bytes()))
-    .bind(Json(&s.monitors))
-    .bind(s.lookback_days)
-    .bind(i64::from(s.folder.uid_validity))
-    .bind(start_uid(s.lookback_days, &s.folder))
-    .fetch_one(db)
+    .bind(m.connection_id)
+    .bind(m.household_id)
+    .bind(m.user_id)
+    .bind(&address)
+    .fetch_optional(db)
     .await?;
-    queue_check(db, s.household_id, id).await?;
+    if let Some((id, conn)) = current {
+        if conn.is_some_and(|c| c != m.connection_id) {
+            return Err(Error::Conflict(
+                "this address is already connected with another account".into(),
+            ));
+        }
+        sqlx::query(
+            "UPDATE mailboxes SET connection_id = $2, provider = $3, host = $4, port = $5,
+                 tls = $6, username = $7, secret = NULL, paused = false, last_error = NULL,
+                 next_check_at = now()
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(m.connection_id)
+        .bind(m.provider)
+        .bind(m.host)
+        .bind(i32::from(m.port))
+        .bind(m.tls)
+        .bind(m.username)
+        .execute(db)
+        .await?;
+        queue(db, m.household_id, id).await?;
+        return Ok(id);
+    }
+    let id = new_id();
+    sqlx::query(
+        "INSERT INTO mailboxes (id, household_id, user_id, connection_id, provider, address, host,
+             port, tls, username, monitors, lookback_days, uid_validity, last_uid)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+    )
+    .bind(id)
+    .bind(m.household_id)
+    .bind(m.user_id)
+    .bind(m.connection_id)
+    .bind(m.provider)
+    .bind(&address)
+    .bind(m.host)
+    .bind(i32::from(m.port))
+    .bind(m.tls)
+    .bind(m.username)
+    .bind(Json(m.monitors))
+    .bind(m.lookback_days)
+    .bind(m.folder.map(|f| i64::from(f.uid_validity)))
+    .bind(m.folder.and_then(|f| start_uid(m.lookback_days, &f)))
+    .execute(db)
+    .await?;
+    queue(db, m.household_id, id).await?;
     Ok(id)
 }
 
 pub async fn update(
     db: &PgPool,
+    p: &Providers,
     stores: &Stores,
     ctx: &AuthContext,
     id: Uuid,
@@ -456,18 +528,39 @@ pub async fn update(
         if current.provider != "imap" {
             return Err(Error::validation("sign in again to renew this address"));
         }
-        let port = u16::try_from(current.port).map_err(Error::internal)?;
-        check_host(db, &current.host, port, current.tls).await?;
-        try_login(
-            &current.host,
-            port,
-            current.tls,
-            &current.username,
-            password,
-            folder.as_deref().unwrap_or(&current.folder),
-        )
-        .await?;
-        secret = Some(stores.key().seal(password.as_bytes()));
+        match current.connection_id {
+            // The connection tests it on every service it serves.
+            Some(c) => {
+                connections::update(
+                    db,
+                    p,
+                    stores.key(),
+                    ctx,
+                    c,
+                    connections::UpdateConnection {
+                        password: Some(password.to_string()),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            }
+            None => {
+                let port = u16::try_from(current.port).map_err(Error::internal)?;
+                check_host(db, &current.host, port, current.tls).await?;
+                probe(
+                    &current.host,
+                    port,
+                    current.tls,
+                    imap::Login::Password {
+                        user: &current.username,
+                        password,
+                    },
+                    folder.as_deref().unwrap_or(&current.folder),
+                )
+                .await?;
+                secret = Some(stores.key().seal(password.as_bytes()));
+            }
+        }
     }
     let folder_changed = folder.as_ref().is_some_and(|f| *f != current.folder);
     sqlx::query(
@@ -480,7 +573,7 @@ pub async fn update(
              uid_validity = CASE WHEN $6 THEN NULL ELSE uid_validity END,
              last_uid = CASE WHEN $6 THEN NULL ELSE last_uid END,
              lookback_days = CASE WHEN $6 THEN 0 ELSE lookback_days END,
-             last_error = CASE WHEN $4 IS NOT NULL THEN NULL ELSE last_error END,
+             last_error = CASE WHEN $4 IS NOT NULL OR $7 THEN NULL ELSE last_error END,
              next_check_at = CASE WHEN $4 IS NOT NULL OR $5 = false THEN now() ELSE next_check_at END
          WHERE id = $1",
     )
@@ -490,18 +583,25 @@ pub async fn update(
     .bind(secret)
     .bind(input.paused)
     .bind(folder_changed)
+    .bind(input.password.is_some())
     .execute(db)
     .await?;
     get(db, ctx, id).await
 }
 
+/// Remove an address; its connected account loses mail (and goes if that was all it gave).
 pub async fn delete(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
-    get(db, ctx, id).await?;
-    sqlx::query("DELETE FROM mailboxes WHERE id = $1")
-        .bind(id)
-        .execute(db)
-        .await?;
-    Ok(())
+    let m = get(db, ctx, id).await?;
+    match m.connection_id {
+        Some(c) => connections::unlink(db, c, connections::catalog::Service::Mail).await,
+        None => {
+            sqlx::query("DELETE FROM mailboxes WHERE id = $1")
+                .bind(id)
+                .execute(db)
+                .await?;
+            Ok(())
+        }
+    }
 }
 
 pub async fn messages(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<Vec<MailboxMessage>> {
@@ -521,10 +621,10 @@ pub async fn check_now(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
     if m.paused {
         return Err(Error::Conflict("this address is paused".into()));
     }
-    queue_check(db, ctx.household_id, id).await
+    queue(db, ctx.household_id, id).await
 }
 
-async fn queue_check(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+pub(crate) async fn queue(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
     homy_jobs::enqueue(
         db,
         homy_jobs::NewJob::new(POLL_JOB, json!({ "mailbox_id": id })).household(household_id),
@@ -545,7 +645,7 @@ pub async fn queue_due(db: &PgPool) -> Result<usize> {
     .fetch_all(db)
     .await?;
     for (id, household_id) in &due {
-        queue_check(db, *household_id, *id).await?;
+        queue(db, *household_id, *id).await?;
     }
     Ok(due.len())
 }
@@ -562,7 +662,8 @@ struct Row {
     port: i32,
     tls: bool,
     username: String,
-    secret: Vec<u8>,
+    connection_id: Option<Uuid>,
+    secret: Option<Vec<u8>>,
     folder: String,
     monitors: Json<Vec<Monitor>>,
     lookback_days: i32,
@@ -580,8 +681,10 @@ pub struct Checked {
 
 /// Check one address: read new messages and hand matching ones to their app. A connection or
 /// login problem is saved on the address (and checked again an hour later), not returned.
+#[allow(clippy::too_many_arguments)]
 pub async fn poll(
     db: &PgPool,
+    p: &Providers,
     stores: &Stores,
     ai: &AiDefaults,
     models: Option<&Models>,
@@ -589,7 +692,8 @@ pub async fn poll(
     id: Uuid,
 ) -> Result<Checked> {
     let Some(row) = sqlx::query_as::<_, Row>(
-        "SELECT household_id, user_id, provider, address, host, port, tls, username, secret, folder,
+        "SELECT household_id, user_id, provider, address, host, port, tls, username, connection_id,
+                secret, folder,
                 monitors, lookback_days, uid_validity, last_uid, paused
          FROM mailboxes WHERE id = $1",
     )
@@ -619,7 +723,7 @@ pub async fn poll(
     } else {
         kinds(ctx.apps)
     };
-    match read_new(db, stores, ai, models, max_bytes, id, &row, &ctx, &on).await {
+    match read_new(db, p, stores, ai, models, max_bytes, id, &row, &ctx, &on).await {
         Ok(done) => {
             sqlx::query(
                 "UPDATE mailboxes SET last_error = NULL, last_checked_at = now() WHERE id = $1",
@@ -667,6 +771,7 @@ impl From<sqlx::Error> for Problem {
 #[allow(clippy::too_many_arguments)]
 async fn read_new(
     db: &PgPool,
+    p: &Providers,
     stores: &Stores,
     ai: &AiDefaults,
     models: Option<&Models>,
@@ -677,36 +782,51 @@ async fn read_new(
     on: &[&str],
 ) -> std::result::Result<Checked, Problem> {
     let key = stores.key();
-    let secret = String::from_utf8(
-        key.open(&row.secret)
-            .map_err(|e| Problem::Mail(e.to_string()))?,
-    )
-    .map_err(|_| Problem::Mail("the stored password can't be read".into()))?;
-    let token = match row.provider.as_str() {
-        "imap" => None,
-        p => {
-            let provider = oauth::Provider::parse(p)?;
-            Some(
-                oauth::access_token(db, key, id, provider, &secret)
+    let (secret, oauth) = match row.connection_id {
+        Some(c) => {
+            let conn = connections::load(db, key, c)
+                .await
+                .map_err(|e| Problem::Mail(e.to_string()))?;
+            match conn.creds {
+                connections::Credentials::Password { password, .. } => (password, false),
+                connections::Credentials::Oauth { .. } => {
+                    let t = connections::tokens::access_token(
+                        db,
+                        p,
+                        key,
+                        c,
+                        connections::catalog::Service::Mail,
+                    )
                     .await
-                    .map_err(|e| match e {
-                        Error::Validation(m) | Error::Conflict(m) | Error::Unavailable(m) => {
-                            Problem::Mail(format!("sign in again: {m}"))
-                        }
-                        other => Problem::Homy(other),
-                    })?,
-            )
+                    .map_err(|e| Problem::Mail(format!("sign in again: {e}")))?;
+                    (t, true)
+                }
+            }
+        }
+        // Not adopted yet (the server adopts older addresses when it starts).
+        None => {
+            let sealed = row
+                .secret
+                .as_deref()
+                .ok_or_else(|| Problem::Mail("this address has no password".into()))?;
+            let s = String::from_utf8(key.open(sealed).map_err(|e| Problem::Mail(e.to_string()))?)
+                .map_err(|_| Problem::Mail("the stored password can't be read".into()))?;
+            if row.provider != "imap" {
+                return Err(Problem::Mail("sign in again to renew this address".into()));
+            }
+            (s, false)
         }
     };
-    let login = match &token {
-        None => imap::Login::Password {
+    let login = if oauth {
+        imap::Login::XOAuth2 {
+            user: &row.username,
+            token: &secret,
+        }
+    } else {
+        imap::Login::Password {
             user: &row.username,
             password: &secret,
-        },
-        Some(t) => imap::Login::XOAuth2 {
-            user: &row.username,
-            token: t,
-        },
+        }
     };
     let port = u16::try_from(row.port).map_err(Error::internal)?;
     if let Err(Error::Validation(m)) = check_host(db, &row.host, port, row.tls).await {
