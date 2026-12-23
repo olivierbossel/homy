@@ -1,15 +1,67 @@
 # Self-hosting Homy
 
-Homy runs as one container (the API plus the web app) next to PostgreSQL. A Raspberry Pi 4/5, a
-NAS that runs Docker, a small VPS or an old laptop are all enough.
+Homy is one program, `homy-server`, with its database and the web app inside. Download it, run
+it, open the page. A Raspberry Pi 4/5, a NAS, a small VPS, an old laptop or a Mac mini are all
+enough. If you prefer containers, the same server also runs with Docker next to a PostgreSQL
+container ([Install with Docker](#install-with-docker)).
 
 ## Requirements
 
-- Docker with the Compose plugin, on `linux/amd64` or `linux/arm64`.
-- About 1 GB of RAM for Homy and Postgres. Add 8 GB or more if you run AI locally with Ollama.
-- Disk space for your documents and photos.
+- Linux (x86-64 or arm64, glibc 2.35 or newer: Debian 12, Ubuntu 22.04, Fedora, RHEL 9,
+  Raspberry Pi OS 12) or macOS (Apple silicon or Intel). Docker: `linux/amd64` or `linux/arm64`.
+- About 1 GB of RAM. Add 8 GB or more if you run AI locally with Ollama.
+- Disk space for your documents and photos, plus room for a database backup before each update.
+- Optional, for some media: `heif-convert` (iPhone HEIC photos), `ffmpeg` (videos), `pdftoppm`
+  (PDF previews).
 
-## Install
+## Install the single binary
+
+Download `homy-server-<version>-<platform>.tar.gz` and `SHA256SUMS` from the releases page, then:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS     # macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
+tar -xzf homy-server-*.tar.gz && cd homy-server-*/
+HOMY_DATA_DIR=./homy-data ./homy-server
+```
+
+Open **http://<your-server>:8787**. On first start Homy creates its database in
+`HOMY_DATA_DIR/postgres/`. That database has no network port: only Homy reaches it, through a
+socket in that folder, with a generated password stored next to it (readable by its owner only).
+Everything Homy keeps is in `HOMY_DATA_DIR`: the database, the files, the server key and the
+backups made before updates.
+
+Run it as a regular user, never as root (Postgres refuses). Only one server runs on a data folder
+at a time; a second one stops with a message.
+
+On macOS, a downloaded program is blocked until you allow it:
+`xattr -d com.apple.quarantine homy-server`.
+
+### Run it as a service
+
+Linux, with systemd (the unit file is in the archive):
+
+```bash
+sudo useradd --system --create-home --home-dir /var/lib/homy homy
+sudo install -m 755 homy-server /usr/local/bin/
+sudo cp homy.service /etc/systemd/system/
+sudo mkdir -p /etc/homy && sudo touch /etc/homy/homy.env   # settings, one VAR=value per line
+sudo systemctl enable --now homy
+journalctl -u homy -f
+```
+
+macOS, with launchd: copy `ch.homy.server.plist` to `~/Library/LaunchAgents/`, set the paths in it,
+then `launchctl load ~/Library/LaunchAgents/ch.homy.server.plist`.
+
+When the service stops, Homy finishes the requests in progress, then stops its database
+cleanly. After a crash or a power cut the database recovers on the next start. If the database
+stops on its own while Homy runs, Homy exits and the service manager starts both again.
+
+### Your own PostgreSQL
+
+Set `DATABASE_URL` to use a PostgreSQL 17 with the `vector` (pgvector), `pgcrypto` and `pg_trgm`
+extensions instead of the built-in database. The server then never starts its own.
+
+## Install with Docker
 
 ```bash
 git clone <your copy of homy> homy && cd homy/deploy
@@ -255,6 +307,34 @@ addresses can't reach into the server's own network.
 
 ## Backups
 
+### Single binary
+
+```bash
+homy-server backup /mnt/nas/homy-$(date +%F).tar.gz
+```
+
+The archive holds the database, every file under `HOMY_DATA_DIR` and the server key
+(`secret.key`, without which saved passwords and keys can't be read). It works while the server
+runs, and starts the database itself when the server is stopped. Run it nightly from cron or a
+systemd timer, and keep copies off the server. Files kept in S3 or on connected storages are not in
+the archive (the command says so); back those up with their own tools.
+
+To restore, stop the server, then:
+
+```bash
+homy-server restore homy-2026-12-22.tar.gz            # into an empty installation
+homy-server restore homy-2026-12-22.tar.gz --replace  # over the current data
+```
+
+The files it replaces are moved to `HOMY_DATA_DIR/backups/before-restore-<date>/`, never deleted.
+A server refuses an archive made by a newer Homy: restore it with that version or a later one.
+
+**Moving from Docker to the binary:** make an archive with `deploy/backup.sh`, then run
+`homy-server restore <that archive>` with the binary. Restore reads both kinds of archive.
+Copy the settings from your `.env` (the binary doesn't need `POSTGRES_PASSWORD` or `DATABASE_URL`).
+
+### Docker
+
 `deploy/backup.sh` writes one archive with:
 - the database (`pg_dump`)
 - every stored file
@@ -287,24 +367,53 @@ households keep on their own connected storages.
 
 ## Upgrades
 
+Single binary: stop the service, replace `homy-server` with the new version, start it again.
+Docker:
+
 ```bash
 cd homy && git pull
 cd deploy && ./backup.sh && docker compose up -d --build
 ```
 
-Database migrations run automatically when Homy starts. To go back, restore the backup taken
-before the upgrade, with the previous version.
+What Homy does on the first start of a new version:
+
+1. It checks the database first. A database already updated by a newer Homy, or changed in a way
+   this version doesn't know, is refused with a message, and nothing is touched.
+2. If the update changes the database and it holds data, Homy first writes a backup to
+   `HOMY_DATA_DIR/backups/pre-update-<date>-<from>-to-<to>.dump` (it checks the free space
+   first). The last 5 are kept (`HOMY_UPDATE_BACKUPS`, `0` turns them off). With the built-in
+   database, an update that can't be backed up doesn't start. With your own PostgreSQL, Homy
+   warns and goes on when it can't (its `pg_dump` must be at least as new as your server).
+3. Each database change is applied completely or not at all. If one fails, the server stops and
+   names it; the database stays as it was before that change, and the backup's path is in the
+   message.
+4. Two servers never change the same database at once: the second waits.
+
+**Installation** (admins) shows the running version, the database (built-in or your own) and
+the last backup made before an update.
+
+To go back to the previous version after an update changed the database, stop the server and
+restore the pre-update backup with the previous version's binary (files are left as they are):
+
+```bash
+homy-server restore "$HOMY_DATA_DIR"/backups/pre-update-….dump --replace
+```
+
+Each release is tested against databases made by every earlier release.
 
 ## Configuration reference
 
 | Variable | Default | |
 | --- | --- | --- |
-| `POSTGRES_PASSWORD` | (required) | Database password (compose builds `DATABASE_URL` from it). |
-| `DATABASE_URL` | set by compose | Postgres with pgvector. |
+| `POSTGRES_PASSWORD` | (required with Docker) | Database password (compose builds `DATABASE_URL` from it). |
+| `DATABASE_URL` | the built-in database | Your own PostgreSQL 17 with pgvector. Unset: Homy runs its own in `HOMY_DATA_DIR/postgres/` (release binaries). |
+| `HOMY_UPDATE_BACKUPS` | `5` | How many database backups made before updates to keep in `HOMY_DATA_DIR/backups/`; `0` turns them off. |
+| `HOMY_PG_BIN` | the bundled ones, then `PATH` | Folder with `pg_dump` and `pg_restore`, for backups of your own PostgreSQL. |
+| `HOMY_PG_RUNTIME` | the bundled one | A Postgres folder (`bin/`, `lib/`, `share/`) to use as the built-in database (development). |
 | `HOMY_PORT` | `8787` | Host port (compose). |
 | `HOMY_BIND` | `0.0.0.0:8787` | Listen address inside the container. |
 | `HOMY_DATA_DIR` | `/data` | Local files and runtime data. Phone backups wait in `uploads/` while they arrive (deleted when taken, or after 24 hours). Document scans in progress keep their photos in `scans/` (deleted when saved, or 24 hours after their last change). Downloaded models are in `models/`. |
-| `HOMY_WEB_DIR` | `/app/web` | Built web app; unset to serve the API only. |
+| `HOMY_WEB_DIR` | `/app/web` (Docker), built in (binary) | Built web app to serve instead of the one inside the binary. |
 | `HOMY_ALLOWED_ORIGINS` | the app origins | Extra origins allowed to call the API (CORS). |
 | `HOMY_ALLOW_SIGNUP` | `false` | Allow registration without an invite, until an admin sets it in **Installation**. |
 | `HOMY_ADMIN_EMAILS` | none | Comma-separated emails made installation admins when they register or sign in. |
@@ -331,7 +440,16 @@ before the upgrade, with the previous version.
 
 ## Troubleshooting
 
-- **`docker compose logs -f homy`** shows what the server is doing.
+- **`docker compose logs -f homy`** or **`journalctl -u homy -f`** shows what the server is doing.
+  The built-in database writes its own log to `HOMY_DATA_DIR/postgres/log/postgres.log`.
+- **"another Homy server is already running"**: a server already uses this data folder. Stop
+  it (`systemctl stop homy`) before starting another or restoring.
+- **"can't run as root"**: run Homy as a regular user (the systemd unit uses `homy`).
+- **"was updated by a newer Homy"**: you started an older version on newer data. Run the newer
+  version, or restore the backup the message names.
+- **"migration … failed"**: nothing was lost. Keep the message and the server log and report the
+  problem. To run the previous version meanwhile, restore the pre-update backup the message
+  names with it (see [Upgrades](#upgrades)).
 - **The page loads but login fails from another device:** use the server's LAN address, not
   `localhost`.
 - **Scans stay "Reading…":** check Settings → AI → Test. With Ollama, make sure both models are

@@ -486,6 +486,18 @@ export const en = {
     },
   },
   admin: {
+    about: {
+      title: "This server",
+      hint: "Before an update changes the database, Homy backs it up. Keep your own backups too (homy-server backup).",
+      version: "Version",
+      schema: "Database schema",
+      behind: "Update pending",
+      database: "Database",
+      databaseBuiltIn: "Built in",
+      databaseExternal: "Your own PostgreSQL",
+      lastBackup: "Last backup before an update",
+      noBackup: "None yet: the next update that changes the database makes one.",
+    },
     entry: "Installation",
     title: "Installation",
     hint: "Everything on this Homy server. You see sizes and counts, never what's inside a household.",

@@ -12,6 +12,15 @@ export function useInstanceSettings() {
   });
 }
 
+/** The server's version, its database and the last backup made before an update (admins). */
+export function useInstanceAbout() {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.instance("about"),
+    queryFn: async () => unwrap(await api.GET("/api/instance/about")),
+  });
+}
+
 export function useUpdateInstanceSettings() {
   const api = useApi();
   const qc = useQueryClient();

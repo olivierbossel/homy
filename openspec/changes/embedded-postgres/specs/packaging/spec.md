@@ -1,0 +1,50 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Single-binary release
+Each release SHALL publish a `homy-server` archive for Linux (x86-64 and arm64, glibc) and macOS
+(arm64 and x86-64) that contains the built-in database and the web app, with a checksum file.
+The web app built into the binary SHALL be served when `HOMY_WEB_DIR` is not set; a set
+`HOMY_WEB_DIR` SHALL override it. The self-hosting guide SHALL explain how to run it as a
+service (systemd, launchd) and how to update it.
+
+#### Scenario: Run the downloaded binary
+- **WHEN** an operator downloads the archive for their machine, unpacks it and runs
+  `homy-server` with `HOMY_DATA_DIR` set
+- **THEN** Homy serves the web app on port 8787 with its own database, without Docker
+
+#### Scenario: Update the binary
+- **WHEN** the operator stops the service, replaces `homy-server` with a newer release and starts
+  it again
+- **THEN** the server backs up and migrates the database, and the households keep their data
+
+## MODIFIED Requirements
+
+### Requirement: Backups
+The project SHALL provide a way to back up and restore the database and the stored files
+together: `homy-server backup <file>` and `homy-server restore <file>`, which work with the
+built-in database and with an external one, and the `deploy/backup.sh` and `deploy/restore.sh`
+scripts for the Docker setup. A restore SHALL refuse an archive made by a newer server, SHALL
+refuse while a server runs on the data folder, SHALL never delete the files it replaces (they are
+moved under `HOMY_DATA_DIR/backups/`), and SHALL also accept a pre-update backup (a database dump
+alone) to go back to the previous version.
+
+#### Scenario: Back up and restore
+- **WHEN** an operator runs `deploy/backup.sh` and later `deploy/restore.sh <archive>`
+- **THEN** the documents, bills and settings are back as they were at backup time
+
+#### Scenario: Back up the single binary
+- **WHEN** an operator runs `homy-server backup homy.tar.gz` while the server is stopped or
+  running, and later `homy-server restore homy.tar.gz` on a new machine
+- **THEN** the new machine serves the same households, documents and settings
+
+#### Scenario: Go back after an update
+- **WHEN** an operator stops the server and runs the previous version's
+  `homy-server restore <pre-update dump> --replace`
+- **THEN** the database is as it was before the update, the files are untouched, and the previous
+  version starts on it
+
+#### Scenario: Move from Docker to the single binary
+- **WHEN** an operator restores an archive from `deploy/backup.sh` with `homy-server restore`
+- **THEN** the built-in database holds the data that was in the Docker database

@@ -54,13 +54,22 @@ jobs:
       HOMY_TEST_WEBDAV: http://127.0.0.1:8081/
       HOMY_TEST_SFTP: 127.0.0.1:2222
       HOMY_TEST_SMB: 127.0.0.1:1445
+      # pg_dump/pg_restore of the server's major, for the backup and upgrade tests.
+      HOMY_PG_BIN: /usr/lib/postgresql/17/bin
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # New migrations are numbered above the last release's, released ones never change.
+      - run: scripts/check-migration-order.sh
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      # heif-convert, for HEIC photos; ffmpeg, for videos.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265 ffmpeg
+      # heif-convert, for HEIC photos; ffmpeg, for videos; Postgres 17 client programs.
+      - run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265 ffmpeg postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
@@ -76,6 +85,43 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen:api && git diff --exit-code packages/api-client
+
+  # The built-in database: the Postgres runtime archive, its life cycle, and a release-like
+  # binary (built-in database + web app) started, backed up, stopped and restarted.
+  built-in-db:
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - id: pg
+        uses: actions/cache@v4
+        with:
+          path: pg-runtime.tar.gz
+          key: pg-runtime-x86_64-unknown-linux-gnu-${{ hashFiles('deploy/postgres-runtime.env', 'scripts/build-pg-runtime.sh') }}
+      - if: steps.pg.outputs.cache-hit != 'true'
+        run: scripts/build-pg-runtime.sh x86_64-unknown-linux-gnu pg-runtime.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: mkdir -p "$RUNNER_TEMP/pg" && tar -C "$RUNNER_TEMP/pg" -xzf pg-runtime.tar.gz
+      - run: cargo test --manifest-path server/Cargo.toml -p homy-db --test embedded -- --nocapture
+        env:
+          HOMY_PG_RUNTIME: ${{ runner.temp }}/pg
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @homy/app build
+      - run: cargo build --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web
+        env:
+          HOMY_PG_ARCHIVE: ${{ github.workspace }}/pg-runtime.tar.gz
+      - run: scripts/smoke-binary.sh server/target/debug/homy-server
 
   e2e:
     runs-on: ubuntu-latest

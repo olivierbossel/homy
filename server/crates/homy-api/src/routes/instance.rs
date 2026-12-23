@@ -27,6 +27,49 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(instance_models))
         .routes(routes!(download_model, delete_model))
         .routes(routes!(test_model))
+        .routes(routes!(instance_about))
+}
+
+/// The server's version, its database and the last backup made before an update.
+#[derive(Debug, serde::Serialize, ToSchema)]
+pub struct InstanceAbout {
+    pub version: String,
+    /// Highest migration applied to the database.
+    pub schema_version: i64,
+    /// Highest migration this server knows.
+    pub latest_schema_version: i64,
+    /// `built-in` or `external`.
+    pub database: String,
+    pub last_update_backup: Option<UpdateBackup>,
+}
+
+#[derive(Debug, serde::Serialize, ToSchema)]
+pub struct UpdateBackup {
+    pub path: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub size_bytes: u64,
+}
+
+#[utoipa::path(get, path = "/instance/about", tag = "instance",
+    responses((status = 200, body = InstanceAbout), (status = 403)))]
+async fn instance_about(State(s): State<AppState>, _a: AdminAuth) -> Result<Json<InstanceAbout>> {
+    let schema_version = homy_db::update::schema_version(&s.db).await?;
+    let last_update_backup = homy_db::update::newest_backup(&s.config.data_dir.join("backups"))
+        .and_then(|p| {
+            let meta = std::fs::metadata(&p).ok()?;
+            Some(UpdateBackup {
+                path: p.display().to_string(),
+                created_at: meta.modified().ok()?.into(),
+                size_bytes: meta.len(),
+            })
+        });
+    Ok(Json(InstanceAbout {
+        version: env!("CARGO_PKG_VERSION").into(),
+        schema_version,
+        latest_schema_version: homy_db::update::latest(&homy_db::MIGRATOR),
+        database: s.config.database_mode.as_str().into(),
+        last_update_backup,
+    }))
 }
 
 #[utoipa::path(get, path = "/instance/settings", tag = "instance",

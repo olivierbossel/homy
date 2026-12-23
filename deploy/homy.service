@@ -1,0 +1,29 @@
+# systemd unit for the single-binary Homy (see docs/self-hosting.md).
+#   sudo useradd --system --create-home --home-dir /var/lib/homy homy
+#   sudo install -m 755 homy-server /usr/local/bin/
+#   sudo cp homy.service /etc/systemd/system/ && sudo systemctl enable --now homy
+[Unit]
+Description=Homy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=homy
+Group=homy
+Environment=HOMY_DATA_DIR=/var/lib/homy
+Environment=HOMY_BIND=0.0.0.0:8787
+# Other settings (AI keys, mail…), one VAR=value per line.
+EnvironmentFile=-/etc/homy/homy.env
+ExecStart=/usr/local/bin/homy-server
+Restart=on-failure
+RestartSec=5
+# Let the built-in database stop cleanly (fast shutdown) before systemd kills it.
+KillMode=mixed
+TimeoutStopSec=120
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/homy
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

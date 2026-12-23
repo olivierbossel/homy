@@ -1495,6 +1495,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-crate"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2012,6 +2022,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "dotenvy",
+ "flate2",
  "homy-core",
  "homy-db",
  "homy-jobs",
@@ -2021,10 +2032,12 @@ dependencies = [
  "qrcode",
  "quick-xml",
  "reqwest",
+ "rust-embed",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "tar",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -2091,7 +2104,16 @@ dependencies = [
 name = "homy-db"
 version = "0.1.0"
 dependencies = [
+ "flate2",
+ "libc",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "tar",
+ "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
@@ -4753,6 +4775,7 @@ version = "8.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "915e33dccbe7deb2b8a342dc4c517503fe85e0230ddbae40a4fb0220493dad9b"
 dependencies = [
+ "mime_guess",
  "sha2 0.11.3",
  "walkdir",
 ]
@@ -5730,6 +5753,17 @@ checksum = "8e1d1b10ced5ca923a1fcb8d03e96b8d3268065d724548c0211415ff6ac6bac4"
 dependencies = [
  "core-foundation-sys",
  "libc",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
+ "xattr",
 ]
 
 [[package]]

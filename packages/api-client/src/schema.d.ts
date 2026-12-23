@@ -2096,6 +2096,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instance/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["instance_about"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/instance/households": {
         parameters: {
             query?: never;
@@ -5440,6 +5456,23 @@ export interface components {
             counts: components["schemas"]["InboxCounts"];
             items: components["schemas"]["InboxItem"][];
         };
+        /** @description The server's version, its database and the last backup made before an update. */
+        InstanceAbout: {
+            /** @description `built-in` or `external`. */
+            database: string;
+            last_update_backup?: null | components["schemas"]["UpdateBackup"];
+            /**
+             * Format: int64
+             * @description Highest migration this server knows.
+             */
+            latest_schema_version: number;
+            /**
+             * Format: int64
+             * @description Highest migration applied to the database.
+             */
+            schema_version: number;
+            version: string;
+        };
         InstanceSettings: {
             /** @description Who may connect storages (NAS, S3…) to a household. */
             external_storage: components["schemas"]["ExternalStorage"];
@@ -7366,6 +7399,13 @@ export interface components {
              */
             parent_id?: string | null;
             space?: null | components["schemas"]["Space"];
+        };
+        UpdateBackup: {
+            /** Format: date-time */
+            created_at: string;
+            path: string;
+            /** Format: int64 */
+            size_bytes: number;
         };
         UpdateCalendar: {
             agent_access?: null | components["schemas"]["AgentAccess"];
@@ -11759,6 +11799,31 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InboxItem"];
                 };
+            };
+        };
+    };
+    instance_about: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceAbout"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

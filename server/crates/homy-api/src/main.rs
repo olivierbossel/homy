@@ -2,16 +2,31 @@ use homy_api::{app, config::Config, state::AppState};
 use std::sync::Arc;
 use tracing_subscriber::{EnvFilter, fmt};
 
+const USAGE: &str = "usage: homy-server [serve | backup <file> | restore <file> [--replace] | version | openapi | healthcheck]";
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let command = args.first().map(String::as_str).unwrap_or("serve");
     // `homy-server openapi` prints the OpenAPI document (used to generate the TS client).
-    if std::env::args().nth(1).as_deref() == Some("openapi") {
-        println!("{}", serde_json::to_string_pretty(&homy_api::openapi())?);
-        return Ok(());
+    match command {
+        "openapi" => {
+            println!("{}", serde_json::to_string_pretty(&homy_api::openapi())?);
+            return Ok(());
+        }
+        "version" | "--version" | "-V" => {
+            println!("homy-server {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        "help" | "--help" | "-h" => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        _ => {}
     }
     let _ = dotenvy::dotenv();
     // `homy-server healthcheck` exits 0 when the local server answers /api/health (Docker).
-    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+    if command == "healthcheck" {
         std::process::exit(if healthcheck().await { 0 } else { 1 });
     }
     fmt()
@@ -27,15 +42,86 @@ async fn main() -> anyhow::Result<()> {
             std::process::exit(2);
         }
     };
+    match (command, args.get(1)) {
+        ("serve", _) => serve(config).await,
+        ("backup", Some(file)) => {
+            match homy_api::backup::backup(&config, std::path::Path::new(file)).await {
+                Ok(m) => {
+                    println!(
+                        "wrote {file} (schema {}, {} database)",
+                        m.schema_version, m.database
+                    );
+                    if let Some(elsewhere) = m.files_not_included {
+                        println!("note: files kept in {elsewhere} are not in the archive");
+                    }
+                    Ok(())
+                }
+                Err(e) => fail(&e.to_string()),
+            }
+        }
+        ("restore", Some(file)) => {
+            let replace = args.iter().any(|a| a == "--replace");
+            match homy_api::backup::restore(&config, std::path::Path::new(file), replace).await {
+                Ok(r) => {
+                    println!("restored {file}");
+                    if let Some(aside) = r.previous_files {
+                        println!("the files it replaced were moved to {}", aside.display());
+                    }
+                    println!("start the server: it applies any newer migrations");
+                    Ok(())
+                }
+                Err(e) => fail(&e.to_string()),
+            }
+        }
+        _ => {
+            eprintln!("{USAGE}");
+            std::process::exit(64);
+        }
+    }
+}
 
-    let db = homy_db::connect(&config.database_url).await?;
-    homy_db::migrate(&db).await?;
+fn fail(message: &str) -> anyhow::Result<()> {
+    tracing::error!("{message}");
+    eprintln!("error: {message}");
+    std::process::exit(1);
+}
+
+async fn serve(config: Config) -> anyhow::Result<()> {
     std::fs::create_dir_all(&config.data_dir)?;
+    let opened = match homy_db::open(config.database_url.as_deref(), &config.data_dir).await {
+        Ok(o) => o,
+        Err(e) => {
+            tracing::error!("{e}");
+            std::process::exit(2);
+        }
+    };
+    let _watch = opened.embedded.as_ref().map(|pg| pg.watch());
+    let policy = homy_db::update::BackupPolicy {
+        dir: config.data_dir.join("backups"),
+        keep: config.update_backups,
+        tools: opened.tools.clone(),
+        target: opened.target.clone(),
+        required: opened.mode == homy_db::Mode::BuiltIn,
+    };
+    match homy_db::update::run(&opened.pool, &homy_db::MIGRATOR, Some(&policy)).await {
+        Ok(o) if !o.applied.is_empty() => {
+            tracing::info!(applied = ?o.applied, "database updated")
+        }
+        Ok(_) => {}
+        Err(e) => {
+            tracing::error!("{e}");
+            opened.pool.close().await;
+            drop(opened);
+            std::process::exit(3);
+        }
+    }
+    let db = opened.pool.clone();
 
     let key = homy_core::secret::ServerKey::load(config.secret_key.as_deref(), &config.data_dir)
         .map_err(|e| anyhow::anyhow!(e))?;
     let mut config = config;
     config.ai.key = Some(key.clone());
+    config.database_mode = opened.mode;
     homy_core::ai::seal_legacy_keys(&db, &key).await?;
     homy_core::models::recover(&db).await?;
     let models = homy_core::models::Models::new(&config.data_dir, config.model_catalog.as_deref())
@@ -70,9 +156,13 @@ async fn main() -> anyhow::Result<()> {
     let _mail_checks = homy_api::routes::mailboxes::schedule(state.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");
-    axum::serve(listener, app(state))
+    let served = axum::serve(listener, app(state))
         .with_graceful_shutdown(shutdown())
-        .await?;
+        .await;
+    // Close connections, then stop the built-in database (dropping it runs `pg_ctl stop`).
+    opened.pool.close().await;
+    drop(opened);
+    served?;
     Ok(())
 }
 

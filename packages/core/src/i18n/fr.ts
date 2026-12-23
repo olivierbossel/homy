@@ -501,6 +501,18 @@ export const fr: Messages = {
     },
   },
   admin: {
+    about: {
+      title: "Ce serveur",
+      hint: "Avant qu’une mise à jour modifie la base de données, Homy la sauvegarde. Gardez aussi vos propres sauvegardes (homy-server backup).",
+      version: "Version",
+      schema: "Schéma de la base",
+      behind: "Mise à jour en attente",
+      database: "Base de données",
+      databaseBuiltIn: "Intégrée",
+      databaseExternal: "Votre propre PostgreSQL",
+      lastBackup: "Dernière sauvegarde avant une mise à jour",
+      noBackup: "Aucune pour l’instant : la prochaine mise à jour qui modifie la base en fera une.",
+    },
     entry: "Installation",
     title: "Installation",
     hint: "Tout ce serveur Homy. Vous voyez des tailles et des nombres, jamais le contenu d’un foyer.",

@@ -4,6 +4,7 @@ import {
   type MailProvider,
   type Schemas,
   useDeleteInstanceHousehold,
+  useInstanceAbout,
   useInstanceHouseholds,
   useInstanceSettings,
   useInstanceUsers,
@@ -73,6 +74,7 @@ export function AdminPage() {
           <ModelsPanel />
         </TabsContent>
         <TabsContent value="settings" className="grid gap-4">
+          <AboutPanel />
           <InstanceSettingsPanel />
           <MailSignInPanel />
         </TabsContent>
@@ -358,6 +360,67 @@ function InstanceSettingsPanel() {
           onCheckedChange={(v) => save({ storage_private_networks: v })}
         />
       </div>
+    </section>
+  );
+}
+
+/** Version, database and the last backup made before an update. */
+function AboutPanel() {
+  const { t, i18n } = useTranslation();
+  const about = useInstanceAbout().data;
+  if (!about)
+    return (
+      <section className="panel max-w-3xl p-6 sm:p-8">
+        <Loading />
+      </section>
+    );
+  const backup = about.last_update_backup;
+  const behind = about.schema_version < about.latest_schema_version;
+  return (
+    <section className="panel grid max-w-3xl gap-6 p-6 sm:p-8" data-testid="instance-about">
+      <div className="grid gap-1">
+        <h2 className="text-lg font-medium">{t("admin.about.title")}</h2>
+        <p className="text-sm text-muted-foreground">{t("admin.about.hint")}</p>
+      </div>
+      <dl className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-1">
+          <dt className="text-xs text-muted-foreground">{t("admin.about.version")}</dt>
+          <dd className="font-medium tabular-nums" data-testid="about-version">
+            {about.version}
+          </dd>
+        </div>
+        <div className="grid gap-1">
+          <dt className="text-xs text-muted-foreground">{t("admin.about.schema")}</dt>
+          <dd className="flex items-center gap-2 font-medium tabular-nums">
+            {about.schema_version}
+            {behind && <Badge variant="secondary">{t("admin.about.behind")}</Badge>}
+          </dd>
+        </div>
+        <div className="grid gap-1">
+          <dt className="text-xs text-muted-foreground">{t("admin.about.database")}</dt>
+          <dd className="font-medium" data-testid="about-database">
+            {about.database === "built-in"
+              ? t("admin.about.databaseBuiltIn")
+              : t("admin.about.databaseExternal")}
+          </dd>
+        </div>
+        <div className="grid gap-1 sm:col-span-3">
+          <dt className="text-xs text-muted-foreground">{t("admin.about.lastBackup")}</dt>
+          {backup ? (
+            <dd className="grid gap-1">
+              <span className="font-medium">
+                {formatDate(backup.created_at, i18n.language)} ·{" "}
+                {formatBytes(backup.size_bytes, i18n.language)}
+              </span>
+              <code className="rounded-xl bg-secondary px-3 py-2 text-sm break-all">
+                {backup.path}
+              </code>
+            </dd>
+          ) : (
+            <dd className="text-sm text-muted-foreground">{t("admin.about.noBackup")}</dd>
+          )}
+        </div>
+      </dl>
     </section>
   );
 }

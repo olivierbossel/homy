@@ -4,7 +4,12 @@ use std::{net::SocketAddr, path::PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct Config {
-    pub database_url: String,
+    /// `DATABASE_URL`: an external Postgres. Unset: the built-in database in `data_dir`.
+    pub database_url: Option<String>,
+    /// Which database is in use (set at start).
+    pub database_mode: homy_db::Mode,
+    /// `HOMY_UPDATE_BACKUPS`: how many pre-update backups to keep (default 5, 0 turns them off).
+    pub update_backups: usize,
     pub bind: SocketAddr,
     pub allowed_origins: Vec<String>,
     pub data_dir: PathBuf,
@@ -58,7 +63,14 @@ impl Config {
     }
 
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
-        let database_url = get("DATABASE_URL").ok_or(ConfigError::Missing("DATABASE_URL"))?;
+        let database_url = get("DATABASE_URL").filter(|v| !v.trim().is_empty());
+        let update_backups = match get("HOMY_UPDATE_BACKUPS") {
+            Some(v) => v
+                .trim()
+                .parse()
+                .map_err(|_| ConfigError::Invalid("HOMY_UPDATE_BACKUPS", v.clone()))?,
+            None => 5,
+        };
         let bind = get("HOMY_BIND")
             .unwrap_or_else(|| "0.0.0.0:8787".into())
             .parse()
@@ -140,7 +152,13 @@ impl Config {
         Ok(Self {
             calendar_providers,
             mail,
+            database_mode: if database_url.is_some() {
+                homy_db::Mode::External
+            } else {
+                homy_db::Mode::BuiltIn
+            },
             database_url,
+            update_backups,
             bind,
             allowed_origins,
             data_dir,
@@ -186,9 +204,19 @@ mod tests {
     }
 
     #[test]
-    fn requires_database_url() {
-        let err = Config::from_lookup(lookup(&[])).unwrap_err();
-        assert!(err.to_string().contains("DATABASE_URL"));
+    fn database_url_is_optional() {
+        let c = Config::from_lookup(lookup(&[])).unwrap();
+        assert!(c.database_url.is_none());
+        assert_eq!(c.database_mode, homy_db::Mode::BuiltIn);
+        assert_eq!(c.update_backups, 5);
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("HOMY_UPDATE_BACKUPS", "0"),
+        ]))
+        .unwrap();
+        assert_eq!(c.database_mode, homy_db::Mode::External);
+        assert_eq!(c.update_backups, 0);
+        assert!(Config::from_lookup(lookup(&[("HOMY_UPDATE_BACKUPS", "many")])).is_err());
     }
 
     #[test]

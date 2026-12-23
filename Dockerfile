@@ -29,10 +29,13 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
 FROM debian:bookworm-slim
 # libheif-examples: heif-convert, to show iPhone (HEIC) photos. ffmpeg: video posters, and
 # H.264 copies of HEVC videos and Live Photos for browsers that can't play HEVC. poppler-utils:
-# pdftoppm, to read scanned PDFs with a local OCR model.
+# pdftoppm, to read scanned PDFs with a local OCR model. postgresql-client-17: pg_dump, for the
+# database backup Homy makes before an update changes the database.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tzdata libheif-examples ffmpeg \
-    poppler-utils \
+    poppler-utils postgresql-common \
+ && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+ && apt-get install -y --no-install-recommends postgresql-client-17 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home /data homy \
  && mkdir -p /data && chown homy /data
@@ -41,6 +44,7 @@ COPY --from=web /src/apps/homy/dist /app/web
 ENV HOMY_BIND=0.0.0.0:8787 \
     HOMY_DATA_DIR=/data \
     HOMY_WEB_DIR=/app/web \
+    HOMY_PG_BIN=/usr/lib/postgresql/17/bin \
     RUST_LOG=info
 USER homy
 VOLUME /data

@@ -5622,6 +5622,29 @@
         }
       }
     },
+    "/api/instance/about": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "instance_about",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceAbout"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/instance/households": {
       "get": {
         "tags": [
@@ -14390,6 +14413,45 @@
           }
         }
       },
+      "InstanceAbout": {
+        "type": "object",
+        "description": "The server's version, its database and the last backup made before an update.",
+        "required": [
+          "version",
+          "schema_version",
+          "latest_schema_version",
+          "database"
+        ],
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "`built-in` or `external`."
+          },
+          "last_update_backup": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UpdateBackup"
+              }
+            ]
+          },
+          "latest_schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Highest migration this server knows."
+          },
+          "schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Highest migration applied to the database."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "InstanceSettings": {
         "type": "object",
         "required": [
@@ -19638,6 +19700,28 @@
                 "$ref": "#/components/schemas/Space"
               }
             ]
+          }
+        }
+      },
+      "UpdateBackup": {
+        "type": "object",
+        "required": [
+          "path",
+          "created_at",
+          "size_bytes"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

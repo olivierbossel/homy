@@ -1,9 +1,12 @@
 //! Homy HTTP API.
 
+pub mod backup;
 pub mod config;
 pub mod extract;
 pub mod routes;
 pub mod state;
+#[cfg(feature = "embed-web")]
+pub mod web;
 pub mod worker;
 
 use axum::{
@@ -151,6 +154,8 @@ pub fn app(state: AppState) -> Router {
                 .append_index_html_on_directories(true)
                 .fallback(ServeFile::new(dir.join("index.html"))),
         ),
+        #[cfg(feature = "embed-web")]
+        None if web::available() => router.fallback(web::serve),
         None => router.fallback(not_found),
     };
     router

@@ -1,0 +1,125 @@
+name: release
+
+# On a v* tag: one self-contained homy-server per platform (built-in Postgres + pgvector and the
+# web app inside), checked by the smoke test, published with SHA256SUMS. Then the release's
+# upgrade fixture is proposed in a pull request.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  attestations: write
+  id-token: write
+
+jobs:
+  binary:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # glibc 2.35: runs on current Debian, Ubuntu, Fedora, RHEL 9 and Raspberry Pi OS.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-14, target: aarch64-apple-darwin }
+          - { os: macos-13, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - id: pg
+        uses: actions/cache@v4
+        with:
+          path: pg-runtime.tar.gz
+          key: pg-runtime-${{ matrix.target }}-${{ hashFiles('deploy/postgres-runtime.env', 'scripts/build-pg-runtime.sh') }}
+      - if: steps.pg.outputs.cache-hit != 'true'
+        run: scripts/build-pg-runtime.sh ${{ matrix.target }} pg-runtime.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @homy/app build
+      - run: cargo build --release --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web
+        env:
+          HOMY_PG_ARCHIVE: ${{ github.workspace }}/pg-runtime.tar.gz
+      - run: scripts/smoke-binary.sh server/target/release/homy-server
+      - name: pack
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          name="homy-server-$version-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          cp server/target/release/homy-server "dist/$name/"
+          cp LICENSE* "dist/$name/" 2>/dev/null || true
+          cp deploy/homy.service deploy/ch.homy.server.plist "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*.tar.gz
+
+  publish:
+    needs: binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # This release's database, seeded through its API, for the upgrade tests of later releases.
+  fixture:
+    needs: publish
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: homy
+          POSTGRES_PASSWORD: homy
+          POSTGRES_DB: homy
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U homy" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://homy:homy@localhost:5432/homy
+      HOMY_PG_BIN: /usr/lib/postgresql/17/bin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+      - run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          HOMY_FIXTURE_OUT="$PWD/server/crates/homy-db/fixtures/releases/$version.dump" \
+            cargo test --manifest-path server/Cargo.toml -p homy-api --test upgrades -- --ignored make_release_fixture
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="fixture/$VERSION"
+          git switch -c "$branch"
+          git add "server/crates/homy-db/fixtures/releases/$VERSION.dump"
+          git commit -m "test(db): upgrade fixture for $VERSION"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "test(db): upgrade fixture for $VERSION" \
+            --body "The database of release $VERSION, seeded through its API. Later releases must upgrade it (homy-api/tests/upgrades.rs)."
+        env:
+          GH_TOKEN: ${{ github.token }}

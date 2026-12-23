@@ -49,6 +49,19 @@ test("the admin sees households and users, and deletes a household", async ({ br
   expect((await api("GET", "/api/me", owner.token)).json.current_household_id).toBeNull();
 });
 
+test("the admin sees the server's version and database", async ({ browser }) => {
+  const page = await signedIn(browser, adminMember());
+  await page.goto("/admin");
+  await page.getByRole("tab", { name: "Settings" }).click();
+  const about = page.getByTestId("instance-about");
+  await expect(about.getByRole("heading", { name: "This server" })).toBeVisible();
+  const { json } = await api("GET", "/api/instance/about", adminToken);
+  await expect(about.getByTestId("about-version")).toHaveText(json.version);
+  // The e2e API runs on the development Postgres.
+  await expect(about.getByTestId("about-database")).toHaveText("Your own PostgreSQL");
+  await expect(about).toContainText(String(json.latest_schema_version));
+});
+
 test("a member has no Installation entry and no access", async ({ browser }) => {
   const { owner } = await household();
   const page = await signedIn(browser, owner);
@@ -60,6 +73,7 @@ test("a member has no Installation entry and no access", async ({ browser }) => 
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/$/);
   expect((await api("GET", "/api/instance/users", owner.token)).status).toBe(403);
+  expect((await api("GET", "/api/instance/about", owner.token)).status).toBe(403);
 });
 
 test("the admin limits signup and household creation", async ({ browser }) => {

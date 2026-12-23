@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- launchd agent for the single-binary Homy on macOS (see docs/self-hosting.md).
+     Copy to ~/Library/LaunchAgents/, fix the paths, then:
+       launchctl load ~/Library/LaunchAgents/ch.homy.server.plist -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>ch.homy.server</string>
+  <key>ProgramArguments</key>
+  <array><string>/usr/local/bin/homy-server</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOMY_DATA_DIR</key><string>/Users/YOU/Library/Application Support/Homy</string>
+    <key>HOMY_BIND</key><string>0.0.0.0:8787</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ExitTimeOut</key><integer>120</integer>
+  <key>StandardOutPath</key><string>/tmp/homy.log</string>
+  <key>StandardErrorPath</key><string>/tmp/homy.log</string>
+</dict>
+</plist>
