@@ -25,6 +25,7 @@ import {
   Expand,
   Eye,
   EyeOff,
+  FolderPlus,
   MapPin,
   Merge,
   Pencil,
@@ -435,7 +436,14 @@ function Cover({ photoId, className }: { photoId: string; className?: string }) 
   );
 }
 
-export function PlacesView({ onOpen }: { onOpen: (p: PhotoPlace) => void }) {
+export function PlacesView({
+  onOpen,
+  onAlbum,
+}: {
+  onOpen: (p: PhotoPlace) => void;
+  /** Make an album of the place's photos. */
+  onAlbum: (p: PhotoPlace) => void;
+}) {
   const { t } = useTranslation();
   const places = usePhotoPlaces();
   const list = places.data ?? [];
@@ -449,32 +457,47 @@ export function PlacesView({ onOpen }: { onOpen: (p: PhotoPlace) => void }) {
   return (
     <ul className="grid grid-cols-2 gap-3 pb-24 sm:grid-cols-3 lg:grid-cols-4">
       {list.map((p) => (
-        <li key={`${p.city}|${p.country}`}>
-          <button
-            type="button"
-            onClick={() => onOpen(p)}
-            className="group grid w-full overflow-hidden rounded-2xl bg-secondary text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span className="block aspect-[4/3] overflow-hidden">
-              <Cover
-                photoId={p.cover_photo_id}
-                className="transition duration-300 group-hover:scale-[1.03]"
-              />
-            </span>
-            <span className="grid gap-0.5 p-3">
-              <span className="truncate font-medium">{p.city}</span>
-              <span className="truncate text-xs text-muted-foreground tabular-nums">
-                {p.country} · {t("photos.personPhotos", { count: p.photos })} · {years(p)}
+        <ItemMenu
+          key={`${p.city}|${p.country}`}
+          actions={[
+            { label: t("itemMenu.open"), icon: Expand, onSelect: () => onOpen(p) },
+            { label: t("photos.makeAlbum"), icon: FolderPlus, onSelect: () => onAlbum(p) },
+          ]}
+        >
+          <li>
+            <button
+              type="button"
+              onClick={() => onOpen(p)}
+              className="group grid w-full overflow-hidden rounded-2xl bg-secondary text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="block aspect-[4/3] overflow-hidden">
+                <Cover
+                  photoId={p.cover_photo_id}
+                  className="transition duration-300 group-hover:scale-[1.03]"
+                />
               </span>
-            </span>
-          </button>
-        </li>
+              <span className="grid gap-0.5 p-3">
+                <span className="truncate font-medium">{p.city}</span>
+                <span className="truncate text-xs text-muted-foreground tabular-nums">
+                  {p.country} · {t("photos.personPhotos", { count: p.photos })} · {years(p)}
+                </span>
+              </span>
+            </button>
+          </li>
+        </ItemMenu>
       ))}
     </ul>
   );
 }
 
-export function EventsView({ onOpen }: { onOpen: (e: PhotoEvent) => void }) {
+export function EventsView({
+  onOpen,
+  onAlbum,
+}: {
+  onOpen: (e: PhotoEvent) => void;
+  /** Make an album of the event's photos. */
+  onAlbum: (e: PhotoEvent) => void;
+}) {
   const { t, i18n } = useTranslation();
   const events = usePhotoEvents();
   const min = usePhotoSettings().data?.events.min_photos ?? 3;
@@ -485,41 +508,49 @@ export function EventsView({ onOpen }: { onOpen: (e: PhotoEvent) => void }) {
   return (
     <ul className="grid gap-3 pb-24 sm:grid-cols-2 lg:grid-cols-3">
       {list.map((e) => (
-        <li key={e.start}>
-          <button
-            type="button"
-            onClick={() => onOpen(e)}
-            className="group grid w-full overflow-hidden rounded-2xl bg-secondary text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span
-              className={cn(
-                "grid aspect-[16/9] gap-0.5 overflow-hidden",
-                e.cover_photo_ids.length > 1 && "grid-cols-2",
-                e.cover_photo_ids.length > 2 && "grid-rows-2",
-              )}
+        <ItemMenu
+          key={e.start}
+          actions={[
+            { label: t("itemMenu.open"), icon: Expand, onSelect: () => onOpen(e) },
+            { label: t("photos.makeAlbum"), icon: FolderPlus, onSelect: () => onAlbum(e) },
+          ]}
+        >
+          <li>
+            <button
+              type="button"
+              onClick={() => onOpen(e)}
+              className="group grid w-full overflow-hidden rounded-2xl bg-secondary text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {e.cover_photo_ids.map((id, i) => (
-                <span
-                  key={id}
-                  className={cn(
-                    "block min-h-0 overflow-hidden",
-                    e.cover_photo_ids.length === 3 && i === 0 && "row-span-2",
-                  )}
-                >
-                  <Cover photoId={id} />
+              <span
+                className={cn(
+                  "grid aspect-[16/9] gap-0.5 overflow-hidden",
+                  e.cover_photo_ids.length > 1 && "grid-cols-2",
+                  e.cover_photo_ids.length > 2 && "grid-rows-2",
+                )}
+              >
+                {e.cover_photo_ids.map((id, i) => (
+                  <span
+                    key={id}
+                    className={cn(
+                      "block min-h-0 overflow-hidden",
+                      e.cover_photo_ids.length === 3 && i === 0 && "row-span-2",
+                    )}
+                  >
+                    <Cover photoId={id} />
+                  </span>
+                ))}
+              </span>
+              <span className="grid gap-0.5 p-3">
+                <span className="truncate font-medium first-letter:uppercase">
+                  {eventLabel(e, i18n.language)}
                 </span>
-              ))}
-            </span>
-            <span className="grid gap-0.5 p-3">
-              <span className="truncate font-medium first-letter:uppercase">
-                {eventLabel(e, i18n.language)}
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t("photos.personPhotos", { count: e.photos })}
+                </span>
               </span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {t("photos.personPhotos", { count: e.photos })}
-              </span>
-            </span>
-          </button>
-        </li>
+            </button>
+          </li>
+        </ItemMenu>
       ))}
     </ul>
   );

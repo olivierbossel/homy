@@ -12,6 +12,7 @@ import {
   type Photo,
   type PhotoEvent,
   type PhotoPreferences,
+  type PhotoSearch,
   pairLivePhotos,
   photoSection,
   type Space,
@@ -20,6 +21,7 @@ import {
   subAlbums,
   topAlbums,
   useAddToAlbum,
+  useAlbumFromSearch,
   useAlbums,
   useAttachMotion,
   useCreateAlbum,
@@ -192,6 +194,7 @@ export function PhotosPage() {
   const shown = searching ? search : photos;
   const people = usePeople(true).data ?? [];
   const createAlbum = useCreateAlbum();
+  const albumFrom = useAlbumFromSearch();
   const albums = useAlbums().data ?? [];
   const upload = useUploadPhoto();
   const attachMotion = useAttachMotion();
@@ -300,6 +303,21 @@ export function PhotosPage() {
       },
     );
   };
+
+  /** An album of an event's or a place's photos, straight from its card. */
+  const albumOf = (name: string, search: PhotoSearch) =>
+    albumFrom.mutate(
+      { name, space: target, search },
+      {
+        onSuccess: (a) => {
+          toast.success(t("photos.albumMade", { name }));
+          clearFilters();
+          setAlbumId(a.id);
+          setView("photos");
+        },
+        onError: (e) => toast.error(errorMessage(e, t)),
+      },
+    );
 
   const uploadFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
@@ -710,9 +728,15 @@ export function PhotosPage() {
       {view === "people" && !searching ? (
         <PeopleView onOpen={(p) => open({ person: p })} />
       ) : view === "places" && !searching ? (
-        <PlacesView onOpen={(p) => open({ place: p.city })} />
+        <PlacesView
+          onOpen={(p) => open({ place: p.city })}
+          onAlbum={(p) => albumOf(p.city, { place: p.city })}
+        />
       ) : view === "events" && !searching ? (
-        <EventsView onOpen={(e) => open({ event: e })} />
+        <EventsView
+          onOpen={(e) => open({ event: e })}
+          onAlbum={(e) => albumOf(eventLabel(e, i18n.language), eventSearch(e))}
+        />
       ) : view === "duplicates" && !searching ? (
         <DuplicatesView />
       ) : (

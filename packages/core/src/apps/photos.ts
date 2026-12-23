@@ -301,6 +301,25 @@ export function useAddToAlbum() {
   );
 }
 
+/** An album of the photos a search finds (an event, a place), up to the 300 the view shows. */
+export function useAlbumFromSearch() {
+  return usePhotoMutation(
+    async (api, { search, ...album }: { search: PhotoSearch } & Schemas["NewAlbum"]) => {
+      const found = unwrap(
+        await api.GET("/api/photos/search", { params: { query: { ...search, limit: 300 } } }),
+      );
+      const made = unwrap(await api.POST("/api/albums", { body: album }));
+      unwrap(
+        await api.POST("/api/albums/{id}/photos", {
+          params: { path: { id: made.id } },
+          body: { photo_ids: found.items.map((p) => p.id) },
+        }),
+      );
+      return made;
+    },
+  );
+}
+
 export function useRemoveFromAlbum() {
   return usePhotoMutation(async (api, { id, photo_id }: { id: string; photo_id: string }) =>
     unwrap(

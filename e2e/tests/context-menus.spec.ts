@@ -328,3 +328,21 @@ test("settings: right click a member, a phone and a storage", async ({ browser }
     .click();
   await expect(page.getByText("Attic disk", { exact: true })).toHaveCount(0);
 });
+
+test("photos: right click an event to make it an album", async ({ browser }) => {
+  const { owner } = await household();
+  for (const [i, rgb] of [ORANGE, BLUE, [90, 200, 90] as [number, number, number]].entries())
+    await addPhoto(owner, `party-${i}.png`, rgb);
+  await analysed(owner);
+
+  const page = await signedIn(browser, owner);
+  await openPhotos(page);
+  await page.getByRole("tab", { name: "Events" }).click();
+  await page.getByRole("button", { name: /3 photos/ }).click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name: "Make an album" }).click();
+  await expect(page.getByText(/Album “.+” created/)).toBeVisible();
+  await expect(page.getByText("3 photos", { exact: true })).toBeVisible();
+  const albums = (await api("GET", "/api/albums", owner.token)).json;
+  expect(albums).toHaveLength(1);
+  expect(albums[0].photo_count).toBe(3);
+});
