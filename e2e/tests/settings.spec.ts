@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { api, household, signedIn } from "./helpers";
+import { api, household, PASSWORD, signedIn } from "./helpers";
 
 const mine = (page: Page) => page.getByRole("navigation", { name: "Settings", exact: true });
 const ours = (page: Page) => page.getByRole("navigation", { name: "Household settings" });
@@ -59,6 +59,39 @@ test("a plain member sees a minimal household page", async ({ browser }) => {
   await page.goto("/settings/photos");
   await expect(page.getByRole("heading", { level: 2, name: "Photos", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /settings for the whole household/ })).toHaveCount(0);
+});
+
+test("a guest has no Email section and the member's household page", async ({ browser }) => {
+  const { owner } = await household([], ["documents", "calendar"]);
+  const inv = await api("POST", "/api/households/current/invites", owner.token, {
+    role: "member",
+    profile: "guest",
+    access_until: null,
+  });
+  expect(inv.status, JSON.stringify(inv.json)).toBe(201);
+  const r = await api("POST", "/api/auth/register", undefined, {
+    email: `guest-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}@e2e.test`,
+    name: "Mamie Rose",
+    password: PASSWORD,
+    invite_code: inv.json.code,
+  });
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+  const page = await signedIn(browser, {
+    token: r.json.token,
+    id: r.json.user.id,
+    email: r.json.user.email,
+    name: "Mamie Rose",
+  });
+
+  await page.goto("/settings/preferences");
+  await expect(mine(page).getByRole("link", { name: "Preferences" })).toBeVisible();
+  await expect(mine(page).getByRole("link", { name: "Email" })).toHaveCount(0);
+  await expect(mine(page).getByRole("link", { name: "Agent & API tokens" })).toBeVisible();
+  await page.goto("/settings/email");
+  await expect(page).toHaveURL(/\/settings\/preferences$/);
+
+  await page.goto("/household");
+  await expect(ours(page).getByRole("link")).toHaveText(["General", "Members"]);
 });
 
 test("an admin manages the household but not its storage", async ({ browser }) => {

@@ -5,6 +5,7 @@ const ctx = (over: Partial<SettingsContext> = {}): SettingsContext => ({
   role: "owner",
   apps: ["money", "documents", "calendar", "photos"],
   phoneBackup: false,
+  guest: false,
   appsWithPreferences: ["documents", "photos", "calendar"],
   appsWithSettings: ["documents", "photos", "calendar"],
   ...over,
@@ -44,6 +45,11 @@ describe("settingsSections", () => {
     expect(settingsSections("household", ctx({ apps: [] }))).not.toContain("categories");
     expect(settingsSections("you", ctx())).not.toContain("devices");
     expect(settingsSections("you", ctx({ phoneBackup: true }))).toContain("devices");
+  });
+
+  it("hides Email from a guest, who can't connect mailboxes", () => {
+    expect(settingsSections("you", ctx())).toContain("email");
+    expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain("email");
   });
 
   it("lists my preferences for the apps that are on", () => {

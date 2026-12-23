@@ -4,6 +4,7 @@ import {
   type SettingsGroup,
   useCurrentHousehold,
   useEnabledApps,
+  useIsGuest,
   usePhoneBackupAvailable,
 } from "@homy/core";
 import {
@@ -82,15 +83,17 @@ export function useSettingsContext(): SettingsContext {
   const role = useCurrentHousehold()?.role;
   const apps = useEnabledApps();
   const phoneBackup = usePhoneBackupAvailable();
+  const guest = useIsGuest();
   return useMemo(
     () => ({
       role,
       apps,
       phoneBackup,
+      guest,
       appsWithPreferences: withPreferences,
       appsWithSettings: withSettings,
     }),
-    [role, apps, phoneBackup],
+    [role, apps, phoneBackup, guest],
   );
 }
 

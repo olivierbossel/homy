@@ -36,6 +36,8 @@ export interface SettingsContext {
   apps: readonly AppId[];
   /** This device or this member can back up a phone. */
   phoneBackup: boolean;
+  /** A guest: no mailboxes (the server refuses them) and no phones. */
+  guest: boolean;
   /** Apps that have personal preferences (their `preferences` panel). */
   appsWithPreferences: readonly AppId[];
   /** Apps that have household settings (their `settings` panel). */
@@ -52,7 +54,9 @@ export const isManager = (role: Schemas["Role"] | undefined) =>
 export function settingsSections(group: SettingsGroup, ctx: SettingsContext): string[] {
   const manager = isManager(ctx.role);
   if (group === "you") {
-    const core = YOU_SECTIONS.filter((s) => s !== "devices" || ctx.phoneBackup);
+    const core = YOU_SECTIONS.filter(
+      (s) => (s !== "devices" || ctx.phoneBackup) && (s !== "email" || !ctx.guest),
+    );
     const apps = ctx.apps.filter((a) => ctx.appsWithPreferences.includes(a));
     return [...core, ...apps];
   }

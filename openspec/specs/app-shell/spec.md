@@ -66,6 +66,11 @@ create, copy once, and revoke agent/API tokens, and choose language (English, Fr
 - **THEN** they see General (the name and currency read-only, and Leave household), Members, and
   Categories when Money is on; any other section's address sends them to General
 
+#### Scenario: A guest's settings
+- **WHEN** a guest opens Settings
+- **THEN** it has no Email section (guests can't connect mailboxes) and `/settings/email` sends
+  them to Preferences; Household settings shows them General and Members, like a member
+
 #### Scenario: Old links
 - **WHEN** someone opens `/settings?tab=email`
 - **THEN** Settings → Email opens; `?tab=channels` opens Household settings → Channels for the owner
