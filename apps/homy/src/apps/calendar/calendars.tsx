@@ -317,7 +317,13 @@ function DeleteCalendarDialog({ c, onClose }: { c: Calendar | null; onClose: () 
 
 // ---------------------------------------------------------------- fields
 
-function ColorPicker({ value, onChange }: { value: string; onChange: (c: CalendarColor) => void }) {
+export function ColorPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (c: CalendarColor) => void;
+}) {
   const { t } = useTranslation();
   return (
     <fieldset className="grid gap-2">

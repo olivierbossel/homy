@@ -248,16 +248,8 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePerson) -> R
         }
     }
     if let Some(contact) = input.contact_id {
-        let found: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM contacts WHERE household_id = $1 AND id = $2)",
-        )
-        .bind(v.household_id)
-        .bind(contact)
-        .fetch_one(db)
-        .await?;
-        if !found {
-            return Err(Error::not_found("contact"));
-        }
+        // Only a contact the member can see (Family books and their own).
+        crate::contacts::get(db, v, contact).await?;
     }
     let name = input.name.as_deref().map(str::trim);
     if name.is_some_and(|n| n.chars().count() > 80) {

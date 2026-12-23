@@ -56,7 +56,7 @@ async fn crud_search_scope_birthdays(db: PgPool) {
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
     let anne = r.json["id"].as_str().unwrap().to_string();
-    assert_eq!(r.json["emails"], json!(["anne@favre.ch"]));
+    assert_eq!(r.json["emails"], json!([{"label": "", "value": "anne@favre.ch"}]));
     assert_eq!(r.json["kind"], "person");
     let r = send(
         &app,
@@ -271,7 +271,10 @@ async fn vcard_import_export(db: PgPool) {
     assert_eq!(r, json!({"created": 0, "updated": 2}));
     let r = send(&app, "GET", "/api/contacts", Some(&t), None).await;
     assert_eq!(names(&r.json), ["Dr Anne Favre", "Mobilière"]);
-    assert_eq!(r.json[0]["emails"], json!(["anne@cabinet.ch"]));
+    assert_eq!(
+        r.json[0]["emails"],
+        json!([{"label": "", "value": "anne@cabinet.ch"}])
+    );
     assert_eq!(r.json[0]["birthday"], "1604-06-14");
     assert_eq!(r.json[1]["kind"], "organization");
 

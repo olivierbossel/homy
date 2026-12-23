@@ -259,6 +259,7 @@ pub async fn detach(
         "inbox_items",
         "events",
         "calendars",
+        "address_books",
         "shopping_lists",
         "folders",
         "accounts",
@@ -293,6 +294,11 @@ pub async fn detach(
         .execute(&mut *tx)
         .await?;
     }
+    sqlx::query("UPDATE contacts SET user_id = NULL WHERE household_id = $1 AND user_id = $2")
+        .bind(household_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query(
         "UPDATE chores SET assignee_id = NULL WHERE household_id = $1 AND assignee_id = $2",
     )

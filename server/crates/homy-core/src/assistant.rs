@@ -362,6 +362,12 @@ pub fn item_links(tool: &str, content: &str) -> Vec<ItemLink> {
         "contact_details" => one("contact", &v["contact"], "id", "name", None)
             .into_iter()
             .collect(),
+        "add_contact" => one("contact", &v["created"], "id", "name", None)
+            .into_iter()
+            .collect(),
+        "update_contact" => one("contact", &v["updated"], "id", "name", None)
+            .into_iter()
+            .collect(),
         "shopping_list" | "add_shopping_items" => one("list", &v, "list_id", "list", None)
             .into_iter()
             .collect(),
