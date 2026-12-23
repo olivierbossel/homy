@@ -192,9 +192,11 @@ member SHALL be able to dismiss the offer, and the Sync dialog SHALL always offe
 - **THEN** it doesn't come back on that device
 
 ### Requirement: External calendar accounts
-A member SHALL be able to connect a CalDAV account, a Google account, a Microsoft account, or
-subscribe to an `.ics` link. The account and its encrypted credentials SHALL belong to that
-member; only they SHALL list, sync or disconnect it.
+A member SHALL be able to connect a CalDAV account, a Google account or a Microsoft account
+through a connected account with the calendar service, or subscribe to an `.ics` link. The
+account and its encrypted credentials SHALL belong to that member; only they SHALL list, sync or
+disconnect it. Connecting from Calendar SHALL create or renew the connected account, and
+disconnecting from Calendar SHALL turn its calendar service off.
 
 #### Scenario: Wrong password
 - **WHEN** a member connects a CalDAV account with a password the server refuses
@@ -220,7 +222,7 @@ member; only they SHALL list, sync or disconnect it.
 
 #### Scenario: Installation sign-in clients
 - **WHEN** the server has no Google or Microsoft variables but an admin registered that
-  provider for mail sign-in
+  provider in Connected services
 - **THEN** calendars sign in with that client, and its Microsoft tenant
 
 #### Scenario: Sign in with Google or Microsoft

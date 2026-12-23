@@ -72,13 +72,18 @@ every household. Only installation admins SHALL manage models.
 - **WHEN** someone who is not an installation admin lists or downloads models
 - **THEN** the request is rejected with 403
 
-### Requirement: Email sign-in providers
-Installation admins SHALL set an OAuth client (id, secret, and tenant for Microsoft) for Google and
-Microsoft, see the redirect URI to register, and remove a client. The secret SHALL never be returned.
+### Requirement: Connected services
+Installation admins SHALL:
+- set an OAuth client (id, secret, and a tenant for Microsoft) for Google and Microsoft;
+- see the redirect URI to register;
+- remove a client;
+- turn each catalog provider and each of its services on or off.
+
+The secret SHALL never be returned. Non-admins SHALL get 403.
 
 #### Scenario: Configure Google
 - **WHEN** an admin saves a Google client id and secret
-- **THEN** members see "Sign in with Google" when adding an email address
+- **THEN** members see Google when connecting an account
 - **AND** reading the settings returns the client id but not the secret
 
 #### Scenario: Not an admin
