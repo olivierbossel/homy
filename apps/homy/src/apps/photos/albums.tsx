@@ -9,6 +9,7 @@ import {
   useCreateAlbum,
   useFilePhotos,
   usePhotoImage,
+  usePhotoSettings,
   useUpdateAlbum,
 } from "@homy/core";
 import { Images } from "lucide-react";
@@ -240,11 +241,12 @@ export function FileDialog({
   const [album, setAlbum] = useState<string | null>(null);
   const [pattern, setPattern] = useState(NONE);
   const open = !!photoIds;
+  const nesting = usePhotoSettings().data?.album_nesting ?? null;
   useEffect(() => {
     if (!open) return;
     setAlbum(initialAlbum);
-    setPattern(NONE);
-  }, [open, initialAlbum]);
+    setPattern(nesting && nesting in PATTERN_KEYS ? nesting : NONE);
+  }, [open, initialAlbum, nesting]);
   const sorted = album && pattern !== NONE ? pattern : null;
   const example = album
     ? [

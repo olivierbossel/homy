@@ -6,6 +6,7 @@ import {
   useHouseholdApps,
   useSetApps,
 } from "@homy/core";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -86,6 +87,15 @@ export function AppList({
                     {t(`apps.desc.${m.id}`)}
                     {requires && <> · {t("apps.requires", { apps: names(requires) })}</>}
                   </span>
+                  {m.settings && on && !forMember && (
+                    <Link
+                      to={m.path}
+                      search={{ open: "settings" }}
+                      className="mt-1 inline-block text-sm text-primary underline-offset-4 hover:underline"
+                    >
+                      {t("apps.settingsLink", { app: t(`nav.${m.id}`) })}
+                    </Link>
+                  )}
                   {note?.app === m.id && (
                     <span role="status" className="mt-1 block text-sm text-foreground">
                       {t(note.key, { apps: names(note.apps ?? []), app: t(`nav.${m.id}`) })}

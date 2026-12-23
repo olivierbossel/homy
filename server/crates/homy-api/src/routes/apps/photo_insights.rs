@@ -16,6 +16,7 @@ use homy_core::{
         analysis::{self, AnalysisStatus},
         explore::{self, DuplicateGroup, Event, PhotoDetails, PlaceCount, SearchQuery},
         people::{self, Face, MergePeople, Person, UpdateFace, UpdatePerson},
+        settings::{self, PeopleManagers, PhotoSettings},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -36,12 +37,16 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_photo_events))
         .routes(routes!(list_photo_duplicates))
         .routes(routes!(analysis_status, analyse_library))
+        .routes(routes!(get_photo_settings, set_photo_settings))
 }
 
-/// Guests look; members name people and sort faces.
-fn members_only(a: &Auth) -> Result<()> {
+/// Guests look; members name people and sort faces, or only admins when the household says so.
+async fn may_manage_people(s: &AppState, a: &Auth) -> Result<()> {
     if a.policy.profile == Profile::Guest {
         return Err(Error::Forbidden("guests cannot change people".into()));
+    }
+    if settings::get(&s.db, a.household_id).await?.people_managers == PeopleManagers::Admins {
+        a.require(Role::Admin)?;
     }
     Ok(())
 }
@@ -89,7 +94,7 @@ async fn update_person(
     Path(id): Path<Uuid>,
     Json(input): Json<UpdatePerson>,
 ) -> Result<Json<Person>> {
-    members_only(&a)?;
+    may_manage_people(&s, &a).await?;
     Ok(Json(people::update(&s.db, &a.viewer(), id, input).await?))
 }
 
@@ -102,7 +107,7 @@ async fn merge_person(
     Path(id): Path<Uuid>,
     Json(input): Json<MergePeople>,
 ) -> Result<Json<Person>> {
-    members_only(&a)?;
+    may_manage_people(&s, &a).await?;
     Ok(Json(people::merge(&s.db, &a.viewer(), id, input).await?))
 }
 
@@ -126,7 +131,7 @@ async fn update_face(
     Path(id): Path<Uuid>,
     Json(input): Json<UpdateFace>,
 ) -> Result<Json<Face>> {
-    members_only(&a)?;
+    may_manage_people(&s, &a).await?;
     Ok(Json(
         people::update_face(&s.db, &a.viewer(), id, input).await?,
     ))
@@ -205,4 +210,24 @@ async fn analyse_library(
         StatusCode::ACCEPTED,
         Json(analysis::status(&s.db, &s.config.ai, &s.models, &a.viewer()).await?),
     ))
+}
+
+/// The household's Photos settings. Everyone can read them.
+#[utoipa::path(get, path = "/photos/settings", tag = "photos",
+    responses((status = 200, body = PhotoSettings)))]
+async fn get_photo_settings(State(s): State<AppState>, a: Auth) -> Result<Json<PhotoSettings>> {
+    Ok(Json(settings::get(&s.db, a.household_id).await?))
+}
+
+/// Change the household's Photos settings (owner and admins). Analyses turned on catch up with
+/// the photos already there.
+#[utoipa::path(put, path = "/photos/settings", tag = "photos", request_body = PhotoSettings,
+    responses((status = 200, body = PhotoSettings)))]
+async fn set_photo_settings(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(body): Json<PhotoSettings>,
+) -> Result<Json<PhotoSettings>> {
+    a.require(Role::Admin)?;
+    Ok(Json(settings::set(&s.db, a.household_id, body).await?))
 }

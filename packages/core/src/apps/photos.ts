@@ -1,6 +1,8 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isoDay } from "../format";
+import { useCurrentHousehold } from "../hooks/households";
+import { useIsGuest } from "../hooks/members";
 import { useApi, useSession } from "../provider";
 import type { Space, SpaceFilter } from "../spaces";
 import { useAppEnabled } from "./index";
@@ -518,4 +520,44 @@ export function useAnalyseLibrary() {
   return usePhotoMutation(async (api, _: undefined) =>
     unwrap(await api.POST("/api/photos/analysis")),
   );
+}
+
+export type PhotoSettings = Schemas["PhotoSettings"];
+
+/** The household's Photos settings (everyone reads them). */
+export function usePhotoSettings() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "settings"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/photos/settings")),
+  });
+}
+
+/** Change the household's Photos settings (owner and admins). */
+export function useSetPhotoSettings() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (body: PhotoSettings) =>
+      unwrap(await api.PUT("/api/photos/settings", { body })),
+    onSuccess: (data) => qc.setQueryData([...photoKeys.all(hid), "settings"], data),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: photoKeys.all(hid) });
+      qc.invalidateQueries({ queryKey: ["households", hid, "activity"] });
+    },
+  });
+}
+
+/** Whether I may name, hide and merge people and fix faces: not guests, and only the owner and
+ * admins when the household's Photos settings say so. */
+export function useCanManagePeople(): boolean {
+  const guest = useIsGuest();
+  const role = useCurrentHousehold()?.role;
+  const managers = usePhotoSettings().data?.people_managers;
+  if (guest) return false;
+  return managers !== "admins" || role === "owner" || role === "admin";
 }

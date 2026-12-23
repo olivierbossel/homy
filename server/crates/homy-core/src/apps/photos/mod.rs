@@ -6,6 +6,7 @@ pub mod analysis;
 pub mod devices;
 pub mod explore;
 pub mod people;
+pub mod settings;
 mod smart_sort;
 pub mod tools;
 pub mod vocabulary;
@@ -166,7 +167,7 @@ pub async fn upload(db: &PgPool, storage: &Stores, v: &Viewer, input: NewPhoto) 
     }
     let space = match input.space {
         Some(s) => s,
-        None => spaces::default_space(db, v.user_id).await?,
+        None => default_space(db, v).await?,
     };
     let (owner, awaiting) = spaces::place(db, v.household_id, v.user_id, space).await?;
     let file_id = files::store(
@@ -669,11 +670,38 @@ async fn make_still(
 }
 
 /// Record where a photo was taken and name the place (offline, see [`crate::places`]).
+/// Where a member's new photo goes: their own choice of default space, else the household's
+/// default for photos.
+async fn default_space(db: &PgPool, v: &Viewer) -> Result<Space> {
+    if let Some(user) = v.user_id
+        && let Some(s) = crate::members::preferences(db, user).await?.default_space
+    {
+        return Ok(if s == "mine" {
+            Space::Mine
+        } else {
+            Space::Family
+        });
+    }
+    Ok(
+        match settings::get(db, v.household_id).await?.default_space {
+            settings::PhotoSpace::Mine if v.user_id.is_some() => Space::Mine,
+            _ => Space::Family,
+        },
+    )
+}
+
 async fn set_location(db: &PgPool, id: Uuid, at: Option<(f64, f64)>) -> Result<()> {
     let Some((lat, lon)) = at else {
         return Ok(());
     };
-    let place = crate::places::nearest(lat, lon);
+    let household_id: Uuid = sqlx::query_scalar("SELECT household_id FROM photos WHERE id = $1")
+        .bind(id)
+        .fetch_one(db)
+        .await?;
+    let place = match settings::get(db, household_id).await?.places {
+        true => crate::places::nearest(lat, lon),
+        false => None,
+    };
     sqlx::query(
         "UPDATE photos SET lat = $2, lon = $3, place_city = $4, place_country = $5 WHERE id = $1",
     )
@@ -716,8 +744,9 @@ async fn make_video(
     }
     let f = files::content(db, storage, household_id, file_id).await?;
     let ext = video_ext(&f.filename);
+    let convert = settings::get(db, household_id).await?.video_conversion;
     let processed = tokio::task::spawn_blocking(move || {
-        let v = crate::video::process(&f.bytes, &ext)?;
+        let v = crate::video::process(&f.bytes, &ext, convert)?;
         let still = process_image(&v.poster, "image/jpeg", chrono_tz::UTC)?;
         Ok::<_, String>((v, still))
     })
@@ -801,10 +830,11 @@ async fn make_motion(
     }
     let f = files::content(db, storage, household_id, motion).await?;
     let ext = video_ext(&f.filename);
+    let convert = settings::get(db, household_id).await?.video_conversion;
     let processed = tokio::task::spawn_blocking(move || {
         let input = crate::video::Temp::with(&f.bytes, &ext)?;
         let probe = crate::video::probe(&input.0)?;
-        let playable = crate::video::playable(&input.0, &probe)?;
+        let playable = crate::video::playable(&input.0, &probe, convert)?;
         Ok::<_, String>((probe, playable))
     })
     .await

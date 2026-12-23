@@ -80,9 +80,13 @@ fn geneva() -> Vec<u8> {
 
 async fn upload(app: &Router, token: &str, bytes: &[u8], name: &str, space: &str) -> String {
     let b = "homyboundary";
+    // An empty space leaves the choice to the server.
+    let space_part = match space {
+        "" => String::new(),
+        s => format!("--{b}\r\nContent-Disposition: form-data; name=\"space\"\r\n\r\n{s}\r\n"),
+    };
     let mut body = format!(
-        "--{b}\r\nContent-Disposition: form-data; name=\"space\"\r\n\r\n{space}\r\n\
-         --{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\
+        "{space_part}--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\
          Content-Type: image/jpeg\r\n\r\n"
     )
     .into_bytes();
@@ -690,4 +694,132 @@ async fn a_phone_photo_of_a_receipt_goes_to_the_inbox(db: PgPool) {
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     assert_eq!(r.json["note"], "From Pixel");
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn household_photo_settings_shape_analysis_and_views(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    let url = describer(json!({
+        "tags": ["dog"],
+        "caption": "A dog in Geneva.",
+        "document": "none"
+    }))
+    .await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/ai/providers",
+        Some(&owner),
+        Some(json!({"kind": "ollama", "base_url": url, "model": "test"})),
+    )
+    .await;
+    let provider = r.json["id"].as_str().unwrap().to_string();
+    for cap in ["photo_tags", "photo_captions"] {
+        let r = send(
+            &app,
+            "PUT",
+            &format!("/api/ai/capabilities/{cap}"),
+            Some(&owner),
+            Some(json!({"source": "provider", "provider_id": provider})),
+        )
+        .await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    }
+
+    // Everyone reads the settings, with their defaults; only admins change them.
+    let r = send(&app, "GET", "/api/photos/settings", Some(&ana), None).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["analysis"], true);
+    assert_eq!(r.json["events"]["min_photos"], 3);
+    let mut settings = r.json.clone();
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/settings",
+        Some(&ana),
+        Some(settings.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 403);
+    settings["events"]["min_photos"] = json!(1);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/settings",
+        Some(&owner),
+        Some(settings.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 400, "{:?}", r.json);
+
+    settings["descriptions"] = json!(false);
+    settings["places"] = json!(false);
+    settings["duplicates"] = json!(false);
+    settings["events"] = json!({"on": true, "min_photos": 2, "max_gap_hours": 8});
+    settings["people_managers"] = json!("admins");
+    settings["default_space"] = json!("mine");
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/settings",
+        Some(&owner),
+        Some(settings.clone()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+
+    // Without a space, the owner's photos go to their own space; no description, no town.
+    let a = upload(&app, &owner, &jpeg(ORANGE, Some(geneva())), "a.jpg", "").await;
+    let _b = upload(&app, &owner, &jpeg(ORANGE, Some(geneva())), "b.jpg", "").await;
+    drain(&state, 50).await;
+    let photo = send(&app, "GET", &format!("/api/photos/{a}"), Some(&owner), None).await;
+    assert!(photo.json["owner_id"].is_string(), "{:?}", photo.json);
+    assert_eq!(photo.json["caption"], Value::Null);
+    assert_eq!(photo.json["place_city"], Value::Null);
+    let details = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{a}/details"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(details.json["tags"], json!(["dog"]));
+    // Two photos make an event; the same picture twice is no duplicate suggestion.
+    let r = send(&app, "GET", "/api/photos/events", Some(&owner), None).await;
+    assert_eq!(r.json.as_array().unwrap().len(), 1, "{:?}", r.json);
+    let r = send(&app, "GET", "/api/photos/duplicates", Some(&owner), None).await;
+    assert_eq!(r.json, json!([]));
+    // Only admins manage people.
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/photos/people/{}", uuid::Uuid::now_v7()),
+        Some(&ana),
+        Some(json!({"name": "Léa"})),
+    )
+    .await;
+    assert_eq!(r.status, 403);
+
+    // Turning descriptions and places on catches up with the photos already there.
+    settings["descriptions"] = json!(true);
+    settings["places"] = json!(true);
+    settings["events"]["on"] = json!(false);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/settings",
+        Some(&owner),
+        Some(settings),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    drain(&state, 50).await;
+    let photo = send(&app, "GET", &format!("/api/photos/{a}"), Some(&owner), None).await;
+    assert_eq!(photo.json["caption"], "A dog in Geneva.");
+    assert_eq!(photo.json["place_city"], "Geneva");
+    let r = send(&app, "GET", "/api/photos/events", Some(&owner), None).await;
+    assert_eq!(r.json, json!([]));
 }

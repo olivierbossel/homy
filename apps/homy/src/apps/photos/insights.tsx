@@ -4,6 +4,7 @@ import {
   type Photo,
   type PhotoEvent,
   type PhotoPlace,
+  useCanManagePeople,
   useDeletePhoto,
   useMergePerson,
   usePeople,
@@ -13,6 +14,7 @@ import {
   usePhotoEvents,
   usePhotoImage,
   usePhotoPlaces,
+  usePhotoSettings,
   useUpdateFace,
   useUpdatePerson,
 } from "@homy/core";
@@ -138,6 +140,7 @@ export function PeopleView({ onOpen }: { onOpen: (p: Person) => void }) {
   const people = usePeople(showHidden);
   const analysis = usePhotoAnalysis().data;
   const [naming, setNaming] = useState<Person | null>(null);
+  const canManage = useCanManagePeople();
   const list = people.data ?? [];
   if (people.isLoading) return <Loading round />;
   if (list.length === 0 && !showHidden) {
@@ -171,6 +174,8 @@ export function PeopleView({ onOpen }: { onOpen: (p: Person) => void }) {
             </button>
             {p.name ? (
               <span className="max-w-full truncate text-sm font-medium">{p.name}</span>
+            ) : !canManage ? (
+              <span className="text-sm text-muted-foreground">{t("photos.someone")}</span>
             ) : (
               <button
                 type="button"
@@ -330,6 +335,7 @@ export function PersonActions({
   const [naming, setNaming] = useState(false);
   const [merging, setMerging] = useState(false);
   const update = useUpdatePerson();
+  if (!useCanManagePeople()) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <FaceCrop photoId={person.cover_photo_id} box={person.cover_box} className="size-9" />
@@ -430,9 +436,11 @@ export function PlacesView({ onOpen }: { onOpen: (p: PhotoPlace) => void }) {
 export function EventsView({ onOpen }: { onOpen: (e: PhotoEvent) => void }) {
   const { t, i18n } = useTranslation();
   const events = usePhotoEvents();
+  const min = usePhotoSettings().data?.events.min_photos ?? 3;
   const list = events.data ?? [];
   if (events.isLoading) return <Loading />;
-  if (list.length === 0) return <Empty icon={CalendarDays}>{t("photos.eventsEmpty")}</Empty>;
+  if (list.length === 0)
+    return <Empty icon={CalendarDays}>{t("photos.eventsEmpty", { count: min })}</Empty>;
   return (
     <ul className="grid gap-3 pb-24 sm:grid-cols-2 lg:grid-cols-3">
       {list.map((e) => (
@@ -564,6 +572,7 @@ export function PhotoInsights({
   const { t } = useTranslation();
   const details = usePhotoDetails(photo.id).data;
   const updateFace = useUpdateFace();
+  const canManage = useCanManagePeople();
   const faces = (details?.faces ?? []).filter((f) => !f.hidden && f.person_id);
   const place = [photo.place_city, photo.place_country].filter(Boolean).join(", ");
   const tags = details?.tags ?? [];
@@ -597,28 +606,30 @@ export function PhotoInsights({
               <UserRound className="size-3" aria-hidden />
               {personName(t, { name: f.person_name })}
             </button>
-            <button
-              type="button"
-              className="ml-1 rounded-full px-1.5 py-1 text-white/60 hover:text-white"
-              aria-label={t("photos.notThisPerson", {
-                name: personName(t, { name: f.person_name }),
-              })}
-              title={t("photos.notThisPerson", { name: personName(t, { name: f.person_name }) })}
-              onClick={() =>
-                updateFace.mutate(
-                  { id: f.id, unassign: true },
-                  {
-                    onSuccess: () =>
-                      toast.success(
-                        t("photos.faceRemoved", { name: personName(t, { name: f.person_name }) }),
-                      ),
-                    onError: (e) => toast.error(errorMessage(e, t)),
-                  },
-                )
-              }
-            >
-              ×
-            </button>
+            {canManage && (
+              <button
+                type="button"
+                className="ml-1 rounded-full px-1.5 py-1 text-white/60 hover:text-white"
+                aria-label={t("photos.notThisPerson", {
+                  name: personName(t, { name: f.person_name }),
+                })}
+                title={t("photos.notThisPerson", { name: personName(t, { name: f.person_name }) })}
+                onClick={() =>
+                  updateFace.mutate(
+                    { id: f.id, unassign: true },
+                    {
+                      onSuccess: () =>
+                        toast.success(
+                          t("photos.faceRemoved", { name: personName(t, { name: f.person_name }) }),
+                        ),
+                      onError: (e) => toast.error(errorMessage(e, t)),
+                    },
+                  )
+                }
+              >
+                ×
+              </button>
+            )}
           </span>
         ))}
         {tags.map((tag) => (

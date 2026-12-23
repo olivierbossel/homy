@@ -25,6 +25,11 @@ export interface AppManifest extends ModuleDef {
   };
   /** A small item in Today's header line. */
   TodayPill?: ComponentType;
+  /**
+   * The app's settings. Its page opens them with `?open=settings`, and Settings → Apps links
+   * there.
+   */
+  settings?: ComponentType;
 }
 
 /** Painted tile background for a module (see `--tile-*` in index.css). */

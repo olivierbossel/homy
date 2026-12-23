@@ -5685,6 +5685,56 @@
         }
       }
     },
+    "/api/photos/settings": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "The household's Photos settings. Everyone can read them.",
+        "operationId": "get_photo_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Change the household's Photos settings (owner and admins). Analyses turned on catch up with\nthe photos already there.",
+        "operationId": "set_photo_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos/support": {
       "get": {
         "tags": [
@@ -9919,6 +9969,30 @@
           }
         }
       },
+      "EventSettings": {
+        "type": "object",
+        "description": "How photos taken together are grouped into events.",
+        "properties": {
+          "max_gap_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Longest gap between two photos of an event, in hours (1 to 72).",
+            "default": 8,
+            "minimum": 0
+          },
+          "min_photos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Fewest photos in an event (2 to 50).",
+            "default": 3,
+            "minimum": 0
+          },
+          "on": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "ExportKey": {
         "type": "object",
         "description": "Which key to export: a storage's, or the household's key for private spaces.",
@@ -12926,6 +13000,14 @@
           }
         }
       },
+      "PeopleManagers": {
+        "type": "string",
+        "description": "Who can name, hide and merge people, and fix faces.",
+        "enum": [
+          "members",
+          "admins"
+        ]
+      },
       "Person": {
         "type": "object",
         "required": [
@@ -13229,6 +13311,100 @@
             "format": "int64"
           }
         }
+      },
+      "PhotoSettings": {
+        "type": "object",
+        "properties": {
+          "album_nesting": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sub-albums offered when filing into an album, such as `%year/%month`.",
+            "default": null
+          },
+          "analysis": {
+            "type": "boolean",
+            "description": "Analyse photos at all. Off, every analysis below is off.",
+            "default": true
+          },
+          "content_search": {
+            "type": "boolean",
+            "description": "Search photos by what they show.",
+            "default": true
+          },
+          "default_space": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoSpace"
+              }
+            ],
+            "default": "family"
+          },
+          "descriptions": {
+            "type": "boolean",
+            "description": "Describe each photo in a sentence.",
+            "default": true
+          },
+          "documents_to_inbox": {
+            "type": "boolean",
+            "description": "Phone photos of documents and receipts may go to the Inbox (each phone still chooses).",
+            "default": true
+          },
+          "duplicates": {
+            "type": "boolean",
+            "description": "Suggest near-duplicates to delete.",
+            "default": true
+          },
+          "events": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventSettings"
+              }
+            ],
+            "default": {
+              "on": true,
+              "min_photos": 3,
+              "max_gap_hours": 8
+            }
+          },
+          "people": {
+            "type": "boolean",
+            "description": "Find faces and group them into people.",
+            "default": true
+          },
+          "people_managers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeopleManagers"
+              }
+            ],
+            "default": "members"
+          },
+          "places": {
+            "type": "boolean",
+            "description": "Name the town and country photos were taken in.",
+            "default": true
+          },
+          "tags": {
+            "type": "boolean",
+            "description": "Tag things and animals.",
+            "default": true
+          },
+          "video_conversion": {
+            "type": "boolean",
+            "description": "Convert videos browsers can't play (HEVC) into H.264 copies.",
+            "default": true
+          }
+        }
+      },
+      "PhotoSpace": {
+        "type": "string",
+        "description": "Where new photos go when the member hasn't chosen.",
+        "enum": [
+          "family",
+          "mine"
+        ]
       },
       "PhotoSupport": {
         "type": "object",

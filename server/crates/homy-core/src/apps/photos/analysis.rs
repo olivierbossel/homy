@@ -65,9 +65,15 @@ fn signature(c: &Choice) -> Option<String> {
 
 impl Plan {
     pub async fn of(db: &PgPool, household_id: Uuid, d: &AiDefaults, m: &Models) -> Result<Self> {
+        let settings = super::settings::get(db, household_id).await?;
         let mut choices = Vec::new();
         for cap in CAPABILITIES {
-            choices.push((cap, ai::choice(db, household_id, d, m, cap).await?));
+            let choice = if settings.allows(cap) {
+                ai::choice(db, household_id, d, m, cap).await?
+            } else {
+                Choice::Off
+            };
+            choices.push((cap, choice));
         }
         Ok(Plan { choices })
     }

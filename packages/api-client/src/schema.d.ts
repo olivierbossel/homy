@@ -2141,6 +2141,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The household's Photos settings. Everyone can read them. */
+        get: operations["get_photo_settings"];
+        /**
+         * Change the household's Photos settings (owner and admins). Analyses turned on catch up with
+         *     the photos already there.
+         */
+        put: operations["set_photo_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/support": {
         parameters: {
             query?: never;
@@ -3633,6 +3654,23 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description How photos taken together are grouped into events. */
+        EventSettings: {
+            /**
+             * Format: int32
+             * @description Longest gap between two photos of an event, in hours (1 to 72).
+             * @default 8
+             */
+            max_gap_hours: number;
+            /**
+             * Format: int32
+             * @description Fewest photos in an event (2 to 50).
+             * @default 3
+             */
+            min_photos: number;
+            /** @default true */
+            on: boolean;
+        };
         /** @description Which key to export: a storage's, or the household's key for private spaces. */
         ExportKey: {
             /**
@@ -4669,6 +4707,11 @@ export interface components {
             reward_minor: number;
             title: string;
         };
+        /**
+         * @description Who can name, hide and merge people, and fix faces.
+         * @enum {string}
+         */
+        PeopleManagers: "members" | "admins";
         Person: {
             /**
              * Format: uuid
@@ -4785,6 +4828,75 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PhotoSettings: {
+            /**
+             * @description Sub-albums offered when filing into an album, such as `%year/%month`.
+             * @default null
+             */
+            album_nesting: string | null;
+            /**
+             * @description Analyse photos at all. Off, every analysis below is off.
+             * @default true
+             */
+            analysis: boolean;
+            /**
+             * @description Search photos by what they show.
+             * @default true
+             */
+            content_search: boolean;
+            /** @default family */
+            default_space: components["schemas"]["PhotoSpace"];
+            /**
+             * @description Describe each photo in a sentence.
+             * @default true
+             */
+            descriptions: boolean;
+            /**
+             * @description Phone photos of documents and receipts may go to the Inbox (each phone still chooses).
+             * @default true
+             */
+            documents_to_inbox: boolean;
+            /**
+             * @description Suggest near-duplicates to delete.
+             * @default true
+             */
+            duplicates: boolean;
+            /**
+             * @default {
+             *       "on": true,
+             *       "min_photos": 3,
+             *       "max_gap_hours": 8
+             *     }
+             */
+            events: components["schemas"]["EventSettings"];
+            /**
+             * @description Find faces and group them into people.
+             * @default true
+             */
+            people: boolean;
+            /** @default members */
+            people_managers: components["schemas"]["PeopleManagers"];
+            /**
+             * @description Name the town and country photos were taken in.
+             * @default true
+             */
+            places: boolean;
+            /**
+             * @description Tag things and animals.
+             * @default true
+             */
+            tags: boolean;
+            /**
+             * @description Convert videos browsers can't play (HEVC) into H.264 copies.
+             * @default true
+             */
+            video_conversion: boolean;
+        };
+        /**
+         * @description Where new photos go when the member hasn't chosen.
+         * @enum {string}
+         */
+        PhotoSpace: "family" | "mine";
         PhotoSupport: {
             /** @description ffmpeg is installed: videos get a poster and play in every browser. */
             video: boolean;
@@ -9622,6 +9734,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhotoPage"];
+                };
+            };
+        };
+    };
+    get_photo_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoSettings"];
+                };
+            };
+        };
+    };
+    set_photo_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoSettings"];
                 };
             };
         };

@@ -4,6 +4,7 @@ import {
   type AiProviderKind,
   type AiSettings,
   modelServes,
+  type PhotoSettings,
   providerServes,
   type Schemas,
   useAiSettings,
@@ -13,11 +14,13 @@ import {
   useDeleteFaces,
   useMe,
   usePhotoAnalysis,
+  usePhotoSettings,
   useSaveAiProvider,
   useSetAiCapability,
   useTestAiCapability,
   useTestAiProvider,
 } from "@homy/core";
+import { Link } from "@tanstack/react-router";
 import { Loader2, Pencil, PlugZap, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -207,6 +210,19 @@ function kindLabel(t: (k: string) => string, k: AiProviderKind) {
   return t(`ai.kinds.${k}`);
 }
 
+/** Whether the household's Photos settings turn this analysis off, whatever the choice here. */
+function photoSwitchOff(s: PhotoSettings, capability: AiCapability) {
+  const switches: Partial<Record<AiCapability, boolean>> = {
+    faces: s.people,
+    photo_tags: s.tags,
+    photo_captions: s.descriptions,
+    photo_search: s.content_search,
+    photo_documents: true,
+  };
+  const on = switches[capability];
+  return on !== undefined && (!s.analysis || !on);
+}
+
 function CapabilityRow({
   capability,
   data,
@@ -224,7 +240,9 @@ function CapabilityRow({
   const test = useTestAiCapability();
   const showTest = useTestToast();
   const state = data.capabilities.find((c) => c.capability === capability);
+  const photos = usePhotoSettings().data;
   if (!state) return null;
+  const offInPhotos = photos && photoSwitchOff(photos, capability);
 
   const value =
     state.source === "provider"
@@ -271,6 +289,15 @@ function CapabilityRow({
         <p className="mt-1 text-sm text-muted-foreground">
           {t(`ai.capabilityHints.${capability}`)}
         </p>
+        {offInPhotos && (
+          <Link
+            to="/photos"
+            search={{ open: "settings" }}
+            className="mt-1 inline-block text-sm text-primary underline-offset-4 hover:underline"
+          >
+            {t("photoSettings.offInPhotos")}
+          </Link>
+        )}
         {localOnly && models.length === 0 && (
           <p className="mt-1 text-sm text-muted-foreground">
             {t("ai.noLocalModel")}{" "}

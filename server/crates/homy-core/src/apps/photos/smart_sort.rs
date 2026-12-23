@@ -31,6 +31,12 @@ pub async fn after_analysis(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
     let Some((household_id, user_id, device, local_id, device_id)) = found else {
         return Ok(());
     };
+    if !super::settings::get(db, household_id)
+        .await?
+        .documents_to_inbox
+    {
+        return Ok(());
+    }
     let file_id: Uuid = sqlx::query_scalar("SELECT file_id FROM photos WHERE id = $1")
         .bind(id)
         .fetch_one(db)

@@ -30,6 +30,7 @@ import {
   usePeople,
   usePhotoImage,
   usePhotoSearch,
+  usePhotoSettings,
   usePhotoSupport,
   usePhotos,
   useRemoveFromAlbum,
@@ -96,6 +97,7 @@ import {
   PlacesView,
   personName,
 } from "./insights";
+import { PhotoSettingsButton } from "./settings";
 
 const VIEWS = ["photos", "people", "places", "events", "duplicates"] as const;
 type View = (typeof VIEWS)[number];
@@ -171,6 +173,7 @@ export function PhotosPage() {
   const items = shown.data?.items ?? [];
   // A link asks for a photo: open it in the lightbox once the timeline has it.
   const linked = useOpenParam("/photos");
+  const photoSettings = usePhotoSettings().data;
   const [linkDone, setLinkDone] = useState<string | null>(null);
   useEffect(() => {
     if (!linked || linkDone === linked.id || !shown.data) return;
@@ -376,14 +379,17 @@ export function PhotosPage() {
             e.target.value = "";
           }}
         />
-        <Button
-          className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
-          onClick={() => inputRef.current?.click()}
-          aria-label={t("photos.upload")}
-        >
-          {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
-          <span className="max-sm:sr-only">{t("photos.upload")}</span>
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <PhotoSettingsButton initiallyOpen={linked?.id === "settings"} />
+          <Button
+            className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+            onClick={() => inputRef.current?.click()}
+            aria-label={t("photos.upload")}
+          >
+            {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+            <span className="max-sm:sr-only">{t("photos.upload")}</span>
+          </Button>
+        </div>
       </header>
 
       <div className="panel grid grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-5">
@@ -460,7 +466,14 @@ export function PhotosPage() {
         {!searching && (
           <Tabs value={view} onValueChange={(v) => setView(v as View)}>
             <TabsList aria-label={t("photos.views")} className="max-w-full overflow-x-auto">
-              {VIEWS.map((v) => (
+              {VIEWS.filter(
+                (v) =>
+                  !photoSettings ||
+                  ((v !== "people" || (photoSettings.analysis && photoSettings.people)) &&
+                    (v !== "places" || photoSettings.places) &&
+                    (v !== "events" || photoSettings.events.on) &&
+                    (v !== "duplicates" || photoSettings.duplicates)),
+              ).map((v) => (
                 <TabsTrigger key={v} value={v}>
                   {t(VIEW_KEYS[v])}
                 </TabsTrigger>

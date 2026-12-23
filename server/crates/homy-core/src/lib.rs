@@ -2,6 +2,7 @@
 
 pub mod activity;
 pub mod ai;
+pub mod app_settings;
 pub mod approvals;
 pub mod apps;
 pub mod assistant;
@@ -19,8 +20,8 @@ pub mod members;
 pub mod models;
 pub mod money;
 pub mod places;
-pub mod secret;
 pub mod reader;
+pub mod secret;
 pub mod spaces;
 pub mod storage;
 pub mod uploads;

@@ -20,10 +20,6 @@ use uuid::Uuid;
 const MIN_SIMILARITY: f64 = 0.2;
 /// …and not much worse than the best match.
 const SIMILARITY_SPREAD: f64 = 0.06;
-/// A gap this long between two photos starts a new event.
-const EVENT_GAP_HOURS: i64 = 8;
-/// Fewer photos than this make no event.
-const EVENT_MIN: usize = 3;
 /// Photos whose hashes differ in this many bits or fewer look the same.
 pub const DUPLICATE_BITS: u32 = 4;
 
@@ -282,10 +278,10 @@ struct Moment {
     country: Option<String>,
 }
 
-/// Group photos (oldest first) into events: runs without a gap of [`EVENT_GAP_HOURS`], of at
-/// least [`EVENT_MIN`] photos. Newest event first.
-fn group(moments: &[Moment]) -> Vec<Event> {
-    let gap = chrono::Duration::hours(EVENT_GAP_HOURS);
+/// Group photos (oldest first) into events: runs without a gap longer than `gap_hours`, of at
+/// least `min` photos. Newest event first.
+fn group(moments: &[Moment], min: usize, gap_hours: i64) -> Vec<Event> {
+    let gap = chrono::Duration::hours(gap_hours);
     let mut events = Vec::new();
     let mut start = 0;
     for i in 1..=moments.len() {
@@ -294,7 +290,7 @@ fn group(moments: &[Moment]) -> Vec<Event> {
         }
         let run = &moments[start..i];
         start = i;
-        if run.len() < EVENT_MIN {
+        if run.len() < min {
             continue;
         }
         let mut places: HashMap<(&str, &str), usize> = HashMap::new();
@@ -326,6 +322,10 @@ fn group(moments: &[Moment]) -> Vec<Event> {
 
 /// The member's events, newest first.
 pub async fn events(db: &PgPool, v: &Viewer, limit: Option<i64>) -> Result<Vec<Event>> {
+    let settings = super::settings::get(db, v.household_id).await?.events;
+    if !settings.on {
+        return Ok(Vec::new());
+    }
     let Scope { family, owners } = v.scope(None);
     let moments: Vec<Moment> = sqlx::query_as(&format!(
         "SELECT p.id, coalesce(p.taken_at, p.created_at) AS at, p.place_city AS city,
@@ -340,7 +340,11 @@ pub async fn events(db: &PgPool, v: &Viewer, limit: Option<i64>) -> Result<Vec<E
     .bind(&owners)
     .fetch_all(db)
     .await?;
-    let mut events = group(&moments);
+    let mut events = group(
+        &moments,
+        settings.min_photos as usize,
+        settings.max_gap_hours as i64,
+    );
     events.truncate(limit.unwrap_or(100).clamp(1, 1000) as usize);
     Ok(events)
 }
@@ -403,6 +407,9 @@ fn near_groups(hashes: &[u64]) -> Vec<Vec<usize>> {
 
 /// Photos that look the same, newest groups first.
 pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<DuplicateGroup>> {
+    if !super::settings::get(db, v.household_id).await?.duplicates {
+        return Ok(Vec::new());
+    }
     let Scope { family, owners } = v.scope(None);
     let hashed: Vec<Hashed> = sqlx::query_as(&format!(
         "SELECT p.id, p.phash FROM photos p
@@ -449,6 +456,9 @@ pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<DuplicateGroup>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The defaults of the Photos settings.
+    const EVENT_GAP_HOURS: i64 = 8;
+    const EVENT_MIN: usize = 3;
     use chrono::TimeZone;
 
     fn at(h: i64) -> DateTime<Utc> {
@@ -462,6 +472,24 @@ mod tests {
             city: city.map(String::from),
             country: city.map(|_| "Portugal".to_string()),
         }
+    }
+
+    #[test]
+    fn events_follow_the_households_minimum_and_gap() {
+        let m = vec![
+            moment(0, Some("Lisbon")),
+            moment(5, Some("Lisbon")),
+            moment(30, Some("Porto")),
+            moment(31, Some("Porto")),
+        ];
+        assert!(group(&m, 3, 8).is_empty());
+        assert_eq!(group(&m, 2, 8).len(), 2);
+        assert_eq!(
+            group(&m, 2, 4).len(),
+            1,
+            "a 5-hour gap splits Lisbon in two"
+        );
+        assert_eq!(group(&m, 4, 48).len(), 1);
     }
 
     #[test]
@@ -481,7 +509,7 @@ mod tests {
             moment(103, None),
             moment(104, None),
         ];
-        let e = group(&m);
+        let e = group(&m, EVENT_MIN, EVENT_GAP_HOURS);
         assert_eq!(e.len(), 2);
         assert_eq!((e[0].start, e[0].end, e[0].photos), (at(100), at(104), 5));
         assert_eq!(e[0].city, None);
@@ -489,7 +517,7 @@ mod tests {
         assert_eq!((e[1].start, e[1].end, e[1].photos), (at(0), at(9), 4));
         assert_eq!(e[1].city.as_deref(), Some("Lisbon"));
         assert_eq!(e[1].cover_photo_ids.len(), 4);
-        assert!(group(&m[..2]).is_empty());
+        assert!(group(&m[..2], EVENT_MIN, EVENT_GAP_HOURS).is_empty());
     }
 
     #[test]

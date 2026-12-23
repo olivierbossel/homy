@@ -688,7 +688,12 @@ pub async fn add_asset(
     }
 
     let smart = device.settings.smart_sort;
-    if smart && input.sort == AssetSort::Document {
+    if smart
+        && input.sort == AssetSort::Document
+        && super::settings::get(db, v.household_id)
+            .await?
+            .documents_to_inbox
+    {
         let item = inbox::receive(
             db,
             storage,

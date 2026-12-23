@@ -224,15 +224,16 @@ pub fn playback(probe: &Probe, ext: &str) -> Playback {
     }
 }
 
-/// An MP4 the browser plays, or `None` when the original plays as is.
-pub fn playable(path: &Path, probe: &Probe) -> Result<Option<Vec<u8>>, String> {
+/// An MP4 the browser plays, or `None` when the original plays as is. With `convert` off, a video
+/// whose codec browsers can't play gets no copy (re-encoding it is the slow part).
+pub fn playable(path: &Path, probe: &Probe, convert: bool) -> Result<Option<Vec<u8>>, String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     let how = playback(probe, &ext);
-    if how == Playback::AsIs {
+    if how == Playback::AsIs || (how == Playback::Transcode && !convert) {
         return Ok(None);
     }
     let out = Temp::new("mp4");
@@ -265,14 +266,14 @@ pub struct Processed {
 }
 
 /// Probe a video, make its poster and, when needed, a copy the browser plays.
-pub fn process(bytes: &[u8], ext: &str) -> Result<Processed, String> {
+pub fn process(bytes: &[u8], ext: &str, convert: bool) -> Result<Processed, String> {
     let input = Temp::with(bytes, ext)?;
     let probe = probe(&input.0)?;
     if probe.codec.is_empty() {
         return Err("no video stream".into());
     }
     let poster = poster(&input.0, &probe)?;
-    let playable = playable(&input.0, &probe)?;
+    let playable = playable(&input.0, &probe, convert)?;
     Ok(Processed {
         probe,
         poster,
@@ -358,12 +359,14 @@ mod tests {
             return eprintln!("skipped: no libx265");
         }
         let bytes = std::fs::read(&clip.0).unwrap();
-        let p = process(&bytes, "mov").unwrap();
+        let p = process(&bytes, "mov", true).unwrap();
         assert_eq!((p.probe.width, p.probe.height), (Some(320), Some(240)));
         assert_eq!(p.probe.duration_ms, Some(2000));
         assert!(image::load_from_memory(&p.poster).is_ok());
         let mp4 = p.playable.expect("HEVC is transcoded");
         let again = Temp::with(&mp4, "mp4").unwrap();
         assert_eq!(probe(&again.0).unwrap().codec, "h264");
+        // With conversion off, the HEVC original is all there is.
+        assert!(process(&bytes, "mov", false).unwrap().playable.is_none());
     }
 }
