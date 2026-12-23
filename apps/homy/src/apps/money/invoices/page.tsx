@@ -523,6 +523,7 @@ function InvoiceSheet({
                 </p>
                 <Link
                   to="/documents"
+                  search={{ open: current.document_id }}
                   className="text-sm text-muted-foreground hover:text-foreground"
                 >
                   {t("invoices.openDocument")}

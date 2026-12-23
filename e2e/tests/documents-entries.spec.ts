@@ -55,6 +55,22 @@ const readings: Record<string, object> = {
       due_date: "2026-12-31",
     },
   },
+  "contrat.txt": {
+    ...empty,
+    kind: "insurance",
+    title: "Assurance ménage",
+    issuer: "Vaudoise",
+    date: "2026-12-10",
+    confidence: 0.8,
+    recurring: {
+      ...empty.recurring,
+      name: "Vaudoise ménage",
+      amount: 32.5,
+      currency: "CHF",
+      interval: "month",
+      start_date: "2027-01-01",
+    },
+  },
   "rdv.txt": {
     ...empty,
     kind: "medical",
@@ -173,6 +189,53 @@ test("documents become a bill, an expense and an appointment", async ({ browser 
   await expect(source).toBeVisible();
   await source.click();
   await expect(page.getByRole("dialog", { name: "Rendez-vous dentiste" })).toBeVisible();
+});
+
+/** Adds the document's suggested entry for `target`, as its sheet would. */
+async function add(token: string, id: string, target: string) {
+  const entries = (await api("GET", `/api/documents/${id}/entries`, token)).json;
+  const entry = entries.suggestions.find((e: { target: string }) => e.target === target);
+  expect(entry, JSON.stringify(entries)).toBeTruthy();
+  const r = await api("POST", `/api/documents/${id}/entries`, token, entry);
+  expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
+}
+
+test("Money's sheets open the document an entry came from", async ({ browser }) => {
+  const { owner } = await household([]);
+  await useOllama(owner.token, await fakeAi());
+  const acc = await api("POST", "/api/accounts", owner.token, {
+    name: "Compte courant",
+    kind: "checking",
+    opening_balance_minor: 0,
+  });
+  await api("POST", "/api/transactions", owner.token, {
+    account_id: acc.json.id,
+    booked_on: "2026-12-03",
+    amount_minor: -5420,
+    description: "MIGROS LAUSANNE",
+  });
+  await add(owner.token, await read(owner.token, "ticket.txt"), "expense");
+  await add(owner.token, await read(owner.token, "contrat.txt"), "subscription");
+  await add(owner.token, await read(owner.token, "facture.txt"), "bill");
+  const page = await signedIn(browser, owner);
+
+  await page.goto("/money/accounts");
+  await page.getByRole("button", { name: /^Migros Lausanne/ }).click();
+  await page.getByRole("link", { name: /Source document.*Migros Lausanne/ }).click();
+  await expect(page.getByRole("dialog", { name: "Migros Lausanne" })).toBeVisible();
+
+  await page.goto("/money/recurring");
+  await page.getByRole("button", { name: /Vaudoise ménage/ }).click();
+  await page.getByRole("link", { name: /Source document.*Assurance ménage/ }).click();
+  await expect(page.getByRole("dialog", { name: "Assurance ménage" })).toBeVisible();
+
+  await page.goto("/money/bills");
+  await page
+    .getByRole("button", { name: /Swisscom/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Open document" }).click();
+  await expect(page.getByRole("dialog", { name: /^Swisscom/ })).toBeVisible();
 });
 
 test("a member says no to a suggestion; only admins choose what is made on its own", async ({

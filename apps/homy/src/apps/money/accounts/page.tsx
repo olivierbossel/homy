@@ -43,6 +43,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { SourceDocumentLink } from "@/components/source-document-link";
 import { PrivateMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -745,6 +746,7 @@ function TransactionSheet({
               className="min-h-16 rounded-xl"
             />
           </div>
+          {tx && <SourceDocumentLink target="expense" id={tx.id} />}
           <div className="flex flex-wrap gap-2">
             <Button
               type="submit"

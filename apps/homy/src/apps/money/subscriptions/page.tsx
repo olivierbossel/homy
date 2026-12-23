@@ -24,6 +24,7 @@ import { Loader2, Pause, Play, Plus, Repeat, Sparkles, Trash2, X } from "lucide-
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { SourceDocumentLink } from "@/components/source-document-link";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -516,6 +517,11 @@ function SubscriptionSheet({
                 className="min-h-16 rounded-xl"
               />
             </div>
+            {existing && (
+              <div className="col-span-2 grid">
+                <SourceDocumentLink target="subscription" id={existing.id} />
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 col-span-2">
               <Button
                 type="submit"
