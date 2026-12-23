@@ -1,15 +1,22 @@
 //! Assistant tools of the Documents app.
 
 use crate::assistant::{ToolCtx, obj, parse, parse_id, spec};
+use crate::documents::entries::{self, Entry, Target};
 use crate::documents::{self, UpdateDocument};
 use crate::error::{Error, Result};
+use crate::money;
 use crate::reader::truncate;
+use chrono::NaiveDate;
 use homy_ai::ToolSpec;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// Tools that create or change data (left out for read-only members).
-pub const WRITES: &[&str] = &["update_document"];
+pub const WRITES: &[&str] = &[
+    "update_document",
+    "add_document_entry",
+    "dismiss_document_entry",
+];
 
 /// Characters of a document's text one `read_document` call returns.
 const READ_CHARS: usize = 12_000;
@@ -53,7 +60,165 @@ pub fn tools() -> Vec<ToolSpec> {
                 &["id"],
             ),
         ),
+        spec(
+            "document_entries",
+            "What a document gave in other apps (bills, expenses, subscriptions, appointments) and \
+             what it could still give: suggestions read from it, ready to add with \
+             add_document_entry. Amounts are in minor units (cents).",
+            obj(json!({"id": {"type": "string"}}), &["id"]),
+        ),
+        spec(
+            "add_document_entry",
+            "Add the entry a document suggests (see document_entries): a bill, an expense (attached \
+             to its bank transaction when one matches), a subscription or an appointment. Fields \
+             left out keep the suggestion's values; only change what the member corrected. Ask \
+             before adding unless the member asked for it.",
+            obj(
+                json!({
+                    "id": {"type": "string", "description": "The document"},
+                    "target": {"type": "string", "enum": ["bill", "expense", "subscription", "event"]},
+                    "title": {"type": "string", "description": "Payee (bill, expense), name (subscription) or title (event)"},
+                    "amount": {"type": "number", "description": "In major units, e.g. 84.50"},
+                    "date": {"type": "string", "description": "YYYY-MM-DD: due date (bill), day paid (expense), first payment (subscription) or day (event)"},
+                    "time": {"type": "string", "description": "Event only: HH:MM in the member's time zone, or empty for the whole day"},
+                    "location": {"type": "string", "description": "Event only"},
+                    "account": {"type": "string", "description": "Expense only: account name, for a new expense"},
+                    "new_expense": {"type": "boolean", "description": "Expense only: add a new transaction rather than attach to the matching one"}
+                }),
+                &["id", "target"],
+            ),
+        ),
+        spec(
+            "dismiss_document_entry",
+            "Stop suggesting an entry for a document (the member said it isn't needed).",
+            obj(
+                json!({
+                    "id": {"type": "string"},
+                    "target": {"type": "string", "enum": ["bill", "expense", "subscription", "event"]}
+                }),
+                &["id", "target"],
+            ),
+        ),
     ]
+}
+
+#[derive(Deserialize)]
+struct EntriesInput {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct TargetInput {
+    id: String,
+    target: String,
+}
+
+#[derive(Deserialize)]
+struct AddEntryInput {
+    id: String,
+    target: String,
+    title: Option<String>,
+    amount: Option<f64>,
+    date: Option<String>,
+    time: Option<String>,
+    location: Option<String>,
+    account: Option<String>,
+    #[serde(default)]
+    new_expense: bool,
+}
+
+/// The suggestion with the member's corrections.
+async fn corrected(ctx: &ToolCtx<'_>, mut e: Entry, i: &AddEntryInput) -> Result<Entry> {
+    let date = match i.date.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        Some(d) => Some(
+            NaiveDate::parse_from_str(d, "%Y-%m-%d")
+                .map_err(|_| Error::validation("date is YYYY-MM-DD"))?,
+        ),
+        None => None,
+    };
+    let title = i.title.as_deref().map(str::trim).filter(|t| !t.is_empty());
+    let minor = |currency: &str| i.amount.map(|a| money::from_major(a, currency));
+    match &mut e {
+        Entry::Bill(b) => {
+            if let Some(t) = title {
+                b.payee = t.into();
+            }
+            if let Some(m) = minor(&b.currency) {
+                b.amount_minor = m;
+            }
+            if date.is_some() {
+                b.due_date = date;
+            }
+        }
+        Entry::Expense(x) => {
+            if let Some(t) = title {
+                x.payee = t.into();
+            }
+            if let Some(m) = minor(&x.currency) {
+                x.amount_minor = m;
+            }
+            if let Some(d) = date {
+                x.booked_on = d;
+            }
+            if i.new_expense || i.amount.is_some() {
+                x.transaction_id = None;
+            }
+            if let Some(name) = i
+                .account
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+            {
+                let (id, currency): (uuid::Uuid, String) = sqlx::query_as(
+                    "SELECT id, currency FROM accounts
+                     WHERE household_id = $1 AND lower(name) = lower($2) AND NOT archived",
+                )
+                .bind(ctx.household_id)
+                .bind(name)
+                .fetch_optional(ctx.db)
+                .await?
+                .ok_or_else(|| Error::validation(format!("no account named {name}")))?;
+                x.account_id = Some(id);
+                x.currency = currency;
+                x.transaction_id = None;
+            }
+        }
+        Entry::Subscription(s) => {
+            if let Some(t) = title {
+                s.name = t.into();
+            }
+            if let Some(m) = minor(&s.currency) {
+                s.amount_minor = m;
+            }
+            if date.is_some() {
+                s.anchor_date = date;
+            }
+        }
+        Entry::Event(ev) => {
+            if let Some(t) = title {
+                ev.title = t.into();
+            }
+            if let Some(d) = date {
+                ev.date = d;
+            }
+            if let Some(t) = i.time.as_deref() {
+                ev.time = Some(t.trim().to_string()).filter(|t| !t.is_empty());
+            }
+            if let Some(l) = &i.location {
+                ev.location = l.trim().into();
+            }
+            // The letter's time is the member's local time.
+            ev.tz = Some(ctx.tz.name().to_string());
+        }
+    }
+    Ok(e)
+}
+
+fn link_json(l: &entries::Link) -> Value {
+    json!({
+        "target": l.target, "id": l.id, "title": l.title, "amount_minor": l.amount_minor,
+        "currency": l.currency, "date": l.date,
+    })
 }
 
 #[derive(Deserialize)]
@@ -176,6 +341,46 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             Ok(
                 json!({"updated": {"id": d.id, "title": d.title, "tags": d.tags, "folder_id": d.folder_id}}),
             )
+        }
+        "document_entries" => {
+            let i: EntriesInput = parse(input)?;
+            let id = parse_id(&i.id)?;
+            let d = documents::get_document(ctx.db, &ctx.viewer, id).await?;
+            let e = entries::list(ctx.db, &ctx.viewer, id).await?;
+            Ok(json!({
+                "document": {"id": d.id, "title": d.title, "kind": d.kind},
+                "links": e.links.iter().map(link_json).collect::<Vec<_>>(),
+                "suggestions": e.suggestions,
+            }))
+        }
+        "add_document_entry" => {
+            let i: AddEntryInput = parse(input)?;
+            let id = parse_id(&i.id)?;
+            let target = Target::parse(&i.target)?;
+            let d = documents::get_document(ctx.db, &ctx.viewer, id).await?;
+            let suggestion = entries::list(ctx.db, &ctx.viewer, id)
+                .await?
+                .suggestions
+                .into_iter()
+                .find(|e| e.target() == target)
+                .ok_or_else(|| {
+                    Error::validation(format!(
+                        "this document suggests no {} (already added, dismissed, or not read as one)",
+                        target.as_str()
+                    ))
+                })?;
+            let entry = corrected(ctx, suggestion, &i).await?;
+            let link = entries::create(ctx.db, &ctx.viewer, id, entry).await?;
+            Ok(json!({
+                "created": link_json(&link),
+                "document": {"id": d.id, "title": d.title},
+            }))
+        }
+        "dismiss_document_entry" => {
+            let i: TargetInput = parse(input)?;
+            let id = parse_id(&i.id)?;
+            entries::dismiss(ctx.db, &ctx.viewer, id, Target::parse(&i.target)?).await?;
+            Ok(json!({"dismissed": i.target}))
         }
         other => Err(Error::validation(format!("unknown tool: {other}"))),
     }

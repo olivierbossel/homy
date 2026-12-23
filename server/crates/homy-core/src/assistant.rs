@@ -344,6 +344,18 @@ pub fn item_links(tool: &str, content: &str) -> Vec<ItemLink> {
         "update_document" => one("document", &v["updated"], "id", "title", None)
             .into_iter()
             .collect(),
+        "document_entries" | "add_document_entry" => {
+            // The bill or appointment made (the app links those), then the document.
+            let made = std::iter::once(&v["created"])
+                .chain(v["links"].as_array().into_iter().flatten())
+                .filter_map(|l| match l["target"].as_str()? {
+                    "bill" => one("bill", l, "id", "title", None),
+                    "event" => one("event", l, "id", "title", Some("date")),
+                    _ => None,
+                });
+            made.chain(one("document", &v["document"], "id", "title", None))
+                .collect()
+        }
         "find_photos" => many("photo", &v["photos"], "id", "taken", None),
         "search_photos" => many("photo", &v["photos"], "id", "label", None),
         "search_contacts" => many("contact", &v["contacts"], "id", "name", None),
@@ -764,6 +776,17 @@ mod tests {
         assert_eq!(links[0].kind, "event");
         assert_eq!(links[0].date, NaiveDate::from_ymd_opt(2026, 12, 23));
         assert_eq!(links[1].kind, "bill");
+        // An entry made from a document: the bill (or appointment), then the document.
+        let made = json!({
+            "created": {"target": "bill", "id": bill, "title": "Swisscom"},
+            "document": {"id": ev, "title": "Facture Swisscom"},
+        })
+        .to_string();
+        let links = item_links("add_document_entry", &made);
+        assert_eq!(
+            links.iter().map(|l| l.kind.as_str()).collect::<Vec<_>>(),
+            ["bill", "document"]
+        );
         // Not JSON (an error, or a cut result) and unknown tools give nothing.
         assert!(item_links("add_bill", "Error: not found").is_empty());
         assert!(item_links("budget", &created).is_empty());
@@ -772,11 +795,11 @@ mod tests {
     #[test]
     fn tool_names_are_unique_and_schemas_are_objects() {
         let t = tools(AppSet::all(), true);
-        assert_eq!(t.len(), 19);
+        assert_eq!(t.len(), 22);
         let none = tools(AppSet::none(), true);
         assert_eq!(none.len(), 1);
         let read_only = tools(AppSet::all(), false);
-        assert_eq!(read_only.len(), 14);
+        assert_eq!(read_only.len(), 15);
         assert!(read_only.iter().all(|t| !apps::is_write(&t.name)));
         for app in AppId::ALL {
             assert!(

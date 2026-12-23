@@ -403,3 +403,130 @@ async fn entries_of_a_private_document_are_its_members(db: PgPool) {
     .await;
     assert_eq!(r.status, 404);
 }
+
+/// Call an assistant tool over MCP, as an agent of the member in Zurich.
+async fn tool(app: &Router, agent: &str, name: &str, args: Value) -> (bool, Value) {
+    let r = send(
+        app,
+        "POST",
+        "/mcp?tz=Europe/Zurich",
+        Some(agent),
+        Some(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": name, "arguments": args}})),
+    )
+    .await;
+    let res = &r.json["result"];
+    let text = res["content"][0]["text"].as_str().unwrap_or_default();
+    (
+        res["isError"] == true,
+        serde_json::from_str(text).unwrap_or(json!(text)),
+    )
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn the_assistant_adds_and_dismisses_entries(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let tok = send(
+        &app,
+        "POST",
+        "/api/tokens",
+        Some(&t),
+        Some(json!({"name": "agent"})),
+    )
+    .await;
+    let agent = tok.json["secret"].as_str().unwrap().to_string();
+    let mut x = reading("invoice", 0.8);
+    x["money"] = json!({ "payee": "Swisscom", "amount": 84.5, "currency": "CHF", "due_date": "2026-12-31",
+        "reference": "", "iban": "" });
+    x["appointment"] = json!({ "title": "Rendez-vous technicien", "date": "2027-01-08", "time": "09:00", "location": "" });
+    let doc = read_as(&app, &state, &t, "facture.txt", x).await;
+
+    let (err, v) = tool(&app, &agent, "document_entries", json!({"id": doc})).await;
+    assert!(!err, "{v}");
+    let targets: Vec<&str> = v["suggestions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["target"].as_str().unwrap())
+        .collect();
+    assert_eq!(targets, ["bill", "event"]);
+
+    // The member corrected the amount; the rest comes from the suggestion.
+    let (err, v) = tool(
+        &app,
+        &agent,
+        "add_document_entry",
+        json!({"id": doc, "target": "bill", "amount": 89.9}),
+    )
+    .await;
+    assert!(!err, "{v}");
+    assert_eq!(v["created"]["target"], "bill");
+    assert_eq!(v["created"]["amount_minor"], 8990);
+    let bill = v["created"]["id"].as_str().unwrap();
+    let inv = send(
+        &app,
+        "GET",
+        &format!("/api/invoices/{bill}"),
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (inv.json["payee"].as_str(), inv.json["due_date"].as_str()),
+        (Some("Swisscom"), Some("2026-12-31"))
+    );
+
+    // Adding it twice: nothing left to add.
+    let (err, v) = tool(
+        &app,
+        &agent,
+        "add_document_entry",
+        json!({"id": doc, "target": "bill"}),
+    )
+    .await;
+    assert!(err, "{v}");
+
+    // The appointment at 09:00 is the member's time, in Zurich.
+    let (err, v) = tool(
+        &app,
+        &agent,
+        "add_document_entry",
+        json!({"id": doc, "target": "event"}),
+    )
+    .await;
+    assert!(!err, "{v}");
+    let ev = send(
+        &app,
+        "GET",
+        &format!("/api/events/{}", v["created"]["id"].as_str().unwrap()),
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(ev.json["starts_at"], "2027-01-08T08:00:00Z");
+
+    let (err, v) = tool(&app, &agent, "document_entries", json!({"id": doc})).await;
+    assert!(!err, "{v}");
+    assert_eq!(v["links"].as_array().unwrap().len(), 2);
+    assert_eq!(v["suggestions"], json!([]));
+
+    // The member doesn't want the next invoice's bill: it isn't suggested again.
+    let mut x2 = reading("invoice", 0.8);
+    x2["money"] = json!({ "payee": "Romande Energie", "amount": 120.0, "currency": "CHF",
+        "due_date": "", "reference": "", "iban": "" });
+    let doc2 = read_as(&app, &state, &t, "facture-2.txt", x2).await;
+    assert_eq!(
+        entries(&app, &t, &doc2).await["suggestions"][0]["target"],
+        "bill"
+    );
+    let (err, v) = tool(
+        &app,
+        &agent,
+        "dismiss_document_entry",
+        json!({"id": doc2, "target": "bill"}),
+    )
+    .await;
+    assert!(!err, "{v}");
+    assert_eq!(entries(&app, &t, &doc2).await["suggestions"], json!([]));
+}
