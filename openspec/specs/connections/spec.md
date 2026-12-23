@@ -80,11 +80,21 @@ A member SHALL turn the services of a connection on and off:
 ### Requirement: Assistant access to mail
 Each connection with mail SHALL record what the assistant may do with that mail: `none`, `read`,
 `draft` or `send`. The member chooses it when connecting, may change it later, and it defaults
-to `none`.
+to `none`. The access SHALL decide which mail tools the member's assistant gets for that account:
+`read` allows searching and reading, `draft` also saving drafts, `send` also preparing messages
+to send. Other members' accounts are never reachable.
 
 #### Scenario: Chosen at connect
 - **WHEN** a member connects with assistant access `read`
 - **THEN** the connection shows `read` and only its member can change it
+
+#### Scenario: No access, no tools
+- **WHEN** every mail account of a member has access `none`
+- **THEN** their assistant has no mail tools
+
+#### Scenario: Read can't draft
+- **WHEN** an account has access `read` and the assistant asks to save a draft in it
+- **THEN** the tool fails and nothing is saved
 
 ### Requirement: Tokens and sign-in again
 Homy SHALL refresh access tokens when they expire, one refresh at a time per connection, and
@@ -115,3 +125,20 @@ be merged into one connection. Their monitors, calendars and sync state SHALL be
 #### Scenario: Gmail address and Google calendar
 - **WHEN** a member had ann@gmail.com in Email and the same Google account in Calendar
 - **THEN** after the upgrade they have one Google connection with mail and calendar
+
+### Requirement: Messages waiting for confirmation
+A message the assistant prepares to send SHALL wait for its member: it is listed in the app with
+its account, recipients, subject and text, and leaves only when the member sends it. The member
+MAY cancel it. A message not sent within an hour SHALL expire. Only its member sees or acts on it.
+
+#### Scenario: Confirm in the app
+- **WHEN** the member sends a waiting message
+- **THEN** it is delivered through the account's SMTP server and marked sent
+
+#### Scenario: Expired
+- **WHEN** the member tries to send a message prepared more than an hour ago
+- **THEN** the server answers 409 and nothing is delivered
+
+#### Scenario: Someone else's message
+- **WHEN** another member asks to send or cancel it
+- **THEN** the server answers 404
