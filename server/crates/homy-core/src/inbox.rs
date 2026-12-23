@@ -10,7 +10,7 @@ use crate::models::Models;
 use crate::money;
 use crate::new_id;
 use crate::photos;
-use crate::reader::{Options, Reader};
+use crate::reader::{MIN_TEXT, Options, Reader};
 use crate::spaces::{self, Space, Viewer};
 use crate::storage::Stores;
 use bytes::Bytes;
@@ -264,6 +264,7 @@ pub async fn process(
     }
     let f = files::content(db, storage, household_id, file_id).await?;
     let mime = f.mime.clone();
+    let original = (f.bytes.clone(), f.filename.clone());
     let reading = Reader {
         db,
         defaults,
@@ -280,6 +281,34 @@ pub async fn process(
     )
     .await?;
     let note = reading.note.clone();
+    // A photo of paperwork (the AI says it isn't a photo, or without AI it has text) becomes a
+    // scanned PDF, when Documents is on and the page's outline is found.
+    let paperwork = match &reading.extraction {
+        Some(x) => x.kind != PHOTO_KIND,
+        None => reading.text().chars().count() >= MIN_TEXT,
+    };
+    let mime = if paperwork
+        && photos::IMAGE_TYPES.contains(&mime.as_str())
+        && apps::enabled(db, household_id)
+            .await?
+            .contains(AppId::Documents)
+    {
+        let (bytes, filename) = original;
+        scan_photo(
+            db,
+            storage,
+            id,
+            household_id,
+            file_id,
+            bytes,
+            &mime,
+            &filename,
+        )
+        .await?
+        .unwrap_or(mime)
+    } else {
+        mime
+    };
     // Without AI (or a QR-bill) there is nothing to suggest; the text read on this server is read
     // again once the item is filed.
     let Some(x) = reading.extraction else {
@@ -331,6 +360,54 @@ pub async fn process(
         .await?;
     }
     Ok(())
+}
+
+/// Replace an item's photo with a scanned PDF of the page in it; returns the new type, or `None`
+/// when no page outline was found and the photo stays.
+#[allow(clippy::too_many_arguments)]
+async fn scan_photo(
+    db: &PgPool,
+    storage: &Stores,
+    id: Uuid,
+    household_id: Uuid,
+    file_id: Uuid,
+    bytes: Bytes,
+    mime: &str,
+    filename: &str,
+) -> Result<Option<String>> {
+    let m = mime.to_string();
+    let pdf =
+        tokio::task::spawn_blocking(move || crate::documents::scans::photo_to_pdf(&bytes, &m))
+            .await
+            .map_err(Error::internal)?;
+    let Some(pdf) = pdf else {
+        return Ok(None);
+    };
+    let (created_by, owner): (Option<Uuid>, Option<Uuid>) =
+        sqlx::query_as("SELECT created_by, owner_id FROM inbox_items WHERE id = $1")
+            .bind(id)
+            .fetch_one(db)
+            .await?;
+    let stem = filename.rsplit_once('.').map_or(filename, |(s, _)| s);
+    let pdf_mime = "application/pdf";
+    let new_file = files::store(
+        db,
+        storage,
+        household_id,
+        created_by,
+        owner,
+        &format!("{stem}.pdf"),
+        Some(pdf_mime),
+        Bytes::from(pdf),
+    )
+    .await?;
+    sqlx::query("UPDATE inbox_items SET file_id = $2 WHERE id = $1")
+        .bind(id)
+        .bind(new_file)
+        .execute(db)
+        .await?;
+    files::release(db, storage, file_id).await?;
+    Ok(Some(pdf_mime.into()))
 }
 
 pub async fn mark_failed(db: &PgPool, id: Uuid, error: &str) -> Result<()> {

@@ -1,6 +1,7 @@
 //! Household documents: blobs, folders, tags, indexing and hybrid search.
 
 pub mod chunks;
+pub mod scans;
 pub mod tools;
 
 use crate::ai::{self, AiDefaults};

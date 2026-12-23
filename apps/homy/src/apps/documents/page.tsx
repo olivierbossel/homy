@@ -30,6 +30,7 @@ import {
   ImageIcon,
   Loader2,
   MoreHorizontal,
+  ScanLine,
   Search,
   Tags,
   Trash2,
@@ -78,6 +79,7 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
+import { Scanner } from "./scanner";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -110,6 +112,7 @@ export function DocumentsPage() {
     if (linked) setOpenId(linked.id);
   }, [linked]);
   const [dragging, setDragging] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [folderDialog, setFolderDialog] = useState<{ id?: string; name: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -205,10 +208,33 @@ export function DocumentsPage() {
             e.target.value = "";
           }}
         />
-        <Button className="h-11 rounded-full px-5" onClick={() => inputRef.current?.click()}>
-          {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
-          {t("docs.upload")}
-        </Button>
+        <div className="flex gap-2">
+          {/* Icons only on a phone, where the title takes the width. */}
+          <Button
+            variant="secondary"
+            className="size-11 rounded-full sm:w-auto sm:px-5"
+            aria-label={t("docs.scan.open")}
+            onClick={() => setScanning(true)}
+          >
+            <ScanLine />
+            <span className="hidden sm:inline">{t("docs.scan.open")}</span>
+          </Button>
+          <Button
+            className="size-11 rounded-full sm:w-auto sm:px-5"
+            aria-label={t("docs.upload")}
+            onClick={() => inputRef.current?.click()}
+          >
+            {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+            <span className="hidden sm:inline">{t("docs.upload")}</span>
+          </Button>
+        </div>
+        <Scanner
+          open={scanning}
+          onClose={() => setScanning(false)}
+          folderId={folderId}
+          space={target}
+          onSaved={(doc) => setOpenId(doc.id)}
+        />
       </header>
 
       <div className="panel grid gap-4 p-4 sm:p-5">

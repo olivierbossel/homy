@@ -114,6 +114,44 @@ async fn a_photographed_invoice_is_read_on_the_server(db: PgPool) {
             .unwrap()
             .contains("31.12.2026")
     );
+
+    // A scanned photo (straightened and cleaned into a PDF with no text layer) is read too.
+    let scan = send(&app, "POST", "/api/scans", Some(&t), None).await;
+    let scan = scan.json["id"].as_str().unwrap();
+    let fixture = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../homy-core/tests/fixtures/scan/invoice-photo.jpg"
+    ))
+    .unwrap();
+    let b = "homyboundary";
+    let mut body = format!(
+        "--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"p.jpg\"\r\n\
+         Content-Type: image/jpeg\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(&fixture);
+    body.extend_from_slice(format!("\r\n--{b}--\r\n").as_bytes());
+    let req = Request::post(format!("/api/scans/{scan}/pages"))
+        .header("authorization", format!("Bearer {t}"))
+        .header("content-type", format!("multipart/form-data; boundary={b}"))
+        .body(Body::from(body))
+        .unwrap();
+    assert_eq!(send_raw(&app, req).await.0, 201);
+    let doc = send(
+        &app,
+        "POST",
+        &format!("/api/scans/{scan}/finish"),
+        Some(&t),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(doc.status, 201, "{:?}", doc.json);
+    while worker.run_once().await.unwrap() {}
+    let id = doc.json["id"].as_str().unwrap();
+    let d = send(&app, "GET", &format!("/api/documents/{id}"), Some(&t), None).await;
+    let text = d.json["content_text"].as_str().unwrap();
+    assert!(text.contains("Montant à payer : CHF 84.50"), "{text}");
+
     let _ = std::fs::remove_dir_all(&data);
     let _ = std::fs::remove_file(&catalog);
 }

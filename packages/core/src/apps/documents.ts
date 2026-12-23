@@ -255,3 +255,188 @@ export function highlightSnippet(snippet: string, query: string): SnippetPart[] 
   }
   return parts;
 }
+
+// Scanning: photos of pages, adjusted one by one, saved as one PDF document.
+
+export type Scan = Schemas["Scan"];
+export type ScanPage = Schemas["ScanPage"];
+export type ScanMode = Schemas["Mode"];
+export type ScanPoint = Schemas["Point"];
+
+/** Colour modes, in the order the scanner offers them. */
+export const scanModes = [
+  "auto",
+  "color",
+  "gray",
+  "bw",
+  "original",
+] as const satisfies readonly ScanMode[];
+
+const scanKeys = {
+  one: (hid: string | null, id: string) => ["scans", hid, id] as const,
+  image: (hid: string | null, scanId: string, pageId: string, version: number, kind: string) =>
+    ["scans", hid, scanId, "image", pageId, version, kind] as const,
+};
+
+/**
+ * Whether four corners (fractions of the photo, clockwise from the top left) make a page: all
+ * inside the photo and a convex shape, as the server requires.
+ */
+export function scanCornersValid(c: readonly ScanPoint[]): boolean {
+  if (c.length !== 4) return false;
+  if (c.some((p) => p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)) return false;
+  return [0, 1, 2, 3].every((i) => {
+    const a = c[i] as ScanPoint;
+    const b = c[(i + 1) % 4] as ScanPoint;
+    const d = c[(i + 2) % 4] as ScanPoint;
+    return (b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x) > 1e-4;
+  });
+}
+
+export function useScan(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: scanKeys.one(hid, id ?? ""),
+    enabled: !!id,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/scans/{id}", { params: { path: { id: id ?? "" } } })),
+  });
+}
+
+export function useStartScan() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async () => unwrap(await api.POST("/api/scans")),
+  });
+}
+
+/** Add a photo as the scan's last page; the server finds the page's outline in it. */
+export function useAddScanPage() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({
+      scanId,
+      file,
+      filename,
+    }: {
+      scanId: string;
+      file: Blob;
+      filename: string;
+    }) => {
+      const form = new FormData();
+      form.append("file", file, filename);
+      return unwrap(
+        await api.POST("/api/scans/{id}/pages", {
+          params: { path: { id: scanId } },
+          // biome-ignore lint/suspicious/noExplicitAny: multipart body is sent as FormData
+          body: form as any,
+          bodySerializer: (b) => b as unknown as FormData,
+        }),
+      );
+    },
+    onSuccess: (_, { scanId }) => qc.invalidateQueries({ queryKey: scanKeys.one(hid, scanId) }),
+  });
+}
+
+export interface ScanPageChange {
+  scanId: string;
+  pageId: string;
+  corners?: ScanPoint[];
+  rotation?: number;
+  mode?: ScanMode;
+  /** New position, from 0. */
+  ord?: number;
+}
+
+export function useUpdateScanPage() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({ scanId, pageId, ...body }: ScanPageChange) =>
+      unwrap(
+        await api.PATCH("/api/scans/{id}/pages/{page_id}", {
+          params: { path: { id: scanId, page_id: pageId } },
+          body,
+        }),
+      ),
+    onSuccess: (_, { scanId }) => qc.invalidateQueries({ queryKey: scanKeys.one(hid, scanId) }),
+  });
+}
+
+export function useDeleteScanPage() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({ scanId, pageId }: { scanId: string; pageId: string }) =>
+      unwrap(
+        await api.DELETE("/api/scans/{id}/pages/{page_id}", {
+          params: { path: { id: scanId, page_id: pageId } },
+        }),
+      ),
+    onSuccess: (_, { scanId }) => qc.invalidateQueries({ queryKey: scanKeys.one(hid, scanId) }),
+  });
+}
+
+/** A page's upright photo, or the preview of the finished page (cached per page version). */
+export function useScanPageImage(
+  scanId: string | null,
+  page: Pick<ScanPage, "id" | "version"> | null,
+  kind: "preview" | "photo" = "preview",
+) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: scanKeys.image(hid, scanId ?? "", page?.id ?? "", page?.version ?? 0, kind),
+    enabled: !!scanId && !!page,
+    staleTime: Number.POSITIVE_INFINITY,
+    // The photo doesn't change with the page's settings.
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const r = await api.GET("/api/scans/{id}/pages/{page_id}/image", {
+        params: { path: { id: scanId ?? "", page_id: page?.id ?? "" }, query: { kind } },
+        parseAs: "blob",
+      });
+      return unwrap(r) as unknown as Blob;
+    },
+  });
+}
+
+export interface FinishScanInput {
+  scanId: string;
+  title?: string;
+  folder_id?: string;
+  tags?: string[];
+  space?: Space;
+}
+
+/** Save the pages as one PDF document. */
+export function useFinishScan() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({ scanId, ...body }: FinishScanInput) =>
+      unwrap(await api.POST("/api/scans/{id}/finish", { params: { path: { id: scanId } }, body })),
+    onSuccess: (_, { scanId }) => {
+      qc.removeQueries({ queryKey: ["scans", hid, scanId] });
+      return qc.invalidateQueries({ queryKey: docKeys.all(hid) });
+    },
+  });
+}
+
+/** Throw a scan away. */
+export function useDiscardScan() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (scanId: string) =>
+      unwrap(await api.DELETE("/api/scans/{id}", { params: { path: { id: scanId } } })),
+    onSuccess: (_, scanId) => qc.removeQueries({ queryKey: ["scans", hid, scanId] }),
+  });
+}

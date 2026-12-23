@@ -2406,6 +2406,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a scan: pages are added one photo at a time, then saved as one PDF document. */
+        post: operations["create_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_scan"];
+        put?: never;
+        post?: never;
+        /** Throw a scan away with its photos. */
+        delete: operations["delete_scan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scans/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save the pages as one PDF document; the scan is closed. */
+        post: operations["finish_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scans/{id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a photo as the scan's last page. The page outline is found in it. */
+        post: operations["add_scan_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scans/{id}/pages/{page_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_scan_page"];
+        options?: never;
+        head?: never;
+        /** Move a page's corners, turn it, change its colour mode or its position. */
+        patch: operations["update_scan_page"];
+        trace?: never;
+    };
+    "/api/scans/{id}/pages/{page_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page's photo or the preview of the finished page, as JPEG. */
+        get: operations["scan_page_image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shopping/items/{id}": {
         parameters: {
             query?: never;
@@ -3821,6 +3923,14 @@ export interface components {
              */
             filed: number;
         };
+        /** @description Where the finished document goes. */
+        FinishScan: {
+            /** Format: uuid */
+            folder_id?: string | null;
+            space?: null | components["schemas"]["Space"];
+            tags?: string[];
+            title?: string | null;
+        };
         Folder: {
             /**
              * Format: int64
@@ -4428,6 +4538,11 @@ export interface components {
              */
             into: string;
         };
+        /**
+         * @description How a page is rendered.
+         * @enum {string}
+         */
+        Mode: "auto" | "color" | "gray" | "bw" | "original";
         /**
          * @description What a local model can be used for.
          * @enum {string}
@@ -5073,6 +5188,13 @@ export interface components {
             /** Format: date */
             on_date: string;
         };
+        /** @description A corner, as a fraction of the image's width (`x`) and height (`y`), from the top left. */
+        Point: {
+            /** Format: float */
+            x: number;
+            /** Format: float */
+            y: number;
+        };
         /** @description A member's own settings; they follow them across devices and into chat. */
         Preferences: {
             /** @description Where new uploads go: `mine` or `family`. */
@@ -5151,6 +5273,49 @@ export interface components {
              */
             applied: number;
             rule: components["schemas"]["CategoryRule"];
+        };
+        Scan: {
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            pages: components["schemas"]["ScanPage"][];
+        };
+        ScanPage: {
+            /** @description The page's corners as fractions of the photo, clockwise from the top left. */
+            corners: components["schemas"]["Point"][];
+            /** @description Whether the page outline was found (otherwise the corners are the whole photo). */
+            detected: boolean;
+            /** Format: int32 */
+            height: number;
+            /** Format: uuid */
+            id: string;
+            mode: components["schemas"]["Mode"];
+            /**
+             * Format: int32
+             * @description Position in the document, from 0.
+             */
+            ord: number;
+            /**
+             * Format: int32
+             * @description Clockwise quarter turns applied after straightening: 0, 90, 180 or 270.
+             */
+            rotation: number;
+            /**
+             * Format: int32
+             * @description Changes with every edit; previews are cached by it.
+             */
+            version: number;
+            /**
+             * Format: int32
+             * @description Size of the stored photo.
+             */
+            width: number;
+        };
+        /** @description A photo for a scan. */
+        ScanPhotoForm: {
+            /** Format: binary */
+            file: string;
         };
         SendMessage: {
             /**
@@ -5714,6 +5879,18 @@ export interface components {
             storage_quota_bytes?: number | null;
             /** @description Only for children. */
             uploads_need_approval?: boolean | null;
+        };
+        /** @description A change to a page; absent fields stay as they are. */
+        UpdateScanPage: {
+            corners?: components["schemas"]["Point"][] | null;
+            mode?: null | components["schemas"]["Mode"];
+            /**
+             * Format: int32
+             * @description Move the page to this position (from 0).
+             */
+            ord?: number | null;
+            /** Format: int32 */
+            rotation?: number | null;
         };
         /** @description Partial update; `null` clears `notice_days` and `ends_on`. */
         UpdateSubscription: {
@@ -10419,6 +10596,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QrBill"];
+                };
+            };
+        };
+    };
+    create_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scan"];
+                };
+            };
+        };
+    };
+    get_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scan"];
+                };
+            };
+        };
+    };
+    delete_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    finish_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishScan"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+        };
+    };
+    add_scan_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ScanPhotoForm"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanPage"];
+                };
+            };
+        };
+    };
+    delete_scan_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_scan_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScanPage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanPage"];
+                };
+            };
+        };
+    };
+    scan_page_image: {
+        parameters: {
+            query?: {
+                /** @description `preview` (the finished page, default) or `photo` (the upright photo). */
+                kind?: "photo" | "preview";
+            };
+            header?: never;
+            path: {
+                id: string;
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
         };

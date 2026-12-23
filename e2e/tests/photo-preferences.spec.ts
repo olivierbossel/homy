@@ -106,12 +106,16 @@ test("a member says who they are, then keeps out of face recognition", async ({ 
   const page = await signedIn(browser, ana);
   await openPhotos(page);
   const sheet = await openPhotoSettings(page);
-  await expect(sheet.getByRole("switch", { name: "Keep me out of face recognition" })).toBeDisabled();
+  await expect(
+    sheet.getByRole("switch", { name: "Keep me out of face recognition" }),
+  ).toBeDisabled();
   await sheet.getByRole("combobox", { name: "This is me" }).click();
   await page.getByRole("option", { name: "Someone, 2 photos" }).first().click();
   await expect(page.getByText("Your Photos preferences are saved")).toBeVisible();
   await sheet.getByRole("switch", { name: "Keep me out of face recognition" }).click();
-  await expect(sheet.getByRole("switch", { name: "Keep me out of face recognition" })).toBeChecked();
+  await expect(
+    sheet.getByRole("switch", { name: "Keep me out of face recognition" }),
+  ).toBeChecked();
   await expect(sheet.getByRole("combobox", { name: "This is me" })).toHaveText("You (kept out)");
   await page.keyboard.press("Escape");
 

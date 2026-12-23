@@ -254,3 +254,59 @@ async fn inbox_is_household_scoped(db: PgPool) {
         0
     );
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn photographed_paperwork_is_scanned_into_a_pdf(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    use_ollama(&app, &t, &fake_ollama(extraction("contract", 0.95)).await).await;
+    let photo = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../homy-core/tests/fixtures/scan/invoice-photo.jpg"
+    ))
+    .unwrap();
+    let (_, item) = send_file(&app, &t, "IMG_2041.jpg", "image/jpeg", &photo).await;
+    let id = item["id"].as_str().unwrap();
+    let worker = homy_api::worker::worker(&state);
+    while worker.run_once().await.unwrap() {}
+
+    // The page was cut out of the photo and saved as a PDF, which is what gets filed.
+    let r = send(&app, "GET", &format!("/api/inbox/{id}"), Some(&t), None).await;
+    assert_eq!(r.json["status"], "filed", "{:?}", r.json);
+    assert_eq!(r.json["filename"], "IMG_2041.pdf");
+    assert_eq!(r.json["mime"], "application/pdf");
+    let doc_id = r.json["filed_id"].as_str().unwrap();
+    let doc = send(
+        &app,
+        "GET",
+        &format!("/api/documents/{doc_id}"),
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(doc.json["mime"], "application/pdf");
+    // The photo itself is gone: only the PDF is stored.
+    let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM files WHERE mime = 'image/jpeg'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn photos_stay_as_sent(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    use_ollama(&app, &t, &fake_ollama(extraction("photo", 0.5)).await).await;
+    let photo = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../homy-core/tests/fixtures/scan/invoice-photo.jpg"
+    ))
+    .unwrap();
+    let (_, item) = send_file(&app, &t, "IMG_2042.jpg", "image/jpeg", &photo).await;
+    let id = item["id"].as_str().unwrap();
+    let worker = homy_api::worker::worker(&state);
+    while worker.run_once().await.unwrap() {}
+    let r = send(&app, "GET", &format!("/api/inbox/{id}"), Some(&t), None).await;
+    assert_eq!(r.json["mime"], "image/jpeg", "{:?}", r.json);
+}

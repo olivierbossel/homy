@@ -10,6 +10,7 @@ use homy_core::{
     documents::{
         self, Document, DocumentDetail, DocumentPage, DocumentQuery, Folder, NewDocument,
         NewFolder, TagCount, UpdateDocument, UpdateFolder,
+        scans::{self, FinishScan, PageImage, Scan, ScanPage, UpdateScanPage},
     },
 };
 use serde::Deserialize;
@@ -20,7 +21,8 @@ use uuid::Uuid;
 pub fn router() -> OpenApiRouter<AppState> {
     let upload = OpenApiRouter::new()
         .routes(routes!(upload_document))
-        // The handler enforces `HOMY_MAX_UPLOAD_MB` itself.
+        .routes(routes!(add_scan_page))
+        // The handlers enforce `HOMY_MAX_UPLOAD_MB` themselves.
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
         .merge(upload)
@@ -31,6 +33,11 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(rename_tag, delete_tag))
         .routes(routes!(list_folders, create_folder))
         .routes(routes!(update_folder, delete_folder))
+        .routes(routes!(create_scan))
+        .routes(routes!(get_scan, delete_scan))
+        .routes(routes!(update_scan_page, delete_scan_page))
+        .routes(routes!(scan_page_image))
+        .routes(routes!(finish_scan))
 }
 
 /// Multipart upload form.
@@ -274,4 +281,119 @@ async fn delete_tag(
 ) -> Result<Json<TagChange>> {
     let documents = documents::delete_tag(&s.db, &a.viewer(), &tag).await?;
     Ok(Json(TagChange { documents }))
+}
+
+/// Start a scan: pages are added one photo at a time, then saved as one PDF document.
+#[utoipa::path(post, path = "/scans", tag = "documents", responses((status = 201, body = Scan)))]
+async fn create_scan(State(s): State<AppState>, a: Auth) -> Result<(StatusCode, Json<Scan>)> {
+    let scan = scans::create(&s.db, &s.storage, &a.viewer()).await?;
+    Ok((StatusCode::CREATED, Json(scan)))
+}
+
+#[utoipa::path(get, path = "/scans/{id}", tag = "documents", responses((status = 200, body = Scan)))]
+async fn get_scan(State(s): State<AppState>, a: Auth, Path(id): Path<Uuid>) -> Result<Json<Scan>> {
+    Ok(Json(scans::get(&s.db, &a.viewer(), id).await?))
+}
+
+/// Throw a scan away with its photos.
+#[utoipa::path(delete, path = "/scans/{id}", tag = "documents", responses((status = 204)))]
+async fn delete_scan(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    scans::delete(&s.db, &s.storage, &a.viewer(), id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A photo for a scan.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct ScanPhotoForm {
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+}
+
+/// Add a photo as the scan's last page. The page outline is found in it.
+#[utoipa::path(post, path = "/scans/{id}/pages", tag = "documents",
+    request_body(content = ScanPhotoForm, content_type = "multipart/form-data"),
+    responses((status = 201, body = ScanPage)))]
+async fn add_scan_page(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    form: Multipart,
+) -> Result<(StatusCode, Json<ScanPage>)> {
+    let up = crate::routes::upload::read(form, s.config.max_upload_bytes).await?;
+    let page = scans::add_page(&s.db, &s.storage, &a.viewer(), id, up.bytes, up.mime).await?;
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
+/// Move a page's corners, turn it, change its colour mode or its position.
+#[utoipa::path(patch, path = "/scans/{id}/pages/{page_id}", tag = "documents",
+    request_body = UpdateScanPage, responses((status = 200, body = ScanPage)))]
+async fn update_scan_page(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, page_id)): Path<(Uuid, Uuid)>,
+    Json(input): Json<UpdateScanPage>,
+) -> Result<Json<ScanPage>> {
+    Ok(Json(
+        scans::update_page(&s.db, &a.viewer(), id, page_id, input).await?,
+    ))
+}
+
+#[utoipa::path(delete, path = "/scans/{id}/pages/{page_id}", tag = "documents",
+    responses((status = 204)))]
+async fn delete_scan_page(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, page_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode> {
+    scans::delete_page(&s.db, &s.storage, &a.viewer(), id, page_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PageImageParams {
+    /// `preview` (the finished page, default) or `photo` (the upright photo).
+    #[param(inline)]
+    kind: Option<PageImage>,
+}
+
+/// A page's photo or the preview of the finished page, as JPEG.
+#[utoipa::path(get, path = "/scans/{id}/pages/{page_id}/image", tag = "documents",
+    params(PageImageParams),
+    responses((status = 200, description = "JPEG", content_type = "image/jpeg")))]
+async fn scan_page_image(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, page_id)): Path<(Uuid, Uuid)>,
+    Query(p): Query<PageImageParams>,
+) -> Result<Response> {
+    let which = p.kind.unwrap_or_default();
+    let bytes = scans::image(&s.db, &s.storage, &a.viewer(), id, page_id, which).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            // A page's settings change its version, which the client puts in the URL.
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// Save the pages as one PDF document; the scan is closed.
+#[utoipa::path(post, path = "/scans/{id}/finish", tag = "documents", request_body = FinishScan,
+    responses((status = 201, body = Document)))]
+async fn finish_scan(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<FinishScan>,
+) -> Result<(StatusCode, Json<Document>)> {
+    let doc = scans::finish(&s.db, &s.storage, &a.viewer(), id, input).await?;
+    Ok((StatusCode::CREATED, Json(doc)))
 }

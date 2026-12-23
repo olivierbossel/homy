@@ -1948,6 +1948,7 @@ dependencies = [
  "homy-models",
  "homy-storage",
  "image",
+ "imageproc",
  "kamadak-exif",
  "pdf-extract",
  "pgvector",

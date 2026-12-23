@@ -21,6 +21,7 @@ pub mod models;
 pub mod money;
 pub mod places;
 pub mod reader;
+pub mod scan;
 pub mod secret;
 pub mod spaces;
 pub mod storage;

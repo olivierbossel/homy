@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Homy uses the camera to photograph bills, receipts and letters into your inbox.</string>
+	<string>Homy uses the camera to scan documents and to photograph bills, receipts and letters into your inbox.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Homy backs up the photos and videos of the albums you choose, and lets you pick photos of bills and documents to send to your inbox.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
