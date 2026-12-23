@@ -110,7 +110,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           HOMY_FIXTURE_OUT="$PWD/server/crates/homy-db/fixtures/releases/$version.dump" \
-            cargo test --manifest-path server/Cargo.toml -p homy-api --test upgrades -- --ignored make_release_fixture
+            cargo test --manifest-path server/Cargo.toml -p homy-api --test it -- --ignored upgrades::make_release_fixture
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -120,6 +120,6 @@ jobs:
           git commit -m "test(db): upgrade fixture for $VERSION"
           git push origin "$branch"
           gh pr create --base main --head "$branch" --title "test(db): upgrade fixture for $VERSION" \
-            --body "The database of release $VERSION, seeded through its API. Later releases must upgrade it (homy-api/tests/upgrades.rs)."
+            --body "The database of release $VERSION, seeded through its API. Later releases must upgrade it (homy-api/tests/it/upgrades.rs)."
         env:
           GH_TOKEN: ${{ github.token }}

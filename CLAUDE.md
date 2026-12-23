@@ -32,12 +32,18 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
 ## Disk hygiene
 Keep the checkout small: build outputs and caches are thrown away regularly, never committed.
 - Rebuildable, safe to delete at any time: `server/target/` (Rust builds, grows by GBs a day:
-  every test binary is relinked on each change), `apps/homy/dist/`, `apps/homy/src-tauri/target/`,
+  each change relinks the test binaries and keeps the old ones), `apps/homy/dist/`, `apps/homy/src-tauri/target/`,
   `e2e/test-results/`, `e2e/playwright-report/`, `e2e/.data/` (e2e uploads), `.impeccable/review/`
   screenshots once reviewed, and `node_modules/.vite`.
 - Check sizes with `pnpm clean:check`; clean with `pnpm clean` (incremental caches, stale test
   binaries, e2e output). Run it after each feature commit, and `pnpm clean:all` (full `cargo clean`)
   when `server/target` passes 10 GB or the disk has less than 20 GB free.
+- `pnpm server`, `pnpm server:test` and `pnpm e2e` run `clean.mjs --auto` first: under 20 GB free
+  it cleans every checkout (main and worktrees), skipping targets cargo is building. A full disk
+  stops OrbStack, and with it Postgres for every session.
+- Keep the build small: debug builds carry line tables only (`server/Cargo.toml`), and the API's
+  integration tests are one binary (`tests/it/`). Don't add debug info back or a new test binary.
+- Each worktree has its own `server/target` (5–25 GB): remove a worktree and its branch once merged.
 - Never delete data that can't be rebuilt: `.env`, `HOMY_DATA_DIR` (uploaded files), the Postgres
   volume, `TODO.md`, uncommitted work. Drop throwaway test databases (`homy_*_check`) when done.
 - Keep screenshots, logs and scratch files in the session scratchpad, not in the repo.
@@ -49,7 +55,8 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
 - Every feature ships with end-to-end tests in `e2e/` (Playwright, real API + app, see
   `e2e/README.md`): cover the main flows a member goes through in the UI, including the
   member/permission cases the feature adds. Run `pnpm e2e` before committing; server
-  integration tests (`server/crates/homy-api/tests/`) and unit tests are still required.
+  integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
+  `main.rs`) and unit tests are still required.
 - All data is household-scoped: always filter by `household_id` from the auth context.
 - Money is `amount_minor: i64` + `currency: String`.
 - UI: shadcn/ui components only, themed via tokens in `apps/homy/src/index.css`; follow `PRODUCT.md` /

@@ -31,5 +31,12 @@ utoipa = { version = "5", features = ["axum_extras", "uuid", "chrono"] }
 utoipa-axum = "0.2"
 uuid = { version = "1", features = ["v7", "serde"] }
 
+# Debug builds keep file and line for panics and backtraces, not full debug info: it was most
+# of server/target (each integration test is its own binary). Tests inherit this profile.
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies: optimized a little, no debug info.
 [profile.dev.package."*"]
 opt-level = 1
+debug = false

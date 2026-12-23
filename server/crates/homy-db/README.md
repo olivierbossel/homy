@@ -23,7 +23,7 @@ they were written. They must never lose data or stop halfway.
 - **Real data is messier than test data.** Write backfills for NULLs, duplicates, empty strings,
   rows from apps that were turned off, and households with no members left. Prefer `ON CONFLICT`
   and `WHERE … IS NULL` to assumptions.
-- **Check it against older releases.** `homy-api/tests/upgrades.rs` restores the database of each
+- **Check it against older releases.** `homy-api/tests/it/upgrades.rs` restores the database of each
   past release (`fixtures/releases/`), runs your migration, and checks that no row is lost and
   members can still sign in.
 

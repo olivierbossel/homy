@@ -2,6 +2,9 @@
 //   node scripts/clean.mjs --check   sizes and free space, deletes nothing
 //   node scripts/clean.mjs           incremental caches, stale test binaries, e2e output
 //   node scripts/clean.mjs --all     the above, then `cargo clean` and the app builds
+//   node scripts/clean.mjs --auto    before builds: when less than 20 GB is free, the default
+//                                    clean in this checkout and every other one (main and
+//                                    .claude/worktrees/*), skipping a target cargo is building
 // Only rebuildable outputs are touched: never .env, uploaded data, the database or TODO.md.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -13,7 +16,11 @@ const mode = process.argv.includes("--all")
   ? "all"
   : process.argv.includes("--check")
     ? "check"
-    : "clean";
+    : process.argv.includes("--auto")
+      ? "auto"
+      : "clean";
+/** Below this (`HOMY_CLEAN_BELOW_GB`, default 20), `--auto` cleans; `--all` is then worth a look. */
+const LOW = Number(process.env.HOMY_CLEAN_BELOW_GB ?? 20) * 1024 ** 3;
 
 const OUTPUTS = [
   "server/target",
@@ -84,19 +91,72 @@ function staleBinaries(deps) {
   }
 }
 
+/** Every checkout of this repository: the main one and its worktrees. */
+function checkouts() {
+  try {
+    const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+      cwd: root,
+    })
+      .toString()
+      .trim();
+    const out = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: root }).toString();
+    const all = out
+      .split("\n")
+      .filter((l) => l.startsWith("worktree "))
+      .map((l) => l.slice("worktree ".length))
+      .filter((p) => existsSync(p));
+    return all.length > 0 ? all : [dirname(common)];
+  } catch {
+    return [root];
+  }
+}
+
+/** Whether cargo is building in this target right now (it keeps its lock file open). */
+function building(target) {
+  for (const profile of ["debug", "release"]) {
+    const lock = join(target, profile, ".cargo-lock");
+    if (!existsSync(lock)) continue;
+    try {
+      if (execFileSync("lsof", ["-t", lock]).toString().trim()) return true;
+    } catch {
+      // lsof exits 1 when no process has it open.
+    }
+  }
+  return false;
+}
+
+/** The default clean of one checkout. */
+function cleanCheckout(dir) {
+  const target = join(dir, "server/target");
+  if (!building(target)) {
+    for (const profile of ["debug", "release"]) {
+      remove(join(target, profile, "incremental"));
+      staleBinaries(join(target, profile, "deps"));
+    }
+  }
+  for (const p of ["e2e/test-results", "e2e/playwright-report", "node_modules/.vite"]) {
+    remove(join(dir, p));
+  }
+}
+
 const before = freeSpace();
 if (mode === "check") {
   report();
   process.exit(0);
 }
+if (mode === "auto") {
+  if (before >= LOW) process.exit(0);
+  console.log(`only ${human(before)} free: cleaning build caches in every checkout`);
+  for (const dir of checkouts()) cleanCheckout(dir);
+  const after = freeSpace();
+  console.log(`freed ${human(Math.max(0, after - before))}, ${human(after)} free`);
+  if (after < LOW) {
+    console.log("still low: run `pnpm clean:all` in checkouts not in use, remove merged worktrees");
+  }
+  process.exit(0);
+}
 
-for (const profile of ["debug", "release"]) {
-  remove(join(root, "server/target", profile, "incremental"));
-  staleBinaries(join(root, "server/target", profile, "deps"));
-}
-for (const p of ["e2e/test-results", "e2e/playwright-report", "node_modules/.vite"]) {
-  remove(join(root, p));
-}
+cleanCheckout(root);
 if (mode === "all") {
   execFileSync("cargo", ["clean", "--manifest-path", join(root, "server/Cargo.toml")], {
     stdio: "inherit",
