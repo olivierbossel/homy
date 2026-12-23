@@ -51,19 +51,10 @@ import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { canPreview, FilePreview } from "@/components/file-preview";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { AwaitingMark, PrivateMark, SpaceFilterTabs, SpacePicker } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
 import {
   Dialog,
   DialogContent,
@@ -607,41 +598,33 @@ function FolderTree({
     const expanded = open.has(f.id);
     return (
       <li key={f.id}>
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <div>
-              <TreeRow
-                label={f.name}
-                count={f.document_count}
-                depth={depth}
-                active={current === f.id}
-                expanded={kids.length ? expanded : undefined}
-                onToggle={() => toggle(f.id)}
-                onSelect={() => onSelect(f.id)}
-                onDropDocument={(id) => onDropDocument(id, f.id)}
-              />
-            </div>
-          </ContextMenuTrigger>
-          <ContextMenuContent>
-            <ContextMenuItem onSelect={() => onSelect(f.id)}>
-              <FolderOpen />
-              {t("docs.open")}
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => onNew(f.id)}>
-              <FolderPlus />
-              {t("docs.newSubfolder")}
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => onRename(f)}>
-              <Pencil />
-              {t("docs.rename")}
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem variant="destructive" onSelect={() => onDelete(f)}>
-              <Trash2 />
-              {t("docs.deleteFolder")}
-            </ContextMenuItem>
-          </ContextMenuContent>
-        </ContextMenu>
+        <ItemMenu
+          actions={[
+            { label: t("itemMenu.open"), icon: FolderOpen, onSelect: () => onSelect(f.id) },
+            { label: t("docs.newSubfolder"), icon: FolderPlus, onSelect: () => onNew(f.id) },
+            { label: t("itemMenu.rename"), icon: Pencil, onSelect: () => onRename(f) },
+            {
+              label: t("docs.deleteFolder"),
+              icon: Trash2,
+              destructive: true,
+              separated: true,
+              onSelect: () => onDelete(f),
+            },
+          ]}
+        >
+          <div>
+            <TreeRow
+              label={f.name}
+              count={f.document_count}
+              depth={depth}
+              active={current === f.id}
+              expanded={kids.length ? expanded : undefined}
+              onToggle={() => toggle(f.id)}
+              onSelect={() => onSelect(f.id)}
+              onDropDocument={(id) => onDropDocument(id, f.id)}
+            />
+          </div>
+        </ItemMenu>
         {expanded && kids.length > 0 && <ul>{kids.map((k) => node(k, depth + 1))}</ul>}
       </li>
     );
@@ -796,97 +779,91 @@ function DocumentRow({
         .sort((a, b) => a.path.localeCompare(b.path, locale, { numeric: true })),
     [folders, doc.folder_id, locale],
   );
+  const actions: ItemActions = [
+    { label: t("itemMenu.open"), icon: FileText, onSelect: onOpen },
+    targets.length > 0 && {
+      label: t("docs.moveTo"),
+      icon: FolderInput,
+      items: targets.map((f) => ({
+        label: f.path,
+        icon: FolderIcon,
+        onSelect: () => onMove(f.id),
+      })),
+    },
+    !!doc.folder_id && {
+      label: t("docs.removeFromFolder"),
+      icon: FolderMinus,
+      onSelect: () => onMove(null),
+    },
+    {
+      label: t("itemMenu.delete"),
+      icon: Trash2,
+      destructive: true,
+      separated: true,
+      onSelect: onDelete,
+    },
+  ];
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <li>
-          <button
-            type="button"
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData(DOC_DRAG, doc.id);
-              e.dataTransfer.effectAllowed = "move";
-            }}
-            onClick={onOpen}
-            className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 focus-visible:outline-none sm:px-5"
-          >
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
-              <Icon className="size-5" strokeWidth={1.5} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-2">
-                <span className="truncate font-medium">{doc.title}</span>
-                {doc.awaiting_approval ? (
-                  <AwaitingMark label />
-                ) : (
-                  <PrivateMark ownerId={doc.owner_id} />
-                )}
-                {doc.status === "pending" && (
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                    <Loader2 className="size-3 animate-spin" />
-                    {t("docs.reading")}
-                  </span>
-                )}
-              </span>
-              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-                <span>{t(`kinds.${doc.kind}`)}</span>
-                <span aria-hidden>·</span>
-                <span className="tabular-nums">{formatDate(date, locale)}</span>
-                <span aria-hidden className="hidden sm:inline">
-                  ·
+    <ItemMenu actions={actions}>
+      <li className="flex items-center pr-2 sm:pr-3">
+        <button
+          type="button"
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(DOC_DRAG, doc.id);
+            e.dataTransfer.effectAllowed = "move";
+          }}
+          onClick={onOpen}
+          className="flex min-w-0 flex-1 items-center gap-4 py-3.5 pr-2 pl-4 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 focus-visible:outline-none sm:pl-5"
+        >
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
+            <Icon className="size-5" strokeWidth={1.5} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2">
+              <span className="truncate font-medium">{doc.title}</span>
+              {doc.awaiting_approval ? (
+                <AwaitingMark label />
+              ) : (
+                <PrivateMark ownerId={doc.owner_id} />
+              )}
+              {doc.status === "pending" && (
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                  <Loader2 className="size-3 animate-spin" />
+                  {t("docs.reading")}
                 </span>
-                <span className="hidden tabular-nums sm:inline">
-                  {formatBytes(doc.size_bytes, locale)}
-                </span>
-              </span>
-              {doc.snippet && <Snippet text={doc.snippet} page={doc.page} query={query ?? ""} />}
+              )}
             </span>
-            {doc.tags.length > 0 && (
-              <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">
-                {doc.tags.slice(0, 3).map((tg) => (
-                  <Badge key={tg} variant="secondary" className="rounded-full font-normal">
-                    #{tg}
-                  </Badge>
-                ))}
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+              <span>{t(`kinds.${doc.kind}`)}</span>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums">{formatDate(date, locale)}</span>
+              <span aria-hidden className="hidden sm:inline">
+                ·
               </span>
-            )}
-          </button>
-        </li>
-      </ContextMenuTrigger>
-      <ContextMenuContent className="max-w-72">
-        <ContextMenuItem onSelect={onOpen}>
-          <FileText />
-          {t("docs.open")}
-        </ContextMenuItem>
-        {targets.length > 0 && (
-          <ContextMenuSub>
-            <ContextMenuSubTrigger>
-              <FolderInput />
-              {t("docs.moveTo")}
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
-              {targets.map((f) => (
-                <ContextMenuItem key={f.id} onSelect={() => onMove(f.id)}>
-                  <FolderIcon />
-                  <span className="truncate">{f.path}</span>
-                </ContextMenuItem>
+              <span className="hidden tabular-nums sm:inline">
+                {formatBytes(doc.size_bytes, locale)}
+              </span>
+            </span>
+            {doc.snippet && <Snippet text={doc.snippet} page={doc.page} query={query ?? ""} />}
+          </span>
+          {doc.tags.length > 0 && (
+            <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">
+              {doc.tags.slice(0, 3).map((tg) => (
+                <Badge key={tg} variant="secondary" className="rounded-full font-normal">
+                  #{tg}
+                </Badge>
               ))}
-            </ContextMenuSubContent>
-          </ContextMenuSub>
-        )}
-        {doc.folder_id && (
-          <ContextMenuItem onSelect={() => onMove(null)}>
-            <FolderMinus />
-            {t("docs.removeFromFolder")}
-          </ContextMenuItem>
-        )}
-        <ContextMenuSeparator />
-        <ContextMenuItem variant="destructive" onSelect={onDelete}>
-          <Trash2 />
-          {t("docs.delete")}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+            </span>
+          )}
+        </button>
+        <ItemMenuButton
+          actions={actions}
+          label={t("itemMenu.actions", { name: doc.title })}
+          className="size-9 text-muted-foreground"
+        />
+      </li>
+    </ItemMenu>
   );
 }
 

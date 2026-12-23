@@ -56,7 +56,7 @@ test("an uploaded PDF waits for review and is filed as a document", async ({ bro
   await expect(page.getByText("Inbox zero")).toBeVisible();
 
   await page.goto("/documents");
-  const doc = page.getByRole("button", { name: /Flat lease/ });
+  const doc = page.getByRole("button", { name: /^Flat lease/ });
   await expect(doc).toBeVisible();
   await expect(doc).toContainText("Contract");
   const docs = await api("GET", "/api/documents?q=Flat%20lease", owner.token);

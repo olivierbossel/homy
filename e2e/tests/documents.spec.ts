@@ -41,7 +41,7 @@ test("search finds words deep inside documents and shows the passage", async ({ 
   await page.goto("/documents");
   const search = page.getByPlaceholder("Search documents, words inside them, tags…");
   await search.fill("résiliation");
-  const row = page.getByRole("button", { name: /bail/ });
+  const row = page.getByRole("button", { name: /^bail/ });
   await expect(row).toBeVisible();
   await expect(row.locator("mark")).toHaveText("résiliation");
   await expect(row).toContainText("préavis est de trois mois");
@@ -53,7 +53,7 @@ test("search finds words deep inside documents and shows the passage", async ({ 
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/documents");
   await anaPage.getByPlaceholder("Search documents, words inside them, tags…").fill("cachet");
-  const mine = anaPage.getByRole("button", { name: /journal/ });
+  const mine = anaPage.getByRole("button", { name: /^journal/ });
   await expect(mine.locator("mark")).toHaveText("cachette");
 });
 

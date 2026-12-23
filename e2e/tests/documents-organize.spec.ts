@@ -41,22 +41,22 @@ test("documents file themselves by type, and a member undoes or moves them", asy
   await tree(page).getByRole("button", { name: "Show folders in Finance" }).click();
   await tree(page).getByRole("button", { name: "Show folders in Taxes" }).click();
   await tree(page).getByRole("button", { name: /^2026/ }).click();
-  await expect(page.getByRole("button", { name: /impots/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /facture/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^impots/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^facture/ })).toHaveCount(0);
 
   // The sheet says where it went, and Undo takes it out for good.
-  await page.getByRole("button", { name: /impots/ }).click();
+  await page.getByRole("button", { name: /^impots/ }).click();
   const sheet = page.getByRole("dialog", { name: "impots" });
   await expect(sheet.getByText("Filed in Finance/Taxes/2026")).toBeVisible();
   await sheet.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("Taken out of Finance/Taxes/2026")).toBeVisible();
   await expect(sheet.getByText("Filed in Finance/Taxes/2026")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /impots/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^impots/ })).toHaveCount(0);
 
   // Right click a document to move it into another folder.
   await tree(page).getByRole("button", { name: "All documents" }).click();
-  await page.getByRole("button", { name: /impots/ }).click({ button: "right" });
+  await page.getByRole("button", { name: /^impots/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to" }).click();
   await page.getByRole("menuitem", { name: "Bills/2026" }).click();
   await expect(page.getByText("Moved to Bills/2026")).toBeVisible();
@@ -65,9 +65,14 @@ test("documents file themselves by type, and a member undoes or moves them", asy
 
   // Or drag it onto a folder of the tree.
   await page
-    .getByRole("button", { name: /facture/ })
+    .getByRole("button", { name: /^facture/ })
     .dragTo(tree(page).getByRole("button", { name: /^Finance/ }));
   await expect(page.getByText("Moved to Finance")).toBeVisible();
+
+  // The same actions behind the row's "…" button, for the keyboard.
+  await page.getByRole("button", { name: "Actions for facture" }).click();
+  await page.getByRole("menuitem", { name: "Remove from folder" }).click();
+  await expect(page.getByText("Removed from its folder")).toBeVisible();
 
   // An identical upload says so.
   await page.locator('input[type="file"]:not([capture])').setInputFiles({
