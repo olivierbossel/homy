@@ -1,0 +1,32 @@
+name: ios-plugin
+
+# What Phone backup decides on iOS (the Swift part needing no device or signing). Kept out of
+# `ci` so it never blocks it: macOS runners are often unavailable, and a job waiting for one gets
+# cancelled. It runs only when the plugin's iOS code changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/homy/src-tauri/plugins/homy-photos/ios/**
+      - .github/workflows/ios-plugin.yml
+  pull_request:
+    paths:
+      - apps/homy/src-tauri/plugins/homy-photos/ios/**
+      - .github/workflows/ios-plugin.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ios-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  swift-test:
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path apps/homy/src-tauri/plugins/homy-photos/ios/Core

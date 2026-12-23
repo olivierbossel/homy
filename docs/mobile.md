@@ -55,6 +55,10 @@ pnpm test:android-plugin     # JUnit: the same rules on Android (after one `pnpm
 pnpm e2e -- phone-backup     # the Phone backup screen with the fake phone
 ```
 
+CI runs the iOS tests in their own `ios-plugin` workflow, only when the plugin's iOS code changes.
+It doesn't block `ci`: macOS runners are often unavailable. Run it by hand from the Actions tab
+(workflow_dispatch) when needed.
+
 ### Checklist on real devices
 
 Run it on an iPhone, an iPad and an Android phone before a release.
