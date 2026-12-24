@@ -4,10 +4,12 @@ import {
   initI18n,
   PhoneBackupProvider,
   useCalendarDeviceSession,
+  useHomy,
   usePhoneBackupSession,
+  useRememberRemote,
 } from "@homy/core";
 import { RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { Toaster } from "@/components/ui/sonner";
@@ -16,6 +18,7 @@ import { initialLanguage, saveLanguage } from "@/lib/language";
 import { initTheme } from "@/lib/theme";
 import { detectCalendarDevice } from "@/platform/calendar-device";
 import { detectPhone } from "@/platform/phone-backup";
+import { detectRemote, watchNetwork } from "@/platform/remote";
 import { webStorage } from "@/platform/storage";
 import { router } from "@/router";
 import "./index.css";
@@ -43,6 +46,16 @@ function CalendarDeviceSession() {
   return null;
 }
 
+const remote = detectRemote();
+
+/** Keeps the server's pairing code, and switches between its address and tunnel as needed. */
+function RemoteSession() {
+  const { session } = useHomy();
+  useRememberRemote(!!remote);
+  useEffect(() => watchNetwork(session, remote), [session]);
+  return null;
+}
+
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("missing #root");
 const root = createRoot(rootEl);
@@ -50,7 +63,8 @@ void Promise.all([detectPhone(), detectCalendarDevice()]).then(([phone, calendar
   root.render(
     <StrictMode>
       <I18nextProvider i18n={i18n}>
-        <HomyProvider storage={webStorage} defaultServerUrl={defaultServer}>
+        <HomyProvider storage={webStorage} defaultServerUrl={defaultServer} remote={remote}>
+          <RemoteSession />
           <PhoneBackupProvider adapter={phone}>
             <CalendarDeviceProvider adapter={calendarDevice}>
               <PhoneSession />

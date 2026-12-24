@@ -51,6 +51,7 @@ mod photo_insights;
 mod photo_sync;
 mod photos;
 mod portability;
+mod remote;
 mod shared_spaces;
 mod shopping;
 mod spaces;

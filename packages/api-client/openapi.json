@@ -7501,6 +7501,87 @@
         }
       }
     },
+    "/api/instance/remote": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "remote_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteOverview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "update_remote_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRemoteSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/remote/check": {
+      "post": {
+        "tags": [
+          "instance"
+        ],
+        "summary": "Try the public address from the server: resolve it, connect to it, and see a request of this\nserver's come back.",
+        "operationId": "check_remote",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteCheck"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/instance/settings": {
       "get": {
         "tags": [
@@ -10993,6 +11074,86 @@
             }
           }
         }
+      }
+    },
+    "/api/remote/connect-info": {
+      "get": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "The public address and pairing code, so an app signed in at home keeps working away from it.",
+        "operationId": "connect_info",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/remote/echo/{nonce}": {
+      "get": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Answers 200 for a check this server is running, so it knows the request reached it.",
+        "operationId": "echo",
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/remote/tls-ask": {
+      "get": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "For a reverse proxy issuing certificates on demand (Caddy `on_demand_tls`): 200 only for the\ndomain of the public address.",
+        "operationId": "tls_ask",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "security": []
       }
     },
     "/api/scans": {
@@ -15243,6 +15404,36 @@
           "review"
         ]
       },
+      "CheckStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "failed",
+          "skipped"
+        ]
+      },
+      "CheckStep": {
+        "type": "object",
+        "description": "One step of a check: `dns` (the domain resolves), `https` (a secure connection opens) and\n`homy` (the request reaches this Homy, not another server).",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          }
+        }
+      },
       "Chore": {
         "type": "object",
         "required": [
@@ -15515,6 +15706,25 @@
           "waiting_bytes": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ConnectInfo": {
+        "type": "object",
+        "description": "What the apps need to reach Homy from anywhere.",
+        "properties": {
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ticket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tunnel's pairing code, while the tunnel is on."
           }
         }
       },
@@ -23748,6 +23958,15 @@
           }
         }
       },
+      "RelayMode": {
+        "type": "string",
+        "description": "Which relays the tunnel uses.",
+        "enum": [
+          "default",
+          "custom",
+          "disabled"
+        ]
+      },
       "RemoteAddressBook": {
         "type": "object",
         "description": "An address book of a connected account, and the Homy book it was added as.",
@@ -23805,6 +24024,88 @@
             "type": "string"
           },
           "writable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RemoteCheck": {
+        "type": "object",
+        "required": [
+          "steps"
+        ],
+        "properties": {
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckStep"
+            }
+          }
+        }
+      },
+      "RemoteOverview": {
+        "type": "object",
+        "description": "The settings, the tunnel as it runs, and what the setup guides need.",
+        "required": [
+          "settings",
+          "tunnel",
+          "port",
+          "max_request_bytes"
+        ],
+        "properties": {
+          "max_request_bytes": {
+            "type": "integer",
+            "description": "Largest request a reverse proxy must let through (a video), in bytes.",
+            "minimum": 0
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The port Homy listens on, for a reverse proxy.",
+            "minimum": 0
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RemoteSettings"
+          },
+          "tunnel": {
+            "$ref": "#/components/schemas/TunnelStatus"
+          }
+        }
+      },
+      "RemoteSettings": {
+        "type": "object",
+        "required": [
+          "public_url_from_env",
+          "tunnel_enabled",
+          "relay_mode"
+        ],
+        "properties": {
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`https://homy.example.org`, without a trailing slash."
+          },
+          "public_url_from_env": {
+            "type": "boolean",
+            "description": "The public address comes from `HOMY_PUBLIC_URL`, not from these settings."
+          },
+          "relay_mode": {
+            "$ref": "#/components/schemas/RelayMode"
+          },
+          "relay_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tunnel_enabled": {
             "type": "boolean"
           }
         }
@@ -25839,6 +26140,58 @@
           }
         }
       },
+      "TunnelStatus": {
+        "type": "object",
+        "description": "The tunnel as it runs now.",
+        "required": [
+          "running",
+          "relay_connected",
+          "direct_addresses"
+        ],
+        "properties": {
+          "direct_addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses the apps can reach the server at directly."
+          },
+          "endpoint_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's endpoint id (its public key); stays the same across restarts."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it isn't running or the relay isn't connected."
+          },
+          "relay_connected": {
+            "type": "boolean"
+          },
+          "relay_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The relay the server keeps a connection to, if any."
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "ticket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pairing code the apps use."
+          }
+        }
+      },
       "UncategorizedSpending": {
         "type": "object",
         "required": [
@@ -27148,6 +27501,40 @@
               "null"
             ],
             "description": "Only for children."
+          }
+        }
+      },
+      "UpdateRemoteSettings": {
+        "type": "object",
+        "description": "A partial change. `null` clears a value, which then follows the environment again.",
+        "properties": {
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "relay_mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RelayMode"
+              }
+            ]
+          },
+          "relay_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tunnel_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },

@@ -135,11 +135,16 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         config.storage_roots.clone(),
     );
     let bind = config.bind;
+    let remote = Arc::new(homy_api::remote::Remote::new(
+        config.remote.clone(),
+        config.data_dir.clone(),
+    ));
     let state = AppState {
         db,
         config: Arc::new(config),
         storage,
         models: Arc::new(models),
+        remote,
     };
     // Scans stored before they carried text get it, in the background.
     if let Err(e) =
@@ -162,7 +167,10 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     ];
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");
-    let served = axum::serve(listener, app(state))
+    let router = app(state.clone());
+    // Remote access: the admin's public address, and the tunnel when it is on.
+    homy_api::routes::remote::start(&state).await;
+    let served = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
     // Stop the background work, close connections, then stop the built-in database (dropping

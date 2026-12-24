@@ -46,6 +46,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { ModelsPanel } from "./admin-models";
+import { RemoteAccessPanel } from "./admin-remote";
 
 /** The installation admin area: households, users and settings. Admins only. */
 export function AdminPage() {
@@ -60,7 +61,7 @@ export function AdminPage() {
       </div>
       <Tabs defaultValue="households" className="min-w-0 gap-4">
         <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
-          {(["households", "users", "models", "settings"] as const).map((k) => (
+          {(["households", "users", "models", "remote", "settings"] as const).map((k) => (
             <TabsTrigger key={k} value={k} className="shrink-0">
               {t(`admin.${k}`)}
             </TabsTrigger>
@@ -74,6 +75,9 @@ export function AdminPage() {
         </TabsContent>
         <TabsContent value="models">
           <ModelsPanel />
+        </TabsContent>
+        <TabsContent value="remote">
+          <RemoteAccessPanel />
         </TabsContent>
         <TabsContent value="settings" className="grid gap-4">
           <AboutPanel />

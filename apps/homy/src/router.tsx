@@ -35,7 +35,8 @@ import { TodayPage } from "@/routes/today";
 /** Requires a server and a session; otherwise routes to /connect or /login. */
 function Protected() {
   const hydrated = useSession((s) => s.hydrated);
-  const server = useSession((s) => s.serverUrl);
+  // Paired by code only, the app reaches the server through its tunnel.
+  const server = useSession((s) => s.serverUrl ?? s.remoteTicket);
   const token = useSession((s) => s.token);
   if (!hydrated) return null;
   if (!server) return <Navigate to="/connect" />;

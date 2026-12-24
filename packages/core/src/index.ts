@@ -33,6 +33,7 @@ export * from "./hooks/instance";
 export { keys } from "./hooks/keys";
 export * from "./hooks/mailboxes";
 export * from "./hooks/members";
+export * from "./hooks/remote";
 export * from "./hooks/storage";
 export * from "./hooks/today";
 export * from "./i18n";

@@ -2,13 +2,16 @@ import { type ApiClient, createApiClient } from "@homy/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
-import { createSessionStore, type SessionStore } from "./session";
+import { connectRemote, type RemoteAdapter } from "./hooks/remote";
+import { baseUrl, createSessionStore, type SessionStore } from "./session";
 import type { KeyValueStorage } from "./storage";
 
 interface HomyContextValue {
   api: ApiClient;
   session: SessionStore;
   queryClient: QueryClient;
+  /** Opens the server's tunnel (desktop and mobile apps); absent in a browser. */
+  remote?: RemoteAdapter;
 }
 
 const HomyContext = createContext<HomyContextValue | null>(null);
@@ -18,10 +21,18 @@ export interface HomyProviderProps {
   /** Server URL used until the user picks one (e.g. the dev server). */
   defaultServerUrl?: string;
   fetch?: typeof globalThis.fetch;
+  /** Opens the server's tunnel, so the app reaches it away from home. */
+  remote?: RemoteAdapter;
   children: ReactNode;
 }
 
-export function HomyProvider({ storage, defaultServerUrl, fetch, children }: HomyProviderProps) {
+export function HomyProvider({
+  storage,
+  defaultServerUrl,
+  fetch,
+  remote,
+  children,
+}: HomyProviderProps) {
   const [session] = useState(() =>
     createSessionStore(storage, { serverUrl: defaultServerUrl ?? null }),
   );
@@ -36,11 +47,14 @@ export function HomyProvider({ storage, defaultServerUrl, fetch, children }: Hom
         },
       }),
   );
-  const serverUrl = useStore(session, (s) => s.serverUrl);
+  const serverUrl = useStore(session, baseUrl);
 
   useEffect(() => {
-    void session.getState().hydrate();
-  }, [session]);
+    void session
+      .getState()
+      .hydrate()
+      .then(() => connectRemote(session, remote));
+  }, [session, remote]);
 
   const api = useMemo(
     () =>
@@ -59,7 +73,10 @@ export function HomyProvider({ storage, defaultServerUrl, fetch, children }: Hom
     [serverUrl, fetch, session, queryClient],
   );
 
-  const value = useMemo(() => ({ api, session, queryClient }), [api, session, queryClient]);
+  const value = useMemo(
+    () => ({ api, session, queryClient, remote }),
+    [api, session, queryClient, remote],
+  );
   return (
     <HomyContext.Provider value={value}>
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

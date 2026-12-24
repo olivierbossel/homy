@@ -1,0 +1,20 @@
+[package]
+name = "homy-tunnel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Homy over iroh: the server's endpoint and the apps' dialer"
+
+[dependencies]
+iroh = "1.7"
+tokio = { version = "1", features = ["net", "io-util", "rt", "sync", "macros", "time"] }
+tracing = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+data-encoding = "2"
+thiserror = "2"
+
+# Tested from homy-api's integration tests (one test binary for the workspace).
+[lib]
+test = false
+doctest = false

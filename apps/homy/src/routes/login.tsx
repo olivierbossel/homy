@@ -13,7 +13,9 @@ export function LoginPage() {
   const { t } = useTranslation();
   const login = useLogin();
   const navigate = useNavigate();
-  const server = useSession((s) => s.serverUrl);
+  const server = useSession(
+    (s) => s.serverUrl ?? (s.remoteTicket ? t("remote.connect.viaTunnel") : null),
+  );
   const [form, setForm] = useState<LoginForm>({ email: "", password: "" });
   const [issues, setIssues] = useState<Record<string, string>>({});
 

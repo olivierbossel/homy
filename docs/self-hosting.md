@@ -138,17 +138,53 @@ On a server without internet access, put the model files somewhere the server ca
 
 ## HTTPS and remote access
 
-Use HTTPS for anything reachable outside your home network. You also need it for WhatsApp's
-Business API and for phones away from home. The options:
+**Installation → Remote access** shows how members reach Homy right now, sets everything below,
+and checks that it works. At home, the apps and browsers reach the server on your network with
+nothing to set up. Away from home there are two ways, and you can use both.
 
-- **Built-in Caddy:** point a domain at your server, set `HOMY_DOMAIN=homy.example.org` in
-  `.env`, open ports 80 and 443, and run `docker compose --profile https up -d`. Certificates
-  are automatic.
-- **Your own reverse proxy** (Traefik, nginx, Nginx Proxy Manager, a Synology reverse proxy):
-  forward to `http://<server>:8787`. Allow request bodies of at least `HOMY_MAX_VIDEO_MB`
-  (1 GB by default) for videos, or `HOMY_MAX_UPLOAD_MB` (50 MB) if you don't add videos.
-- **Without opening ports:** use Tailscale (with Tailscale Funnel for WhatsApp) or a Cloudflare
-  Tunnel.
+### Homy apps from anywhere: the built-in tunnel
+
+Turn on the tunnel (or set `HOMY_REMOTE_TUNNEL=on`). The server then runs an
+[iroh](https://www.iroh.computer) endpoint, and the desktop and mobile apps reach it from
+anywhere: directly when they can (even through most routers), through a relay otherwise. You don't
+open ports or set up a domain.
+
+- **Pairing:** apps signed in at home learn the pairing code by themselves and use it once they
+  leave your network. To connect a new app from outside, scan or paste the pairing code shown in
+  Remote access on the app's Connect screen.
+- **Relays:** by default, the free public relays run by n0, the makers of iroh. They pass
+  traffic along only when a direct connection fails. Traffic is end-to-end encrypted between the
+  app and your server, so a relay can't read it. They are shared and limited in bandwidth: for
+  heavy use, run your own [`iroh-relay`](https://github.com/n0-computer/iroh/tree/main/iroh-relay)
+  and enter its address (or set `HOMY_IROH_RELAY=https://relay.example.org`). "No relay"
+  (`HOMY_IROH_RELAY=off`) keeps everything off third parties: apps then reach Homy only on your
+  network or through a port you open.
+- **Limits:** browsers can't use the tunnel. Phone backup through it runs while the app is open;
+  in the background, it needs your home network or a domain.
+- The tunnel's key is `iroh.key` in `HOMY_DATA_DIR` (backups include it), so the pairing code
+  stays the same across restarts.
+
+### Browsers and other services: your own domain
+
+Point a domain at your server, put HTTPS in front of Homy, and enter the domain in Remote access
+(or set `HOMY_PUBLIC_URL`). Homy uses it for sign-in redirects (Google, Microsoft), invitation
+links and calendar subscriptions. You need it for browsers away from home, the WhatsApp channel,
+and agents outside your home through MCP. **Check** calls the address from the server: it tells
+you whether the DNS record, the HTTPS connection or the proxy is what's missing.
+
+- **nginx:** Remote access writes the server block for your domain (`client_max_body_size` for
+  videos and imports, streaming, forwarded headers). Get a certificate with
+  `certbot certonly --nginx -d <domain>`, save the block in `sites-available`, enable it and
+  reload nginx. If nginx runs on another machine, forward to `http://<server>:8787`.
+- **Built-in Caddy:** open ports 80 and 443, run `docker compose --profile https up -d`, and
+  either set `HOMY_DOMAIN=homy.example.org` in `.env` or just enter the domain in Remote access:
+  Caddy gets a certificate on demand, and Homy allows it only for that domain
+  (`/api/remote/tls-ask`).
+- **Another reverse proxy** (Traefik, Nginx Proxy Manager, a Synology reverse proxy): forward to
+  `http://<server>:8787`. Allow request bodies of at least `HOMY_MAX_VIDEO_MB` (1 GB by default),
+  or `HOMY_MAX_UPLOAD_MB` (50 MB) if you don't add videos.
+- **Without opening ports:** a Cloudflare Tunnel, or Tailscale Funnel, gives Homy a public HTTPS
+  address. Then enter that address in Remote access.
 
 ## Telegram and WhatsApp
 
@@ -191,7 +227,8 @@ holds the linked devices' keys: back it up like a secret, or households link the
 
 - **Browser:** open your Homy address.
 - **Desktop (macOS, Windows, Linux) and mobile (iOS, Android):** build them from `apps/homy`
-  (see `apps/homy/MOBILE.md`). On first launch, enter your Homy address.
+  (see `apps/homy/MOBILE.md`). On first launch, enter your Homy address, or the pairing
+  code from Installation → Remote access to reach it from anywhere.
 - **Telegram and WhatsApp:** see [channels.md](channels.md).
 - **Other agents** (Claude Desktop, OpenClaw…): create a token in **Settings → Agents & API
   tokens** and connect to `https://<your-homy>/mcp`.
@@ -454,6 +491,10 @@ Each release is tested against databases made by every earlier release.
 | `HOMY_ALLOWED_ORIGINS` | the app origins | Extra origins allowed to call the API (CORS). |
 | `HOMY_ALLOW_SIGNUP` | `false` | Allow registration without an invite, until an admin sets it in **Installation**. |
 | `HOMY_ADMIN_EMAILS` | none | Comma-separated emails made installation admins when they register or sign in. |
+| `HOMY_PUBLIC_URL` | the request's origin | Where people reach Homy, until an admin sets it in **Installation → Remote access** (see [HTTPS and remote access](#https-and-remote-access)). |
+| `HOMY_DOMAIN` | none | The domain the built-in Caddy gets a certificate for (`https` profile). |
+| `HOMY_REMOTE_TUNNEL` | off | `on`: the built-in tunnel for the Homy apps, until an admin sets it. |
+| `HOMY_IROH_RELAY` | n0's free relays | The tunnel's relay: `off` for none, or your `iroh-relay` address. |
 | `HOMY_MAX_UPLOAD_MB` | `50` | Largest upload. |
 | `HOMY_MAX_VIDEO_MB` | `1024` | Largest video added to Photos. |
 | `HOMY_MAX_IMPORT_MB` | `20480` | Largest `.homy` archive a member imports (Settings → Your data). |

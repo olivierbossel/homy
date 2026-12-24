@@ -69,7 +69,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 /// Where answer links in invitation emails point: `HOMY_PUBLIC_URL`, else this request's origin.
 fn base_url(s: &AppState, headers: &HeaderMap) -> String {
-    s.config.public_url.clone().unwrap_or_else(|| {
+    s.public_url().unwrap_or_else(|| {
         let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
         let proto = get("x-forwarded-proto").unwrap_or("http");
         let host = get("x-forwarded-host")
@@ -500,8 +500,8 @@ async fn oauth_start(
     Json(mut input): Json<OAuthStart>,
 ) -> Result<Json<OAuthUrl>> {
     // The address registered with Google and Microsoft, when the server knows it.
-    if let Some(public) = &s.config.public_url {
-        input.server_url = public.clone();
+    if let Some(public) = s.public_url() {
+        input.server_url = public;
     }
     let url = providers::oauth_start(
         &s.db,

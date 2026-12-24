@@ -40,8 +40,8 @@ pub struct Config {
     /// `HOMY_JOB_RETRY_SECS`: how long a failed job waits before its first retry (default 30);
     /// each next retry waits twice as long, up to an hour.
     pub job_retry: std::time::Duration,
-    /// `HOMY_PUBLIC_URL`: the address people reach Homy at, for sign-in redirects (Google,
-    /// Microsoft). Unset: the request's own origin.
+    /// `HOMY_PUBLIC_URL` only. Use `AppState::public_url()`: an admin may set another address
+    /// in Installation → Remote access.
     pub public_url: Option<String>,
     /// External calendar providers: Google and Microsoft OAuth clients
     /// (`HOMY_GOOGLE_CLIENT_ID`/`_SECRET`, `HOMY_MICROSOFT_CLIENT_ID`/`_SECRET`).
@@ -49,6 +49,10 @@ pub struct Config {
     /// `HOMY_SMTP_URL` and `HOMY_SMTP_FROM`: the mail server for calendar invitations. Unset:
     /// no email is sent.
     pub mail: Option<homy_core::mail::Mailer>,
+    /// Remote access defaults until an admin chooses: `HOMY_PUBLIC_URL`, `HOMY_REMOTE_TUNNEL=on`
+    /// (the built-in tunnel for the apps) and `HOMY_IROH_RELAY` (`off`, or a relay URL; unset:
+    /// n0's free public relays).
+    pub remote: homy_core::remote::RemoteDefaults,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -204,6 +208,21 @@ impl Config {
             },
             model_catalog: non_empty("HOMY_MODEL_CATALOG").map(PathBuf::from),
             job_retry: std::time::Duration::from_secs(job_retry_secs),
+            remote: homy_core::remote::RemoteDefaults {
+                public_url: non_empty("HOMY_PUBLIC_URL")
+                    .map(|u| u.trim_end_matches('/').to_string()),
+                tunnel_enabled: matches!(
+                    get("HOMY_REMOTE_TUNNEL").as_deref().map(str::trim),
+                    Some("on" | "true" | "1")
+                ),
+                relay_mode: match non_empty("HOMY_IROH_RELAY").as_deref() {
+                    None => homy_core::remote::RelayMode::Default,
+                    Some("off" | "none" | "disabled") => homy_core::remote::RelayMode::Disabled,
+                    Some(_) => homy_core::remote::RelayMode::Custom,
+                },
+                relay_url: non_empty("HOMY_IROH_RELAY")
+                    .filter(|v| !matches!(v.as_str(), "off" | "none" | "disabled")),
+            },
             public_url: non_empty("HOMY_PUBLIC_URL").map(|u| u.trim_end_matches('/').to_string()),
         })
     }

@@ -56,7 +56,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 /// This server's address as the browser sees it: `HOMY_PUBLIC_URL`, else the request's origin.
 pub fn server_base(s: &AppState, headers: &HeaderMap) -> String {
-    let base = s.config.public_url.clone().unwrap_or_else(|| {
+    let base = s.public_url().unwrap_or_else(|| {
         let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
         let proto = get("x-forwarded-proto").unwrap_or("http");
         let host = get("x-forwarded-host")

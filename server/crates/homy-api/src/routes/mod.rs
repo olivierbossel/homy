@@ -15,6 +15,7 @@ pub mod instance;
 pub mod mailboxes;
 pub mod members;
 pub mod portability;
+pub mod remote;
 pub mod spaces;
 pub mod storage;
 pub mod upload;

@@ -4,6 +4,7 @@ import { isoDay } from "../format";
 import { useCurrentHousehold } from "../hooks/households";
 import { useIsGuest } from "../hooks/members";
 import { useApi, useSession } from "../provider";
+import { baseUrl } from "../session";
 import type { Space, SpaceFilter } from "../spaces";
 import { useAppEnabled } from "./index";
 
@@ -225,7 +226,7 @@ export function useAttachMotion() {
 export function useVideoUrl(id: string | null) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
-  const server = useSession((s) => s.serverUrl) ?? "";
+  const server = useSession(baseUrl) ?? "";
   return useQuery({
     queryKey: ["photos", hid, "stream", id],
     enabled: !!id,

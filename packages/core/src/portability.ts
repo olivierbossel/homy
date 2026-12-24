@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { keys } from "./hooks/keys";
 import { useApi, useSession } from "./provider";
+import { baseUrl } from "./session";
 
 /** An export of a member's data (a `.homy` archive kept 7 days). */
 export type DataExport = Schemas["DataExport"];
@@ -84,7 +85,7 @@ export function useDeleteExport() {
 
 /** The download link of a ready export: a plain link, so the archive is saved as it comes. */
 export function useExportLink() {
-  const server = useSession((s) => s.serverUrl) ?? "";
+  const server = useSession(baseUrl) ?? "";
   return (e: DataExport) =>
     `${server}/api/portability/exports/${e.id}/download?key=${encodeURIComponent(e.download_key)}`;
 }

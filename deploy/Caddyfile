@@ -1,4 +1,22 @@
+{
+	# Certificates on demand for the domain set in Installation → Remote access: Homy answers
+	# 200 only for that domain, so nobody can make Caddy request others.
+	on_demand_tls {
+		ask http://homy:8787/api/remote/tls-ask
+	}
+}
+
+# The domain from .env (HOMY_DOMAIN), when set.
 {$HOMY_DOMAIN:localhost} {
+	encode zstd gzip
+	reverse_proxy homy:8787
+}
+
+# Any other name: the domain set in Homy.
+https:// {
+	tls {
+		on_demand
+	}
 	encode zstd gzip
 	reverse_proxy homy:8787
 }

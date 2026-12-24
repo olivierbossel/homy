@@ -26,6 +26,7 @@ pub mod money;
 pub mod places;
 pub mod portable;
 pub mod reader;
+pub mod remote;
 pub mod scan;
 pub mod secret;
 pub mod spaces;

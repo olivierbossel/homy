@@ -3,6 +3,7 @@
 pub mod backup;
 pub mod config;
 pub mod extract;
+pub mod remote;
 pub mod routes;
 pub mod state;
 #[cfg(feature = "embed-web")]
@@ -71,6 +72,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::channels::router())
         .merge(routes::mailboxes::router())
         .merge(routes::connections::router())
+        .merge(routes::remote::router())
 }
 
 fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
@@ -172,12 +174,16 @@ pub fn app(state: AppState) -> Router {
         None if web::available() => router.fallback(web::serve),
         None => router.fallback(not_found),
     };
-    router
+    let remote = state.remote.clone();
+    let router = router
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             cache_control,
         ))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
-        .with_state(state)
+        .with_state(state);
+    // The tunnel serves the same app to the Homy apps away from home.
+    remote.set_router(router.clone());
+    router
 }

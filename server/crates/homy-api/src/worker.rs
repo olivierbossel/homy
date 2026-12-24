@@ -261,7 +261,7 @@ pub fn worker(state: &AppState) -> Worker {
                     let base = job.payload["base_url"]
                         .as_str()
                         .map(str::to_string)
-                        .or_else(|| s.config.public_url.clone());
+                        .or_else(|| s.public_url());
                     homy_core::calendar::scheduling::send_invites(
                         &s.db,
                         s.config.mail.as_ref(),

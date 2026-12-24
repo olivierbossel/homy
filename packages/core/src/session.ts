@@ -8,6 +8,10 @@ export interface SessionState {
   serverUrl: string | null;
   token: string | null;
   householdId: string | null;
+  /** Pairing code of the server's tunnel, to reach it from anywhere (desktop and mobile apps). */
+  remoteTicket: string | null;
+  /** Loopback address of the open tunnel, used instead of `serverUrl` while set. Not saved. */
+  tunnelUrl: string | null;
   hydrated: boolean;
 }
 
@@ -16,7 +20,14 @@ export interface SessionActions {
   setServerUrl(url: string): void;
   signIn(token: string): void;
   setHousehold(id: string | null): void;
+  setRemoteTicket(ticket: string | null): void;
+  setTunnelUrl(url: string | null): void;
   signOut(): void;
+}
+
+/** The address requests go to: the tunnel while it is open, else the server's. */
+export function baseUrl(s: Pick<SessionState, "serverUrl" | "tunnelUrl">): string | null {
+  return s.tunnelUrl ?? s.serverUrl;
 }
 
 export type SessionStore = ReturnType<typeof createSessionStore>;
@@ -30,13 +41,15 @@ export function normalizeServerUrl(input: string): string {
 export function createSessionStore(storage: KeyValueStorage, defaults: Partial<SessionState> = {}) {
   const store = createStore<SessionState & SessionActions>()((set, get) => {
     const persist = () => {
-      const { serverUrl, token, householdId } = get();
-      void storage.setItem(KEY, JSON.stringify({ serverUrl, token, householdId }));
+      const { serverUrl, token, householdId, remoteTicket } = get();
+      void storage.setItem(KEY, JSON.stringify({ serverUrl, token, householdId, remoteTicket }));
     };
     return {
       serverUrl: defaults.serverUrl ?? null,
       token: null,
       householdId: null,
+      remoteTicket: null,
+      tunnelUrl: null,
       hydrated: false,
       async hydrate() {
         try {
@@ -47,6 +60,7 @@ export function createSessionStore(storage: KeyValueStorage, defaults: Partial<S
               serverUrl: saved.serverUrl ?? get().serverUrl,
               token: saved.token ?? null,
               householdId: saved.householdId ?? null,
+              remoteTicket: saved.remoteTicket ?? null,
             });
           }
         } finally {
@@ -56,6 +70,13 @@ export function createSessionStore(storage: KeyValueStorage, defaults: Partial<S
       setServerUrl(url) {
         set({ serverUrl: normalizeServerUrl(url) });
         persist();
+      },
+      setRemoteTicket(remoteTicket) {
+        set({ remoteTicket });
+        persist();
+      },
+      setTunnelUrl(tunnelUrl) {
+        set({ tunnelUrl });
       },
       signIn(token) {
         set({ token });

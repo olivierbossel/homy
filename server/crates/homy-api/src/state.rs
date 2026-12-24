@@ -11,4 +11,13 @@ pub struct AppState {
     pub storage: Stores,
     /// Models downloaded to this server, and their runtime.
     pub models: Arc<homy_core::models::Models>,
+    /// Remote access: the public address in use and the built-in tunnel.
+    pub remote: Arc<crate::remote::Remote>,
+}
+
+impl AppState {
+    /// The address people reach Homy at (set by an admin, else `HOMY_PUBLIC_URL`).
+    pub fn public_url(&self) -> Option<String> {
+        self.remote.public_url()
+    }
 }

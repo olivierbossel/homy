@@ -67,11 +67,16 @@ pub fn state(db: PgPool, mut config: Config) -> AppState {
         config.data_dir.clone(),
         config.storage_roots.clone(),
     );
+    let remote = Arc::new(homy_api::remote::Remote::new(
+        config.remote.clone(),
+        config.data_dir.clone(),
+    ));
     AppState {
         db,
         config: Arc::new(config),
         storage,
         models: Arc::new(models),
+        remote,
     }
 }
 

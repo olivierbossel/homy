@@ -1,4 +1,5 @@
 import {
+  baseUrl,
   type RegisterForm,
   registerSchema,
   useRegister,
@@ -29,7 +30,7 @@ export function RegisterPage() {
     invite_code: "",
   });
   const [issues, setIssues] = useState<Partial<Record<Field, string>>>({});
-  const server = useSession((s) => s.serverUrl);
+  const server = useSession(baseUrl);
   const health = useServerHealth(server).data;
   const firstRun = health?.first_run ?? false;
   // Invite only: no household of one's own, the code is required.

@@ -1,7 +1,7 @@
 /** Query keys. Household-scoped keys include the household id so switching refetches. */
 export const keys = {
   me: ["me"] as const,
-  instance: (part: "settings" | "households" | "users" | "models" | "about") =>
+  instance: (part: "settings" | "households" | "users" | "models" | "about" | "remote") =>
     ["instance", part] as const,
   members: (hid: string | null) => ["households", hid, "members"] as const,
   tokens: (hid: string | null) => ["tokens", hid] as const,

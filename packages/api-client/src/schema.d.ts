@@ -2778,6 +2778,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instance/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["remote_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_remote_settings"];
+        trace?: never;
+    };
+    "/api/instance/remote/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try the public address from the server: resolve it, connect to it, and see a request of this
+         *     server's come back.
+         */
+        post: operations["check_remote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/instance/settings": {
         parameters: {
             query?: never;
@@ -4147,6 +4183,60 @@ export interface paths {
         put?: never;
         /** Parse a Swiss QR-bill payload (e.g. scanned by the phone camera). */
         post: operations["parse_qr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote/connect-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The public address and pairing code, so an app signed in at home keeps working away from it. */
+        get: operations["connect_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote/echo/{nonce}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Answers 200 for a check this server is running, so it knows the request reached it. */
+        get: operations["echo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remote/tls-ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * For a reverse proxy issuing certificates on demand (Caddy `on_demand_tls`): 200 only for the
+         *     domain of the public address.
+         */
+        get: operations["tls_ask"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5734,6 +5824,17 @@ export interface components {
          * @enum {string}
          */
         ChatFiling: "auto" | "review";
+        /** @enum {string} */
+        CheckStatus: "ok" | "failed" | "skipped";
+        /**
+         * @description One step of a check: `dns` (the domain resolves), `https` (a secure connection opens) and
+         *     `homy` (the request reaches this Homy, not another server).
+         */
+        CheckStep: {
+            detail?: string | null;
+            id: string;
+            status: components["schemas"]["CheckStatus"];
+        };
         Chore: {
             /**
              * Format: uuid
@@ -5856,6 +5957,12 @@ export interface components {
             waiting: number;
             /** Format: int64 */
             waiting_bytes: number;
+        };
+        /** @description What the apps need to reach Homy from anywhere. */
+        ConnectInfo: {
+            public_url?: string | null;
+            /** @description The tunnel's pairing code, while the tunnel is on. */
+            ticket?: string | null;
         };
         /** @description A connected account, as its member sees it. */
         Connection: {
@@ -8938,6 +9045,11 @@ export interface components {
             label?: string;
             name: string;
         };
+        /**
+         * @description Which relays the tunnel uses.
+         * @enum {string}
+         */
+        RelayMode: "default" | "custom" | "disabled";
         /** @description An address book of a connected account, and the Homy book it was added as. */
         RemoteAddressBook: {
             /**
@@ -8959,6 +9071,31 @@ export interface components {
             name: string;
             remote_id: string;
             writable: boolean;
+        };
+        RemoteCheck: {
+            public_url?: string | null;
+            steps: components["schemas"]["CheckStep"][];
+        };
+        /** @description The settings, the tunnel as it runs, and what the setup guides need. */
+        RemoteOverview: {
+            /** @description Largest request a reverse proxy must let through (a video), in bytes. */
+            max_request_bytes: number;
+            /**
+             * Format: int32
+             * @description The port Homy listens on, for a reverse proxy.
+             */
+            port: number;
+            settings: components["schemas"]["RemoteSettings"];
+            tunnel: components["schemas"]["TunnelStatus"];
+        };
+        RemoteSettings: {
+            /** @description `https://homy.example.org`, without a trailing slash. */
+            public_url?: string | null;
+            /** @description The public address comes from `HOMY_PUBLIC_URL`, not from these settings. */
+            public_url_from_env: boolean;
+            relay_mode: components["schemas"]["RelayMode"];
+            relay_url?: string | null;
+            tunnel_enabled: boolean;
         };
         RenameSpace: {
             name: string;
@@ -9709,6 +9846,21 @@ export interface components {
             /** @description Where its files are: storage names, `null` for the Homy server. */
             storages: (string | null)[];
         };
+        /** @description The tunnel as it runs now. */
+        TunnelStatus: {
+            /** @description Addresses the apps can reach the server at directly. */
+            direct_addresses: string[];
+            /** @description The server's endpoint id (its public key); stays the same across restarts. */
+            endpoint_id?: string | null;
+            /** @description Why it isn't running or the relay isn't connected. */
+            error?: string | null;
+            relay_connected: boolean;
+            /** @description The relay the server keeps a connection to, if any. */
+            relay_url?: string | null;
+            running: boolean;
+            /** @description The pairing code the apps use. */
+            ticket?: string | null;
+        };
         UncategorizedSpending: {
             account_name: string;
             /** Format: int64 */
@@ -10013,6 +10165,13 @@ export interface components {
             storage_quota_bytes?: number | null;
             /** @description Only for children. */
             uploads_need_approval?: boolean | null;
+        };
+        /** @description A partial change. `null` clears a value, which then follows the environment again. */
+        UpdateRemoteSettings: {
+            public_url?: string | null;
+            relay_mode?: null | components["schemas"]["RelayMode"];
+            relay_url?: string | null;
+            tunnel_enabled?: boolean | null;
         };
         /** @description A change to a page; absent fields stay as they are. */
         UpdateScanPage: {
@@ -15730,6 +15889,91 @@ export interface operations {
             };
         };
     };
+    remote_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteOverview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_remote_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRemoteSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteOverview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_remote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteCheck"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     instance_settings: {
         parameters: {
             query?: never;
@@ -18208,6 +18452,81 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["QrBill"];
                 };
+            };
+        };
+    };
+    connect_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectInfo"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    echo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nonce: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    tls_ask: {
+        parameters: {
+            query: {
+                domain: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
