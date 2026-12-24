@@ -48,8 +48,16 @@ try {
 if (/dev-(server|seed)\.mjs/.test(command)) {
   console.log(`Stopping the running dev server (pid ${running})…`);
   process.kill(running, "SIGTERM");
-  for (let i = 0; i < 60 && (await listening(API_PORT)); i++)
-    await new Promise((r) => setTimeout(r, 500));
+  // Wait for the whole process to exit: it holds the fakes' ports until its API has stopped.
+  const alive = () => {
+    try {
+      process.kill(running, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 60 && alive(); i++) await new Promise((r) => setTimeout(r, 500));
 }
 
 for (const [what, port] of [
