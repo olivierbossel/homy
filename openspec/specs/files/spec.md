@@ -8,23 +8,30 @@ TBD - created by archiving change files-view. Update Purpose after archive.
 ### Requirement: Files as folders
 The system SHALL show a member the household's files as folders laid out like connected storages:
 spaces first (`shared` for the Family space, then members by name, then `spaces/<name>` for shared
-spaces), then apps: `<space>/Photos/<album>/<sub-album…>` for photos filed in an album,
-`<space>/Photos/<year>/<month>` for other photos, `<space>/Documents/<folders…>` and
-`<space>/Inbox` for items not filed yet. In Photos, year and month folders SHALL come first,
-newest first, then albums by name. Only files in spaces the member may see, and in apps that are
-turned on, SHALL appear. Clashing names in one folder SHALL get ` (2)`, ` (3)`… Each folder SHALL
-show its file count and size, whether every file in it is encrypted, the storages its files are
-on, what it is (shared spaces, space, app, album, date or folder) and whether the member may
-change what is in it. Each file SHALL carry when it was added and last changed, and whether the
-member may change it.
+spaces), then in each space Photos, Documents, Files and the Inbox:
+`<space>/Photos/<album>/<sub-album…>` for photos filed in an album,
+`<space>/Photos/<year>/<month>` for other photos, `<space>/Documents/<folders…>`,
+`<space>/Files/<folders…>` for the Files area and `<space>/Inbox` for items not filed yet. Every
+space the member may see SHALL be listed with its apps and its Files area, and empty albums,
+Documents folders and Files folders SHALL be listed too. In Photos, year and month folders (and
+albums named like them) SHALL come first, newest first, then albums by name. Only files in spaces
+the member may see, and in apps that are turned on, SHALL appear. Clashing names in one folder
+SHALL get ` (2)`, ` (3)`… Each folder SHALL show its file count and size, whether every file in it
+is encrypted, the storages its files are on, what it is (shared spaces, space, app, album, date or
+folder) and whether the member may change what is in it. Each file SHALL carry when it was added
+and last changed, and whether the member may change it.
 
 #### Scenario: Browse to a month of photos
 - **WHEN** a member opens Files, then shared, Photos, the year and the month a photo was added
 - **THEN** the photo is listed with its size and the storage it is on
 
 #### Scenario: Browse an album
-- **WHEN** photos are filed in Trips by year and month
-- **THEN** `shared/Photos/Trips` lists its year folders, newest first, as date folders
+- **WHEN** photos are filed in Trips by year and month, and Trips also holds an empty album
+- **THEN** `shared/Photos/Trips` lists its year albums, newest first, then the empty album
+
+#### Scenario: Every space has its Files area
+- **WHEN** a member opens `shared` in a household with nothing in it yet
+- **THEN** Photos, Documents and Files are listed, and Files takes new things from them
 
 #### Scenario: Private spaces stay private
 - **WHEN** the owner opens Files
@@ -37,11 +44,11 @@ member may change it.
   space's editors may change them
 
 #### Scenario: Apps that are off
-- **WHEN** the household turns Documents off
-- **THEN** the Documents folders disappear from Files
+- **WHEN** the household turns Photos and Documents off
+- **THEN** their folders disappear from Files, and the Files area stays
 
 #### Scenario: Unknown folder
-- **WHEN** a member asks for a folder that holds nothing they can see, or a path with `..`
+- **WHEN** a member asks for a folder that isn't there or they can't see, or a path with `..`
 - **THEN** the API answers 404 or 400
 
 ### Requirement: Folder downloads
@@ -144,3 +151,222 @@ JPEG, PNG and WebP images up to 30 MB, only for files the member can see, and an
 #### Scenario: A document image
 - **WHEN** a member asks for the thumbnail of a PNG document they can see
 - **THEN** a JPEG is returned, and another member who can't see it gets 404
+
+### Requirement: Files area
+The system SHALL keep plain folders and files of any type in each space's Files area
+(`<space>/Files/…`), laid out the same way on connected storages. A member SHALL make folders and
+upload files there (whole folders too, their sub-folders made on the way) in spaces they edit.
+A member whose uploads need a guardian's approval SHALL NOT put Files items in another space.
+
+#### Scenario: A folder and an upload
+- **WHEN** a member makes `Plans` in `shared/Files` and uploads `notes.txt` into it
+- **THEN** `shared/Files/Plans/notes.txt` is listed and downloads as uploaded
+
+#### Scenario: A folder upload
+- **WHEN** a member uploads `Trip/day 1/plan.md` into `shared/Files`
+- **THEN** `Trip` and `day 1` are made and the file is in them
+
+#### Scenario: Read-only space
+- **WHEN** a member who only reads a space uploads or makes a folder there
+- **THEN** the API answers 403
+
+### Requirement: Changes made through Files
+The system SHALL let a member rename, move, copy and make folders anywhere in Files they may
+change, doing what the target folder stands for: in the Files area a plain file, in Documents a
+document, in Photos a photo (only images and videos). Within an app, a move SHALL be the app's own
+(a document changes folder, a photo its album, an album its parent). A copy SHALL be an
+independent item sharing the stored bytes; a photo copied into an album SHALL be added to it.
+A new folder SHALL be a Files folder, a Documents folder or an album by where it is made. Photos
+and Inbox files SHALL keep their names; albums and months SHALL stay in Photos; spaces and app
+folders SHALL NOT be moved, renamed or deleted; the Inbox SHALL only receive. Copying out of a
+space SHALL need only to see it; anything else SHALL need to edit it. Each answer SHALL list what
+was done (`from`, `to`, Trash items), so the page can undo it.
+
+#### Scenario: Into Documents and back
+- **WHEN** a member copies `shared/Files/notes.txt` into `shared/Documents`, then moves that
+  document into their own Files area
+- **THEN** the first makes a document titled `notes`, and the second removes it from Documents
+  and lists it as a plain file in their Files area with the same content
+
+#### Scenario: A photo into an album
+- **WHEN** a member moves a photo from its month folder into `shared/Photos/Trips`
+- **THEN** Trips becomes its album
+
+#### Scenario: Refused
+- **WHEN** a member moves an album to the Files area, puts a text file in an album, or renames a
+  photo
+- **THEN** the API answers 400 with the reason
+
+#### Scenario: A folder into itself
+- **WHEN** a member moves a folder into one of its own sub-folders
+- **THEN** the API answers 400
+
+### Requirement: Name clashes
+When names are already taken in the target folder, the system SHALL do nothing and list them
+unless the member chose what to do for all of them: keep both (the new one gets ` (2)`), replace
+(the one already there goes to the Trash) or skip.
+
+#### Scenario: Asked once
+- **WHEN** a member drags `a.txt` into a folder that has an `a.txt`
+- **THEN** a dialog lists `a.txt` and, with Keep both, the folder holds `a.txt` and `a (2).txt`
+
+### Requirement: Trash
+The system SHALL put what a member deletes from Files in the Trash instead of deleting it: Files
+items, and photos, documents, albums and Documents folders, which remember what they were. A
+member SHALL see the Trash of the spaces they edit, restore items where they were (or at the top
+of their app when that folder is gone), delete items for good and empty the Trash. Items SHALL be
+deleted for good after 30 days. Trashed items SHALL NOT be listed in Files.
+
+#### Scenario: Restore an album
+- **WHEN** a member deletes an album holding a photo, then restores it from the Trash
+- **THEN** the album is back with its photo
+
+#### Scenario: Undo
+- **WHEN** a member deletes a file and chooses Undo in the toast
+- **THEN** the file is back where it was
+
+#### Scenario: Someone else's Trash
+- **WHEN** a member who only reads a space asks to restore an item deleted there
+- **THEN** the API answers 403, and the item isn't in their Trash
+
+### Requirement: ZIP files
+The system SHALL pack files and folders into a ZIP file in a Files folder, and unpack a ZIP file of
+the Files area into a new folder next to it, skipping paths that leave it.
+
+#### Scenario: Pack and unpack
+- **WHEN** a member compresses `Trip` into `Trip.zip`, then extracts it
+- **THEN** `Trip (2)/Trip/day 1/` holds the same files
+
+### Requirement: File manager actions
+The Files page SHALL offer cut, copy, paste, rename, compress, extract, move to Trash and new
+folder in context menus (right click, long press) and in each pane's "…" menu, only where the
+member may do them; keys Cmd/Ctrl-C, -X, -V, F2, Delete or Cmd-Backspace, Cmd/Ctrl-Shift-N and
+Cmd/Ctrl-Z; drag and drop of items between panes and onto folders (Alt copies) and of files from
+the computer; an Upload menu for files and folders; a toast with Undo after each change; and a
+Trash view.
+
+#### Scenario: Copy and paste with the keyboard
+- **WHEN** a member selects a file, presses Cmd/Ctrl-C, opens another folder and presses
+  Cmd/Ctrl-V
+- **THEN** a copy is listed there
+
+#### Scenario: Drag between panes
+- **WHEN** a member drags a file from the first pane onto the second
+- **THEN** it moves to the second pane's folder
+
+#### Scenario: A read-only member
+- **WHEN** a member right-clicks a file in a space they only read
+- **THEN** the menu offers Copy but not Cut, Rename or Move to Trash, and there is no Upload button
+
+### Requirement: Search in Files
+The system SHALL let a member search Files by words: folders and files whose name holds every word,
+ignoring case and accents, and, when the Documents app is on, documents whose text matches. Only
+items the member may see SHALL be found. A search MAY be limited to a folder and to a kind of item
+(folder, image, video, audio, PDF, text, spreadsheet, archive, other). Each result SHALL show where
+it is, and documents found by their text SHALL say so.
+
+#### Scenario: Find by name
+- **WHEN** a member searches "ete" and a Files folder is named "Été 2026"
+- **THEN** the folder is found, with its location
+
+#### Scenario: Find a document by its text
+- **WHEN** a member searches a word that is only in the text of a document
+- **THEN** the document is found and marked as found in its text
+
+#### Scenario: Private items stay private
+- **WHEN** a member searches a word in the name of another member's private file
+- **THEN** that file is not found
+
+#### Scenario: Search a folder only
+- **WHEN** a member searches within `shared/Files`
+- **THEN** only items under that folder are found
+
+### Requirement: Favorites in Files
+The system SHALL let each member pin folders and files as favorites, shown at the top of the folder
+tree in the order they were pinned. A favorite SHALL follow its item when it is moved or renamed,
+and SHALL disappear while the item is in the Trash or the member can no longer see it. Favorites
+SHALL be each member's own.
+
+#### Scenario: A moved folder stays pinned
+- **WHEN** a member pins a Files folder, then moves it into another folder
+- **THEN** the favorite opens the folder at its new place
+
+#### Scenario: Pin a file
+- **WHEN** a member opens a pinned file from Favorites
+- **THEN** its folder opens with the file selected
+
+### Requirement: Recent files
+The system SHALL remember, for each member, the last 50 files they opened, downloaded or uploaded
+in Files, and list them newest first with where they are. A member SHALL only record files they
+may see.
+
+#### Scenario: An opened file is recent
+- **WHEN** a member opens a file in Quick Look, then opens Recents
+- **THEN** the file is listed first
+
+### Requirement: Share links
+The system SHALL let a member make a link to a file, an album, a Documents folder or a Files folder
+they see, that anyone holding it can open without an account. A link MAY expire, MAY ask for a
+password, and MAY forbid downloads (files are then only shown). The member SHALL be able to copy
+the link again and stop it; a household manager SHALL be able to see and stop every link. A link
+SHALL show only its item and what is inside it, as its creator sees it now: it SHALL stop working
+while the item is in the Trash, when its creator can no longer see it or leaves the household,
+when it expires and when it is stopped. A link made by a member whose uploads need approval SHALL
+work only once a guardian approves it.
+
+#### Scenario: Open a shared folder
+- **WHEN** a visitor opens a link to a folder
+- **THEN** they browse its files and sub-folders, and nothing outside it
+
+#### Scenario: A password first
+- **WHEN** a visitor opens a link with a password and gives a wrong one
+- **THEN** nothing is shown until they give the right one
+
+#### Scenario: Stopped
+- **WHEN** the member stops a link
+- **THEN** opening it says the link doesn't work
+
+#### Scenario: In the Trash
+- **WHEN** the shared item goes to the Trash
+- **THEN** the link stops working, and works again once the item is restored
+
+#### Scenario: A child's link
+- **WHEN** a child makes a link
+- **THEN** it doesn't work until a guardian approves it in Shared links
+
+#### Scenario: Downloads off
+- **WHEN** a link forbids downloads
+- **THEN** its files are shown but not downloaded, and its folders can't be downloaded as ZIP
+
+### Requirement: Files over WebDAV
+The system SHALL serve Files over WebDAV at `/dav/files/`, with the same paths, the same access and
+the same operations as the app, to members signing in with their email and an app password. A
+member SHALL list, read, upload, make folders, rename, move, copy and delete (to the Trash) what
+they could in the app, and SHALL be refused (403) what the app refuses. Saving over a Files-area
+file SHALL replace its content in place. Files desktops write for themselves (`._*`, `.DS_Store`,
+`Thumbs.db`, `desktop.ini`) SHALL NOT be stored. Guests SHALL be refused.
+
+#### Scenario: Mount and list
+- **WHEN** a member opens `/dav/files/shared/` with PROPFIND
+- **THEN** Photos, Documents and Files are listed as folders
+
+#### Scenario: Save a file
+- **WHEN** a member PUTs a file to `/dav/files/shared/Files/plan.txt`, then PUTs it again
+- **THEN** the Files area holds one `plan.txt` with the new content, and the Trash is empty
+
+#### Scenario: Read-only space
+- **WHEN** a member with read-only access to a space PUTs a file there
+- **THEN** the answer is 403
+
+#### Scenario: Private files
+- **WHEN** a member asks for another member's private folder
+- **THEN** the answer is 404
+
+### Requirement: Connect a computer
+The Files page SHALL show how to mount Files on a computer: the WebDAV address, the member's
+email, short instructions for Mac, Windows and Linux, and the member's app passwords, which the
+member SHALL be able to create (shown once) and revoke.
+
+#### Scenario: A new app password
+- **WHEN** a member creates an app password named after their laptop
+- **THEN** its secret is shown once, and the laptop is listed with the other app passwords
