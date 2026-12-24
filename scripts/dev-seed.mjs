@@ -1,7 +1,8 @@
 // `pnpm dev:seed`: rebuilds the development data from `dev/seed/` (git is the truth).
 // Drops and recreates the `homy_dev` database and `data-dev/`, starts the dev server, replays the
 // seed through the API, then keeps the server running (`--exit` stops it once seeded).
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import {
   API_PORT,
@@ -10,6 +11,7 @@ import {
   DEV_DB,
   FAKES_PORT,
   IMAP_PORT,
+  PID_FILE,
   SEED_FILE,
   SMTP_PORT,
 } from "../dev/seed/config.ts";
@@ -34,6 +36,22 @@ if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname)) {
   console.error(`Refusing to seed a database on ${url.hostname}: dev data stays on this computer.`);
   process.exit(1);
 }
+// A dev server already running (`pnpm server`, or an earlier `dev:seed`) is stopped: the seed
+// starts its own on the fresh database.
+const running = existsSync(PID_FILE) ? Number(readFileSync(PID_FILE, "utf8")) : 0;
+let command = "";
+try {
+  if (running) command = execFileSync("ps", ["-o", "command=", "-p", String(running)]).toString();
+} catch {
+  // Not running any more.
+}
+if (/dev-(server|seed)\.mjs/.test(command)) {
+  console.log(`Stopping the running dev server (pid ${running})…`);
+  process.kill(running, "SIGTERM");
+  for (let i = 0; i < 60 && (await listening(API_PORT)); i++)
+    await new Promise((r) => setTimeout(r, 500));
+}
+
 for (const [what, port] of [
   ["the dev API", API_PORT],
   ["the fakes", FAKES_PORT],
@@ -42,7 +60,7 @@ for (const [what, port] of [
 ])
   if (await listening(port)) {
     console.error(
-      `Port ${port} (${what}) is in use: stop \`pnpm dev:server\` or \`pnpm server\` first, ` +
+      `Port ${port} (${what}) is in use by a server that isn't the dev server (\`pnpm server:plain\`?): stop it first, ` +
         "or pick other ports with DEV_API_PORT, DEV_FAKES_PORT, DEV_IMAP_PORT, DEV_SMTP_PORT.",
     );
     process.exit(1);
@@ -99,6 +117,6 @@ if (!stopping) {
   if (exitAfter) stop(0);
   else
     console.log(
-      `\nThe dev API keeps running on ${API_URL} (Ctrl-C to stop; \`pnpm dev:server\` starts it again).`,
+      `\nThe dev API keeps running on ${API_URL} (Ctrl-C to stop; \`pnpm server\` starts it again).`,
     );
 }

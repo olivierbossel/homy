@@ -1,8 +1,8 @@
-// `pnpm dev:server`: the Homy API on the development data (database `homy_dev`, folder
-// `data-dev/`), with fake mail, Telegram and WhatsApp services instead of the real ones.
-// `pnpm dev:seed` fills it; see dev/README.md.
+// `pnpm server`: the Homy API on the development data (database `homy_dev`, folder `data-dev/`),
+// with fake mail, Telegram and WhatsApp services instead of the real ones. `pnpm dev:seed`
+// rebuilds that data; see dev/README.md. (`pnpm server:plain` runs the API on .env as is.)
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   API_PORT,
@@ -13,6 +13,7 @@ import {
   FAKES_PORT,
   IMAP_PORT,
   MAIL_PASSWORD,
+  PID_FILE,
   ROOT,
   SEED_FILE,
   SMTP_PORT,
@@ -148,6 +149,8 @@ export function startDevServer({ quiet = false } = {}) {
       },
     },
   );
+  writeFileSync(PID_FILE, String(process.pid));
+  child.on("exit", () => rmSync(PID_FILE, { force: true }));
   return { child, mail };
 }
 

@@ -1,5 +1,5 @@
 // Connected accounts: Olivier and Gisèle connect their mail (the fake IMAP/SMTP servers of
-// `pnpm dev:server`). Their bills and papers reach the Inbox like real mail does.
+// `pnpm server`). Their bills and papers reach the Inbox like real mail does.
 import { IMAP_PORT, MAIL_PASSWORD, SMTP_PORT } from "../config.ts";
 import type { Seed } from "../context.ts";
 import type { Row } from "../lib/api.ts";

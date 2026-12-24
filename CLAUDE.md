@@ -27,9 +27,10 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
 
 ## Commands
 - `docker compose up -d db` starts Postgres (pgvector) on :5433.
-- `pnpm dev:seed` rebuilds the development data (`homy_dev`, `data-dev/`, fake mail/Telegram/
-  WhatsApp) and keeps its API on :8787; `pnpm dev:server` runs it again later (see `dev/README.md`).
-- `pnpm server` runs the API on :8787 (database `homy`, `data/`); `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
+- `pnpm server` runs the API on :8787 on the development data (database `homy_dev`, `data-dev/`,
+  fake mail/Telegram/WhatsApp); `pnpm dev:seed` rebuilds that data from `dev/seed` and restarts it
+  (see `dev/README.md`). `pnpm server:plain` runs the API on `.env` as is (database `homy`, `data/`,
+  real services). `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
 - `pnpm server:lint`, `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Disk hygiene

@@ -9,6 +9,8 @@ export const DEV_DB = "homy_dev";
 export const DATA_DIR = join(ROOT, "data-dev");
 /** The seed day, so data relative to "today" stays put after a restart. */
 export const SEED_FILE = join(DATA_DIR, "seed.json");
+/** The running dev server's process, so `pnpm dev:seed` can stop it before rebuilding. */
+export const PID_FILE = join(DATA_DIR, "server.pid");
 /** What the fakes must remember across restarts (the linked WhatsApp, the outbox). */
 export const FAKES_FILE = join(DATA_DIR, "fakes.json");
 

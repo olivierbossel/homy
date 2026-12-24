@@ -1,4 +1,4 @@
-// Channels: the household's Telegram bot and WhatsApp (both fakes of `pnpm dev:server`), with
+// Channels: the household's Telegram bot and WhatsApp (both fakes of `pnpm server`), with
 // Sébastien's Telegram chat and Gisèle's WhatsApp chat linked the way members do it.
 import { createHmac } from "node:crypto";
 import { BRIDGE_SECRET, FAKES_URL } from "../config.ts";

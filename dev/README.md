@@ -8,7 +8,7 @@ rebuilt on any computer with one command. It is for development only. e2e tests 
 docker compose up -d db
 pnpm dev:seed      # rebuild homy_dev + data-dev/ from dev/seed, then keep the API running
 pnpm dev           # the app; sign in on http://127.0.0.1:8787
-pnpm dev:server    # later: the same API on the same data, without reseeding
+pnpm server        # later: the same API on the same data, without reseeding
 ```
 
 | Member | Email | Password | |
@@ -52,7 +52,7 @@ days" stay current. Reseed to bring everything up to date (`data-dev/seed.json` 
 
 ## Fake services
 
-`pnpm dev:server` (and `dev:seed`) start fakes next to the API (`scripts/fakes`, shared with e2e)
+`pnpm server` (and `dev:seed`) start fakes next to the API (`scripts/fakes`, shared with e2e)
 and point the server at them. The dev accounts use real-looking addresses, so nothing can reach
 the real services:
 
@@ -72,7 +72,7 @@ curl -X POST localhost:8781/fake/imap/deliver -H 'content-type: application/json
 ```
 
 Ports: `DEV_API_PORT` (8787), `DEV_FAKES_PORT` (8781), `DEV_IMAP_PORT` (8782), `DEV_SMTP_PORT`
-(8783). AI settings come from `.env`, like `pnpm server`.
+(8783). AI settings come from `.env`.
 
 ## Keeping it up to date
 
@@ -91,8 +91,9 @@ Changes made in the app are lost at the next seed. To keep something, add it to 
 ## Guards
 
 - The scripts only ever use the database `homy_dev`, on the Postgres in `DATABASE_URL`, which
-  must be on this computer. `pnpm server` keeps `homy` and `data/`, and e2e keeps `homy_e2e`.
-- `dev:seed` refuses to run while something listens on the dev ports. Stop `pnpm dev:server`
-  first.
+  must be on this computer. `pnpm server:plain` (the API on `.env` as is) keeps `homy` and
+  `data/`, and e2e keeps `homy_e2e`.
+- `dev:seed` stops a running `pnpm server` itself (it records its pid in `data-dev/server.pid`),
+  but refuses while another server holds the dev ports.
 - `data-dev/` is ignored by git, and `pnpm clean` leaves it alone.
 - Nothing in `dev/` is part of the server, the app or the Docker image.

@@ -1,4 +1,4 @@
-// What the fake IMAP server holds for each mailbox. `pnpm dev:server` loads it at start, in
+// What the fake IMAP server holds for each mailbox. `pnpm server` loads it at start, in
 // this order (UIDs follow it, so add new mail at the end of a list).
 
 import { atDate, dmy } from "./lib/dates.ts";

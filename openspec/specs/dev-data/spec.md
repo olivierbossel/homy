@@ -58,7 +58,7 @@ server SHALL keep that day across restarts.
 - **THEN** Gisèle's dentist appointment is 6 days later and the Commune de Pully invoice is due in 10 days
 
 ### Requirement: Fake services for development
-`pnpm dev:server` SHALL run the API with fake IMAP, SMTP, Telegram Bot API and WhatsApp bridge
+`pnpm server` SHALL run the API with fake IMAP, SMTP, Telegram Bot API and WhatsApp bridge
 services (the ones e2e uses). The mailboxes SHALL be filled from the dataset, and the SMTP outbox
 SHALL be readable at `/mail` on the fakes' HTTP port.
 
