@@ -107,6 +107,102 @@ fn tls_config() -> Arc<ClientConfig> {
     )
 }
 
+/// A plain connection only goes to this machine (`check_host`). Local servers such as Proton
+/// Mail Bridge offer STARTTLS with a certificate of their own: take it when offered, without
+/// checking the certificate, as the traffic never leaves the machine. A server that refuses
+/// STARTTLS stays plain.
+async fn local_starttls(
+    mut client: async_imap::Client<Conn>,
+    host: &str,
+) -> Result<async_imap::Client<Conn>, String> {
+    match client.run_command_and_check_ok("STARTTLS", None).await {
+        Ok(()) => {}
+        Err(async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_)) => {
+            return Ok(client);
+        }
+        Err(e) => return Err(err(e)),
+    }
+    let Conn::Plain(tcp) = client.into_inner() else {
+        return Err("STARTTLS on a secure connection".into());
+    };
+    let name = ServerName::try_from(host.to_string())
+        .map_err(|_| format!("{host} isn't a valid host name"))?;
+    let stream = TlsConnector::from(local_tls_config())
+        .connect(name, tcp)
+        .await
+        .map_err(|e| format!("secure connection to {host} failed: {e}"))?;
+    Ok(async_imap::Client::new(Conn::Tls(Box::new(stream))))
+}
+
+/// TLS that takes any certificate: only for servers on this machine.
+fn local_tls_config() -> Arc<ClientConfig> {
+    let provider = Arc::new(aws_lc_rs::default_provider());
+    let mut config = ClientConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .expect("aws-lc-rs supports the default versions")
+        .with_root_certificates(RootCertStore::empty())
+        .with_no_client_auth();
+    config
+        .dangerous()
+        .set_certificate_verifier(Arc::new(AnyCertificate(provider)));
+    Arc::new(config)
+}
+
+#[derive(Debug)]
+struct AnyCertificate(Arc<tokio_rustls::rustls::crypto::CryptoProvider>);
+
+impl tokio_rustls::rustls::client::danger::ServerCertVerifier for AnyCertificate {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &tokio_rustls::rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[tokio_rustls::rustls::pki_types::CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: tokio_rustls::rustls::pki_types::UnixTime,
+    ) -> Result<tokio_rustls::rustls::client::danger::ServerCertVerified, tokio_rustls::rustls::Error>
+    {
+        Ok(tokio_rustls::rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &tokio_rustls::rustls::pki_types::CertificateDer<'_>,
+        dss: &tokio_rustls::rustls::DigitallySignedStruct,
+    ) -> Result<
+        tokio_rustls::rustls::client::danger::HandshakeSignatureValid,
+        tokio_rustls::rustls::Error,
+    > {
+        tokio_rustls::rustls::crypto::verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.0.signature_verification_algorithms,
+        )
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &tokio_rustls::rustls::pki_types::CertificateDer<'_>,
+        dss: &tokio_rustls::rustls::DigitallySignedStruct,
+    ) -> Result<
+        tokio_rustls::rustls::client::danger::HandshakeSignatureValid,
+        tokio_rustls::rustls::Error,
+    > {
+        tokio_rustls::rustls::crypto::verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.0.signature_verification_algorithms,
+        )
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<tokio_rustls::rustls::SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
+    }
+}
+
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -138,6 +234,9 @@ pub async fn connect(
         .await
         .map_err(err)?
         .ok_or_else(|| format!("{host} closed the connection"))?;
+    if !tls {
+        client = local_starttls(client, host).await?;
+    }
     let session = match login {
         Login::Password { user, password } => client.login(user, password).await,
         Login::XOAuth2 { user, token } => {
@@ -338,6 +437,95 @@ pub async fn logout(mut session: Session) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio_rustls::rustls::{
+        ServerConfig,
+        pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer},
+    };
+
+    /// A local server like Proton Mail Bridge: STARTTLS (or not) with a self-signed
+    /// certificate. Answers whether the login came over TLS.
+    async fn local_server(starttls: bool) -> (u16, tokio::task::JoinHandle<bool>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(async move {
+            let (tcp, _) = listener.accept().await.unwrap();
+            let mut r = BufReader::new(tcp);
+            r.get_mut().write_all(b"* OK ready\r\n").await.unwrap();
+            let mut line = String::new();
+            r.read_line(&mut line).await.unwrap();
+            let tag = line.split(' ').next().unwrap().to_string();
+            assert!(line.contains("STARTTLS"), "{line}");
+            let login_line = if starttls {
+                r.get_mut()
+                    .write_all(format!("{tag} OK begin TLS\r\n").as_bytes())
+                    .await
+                    .unwrap();
+                let config =
+                    ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+                        .with_safe_default_protocol_versions()
+                        .unwrap()
+                        .with_no_client_auth()
+                        .with_single_cert(
+                            vec![CertificateDer::from(
+                                include_bytes!("testdata/local-cert.der").to_vec(),
+                            )],
+                            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
+                                include_bytes!("testdata/local-key.der").to_vec(),
+                            )),
+                        )
+                        .unwrap();
+                let tls = tokio_rustls::TlsAcceptor::from(Arc::new(config))
+                    .accept(r.into_inner())
+                    .await
+                    .unwrap();
+                let mut r = BufReader::new(tls);
+                let mut line = String::new();
+                r.read_line(&mut line).await.unwrap();
+                let tag = line.split(' ').next().unwrap().to_string();
+                r.get_mut()
+                    .write_all(format!("{tag} OK logged in\r\n").as_bytes())
+                    .await
+                    .unwrap();
+                r.get_mut().flush().await.unwrap();
+                line
+            } else {
+                r.get_mut()
+                    .write_all(format!("{tag} BAD unknown\r\n").as_bytes())
+                    .await
+                    .unwrap();
+                let mut line = String::new();
+                r.read_line(&mut line).await.unwrap();
+                let tag = line.split(' ').next().unwrap().to_string();
+                r.get_mut()
+                    .write_all(format!("{tag} OK logged in\r\n").as_bytes())
+                    .await
+                    .unwrap();
+                line
+            };
+            assert!(login_line.contains("LOGIN"), "{login_line}");
+            starttls
+        });
+        (port, task)
+    }
+
+    #[tokio::test]
+    async fn local_server_starttls_or_plain() {
+        for starttls in [true, false] {
+            let (port, server) = local_server(starttls).await;
+            let login = Login::Password {
+                user: "me@proton.me",
+                password: "bridge-pass",
+            };
+            let session = connect("127.0.0.1", port, false, login).await.unwrap();
+            assert_eq!(
+                matches!(session.get_ref(), Conn::Tls(_)),
+                starttls,
+                "starttls {starttls}"
+            );
+            assert_eq!(server.await.unwrap(), starttls);
+        }
+    }
 
     #[test]
     fn search_query() {

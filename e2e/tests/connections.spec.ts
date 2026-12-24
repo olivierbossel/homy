@@ -86,6 +86,33 @@ test("a member connects a mail server once; it feeds their addresses and stays t
   await expect(page.getByTestId("mailbox")).toHaveCount(0);
 });
 
+test("a member connects Proton Mail through Proton Mail Bridge", async ({ browser }) => {
+  const { members } = await household([{ name: "Lia Keller" }]);
+  const email = address();
+  const page = await signedIn(browser, members[0]);
+  await page.goto("/settings/connections");
+  await page.getByRole("button", { name: "Connect an account" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Proton Mail/ }).click();
+
+  // Bridge's own password, with where to get it; the servers are Bridge's on this machine.
+  await expect(dialog.getByText(/Proton Mail Bridge/)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Set up Bridge" })).toHaveAttribute(
+    "href",
+    /proton\.me\/support/,
+  );
+  await dialog.getByLabel("Email address or login").fill(email);
+  await dialog.getByLabel("Bridge password").fill("app-pass");
+  await dialog.getByRole("button", { name: "Servers" }).click();
+  await expect(dialog.getByLabel("IMAP server")).toHaveValue("127.0.0.1");
+  await expect(dialog.getByLabel("Port")).toHaveValue("1143");
+  // Bridge on another port (here the e2e fake IMAP server).
+  await dialog.getByLabel("Port").fill(String(IMAP_PORT));
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText(`${email} is connected`)).toBeVisible();
+  await expect(page.getByTestId("connection")).toContainText("Proton Mail · Connected");
+});
+
 test("a member syncs an address book of a CardDAV account both ways", async ({ browser }) => {
   // Bea's household on the same server plays the CardDAV account.
   const bea = (await household()).owner;

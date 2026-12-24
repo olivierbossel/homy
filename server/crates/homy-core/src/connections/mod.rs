@@ -94,7 +94,7 @@ impl Servers {
             s.map(|s| MailServer {
                 host: s.host.into(),
                 port: i32::from(s.port),
-                tls: true,
+                tls: !s.local(),
             })
         };
         let base = Servers {

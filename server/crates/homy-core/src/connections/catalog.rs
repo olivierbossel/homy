@@ -54,6 +54,14 @@ pub struct Server {
     pub port: u16,
 }
 
+impl Server {
+    /// On the machine Homy runs on (Proton Mail Bridge): reached without TLS, or with STARTTLS
+    /// when offered.
+    pub fn local(&self) -> bool {
+        matches!(self.host, "127.0.0.1" | "localhost" | "::1")
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Spec {
     pub id: &'static str,
@@ -164,6 +172,19 @@ pub const CATALOG: &[Spec] = &[
         help_url: Some(
             "https://www.zoho.com/mail/help/adminconsole/two-factor-authentication.html#alink5",
         ),
+    },
+    // Proton has no IMAP of its own: Proton Mail Bridge, on the machine Homy runs on, serves it
+    // with a password of its own.
+    Spec {
+        id: "proton",
+        name: "Proton Mail",
+        auth: AuthKind::AppPassword,
+        services: &[Mail],
+        imap: s("127.0.0.1", 1143),
+        smtp: s("127.0.0.1", 1025),
+        caldav: None,
+        carddav: None,
+        help_url: Some("https://proton.me/support/protonmail-bridge-install"),
     },
     Spec {
         id: "nextcloud",
@@ -318,5 +339,9 @@ mod tests {
             }
         }
         assert!(get("icloud").is_some() && get("nope").is_none());
+        let proton = get("proton").unwrap();
+        assert_eq!(proton.services, [Service::Mail]);
+        assert!(proton.imap.unwrap().local() && proton.smtp.unwrap().local());
+        assert!(!get("icloud").unwrap().imap.unwrap().local());
     }
 }

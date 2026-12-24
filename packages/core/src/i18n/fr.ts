@@ -1288,6 +1288,10 @@ export const fr: Messages = {
     passwordHint:
       "Créez un mot de passe d’application pour Homy dans les réglages de sécurité de votre compte ; votre mot de passe habituel ne fonctionne en général pas.",
     passwordHelp: "Comment en créer un",
+    bridgePassword: "Mot de passe Bridge",
+    bridgeHint:
+      "Proton Mail passe par Proton Mail Bridge : installez-le sur la machine où tourne Homy, connectez-vous, puis copiez le mot de passe que Bridge affiche pour votre adresse (pas votre mot de passe Proton).",
+    bridgeHelp: "Installer Bridge",
     otherPassword: "Mot de passe",
     servers: "Serveurs",
     imapHost: "Serveur IMAP",

@@ -1251,6 +1251,10 @@ export const en = {
     passwordHint:
       "Create an app password for Homy in your account's security settings; your usual password usually won't work.",
     passwordHelp: "How to create one",
+    bridgePassword: "Bridge password",
+    bridgeHint:
+      "Proton Mail reaches Homy through Proton Mail Bridge: install it on the machine Homy runs on, sign in, and copy the password Bridge shows for your address (not your Proton password).",
+    bridgeHelp: "Set up Bridge",
     otherPassword: "Password",
     servers: "Servers",
     imapHost: "IMAP server",

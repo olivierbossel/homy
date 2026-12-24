@@ -572,6 +572,8 @@ function ConnectForm({
   const [account, setAccount] = useState("");
   const [password, setPassword] = useState("");
   const manual = p.auth === "manual";
+  /** Proton Mail: Proton Mail Bridge serves the mail, with a password of its own. */
+  const bridge = p.id === "proton";
   const [showServers, setShowServers] = useState(manual);
   const [imapHost, setImapHost] = useState(p.servers.imap?.host ?? "");
   const [imapPort, setImapPort] = useState(String(p.servers.imap?.port ?? 993));
@@ -722,14 +724,20 @@ function ConnectForm({
           />
           <Field
             id={`${id}-password`}
-            label={manual ? t("connections.otherPassword") : t("connections.password")}
+            label={
+              manual
+                ? t("connections.otherPassword")
+                : bridge
+                  ? t("connections.bridgePassword")
+                  : t("connections.password")
+            }
             type="password"
             value={password}
             onChange={setPassword}
             hint={
               manual ? null : (
                 <>
-                  {t("connections.passwordHint")}{" "}
+                  {bridge ? t("connections.bridgeHint") : t("connections.passwordHint")}{" "}
                   {p.help_url && (
                     <a
                       href={p.help_url}
@@ -737,7 +745,7 @@ function ConnectForm({
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 underline underline-offset-2"
                     >
-                      {t("connections.passwordHelp")}
+                      {bridge ? t("connections.bridgeHelp") : t("connections.passwordHelp")}
                       <ExternalLink className="size-3" />
                     </a>
                   )}

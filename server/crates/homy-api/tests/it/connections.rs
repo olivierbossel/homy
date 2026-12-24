@@ -658,3 +658,49 @@ async fn older_addresses_and_calendar_accounts_become_connections(db: PgPool) {
     .unwrap();
     assert_eq!(left, 0);
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn proton_mail_goes_through_the_local_bridge(db: PgPool) {
+    let (app, _) = test_app_with_state(db, &[("HOMY_ALLOW_SIGNUP", "true")]);
+    let t = owner(&app).await;
+    let imap = FakeImap::start("me@proton.me", "bridge-pass").await;
+
+    let offered = send(&app, "GET", "/api/connections/providers", Some(&t), None).await;
+    let proton = offered
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "proton")
+        .expect("Proton Mail is offered")
+        .clone();
+    assert_eq!(proton["auth"], "app_password");
+    assert_eq!(proton["services"], json!(["mail"]));
+    assert_eq!(
+        proton["servers"]["imap"],
+        json!({"host": "127.0.0.1", "port": 1143, "tls": false})
+    );
+    assert_eq!(
+        proton["servers"]["smtp"],
+        json!({"host": "127.0.0.1", "port": 1025, "tls": false})
+    );
+
+    // Bridge on another port: the member changes it. A local host goes without TLS, or with
+    // STARTTLS when the server offers it.
+    let r = send(
+        &app,
+        "POST",
+        "/api/connections",
+        Some(&t),
+        Some(json!({
+            "provider": "proton", "account": "me@proton.me", "password": "bridge-pass",
+            "services": ["mail"], "mail_agent_access": "read",
+            "servers": {"imap": {"host": "127.0.0.1", "port": imap.port, "tls": false}},
+            "mail": {"monitors": [{"kind": "bills"}]},
+        })),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_eq!(r.json["provider"], "proton");
+    assert!(r.json["mailbox_id"].is_string());
+}

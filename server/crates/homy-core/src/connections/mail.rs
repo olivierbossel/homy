@@ -12,7 +12,10 @@ use chrono::{DateTime, Utc};
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     message::{Mailbox, header::ContentType},
-    transport::smtp::authentication::{Credentials as SmtpCredentials, Mechanism},
+    transport::smtp::{
+        authentication::{Credentials as SmtpCredentials, Mechanism},
+        client::{Tls, TlsParameters},
+    },
 };
 use serde::Serialize;
 use sqlx::{PgPool, types::Json};
@@ -154,7 +157,15 @@ pub(crate) async fn deliver(
         Error::Unavailable(format!("can't reach {host}:{port}: {e}"))
     };
     let builder = if !tls {
+        // Only to this machine (`check_host`): STARTTLS when the local server offers it (Proton
+        // Mail Bridge, with its own certificate), else plain.
+        let local = TlsParameters::builder(host.clone())
+            .dangerous_accept_invalid_certs(true)
+            .dangerous_accept_invalid_hostnames(true)
+            .build_rustls()
+            .map_err(unreachable)?;
         AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host)
+            .tls(Tls::Opportunistic(local))
     } else if port == 465 {
         AsyncSmtpTransport::<Tokio1Executor>::relay(&host).map_err(unreachable)?
     } else {
