@@ -2,6 +2,10 @@
 //! household can encrypt its members' private files wherever they are. Each key is an age X25519
 //! identity sealed with the server key; an owner can export it to decrypt files without Homy
 //! (`age -d -i homy-key.txt photo.jpg.age > photo.jpg`).
+//!
+//! age 0.13 deprecates X25519 for its post-quantum recipients; every key and file so far is
+//! X25519, which age keeps reading, so this module stays on it until keys move to `age::pq`.
+#![allow(deprecated)]
 
 use super::Stores;
 use crate::{Error, Result, new_id};

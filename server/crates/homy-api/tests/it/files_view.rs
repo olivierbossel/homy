@@ -71,7 +71,7 @@ fn zip_entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
         let mut f = z.by_index(i).unwrap();
         let mut data = vec![];
         f.read_to_end(&mut data).unwrap();
-        out.push((f.name().to_string(), data));
+        out.push((f.name().expect("a UTF-8 name").to_string(), data));
     }
     out.sort();
     out

@@ -46,14 +46,14 @@ flate2 = "1"
 rust-embed = { version = "8", optional = true, features = ["mime-guess"] }
 
 [dev-dependencies]
-age = "0.11"
+age = "0.13"
 chrono-tz = "0.10.4"
 futures = "0.3"
 http-body-util = "0.1"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 qrcode = "0.15.0"
 sha2 = "0.10"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [features]
 # Build the web app (apps/homy/dist) into the binary.

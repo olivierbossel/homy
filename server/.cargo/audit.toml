@@ -1,0 +1,11 @@
+# cargo audit (see CLAUDE.md "Dependencies"). Each ignored advisory says why; drop it once its cause
+# is gone.
+[advisories]
+ignore = [
+  # rsa 0.9 (Marvin attack) and libsqlite3-sys 0.30: listed in Cargo.lock by sqlx 0.8's
+  # optional MySQL and SQLite drivers (via sqlx-macros-core), never compiled: Homy only enables
+  # the Postgres driver (`cargo tree -i rsa@0.9.10 --target all -e all` prints nothing).
+  # Remove when sqlx moves past 0.8.
+  "RUSTSEC-2023-0071",
+  "RUSTSEC-2026-0459",
+]
