@@ -462,7 +462,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: SubscriptionQuery) -> Result<Vec<S
     ))
     .bind(v.household_id)
     .bind(&status)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     let mut items: Vec<_> = rows.into_iter().map(|r| r.into_api(today)).collect();

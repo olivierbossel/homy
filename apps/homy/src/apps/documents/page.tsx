@@ -8,7 +8,6 @@ import {
   formatDate,
   highlightSnippet,
   type Space,
-  type SpaceFilter,
   useCreateFolder,
   useDefaultSpace,
   useDeleteDocument,
@@ -55,10 +54,11 @@ import { canPreview, FilePreview } from "@/components/file-preview";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import {
   AwaitingMark,
+  HiddenSpacesNote,
   PrivateMark,
-  SpaceFilterTabs,
   SpacePicker,
   useShareAction,
+  useSpaceLabel,
 } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -126,9 +126,8 @@ export function DocumentsPage() {
   const [folderId, setFolderId] = useState<string | undefined>();
   const [tag, setTag] = useState<string | undefined>();
   const [managingTags, setManagingTags] = useState(false);
-  const [space, setSpace] = useState<SpaceFilter>("all");
-  const defaultSpace = useDefaultSpace();
-  const target: Space = space === "all" ? defaultSpace : space;
+  const target: Space = useDefaultSpace();
+  const spaceLabel = useSpaceLabel();
   const [openId, setOpenId] = useState<string | null>(null);
   // A link (the assistant, a contact, Settings → Apps) asks for a document or the settings.
   const linked = useOpenParam("/documents");
@@ -146,7 +145,7 @@ export function DocumentsPage() {
   const prefs = useDocumentPreferences().data;
   const showTree = prefs?.show_folders ?? true;
   const search = useDebounced(q.trim(), 250);
-  const docs = useDocuments({ q: search, folder_id: folderId, tag, space, sort: prefs?.sort });
+  const docs = useDocuments({ q: search, folder_id: folderId, tag, sort: prefs?.sort });
   const folders = useFolders().data ?? [];
   const tags = useTags().data ?? [];
   const upload = useUploadDocument();
@@ -193,7 +192,7 @@ export function DocumentsPage() {
     if (ok)
       toast.success(t("docs.uploaded", { count: ok }), {
         id: toastId,
-        description: `${t("spaces.saveTo")} ${t(`spaces.${target}`)}`,
+        description: `${t("spaces.saveTo")} ${spaceLabel(target)}`,
       });
     else toast.dismiss(toastId);
   };
@@ -249,7 +248,7 @@ export function DocumentsPage() {
   );
 
   const items = docs.data?.items ?? [];
-  const filtered = !!(search || folderId || tag || space !== "all");
+  const filtered = !!(search || folderId || tag);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: page-wide drop target; the Upload button is the accessible path
@@ -322,8 +321,8 @@ export function DocumentsPage() {
 
         <div className="grid min-w-0 gap-4">
           <div className="panel grid gap-4 p-4 sm:p-5">
+            <HiddenSpacesNote />
             <div className="flex flex-wrap items-center gap-3">
-              <SpaceFilterTabs value={space} onChange={setSpace} />
               <div className="relative min-w-56 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input

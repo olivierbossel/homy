@@ -386,3 +386,17 @@ export function textPdf(lines: string[]): Buffer {
 export async function sentMail(to: string): Promise<{ to: string[]; data: string }[]> {
   return (await fetch(`${TELEGRAM_URL}/e2e/mail?to=${encodeURIComponent(to)}`)).json();
 }
+
+/** Show or hide one space in the space lens under the household switcher, then close it. */
+export async function toggleSpace(page: Page, name: string | RegExp) {
+  await page.getByRole("button", { name: /^Spaces:/ }).click();
+  await page.getByRole("menuitemcheckbox", { name }).click();
+  await page.keyboard.press("Escape");
+}
+
+/** Make `name` the focus space of the lens (scoped views, new items), from the sidebar. */
+export async function focusSpace(page: Page, name: string) {
+  await page.getByRole("button", { name: /^Spaces:/ }).click();
+  await page.getByRole("menuitem", { name: /^Focus/ }).click();
+  await page.getByRole("menuitemradio", { name }).click();
+}

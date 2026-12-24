@@ -373,7 +373,7 @@ pub async fn list_accounts(db: &PgPool, v: &Viewer) -> Result<Vec<Account>> {
         Viewer::sql("a.space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?)
 }
@@ -408,7 +408,7 @@ pub async fn create_account(db: &PgPool, v: &Viewer, input: NewAccount) -> Resul
     };
     let space = match input.space {
         Some(s) => s,
-        None => spaces::default_space(db, v.user_id).await?,
+        None => v.new_item_space(db).await?,
     };
     let id = new_id();
     let mut tx = db.begin().await?;
@@ -879,7 +879,7 @@ pub async fn list_transactions(
     .bind(q.to)
     .bind(q.limit.unwrap_or(100).clamp(1, 500))
     .bind(q.offset.unwrap_or(0).max(0))
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     let (total,): (i64,) = sqlx::query_as(&format!(
@@ -893,7 +893,7 @@ pub async fn list_transactions(
     .bind(&search)
     .bind(q.from)
     .bind(q.to)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_one(db)
     .await?;
     let (uncategorized,): (i64,) = sqlx::query_as(&format!(
@@ -902,7 +902,7 @@ pub async fn list_transactions(
         visible_accounts(2)
     ))
     .bind(household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_one(db)
     .await?;
     Ok(TransactionPage {

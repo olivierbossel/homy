@@ -83,6 +83,4 @@ test("a Family event is in every member's calendar", async ({ browser }) => {
   await expect(row).toBeVisible();
   // Family items carry no private lock.
   await expect(row.getByRole("img", { name: /Private/ })).toHaveCount(0);
-  await anaPage.getByRole("tab", { name: "Family" }).click();
-  await expect(cell).toContainText("Grandma's birthday dinner");
 });

@@ -267,7 +267,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InvoiceQuery) -> Result<InvoicePag
     .bind(&search)
     .bind(q.limit.unwrap_or(100).clamp(1, 500))
     .bind(q.offset.unwrap_or(0).max(0))
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     let (total,): (i64,) = sqlx::query_as(&format!(
@@ -277,7 +277,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InvoiceQuery) -> Result<InvoicePag
     .bind(v.household_id)
     .bind(&status)
     .bind(&search)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_one(db)
     .await?;
     Ok(InvoicePage { items, total })
@@ -396,7 +396,7 @@ pub async fn summary(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Invoic
         Viewer::sql("space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     let (open_count, overdue, due_soon): (i64, i64, i64) = sqlx::query_as(&format!(
@@ -409,7 +409,7 @@ pub async fn summary(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Invoic
     .bind(v.household_id)
     .bind(today)
     .bind(soon)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_one(db)
     .await?;
     let next = sqlx::query_as::<_, Invoice>(&format!(
@@ -418,7 +418,7 @@ pub async fn summary(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Invoic
         Viewer::sql("space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     Ok(InvoiceSummary {

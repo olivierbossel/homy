@@ -191,7 +191,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InboxQuery) -> Result<InboxPage> {
     .bind(v.household_id)
     .bind(&statuses)
     .bind(q.limit.unwrap_or(100).clamp(1, 500))
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
@@ -200,7 +200,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InboxQuery) -> Result<InboxPage> {
         Viewer::sql("i.space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     let mut counts = InboxCounts::default();

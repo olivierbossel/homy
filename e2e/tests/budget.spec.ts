@@ -215,8 +215,9 @@ test("sort uncategorised spending from the budget, private accounts stay private
   // Leo sees his own, in his own budget.
   const leoPage = await signedIn(browser, leo);
   await leoPage.goto("/budget");
-  await leoPage.getByRole("combobox", { name: "Space" }).click();
-  await leoPage.getByRole("option", { name: "Mine" }).click();
+  await leoPage.getByRole("button", { name: /^Focus:/ }).click();
+  await leoPage.getByRole("menuitem", { name: /^Focus/ }).click();
+  await leoPage.getByRole("menuitemradio", { name: "Mine" }).click();
   await expect(leoPage.getByRole("region", { name: "Uncategorised spending" })).toContainText(
     "Secret Shop",
   );

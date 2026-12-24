@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { useApps, useCoreModules, useModules } from "@/apps";
 import { CreateHouseholdDialog, JoinHouseholdDialog } from "@/components/household-dialogs";
 import { Logo } from "@/components/logo";
+import { SpaceLens } from "@/components/spaces";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -103,6 +104,7 @@ export function NavPanel() {
         <Logo />
       </div>
       <HouseholdSwitcher />
+      <SpaceLens />
       <nav
         ref={navRef}
         className="relative mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto scroll-pb-6 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]"
@@ -364,7 +366,10 @@ export function Dock() {
             <SheetTitle>{t("nav.more")}</SheetTitle>
           </SheetHeader>
           <div className="grid gap-4 overflow-y-auto px-4">
-            <HouseholdSwitcher />
+            <div>
+              <HouseholdSwitcher />
+              <SpaceLens />
+            </div>
             <div className="grid grid-cols-3 gap-3">
               {modules.map((m) => (
                 <Link

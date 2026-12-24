@@ -812,7 +812,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: ContactQuery) -> Result<Vec<Contac
     .bind(q.favorite)
     .bind(term.map(like))
     .bind(term.unwrap_or_default())
-    .bind(v.bind())
+    .bind(v.bind_list())
     .bind(q.address_book_id)
     .bind(v.user_id)
     .bind(group)

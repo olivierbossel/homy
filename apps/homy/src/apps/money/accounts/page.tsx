@@ -104,7 +104,7 @@ export function AccountsPage() {
   const [importing, setImporting] = useState(false);
   const main = useCurrentHousehold()?.currency ?? "CHF";
   const all = accounts.data ?? [];
-  const { shown: list, tabs } = useSpaceFilter(all, "px-2");
+  const { shown: list, note } = useSpaceFilter(all, "px-2");
   const active = list.filter((a) => !a.archived);
   const totals = useMemo(
     () =>
@@ -139,7 +139,7 @@ export function AccountsPage() {
           </Button>
         </div>
       </MoneyHeader>
-      {tabs}
+      {note}
 
       {accounts.isLoading ? (
         <Skeleton className="h-36 rounded-3xl" />

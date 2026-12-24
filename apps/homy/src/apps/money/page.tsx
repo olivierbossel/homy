@@ -18,7 +18,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Landmark, PiggyBank, Receipt, Repeat } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { PrivateMark, SpaceSelect } from "@/components/spaces";
+import { FocusChip, PrivateMark } from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
@@ -66,7 +66,7 @@ function Overview() {
   return (
     <div className="grid gap-4">
       <MoneyHeader>
-        <SpaceSelect />
+        <FocusChip />
       </MoneyHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
         <AlertsCard />

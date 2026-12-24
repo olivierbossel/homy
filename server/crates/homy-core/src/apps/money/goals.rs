@@ -146,7 +146,7 @@ fn goal(v: &Viewer, r: Row, today: NaiveDate) -> Goal {
 pub async fn list(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Vec<Goal>> {
     let rows = sqlx::query_as::<_, Row>(&select("ORDER BY g.target_date NULLS LAST, g.created_at"))
         .bind(v.household_id)
-        .bind(v.bind())
+        .bind(v.bind_list())
         .fetch_all(db)
         .await?;
     Ok(rows.into_iter().map(|r| goal(v, r, today)).collect())

@@ -4416,6 +4416,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/spaces/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The member's space lens: the spaces hidden from every list and the focus space of scoped
+         *     views. Nothing hidden and no focus until they change it.
+         */
+        get: operations["get_space_view"];
+        /**
+         * Save the member's space lens for this household. Spaces they don't see are dropped, hiding
+         *     every space hides none, and a hidden focus is dropped.
+         */
+        put: operations["set_space_view"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/spaces/{id}": {
         parameters: {
             query?: never;
@@ -9353,6 +9377,15 @@ export interface components {
              * @description The member, or `None` for the Family space.
              */
             user_id?: string | null;
+        };
+        /**
+         * @description What a member shows of their spaces: the spaces hidden from every list and the focus space
+         *     of scoped views (`mine`, `family` or a space id; `null` for the default space).
+         */
+        SpaceView: {
+            /** Format: uuid */
+            focus?: string | null;
+            hidden: string[];
         };
         Staple: {
             /** Format: date-time */
@@ -18670,6 +18703,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_space_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceView"];
+                };
+            };
+        };
+    };
+    set_space_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceView"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpaceView"];
+                };
             };
         };
     };

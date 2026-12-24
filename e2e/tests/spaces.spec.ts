@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { api, household, signedIn, upload } from "./helpers";
+import { api, focusSpace, household, signedIn, upload } from "./helpers";
 
 const text = (name: string, body: string) => ({ name, type: "text/plain", bytes: body });
 
@@ -14,10 +14,10 @@ test("private documents: mine, family, and a child's for the guardian", async ({
   });
   await upload("/api/documents", leo.token, text("Drawing.txt", "drawing"), { space: "mine" });
 
-  // Ana uploads into her own space from the Mine filter.
+  // Ana uploads into her own space, her focus space.
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/documents");
-  await anaPage.getByRole("tab", { name: "Mine" }).click();
+  await focusSpace(anaPage, "Mine");
   await anaPage.locator("input[type=file][multiple]:not([accept])").setInputFiles({
     name: "Journal.txt",
     mimeType: "text/plain",
@@ -41,7 +41,7 @@ test("an upload over the storage quota is refused with a clear message", async (
   });
   const page = await signedIn(browser, ana);
   await page.goto("/documents");
-  await page.getByRole("tab", { name: "Mine" }).click();
+  await focusSpace(page, "Mine");
   await page.locator("input[type=file][multiple]:not([accept])").setInputFiles({
     name: "big.txt",
     mimeType: "text/plain",

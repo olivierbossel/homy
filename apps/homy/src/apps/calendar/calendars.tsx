@@ -14,6 +14,7 @@ import {
   useCreateCalendar,
   useDeleteCalendar,
   useOwnership,
+  useShownSpaceIds,
   useSpaceOf,
   useSpaceWord,
   useSyncCalendarAccount,
@@ -133,8 +134,11 @@ export function CalendarList({ onSettings, onImport }: Actions) {
     void navigate({ to: "/calendar", replace: true });
   }, [search.calendarAccount, search.calendarError, search.meetingAccount, navigate, t]);
   const own = useOwnership();
-  const family = (cals.data ?? []).filter((c) => own(c.space_id) === "family");
-  const mine = (cals.data ?? []).filter((c) => own(c.space_id) !== "family");
+  // Calendars of spaces the lens hides stay out of the panel (settings still list them all).
+  const shownSpaces = useShownSpaceIds();
+  const shown = (cals.data ?? []).filter((c) => shownSpaces.has(c.space_id));
+  const family = shown.filter((c) => own(c.space_id) === "family");
+  const mine = shown.filter((c) => own(c.space_id) !== "family");
 
   return (
     <section className="panel grid gap-3 p-4 sm:p-6 lg:self-start" aria-labelledby="cal-list">

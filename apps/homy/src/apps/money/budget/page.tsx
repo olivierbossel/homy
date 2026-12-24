@@ -43,7 +43,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { SpaceSelect } from "@/components/spaces";
+import { FocusChip } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -152,7 +152,7 @@ export function BudgetPage() {
     <div className="grid gap-4">
       <MoneyHeader>
         <div className="flex flex-wrap items-center gap-2">
-          <SpaceSelect />
+          <FocusChip />
           <div className="flex items-center gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
             <Button
               variant="ghost"

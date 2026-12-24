@@ -1,21 +1,30 @@
 import {
-  inSpace,
-  SPACE_FILTERS,
   type Space,
-  type SpaceFilter,
   type SpaceInfo,
   useCreateSpace,
   useMe,
   useMembers,
-  useOwnership,
   useShareItem,
   useSpaceFor,
+  useSpaceLens,
   useSpaceOf,
   useSpaces,
   useViewSpace,
 } from "@homy/core";
 import { cn } from "cn";
-import { Clock, Lock, Plus, Share2, UserRound, Users, UsersRound } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronsUpDown,
+  Clock,
+  Layers,
+  Lock,
+  Plus,
+  Share2,
+  Star,
+  UserRound,
+  Users,
+  UsersRound,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -30,17 +39,29 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/errors";
 
@@ -54,58 +75,223 @@ export function spaceLabel(s: SpaceInfo): string {
   return s.name || s.members.map((m) => m.name.split(" ")[0]).join(", ");
 }
 
-/** All · Mine · Family, above a list. */
-export function SpaceFilterTabs({
-  value,
-  onChange,
-  className,
-}: {
-  value: SpaceFilter;
-  onChange: (v: SpaceFilter) => void;
-  className?: string;
-}) {
+/** A space's name as the member reads it: Family, Mine, a child's space, or a shared space. */
+export function useSpaceName(): (s: SpaceInfo) => string {
   const { t } = useTranslation();
-  const shared = useSharedSpaces();
+  const me = useMe().data?.user.id;
+  const members = useMembers().data;
+  return (s) => {
+    if (s.kind === "family") return t("spaces.family");
+    if (s.kind === "shared") return spaceLabel(s);
+    if (s.owner_user_id === me) return t("spaces.mine");
+    const name = members?.find((m) => m.user_id === s.owner_user_id)?.name ?? "";
+    return t("spaces.spaceOf", { name: name.split(" ")[0] });
+  };
+}
+
+/** A space as forms name it (`mine`, `family` or an id), as the member reads it. */
+export function useSpaceLabel(): (space: Space) => string {
+  const { t } = useTranslation();
+  const spaces = useSpaces().data ?? [];
+  const of = useSpaceOf();
+  const name = useSpaceName();
+  return (space) => {
+    if (space === "family" || space === "mine") return t(`spaces.${space}`);
+    const found = spaces.find((s) => s.id === space && of(s.id).ownership !== "family");
+    return found ? name(found) : t("spaces.family");
+  };
+}
+
+function SpaceIcon({ space, className }: { space: SpaceInfo; className?: string }) {
+  const Icon = space.kind === "family" ? Users : space.kind === "shared" ? UsersRound : Lock;
+  return <Icon className={cn("size-4 shrink-0", className)} aria-hidden />;
+}
+
+/** What the lens shows, in a few words: all spaces, the one space, or how many. */
+function useLensSummary(): string {
+  const { t } = useTranslation();
+  const { spaces, shown } = useSpaceLens();
+  const name = useSpaceName();
+  if (shown.length === spaces.length) return t("spaces.allSpaces");
+  if (shown.length === 1 && shown[0]) return name(shown[0]);
+  return t("spaces.spacesShown", { count: shown.length });
+}
+
+/**
+ * The menu of the space lens: a checkbox per space (shown or hidden in every list), the focus
+ * space of scoped views, "Show all" and "New space…". Opened from the sidebar and from the
+ * focus chip of scoped views.
+ */
+function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "start" | "end" }) {
+  const { t } = useTranslation();
+  const lens = useSpaceLens();
+  const name = useSpaceName();
+  const [space] = useViewSpace();
+  const of = useSpaceOf();
+  const [creating, setCreating] = useState(false);
+  const focusId =
+    lens.focus ??
+    lens.spaces.find((s) => {
+      const { ownership } = of(s.id);
+      return space === s.id || ownership === space;
+    })?.id ??
+    "";
   return (
-    <Tabs value={value} onValueChange={(v) => onChange(v as SpaceFilter)} className={className}>
-      <TabsList
-        aria-label={t("spaces.show")}
-        className="h-11 rounded-full bg-secondary p-1 ring-1 ring-border"
-      >
-        {SPACE_FILTERS.map((f) => (
-          <TabsTrigger key={f} value={f}>
-            {t(`spaces.${f}`)}
-          </TabsTrigger>
-        ))}
-        {shared.map((sp) => (
-          <TabsTrigger key={sp.id} value={sp.id} className="max-w-40">
-            <span className="truncate">{spaceLabel(sp)}</span>
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <>
+      <DropdownMenu>
+        {trigger}
+        <DropdownMenuContent align={align} className="w-64">
+          <DropdownMenuLabel className="grid gap-0.5">
+            <span>{t("spaces.lens")}</span>
+            <span className="text-xs font-normal text-muted-foreground">
+              {t("spaces.lensHint")}
+            </span>
+          </DropdownMenuLabel>
+          {lens.spaces.map((s) => {
+            const shown = lens.shown.some((x) => x.id === s.id);
+            return (
+              <DropdownMenuCheckboxItem
+                key={s.id}
+                checked={shown}
+                disabled={shown && lens.shown.length === 1}
+                // Keep the menu open to pick several.
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={() => lens.toggle(s.id)}
+                className="gap-2"
+              >
+                <SpaceIcon space={s} className="text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{name(s)}</span>
+                {s.id === focusId && (
+                  <Star className="size-3.5 fill-current text-muted-foreground" aria-hidden />
+                )}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="gap-2">
+              <Star className="size-4 text-muted-foreground" aria-hidden />
+              <span className="grid min-w-0 flex-1">
+                <span>{t("spaces.focus")}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {t("spaces.focusHint")}
+                </span>
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-56">
+              <DropdownMenuRadioGroup value={focusId} onValueChange={(id) => lens.setFocus(id)}>
+                {lens.spaces.map((s) => (
+                  <DropdownMenuRadioItem key={s.id} value={s.id} className="gap-2">
+                    <SpaceIcon space={s} className="text-muted-foreground" />
+                    <span className="truncate">{name(s)}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          {lens.hidden.length > 0 && (
+            <DropdownMenuItem onSelect={() => lens.showAll()}>
+              <Layers /> {t("spaces.showAll")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => setCreating(true)}>
+            <Plus /> {t("spaces.newSpace")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {creating && <CreateSpaceDialog onClose={() => setCreating(false)} />}
+    </>
   );
 }
 
 /**
- * The space filter of a merged list (every item the member sees, each with its badge): the items
- * it shows, and the tabs to change it. The tabs only appear when the items are in more than one
- * space; otherwise there is nothing to filter.
+ * The space lens, under the household switcher: which spaces every app shows, and the focus
+ * space of budgets and totals. Hidden when the member sees only one space.
+ */
+export function SpaceLens() {
+  const { t } = useTranslation();
+  const { spaces } = useSpaceLens();
+  const summary = useLensSummary();
+  if (spaces.length < 2) return null;
+  return (
+    <LensMenu
+      trigger={
+        <DropdownMenuTrigger
+          aria-label={`${t("spaces.lens")}: ${summary}`}
+          className="mt-2 flex h-10 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{summary}</span>
+          <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
+        </DropdownMenuTrigger>
+      }
+    />
+  );
+}
+
+/**
+ * The focus space a scoped view shows (a budget, net worth), as a chip in its header; it opens
+ * the space lens, the one place to change it.
+ */
+export function FocusChip({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  const [space] = useViewSpace();
+  const { spaces } = useSpaceLens();
+  const of = useSpaceOf();
+  const name = useSpaceName();
+  const current = spaces.find((s) => s.id === space || of(s.id).ownership === space);
+  const label = current ? name(current) : t(`spaces.${space === "mine" ? "mine" : "family"}`);
+  return (
+    <LensMenu
+      align="end"
+      trigger={
+        <DropdownMenuTrigger
+          aria-label={`${t("spaces.focus")}: ${label}`}
+          title={t("spaces.viewHint")}
+          className={cn(
+            "flex h-11 max-w-60 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium ring-1 ring-border transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+            className,
+          )}
+        >
+          <Star className="size-3.5 shrink-0 fill-current text-muted-foreground" aria-hidden />
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </DropdownMenuTrigger>
+      }
+    />
+  );
+}
+
+/** "2 spaces hidden · Show all", above a list the lens filters; nothing when none are hidden. */
+export function HiddenSpacesNote({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  const { hidden, showAll } = useSpaceLens();
+  if (hidden.length === 0) return null;
+  return (
+    <p className={cn("flex items-center gap-1.5 text-xs text-muted-foreground", className)}>
+      <Layers className="size-3.5" aria-hidden />
+      {t("spaces.hiddenNote", { count: hidden.length })}
+      <span aria-hidden>·</span>
+      <button
+        type="button"
+        onClick={showAll}
+        className="rounded font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        {t("spaces.showAll")}
+      </button>
+    </p>
+  );
+}
+
+/**
+ * A merged list (every item the lens shows, each with its badge): the items, and the note that
+ * says when the lens hides some spaces. The server already leaves hidden spaces out.
  */
 export function useSpaceFilter<T extends { space_id: string }>(
   items: T[],
   className?: string,
-): { shown: T[]; tabs: ReactNode } {
-  const [filter, setFilter] = useState<SpaceFilter>("all");
-  const ownership = useOwnership();
-  const mixed = new Set(items.map((i) => i.space_id)).size > 1;
-  return {
-    shown: inSpace(items, mixed ? filter : "all", ownership),
-    tabs:
-      mixed || filter !== "all" ? (
-        <SpaceFilterTabs value={filter} onChange={setFilter} className={className} />
-      ) : null,
-  };
+): { shown: T[]; note: ReactNode } {
+  return { shown: items, note: <HiddenSpacesNote className={className} /> };
 }
 
 /** "Save to: Mine / Family" in create and upload forms, with who will see it. */
@@ -448,59 +634,6 @@ export function ShareDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-const NEW_SPACE = "__new";
-
-/**
- * The space a scoped view shows (a budget, net worth, the month review): Family, Mine, each
- * shared space, and "New space…". The choice is shared by every scoped view.
- */
-export function SpaceSelect({ className }: { className?: string }) {
-  const { t } = useTranslation();
-  const [space, setSpace] = useViewSpace();
-  const shared = useSharedSpaces();
-  const [creating, setCreating] = useState(false);
-  return (
-    <>
-      <Select
-        value={space}
-        onValueChange={(v) => (v === NEW_SPACE ? setCreating(true) : setSpace(v))}
-      >
-        <SelectTrigger
-          aria-label={t("spaces.view")}
-          title={t("spaces.viewHint")}
-          className={cn("h-11 min-w-36 max-w-60 rounded-full", className)}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="family">
-            <Users className="size-4" aria-hidden />
-            {t("spaces.family")}
-          </SelectItem>
-          <SelectItem value="mine">
-            <Lock className="size-4" aria-hidden />
-            {t("spaces.mine")}
-          </SelectItem>
-          {shared.map((sp) => (
-            <SelectItem key={sp.id} value={sp.id}>
-              <UsersRound className="size-4" aria-hidden />
-              <span className="truncate">{spaceLabel(sp)}</span>
-            </SelectItem>
-          ))}
-          <SelectSeparator />
-          <SelectItem value={NEW_SPACE}>
-            <Plus className="size-4" aria-hidden />
-            {t("spaces.newSpace")}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      {creating && (
-        <CreateSpaceDialog onClose={() => setCreating(false)} onCreated={(sp) => setSpace(sp.id)} />
-      )}
-    </>
   );
 }
 

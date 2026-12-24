@@ -11647,6 +11647,56 @@
         }
       }
     },
+    "/api/spaces/view": {
+      "get": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "The member's space lens: the spaces hidden from every list and the focus space of scoped\nviews. Nothing hidden and no focus until they change it.",
+        "operationId": "get_space_view",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "spaces"
+        ],
+        "summary": "Save the member's space lens for this household. Spaces they don't see are dropped, hiding\nevery space hides none, and a hidden focus is dropped.",
+        "operationId": "set_space_view",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/spaces/{id}": {
       "delete": {
         "tags": [
@@ -24730,6 +24780,29 @@
             ],
             "format": "uuid",
             "description": "The member, or `None` for the Family space."
+          }
+        }
+      },
+      "SpaceView": {
+        "type": "object",
+        "description": "What a member shows of their spaces: the spaces hidden from every list and the focus space\nof scoped views (`mine`, `family` or a space id; `null` for the default space).",
+        "required": [
+          "hidden"
+        ],
+        "properties": {
+          "focus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

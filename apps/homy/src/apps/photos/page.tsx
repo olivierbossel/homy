@@ -16,7 +16,6 @@ import {
   pairLivePhotos,
   photoSection,
   type Space,
-  type SpaceFilter,
   sectionLabel,
   subAlbums,
   topAlbums,
@@ -75,7 +74,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
-import { PrivateMark, SpaceFilterTabs, useShareAction } from "@/components/spaces";
+import { HiddenSpacesNote, PrivateMark, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -142,7 +141,6 @@ function useDebounced<T>(value: T, ms: number): T {
 
 export function PhotosPage() {
   const { t, i18n } = useTranslation();
-  const [space, setSpace] = useState<SpaceFilter>("all");
   const [albumId, setAlbumId] = useState<string | undefined>();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -164,21 +162,12 @@ export function PhotosPage() {
   const defaultSpace = useDefaultSpace();
   const mine = usePhotoPreferences().data;
   const prefs = mine?.preferences;
-  const target: Space = space === "all" ? (mine?.upload_space ?? defaultSpace) : space;
+  const target: Space = mine?.upload_space ?? defaultSpace;
   // Until the member's choice is known, send no space: the server applies it (never Family by
   // mistake right after the page opens).
-  const uploadTo: Space | undefined = space === "all" ? mine?.upload_space : space;
+  const uploadTo: Space | undefined = mine?.upload_space;
   const [slideshow, setSlideshow] = useState(false);
-  // The page opens on the member's chosen view, once their preferences are known.
-  const [started, setStarted] = useState(false);
-  useEffect(() => {
-    if (started || !prefs) return;
-    setSpace(prefs.start_view);
-    setStarted(true);
-  }, [prefs, started]);
-
   const photos = usePhotos({
-    space,
     album_id: albumId,
     limit: 500,
     oldest_first: prefs?.oldest_first || undefined,
@@ -190,9 +179,8 @@ export function PhotosPage() {
     place: place ?? undefined,
     ...(event ? eventSearch(event) : {}),
     album_id: albumId,
-    space,
   };
-  const searching = isSearch({ ...query, album_id: undefined, space: undefined });
+  const searching = isSearch({ ...query, album_id: undefined });
   const search = usePhotoSearch(searching ? query : null);
   const shown = searching ? search : photos;
   const people = usePeople(true).data ?? [];
@@ -253,7 +241,7 @@ export function PhotosPage() {
 
   // Leaving selection mode, or changing what is shown, clears the selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
-  useEffect(() => setSelected(new Set()), [selecting, space, albumId, q, person, place, event]);
+  useEffect(() => setSelected(new Set()), [selecting, albumId, q, person, place, event]);
 
   const clearFilters = () => {
     setText("");
@@ -476,7 +464,7 @@ export function PhotosPage() {
   ];
 
   let index = 0;
-  const filtered = space !== "all" || !!albumId;
+  const filtered = !!albumId;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: page-wide drop target; the Add button is the accessible path
@@ -611,7 +599,7 @@ export function PhotosPage() {
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <SpaceFilterTabs value={space} onChange={setSpace} />
+          <HiddenSpacesNote className="px-2" />
           {view === "photos" && items.length > 0 && (
             <div className="flex gap-1">
               {!selecting && (

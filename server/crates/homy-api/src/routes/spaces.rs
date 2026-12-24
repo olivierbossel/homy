@@ -9,7 +9,7 @@ use axum::{
 };
 use homy_core::{
     Result,
-    spaces::{self, FormerSpace, NewSpaceMember, Space, SpaceInfo},
+    spaces::{self, FormerSpace, NewSpaceMember, Space, SpaceInfo, SpaceView},
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -19,6 +19,7 @@ use uuid::Uuid;
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_spaces, create_space))
+        .routes(routes!(get_space_view, set_space_view))
         .routes(routes!(space_for))
         .routes(routes!(rename_space, delete_space))
         .routes(routes!(set_space_member, remove_space_member))
@@ -34,6 +35,26 @@ pub fn router() -> OpenApiRouter<AppState> {
     responses((status = 200, body = Vec<SpaceInfo>)))]
 async fn list_spaces(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<SpaceInfo>>> {
     Ok(Json(spaces::list(&s.db, &a.viewer()).await?))
+}
+
+/// The member's space lens: the spaces hidden from every list and the focus space of scoped
+/// views. Nothing hidden and no focus until they change it.
+#[utoipa::path(get, path = "/spaces/view", tag = "spaces",
+    responses((status = 200, body = SpaceView)))]
+async fn get_space_view(a: Auth) -> Result<Json<SpaceView>> {
+    Ok(Json(spaces::get_view(&a.viewer())))
+}
+
+/// Save the member's space lens for this household. Spaces they don't see are dropped, hiding
+/// every space hides none, and a hidden focus is dropped.
+#[utoipa::path(put, path = "/spaces/view", tag = "spaces", request_body = SpaceView,
+    responses((status = 200, body = SpaceView)))]
+async fn set_space_view(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<SpaceView>,
+) -> Result<Json<SpaceView>> {
+    Ok(Json(spaces::set_view(&s.db, &a.viewer(), input).await?))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

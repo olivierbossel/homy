@@ -102,18 +102,6 @@ export function PhotoPreferencesPanel() {
           disabled={false}
           onChange={(v) => set("oldest_first", v)}
         />
-        <Choice
-          label={t("photoPrefs.startView")}
-          hint={t("photoPrefs.startViewHint")}
-          value={p.start_view}
-          disabled={false}
-          onChange={(v) => set("start_view", v as PhotoPreferences["start_view"])}
-          options={[
-            ["all", t("photoPrefs.startAll")],
-            ["mine", t("photoPrefs.startMine")],
-            ["family", t("photoPrefs.startFamily")],
-          ]}
-        />
         <Toggle
           label={t("photoPrefs.hideDocuments")}
           hint={t("photoPrefs.hideDocumentsHint")}

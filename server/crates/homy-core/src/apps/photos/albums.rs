@@ -111,7 +111,7 @@ pub async fn albums(db: &PgPool, v: &Viewer) -> Result<Vec<Album>> {
         Viewer::sql("a.space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?)
 }

@@ -152,8 +152,8 @@ impl Auth {
 }
 
 impl Auth {
-    /// The one space a scoped view (a budget, net worth) reads: `space`, or the member's default
-    /// space when absent. 404 when the member doesn't see it.
+    /// The one space a scoped view (a budget, net worth) reads: `space`, else the lens's focus
+    /// space, else the member's default space. 404 when the member doesn't see it.
     pub async fn view_space(
         &self,
         db: &sqlx::PgPool,

@@ -11,7 +11,6 @@ import {
   repeatOf,
   rruleOf,
   type Space,
-  type SpaceFilter,
   useCalendar,
   useCalendars,
   useCreateEvent,
@@ -22,6 +21,7 @@ import {
   useMe,
   useOwnership,
   useSkipOccurrence,
+  useSpaceLens,
   useUpdateEvent,
 } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
@@ -46,7 +46,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { PrivateMark, SpaceFilterTabs } from "@/components/spaces";
+import { HiddenSpacesNote, PrivateMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -153,7 +153,6 @@ export function CalendarPage() {
     setOpen({ event: { id: linked.id } });
   }, [linked]);
   const [feedOpen, setFeedOpen] = useState(false);
-  const [space, setSpace] = useState<SpaceFilter>("all");
   const fileRef = useRef<HTMLInputElement>(null);
   const importIcs = useImportIcs();
   // The calendar the next .ics import goes to (the Family default when none).
@@ -168,7 +167,8 @@ export function CalendarPage() {
   const grid = useMemo(() => monthGrid(selected), [selected]);
   const from = grid[0] ?? today;
   const to = grid[41] ?? today;
-  const range = useCalendar(from, to, space);
+  const range = useCalendar(from, to);
+  const shownSpaces = useSpaceLens().shown.length;
   const month = selected.slice(0, 7);
 
   const byDay = useMemo(() => {
@@ -258,10 +258,10 @@ export function CalendarPage() {
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SpaceFilterTabs value={space} onChange={setSpace} />
-        {space === "all" && (
-          <p className="flex items-center gap-4 px-2 text-sm text-muted-foreground">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-3 px-2">
+        <HiddenSpacesNote />
+        {shownSpaces > 1 && (
+          <p className="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <span className="size-2.5 rounded-full bg-event-ink" aria-hidden />
               {t("spaces.legendFamily")}

@@ -728,7 +728,7 @@ pub async fn lists(db: &PgPool, v: &Viewer, default_name: &str) -> Result<Vec<Sh
         Viewer::sql("l.space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await
     .map_err(Into::into)
@@ -1049,7 +1049,7 @@ pub async fn open_count(db: &PgPool, v: &Viewer) -> Result<i64> {
         Viewer::sql("l.space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_one(db)
     .await?;
     Ok(n)

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { admin, api, household, png, signedIn, upload } from "./helpers";
+import { admin, api, household, png, signedIn, toggleSpace, upload } from "./helpers";
 
 /** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
 const ROOTS = fileURLToPath(new URL("../.data/storages", import.meta.url));
@@ -66,11 +66,13 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   await expect(page.getByText("Moved")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Share with the family" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "Mine" }).click();
+  // Only Mine in the space lens: the photo is there; only Family: it isn't.
+  await toggleSpace(page, "Family");
   await expect(page.getByText("1 photo", { exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Family" }).click();
-  await expect(page.getByText("No photos here.")).toBeVisible();
-  await page.getByRole("tab", { name: "All" }).click();
+  await toggleSpace(page, "Family");
+  await toggleSpace(page, "Mine");
+  await expect(page.getByText("1 photo", { exact: true })).toHaveCount(0);
+  await toggleSpace(page, "Mine");
 
   // A new album, then the photo added to it from the selection.
   await page.getByRole("button", { name: "New album" }).click();
@@ -114,7 +116,7 @@ test("private photos stay with their owner; guardians see a child's", async ({ b
   await ownerPage.goto("/photos");
   // Family + Léo's (supervised), never Ana's.
   await expect(ownerPage.getByText("2 photos")).toBeVisible();
-  await ownerPage.getByRole("tab", { name: "Family" }).click();
+  await toggleSpace(ownerPage, /Léo/);
   await expect(ownerPage.getByText("1 photo", { exact: true })).toBeVisible();
 });
 
@@ -255,10 +257,10 @@ test("thumbnails still load after switching spaces", async ({ browser }) => {
         ),
       );
   await expect.poll(loaded, { timeout: 15_000 }).toEqual([true, true, true]);
-  await page.getByRole("tab", { name: "Mine" }).click();
+  await toggleSpace(page, "Family");
   await expect.poll(loaded).toEqual([true]);
-  // Back to All: the family photos come back from the cache and must still show.
-  await page.getByRole("tab", { name: "All" }).click();
+  // Back to all spaces: the family photos come back from the cache and must still show.
+  await toggleSpace(page, "Family");
   await expect.poll(loaded).toEqual([true, true, true]);
 });
 

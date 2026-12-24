@@ -72,6 +72,15 @@ pub fn system_prompt(ctx: &AuthContext) -> String {
     if ctx.policy.profile == Profile::Child {
         s.push_str(CHILD_PROMPT);
     }
+    match ctx.spaces.hidden.len() {
+        0 => {}
+        n => s.push_str(&format!(
+            "\n\nThis member hides {n} of their spaces in their view, so lists and searches leave \
+             what is in them out. When they look for something you don't find, say it may be in a \
+             hidden space and that they can show every space from the Spaces menu under the \
+             household name."
+        )),
+    }
     s
 }
 

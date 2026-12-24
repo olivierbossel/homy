@@ -1,7 +1,6 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { create } from "zustand";
 import { useMe } from "./hooks/households";
 import { keys } from "./hooks/keys";
 import { usePreferences } from "./hooks/members";
@@ -19,9 +18,20 @@ export type FormerSpace = Schemas["FormerSpace"];
 /** Who sees an item, from the viewer's side. */
 export type Ownership = "family" | "mine" | "shared" | "other";
 
-/** The space new items go to unless the member picks another (Family when unset). */
-export function useDefaultSpace(): Space {
+/** The member's default space from their preferences (Family when unset). */
+function usePreferredSpace(): Space {
   return usePreferences()?.default_space === "mine" ? "mine" : "family";
+}
+
+/**
+ * The space new items go to unless the member picks another: the lens's focus space when they
+ * can add to it, else their default space.
+ */
+export function useDefaultSpace(): Space {
+  const preferred = usePreferredSpace();
+  const focus = useFocusSpace();
+  const canEdit = useCanEditSpace(focus ?? preferred);
+  return focus && canEdit ? focus : preferred;
 }
 
 /** The spaces the member sees: Family, their own, their shared spaces, and supervised children's. */
@@ -198,32 +208,119 @@ export function useCreateSpace() {
   );
 }
 
-const viewSpaces = create<{ byHousehold: Record<string, Space> }>(() => ({ byHousehold: {} }));
+// ---------- The space lens ----------
+
+/** What the member shows of their spaces: the hidden ones and the focus space, by id. */
+export type SpaceView = Schemas["SpaceView"];
 
 /**
- * The one space a scoped view shows (a budget, net worth, the month review): what the member
- * picked last in this household, else their default space. Every scoped view shares it, so the
- * Money pages stay on the same space.
+ * The member's space lens in this household: the spaces hidden from every list, and the focus
+ * space that scoped views read and new items go to. Saved on the server, so every device, the
+ * assistant and the chat channels use the same one.
+ */
+export function useSpaceView() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: keys.spaceView(hid),
+    enabled: !!hid,
+    staleTime: 60_000,
+    queryFn: async () => unwrap(await api.GET("/api/spaces/view")),
+  });
+}
+
+/** Save the lens. Every list may then show different items, so every query refetches. */
+export function useSetSpaceView() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (view: SpaceView) =>
+      unwrap(await api.PUT("/api/spaces/view", { body: view })),
+    onMutate: (view) => qc.setQueryData(keys.spaceView(hid), view),
+    onSettled: () => qc.invalidateQueries(),
+  });
+}
+
+/**
+ * What a lens shows of `spaces`: hidden ids of spaces the member no longer sees are ignored,
+ * hiding every space shows them all, and a focus that is hidden or gone is dropped.
+ */
+export function lensOf<S extends { id: string }>(
+  spaces: S[],
+  view: SpaceView,
+): { shown: S[]; hidden: string[]; focus: string | null } {
+  const hidden = view.hidden.filter((id) => spaces.some((s) => s.id === id));
+  const visible = spaces.filter((s) => !hidden.includes(s.id));
+  const shown = visible.length > 0 ? visible : spaces;
+  const focus = view.focus && shown.some((s) => s.id === view.focus) ? view.focus : null;
+  return { shown, hidden: visible.length > 0 ? hidden : [], focus };
+}
+
+/**
+ * The lens as a member sees it: the shown spaces (never none), whether some are hidden, and the
+ * changes the selector makes.
+ */
+export function useSpaceLens() {
+  const spaces = useSpaces().data ?? [];
+  const view = useSpaceView().data ?? { hidden: [], focus: null };
+  const save = useSetSpaceView();
+  const { shown, hidden, focus } = lensOf(spaces, view);
+  const write = save.mutate;
+  return {
+    spaces,
+    shown,
+    hidden,
+    focus,
+    /** Show or hide one space; the last shown space stays shown. */
+    toggle: (id: string) => {
+      const next = hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id];
+      if (next.length >= spaces.length) return;
+      write({ hidden: next, focus: focus && next.includes(focus) ? null : focus });
+    },
+    /** Make a space the focus (shown if it was hidden); `null` goes back to the default. */
+    setFocus: (id: string | null) =>
+      write({ hidden: id ? hidden.filter((h) => h !== id) : hidden, focus: id }),
+    showAll: () => write({ hidden: [], focus }),
+  };
+}
+
+/** The ids of the spaces the lens shows. */
+export function useShownSpaceIds(): Set<string> {
+  const { shown } = useSpaceLens();
+  return new Set(shown.map((s) => s.id));
+}
+
+/** The lens's focus space as forms name it (`mine`, `family` or an id), when one is picked. */
+export function useFocusSpace(): Space | null {
+  const { focus } = useSpaceLens();
+  const word = useSpaceWord();
+  return focus ? word(focus) : null;
+}
+
+/**
+ * The one space a scoped view shows (a budget, net worth, the month review): the lens's focus
+ * space, else the member's default space. Every scoped view reads it, and setting it changes
+ * the focus of the lens.
  */
 export function useViewSpace(): [Space, (space: Space) => void] {
-  const hid = useSession((s) => s.householdId) ?? "";
-  const fallback = useDefaultSpace();
-  const picked = viewSpaces((s) => s.byHousehold[hid]);
-  const spaces = useSpaces().data;
-  // A shared space the member left or deleted falls back to the default.
-  const gone =
-    !!picked &&
-    !!spaces &&
-    picked !== "mine" &&
-    picked !== "family" &&
-    !spaces.some((sp) => sp.id === picked);
-  const space = picked && !gone ? picked : fallback;
+  const preferred = usePreferredSpace();
+  const focus = useFocusSpace();
+  const { spaces, setFocus } = useSpaceLens();
+  const me = useMe().data?.user.id;
   const set = useCallback(
-    (next: Space) =>
-      viewSpaces.setState((s) => ({ byHousehold: { ...s.byHousehold, [hid]: next } })),
-    [hid],
+    (next: Space) => {
+      const id =
+        next === "family"
+          ? spaces.find((s) => s.kind === "family")?.id
+          : next === "mine"
+            ? spaces.find((s) => s.kind === "personal" && s.owner_user_id === me)?.id
+            : next;
+      if (id) setFocus(id);
+    },
+    [spaces, me, setFocus],
   );
-  return [space, set];
+  return [focus ?? preferred, set];
 }
 
 /** Whether the member may change things in `space` (`edit` role; their own and Family always). */

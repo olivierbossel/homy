@@ -54,6 +54,7 @@ mod portability;
 mod remote;
 mod shared_spaces;
 mod shopping;
+mod space_view;
 mod spaces;
 mod storage;
 mod storage_encryption;

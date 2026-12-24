@@ -265,7 +265,7 @@ pub async fn upload(
     check_folder(db, v, input.folder_id).await?;
     let space = match input.space {
         Some(s) => s,
-        None => spaces::default_space(db, user_id).await?,
+        None => v.new_item_space(db).await?,
     };
     let (owner, awaiting) = spaces::place(db, v, space).await?;
     let file_id = files::store(
@@ -639,7 +639,7 @@ pub async fn list_folders(db: &PgPool, v: &Viewer) -> Result<Vec<Folder>> {
     Ok(
         sqlx::query_as(&format!("{} ORDER BY lower(f.name)", folder_select("TRUE")))
             .bind(v.household_id)
-            .bind(v.bind())
+            .bind(v.bind_list())
             .fetch_all(db)
             .await?,
     )

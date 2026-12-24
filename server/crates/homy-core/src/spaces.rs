@@ -22,6 +22,28 @@ pub struct Access {
     pub visible: Vec<Uuid>,
     /// The spaces the member may add to and change items in.
     pub editable: Vec<Uuid>,
+    /// The visible spaces the member hides from lists (the space lens). Items in them still open
+    /// by id.
+    pub hidden: Vec<Uuid>,
+    /// The space scoped views read and new items go to, when the member picked one.
+    pub focus: Option<Uuid>,
+}
+
+impl Access {
+    /// The spaces lists show: the visible ones the member doesn't hide, never none.
+    pub fn shown(&self) -> Vec<Uuid> {
+        let shown: Vec<Uuid> = self
+            .visible
+            .iter()
+            .filter(|s| !self.hidden.contains(s))
+            .copied()
+            .collect();
+        if shown.is_empty() {
+            self.visible.clone()
+        } else {
+            shown
+        }
+    }
 }
 
 /// Load what a member reaches. `supervised` are the children whose personal spaces they see.
@@ -61,6 +83,20 @@ pub async fn access(
         return Err(Error::internal(format!(
             "member {user_id} has no Family or personal space"
         )));
+    }
+    let view: Option<(Vec<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "SELECT hidden, focus FROM space_views WHERE household_id = $1 AND user_id = $2",
+    )
+    .bind(household_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((hidden, focus)) = view {
+        a.hidden = hidden
+            .into_iter()
+            .filter(|s| a.visible.contains(s))
+            .collect();
+        a.focus = focus.filter(|s| a.visible.contains(s));
     }
     Ok(a)
 }
@@ -112,9 +148,25 @@ impl Viewer {
         format!("(${n}::uuid[] IS NULL OR {col} = ANY(${n}::uuid[]))")
     }
 
-    /// The value for the parameter of [`Viewer::sql`]: `None` sees everything.
+    /// The value for the parameter of [`Viewer::sql`]: `None` sees everything. Use it to open,
+    /// change and count items; lists use [`Viewer::bind_list`].
     pub fn bind(&self) -> Option<Vec<Uuid>> {
         self.access.as_ref().map(|a| a.visible.clone())
+    }
+
+    /// [`Viewer::bind`] for lists: the spaces the member's lens shows (hidden spaces left out).
+    pub fn bind_list(&self) -> Option<Vec<Uuid>> {
+        self.access.as_ref().map(Access::shown)
+    }
+
+    /// The visible spaces the member hides from lists.
+    pub fn hidden(&self) -> &[Uuid] {
+        self.access.as_ref().map_or(&[], |a| a.hidden.as_slice())
+    }
+
+    /// The focus space of the lens, when the member picked one and still sees it.
+    pub fn focus(&self) -> Option<Uuid> {
+        self.access.as_ref().and_then(|a| a.focus)
     }
 
     pub fn can_see(&self, space: Uuid) -> bool {
@@ -166,11 +218,11 @@ impl Viewer {
         }
     }
 
-    /// What a list shows for `filter`: All is everything visible, Mine the member's own space,
+    /// What a list shows for `filter`: All is every space the lens shows, Mine the member's own space,
     /// Family the shared space, `Id` one space.
     pub fn scope(&self, filter: Option<SpaceFilter>) -> Scope {
         let spaces = match (filter.unwrap_or_default(), &self.access) {
-            (SpaceFilter::All, a) => a.as_ref().map(|a| a.visible.clone()),
+            (SpaceFilter::All, a) => a.as_ref().map(Access::shown),
             (SpaceFilter::Mine, Some(a)) => Some(vec![a.personal]),
             (SpaceFilter::Mine, None) => None,
             (SpaceFilter::Family, Some(a)) => Some(vec![a.family]),
@@ -1164,12 +1216,13 @@ pub async fn purge(
 // ---------- Scoped views and named spaces ----------
 
 impl Viewer {
-    /// The one space a scoped view (a budget, the Money overview) reads: `space`, or the member's
-    /// default space when absent. 404 when the member doesn't see it.
+    /// The one space a scoped view (a budget, the Money overview) reads: `space`, else the lens's
+    /// focus space, else the member's default space. 404 when the member doesn't see it.
     pub async fn view_space(&self, db: &PgPool, space: Option<Space>) -> Result<Uuid> {
-        let space = match space {
-            Some(s) => s,
-            None => default_space(db, self.user_id).await?,
+        let space = match (space, self.focus()) {
+            (Some(s), _) => s,
+            (None, Some(focus)) => Space::Id(focus),
+            (None, None) => default_space(db, self.user_id).await?,
         };
         let id = match space {
             Space::Family => self.family(db).await?,
@@ -1193,8 +1246,70 @@ impl Viewer {
         let a = v.access.get_or_insert_with(Access::default);
         a.visible = vec![space];
         a.editable = if editable { vec![space] } else { Vec::new() };
+        a.hidden.clear();
         v
     }
+
+    /// Where a new item goes when the caller names no space: the lens's focus space when the
+    /// member can add to it, else their default space.
+    pub async fn new_item_space(&self, db: &PgPool) -> Result<Space> {
+        match self.focus() {
+            Some(focus) if self.can_edit(focus) => Ok(self.space_of(focus)),
+            _ => default_space(db, self.user_id).await,
+        }
+    }
+}
+
+// ---------- The space lens ----------
+
+/// What a member shows of their spaces: the spaces hidden from every list and the focus space
+/// of scoped views (`mine`, `family` or a space id; `null` for the default space).
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct SpaceView {
+    pub hidden: Vec<Uuid>,
+    pub focus: Option<Uuid>,
+}
+
+/// The member's lens (nothing hidden and no focus when never set).
+pub fn get_view(viewer: &Viewer) -> SpaceView {
+    SpaceView {
+        hidden: viewer.hidden().to_vec(),
+        focus: viewer.focus(),
+    }
+}
+
+/// Save the member's lens. Spaces they don't see are dropped; hiding every space hides none;
+/// a hidden focus is dropped.
+pub async fn set_view(db: &PgPool, viewer: &Viewer, view: SpaceView) -> Result<SpaceView> {
+    let user_id = viewer
+        .user_id
+        .ok_or_else(|| Error::validation("only members have a space lens"))?;
+    let visible = viewer.bind().unwrap_or_default();
+    let mut hidden: Vec<Uuid> = view
+        .hidden
+        .into_iter()
+        .filter(|s| visible.contains(s))
+        .collect();
+    hidden.sort();
+    hidden.dedup();
+    if visible.iter().all(|s| hidden.contains(s)) {
+        hidden.clear();
+    }
+    let focus = view
+        .focus
+        .filter(|s| visible.contains(s) && !hidden.contains(s));
+    sqlx::query(
+        "INSERT INTO space_views (household_id, user_id, hidden, focus) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (household_id, user_id)
+         DO UPDATE SET hidden = $3, focus = $4, updated_at = now()",
+    )
+    .bind(viewer.household_id)
+    .bind(user_id)
+    .bind(&hidden)
+    .bind(focus)
+    .execute(db)
+    .await?;
+    Ok(SpaceView { hidden, focus })
 }
 
 /// A member of a space being created.
@@ -1293,6 +1408,7 @@ mod tests {
                 personal: me,
                 visible: vec![fam, me, kid, shared_ro],
                 editable: vec![fam, me, kid],
+                ..Access::default()
             }),
         };
         (v, fam, me, kid, shared_ro)
@@ -1314,6 +1430,23 @@ mod tests {
         assert_eq!(fam_scope.owners, Some(vec![fam]));
         assert_eq!(v.scope(Some(SpaceFilter::Id(ro))).owners, Some(vec![ro]));
         assert_eq!(v.scope(Some(SpaceFilter::Id(other))).owners, Some(vec![]));
+    }
+
+    #[test]
+    fn lens() {
+        let (mut v, fam, me, kid, ro) = viewer();
+        v.access.as_mut().unwrap().hidden = vec![fam, ro];
+        // Lists leave hidden spaces out; opening by id still sees them.
+        assert_eq!(v.bind_list(), Some(vec![me, kid]));
+        assert_eq!(v.scope(None).owners, Some(vec![me, kid]));
+        assert_eq!(v.scope(Some(SpaceFilter::Family)).owners, Some(vec![fam]));
+        assert!(v.can_see(fam));
+        assert_eq!(v.bind().unwrap().len(), 4);
+        // Hiding everything shows everything.
+        v.access.as_mut().unwrap().hidden = vec![fam, me, kid, ro];
+        assert_eq!(v.bind_list().unwrap().len(), 4);
+        // A narrowed viewer sees its space, hidden or not.
+        assert_eq!(v.narrow(fam).bind_list(), Some(vec![fam]));
     }
 
     #[test]

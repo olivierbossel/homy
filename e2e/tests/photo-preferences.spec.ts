@@ -18,9 +18,7 @@ async function choose(page: Page, sheet: Locator, label: string, option: string)
   await expect(page.getByText("Your Photos preferences are saved")).toBeVisible();
 }
 
-test("my display choices stay: thumbnail size, grouping by year, the view it opens on", async ({
-  browser,
-}) => {
+test("my display choices stay: thumbnail size, grouping by year", async ({ browser }) => {
   const { owner } = await household();
   await addPhoto(owner, "a.png", ORANGE);
   await addPhoto(owner, "b.png", BLUE);
@@ -31,13 +29,11 @@ test("my display choices stay: thumbnail size, grouping by year, the view it ope
   const sheet = await openPhotoSettings(page);
   await choose(page, sheet, "Thumbnail size", "Large");
   await choose(page, sheet, "Group by", "Year");
-  await choose(page, sheet, "Open on", "Family photos");
   await openPhotos(page);
 
   await expect(page.getByRole("heading", { level: 2, name: year })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { level: 2, name: year })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Family" })).toHaveAttribute("aria-selected", "true");
   const again = await openPhotoSettings(page);
   await expect(again.getByRole("combobox", { name: "Thumbnail size" })).toHaveText("Large");
 });
