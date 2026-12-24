@@ -67,8 +67,10 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   await option(page, "1", "draft\\.txt").click();
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+c");
+  await expect(page.getByText("1 item to copy")).toBeVisible();
   await crumb(page, "shared");
   await option(page, "1", "Documents").dblclick();
+  await expect(pane.getByText("This folder is empty.")).toBeVisible();
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+v");
   await expect(option(page, "1", "draft\\.txt")).toBeVisible();
@@ -165,6 +167,7 @@ test("a member who only reads a space can copy from it, not change it", async ({
   await crumb(page, "Files");
   await option(page, "1", ana.name).dblclick();
   await option(page, "1", "Files").dblclick();
+  await expect(page.getByTestId("files-pane-1").getByText("This folder is empty.")).toBeVisible();
   await page.getByTestId("files-pane-1").focus();
   await page.keyboard.press("ControlOrMeta+v");
   await expect(option(page, "1", "will\\.txt")).toBeVisible();
