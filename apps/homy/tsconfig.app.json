@@ -6,7 +6,6 @@
     "emitDeclarationOnly": true,
     "outDir": "node_modules/.tmp/app",
     "types": ["vite/client"],
-    "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src"]
