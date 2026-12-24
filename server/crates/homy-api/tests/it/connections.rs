@@ -223,16 +223,26 @@ async fn password_accounts_test_each_service_and_belong_to_their_member(db: PgPo
     .await;
     assert_eq!(r.status, 400, "{:?}", r.json);
 
-    // Removing the address from Email leaves the calendar; disconnecting removes everything.
+    // Turning mail off leaves the calendar; disconnecting removes everything.
     let r = send(
         &app,
-        "DELETE",
-        &format!("/api/mailboxes/{mailbox}"),
+        "PATCH",
+        &format!("/api/connections/{id}"),
         Some(&t),
-        None,
+        Some(json!({"services": ["calendar"]})),
     )
     .await;
-    assert_eq!(r.status, 204);
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let m = send(&app, "GET", "/api/mailboxes", Some(&t), None).await;
+    assert!(
+        m.json["mailboxes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["id"] != mailbox.as_str()),
+        "{:?}",
+        m.json
+    );
     let r = send(
         &app,
         "GET",
@@ -257,7 +267,7 @@ async fn password_accounts_test_each_service_and_belong_to_their_member(db: PgPo
     let r = send(&app, "GET", "/api/connections", Some(&t), None).await;
     assert_eq!(r.json, json!([]));
 
-    // Email's own "add address" makes a connection too.
+    // Email has no way in of its own any more: an address is a connected account.
     let r = send(
         &app,
         "POST",
@@ -269,10 +279,9 @@ async fn password_accounts_test_each_service_and_belong_to_their_member(db: PgPo
         ),
     )
     .await;
-    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_eq!(r.status, 405, "{:?}", r.json);
     let r = send(&app, "GET", "/api/connections", Some(&t), None).await;
-    assert_eq!(r.json[0]["provider"], "other");
-    assert_eq!(r.json[0]["services"], json!(["mail"]));
+    assert_eq!(r.json, json!([]));
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
@@ -387,9 +396,6 @@ async fn admins_choose_providers_and_services(db: PgPool) {
     assert_eq!(r.status, 403);
     let offered = send(&app, "GET", "/api/connections/providers", Some(&ana), None).await;
     assert!(ids(&offered.json, "id").contains(&"google".to_string()));
-    // The mail sign-in settings see the same client.
-    let r = send(&app, "GET", "/api/mailboxes", Some(&ana), None).await;
-    assert_eq!(r.json["sign_in"], json!(["google"]));
 }
 
 // ---------------------------------------------------------------- Google

@@ -192,7 +192,7 @@ test("the admin chooses the connected services and sets up Google; members then 
   const settings = await api("GET", "/api/instance/connections", adminToken);
   expect(JSON.stringify(settings.json)).not.toContain("e2e-secret");
 
-  // iCloud is offered for mail only, Fastmail not at all.
+  // iCloud is offered without calendars, Fastmail not at all.
   const icloud = panel.getByTestId("provider-icloud");
   for (const service of ["Calendars", "Contacts"]) {
     await icloud.getByRole("checkbox", { name: service }).click();
@@ -218,13 +218,9 @@ test("the admin chooses the connected services and sets up Google; members then 
   await expect(dialog.getByRole("button", { name: /^Google/ })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /^Microsoft/ })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: /^Fastmail/ })).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: /^iCloud/ })).toHaveText(/Mail$/);
+  await expect(dialog.getByRole("button", { name: /^iCloud/ })).toHaveText(/Mail · Contacts$/);
   await dialog.getByRole("button", { name: /^Google/ }).click();
   await expect(dialog.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
-  // The address page offers it too.
-  await member.goto("/settings/email");
-  await member.getByRole("button", { name: "Add an address" }).click();
-  await expect(member.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
 
   // Put everything back.
   await panel.getByRole("switch", { name: "Offered: Fastmail" }).click();

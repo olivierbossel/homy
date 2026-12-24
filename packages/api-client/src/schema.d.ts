@@ -639,23 +639,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/calendar/accounts/caldav": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Connect a CalDAV account (Nextcloud, iCloud, Fastmail, another Homy…). */
-        post: operations["connect_caldav"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/calendar/accounts/ics": {
         parameters: {
             query?: never;
@@ -2693,39 +2676,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/instance/mail-sign-in": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The installation's Google and Microsoft clients for email sign-in (admins). */
-        get: operations["mail_sign_in"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/instance/mail-sign-in/{provider}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["set_mail_sign_in"];
-        post?: never;
-        delete: operations["remove_mail_sign_in"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/instance/models": {
         parameters: {
             query?: never;
@@ -3020,28 +2970,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** My email addresses, the kinds I can monitor and the sign-in providers. */
+        /** My email addresses and the kinds I can monitor. */
         get: operations["list_mailboxes"];
         put?: never;
-        /** Connect an address over IMAP; the connection is tested first. */
-        post: operations["create_mailbox"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/mailboxes/oauth/{provider}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start "Sign in with Google / Microsoft"; open the returned page. */
-        post: operations["start_mailbox_sign_in"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3058,28 +2990,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_mailbox"];
+        delete?: never;
         options?: never;
         head?: never;
         /** Change what an address monitors, its folder or password, or pause it. */
         patch: operations["update_mailbox"];
-        trace?: never;
-    };
-    "/api/mailboxes/{id}/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Check an address now. */
-        post: operations["check_mailbox"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/mailboxes/{id}/messages": {
@@ -7519,11 +7434,6 @@ export interface components {
             port: number;
             tls?: boolean;
         };
-        MailSignIn: {
-            clients: components["schemas"]["OAuthClient"][];
-            /** @description The redirect URI to register with Google and Microsoft. */
-            redirect_uri: string;
-        };
         Mailbox: {
             address: string;
             /**
@@ -7573,8 +7483,6 @@ export interface components {
             /** @description The kinds this member can monitor. */
             kinds: string[];
             mailboxes: components["schemas"]["Mailbox"][];
-            /** @description Providers this installation can sign in with (`google`, `microsoft`). */
-            sign_in: components["schemas"]["Provider"][];
         };
         /** @description A bank transaction a receipt matches. */
         MatchedTransaction: {
@@ -8094,12 +8002,6 @@ export interface components {
             repeat?: string | null;
             spread?: boolean;
         };
-        NewCaldavAccount: {
-            password: string;
-            /** @description The server, or any address of the account on it. */
-            url: string;
-            username: string;
-        };
         NewCalendar: {
             agent_access?: null | components["schemas"]["AgentAccess"];
             /** @description Defaults to `violet`. */
@@ -8322,24 +8224,6 @@ export interface components {
             root?: string | null;
             settings: components["schemas"]["LocationSettings"];
         };
-        NewMailbox: {
-            address: string;
-            folder?: string | null;
-            host: string;
-            /** Format: int32 */
-            lookback_days?: number;
-            monitors?: components["schemas"]["Monitor"][];
-            password: string;
-            /** Format: int32 */
-            port?: number | null;
-            /**
-             * @description Defaults to true, except for a server on this machine (a mail bridge), which is the only
-             *     place a connection without TLS may go.
-             */
-            tls?: boolean | null;
-            /** @description Defaults to the address. */
-            username?: string | null;
-        };
         NewMeeting: {
             /** Format: date-time */
             ends_at?: string | null;
@@ -8465,12 +8349,6 @@ export interface components {
             flow: string;
             /** @description The page where the member approves Homy. */
             login_url: string;
-        };
-        OAuthClient: {
-            client_id: string;
-            provider: components["schemas"]["Provider"];
-            /** @description Microsoft only: `common`, `consumers`, `organizations` or a tenant id. */
-            tenant: string;
         };
         OAuthStart: {
             /**
@@ -8968,8 +8846,6 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        /** @enum {string} */
-        Provider: "google" | "microsoft";
         /** @enum {string} */
         ProviderKind: "claude" | "openai" | "ollama" | "compatible" | "off";
         ProviderSetting: {
@@ -9489,11 +9365,6 @@ export interface components {
             /** @description The Nextcloud address, e.g. `https://cloud.example.org`. */
             server: string;
             services: components["schemas"]["Service"][];
-        };
-        StartSignIn: {
-            /** Format: int32 */
-            lookback_days?: number;
-            monitors?: components["schemas"]["Monitor"][];
         };
         /**
          * @description Which photos the page opens on.
@@ -11471,35 +11342,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CalendarAccount"][];
                 };
-            };
-        };
-    };
-    connect_caldav: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewCaldavAccount"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CalendarAccount"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -15712,91 +15554,6 @@ export interface operations {
             };
         };
     };
-    mail_sign_in: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MailSignIn"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    set_mail_sign_in: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                provider: components["schemas"]["Provider"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetOAuthClient"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    remove_mail_sign_in: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                provider: components["schemas"]["Provider"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     instance_models: {
         parameters: {
             query?: never;
@@ -16385,103 +16142,6 @@ export interface operations {
             };
         };
     };
-    create_mailbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewMailbox"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Mailbox"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    start_mailbox_sign_in: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                provider: components["schemas"]["Provider"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartSignIn"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignInUrl"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    delete_mailbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     update_mailbox: {
         parameters: {
             query?: never;
@@ -16506,37 +16166,6 @@ export interface operations {
                 };
             };
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    check_mailbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

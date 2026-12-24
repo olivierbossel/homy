@@ -48,13 +48,10 @@ test("a member connects a mail server once; it feeds their addresses and stays t
   await expect(row).toContainText("Other server · Connected");
   await expect(row).toContainText("Assistant: Read");
 
-  // The address shows on the Email page, where its monitors live.
-  await page.goto("/settings/email");
-  await expect(page.getByTestId("mailbox")).toContainText(email);
+  // The address shows in the account's row, where its monitors live.
+  await expect(row.getByTestId("mailbox")).toContainText(email);
 
   // Its actions, from the context menu: the assistant no longer reads it.
-  await page.getByRole("link", { name: "Connected accounts" }).last().click();
-  await expect(page).toHaveURL(/\/settings\/connections$/);
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Services and access" }).click();
   dialog = page.getByRole("dialog");
@@ -82,8 +79,7 @@ test("a member connects a mail server once; it feeds their addresses and stays t
   await row.getByRole("button", { name: `Actions for ${email}` }).click();
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
   await expect(page.getByTestId("connection")).toHaveCount(0);
-  await page.goto("/settings/email");
-  await expect(page.getByTestId("mailbox")).toHaveCount(0);
+  expect((await api("GET", "/api/mailboxes", ana.token)).json.mailboxes).toEqual([]);
 });
 
 test("a member connects Proton Mail through Proton Mail Bridge", async ({ browser }) => {

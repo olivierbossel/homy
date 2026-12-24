@@ -79,7 +79,7 @@ test("a member subscribes to an .ics link: a read-only calendar", async ({ brows
   await expect(settings.getByRole("button", { name: "Sync now" })).toBeVisible();
 });
 
-test("a member connects a CalDAV account, adds a calendar, and edits sync both ways", async ({
+test("a member connects a CalDAV account in Connected accounts and syncs its calendar both ways", async ({
   browser,
 }) => {
   const bea = await otherHousehold("Bea club", "Club dinner");
@@ -91,32 +91,58 @@ test("a member connects a CalDAV account, adds a calendar, and edits sync both w
   const { owner } = await household();
   const page = await signedIn(browser, owner);
   await page.goto("/calendar");
+
+  // Calendar has no connect form of its own: it sends the member to Connected accounts.
   await page.getByRole("button", { name: "New calendar" }).click();
   let dialog = page.getByRole("dialog", { name: "New calendar" });
   await dialog.getByRole("combobox", { name: "Source" }).click();
-  await page.getByRole("option", { name: "CalDAV account" }).click();
+  await expect(page.getByRole("option", { name: /CalDAV|Google|Microsoft/ })).toHaveCount(0);
+  await page.getByRole("option", { name: "From a connected account" }).click();
+  await expect(dialog.getByText(/None of your connected accounts has calendars yet/)).toBeVisible();
+  await dialog.getByRole("link", { name: "Connect an account" }).click();
+  await expect(page).toHaveURL(/\/settings\/connections$/);
 
-  // A wrong password is refused and nothing is saved.
-  await dialog.getByLabel("Address").fill(`${API_URL}/dav/`);
-  await dialog.getByLabel("User name").fill(bea.owner.email);
-  await dialog.getByLabel("Password").fill("not-the-password");
-  await dialog.getByRole("button", { name: "Connect" }).click();
+  // "Other server" with calendars only. A wrong password is refused and nothing is saved.
+  await page.getByRole("button", { name: "Connect an account" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Other server/ }).click();
+  for (const name of [/^Mail/, /^Contacts/]) {
+    const box = dialog.getByRole("checkbox", { name });
+    if ((await box.count()) > 0 && (await box.isChecked())) await box.click();
+  }
+  const cal = dialog.getByRole("checkbox", { name: /^Calendars/ });
+  if (!(await cal.isChecked())) await cal.click();
+  await dialog.getByLabel("Email address or login").fill(bea.owner.email);
+  await dialog.getByLabel("Password", { exact: true }).fill("not-the-password");
+  await dialog.getByLabel("CalDAV address").fill(`${API_URL}/dav/`);
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByText("refused this user name and password")).toBeVisible();
+  await dialog.getByLabel("Password", { exact: true }).fill(pw.json.secret);
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
 
-  await dialog.getByLabel("Password").fill(pw.json.secret);
-  await dialog.getByRole("button", { name: "Connect" }).click();
-  await expect(page.getByText("Account connected")).toBeVisible();
-
-  // The account's calendars; adding one reads its events.
-  dialog = page.getByRole("dialog", { name: new RegExp(`^Calendars on ${bea.owner.email}`) });
+  // Connected: pick the account's calendars; adding one reads its events.
+  dialog = page.getByRole("dialog", { name: "Add calendars" });
   const remote = dialog.getByTestId("remote-calendar").filter({ hasText: "Bea club" });
   await remote.getByRole("button", { name: "Add: Bea club" }).click();
   // Adding reads the calendar's events first, which takes a moment on a busy test server.
   await expect(page.getByText("“Bea club” added")).toBeVisible({ timeout: 20_000 });
-  await expect(remote.getByText("Added")).toBeVisible();
   await dialog.getByRole("button", { name: "Done" }).click();
+
+  await page.goto("/calendar");
   await expect(row(page, "Bea club")).toBeVisible();
   await expect(page.getByRole("button", { name: /Club dinner/ })).toBeVisible();
+
+  // The account now shows under "From a connected account", with what is already added.
+  await page.getByRole("button", { name: "New calendar" }).click();
+  dialog = page.getByRole("dialog", { name: "New calendar" });
+  await dialog.getByRole("combobox", { name: "Source" }).click();
+  await page.getByRole("option", { name: "From a connected account" }).click();
+  await dialog.getByRole("button", { name: bea.owner.email }).click();
+  dialog = page.getByRole("dialog", { name: new RegExp(`^Calendars on ${bea.owner.email}`) });
+  await expect(
+    dialog.getByTestId("remote-calendar").filter({ hasText: "Bea club" }).getByText("Added"),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
 
   // An event added in Homy goes to the account on the next sync.
   await page.getByRole("button", { name: "New event" }).first().click();
@@ -136,28 +162,20 @@ test("a member connects a CalDAV account, adds a calendar, and edits sync both w
   const theirs = await api("GET", `/api/events?from=${from}&to=${to}&tz=UTC`, bea.owner.token);
   expect(JSON.stringify(theirs.json)).toContain("Rehearsal");
 
-  // Disconnecting removes its calendars from Homy, not from the account.
-  await settings.getByRole("button", { name: "Disconnect account" }).click();
-  const confirm = page.getByRole("dialog", { name: new RegExp(`^Disconnect ${bea.owner.email}`) });
-  await confirm.getByRole("button", { name: "Disconnect account" }).click();
-  await expect(page.getByText("Account disconnected")).toBeVisible();
+  // The account is managed in Connected accounts: disconnecting removes its calendars from
+  // Homy, not from the account.
+  await settings.getByRole("link", { name: "Manage in Connected accounts" }).click();
+  await expect(page).toHaveURL(/\/settings\/connections$/);
+  page.once("dialog", (d) => d.accept());
+  await page
+    .getByTestId("connection")
+    .getByRole("button", { name: `Actions for ${bea.owner.email}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  await expect(page.getByTestId("connection")).toHaveCount(0);
+  await page.goto("/calendar");
   await expect(row(page, "Bea club")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Club dinner/ })).toHaveCount(0);
   const still = await api("GET", `/api/events?from=${from}&to=${to}&tz=UTC`, bea.owner.token);
   expect(JSON.stringify(still.json)).toContain("Club dinner");
-});
-
-test("Google and Microsoft say when the server isn't set up for them", async ({ browser }) => {
-  const { owner } = await household();
-  const page = await signedIn(browser, owner);
-  await page.goto("/calendar");
-  await page.getByRole("button", { name: "New calendar" }).click();
-  const dialog = page.getByRole("dialog", { name: "New calendar" });
-  await dialog.getByRole("combobox", { name: "Source" }).click();
-  await expect(
-    page.getByRole("option", { name: "Google Calendar · Not set up on this server" }),
-  ).toBeVisible();
-  await page.getByRole("option", { name: /Google Calendar/ }).click();
-  await expect(dialog.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
-  await expect(dialog.getByText("needs to add Google app keys")).toBeVisible();
 });

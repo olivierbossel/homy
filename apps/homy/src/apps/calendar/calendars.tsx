@@ -9,7 +9,6 @@ import {
   type Space,
   useAddIcsCalendar,
   useCalendarAccounts,
-  useCalendarProviders,
   useCalendars,
   useCanManageFamilyCalendars,
   useCreateCalendar,
@@ -38,7 +37,6 @@ import {
 import { type CSSProperties, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ConnectedAccountsHint } from "@/components/connected-accounts-hint";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { SpaceHint, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -71,7 +69,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { CaldavConnect, ExternalSection, IcsFields, OAuthConnect, RemotePicker } from "./external";
+import { AccountPicker, ExternalSection, IcsFields, RemotePicker } from "./external";
 import { RemindersField } from "./reminders";
 
 /** CSS variables `--cal-bg` and `--cal-ink` for a calendar color, themed by `--cal-*` tokens. */
@@ -388,7 +386,7 @@ function AccessPicker({
   );
 }
 
-const SOURCES = ["local", "ics", "caldav", "google", "microsoft"] as const;
+const SOURCES = ["local", "ics", "account"] as const;
 type Source = (typeof SOURCES)[number];
 
 function NewCalendarDialog({
@@ -404,7 +402,6 @@ function NewCalendarDialog({
   const { t } = useTranslation();
   const ids = useId();
   const manager = useCanManageFamilyCalendars();
-  const providers = useCalendarProviders().data;
   const accounts = useCalendarAccounts().data;
   const create = useCreateCalendar();
   const addIcs = useAddIcsCalendar();
@@ -431,13 +428,10 @@ function NewCalendarDialog({
     if (!open || !accountId) return;
     const a = accounts?.find((x) => x.id === accountId);
     if (a) {
-      setSource(a.provider as Source);
+      setSource("account");
       setAccount(a);
     }
   }, [open, accountId, accounts]);
-
-  const unavailable = (s: Source) =>
-    (s === "google" || s === "microsoft") && providers ? !providers[s] : false;
 
   const submit = () => {
     if (!name.trim() || (source === "ics" && !url.trim())) {
@@ -457,7 +451,7 @@ function NewCalendarDialog({
     else create.mutate({ name, color, space, agent_access: access }, done);
   };
   const busy = create.isPending || addIcs.isPending;
-  const external = source === "caldav" || source === "google" || source === "microsoft";
+  const external = source === "account";
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -483,21 +477,12 @@ function NewCalendarDialog({
                   {SOURCES.map((s) => (
                     <SelectItem key={s} value={s}>
                       {t(`calendar.calendars.sources.${s}`)}
-                      {unavailable(s) && (
-                        <span className="text-muted-foreground">
-                          · {t("calendar.external.notConfigured")}
-                        </span>
-                      )}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            {external && <ConnectedAccountsHint />}
-            {source === "caldav" && <CaldavConnect onConnected={setAccount} onCancel={onClose} />}
-            {(source === "google" || source === "microsoft") && (
-              <OAuthConnect provider={source} onPick={setAccount} onCancel={onClose} />
-            )}
+            {external && <AccountPicker onPick={setAccount} onCancel={onClose} />}
             {!external && (
               <form
                 className="grid gap-5"
@@ -597,7 +582,7 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
                 {t("calendar.calendars.familyOnlyAdmins")}
               </p>
             )}
-            <ExternalSection c={c} onDisconnected={onClose} />
+            <ExternalSection c={c} />
             <form
               className="grid gap-2"
               onSubmit={(e) => {

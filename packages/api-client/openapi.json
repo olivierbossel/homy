@@ -1682,40 +1682,6 @@
         }
       }
     },
-    "/api/calendar/accounts/caldav": {
-      "post": {
-        "tags": [
-          "calendar"
-        ],
-        "summary": "Connect a CalDAV account (Nextcloud, iCloud, Fastmail, another Homy…).",
-        "operationId": "connect_caldav",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewCaldavAccount"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CalendarAccount"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": ""
-          }
-        }
-      }
-    },
     "/api/calendar/accounts/ics": {
       "post": {
         "tags": [
@@ -7303,93 +7269,6 @@
         }
       }
     },
-    "/api/instance/mail-sign-in": {
-      "get": {
-        "tags": [
-          "instance"
-        ],
-        "summary": "The installation's Google and Microsoft clients for email sign-in (admins).",
-        "operationId": "mail_sign_in",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MailSignIn"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/instance/mail-sign-in/{provider}": {
-      "put": {
-        "tags": [
-          "instance"
-        ],
-        "operationId": "set_mail_sign_in",
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/Provider"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetOAuthClient"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "400": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "instance"
-        ],
-        "operationId": "remove_mail_sign_in",
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/Provider"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          }
-        }
-      }
-    },
     "/api/instance/models": {
       "get": {
         "tags": [
@@ -8117,7 +7996,7 @@
         "tags": [
           "mailboxes"
         ],
-        "summary": "My email addresses, the kinds I can monitor and the sign-in providers.",
+        "summary": "My email addresses and the kinds I can monitor.",
         "operationId": "list_mailboxes",
         "responses": {
           "200": {
@@ -8131,116 +8010,9 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "mailboxes"
-        ],
-        "summary": "Connect an address over IMAP; the connection is tested first.",
-        "operationId": "create_mailbox",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewMailbox"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Mailbox"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          },
-          "409": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/mailboxes/oauth/{provider}": {
-      "post": {
-        "tags": [
-          "mailboxes"
-        ],
-        "summary": "Start \"Sign in with Google / Microsoft\"; open the returned page.",
-        "operationId": "start_mailbox_sign_in",
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/Provider"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartSignIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SignInUrl"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": ""
-          }
-        }
       }
     },
     "/api/mailboxes/{id}": {
-      "delete": {
-        "tags": [
-          "mailboxes"
-        ],
-        "operationId": "delete_mailbox",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "404": {
-            "description": ""
-          }
-        }
-      },
       "patch": {
         "tags": [
           "mailboxes"
@@ -8280,37 +8052,6 @@
             }
           },
           "404": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/mailboxes/{id}/check": {
-      "post": {
-        "tags": [
-          "mailboxes"
-        ],
-        "summary": "Check an address now.",
-        "operationId": "check_mailbox",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": ""
-          },
-          "404": {
-            "description": ""
-          },
-          "409": {
             "description": ""
           }
         }
@@ -19899,25 +19640,6 @@
           }
         }
       },
-      "MailSignIn": {
-        "type": "object",
-        "required": [
-          "clients",
-          "redirect_uri"
-        ],
-        "properties": {
-          "clients": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OAuthClient"
-            }
-          },
-          "redirect_uri": {
-            "type": "string",
-            "description": "The redirect URI to register with Google and Microsoft."
-          }
-        }
-      },
       "Mailbox": {
         "type": "object",
         "required": [
@@ -20070,8 +19792,7 @@
         "type": "object",
         "required": [
           "mailboxes",
-          "kinds",
-          "sign_in"
+          "kinds"
         ],
         "properties": {
           "kinds": {
@@ -20086,13 +19807,6 @@
             "items": {
               "$ref": "#/components/schemas/Mailbox"
             }
-          },
-          "sign_in": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Provider"
-            },
-            "description": "Providers this installation can sign in with (`google`, `microsoft`)."
           }
         }
       },
@@ -21400,26 +21114,6 @@
           }
         }
       },
-      "NewCaldavAccount": {
-        "type": "object",
-        "required": [
-          "url",
-          "username",
-          "password"
-        ],
-        "properties": {
-          "password": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string",
-            "description": "The server, or any address of the account on it."
-          },
-          "username": {
-            "type": "string"
-          }
-        }
-      },
       "NewCalendar": {
         "type": "object",
         "required": [
@@ -22185,62 +21879,6 @@
           }
         }
       },
-      "NewMailbox": {
-        "type": "object",
-        "required": [
-          "address",
-          "host",
-          "password"
-        ],
-        "properties": {
-          "address": {
-            "type": "string"
-          },
-          "folder": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "host": {
-            "type": "string"
-          },
-          "lookback_days": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "monitors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Monitor"
-            }
-          },
-          "password": {
-            "type": "string"
-          },
-          "port": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
-          "tls": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Defaults to true, except for a server on this machine (a mail bridge), which is the only\nplace a connection without TLS may go."
-          },
-          "username": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Defaults to the address."
-          }
-        }
-      },
       "NewMeeting": {
         "type": "object",
         "required": [
@@ -22603,26 +22241,6 @@
           "login_url": {
             "type": "string",
             "description": "The page where the member approves Homy."
-          }
-        }
-      },
-      "OAuthClient": {
-        "type": "object",
-        "required": [
-          "provider",
-          "client_id",
-          "tenant"
-        ],
-        "properties": {
-          "client_id": {
-            "type": "string"
-          },
-          "provider": {
-            "$ref": "#/components/schemas/Provider"
-          },
-          "tenant": {
-            "type": "string",
-            "description": "Microsoft only: `common`, `consumers`, `organizations` or a tenant id."
           }
         }
       },
@@ -23738,13 +23356,6 @@
             "format": "int64"
           }
         }
-      },
-      "Provider": {
-        "type": "string",
-        "enum": [
-          "google",
-          "microsoft"
-        ]
       },
       "ProviderKind": {
         "type": "string",
@@ -25158,21 +24769,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Service"
-            }
-          }
-        }
-      },
-      "StartSignIn": {
-        "type": "object",
-        "properties": {
-          "lookback_days": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "monitors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Monitor"
             }
           }
         }

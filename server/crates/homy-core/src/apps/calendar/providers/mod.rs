@@ -198,7 +198,8 @@ async fn own_account(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<Account
     .ok_or_else(|| Error::not_found("calendar account"))
 }
 
-/// Disconnect an account: its calendars leave Homy (nothing changes on the provider).
+/// Remove an account: its calendars leave Homy (nothing changes on the provider). An account
+/// of a connection loses its calendar service; an ICS subscription goes.
 pub async fn delete_account(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
     let row = own_account(db, ctx, id).await?;
     if let Some(c) = row.connection_id {
@@ -273,14 +274,6 @@ pub async fn check_address(db: &PgPool, url: &str) -> Result<()> {
     Ok(())
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct NewCaldavAccount {
-    /// The server, or any address of the account on it.
-    pub url: String,
-    pub username: String,
-    pub password: String,
-}
-
 /// Log in to a CalDAV server and find its calendars; refuses one without any.
 pub(crate) async fn check_caldav(
     db: &PgPool,
@@ -305,44 +298,6 @@ pub(crate) async fn check_caldav(
         return Err(Error::validation("no calendars on this account"));
     }
     Ok(())
-}
-
-/// Connect a CalDAV account: a connected account ("Other server") with calendars.
-pub async fn connect_caldav(
-    db: &PgPool,
-    p: &Providers,
-    key: &ServerKey,
-    ctx: &AuthContext,
-    input: NewCaldavAccount,
-) -> Result<Account> {
-    let c = crate::connections::connect(
-        db,
-        p,
-        key,
-        ctx,
-        crate::connections::NewConnection {
-            provider: "other".into(),
-            account: input.username,
-            password: input.password,
-            services: vec![crate::connections::catalog::Service::Calendar],
-            mail_agent_access: crate::connections::MailAccess::None,
-            servers: Some(crate::connections::Servers {
-                caldav: Some(input.url.trim().to_string()),
-                ..Default::default()
-            }),
-            mail: Default::default(),
-        },
-    )
-    .await?;
-    let id = c
-        .calendar_account_id
-        .ok_or_else(|| Error::internal("the calendar account wasn't saved"))?;
-    Ok(sqlx::query_as(&format!(
-        "SELECT {ACCOUNT_COLUMNS} FROM calendar_accounts WHERE id = $1"
-    ))
-    .bind(id)
-    .fetch_one(db)
-    .await?)
 }
 
 /// The calendar account of a connection: made the first time, kept after.

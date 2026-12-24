@@ -13,22 +13,29 @@ const CAMT = `<?xml version="1.0" encoding="UTF-8"?>
 
 const BANK = "PostFinance <notifications@postfinance.ch>";
 
+/** Connect the bank's address in Settings → Connected accounts, picking up its statements. */
 async function connectBank(page: Page, email: string) {
-  await page.goto("/settings/email");
-  await page.getByRole("button", { name: "Add an address" }).click();
+  await page.goto("/settings/connections");
+  await page.getByRole("button", { name: "Connect an account" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Email address").fill(email);
-  await dialog.getByLabel("Password").fill("app-pass");
+  await dialog.getByRole("button", { name: /^Other server/ }).click();
+  for (const name of [/^Calendars/, /^Contacts/]) {
+    const box = dialog.getByRole("checkbox", { name });
+    if ((await box.count()) > 0 && (await box.isChecked())) await box.click();
+  }
+  await dialog.getByLabel("Email address or login").fill(email);
+  await dialog.getByLabel("Password", { exact: true }).fill("app-pass");
   await dialog.getByLabel("IMAP server").fill("127.0.0.1");
   await dialog.getByLabel("Port").fill(String(IMAP_PORT));
-  await dialog.getByLabel("Bills").uncheck();
-  await dialog.getByLabel("Bank statements").check();
+  await dialog.getByRole("checkbox", { name: /^Bills/ }).uncheck();
+  await dialog.getByRole("checkbox", { name: /^Bank statements/ }).check();
   await dialog.getByLabel("From (words, comma-separated)").fill("postfinance");
-  await dialog.getByRole("button", { name: "Connect" }).click();
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByText(`${email} is connected`)).toBeVisible();
-  const row = page.getByTestId("mailbox");
-  await expect(row).toContainText("Bank statements · from postfinance");
-  return row;
+  const row = page.getByTestId("connection");
+  const mail = row.getByTestId("mailbox");
+  await expect(mail).toContainText("Bank statements · from postfinance");
+  return { row, mail };
 }
 
 test("bank statements by email add the account and set its balance", async ({ browser }) => {
@@ -36,7 +43,7 @@ test("bank statements by email add the account and set its balance", async ({ br
   const ana = members[0];
   const email = address();
   const page = await signedIn(browser, ana);
-  const row = await connectBank(page, email);
+  const { row, mail } = await connectBank(page, email);
 
   // A camt.053 from the bank: a new account, private to Ana, with the bank's balance.
   await deliverMail(
@@ -46,8 +53,8 @@ test("bank statements by email add the account and set its balance", async ({ br
     ]),
   );
   await row.getByRole("button", { name: "Check now" }).click();
-  await row.getByRole("button", { name: "Picked up" }).click();
-  const statement = row.getByTestId("mailbox-statement");
+  await mail.getByRole("button", { name: "Picked up" }).click();
+  const statement = mail.getByTestId("mailbox-statement");
   await expect(statement).toContainText("PostFinance ···2957", { timeout: 20_000 });
   await expect(statement).toContainText("2,500.00");
   await expect(statement).toContainText("1 movement");
@@ -73,9 +80,9 @@ test("bank statements by email add the account and set its balance", async ({ br
       },
     ]),
   );
-  await page.goto("/settings/email");
+  await page.goto("/settings/connections");
   await row.getByRole("button", { name: "Check now" }).click();
-  await row.getByRole("button", { name: "Picked up" }).click();
+  await mail.getByRole("button", { name: "Picked up" }).click();
   await expect(statement.first()).toContainText("1,954.90", { timeout: 20_000 });
   await page.goto("/money/accounts");
   await expect(card).toContainText("1,954.90");

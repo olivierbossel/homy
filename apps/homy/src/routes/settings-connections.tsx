@@ -4,7 +4,6 @@ import {
   type ConnectionService,
   MAIL_ACCESS,
   type MailAccess,
-  type MailMonitor,
   type OfferedProvider,
   type Space,
   useAddRemoteAddressBook,
@@ -34,6 +33,7 @@ import {
   Plus,
   RefreshCw,
   Settings2,
+  SlidersHorizontal,
   Unplug,
 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
@@ -41,6 +41,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { RemotePicker } from "@/apps/calendar/external";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { LookbackSelect, MailboxPanel, MonitorsEditor, useNewMonitors } from "@/components/mailbox";
 import { SpacePicker } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
-import { LookbackSelect, MonitorsEditor } from "./settings-email";
 import { Section } from "./settings-ui";
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;
@@ -316,9 +316,22 @@ function ConnectionRow({
   const remove = useDeleteConnection();
   const signInAgain = useSignInAgain(onWaiting);
   const oauth = c.auth === "oauth";
+  const [editingMail, setEditingMail] = useState(false);
+  // After "Check now", refresh the mail for a while so what it picked up shows when it's done.
+  const [checkingUntil, setCheckingUntil] = useState(0);
+  const [, tick] = useState(0);
+  const checking = checkingUntil > Date.now();
+  useEffect(() => {
+    if (!checking) return;
+    const id = setTimeout(() => tick((n) => n + 1), checkingUntil - Date.now());
+    return () => clearTimeout(id);
+  }, [checking, checkingUntil]);
   const doCheck = () =>
     check.mutate(c.id, {
-      onSuccess: () => toast.success(t("connections.checked", { account: c.account })),
+      onSuccess: () => {
+        toast.success(t("connections.checked", { account: c.account }));
+        setCheckingUntil(Date.now() + 30_000);
+      },
       onError: (e) => toast.error(errorMessage(e, t)),
     });
   const doRemove = () => {
@@ -333,6 +346,11 @@ function ConnectionRow({
   const actions = [
     { label: t("connections.checkNow"), icon: RefreshCw, onSelect: doCheck },
     { label: t("connections.manage"), icon: Settings2, onSelect: onManage },
+    !!c.mailbox_id && {
+      label: t("mailboxes.edit"),
+      icon: SlidersHorizontal,
+      onSelect: () => setEditingMail(true),
+    },
     onBooks &&
       c.services.includes("contacts") && {
         label: t("connections.addressBooks"),
@@ -401,6 +419,14 @@ function ConnectionRow({
             )}
           </div>
         </div>
+        {c.mailbox_id && (
+          <MailboxPanel
+            mailboxId={c.mailbox_id}
+            editing={editingMail}
+            onEditing={setEditingMail}
+            live={checking}
+          />
+        )}
       </div>
     </ItemMenu>
   );
@@ -601,9 +627,7 @@ function ConnectForm({
   const kinds = useMailboxes().data?.kinds ?? [];
   const [services, setServices] = useState<ConnectionService[]>(p.services);
   const [access, setAccess] = useState<MailAccess>("none");
-  const [monitors, setMonitors] = useState<MailMonitor[]>(() =>
-    kinds.includes("bills") ? [{ kind: "bills", from: "", subject: "" }] : [],
-  );
+  const [monitors, setMonitors] = useNewMonitors(kinds);
   const [lookback, setLookback] = useState(0);
   const [account, setAccount] = useState("");
   const [password, setPassword] = useState("");
@@ -914,9 +938,7 @@ function ManageDialog({
   const [services, setServices] = useState<ConnectionService[]>(c.services);
   const [access, setAccess] = useState<MailAccess>(c.mail_agent_access);
   const [password, setPassword] = useState("");
-  const [monitors, setMonitors] = useState<MailMonitor[]>(() =>
-    kinds.includes("bills") ? [{ kind: "bills", from: "", subject: "" }] : [],
-  );
+  const [monitors, setMonitors] = useNewMonitors(kinds);
   const oauth = c.auth === "oauth";
   const addingMail = services.includes("mail") && !c.services.includes("mail");
 

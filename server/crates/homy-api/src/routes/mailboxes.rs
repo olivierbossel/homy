@@ -1,71 +1,33 @@
-//! A member's email addresses that Homy reads, Google / Microsoft sign-in, and the
-//! installation's OAuth clients.
+//! The email addresses Homy reads for a member. An address is added, checked and removed
+//! through its connected account (`routes/connections.rs`); here a member reads what each
+//! address picks up and changes its monitors, folder or pause.
 
-use crate::{
-    extract::{AdminAuth, Auth},
-    state::AppState,
-};
+use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode, header},
 };
 use homy_core::{
     Result,
-    mailboxes::{
-        self, Mailbox, MailboxMessage, Mailboxes, NewMailbox, UpdateMailbox,
-        oauth::{self, MailSignIn, Provider, SetOAuthClient, SignInUrl, StartSignIn},
-    },
+    mailboxes::{self, Mailbox, MailboxMessage, Mailboxes, UpdateMailbox},
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(list_mailboxes, create_mailbox))
-        .routes(routes!(update_mailbox, delete_mailbox))
-        .routes(routes!(check_mailbox))
+        .routes(routes!(list_mailboxes))
+        .routes(routes!(update_mailbox))
         .routes(routes!(mailbox_messages))
-        .routes(routes!(start_mailbox_sign_in))
-        .routes(routes!(mail_sign_in))
-        .routes(routes!(set_mail_sign_in, remove_mail_sign_in))
 }
 
-/// Where Google and Microsoft send the member back: `HOMY_PUBLIC_URL`, else this request's origin.
-fn redirect_uri(s: &AppState, headers: &HeaderMap) -> String {
-    let base = s.public_url().unwrap_or_else(|| {
-        let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
-        let proto = get("x-forwarded-proto").unwrap_or("http");
-        let host = get("x-forwarded-host")
-            .or_else(|| get(header::HOST.as_str()))
-            .unwrap_or("localhost:8787");
-        format!("{proto}://{host}")
-    });
-    format!(
-        "{}/api/mailboxes/oauth/callback",
-        base.trim_end_matches('/')
-    )
-}
-
-/// My email addresses, the kinds I can monitor and the sign-in providers.
+/// My email addresses and the kinds I can monitor.
 #[utoipa::path(get, path = "/mailboxes", tag = "mailboxes",
     responses((status = 200, body = Mailboxes)))]
 async fn list_mailboxes(State(s): State<AppState>, a: Auth) -> Result<Json<Mailboxes>> {
     Ok(Json(
-        mailboxes::list(&s.db, &s.config.calendar_providers, &a).await?,
+        mailboxes::list(&s.db, &a).await?,
     ))
-}
-
-/// Connect an address over IMAP; the connection is tested first.
-#[utoipa::path(post, path = "/mailboxes", tag = "mailboxes", request_body = NewMailbox,
-    responses((status = 201, body = Mailbox), (status = 400), (status = 403), (status = 409)))]
-async fn create_mailbox(
-    State(s): State<AppState>,
-    a: Auth,
-    Json(input): Json<NewMailbox>,
-) -> Result<(StatusCode, Json<Mailbox>)> {
-    let m = mailboxes::create(&s.db, &s.config.calendar_providers, &s.storage, &a, input).await?;
-    Ok((StatusCode::CREATED, Json(m)))
 }
 
 /// Change what an address monitors, its folder or password, or pause it.
@@ -90,29 +52,6 @@ async fn update_mailbox(
     ))
 }
 
-#[utoipa::path(delete, path = "/mailboxes/{id}", tag = "mailboxes",
-    responses((status = 204), (status = 404)))]
-async fn delete_mailbox(
-    State(s): State<AppState>,
-    a: Auth,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode> {
-    mailboxes::delete(&s.db, &a, id).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Check an address now.
-#[utoipa::path(post, path = "/mailboxes/{id}/check", tag = "mailboxes",
-    responses((status = 202), (status = 404), (status = 409)))]
-async fn check_mailbox(
-    State(s): State<AppState>,
-    a: Auth,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode> {
-    mailboxes::check_now(&s.db, &a, id).await?;
-    Ok(StatusCode::ACCEPTED)
-}
-
 /// The last 50 messages picked up from an address.
 #[utoipa::path(get, path = "/mailboxes/{id}/messages", tag = "mailboxes",
     responses((status = 200, body = Vec<MailboxMessage>), (status = 404)))]
@@ -122,80 +61,6 @@ async fn mailbox_messages(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<MailboxMessage>>> {
     Ok(Json(mailboxes::messages(&s.db, &a, id).await?))
-}
-
-/// Start "Sign in with Google / Microsoft"; open the returned page.
-#[utoipa::path(post, path = "/mailboxes/oauth/{provider}", tag = "mailboxes", request_body = StartSignIn,
-    params(("provider" = Provider, Path)),
-    responses((status = 200, body = SignInUrl), (status = 409)))]
-async fn start_mailbox_sign_in(
-    State(s): State<AppState>,
-    a: Auth,
-    Path(provider): Path<String>,
-    headers: HeaderMap,
-    Json(input): Json<StartSignIn>,
-) -> Result<Json<SignInUrl>> {
-    let provider = Provider::parse(&provider)?;
-    let uri = redirect_uri(&s, &headers);
-    Ok(Json(
-        oauth::start(
-            &s.db,
-            &s.config.calendar_providers,
-            s.storage.key(),
-            &a,
-            provider,
-            &uri,
-            input,
-        )
-        .await?,
-    ))
-}
-
-/// The installation's Google and Microsoft clients for email sign-in (admins).
-#[utoipa::path(get, path = "/instance/mail-sign-in", tag = "instance",
-    responses((status = 200, body = MailSignIn), (status = 403)))]
-async fn mail_sign_in(
-    State(s): State<AppState>,
-    a: AdminAuth,
-    headers: HeaderMap,
-) -> Result<Json<MailSignIn>> {
-    let uri = redirect_uri(&s, &headers);
-    Ok(Json(
-        oauth::sign_in_settings(&s.db, a.0.user_id, uri).await?,
-    ))
-}
-
-#[utoipa::path(put, path = "/instance/mail-sign-in/{provider}", tag = "instance",
-    request_body = SetOAuthClient, params(("provider" = Provider, Path)),
-    responses((status = 204), (status = 400), (status = 403)))]
-async fn set_mail_sign_in(
-    State(s): State<AppState>,
-    a: AdminAuth,
-    Path(provider): Path<String>,
-    Json(input): Json<SetOAuthClient>,
-) -> Result<StatusCode> {
-    let provider = Provider::parse(&provider)?;
-    homy_core::connections::admin::set_client(
-        &s.db,
-        s.storage.key(),
-        a.0.user_id,
-        provider.as_str(),
-        input,
-    )
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[utoipa::path(delete, path = "/instance/mail-sign-in/{provider}", tag = "instance",
-    params(("provider" = Provider, Path)), responses((status = 204), (status = 403)))]
-async fn remove_mail_sign_in(
-    State(s): State<AppState>,
-    a: AdminAuth,
-    Path(provider): Path<String>,
-) -> Result<StatusCode> {
-    let provider = Provider::parse(&provider)?;
-    homy_core::connections::admin::remove_client(&s.db, a.0.user_id, provider.as_str()).await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Queue a check of each address that is due, every minute, for as long as the server runs.

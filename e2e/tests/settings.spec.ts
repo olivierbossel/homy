@@ -29,8 +29,17 @@ test("my settings and the household's are two pages, each with its apps", async 
   await expect(page).toHaveURL(/\/settings\/preferences$/);
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(page.getByText("Only you see and change these.")).toBeVisible();
-  for (const s of ["Preferences", "Digest", "Usage", "Email", "Messaging", "Agent & API tokens"])
+  for (const s of [
+    "Preferences",
+    "Digest",
+    "Usage",
+    "Connected accounts",
+    "Messaging",
+    "Agent & API tokens",
+  ])
     await expect(mine(page).getByRole("link", { name: s, exact: true })).toBeVisible();
+  // Addresses are connected accounts: there is no Email section.
+  await expect(mine(page).getByRole("link", { name: "Email", exact: true })).toHaveCount(0);
   for (const s of ["Members", "Storage", "AI"])
     await expect(mine(page).getByRole("link", { name: s, exact: true })).toHaveCount(0);
   await expect(mine(page).getByRole("link", { name: "Photos" })).toBeVisible();
@@ -89,7 +98,7 @@ test("a guest has no Email section and the member's household page", async ({ br
   const switcher = page.getByRole("button", { name: /Keller/ }).first();
   await expect(switcher).toContainText("Guest");
   await expect(switcher).not.toContainText("Member");
-  await expect(mine(page).getByRole("link", { name: "Email" })).toHaveCount(0);
+  await expect(mine(page).getByRole("link", { name: "Connected accounts" })).toHaveCount(0);
   await expect(mine(page).getByRole("link", { name: "Agent & API tokens" })).toBeVisible();
   await page.goto("/settings/email");
   await expect(page).toHaveURL(/\/settings\/preferences$/);
@@ -116,7 +125,7 @@ test("old tab links land on the new pages", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const page = await signedIn(browser, owner);
   for (const [tab, path] of [
-    ["email", "settings/email"],
+    ["email", "settings/connections"],
     ["account", "settings/preferences"],
     ["tokens", "settings/tokens"],
     ["household", "household/general"],
@@ -166,7 +175,7 @@ test("on a phone, each settings page is a list that opens its sections @mobile",
   await expect(page).toHaveURL(/\/household$/);
 
   await page.goto("/settings");
-  await mine(page).getByRole("link", { name: "Email" }).click();
-  await expect(page).toHaveURL(/\/settings\/email$/);
+  await mine(page).getByRole("link", { name: "Connected accounts" }).click();
+  await expect(page).toHaveURL(/\/settings\/connections$/);
   await expect(mine(page)).toBeHidden();
 });

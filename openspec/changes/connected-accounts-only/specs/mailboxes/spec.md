@@ -1,0 +1,73 @@
+## MODIFIED Requirements
+
+### Requirement: Connect an email address
+A member SHALL connect an email address only through a connected account that has the mail
+service:
+- IMAP over TLS with a password (a preset or "Other server");
+- Google or Microsoft sign-in, when the installation has that provider's OAuth client.
+
+The connection SHALL be tested before it is saved, and the password or token SHALL be stored
+sealed with the server key on the connection. Guests SHALL NOT connect addresses. There SHALL be
+no other way to add an address: no Settings → Email section, no `POST /api/mailboxes`, and no
+email-only sign-in. Turning the connection's mail service off SHALL remove the address.
+
+#### Scenario: Wrong password
+- **WHEN** a member connects an account for mail with a password the IMAP server refuses
+- **THEN** the request is rejected with 400 and the server's message, and nothing is saved
+
+#### Scenario: Provider not configured
+- **WHEN** a member starts Google sign-in and the installation has no Google client
+- **THEN** the server answers 409
+
+#### Scenario: Private network
+- **WHEN** the installation doesn't allow private networks and the IMAP host resolves to 10.0.0.5
+- **THEN** the account is rejected with 400
+
+#### Scenario: Old ways in
+- **WHEN** a client posts an address to `/api/mailboxes` or starts `/api/mailboxes/oauth/google`
+- **THEN** the server refuses it (405 or 404) and nothing is saved
+
+#### Scenario: Old link
+- **WHEN** a member opens Settings → Email (`/settings/email` or `?tab=email`)
+- **THEN** Settings → Connected accounts opens
+
+### Requirement: Read new messages in the background
+Homy SHALL check each address that isn't paused every 5 minutes as a background job, and when
+the member checks its connected account now. The first check SHALL read the chosen number of
+past days (0 by default: only new mail). A message SHALL be handled at most once. A failed check
+SHALL be shown on the address and retried an hour later.
+
+#### Scenario: Same message twice
+- **WHEN** a check runs again after a message was handled
+- **THEN** no new inbox item is created
+
+#### Scenario: Look back
+- **WHEN** a member connects an address with 30 days to look back and it has a matching bill from
+  10 days ago
+- **THEN** the first check sends that bill to the inbox
+
+#### Scenario: Paused
+- **WHEN** a member pauses an address
+- **THEN** it is not checked until it is resumed
+
+### Requirement: What was picked up
+In Settings → Connected accounts, the row of an account with mail SHALL show its address:
+- the status, last check and last error;
+- what it picks up, which the member can change along with the folder, and pause or resume;
+- the last 50 messages that matched a monitor and what they produced: inbox items or, for bank
+  statements, the account, the balance and its day, the number of movements imported, and
+  whether the account was added.
+
+The row's menu SHALL repeat "What to pick up".
+
+#### Scenario: Message without attachment
+- **WHEN** a matching message has no PDF or image
+- **THEN** it is listed as ignored and nothing is sent to the inbox
+
+#### Scenario: Statement result
+- **WHEN** a bank statement is picked up
+- **THEN** its message shows the account, the stated balance and the movements imported
+
+#### Scenario: Change what an address picks up
+- **WHEN** a member opens "What to pick up" on an account's mail and turns on documents
+- **THEN** the address monitors documents from then on

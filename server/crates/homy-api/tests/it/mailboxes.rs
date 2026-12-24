@@ -1,4 +1,5 @@
-//! Members connect email addresses; Homy picks up matching messages into their inbox.
+//! Members connect email addresses (as connected accounts); Homy picks up matching messages into
+//! their inbox.
 
 use crate::common;
 use axum::Router;
@@ -21,13 +22,17 @@ async fn member(app: &Router, owner: &str, email: &str) -> String {
     r.json["token"].as_str().unwrap().to_string()
 }
 
+/// An address over IMAP, added the only way there is: a connected account with mail.
 fn connect_body(imap: &FakeImap, password: &str, monitors: Value, lookback: i32) -> Value {
     json!({
-        "address": imap.user, "host": "127.0.0.1", "port": imap.port, "tls": false,
-        "password": password, "monitors": monitors, "lookback_days": lookback,
+        "provider": "other", "account": imap.user, "password": password,
+        "services": ["mail"], "mail_agent_access": "none",
+        "servers": {"imap": {"host": "127.0.0.1", "port": imap.port, "tls": false}},
+        "mail": {"monitors": monitors, "lookback_days": lookback},
     })
 }
 
+/// Connect the address; its mailbox id.
 async fn connect(
     app: &Router,
     token: &str,
@@ -38,13 +43,13 @@ async fn connect(
     let r = send(
         app,
         "POST",
-        "/api/mailboxes",
+        "/api/connections",
         Some(token),
         Some(connect_body(imap, &imap.password, monitors, lookback)),
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
-    r.json["id"].as_str().unwrap().to_string()
+    r.json["mailbox_id"].as_str().unwrap().to_string()
 }
 
 async fn email_items(app: &Router, token: &str) -> Vec<Value> {
@@ -59,16 +64,28 @@ async fn email_items(app: &Router, token: &str) -> Vec<Value> {
         .collect()
 }
 
+/// "Check now" on the connected account of mailbox `id`.
 async fn check(app: &Router, state: &homy_api::state::AppState, token: &str, id: &str) {
+    let r = send(app, "GET", "/api/connections", Some(token), None).await;
+    let c = r
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["mailbox_id"] == id)
+        .unwrap_or_else(|| panic!("no connection for {id}: {:?}", r.json))["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let r = send(
         app,
         "POST",
-        &format!("/api/mailboxes/{id}/check"),
+        &format!("/api/connections/{c}/check"),
         Some(token),
         None,
     )
     .await;
-    assert_eq!(r.status, 202, "{:?}", r.json);
+    assert_eq!(r.status, 200, "{:?}", r.json);
     drain(state, 50).await;
 }
 
@@ -82,20 +99,12 @@ async fn bills_from_a_monitored_sender_reach_the_inbox_once(db: PgPool) {
     let r = send(
         &app,
         "POST",
-        "/api/mailboxes",
+        "/api/connections",
         Some(&t),
         Some(connect_body(&imap, "nope", json!([]), 0)),
     )
     .await;
     assert_eq!(r.status, 400, "{:?}", r.json);
-    assert!(
-        r.json["error"]["message"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("refused"),
-        "{:?}",
-        r.json
-    );
     let r = send(&app, "GET", "/api/mailboxes", Some(&t), None).await;
     assert_eq!(r.json["mailboxes"], json!([]));
     assert_eq!(
@@ -124,12 +133,16 @@ async fn bills_from_a_monitored_sender_reach_the_inbox_once(db: PgPool) {
     let r = send(
         &app,
         "POST",
-        "/api/mailboxes",
+        "/api/connections",
         Some(&t),
         Some(connect_body(&imap, "app-pass", json!([]), 0)),
     )
     .await;
-    assert_eq!(r.status, 409, "the same address twice");
+    // The same address again signs the same account in again: still one address.
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_eq!(r.json["mailbox_id"], id.as_str());
+    let r = send(&app, "GET", "/api/mailboxes", Some(&t), None).await;
+    assert_eq!(r.json["mailboxes"].as_array().unwrap().len(), 1);
     drain(&state, 50).await;
     assert!(email_items(&app, &t).await.is_empty());
 
@@ -194,15 +207,7 @@ async fn bills_from_a_monitored_sender_reach_the_inbox_once(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 200);
-    let r = send(
-        &app,
-        "POST",
-        &format!("/api/mailboxes/{id}/check"),
-        Some(&t),
-        None,
-    )
-    .await;
-    assert_eq!(r.status, 409);
+    assert_eq!(r.json["paused"], true);
 
     // A wrong password later shows on the address.
     let r = send(
@@ -250,11 +255,10 @@ async fn addresses_are_private_and_follow_apps(db: PgPool) {
     assert_eq!(r.json["mailboxes"], json!([]));
     for (m, path) in [
         ("GET", format!("/api/mailboxes/{id}/messages")),
-        ("DELETE", format!("/api/mailboxes/{id}")),
-        ("POST", format!("/api/mailboxes/{id}/check")),
+        ("PATCH", format!("/api/mailboxes/{id}")),
     ] {
         assert_eq!(
-            send(&app, m, &path, Some(&t), None).await.status,
+            send(&app, m, &path, Some(&t), Some(json!({}))).await.status,
             404,
             "{m} {path}"
         );
@@ -295,7 +299,7 @@ async fn addresses_are_private_and_follow_apps(db: PgPool) {
     let r = send(
         &app,
         "POST",
-        "/api/mailboxes",
+        "/api/connections",
         Some(&ann),
         Some(connect_body(&other, "pw", json!([]), 0)),
     )
@@ -304,98 +308,33 @@ async fn addresses_are_private_and_follow_apps(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
-async fn admins_set_up_google_and_microsoft_sign_in(db: PgPool) {
+async fn addresses_are_added_only_as_connected_accounts(db: PgPool) {
     let app = test_app(db);
-    let t = owner(&app).await; // the first user is an installation admin
-    let ann = member(&app, &t, "ann@example.com").await;
-
+    let t = owner(&app).await;
+    let imap = FakeImap::start("me@example.com", "pw").await;
+    // The old ways in are gone: adding an address directly, its own sign-in, removing or
+    // checking it apart from its account, and the installation's mail-only OAuth clients.
     let r = send(
         &app,
         "POST",
-        "/api/mailboxes/oauth/google",
-        Some(&ann),
-        Some(json!({})),
+        "/api/mailboxes",
+        Some(&t),
+        Some(json!({"address": "me@example.com", "host": "127.0.0.1", "port": imap.port,
+                    "tls": false, "password": "pw"})),
     )
     .await;
-    assert_eq!(r.status, 409, "not set up: {:?}", r.json);
-
-    let body = json!({"client_id": "cid.apps.googleusercontent.com", "client_secret": "s3cret"});
-    assert_eq!(
-        send(
-            &app,
-            "PUT",
-            "/api/instance/mail-sign-in/google",
-            Some(&ann),
-            Some(body.clone())
-        )
-        .await
-        .status,
-        403
-    );
-    assert_eq!(
-        send(
-            &app,
-            "PUT",
-            "/api/instance/mail-sign-in/google",
-            Some(&t),
-            Some(body)
-        )
-        .await
-        .status,
-        204
-    );
+    assert_eq!(r.status, 405, "{:?}", r.json);
+    let r = send(&app, "POST", "/api/mailboxes/oauth/google", Some(&t), Some(json!({}))).await;
+    assert_eq!(r.status, 404, "{:?}", r.json);
     let r = send(&app, "GET", "/api/instance/mail-sign-in", Some(&t), None).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(
-        r.json["clients"][0]["client_id"],
-        "cid.apps.googleusercontent.com"
-    );
-    assert!(!r.json.to_string().contains("s3cret"));
-    assert!(
-        r.json["redirect_uri"]
-            .as_str()
-            .unwrap()
-            .ends_with("/api/mailboxes/oauth/callback")
-    );
+    assert_eq!(r.status, 404, "{:?}", r.json);
 
-    let r = send(&app, "GET", "/api/mailboxes", Some(&ann), None).await;
-    assert_eq!(r.json["sign_in"], json!(["google"]));
-    let r = send(
-        &app,
-        "POST",
-        "/api/mailboxes/oauth/google",
-        Some(&ann),
-        Some(json!({"monitors": [{"kind": "bills"}]})),
-    )
-    .await;
-    assert_eq!(r.status, 200, "{:?}", r.json);
-    let url = r.json["url"].as_str().unwrap();
-    assert!(url.starts_with("https://accounts.google.com/"), "{url}");
-    assert!(url.contains("code_challenge="));
-
-    // An unknown or expired state is refused without a session.
-    let (status, _, body) = send_raw(
-        &app,
-        axum::http::Request::get("/api/mailboxes/oauth/callback?state=nope&code=x")
-            .body(axum::body::Body::empty())
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, 400);
-    assert!(String::from_utf8_lossy(&body).contains("Not connected"));
-
-    assert_eq!(
-        send(
-            &app,
-            "DELETE",
-            "/api/instance/mail-sign-in/google",
-            Some(&t),
-            None
-        )
-        .await
-        .status,
-        204
-    );
-    let r = send(&app, "GET", "/api/mailboxes", Some(&ann), None).await;
-    assert_eq!(r.json["sign_in"], json!([]));
+    let id = connect(&app, &t, &imap, json!([]), 0).await;
+    let r = send(&app, "DELETE", &format!("/api/mailboxes/{id}"), Some(&t), None).await;
+    assert_eq!(r.status, 405, "{:?}", r.json);
+    let r = send(&app, "POST", &format!("/api/mailboxes/{id}/check"), Some(&t), None).await;
+    assert_eq!(r.status, 404, "{:?}", r.json);
+    let r = send(&app, "GET", "/api/mailboxes", Some(&t), None).await;
+    assert_eq!(r.json["mailboxes"][0]["id"], id.as_str());
+    assert!(r.json.get("sign_in").is_none(), "{:?}", r.json);
 }

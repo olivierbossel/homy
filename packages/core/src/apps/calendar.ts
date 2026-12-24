@@ -240,7 +240,6 @@ export function useRevokeAppPassword() {
 
 export type CalendarAccount = Schemas["CalendarAccount"];
 export type RemoteCalendarEntry = Schemas["RemoteCalendarEntry"];
-export type NewCaldavAccount = Schemas["NewCaldavAccount"];
 export type NewIcsCalendar = Schemas["NewIcsCalendar"];
 export type AddRemoteCalendar = Schemas["AddRemoteCalendar"];
 export type OAuthProvider = "google" | "microsoft" | "zoom";
@@ -286,12 +285,6 @@ export function useRemoteCalendars(accountId: string | null) {
         }),
       ),
   });
-}
-
-export function useConnectCaldav() {
-  return useCalendarMutation(async (api, body: NewCaldavAccount) =>
-    unwrap(await api.POST("/api/calendar/accounts/caldav", { body })),
-  );
 }
 
 export function useAddIcsCalendar() {

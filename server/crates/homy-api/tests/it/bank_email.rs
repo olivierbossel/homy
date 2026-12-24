@@ -77,33 +77,57 @@ async fn member(app: &Router, owner: &str, email: &str) -> String {
     r.json["token"].as_str().unwrap().to_string()
 }
 
-async fn connect(app: &Router, token: &str, imap: &FakeImap) -> String {
+/// An address with these monitors, added as a connected account; its mailbox id.
+async fn connect_with(app: &Router, token: &str, imap: &FakeImap, monitors: Value) -> String {
     let r = send(
         app,
         "POST",
-        "/api/mailboxes",
+        "/api/connections",
         Some(token),
         Some(json!({
-            "address": imap.user, "host": "127.0.0.1", "port": imap.port, "tls": false,
-            "password": imap.password, "lookback_days": 0,
-            "monitors": [{"kind": "bank_statements", "from": "postfinance"}],
+            "provider": "other", "account": imap.user, "password": imap.password,
+            "services": ["mail"], "mail_agent_access": "none",
+            "servers": {"imap": {"host": "127.0.0.1", "port": imap.port, "tls": false}},
+            "mail": {"lookback_days": 0, "monitors": monitors},
         })),
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
-    r.json["id"].as_str().unwrap().to_string()
+    r.json["mailbox_id"].as_str().unwrap().to_string()
 }
 
+async fn connect(app: &Router, token: &str, imap: &FakeImap) -> String {
+    connect_with(
+        app,
+        token,
+        imap,
+        json!([{"kind": "bank_statements", "from": "postfinance"}]),
+    )
+    .await
+}
+
+/// "Check now" on the connected account of mailbox `id`.
 async fn check(app: &Router, state: &homy_api::state::AppState, token: &str, id: &str) {
+    let r = send(app, "GET", "/api/connections", Some(token), None).await;
+    let c = r
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["mailbox_id"] == id)
+        .unwrap_or_else(|| panic!("no connection for {id}: {:?}", r.json))["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let r = send(
         app,
         "POST",
-        &format!("/api/mailboxes/{id}/check"),
+        &format!("/api/connections/{c}/check"),
         Some(token),
         None,
     )
     .await;
-    assert_eq!(r.status, 202, "{:?}", r.json);
+    assert_eq!(r.status, 200, "{:?}", r.json);
     drain(state, 50).await;
 }
 
@@ -304,20 +328,7 @@ async fn statements_from_any_bank(db: PgPool) {
     let t = owner(&app).await;
     ai_off(&app, &t).await;
     let imap = FakeImap::start("me@example.com", "app-pass").await;
-    let r = send(
-        &app,
-        "POST",
-        "/api/mailboxes",
-        Some(&t),
-        Some(json!({
-            "address": imap.user, "host": "127.0.0.1", "port": imap.port, "tls": false,
-            "password": imap.password, "lookback_days": 0,
-            "monitors": [{"kind": "bank_statements"}],
-        })),
-    )
-    .await;
-    assert_eq!(r.status, 201, "{:?}", r.json);
-    let id = r.json["id"].as_str().unwrap().to_string();
+    let id = connect_with(&app, &t, &imap, json!([{"kind": "bank_statements"}])).await;
     drain(&state, 50).await;
     let today = chrono::Utc::now().date_naive();
 

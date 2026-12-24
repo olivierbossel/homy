@@ -57,6 +57,29 @@ fn vcal(events: &str) -> String {
     format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n{events}END:VCALENDAR\r\n")
 }
 
+/// Connect a CalDAV account the only way there is: a connected account with calendars. The
+/// response is the connection; its `calendar_account_id` is the calendar account.
+async fn connect_caldav(
+    app: &Router,
+    token: &str,
+    url: &str,
+    username: &str,
+    password: &str,
+) -> TestResponse {
+    send(
+        app,
+        "POST",
+        "/api/connections",
+        Some(token),
+        Some(json!({
+            "provider": "other", "account": username, "password": password,
+            "services": ["calendar"], "mail_agent_access": "none",
+            "servers": {"caldav": url},
+        })),
+    )
+    .await
+}
+
 async fn sync(app: &Router, token: &str, account: &str) {
     let r = send(
         app,
@@ -208,15 +231,8 @@ async fn caldav_accounts_sync_both_ways(db: PgPool) {
     assert_eq!(r.status, 201, "{:?}", r.json);
 
     // Wrong password, then the server root (found through /.well-known/caldav).
-    let r = send(
-        &app,
-        "POST",
-        "/api/calendar/accounts/caldav",
-        Some(&t),
-        Some(json!({"url": base, "username": "bea@example.com", "password": "nope"})),
-    )
-    .await;
-    assert_eq!(r.status, 400);
+    let r = connect_caldav(&app, &t, &base, "bea@example.com", "nope").await;
+    assert_eq!(r.status, 400, "{:?}", r.json);
     assert!(
         r.json["error"]["message"]
             .as_str()
@@ -225,6 +241,19 @@ async fn caldav_accounts_sync_both_ways(db: PgPool) {
         "{:?}",
         r.json
     );
+    let r = connect_caldav(&app, &t, &base, "bea@example.com", &secret).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let account = r.json["calendar_account_id"].as_str().unwrap().to_string();
+    let accounts = send(&app, "GET", "/api/calendar/accounts", Some(&t), None).await;
+    assert!(
+        accounts.json[0]["display"]
+            .as_str()
+            .unwrap()
+            .starts_with("bea@example.com"),
+        "{:?}",
+        accounts.json
+    );
+    // The calendar app has no way in of its own any more.
     let r = send(
         &app,
         "POST",
@@ -233,14 +262,7 @@ async fn caldav_accounts_sync_both_ways(db: PgPool) {
         Some(json!({"url": base, "username": "bea@example.com", "password": secret})),
     )
     .await;
-    assert_eq!(r.status, 201, "{:?}", r.json);
-    let account = r.json["id"].as_str().unwrap().to_string();
-    assert!(
-        r.json["display"]
-            .as_str()
-            .unwrap()
-            .starts_with("bea@example.com")
-    );
+    assert!(matches!(r.status, 404 | 405), "{:?}", r.json);
 
     let remote = send(
         &app,
@@ -446,16 +468,16 @@ async fn accounts_are_their_members_and_family_needs_a_manager(db: PgPool) {
     let ana = ana.json["token"].as_str().unwrap().to_string();
     let (_bea, secret, _) = remote_household(&app).await;
 
-    let r = send(
+    let r = connect_caldav(
         &app,
-        "POST",
-        "/api/calendar/accounts/caldav",
-        Some(&ana),
-        Some(json!({"url": format!("{base}/dav/"), "username": "bea@example.com", "password": secret})),
+        &ana,
+        &format!("{base}/dav/"),
+        "bea@example.com",
+        &secret,
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
-    let account = r.json["id"].as_str().unwrap().to_string();
+    let account = r.json["calendar_account_id"].as_str().unwrap().to_string();
     let remote = send(
         &app,
         "GET",
@@ -1062,14 +1084,7 @@ async fn private_addresses_follow_the_installation_setting(db: PgPool) {
         "{:?}",
         r.json
     );
-    let r = send(
-        &app,
-        "POST",
-        "/api/calendar/accounts/caldav",
-        Some(&t),
-        Some(json!({"url": format!("{base}/dav/"), "username": "a", "password": "b"})),
-    )
-    .await;
+    let r = connect_caldav(&app, &t, &format!("{base}/dav/"), "a", "b").await;
     assert_eq!(r.status, 400, "{:?}", r.json);
     assert_eq!(
         send(&app, "GET", "/api/calendar/accounts", Some(&t), None)
@@ -1099,11 +1114,11 @@ async fn installation_sign_in_clients_serve_calendars(db: PgPool) {
     .await;
     assert_eq!(r.status, 409, "{:?}", r.json);
 
-    // The client an admin registered for mail sign-in, with its tenant.
+    // The client an admin registered for connected accounts, with its tenant.
     let r = send(
         &app,
         "PUT",
-        "/api/instance/mail-sign-in/microsoft",
+        "/api/instance/connections/microsoft/client",
         Some(&t),
         Some(json!({"client_id": "ms-client", "client_secret": "s3cret", "tenant": "consumers"})),
     )

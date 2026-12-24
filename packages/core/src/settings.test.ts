@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { legacySettingsTab, type SettingsContext, settingsSections } from "./settings";
+import {
+  legacySettingsTab,
+  resolveSettingsSection,
+  type SettingsContext,
+  settingsSections,
+} from "./settings";
 
 const ctx = (over: Partial<SettingsContext> = {}): SettingsContext => ({
   role: "owner",
@@ -47,9 +52,8 @@ describe("settingsSections", () => {
     expect(settingsSections("you", ctx({ phoneBackup: true }))).toContain("devices");
   });
 
-  it("hides Email from a guest, who can't connect mailboxes", () => {
-    expect(settingsSections("you", ctx())).toContain("email");
-    expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain("email");
+  it("hides connected accounts from a guest, who can't connect any", () => {
+    expect(settingsSections("you", ctx())).toContain("connections");
     expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain("data");
     expect(settingsSections("you", ctx({ role: "member", guest: true }))).not.toContain(
       "connections",
@@ -62,7 +66,6 @@ describe("settingsSections", () => {
       "digest",
       "usage",
       "connections",
-      "email",
       "messaging",
       "spaces",
       "data",
@@ -72,10 +75,16 @@ describe("settingsSections", () => {
   });
 });
 
+describe("resolveSettingsSection", () => {
+  it("sends Email addresses, now connected accounts, to Connected accounts", () => {
+    expect(resolveSettingsSection("you", "email", ctx())).toBe("connections");
+  });
+});
+
 describe("legacySettingsTab", () => {
   it("sends personal tabs to You", () => {
     expect(legacySettingsTab("account", ctx())).toEqual({ group: "you", section: "preferences" });
-    expect(legacySettingsTab("email", ctx())).toEqual({ group: "you", section: "email" });
+    expect(legacySettingsTab("email", ctx())).toEqual({ group: "you", section: "connections" });
     expect(legacySettingsTab(undefined, ctx())).toEqual({ group: "you", section: "preferences" });
   });
 

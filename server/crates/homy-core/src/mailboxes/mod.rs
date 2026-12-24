@@ -2,7 +2,6 @@
 //! the app that handles it. An address and what was picked up from it belong to one member only.
 
 pub mod imap;
-pub mod oauth;
 
 use crate::models::Models;
 use crate::{
@@ -131,15 +130,6 @@ pub(crate) fn check_lookback(days: i32) -> Result<()> {
     }
 }
 
-pub(crate) fn may_connect(ctx: &AuthContext) -> Result<()> {
-    if ctx.policy.profile == Profile::Guest {
-        return Err(Error::Forbidden(
-            "guests can't connect email addresses".into(),
-        ));
-    }
-    Ok(())
-}
-
 // ---------------------------------------------------------------- store
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -169,26 +159,6 @@ pub struct Mailboxes {
     pub mailboxes: Vec<Mailbox>,
     /// The kinds this member can monitor.
     pub kinds: Vec<String>,
-    /// Providers this installation can sign in with (`google`, `microsoft`).
-    pub sign_in: Vec<oauth::Provider>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct NewMailbox {
-    pub address: String,
-    pub host: String,
-    pub port: Option<i32>,
-    /// Defaults to true, except for a server on this machine (a mail bridge), which is the only
-    /// place a connection without TLS may go.
-    pub tls: Option<bool>,
-    /// Defaults to the address.
-    pub username: Option<String>,
-    pub password: String,
-    pub folder: Option<String>,
-    #[serde(default)]
-    pub monitors: Vec<Monitor>,
-    #[serde(default)]
-    pub lookback_days: i32,
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]
@@ -221,7 +191,7 @@ pub struct MailboxMessage {
 const COLUMNS: &str = "id, connection_id, provider, address, host, port, tls, username, folder, monitors, \
      lookback_days, paused, last_error, last_checked_at, created_at";
 
-pub async fn list(db: &PgPool, p: &Providers, ctx: &AuthContext) -> Result<Mailboxes> {
+pub async fn list(db: &PgPool, ctx: &AuthContext) -> Result<Mailboxes> {
     let mailboxes = sqlx::query_as::<_, Mailbox>(&format!(
         "SELECT {COLUMNS} FROM mailboxes WHERE household_id = $1 AND user_id = $2 ORDER BY created_at"
     ))
@@ -229,12 +199,6 @@ pub async fn list(db: &PgPool, p: &Providers, ctx: &AuthContext) -> Result<Mailb
     .bind(ctx.user_id)
     .fetch_all(db)
     .await?;
-    let mut sign_in = vec![];
-    for provider in [oauth::Provider::Google, oauth::Provider::Microsoft] {
-        if connections::oauth_ready(db, p, provider.as_str()).await? {
-            sign_in.push(provider);
-        }
-    }
     Ok(Mailboxes {
         mailboxes,
         kinds: if ctx.policy.profile == Profile::Guest {
@@ -242,7 +206,6 @@ pub async fn list(db: &PgPool, p: &Providers, ctx: &AuthContext) -> Result<Mailb
         } else {
             kinds(ctx.apps).into_iter().map(String::from).collect()
         },
-        sign_in,
     })
 }
 
@@ -343,86 +306,6 @@ fn clean_address(address: &str) -> Result<String> {
 /// Where the first check starts: with no look back, after the newest message now.
 fn start_uid(lookback_days: i32, folder: &imap::Folder) -> Option<i64> {
     (lookback_days == 0).then_some(i64::from(folder.newest))
-}
-
-/// Add an address with a password: it becomes a connected account ("Other server") with mail.
-pub async fn create(
-    db: &PgPool,
-    p: &Providers,
-    stores: &Stores,
-    ctx: &AuthContext,
-    input: NewMailbox,
-) -> Result<Mailbox> {
-    may_connect(ctx)?;
-    let address = clean_address(&input.address)?;
-    let port = input.port.unwrap_or(993);
-    let host = input.host.trim().to_lowercase();
-    let local = matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1");
-    let username = input
-        .username
-        .as_deref()
-        .map(str::trim)
-        .filter(|u| !u.is_empty())
-        .unwrap_or(&address)
-        .to_string();
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM mailboxes
-         WHERE household_id = $1 AND user_id = $2 AND lower(address) = $3)",
-    )
-    .bind(ctx.household_id)
-    .bind(ctx.user_id)
-    .bind(&address)
-    .fetch_one(db)
-    .await?;
-    if exists {
-        return Err(Error::Conflict("this address is already connected".into()));
-    }
-    let folder = clean_folder(input.folder.as_deref())?;
-    let c = connections::connect(
-        db,
-        p,
-        stores.key(),
-        ctx,
-        connections::NewConnection {
-            provider: "other".into(),
-            account: username,
-            password: input.password,
-            services: vec![connections::catalog::Service::Mail],
-            mail_agent_access: connections::MailAccess::None,
-            servers: Some(connections::Servers {
-                imap: Some(MailServer {
-                    host,
-                    port,
-                    tls: input.tls.unwrap_or(!local),
-                }),
-                ..Default::default()
-            }),
-            mail: connections::MailOptions {
-                address: Some(address),
-                lookback_days: input.lookback_days,
-                monitors: input.monitors,
-            },
-        },
-    )
-    .await?;
-    let id = c
-        .mailbox_id
-        .ok_or_else(|| Error::internal("the address wasn't saved"))?;
-    if folder != "INBOX" {
-        return update(
-            db,
-            p,
-            stores,
-            ctx,
-            id,
-            UpdateMailbox {
-                folder: Some(folder),
-                ..Default::default()
-            },
-        )
-        .await;
-    }
-    get(db, ctx, id).await
 }
 
 pub(crate) struct LinkMailbox<'a> {
@@ -589,21 +472,6 @@ pub async fn update(
     get(db, ctx, id).await
 }
 
-/// Remove an address; its connected account loses mail (and goes if that was all it gave).
-pub async fn delete(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
-    let m = get(db, ctx, id).await?;
-    match m.connection_id {
-        Some(c) => connections::unlink(db, c, connections::catalog::Service::Mail).await,
-        None => {
-            sqlx::query("DELETE FROM mailboxes WHERE id = $1")
-                .bind(id)
-                .execute(db)
-                .await?;
-            Ok(())
-        }
-    }
-}
-
 pub async fn messages(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<Vec<MailboxMessage>> {
     get(db, ctx, id).await?;
     Ok(sqlx::query_as::<_, MailboxMessage>(
@@ -613,15 +481,6 @@ pub async fn messages(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<Vec<Ma
     .bind(id)
     .fetch_all(db)
     .await?)
-}
-
-/// "Check now" for one of the member's addresses.
-pub async fn check_now(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<()> {
-    let m = get(db, ctx, id).await?;
-    if m.paused {
-        return Err(Error::Conflict("this address is paused".into()));
-    }
-    queue(db, ctx.household_id, id).await
 }
 
 pub(crate) async fn queue(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {

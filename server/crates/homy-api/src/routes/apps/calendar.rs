@@ -16,7 +16,7 @@ use homy_core::{
         meetings::{self, CalendarSettings, MeetingLink, MeetingOption, NewMeeting},
         profiles,
         providers::{
-            self, Account, AddRemoteCalendar, Availability, NewCaldavAccount, NewIcsCalendar,
+            self, Account, AddRemoteCalendar, Availability, NewIcsCalendar,
             OAuthStart, RemoteCalendarEntry,
         },
         scheduling::{self, Answer},
@@ -52,7 +52,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(device_profile))
         .routes(routes!(calendar_providers))
         .routes(routes!(list_calendar_accounts))
-        .routes(routes!(connect_caldav))
         .routes(routes!(add_ics_calendar))
         .routes(routes!(delete_calendar_account))
         .routes(routes!(account_calendars, add_account_calendar))
@@ -381,25 +380,6 @@ async fn calendar_providers(State(s): State<AppState>, _a: Auth) -> Result<Json<
     responses((status = 200, body = Vec<Account>)))]
 async fn list_calendar_accounts(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Account>>> {
     Ok(Json(providers::list_accounts(&s.db, &a).await?))
-}
-
-/// Connect a CalDAV account (Nextcloud, iCloud, Fastmail, another Homy…).
-#[utoipa::path(post, path = "/calendar/accounts/caldav", tag = "calendar",
-    request_body = NewCaldavAccount, responses((status = 201, body = Account), (status = 400)))]
-async fn connect_caldav(
-    State(s): State<AppState>,
-    a: Auth,
-    Json(input): Json<NewCaldavAccount>,
-) -> Result<(StatusCode, Json<Account>)> {
-    let acc = providers::connect_caldav(
-        &s.db,
-        &s.config.calendar_providers,
-        s.storage.key(),
-        &a,
-        input,
-    )
-    .await?;
-    Ok((StatusCode::CREATED, Json(acc)))
 }
 
 /// Subscribe to an ICS link: a read-only calendar, read again every 15 minutes.
