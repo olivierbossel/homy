@@ -246,7 +246,8 @@ async fn albums_nest_and_photos_are_filed_by_date(db: PgPool) {
         .iter()
         .map(|f| f["name"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(names, ["2025", "2024"]);
+    // Sub-albums by date, newest first, then the others (empty ones too).
+    assert_eq!(names, ["2025", "2024", "Lisbon"]);
 
     // Renaming an album moves its folder; filing again uses the same sub-albums.
     let r = send(

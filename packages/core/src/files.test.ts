@@ -36,6 +36,8 @@ const file = (name: string, size: number, modified: string, mime = "image/jpeg")
 });
 const tree: FilesTree = {
   path: "shared/Photos",
+  kind: "app",
+  can_edit: true,
   total_files: 4,
   total_bytes: 40,
   // Newest year first, as the server sends them.

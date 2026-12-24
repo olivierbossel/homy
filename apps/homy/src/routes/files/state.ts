@@ -52,6 +52,8 @@ export interface Pane {
   canBack: boolean;
   canForward: boolean;
   up: () => void;
+  /** Open the folder of `path` with it selected. */
+  reveal: (path: string) => void;
   view: FilesView;
   setView: (v: FilesView) => void;
   sort: FilesSort;
@@ -138,6 +140,15 @@ export function usePane(
     forward: () => move(1),
     canBack: history.at > 0,
     canForward: history.at < history.stack.length - 1,
+    reveal: (p) => {
+      const parent = parentFilesPath(p);
+      if (parent === path) {
+        setSel({ selected: [p], anchor: p, cursor: p });
+        return;
+      }
+      landOn.current = p;
+      go(parent);
+    },
     up: () => {
       if (!path) return;
       landOn.current = path;

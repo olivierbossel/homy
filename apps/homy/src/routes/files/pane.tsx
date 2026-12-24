@@ -11,7 +11,14 @@ import {
   Pencil,
   SlidersHorizontal,
 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { Button } from "@/components/ui/button";
@@ -30,8 +37,17 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { itemDomId } from "./items";
+import { DRAG_TYPE } from "./ops";
 import type { FilesView, IconSize, Pane } from "./state";
 import { ColumnsView, IconsView, ListView, type ViewProps } from "./views";
+
+/** What a key asks a pane to do to its files. */
+export type PaneKey = "copy" | "cut" | "paste" | "rename" | "delete" | "newFolder" | "undo";
+
+/** Whether a drag carries Files items or files from the computer. */
+export function dragsFiles(e: DragEvent) {
+  return e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes("Files");
+}
 
 export interface PaneProps extends Omit<ViewProps, "pane"> {
   pane: Pane;
@@ -46,13 +62,16 @@ export interface PaneProps extends Omit<ViewProps, "pane"> {
   selectionActions: ItemActions;
   onQuickLook: (item: FilesItem) => void;
   onToggleInfo: () => void;
+  onKey: (key: PaneKey) => void;
   preview: ReactNode;
 }
 
 /** One explorer: its bar (history, path, view, sort) and the folder in the chosen view. */
 export function PaneView(props: PaneProps) {
   const { t } = useTranslation();
-  const { pane, paneId, label, focused, onFocus, onOpen, onQuickLook, onToggleInfo } = props;
+  const { pane, paneId, label, focused, onFocus, onOpen, onQuickLook, onToggleInfo, onKey } = props;
+  const [dropping, setDropping] = useState(false);
+  const writable = !!pane.tree.data?.can_edit;
   const body = useRef<HTMLDivElement>(null);
   const segments = splitFilesPath(pane.path);
   const cursorIndex = pane.items.findIndex((i) => i.path === pane.cursor);
@@ -119,7 +138,33 @@ export function PaneView(props: PaneProps) {
         return current && onOpen(current);
       case "Backspace":
         handled();
+        // Cmd-Backspace puts in the Trash, as on a Mac.
+        if (mod) return onKey("delete");
         return pane.up();
+      case "Delete":
+        return act(() => onKey("delete"));
+      case "F2":
+        return act(() => onKey("rename"));
+      case "c":
+      case "C":
+        if (mod) return act(() => onKey("copy"));
+        return;
+      case "x":
+      case "X":
+        if (mod) return act(() => onKey("cut"));
+        return;
+      case "v":
+      case "V":
+        if (mod) return act(() => onKey("paste"));
+        return;
+      case "n":
+      case "N":
+        if (mod && e.shiftKey) return act(() => onKey("newFolder"));
+        return;
+      case "z":
+      case "Z":
+        if (mod && !e.shiftKey) return act(() => onKey("undo"));
+        return;
       case " ":
         handled();
         return current && onQuickLook(current);
@@ -160,9 +205,24 @@ export function PaneView(props: PaneProps) {
           onClick={(e) => {
             if (e.target === e.currentTarget) pane.clear();
           }}
+          // Dropped on the pane: into the folder it shows.
+          onDragOver={(e) => {
+            if (!writable || !dragsFiles(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
+            setDropping(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false);
+          }}
+          onDrop={(e) => {
+            setDropping(false);
+            if (writable) props.dropInto(pane.path)(e);
+          }}
           className={cn(
             "min-h-0 flex-1 outline-none lg:overflow-auto",
             pane.view === "columns" ? "overflow-hidden" : "p-1.5",
+            dropping && "bg-primary/5 ring-2 ring-primary/40 ring-inset",
           )}
         >
           {pane.tree.isPending ? (

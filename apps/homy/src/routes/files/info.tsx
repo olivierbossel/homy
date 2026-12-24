@@ -116,7 +116,7 @@ function ItemInfo({
             : size(item.size)}
         </Row>
         {item.type === "file" && <Row label={t("files.infoAdded")}>{date(item.created_at)}</Row>}
-        <Row label={t("files.infoModified")}>{date(item.modified_at)}</Row>
+        {item.modified_at && <Row label={t("files.infoModified")}>{date(item.modified_at)}</Row>}
         <Row label={t("files.infoWhere")}>
           {storages.length > 1 ? t("files.severalStorages") : storages[0]}
           <span className="block text-muted-foreground">

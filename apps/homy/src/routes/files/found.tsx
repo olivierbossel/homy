@@ -1,0 +1,116 @@
+import { type FilesItem, parentFilesPath } from "@homy/core";
+import { Clock, Search, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { tileStyle } from "@/lib/modules";
+import { ItemVisual, useKindLabel } from "./items";
+
+/**
+ * A flat list of files and folders from anywhere: search results or Recents. Each row says
+ * where the item is; opening a folder goes there, opening a file shows it.
+ */
+export function FoundView({
+  kind,
+  title,
+  items,
+  byContent = [],
+  loading,
+  empty,
+  filters,
+  onOpen,
+  actionsFor,
+  onClose,
+  size,
+  date,
+}: {
+  kind: "search" | "recent";
+  title: string;
+  items: FilesItem[];
+  /** Paths found by their text, not their name. */
+  byContent?: string[];
+  loading: boolean;
+  empty: string;
+  filters?: ReactNode;
+  onOpen: (item: FilesItem) => void;
+  actionsFor: (item: FilesItem) => ItemActions;
+  onClose: () => void;
+  size: (n: number) => string;
+  date: (iso: string) => string;
+}) {
+  const { t } = useTranslation();
+  const kindLabel = useKindLabel();
+  const Icon = kind === "search" ? Search : Clock;
+  return (
+    <section aria-label={title} className="panel flex min-w-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
+        <h2 className="mr-auto truncate text-base font-medium">{title}</h2>
+        {filters}
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          <X />
+          {t("files.close")}
+        </Button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto p-2" data-testid={`files-${kind}`}>
+        {loading ? (
+          <div className="grid gap-2 p-2">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-11 rounded-lg" />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <div className="grid justify-items-center gap-3 p-10 text-center">
+            <div className="tile size-12" style={tileStyle("files")}>
+              <Icon className="size-6" />
+            </div>
+            <p className="max-w-sm text-muted-foreground">{empty}</p>
+          </div>
+        ) : (
+          <ul className="grid">
+            {items.map((item) => {
+              const where = parentFilesPath(item.path);
+              return (
+                <li key={`${item.type}:${item.path}`}>
+                  <ItemMenu actions={actionsFor(item)}>
+                    <div className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-accent/70">
+                      <button
+                        type="button"
+                        onClick={() => onOpen(item)}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      >
+                        <ItemVisual
+                          item={item}
+                          className="size-9 shrink-0 rounded-md bg-secondary/60"
+                          iconClassName="size-5"
+                        />
+                        <span className="grid min-w-0 flex-1">
+                          <span className="truncate">{item.name}</span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {where.replaceAll("/", " › ") || t("nav.files")}
+                            {byContent.includes(item.path) && ` · ${t("files.foundInText")}`}
+                          </span>
+                        </span>
+                        <span className="hidden w-32 truncate text-muted-foreground md:block">
+                          {kindLabel(item)}
+                        </span>
+                        <span className="hidden w-20 text-right text-muted-foreground tabular-nums sm:block">
+                          {item.type === "file" ? size(item.size) : ""}
+                        </span>
+                        <span className="hidden w-44 truncate text-right text-muted-foreground tabular-nums lg:block">
+                          {item.modified_at ? date(item.modified_at) : "—"}
+                        </span>
+                      </button>
+                      <ItemMenuButton actions={actionsFor(item)} label={item.name} />
+                    </div>
+                  </ItemMenu>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}

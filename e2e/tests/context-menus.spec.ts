@@ -163,7 +163,7 @@ test("files: right click a photo to compress it or show it in Photos", async ({ 
   await page.goto(`/files?path=shared/Photos/${now.getUTCFullYear()}/${month}`);
   const pane = page.getByTestId("files-pane-1");
   await pane.getByRole("option", { name: /^garden\.png/ }).click({ button: "right" });
-  await menu(page).getByRole("menuitem", { name: "Compress" }).click();
+  await menu(page).getByRole("menuitem", { name: "Compress", exact: true }).click();
   await page.getByRole("button", { name: "Compress and replace" }).click();
   await expect
     .poll(async () => (await api("GET", `/api/photos/${id}`, owner.token)).json.compressed, {

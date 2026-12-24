@@ -372,6 +372,7 @@ pub async fn release(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<()>
         "DELETE FROM files f WHERE f.id = $1
            AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
+           AND NOT EXISTS (SELECT 1 FROM drive_files df WHERE df.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM photos p
                            WHERE f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id,
                                           p.motion_file_id, p.video_file_id))

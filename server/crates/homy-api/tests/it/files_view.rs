@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::io::{Cursor, Read};
 
-async fn upload(
+pub(crate) async fn upload(
     app: &Router,
     token: &str,
     uri: &str,
@@ -38,7 +38,7 @@ async fn upload(
     v
 }
 
-async fn get_raw(app: &Router, token: &str, uri: &str) -> (u16, String, Vec<u8>) {
+pub(crate) async fn get_raw(app: &Router, token: &str, uri: &str) -> (u16, String, Vec<u8>) {
     let req = Request::get(uri)
         .header("authorization", format!("Bearer {token}"))
         .body(Body::empty())
@@ -46,7 +46,7 @@ async fn get_raw(app: &Router, token: &str, uri: &str) -> (u16, String, Vec<u8>)
     send_raw(app, req).await
 }
 
-async fn member(app: &Router, owner: &str, email: &str) -> String {
+pub(crate) async fn member(app: &Router, owner: &str, email: &str) -> String {
     let inv = send(
         app,
         "POST",
@@ -60,7 +60,7 @@ async fn member(app: &Router, owner: &str, email: &str) -> String {
     r.json["token"].as_str().unwrap().to_string()
 }
 
-fn names(v: &Value, key: &str) -> Vec<String> {
+pub(crate) fn names(v: &Value, key: &str) -> Vec<String> {
     v[key]
         .as_array()
         .unwrap()
@@ -69,7 +69,7 @@ fn names(v: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn zip_entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn zip_entries(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut z = zip::ZipArchive::new(Cursor::new(bytes)).expect("a valid zip");
     let mut out = vec![];
     for i in 0..z.len() {
@@ -143,9 +143,16 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     assert_eq!(root.status, 200, "{:?}", root.json);
     assert_eq!(names(&root.json, "folders"), vec!["shared", "owner"]);
     let shared = send(&app, "GET", "/api/files/tree?path=shared", Some(&t), None).await;
-    assert_eq!(names(&shared.json, "folders"), vec!["Documents"]);
+    // Every space shows its apps, even empty, and its Files area.
+    assert_eq!(
+        names(&shared.json, "folders"),
+        vec!["Photos", "Documents", "Files"]
+    );
     let mine = send(&app, "GET", "/api/files/tree?path=owner", Some(&t), None).await;
-    assert_eq!(names(&mine.json, "folders"), vec!["Inbox"]);
+    assert_eq!(
+        names(&mine.json, "folders"),
+        vec!["Photos", "Documents", "Files", "Inbox"]
+    );
     let fam = send(
         &app,
         "GET",
@@ -246,7 +253,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     let (s, _, _) = get_raw(&app, &t, "/api/files/zip?path=shared/Photos").await;
     assert_eq!(s, 404);
 
-    // A turned-off app leaves the tree.
+    // A turned-off app leaves the tree; the Files area stays.
     let r = send(
         &app,
         "PUT",
@@ -257,7 +264,9 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     let root = send(&app, "GET", "/api/files/tree", Some(&t), None).await;
-    assert_eq!(names(&root.json, "folders"), vec!["owner"]);
+    assert_eq!(names(&root.json, "folders"), vec!["shared", "owner"]);
+    let shared = send(&app, "GET", "/api/files/tree?path=shared", Some(&t), None).await;
+    assert_eq!(names(&shared.json, "folders"), vec!["Files"]);
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
@@ -285,7 +294,13 @@ async fn zip_decrypts_encrypted_files(db: PgPool) {
     drain(&state, 50).await;
 
     let root = send(&app, "GET", "/api/files/tree", Some(&t), None).await;
-    let space = root.json["folders"][0].clone();
+    let space = root.json["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "owner")
+        .unwrap()
+        .clone();
     assert_eq!(space["encrypted"], true);
     let path = space["path"].as_str().unwrap();
     let (s, _, body) = get_raw(&app, &t, &format!("/api/files/zip?path={path}")).await;
@@ -299,7 +314,7 @@ async fn zip_decrypts_encrypted_files(db: PgPool) {
     );
 }
 
-fn png() -> Vec<u8> {
+pub(crate) fn png() -> Vec<u8> {
     use image::{ImageBuffer, ImageEncoder, Rgb};
     let img: ImageBuffer<Rgb<u8>, _> = ImageBuffer::from_pixel(64, 48, Rgb([40, 120, 200]));
     let mut out = Vec::new();
@@ -309,7 +324,12 @@ fn png() -> Vec<u8> {
     out
 }
 
-async fn post_raw(app: &Router, token: &str, uri: &str, body: Value) -> (u16, String, Vec<u8>) {
+pub(crate) async fn post_raw(
+    app: &Router,
+    token: &str,
+    uri: &str,
+    body: Value,
+) -> (u16, String, Vec<u8>) {
     let req = Request::post(uri)
         .header("authorization", format!("Bearer {token}"))
         .header("content-type", "application/json")
@@ -345,7 +365,15 @@ async fn folders_say_what_they_are_and_who_may_change_them(db: PgPool) {
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
     let parents = r.json["id"].as_str().unwrap().to_string();
-    upload(&app, &mom, "/api/documents", "will.txt", b"the will", &parents).await;
+    upload(
+        &app,
+        &mom,
+        "/api/documents",
+        "will.txt",
+        b"the will",
+        &parents,
+    )
+    .await;
     upload(&app, &mom, "/api/documents", "plan.png", &png(), "mine").await;
 
     let r = send(&app, "GET", "/api/files/tree", Some(&dad), None).await;
@@ -373,7 +401,14 @@ async fn folders_say_what_they_are_and_who_may_change_them(db: PgPool) {
     assert!(r.json["files"][0]["modified_at"].is_string());
     let r = send(&app, "GET", docs, Some(&mom), None).await;
     assert_eq!(r.json["files"][0]["can_edit"], true);
-    let r = send(&app, "GET", "/api/files/tree?path=spaces/Parents", Some(&mom), None).await;
+    let r = send(
+        &app,
+        "GET",
+        "/api/files/tree?path=spaces/Parents",
+        Some(&mom),
+        None,
+    )
+    .await;
     assert_eq!(r.json["folders"][0]["kind"], "app");
 
     // An image that isn't a photo gets a thumbnail; a text file and someone else's file don't.
@@ -422,7 +457,7 @@ async fn folders_say_what_they_are_and_who_may_change_them(db: PgPool) {
     assert_eq!(status, 400);
 }
 
-fn urlencoding(s: &str) -> String {
+pub(crate) fn urlencoding(s: &str) -> String {
     s.bytes()
         .map(|b| {
             if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {

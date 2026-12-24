@@ -1,5 +1,5 @@
 import { type Schemas, unwrap } from "@homy/api-client";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi, useSession } from "../provider";
 import { keys } from "./keys";
 
@@ -211,7 +211,8 @@ export function filesItems(tree: FilesTree | undefined, sort: FilesSort): FilesI
         return size(a) - size(b) || collator.compare(a.name, b.name);
       case "modified":
         return (
-          Date.parse(a.modified_at) - Date.parse(b.modified_at) || collator.compare(a.name, b.name)
+          (Date.parse(a.modified_at ?? "") || 0) - (Date.parse(b.modified_at ?? "") || 0) ||
+          collator.compare(a.name, b.name)
         );
       case "kind":
         return collator.compare(kind(a), kind(b)) || collator.compare(a.name, b.name);
@@ -248,4 +249,175 @@ export function filesSelect(
     return { selected: order.slice(Math.min(i, j), Math.max(i, j) + 1), anchor };
   }
   return { selected: [path], anchor: path };
+}
+
+export type FilesConflict = Schemas["Conflict"];
+export type FilesOutcome = Schemas["Outcome"];
+export type FilesDone = Schemas["Done"];
+export type FilesTrashItem = Schemas["TrashItem"];
+
+/** Every Files query of the household, to refresh after a change. */
+function useFilesInvalidate() {
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return () => {
+    // Files, the Trash, and Photos and Documents, which show the same items.
+    void qc.invalidateQueries({ queryKey: ["households", hid] });
+    void qc.invalidateQueries({ queryKey: ["photos", hid] });
+    void qc.invalidateQueries({ queryKey: ["documents", hid] });
+  };
+}
+
+/**
+ * Changes made through Files: new folders, renames, moves and copies, the Trash, ZIP files.
+ * Each answers what it did (`done`), so the page can show and undo it.
+ */
+export function useFilesOps() {
+  const api = useApi();
+  const refresh = useFilesInvalidate();
+  const run = async <T>(p: Promise<T>): Promise<T> => {
+    try {
+      return await p;
+    } finally {
+      refresh();
+    }
+  };
+  return {
+    mkdir: (parent: string, name: string) =>
+      run((async () => unwrap(await api.POST("/api/files/folders", { body: { parent, name } })))()),
+    rename: (path: string, name: string) =>
+      run((async () => unwrap(await api.POST("/api/files/rename", { body: { path, name } })))()),
+    transfer: (paths: string[], target: string, copy: boolean, conflict: FilesConflict = "ask") =>
+      run(
+        (async () =>
+          unwrap(
+            await api.POST("/api/files/transfer", { body: { paths, target, copy, conflict } }),
+          ))(),
+      ),
+    remove: (paths: string[]) =>
+      run((async () => unwrap(await api.POST("/api/files/delete", { body: { paths } })))()),
+    restore: (ids: string[]) =>
+      run((async () => unwrap(await api.POST("/api/files/trash/restore", { body: { ids } })))()),
+    purge: (ids: string[]) =>
+      run(
+        (async () => {
+          unwrap(await api.POST("/api/files/trash/purge", { body: { ids } }));
+        })(),
+      ),
+    emptyTrash: () =>
+      run(
+        (async () => {
+          unwrap(await api.DELETE("/api/files/trash"));
+        })(),
+      ),
+    compress: (paths: string[], target: string, name: string) =>
+      run(
+        (async () =>
+          unwrap(await api.POST("/api/files/compress", { body: { paths, target, name } })))(),
+      ),
+    extract: (path: string) =>
+      run((async () => unwrap(await api.POST("/api/files/extract", { body: { path } })))()),
+    /** Upload one file into `folder`, under `relative` (`a/b/name.txt` makes `a` and `b`).
+     * `null` when skipped; throws an `ApiError` with status 409 when the name is taken and
+     * `conflict` is `ask`. */
+    upload: async (
+      folder: string,
+      file: Blob,
+      relative: string,
+      conflict: FilesConflict = "ask",
+    ): Promise<FilesDone | null> => {
+      const form = new FormData();
+      form.append("path", folder);
+      form.append("relative", relative);
+      form.append("conflict", conflict);
+      form.append("file", file, relative.split("/").at(-1) ?? "file");
+      return unwrap(
+        await api.POST("/api/files/upload", {
+          // biome-ignore lint/suspicious/noExplicitAny: multipart body is sent as FormData
+          body: form as any,
+          bodySerializer: (b) => b as unknown as FormData,
+        }),
+      ) as FilesDone | null;
+    },
+    refresh,
+  };
+}
+
+/** What is in the Trash, in the spaces the member edits. */
+export function useFilesTrash(enabled = true) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: ["households", hid, "files-trash"],
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/api/files/trash")),
+  });
+}
+
+export type FilesSearchResults = Schemas["FilesSearchResults"];
+export type FilesFavorite = Schemas["Favorite"];
+
+/** Files and folders whose name holds every word of `q`, and documents whose text matches it;
+ * `within` keeps those under a folder, `type` one kind (`folder`, `image`, `pdf`…). */
+export function useFilesSearch(q: string, within = "", type = "") {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const query = q.trim();
+  return useQuery({
+    queryKey: ["households", hid, "files-search", query, within, type],
+    enabled: query.length > 0,
+    placeholderData: keepPreviousData,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/files/search", {
+          params: {
+            query: { q: query, within: within || undefined, type: type || undefined },
+          },
+        }),
+      ),
+  });
+}
+
+/** The member's pinned files and folders, where they are now. */
+export function useFilesFavorites() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  const key = ["households", hid, "files-favorites"];
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async () => unwrap(await api.GET("/api/files/favorites")),
+  });
+  const set = (list: FilesFavorite[]) => qc.setQueryData(key, list);
+  return {
+    ...query,
+    add: async (path: string) =>
+      set(unwrap(await api.POST("/api/files/favorites", { body: { path } }))),
+    remove: async (id: string) =>
+      set(unwrap(await api.DELETE("/api/files/favorites/{id}", { params: { path: { id } } }))),
+  };
+}
+
+/** The files the member opened or added lately, newest first. */
+export function useFilesRecents(enabled = true) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: ["households", hid, "files-recent"],
+    enabled,
+    queryFn: async () => unwrap(await api.GET("/api/files/recent")),
+  });
+}
+
+/** Remember that the member opened a file (for Recents); failures are ignored. */
+export function useFilesTouch() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return (path: string) => {
+    void api
+      .POST("/api/files/recent", { body: { path } })
+      .then(() => qc.invalidateQueries({ queryKey: ["households", hid, "files-recent"] }))
+      .catch(() => {});
+  };
 }

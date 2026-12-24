@@ -13,6 +13,7 @@ export const YOU_SECTIONS = [
   "messaging",
   "spaces",
   "data",
+  "links",
   "devices",
   "tokens",
 ] as const;
@@ -59,7 +60,7 @@ export function settingsSections(group: SettingsGroup, ctx: SettingsContext): st
     const core = YOU_SECTIONS.filter(
       (s) =>
         (s !== "devices" || ctx.phoneBackup) &&
-        ((s !== "data" && s !== "connections") || !ctx.guest),
+        ((s !== "data" && s !== "connections" && s !== "links") || !ctx.guest),
     );
     const apps = ctx.apps.filter((a) => ctx.appsWithPreferences.includes(a));
     return [...core, ...apps];

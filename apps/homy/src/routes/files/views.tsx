@@ -6,16 +6,27 @@ import {
   useFilesTree,
 } from "@homy/core";
 import { ArrowDown, ArrowUp, ChevronRight, HardDrive, Lock } from "lucide-react";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { ItemVisual, itemDomId, useItemPointer, useKindLabel } from "./items";
+import { DRAG_TYPE } from "./ops";
 import { ICON_PX, type IconSize, type Pane } from "./state";
 
 export interface ViewProps {
   pane: Pane;
+  /** Handle a drop on a folder (its path). */
+  dropInto: (path: string) => (e: DragEvent) => void;
+  /** Paths cut to the clipboard, shown faded until pasted. */
+  cutPaths: string[];
   paneId: "1" | "2";
   iconSize: IconSize;
   /** Select mode (touch screens): a tap ticks an item. */
@@ -26,6 +37,9 @@ export interface ViewProps {
   size: (n: number) => string;
   date: (iso: string) => string;
 }
+
+/** Items are dragged with a mouse; on touch screens a long press is the context menu. */
+const finePointer = typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)").matches;
 
 /** An item: selectable, with its context menu; right click on an unselected item selects it. */
 function Option({
@@ -43,9 +57,43 @@ function Option({
   children: React.ReactNode;
   extra?: Record<string, unknown>;
 }) {
-  const { pane, paneId, selecting, onOpen, actionsFor } = props;
+  const { pane, paneId, selecting, onOpen, actionsFor, dropInto, cutPaths } = props;
   const pointer = useItemPointer({ selecting, onSelect: pane.select, onOpen });
   const selected = pane.selected.includes(item.path);
+  const [over, setOver] = useState(false);
+  // A folder that takes things: not a space, the spaces group or the Inbox.
+  const target =
+    item.type === "folder" &&
+    item.can_edit &&
+    item.kind !== "space" &&
+    item.kind !== "spaces" &&
+    !item.path.endsWith("/Inbox");
+  const drag = {
+    draggable: !selecting && finePointer,
+    onDragStart: (e: DragEvent) => {
+      const paths = selected ? pane.selected : [item.path];
+      if (!selected) pane.select(item.path, "only");
+      e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(paths));
+      e.dataTransfer.setData("text/plain", paths.join("\n"));
+      e.dataTransfer.effectAllowed = "copyMove";
+    },
+    ...(target && {
+      onDragOver: (e: DragEvent) => {
+        const types = e.dataTransfer.types;
+        if (!types.includes(DRAG_TYPE) && !types.includes("Files")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
+        setOver(true);
+      },
+      onDragLeave: () => setOver(false),
+      onDrop: (e: DragEvent) => {
+        e.stopPropagation();
+        setOver(false);
+        dropInto(item.path)(e);
+      },
+    }),
+  };
   return (
     <ItemMenu actions={actionsFor(item)}>
       <div
@@ -59,10 +107,13 @@ function Option({
           if (!selected) pane.select(item.path, "only");
         }}
         {...pointer(item)}
+        {...drag}
         {...extra}
         className={cn(
           "cursor-default select-none outline-none",
           selected ? "bg-primary/12 text-foreground" : "hover:bg-accent/70",
+          over && "bg-primary/15 ring-2 ring-primary/50 ring-inset",
+          cutPaths.includes(item.path) && "opacity-50",
           "data-[cursor]:ring-2 data-[cursor]:ring-ring/40 data-[cursor]:ring-inset",
           className,
         )}
@@ -177,7 +228,7 @@ export function ListView(props: ViewProps) {
             {item.type === "folder" ? t("files.items", { count: item.files }) : size(item.size)}
           </span>
           <span className="hidden w-40 truncate text-muted-foreground tabular-nums @lg:block">
-            {date(item.modified_at)}
+            {item.modified_at ? date(item.modified_at) : "—"}
           </span>
           <span className="hidden w-36 @4xl:flex">
             <Where item={item} />

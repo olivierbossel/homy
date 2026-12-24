@@ -239,6 +239,9 @@ pub fn schedule(state: AppState) -> tokio::task::JoinHandle<()> {
             if let Err(e) = homy_core::uploads::purge_expired(&state.db, &state.storage).await {
                 tracing::warn!("expired uploads: {e}");
             }
+            if let Err(e) = homy_core::files_ops::sweep(&state.db, &state.storage).await {
+                tracing::warn!("files trash: {e}");
+            }
             if let Err(e) =
                 homy_core::documents::scans::purge_expired(&state.db, &state.storage).await
             {

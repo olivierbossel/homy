@@ -473,7 +473,7 @@ pub async fn place_as(
     place(db, &v, space).await
 }
 
-async fn needs_approval(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<bool> {
+pub(crate) async fn needs_approval(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<bool> {
     let wait: Option<bool> = sqlx::query_scalar(
         "SELECT uploads_need_approval FROM household_members WHERE household_id = $1 AND user_id = $2",
     )

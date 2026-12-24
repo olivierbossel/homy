@@ -10,6 +10,7 @@ import shopping from "./apps/shopping.ts";
 import type { Seed, Step } from "./context.ts";
 import channels from "./core/channels.ts";
 import connections from "./core/connections.ts";
+import files from "./core/files.ts";
 import inbox from "./core/inbox.ts";
 import storage from "./core/storage.ts";
 import { household } from "./household.ts";
@@ -26,6 +27,7 @@ const STEPS: [string, Step][] = [
   ["Shopping", shopping],
   ["Chores", chores],
   ["Inbox", inbox],
+  ["Files", files],
   ["Storage", storage],
   ["Connected accounts (fake mail)", connections],
   ["Channels (fake Telegram and WhatsApp)", channels],

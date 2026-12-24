@@ -1,0 +1,208 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { api, household, signedIn, upload } from "./helpers";
+
+/** Put a file in a Files folder through the API. */
+async function put(token: string, folder: string, name: string, bytes = "hello") {
+  const r = await upload(
+    "/api/files/upload",
+    token,
+    { name, type: "text/plain", bytes },
+    { path: folder, relative: name },
+  );
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+}
+
+const option = (page: Page, pane: "1" | "2", name: string) =>
+  page.getByTestId(`files-pane-${pane}`).getByRole("option", { name: new RegExp(`^${name}`) });
+
+/** Go up the first pane's breadcrumb (the page stays, and so does the clipboard). */
+const crumb = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Folder", exact: true })
+    .first()
+    .getByRole("button", { name, exact: true })
+    .first()
+    .click();
+
+test("make folders, upload, rename, copy, cut and paste, and undo a delete", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { owner } = await household([]);
+  const page = await signedIn(browser, owner);
+  await page.goto("/files?path=shared/Files");
+  const pane = page.getByTestId("files-pane-1");
+  await expect(pane.getByText("This folder is empty.")).toBeVisible();
+
+  // A new folder, from the Upload menu.
+  await page.getByRole("button", { name: "Upload", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New folder" }).click();
+  const name = page.getByRole("textbox", { name: "Folder name" });
+  await name.fill("Plans");
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(option(page, "1", "Plans")).toBeVisible();
+
+  // Files uploaded into it.
+  await option(page, "1", "Plans").dblclick();
+  await page.getByRole("button", { name: "Upload", exact: true }).click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("menuitem", { name: "Upload files…" }).click(),
+  ]);
+  await chooser.setFiles([
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("my notes") },
+  ]);
+  await expect(option(page, "1", "notes\\.txt")).toBeVisible();
+
+  // F2 renames.
+  await option(page, "1", "notes\\.txt").click();
+  await pane.focus();
+  await page.keyboard.press("F2");
+  const rename = page.getByRole("textbox", { name: "New name" });
+  await rename.fill("draft.txt");
+  await page.getByRole("button", { name: "Rename" }).click();
+  await expect(option(page, "1", "draft\\.txt")).toBeVisible();
+
+  // Copied into Documents, it is a document there.
+  await option(page, "1", "draft\\.txt").click();
+  await pane.focus();
+  await page.keyboard.press("ControlOrMeta+c");
+  await crumb(page, "shared");
+  await option(page, "1", "Documents").dblclick();
+  await pane.focus();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(option(page, "1", "draft\\.txt")).toBeVisible();
+  let docs = await api("GET", "/api/documents", owner.token);
+  expect(docs.json.items.map((d: { title: string }) => d.title)).toEqual(["draft"]);
+
+  // Cut from the context menu, pasted in Files: it is a plain file again.
+  await option(page, "1", "draft\\.txt").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Cut" }).click();
+  await crumb(page, "shared");
+  await option(page, "1", "Files").dblclick();
+  await pane.focus();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(option(page, "1", "draft\\.txt")).toBeVisible();
+  docs = await api("GET", "/api/documents", owner.token);
+  expect(docs.json.items).toEqual([]);
+
+  // Delete puts it in the Trash; Undo brings it back.
+  await option(page, "1", "draft\\.txt").click();
+  await pane.focus();
+  await page.keyboard.press("Delete");
+  await expect(option(page, "1", "draft\\.txt")).toHaveCount(0);
+  await page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "1 item moved to the Trash" })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(option(page, "1", "draft\\.txt")).toBeVisible();
+
+  // Deleted again, it is restored from the Trash.
+  await option(page, "1", "draft\\.txt").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+  await expect(option(page, "1", "draft\\.txt")).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Folders" })
+    .getByRole("button", { name: "Trash" })
+    .click();
+  const trash = page.getByTestId("files-trash");
+  await expect(trash.getByText("draft.txt")).toBeVisible();
+  await expect(trash.getByText("From shared/Files")).toBeVisible();
+  await trash.getByText("draft.txt").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Restore" }).click();
+  await expect(trash.getByText("The Trash is empty.")).toBeVisible();
+  await page.getByRole("button", { name: "Back to files" }).click();
+  await expect(option(page, "1", "draft\\.txt")).toBeVisible();
+});
+
+test("drag between panes moves, and a name already taken asks first", async ({ browser }) => {
+  const { owner } = await household([]);
+  const r = await api("POST", "/api/files/folders", owner.token, {
+    parent: "shared/Files",
+    name: "Plans",
+  });
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+  await put(owner.token, "shared/Files", "a.txt", "first");
+  await put(owner.token, "shared/Files", "b.txt");
+  await put(owner.token, "shared/Files/Plans", "a.txt", "second");
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/files?path=shared/Files&path2=shared/Files/Plans&split=side");
+  await option(page, "1", "b\\.txt").dragTo(page.getByTestId("files-pane-2"));
+  await expect(option(page, "2", "b\\.txt")).toBeVisible();
+  await expect(option(page, "1", "b\\.txt")).toHaveCount(0);
+
+  await option(page, "1", "a\\.txt").dragTo(page.getByTestId("files-pane-2"));
+  const dialog = page.getByRole("dialog", { name: "A name is already taken" });
+  await expect(dialog.getByText("a.txt")).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep both" }).click();
+  await expect(option(page, "2", "a \\(2\\)\\.txt")).toBeVisible();
+  await expect(option(page, "2", "a\\.txt")).toBeVisible();
+});
+
+test("a member who only reads a space can copy from it, not change it", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana" }]);
+  const [ana] = members;
+  const space = await api("POST", "/api/spaces", owner.token, {
+    name: "Parents",
+    members: [{ user_id: ana.id, role: "read" }],
+  });
+  expect(space.status, JSON.stringify(space.json)).toBe(201);
+  await put(owner.token, "spaces/Parents/Files", "will.txt", "the will");
+
+  const page = await signedIn(browser, ana);
+  await page.goto("/files?path=spaces/Parents/Files");
+  await expect(option(page, "1", "will\\.txt")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
+  await option(page, "1", "will\\.txt").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Copy" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Cut" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Move to Trash" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Copy" }).click();
+  // Pasted in her own Files.
+  await crumb(page, "Files");
+  await option(page, "1", ana.name).dblclick();
+  await option(page, "1", "Files").dblclick();
+  await page.getByTestId("files-pane-1").focus();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(option(page, "1", "will\\.txt")).toBeVisible();
+  // The server refuses a change anyway.
+  const del = await api("POST", "/api/files/delete", ana.token, {
+    paths: ["spaces/Parents/Files/will.txt"],
+  });
+  expect(del.status).toBe(403);
+});
+
+/** Hold a finger on an item until its menu opens. */
+async function longPress(target: Locator) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("nothing to press");
+  const at = {
+    bubbles: true,
+    pointerType: "touch",
+    isPrimary: true,
+    button: 0,
+    clientX: box.x + box.width / 2,
+    clientY: box.y + box.height / 2,
+  };
+  await target.dispatchEvent("pointerdown", at);
+  await target.page().waitForTimeout(900);
+  await target.dispatchEvent("pointerup", at);
+}
+
+test("on a phone, a long press offers a file's actions @mobile", async ({ browser }) => {
+  const { owner } = await household([]);
+  await put(owner.token, "shared/Files", "list.txt");
+  const page = await signedIn(browser, owner);
+  await page.goto("/files?path=shared/Files");
+  const file = option(page, "1", "list\\.txt");
+  await longPress(file);
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Copy" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Move to Trash" }).click();
+  await expect(file).toHaveCount(0);
+  await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
+  await expect(file).toBeVisible();
+});

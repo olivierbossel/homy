@@ -1,0 +1,222 @@
+import { type FilesTrashItem, useFilesOps, useFilesTrash } from "@homy/core";
+import { Folder, RotateCcw, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/errors";
+import { tileStyle } from "@/lib/modules";
+import { cn } from "@/lib/utils";
+import { ItemVisual } from "./items";
+
+/**
+ * The Trash: what was deleted from Files (and the photos and documents deleted there), in the
+ * spaces the member edits. Restore puts things back; they go for good after 30 days.
+ */
+export function TrashView({
+  size,
+  date,
+  onClose,
+}: {
+  size: (n: number) => string;
+  date: (iso: string) => string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const trash = useFilesTrash();
+  const ops = useFilesOps();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState<{ ids: string[] | null } | null>(null);
+  const items = trash.data ?? [];
+
+  const restore = async (ids: string[]) => {
+    try {
+      const out = await ops.restore(ids);
+      setSelected([]);
+      toast.success(t("files.restored", { count: ids.length }), {
+        description: out.done
+          .map((d) => d.to)
+          .filter(Boolean)
+          .join(", "),
+      });
+    } catch (e) {
+      toast.error(errorMessage(e, t));
+    }
+  };
+  const purge = async (ids: string[] | null) => {
+    try {
+      if (ids) await ops.purge(ids);
+      else await ops.emptyTrash();
+      setSelected([]);
+      toast.success(t("files.purged"));
+    } catch (e) {
+      toast.error(errorMessage(e, t));
+    }
+  };
+  const toggle = (id: string) =>
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const actions = (i: FilesTrashItem): ItemActions => {
+    const ids = selected.includes(i.id) && selected.length > 1 ? selected : [i.id];
+    return [
+      { label: t("files.restore"), icon: RotateCcw, onSelect: () => void restore(ids) },
+      {
+        label: t("files.deleteForever"),
+        icon: X,
+        destructive: true,
+        separated: true,
+        onSelect: () => setConfirm({ ids }),
+      },
+    ];
+  };
+
+  return (
+    <section aria-label={t("files.trash")} className="panel flex min-w-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
+        <h2 className="mr-auto text-base font-medium">{t("files.trash")}</h2>
+        {selected.length > 0 && (
+          <>
+            <Button variant="outline" size="sm" onClick={() => void restore(selected)}>
+              <RotateCcw />
+              {t("files.restoreCount", { count: selected.length })}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setConfirm({ ids: selected })}>
+              <X />
+              {t("files.deleteForever")}
+            </Button>
+          </>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!items.length}
+          onClick={() => setConfirm({ ids: null })}
+        >
+          <Trash2 />
+          {t("files.emptyTrash")}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          {t("files.closeTrash")}
+        </Button>
+      </div>
+      <p className="px-4 pt-3 text-sm text-muted-foreground">{t("files.trashHint")}</p>
+      <div className="min-h-0 flex-1 overflow-auto p-2" data-testid="files-trash">
+        {trash.isPending ? (
+          <div className="grid gap-2 p-2">
+            {[0, 1].map((i) => (
+              <Skeleton key={i} className="h-10 rounded-lg" />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <div className="grid justify-items-center gap-3 p-10 text-center">
+            <div className="tile size-12" style={tileStyle("files")}>
+              <Trash2 className="size-6" />
+            </div>
+            <p className="text-muted-foreground">{t("files.trashEmpty")}</p>
+          </div>
+        ) : (
+          <ul className="grid">
+            {items.map((i) => {
+              const on = selected.includes(i.id);
+              return (
+                <li key={i.id}>
+                  <ItemMenu actions={actions(i)}>
+                    <div
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm",
+                        on ? "bg-primary/12" : "hover:bg-accent/70",
+                      )}
+                    >
+                      <Checkbox
+                        checked={on}
+                        onCheckedChange={() => toggle(i.id)}
+                        aria-label={t("files.selectItem", { name: i.name })}
+                      />
+                      {i.kind === "folder" ? (
+                        <Folder className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                      ) : (
+                        <ItemVisual
+                          item={{
+                            type: "file",
+                            id: i.id,
+                            item_id: i.id,
+                            name: i.name,
+                            path: i.name,
+                            mime: i.mime ?? "",
+                            size: i.size,
+                            kind: "file",
+                            encrypted: false,
+                            storage: null,
+                            has_thumb: false,
+                            can_edit: true,
+                            created_at: i.deleted_at,
+                            modified_at: i.deleted_at,
+                          }}
+                          thumbs={false}
+                          className="size-5 shrink-0"
+                          iconClassName="size-5"
+                        />
+                      )}
+                      <span className="grid min-w-0 flex-1">
+                        <span className="truncate">{i.name}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {i.from
+                            ? t("files.trashFrom", { path: i.from })
+                            : t(`files.was_${i.was}`, { defaultValue: "" })}
+                        </span>
+                      </span>
+                      <span className="hidden w-24 text-right text-muted-foreground tabular-nums sm:block">
+                        {size(i.size)}
+                      </span>
+                      <span className="hidden w-52 truncate text-muted-foreground tabular-nums md:block">
+                        {t("files.deletedOn", { date: date(i.deleted_at) })}
+                      </span>
+                      <ItemMenuButton actions={actions(i)} label={i.name} />
+                    </div>
+                  </ItemMenu>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {confirm?.ids
+                ? t("files.deleteForeverTitle", { count: confirm.ids.length })
+                : t("files.emptyTrashTitle")}
+            </DialogTitle>
+            <DialogDescription>{t("files.deleteForeverBody")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirm(null)}>
+              {t("files.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                const ids = confirm?.ids ?? null;
+                setConfirm(null);
+                void purge(ids);
+              }}
+            >
+              {confirm?.ids ? t("files.deleteForever") : t("files.emptyTrash")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}

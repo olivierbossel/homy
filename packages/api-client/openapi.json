@@ -5862,6 +5862,770 @@
         }
       }
     },
+    "/api/files/app-passwords": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "My app passwords, to mount Files on a computer (WebDAV); the same as calendar and contacts\nsync use. Without their secrets.",
+        "operationId": "files_app_passwords",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiToken"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Create an app password: sign in to WebDAV with your email and it. Shown once.",
+        "operationId": "files_create_app_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFilesAppPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/app-passwords/{id}": {
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "files_revoke_app_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/compress": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Pack files and folders into a ZIP file in the Files area.",
+        "operationId": "files_compress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesCompress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/delete": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Put files and folders in the Trash.",
+        "operationId": "files_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesPaths"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/extract": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Unpack a ZIP file of the Files area into a folder next to it.",
+        "operationId": "files_extract",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesExtract"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/favorites": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The member's pinned files and folders, where they are now.",
+        "operationId": "files_favorites",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Favorite"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Pin a file or folder; it stays pinned when it moves.",
+        "operationId": "files_add_favorite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesPath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Favorite"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/favorites/{id}": {
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Unpin a favorite.",
+        "operationId": "files_remove_favorite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Favorite"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/folders": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Make a folder: a Files folder, a Documents folder or an album, by where it is made.",
+        "operationId": "files_mkdir",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFilesFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/recent": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The files the member opened or added lately, newest first.",
+        "operationId": "files_recents",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TreeFile"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Remember that the member opened a file.",
+        "operationId": "files_touch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesPath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/rename": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Rename a file or folder. Photos and Inbox files keep their names.",
+        "operationId": "files_rename",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/search": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Files and folders whose name holds every word, and documents whose text matches, best first.",
+        "operationId": "files_search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to find in names (and in the text of documents).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "within",
+            "in": "query",
+            "description": "Only under this folder (everywhere when unset).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "`folder`, `image`, `video`, `audio`, `pdf`, `text`, `spreadsheet`, `archive` or `other`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesSearchResults"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/shares": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The member's share links (a manager's: everyone's, with `all`).",
+        "operationId": "files_shares",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Only the links of this file or folder.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "description": "Every link of the household (managers).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShareLink"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Make a link anyone can open to see a file or a folder.",
+        "operationId": "files_share",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/shares/{id}": {
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Stop a link (its creator, or a manager).",
+        "operationId": "files_revoke_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/shares/{id}/decision": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "A guardian lets a child's link work, or refuses it.",
+        "operationId": "files_decide_share",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/transfer": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Move or copy files and folders. What they become follows the target folder: a photo in\nDocuments becomes a document, a document in Files a plain file. With `conflict: ask`, names\nalready taken come back in `conflicts` and nothing is done.",
+        "operationId": "files_transfer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesTransfer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/trash": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "What is in the Trash, in the spaces the member edits. Items go for good after 30 days.",
+        "operationId": "files_trash",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrashItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Empty the Trash (what the member may delete in it).",
+        "operationId": "files_empty_trash",
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/trash/purge": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Delete items in the Trash for good.",
+        "operationId": "files_purge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashIds"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/trash/restore": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Bring items back from the Trash.",
+        "operationId": "files_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashIds"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/files/tree": {
       "get": {
         "tags": [
@@ -5895,6 +6659,53 @@
             }
           },
           "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/upload": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Upload a file into a folder. What it becomes follows the folder: a photo in Photos, a\ndocument in Documents, a plain file in Files. 409 when the name is taken and `conflict` is\n`ask` (the default); `null` when skipped.",
+        "operationId": "files_upload",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesUploadForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Done"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
             "description": ""
           }
         }
@@ -10959,6 +11770,409 @@
         "security": []
       }
     },
+    "/api/s/{token}": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "What a link shows; counts a visit.",
+        "operationId": "share_info",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/content": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "A file of a link. Downloads (as attachments) only when the link allows them.",
+        "operationId": "share_content",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File bytes",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/thumbnail": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "A small JPEG of a file of a link.",
+        "operationId": "share_thumbnail",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/tree": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "A folder of a shared folder.",
+        "operationId": "share_tree",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedTree"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/unlock": {
+      "post": {
+        "tags": [
+          "share"
+        ],
+        "summary": "Give a link's password.",
+        "operationId": "share_unlock",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareGrant"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/s/{token}/zip": {
+      "get": {
+        "tags": [
+          "share"
+        ],
+        "summary": "A folder of a link as a ZIP, when the link allows downloads.",
+        "operationId": "share_zip",
+        "parameters": [
+          {
+            "name": "grant",
+            "in": "query",
+            "description": "What `unlock` gave, for a link with a password.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A path inside the shared folder; empty for the shared item itself.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Send as an attachment rather than inline.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/scans": {
       "post": {
         "tags": [
@@ -15562,6 +16776,16 @@
           }
         }
       },
+      "Conflict": {
+        "type": "string",
+        "description": "What to do when a name is already taken in the target folder.",
+        "enum": [
+          "ask",
+          "keep_both",
+          "replace",
+          "skip"
+        ]
+      },
       "ConnectInfo": {
         "type": "object",
         "description": "What the apps need to reach Homy from anywhere.",
@@ -16957,6 +18181,37 @@
           "title"
         ]
       },
+      "Done": {
+        "type": "object",
+        "description": "One thing an operation did, so the client can show it and undo it.",
+        "required": [
+          "trash_ids"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it was (`null` for something new)."
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it is now (`null` once in the Trash)."
+          },
+          "trash_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The Trash items it became, for Restore."
+          }
+        }
+      },
       "DownloadFormat": {
         "type": "string",
         "description": "What Download gives.",
@@ -17583,6 +18838,36 @@
           }
         }
       },
+      "Favorite": {
+        "type": "object",
+        "description": "A pinned file or folder, where it is now.",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "folder",
+          "kind"
+        ],
+        "properties": {
+          "folder": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it is: a folder's kind, or a file's type (`image`, `pdf`…)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "FeedStatus": {
         "type": "object",
         "required": [
@@ -17624,7 +18909,8 @@
         "enum": [
           "photo",
           "document",
-          "inbox"
+          "inbox",
+          "file"
         ]
       },
       "FilePhotos": {
@@ -17766,6 +19052,171 @@
             "type": "integer",
             "format": "int64",
             "description": "How many photos were filed (photos the member can't see are skipped)."
+          }
+        }
+      },
+      "FilesCompress": {
+        "type": "object",
+        "required": [
+          "paths",
+          "target",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name, without `.zip`."
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "target": {
+            "type": "string",
+            "description": "A Files folder to put the ZIP file in."
+          }
+        }
+      },
+      "FilesExtract": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "A ZIP file of the Files area."
+          }
+        }
+      },
+      "FilesPath": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "FilesPaths": {
+        "type": "object",
+        "required": [
+          "paths"
+        ],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FilesRename": {
+        "type": "object",
+        "required": [
+          "path",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "FilesSearchResults": {
+        "type": "object",
+        "required": [
+          "folders",
+          "files",
+          "by_content"
+        ],
+        "properties": {
+          "by_content": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of the files found by their text rather than their name."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TreeFile"
+            }
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TreeFolder"
+            }
+          }
+        }
+      },
+      "FilesTransfer": {
+        "type": "object",
+        "required": [
+          "paths",
+          "target"
+        ],
+        "properties": {
+          "conflict": {
+            "$ref": "#/components/schemas/Conflict"
+          },
+          "copy": {
+            "type": "boolean",
+            "description": "Copy instead of moving."
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "target": {
+            "type": "string",
+            "description": "The folder to put them in."
+          }
+        }
+      },
+      "FilesUploadForm": {
+        "type": "object",
+        "description": "Upload form: `file`, `path` (the folder), optional `relative` (`a/b/name.txt` makes the\nfolders `a` and `b`), optional `conflict`.",
+        "required": [
+          "file",
+          "path"
+        ],
+        "properties": {
+          "conflict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Conflict"
+              }
+            ]
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream"
+          },
+          "path": {
+            "type": "string"
+          },
+          "relative": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -21706,6 +23157,34 @@
           }
         }
       },
+      "NewFilesAppPassword": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Which computer it is for, e.g. \"Ana's MacBook\"."
+          }
+        }
+      },
+      "NewFilesFolder": {
+        "type": "object",
+        "required": [
+          "parent",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string",
+            "description": "The folder to make it in."
+          }
+        }
+      },
       "NewFolder": {
         "type": "object",
         "required": [
@@ -22083,6 +23562,41 @@
           "to": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "NewShare": {
+        "type": "object",
+        "description": "A new link to a file or a folder.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "allow_download": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visitors may download (files, and folders as ZIP). Default: yes."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the link stops working; none: until revoked."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Asked before anything is shown."
+          },
+          "path": {
+            "type": "string",
+            "description": "The file or folder, like `shared/Files/Plans`."
           }
         }
       },
@@ -22570,6 +24084,36 @@
             "format": "int64",
             "description": "Documents that went into a folder.",
             "minimum": 0
+          }
+        }
+      },
+      "Outcome": {
+        "type": "object",
+        "required": [
+          "done",
+          "conflicts",
+          "skipped"
+        ],
+        "properties": {
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names already taken in the target folder; nothing was done (with `conflict: ask`)."
+          },
+          "done": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Done"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths left out (`conflict: skip`, or already there)."
           }
         }
       },
@@ -24440,6 +25984,30 @@
           }
         }
       },
+      "ShareDecision": {
+        "type": "object",
+        "required": [
+          "approve"
+        ],
+        "properties": {
+          "approve": {
+            "type": "boolean",
+            "description": "`true` lets the child's link work."
+          }
+        }
+      },
+      "ShareGrant": {
+        "type": "object",
+        "required": [
+          "grant"
+        ],
+        "properties": {
+          "grant": {
+            "type": "string",
+            "description": "Send it as `grant` with every request of this link."
+          }
+        }
+      },
       "ShareInput": {
         "type": "object",
         "required": [
@@ -24475,6 +26043,109 @@
           },
           "space": {
             "$ref": "#/components/schemas/Space"
+          }
+        }
+      },
+      "ShareLink": {
+        "type": "object",
+        "description": "A link, as its creator and the household's managers see it.",
+        "required": [
+          "id",
+          "name",
+          "folder",
+          "token",
+          "status",
+          "has_password",
+          "allow_download",
+          "views",
+          "created_at",
+          "created_by",
+          "created_by_name",
+          "mine"
+        ],
+        "properties": {
+          "allow_download": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "folder": {
+            "type": "boolean"
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_viewed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The member made it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The item's name."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the item is now, when the member sees it."
+          },
+          "status": {
+            "type": "string",
+            "description": "`active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`\n(the item is in the Trash or its creator can't see it any more)."
+          },
+          "token": {
+            "type": "string",
+            "description": "The secret part of the link: `/s/{token}`."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The whole link on the public address, when remote access has one."
+          },
+          "views": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SharePassword": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
           }
         }
       },
@@ -24562,6 +26233,110 @@
           }
         }
       },
+      "SharedFile": {
+        "type": "object",
+        "description": "A file seen through a link.",
+        "required": [
+          "name",
+          "path",
+          "size",
+          "mime",
+          "modified_at",
+          "has_thumb"
+        ],
+        "properties": {
+          "has_thumb": {
+            "type": "boolean"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Its path inside the shared folder (empty for a shared file)."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SharedFolder": {
+        "type": "object",
+        "description": "A folder seen through a link.",
+        "required": [
+          "name",
+          "path",
+          "files",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedInfo": {
+        "type": "object",
+        "description": "What a link shows.",
+        "required": [
+          "name",
+          "folder",
+          "locked",
+          "allow_download"
+        ],
+        "properties": {
+          "allow_download": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "file": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SharedFile",
+                "description": "The shared file (not for a folder, nor while locked)."
+              }
+            ]
+          },
+          "folder": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "A password is needed first."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "SharedSummary": {
         "type": "object",
         "required": [
@@ -24590,6 +26365,36 @@
               "$ref": "#/components/schemas/Settlement"
             },
             "description": "The fewest payments that bring every balance to zero, per currency."
+          }
+        }
+      },
+      "SharedTree": {
+        "type": "object",
+        "description": "A folder inside a link.",
+        "required": [
+          "name",
+          "path",
+          "folders",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedFile"
+            }
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedFolder"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
           }
         }
       },
@@ -25757,16 +27562,103 @@
           }
         }
       },
+      "TrashIds": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "TrashItem": {
+        "type": "object",
+        "description": "An item in the Trash.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "was",
+          "size",
+          "space_id",
+          "deleted_at",
+          "purge_at"
+        ],
+        "properties": {
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deleted_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder it was in, as a Files path, when it is still there."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`file` or `folder`."
+          },
+          "mime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "purge_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it goes for good."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "was": {
+            "type": "string",
+            "description": "What it was: `file`, `photo`, `document`, `documents` (a Documents folder), `album`."
+          }
+        }
+      },
       "Tree": {
         "type": "object",
         "required": [
           "path",
+          "can_edit",
           "folders",
           "files",
           "total_files",
           "total_bytes"
         ],
         "properties": {
+          "can_edit": {
+            "type": "boolean",
+            "description": "The viewer may put things in this folder."
+          },
           "files": {
             "type": "array",
             "items": {
@@ -25778,6 +27670,17 @@
             "items": {
               "$ref": "#/components/schemas/TreeFolder"
             }
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FolderKind",
+                "description": "What the folder itself is (`null` for the top)."
+              }
+            ]
           },
           "path": {
             "type": "string"
@@ -25831,7 +27734,7 @@
           "item_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The photo, document or inbox item it belongs to."
+            "description": "The photo, document, inbox item or Files-area file it belongs to."
           },
           "kind": {
             "$ref": "#/components/schemas/FileKind"
@@ -25869,7 +27772,6 @@
           "path",
           "kind",
           "can_edit",
-          "modified_at",
           "files",
           "bytes",
           "encrypted",
@@ -25882,7 +27784,7 @@
           },
           "can_edit": {
             "type": "boolean",
-            "description": "The viewer may change what is in it."
+            "description": "The viewer may put things in it, rename, move or delete it."
           },
           "encrypted": {
             "type": "boolean",
@@ -25896,9 +27798,12 @@
             "$ref": "#/components/schemas/FolderKind"
           },
           "modified_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
-            "description": "The newest change to a file in it."
+            "description": "The newest change to it or a file in it; `null` for an empty space or app folder."
           },
           "name": {
             "type": "string"

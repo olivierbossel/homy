@@ -299,6 +299,45 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
         }));
     }
 
+    // A file of the Files area, under its folders; in the Trash, out of the way.
+    type DriveRow = (Option<Uuid>, Uuid, String, Option<String>, bool);
+    let drive: Option<DriveRow> = sqlx::query_as(
+        "WITH RECURSIVE chain AS (
+             SELECT f.id, f.parent_id, f.name, f.deleted_at, 0 AS depth
+             FROM drive_files d JOIN drive_folders f ON f.id = d.folder_id WHERE d.file_id = $1
+             UNION ALL
+             SELECT p.id, p.parent_id, p.name, p.deleted_at, c.depth + 1
+             FROM drive_folders p JOIN chain c ON p.id = c.parent_id WHERE c.depth < 64
+         )
+         SELECT private_space(d.space_id), d.id, d.name,
+                (SELECT string_agg(name, E'\\x1f' ORDER BY depth DESC) FROM chain),
+                d.deleted_at IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM chain WHERE deleted_at IS NOT NULL)
+         FROM drive_files d WHERE d.file_id = $1 LIMIT 1",
+    )
+    .bind(file_id)
+    .fetch_optional(db)
+    .await?;
+    if let Some((owner, id, name, folders, trashed)) = drive {
+        if trashed {
+            return Ok(Some(Placement {
+                target: Target::Default,
+                path: format!(".homy/trash/{id}{}", ext_of(&name)),
+            }));
+        }
+        let mut path = format!("{}/Files", space(db, owner).await?);
+        for f in folders.iter().flat_map(|f| f.split('\u{1f}')) {
+            path.push('/');
+            path.push_str(&clean_name(f));
+        }
+        path.push('/');
+        path.push_str(&clean_name(&name));
+        return Ok(Some(Placement {
+            target: Target::Default,
+            path,
+        }));
+    }
+
     let inbox: Option<(Option<Uuid>,)> = sqlx::query_as(
         "SELECT private_space(space_id) FROM inbox_items WHERE file_id = $1 LIMIT 1",
     )

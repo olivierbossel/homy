@@ -30,6 +30,7 @@ import { RegisterPage } from "@/routes/register";
 import { SettingsIndex, SettingsLayout, SettingsSectionPage } from "@/routes/settings";
 import { PreferencesSync } from "@/routes/settings-account";
 import { SetupAppsPage } from "@/routes/setup-apps";
+import { SharePage } from "@/routes/share-page";
 import { TodayPage } from "@/routes/today";
 
 /** Requires a server and a session; otherwise routes to /connect or /login. */
@@ -102,6 +103,12 @@ function Public() {
 const root = createRootRoute({ component: Outlet });
 const app = createRoute({ getParentRoute: () => root, id: "app", component: Protected });
 const pub = createRoute({ getParentRoute: () => root, id: "public", component: Public });
+/** A share link: open to anyone, signed in or not. */
+const sharedLink = createRoute({
+  getParentRoute: () => root,
+  path: "/s/$token",
+  component: SharePage,
+});
 const settings = createRoute({
   getParentRoute: () => app,
   path: "/settings",
@@ -169,6 +176,7 @@ const routeTree = root.addChildren([
       }),
     ),
   ]),
+  sharedLink,
   pub.addChildren([
     createRoute({ getParentRoute: () => pub, path: "/connect", component: ConnectPage }),
     createRoute({ getParentRoute: () => pub, path: "/login", component: LoginPage }),

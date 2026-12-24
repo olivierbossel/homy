@@ -26,7 +26,20 @@ const SHORTCUTS: [string[][], string][] = [
   [[[MOD, "A"]], "files.sc_selectAll"],
   [[["Esc"]], "files.sc_close"],
   [[[MOD, "I"]], "files.sc_info"],
+  [
+    [
+      [MOD, "C"],
+      [MOD, "X"],
+      [MOD, "V"],
+    ],
+    "files.sc_copy",
+  ],
+  [[["F2"]], "files.sc_rename"],
+  [[["Delete"], [MOD, "Backspace"]], "files.sc_delete"],
+  [[[MOD, "⇧", "N"]], "files.sc_newFolder"],
+  [[[MOD, "Z"]], "files.sc_undo"],
   [[["Tab"]], "files.sc_pane"],
+  [[["/"]], "files.sc_search"],
   [[["?"]], "files.sc_help"],
 ];
 
@@ -55,6 +68,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
             </div>
           ))}
         </dl>
+        <p className="text-sm text-muted-foreground">{t("files.sc_drag")}</p>
       </DialogContent>
     </Dialog>
   );

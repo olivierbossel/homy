@@ -67,6 +67,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::digests::router())
         .merge(routes::storage::router())
         .merge(routes::files::router())
+        .merge(routes::share::router())
         .merge(routes::uploads::router())
         .merge(routes::assistant::router())
         .merge(routes::channels::router())
@@ -154,6 +155,9 @@ pub fn app(state: AppState) -> Router {
         // CalDAV for calendar apps (Basic auth with an app password).
         .route("/.well-known/caldav", any(routes::dav::well_known))
         .route("/.well-known/carddav", any(routes::dav::well_known))
+        .route("/dav/files", any(routes::dav_files::handle))
+        .route("/dav/files/", any(routes::dav_files::handle))
+        .route("/dav/files/{*rest}", any(routes::dav_files::handle))
         .route("/dav", any(routes::dav::handle))
         .route("/dav/", any(routes::dav::handle))
         .route("/dav/{*rest}", any(routes::dav::handle))

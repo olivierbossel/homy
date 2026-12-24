@@ -2084,6 +2084,323 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/app-passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My app passwords, to mount Files on a computer (WebDAV); the same as calendar and contacts
+         *     sync use. Without their secrets.
+         */
+        get: operations["files_app_passwords"];
+        put?: never;
+        /** Create an app password: sign in to WebDAV with your email and it. Shown once. */
+        post: operations["files_create_app_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/app-passwords/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["files_revoke_app_password"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/compress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pack files and folders into a ZIP file in the Files area. */
+        post: operations["files_compress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put files and folders in the Trash. */
+        post: operations["files_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpack a ZIP file of the Files area into a folder next to it. */
+        post: operations["files_extract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's pinned files and folders, where they are now. */
+        get: operations["files_favorites"];
+        put?: never;
+        /** Pin a file or folder; it stays pinned when it moves. */
+        post: operations["files_add_favorite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/favorites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unpin a favorite. */
+        delete: operations["files_remove_favorite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a folder: a Files folder, a Documents folder or an album, by where it is made. */
+        post: operations["files_mkdir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The files the member opened or added lately, newest first. */
+        get: operations["files_recents"];
+        put?: never;
+        /** Remember that the member opened a file. */
+        post: operations["files_touch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename a file or folder. Photos and Inbox files keep their names. */
+        post: operations["files_rename"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Files and folders whose name holds every word, and documents whose text matches, best first. */
+        get: operations["files_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The member's share links (a manager's: everyone's, with `all`). */
+        get: operations["files_shares"];
+        put?: never;
+        /** Make a link anyone can open to see a file or a folder. */
+        post: operations["files_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/shares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop a link (its creator, or a manager). */
+        delete: operations["files_revoke_share"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/shares/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A guardian lets a child's link work, or refuses it. */
+        post: operations["files_decide_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move or copy files and folders. What they become follows the target folder: a photo in
+         *     Documents becomes a document, a document in Files a plain file. With `conflict: ask`, names
+         *     already taken come back in `conflicts` and nothing is done.
+         */
+        post: operations["files_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is in the Trash, in the spaces the member edits. Items go for good after 30 days. */
+        get: operations["files_trash"];
+        put?: never;
+        post?: never;
+        /** Empty the Trash (what the member may delete in it). */
+        delete: operations["files_empty_trash"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/trash/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete items in the Trash for good. */
+        post: operations["files_purge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/trash/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bring items back from the Trash. */
+        post: operations["files_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/tree": {
         parameters: {
             query?: never;
@@ -2095,6 +2412,27 @@ export interface paths {
         get: operations["files_tree"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a file into a folder. What it becomes follows the folder: a photo in Photos, a
+         *     document in Documents, a plain file in Files. 409 when the name is taken and `conflict` is
+         *     `ask` (the default); `null` when skipped.
+         */
+        post: operations["files_upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4182,6 +4520,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/s/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a link shows; counts a visit. */
+        get: operations["share_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/s/{token}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A file of a link. Downloads (as attachments) only when the link allows them. */
+        get: operations["share_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/s/{token}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A small JPEG of a file of a link. */
+        get: operations["share_thumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/s/{token}/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A folder of a shared folder. */
+        get: operations["share_tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/s/{token}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a link's password. */
+        post: operations["share_unlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/s/{token}/zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A folder of a link as a ZIP, when the link allows downloads. */
+        get: operations["share_zip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scans": {
         parameters: {
             query?: never;
@@ -5921,6 +6361,11 @@ export interface components {
             /** Format: int64 */
             waiting_bytes: number;
         };
+        /**
+         * @description What to do when a name is already taken in the target folder.
+         * @enum {string}
+         */
+        Conflict: "ask" | "keep_both" | "replace" | "skip";
         /** @description What the apps need to reach Homy from anywhere. */
         ConnectInfo: {
             public_url?: string | null;
@@ -6432,6 +6877,15 @@ export interface components {
          * @enum {string}
          */
         DocumentSort: "date" | "added" | "title";
+        /** @description One thing an operation did, so the client can show it and undo it. */
+        Done: {
+            /** @description Where it was (`null` for something new). */
+            from?: string | null;
+            /** @description Where it is now (`null` once in the Trash). */
+            to?: string | null;
+            /** @description The Trash items it became, for Restore. */
+            trash_ids: string[];
+        };
         /**
          * @description What Download gives.
          * @enum {string}
@@ -6697,6 +7151,16 @@ export interface components {
             /** Format: uuid */
             photo_id: string;
         };
+        /** @description A pinned file or folder, where it is now. */
+        Favorite: {
+            folder: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description What it is: a folder's kind, or a file's type (`image`, `pdf`…). */
+            kind: string;
+            name: string;
+            path: string;
+        };
         FeedStatus: {
             active: boolean;
             /** Format: date-time */
@@ -6712,7 +7176,7 @@ export interface components {
          * @description What a file is in Homy.
          * @enum {string}
          */
-        FileKind: "photo" | "document" | "inbox";
+        FileKind: "photo" | "document" | "inbox" | "file";
         /** @description File photos in an album: it becomes their home, which is their folder on connected storages. */
         FilePhotos: {
             /**
@@ -6755,6 +7219,52 @@ export interface components {
              * @description How many photos were filed (photos the member can't see are skipped).
              */
             filed: number;
+        };
+        FilesCompress: {
+            /** @description Its name, without `.zip`. */
+            name: string;
+            paths: string[];
+            /** @description A Files folder to put the ZIP file in. */
+            target: string;
+        };
+        FilesExtract: {
+            /** @description A ZIP file of the Files area. */
+            path: string;
+        };
+        FilesPath: {
+            path: string;
+        };
+        FilesPaths: {
+            paths: string[];
+        };
+        FilesRename: {
+            name: string;
+            path: string;
+        };
+        FilesSearchResults: {
+            /** @description Paths of the files found by their text rather than their name. */
+            by_content: string[];
+            files: components["schemas"]["TreeFile"][];
+            folders: components["schemas"]["TreeFolder"][];
+        };
+        FilesTransfer: {
+            conflict?: components["schemas"]["Conflict"];
+            /** @description Copy instead of moving. */
+            copy?: boolean;
+            paths: string[];
+            /** @description The folder to put them in. */
+            target: string;
+        };
+        /**
+         * @description Upload form: `file`, `path` (the folder), optional `relative` (`a/b/name.txt` makes the
+         *     folders `a` and `b`), optional `conflict`.
+         */
+        FilesUploadForm: {
+            conflict?: null | components["schemas"]["Conflict"];
+            /** Format: binary */
+            file: string;
+            path: string;
+            relative?: string | null;
         };
         Filing: {
             /**
@@ -8194,6 +8704,15 @@ export interface components {
             /** @description IANA time zone; defaults to UTC. */
             tz?: string | null;
         };
+        NewFilesAppPassword: {
+            /** @description Which computer it is for, e.g. "Ana's MacBook". */
+            name: string;
+        };
+        NewFilesFolder: {
+            name: string;
+            /** @description The folder to make it in. */
+            parent: string;
+        };
         NewFolder: {
             name: string;
             /** Format: uuid */
@@ -8304,6 +8823,20 @@ export interface components {
             from?: string | null;
             /** Format: uuid */
             to: string;
+        };
+        /** @description A new link to a file or a folder. */
+        NewShare: {
+            /** @description Visitors may download (files, and folders as ZIP). Default: yes. */
+            allow_download?: boolean | null;
+            /**
+             * Format: date-time
+             * @description When the link stops working; none: until revoked.
+             */
+            expires_at?: string | null;
+            /** @description Asked before anything is shown. */
+            password?: string | null;
+            /** @description The file or folder, like `shared/Files/Plans`. */
+            path: string;
         };
         NewSharedExpense: {
             /**
@@ -8493,6 +9026,13 @@ export interface components {
              * @description Documents that went into a folder.
              */
             moved: number;
+        };
+        Outcome: {
+            /** @description Names already taken in the target folder; nothing was done (with `conflict: ask`). */
+            conflicts: string[];
+            done: components["schemas"]["Done"][];
+            /** @description Paths left out (`conflict: skip`, or already there). */
+            skipped: string[];
         };
         PauseJobs: {
             paused: boolean;
@@ -9237,6 +9777,14 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        ShareDecision: {
+            /** @description `true` lets the child's link work. */
+            approve: boolean;
+        };
+        ShareGrant: {
+            /** @description Send it as `grant` with every request of this link. */
+            grant: string;
+        };
         ShareInput: {
             /** Format: int64 */
             share_minor: number;
@@ -9252,6 +9800,43 @@ export interface components {
              */
             kind: string;
             space: components["schemas"]["Space"];
+        };
+        /** @description A link, as its creator and the household's managers see it. */
+        ShareLink: {
+            allow_download: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string;
+            created_by_name: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            folder: boolean;
+            has_password: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_viewed_at?: string | null;
+            /** @description The member made it. */
+            mine: boolean;
+            /** @description The item's name. */
+            name: string;
+            /** @description Where the item is now, when the member sees it. */
+            path?: string | null;
+            /**
+             * @description `active`, `pending` (waiting for a guardian), `refused`, `revoked`, `expired` or `gone`
+             *     (the item is in the Trash or its creator can't see it any more).
+             */
+            status: string;
+            /** @description The secret part of the link: `/s/{token}`. */
+            token: string;
+            /** @description The whole link on the public address, when remote access has one. */
+            url?: string | null;
+            /** Format: int32 */
+            views: number;
+        };
+        SharePassword: {
+            password: string;
         };
         Shared: {
             /**
@@ -9285,6 +9870,38 @@ export interface components {
              */
             transaction_id?: string | null;
         };
+        /** @description A file seen through a link. */
+        SharedFile: {
+            has_thumb: boolean;
+            mime: string;
+            /** Format: date-time */
+            modified_at: string;
+            name: string;
+            /** @description Its path inside the shared folder (empty for a shared file). */
+            path: string;
+            /** Format: int64 */
+            size: number;
+        };
+        /** @description A folder seen through a link. */
+        SharedFolder: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            files: number;
+            name: string;
+            path: string;
+        };
+        /** @description What a link shows. */
+        SharedInfo: {
+            allow_download: boolean;
+            /** Format: date-time */
+            expires_at?: string | null;
+            file?: null | components["schemas"]["SharedFile"];
+            folder: boolean;
+            /** @description A password is needed first. */
+            locked: boolean;
+            name: string;
+        };
         SharedSummary: {
             /** @description Members with a balance that is not zero. */
             balances: components["schemas"]["MemberBalance"][];
@@ -9292,6 +9909,13 @@ export interface components {
             expenses: components["schemas"]["SharedExpense"][];
             /** @description The fewest payments that bring every balance to zero, per currency. */
             settle: components["schemas"]["Settlement"][];
+        };
+        /** @description A folder inside a link. */
+        SharedTree: {
+            files: components["schemas"]["SharedFile"][];
+            folders: components["schemas"]["SharedFolder"][];
+            name: string;
+            path: string;
         };
         ShoppingItem: {
             /**
@@ -9740,9 +10364,40 @@ export interface components {
              */
             uncategorized: number;
         };
+        TrashIds: {
+            ids: string[];
+        };
+        /** @description An item in the Trash. */
+        TrashItem: {
+            /** Format: date-time */
+            deleted_at: string;
+            deleted_by?: string | null;
+            /** @description The folder it was in, as a Files path, when it is still there. */
+            from?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description `file` or `folder`. */
+            kind: string;
+            mime?: string | null;
+            name: string;
+            /**
+             * Format: date-time
+             * @description When it goes for good.
+             */
+            purge_at: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: uuid */
+            space_id: string;
+            /** @description What it was: `file`, `photo`, `document`, `documents` (a Documents folder), `album`. */
+            was: string;
+        };
         Tree: {
+            /** @description The viewer may put things in this folder. */
+            can_edit: boolean;
             files: components["schemas"]["TreeFile"][];
             folders: components["schemas"]["TreeFolder"][];
+            kind?: null | components["schemas"]["FolderKind"];
             path: string;
             /** Format: int64 */
             total_bytes: number;
@@ -9761,7 +10416,7 @@ export interface components {
             id: string;
             /**
              * Format: uuid
-             * @description The photo, document or inbox item it belongs to.
+             * @description The photo, document, inbox item or Files-area file it belongs to.
              */
             item_id: string;
             kind: components["schemas"]["FileKind"];
@@ -9778,7 +10433,7 @@ export interface components {
         TreeFolder: {
             /** Format: int64 */
             bytes: number;
-            /** @description The viewer may change what is in it. */
+            /** @description The viewer may put things in it, rename, move or delete it. */
             can_edit: boolean;
             /** @description Every file in it is encrypted. */
             encrypted: boolean;
@@ -9787,9 +10442,9 @@ export interface components {
             kind: components["schemas"]["FolderKind"];
             /**
              * Format: date-time
-             * @description The newest change to a file in it.
+             * @description The newest change to it or a file in it; `null` for an empty space or app folder.
              */
-            modified_at: string;
+            modified_at?: string | null;
             name: string;
             path: string;
             /** @description Where its files are: storage names, `null` for the Homy server. */
@@ -14478,6 +15133,671 @@ export interface operations {
             };
         };
     };
+    files_app_passwords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiToken"][];
+                };
+            };
+        };
+    };
+    files_create_app_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFilesAppPassword"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiToken"];
+                };
+            };
+        };
+    };
+    files_revoke_app_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_compress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesCompress"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesPaths"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_extract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesExtract"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_favorites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorite"][];
+                };
+            };
+        };
+    };
+    files_add_favorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesPath"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorite"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_remove_favorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorite"][];
+                };
+            };
+        };
+    };
+    files_mkdir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFilesFolder"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_recents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreeFile"][];
+                };
+            };
+        };
+    };
+    files_touch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesPath"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_rename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesRename"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_search: {
+        parameters: {
+            query: {
+                /** @description Words to find in names (and in the text of documents). */
+                q: string;
+                /** @description Only under this folder (everywhere when unset). */
+                within?: string;
+                /** @description `folder`, `image`, `video`, `audio`, `pdf`, `text`, `spreadsheet`, `archive` or `other`. */
+                type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesSearchResults"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_shares: {
+        parameters: {
+            query?: {
+                /** @description Only the links of this file or folder. */
+                path?: string | null;
+                /** @description Every link of the household (managers). */
+                all?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewShare"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_revoke_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_decide_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareDecision"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilesTransfer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashItem"][];
+                };
+            };
+        };
+    };
+    files_empty_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_purge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashIds"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashIds"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     files_tree: {
         parameters: {
             query?: {
@@ -14499,6 +15819,47 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FilesUploadForm"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["Done"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18292,6 +19653,252 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_info: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedInfo"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_content: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_thumbnail: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_tree: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedTree"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_unlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharePassword"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareGrant"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    share_zip: {
+        parameters: {
+            query?: {
+                /** @description What `unlock` gave, for a link with a password. */
+                grant?: string | null;
+                /** @description A path inside the shared folder; empty for the shared item itself. */
+                path?: string | null;
+                /** @description Send as an attachment rather than inline. */
+                download?: boolean | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

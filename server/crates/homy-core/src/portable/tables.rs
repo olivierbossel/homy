@@ -87,6 +87,19 @@ pub const TABLES: &[Table] = &[
         ..T
     },
     Table {
+        name: "drive_folders",
+        refs: &[("parent_id", "drive_folders")],
+        users: &["created_by", "deleted_by"],
+        ..T
+    },
+    Table {
+        name: "drive_files",
+        refs: &[("folder_id", "drive_folders"), ("file_id", "files")],
+        users: &["created_by", "deleted_by"],
+        files: &[("file_id", false)],
+        ..T
+    },
+    Table {
         name: "calendars",
         app: Some(AppId::Calendar),
         drop: &["account_id", "remote_id", "synced_at", "sync_error"],
