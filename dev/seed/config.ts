@@ -1,0 +1,25 @@
+// Where the development server, its data and its fakes live. Kept apart from the default
+// `pnpm server` data (`homy`, `data/`) and from e2e (`homy_e2e`, `e2e/.data`, ports 879x).
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** The only database the dev scripts ever touch. */
+export const DEV_DB = "homy_dev";
+export const DATA_DIR = join(ROOT, "data-dev");
+/** The seed day, so data relative to "today" stays put after a restart. */
+export const SEED_FILE = join(DATA_DIR, "seed.json");
+/** What the fakes must remember across restarts (the linked WhatsApp, the outbox). */
+export const FAKES_FILE = join(DATA_DIR, "fakes.json");
+
+const port = (name: string, fallback: number) => Number(process.env[name] ?? fallback);
+export const API_PORT = port("DEV_API_PORT", 8787);
+export const FAKES_PORT = port("DEV_FAKES_PORT", 8781);
+export const IMAP_PORT = port("DEV_IMAP_PORT", 8782);
+export const SMTP_PORT = port("DEV_SMTP_PORT", 8783);
+
+export const API_URL = `http://127.0.0.1:${API_PORT}`;
+export const FAKES_URL = `http://127.0.0.1:${FAKES_PORT}`;
+/** The fake IMAP server's password for every mailbox. */
+export const MAIL_PASSWORD = "app-pass";
+export const BRIDGE_SECRET = "dev-bridge-secret-0123456789abcdef";

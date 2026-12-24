@@ -12,6 +12,7 @@ Self-hostable household platform. See `openspec/config.yaml` for the stack and c
   Put every new data hook and string here; the app only holds routing, UI and platform adapters.
 - `integrations/openclaw/` OpenClaw skill for Telegram/WhatsApp agents.
 - `openspec/` specs and change proposals.
+- `dev/` development data (the Bossel household), replayed through the API by `pnpm dev:seed`.
 
 ## Core and apps
 Homy is a core (auth, households, Today, Inbox, files, AI, assistant/MCP, channels, settings) plus
@@ -26,14 +27,17 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
 
 ## Commands
 - `docker compose up -d db` starts Postgres (pgvector) on :5433.
-- `pnpm server` runs the API on :8787; `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
+- `pnpm dev:seed` rebuilds the development data (`homy_dev`, `data-dev/`, fake mail/Telegram/
+  WhatsApp) and keeps its API on :8787; `pnpm dev:server` runs it again later (see `dev/README.md`).
+- `pnpm server` runs the API on :8787 (database `homy`, `data/`); `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
 - `pnpm server:lint`, `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Disk hygiene
 Keep the checkout small: build outputs and caches are thrown away regularly, never committed.
 - Rebuildable, safe to delete at any time: `server/target/` (Rust builds, grows by GBs a day:
   each change relinks the test binaries and keeps the old ones), `apps/homy/dist/`, `apps/homy/src-tauri/target/`,
-  `e2e/test-results/`, `e2e/playwright-report/`, `e2e/.data/` (e2e uploads), `.impeccable/review/`
+  `e2e/test-results/`, `e2e/playwright-report/`, `e2e/.data/` (e2e uploads), `data-dev/` (rebuilt by
+  `pnpm dev:seed`, but `pnpm clean` leaves it alone), `.impeccable/review/`
   screenshots once reviewed, and `node_modules/.vite`.
 - Check sizes with `pnpm clean:check`; clean with `pnpm clean` (incremental caches, stale test
   binaries, e2e output). Run it after each feature commit, and `pnpm clean:all` (full `cargo clean`)
@@ -83,6 +87,8 @@ toolchains (Rust stable, Node, pnpm) and the Postgres/pgvector image.
   member/permission cases the feature adds. Run `pnpm e2e` before committing; server
   integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
   `main.rs`) and unit tests are still required.
+- A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in
+  `index.ts`) and checks that `pnpm dev:seed` still runs.
 - All data is household-scoped: always filter by `household_id` from the auth context.
 - Money is `amount_minor: i64` + `currency: String`.
 - UI: shadcn/ui components only, themed via tokens in `apps/homy/src/index.css`; follow `PRODUCT.md` /

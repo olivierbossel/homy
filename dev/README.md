@@ -1,0 +1,98 @@
+# Development data
+
+The Bossel family: four accounts with data like a real household's. It lives in git and is
+rebuilt on any computer with one command. It is for development only. e2e tests never see it
+(they make their own households in `homy_e2e`).
+
+```sh
+docker compose up -d db
+pnpm dev:seed      # rebuild homy_dev + data-dev/ from dev/seed, then keep the API running
+pnpm dev           # the app; sign in on http://127.0.0.1:8787
+pnpm dev:server    # later: the same API on the same data, without reseeding
+```
+
+| Member | Email | Password | |
+|---|---|---|---|
+| Olivier Bossel | olivier.bossel@gmail.com | 0l1v13r | owner, installation admin, English |
+| Gisèle Bossel | gisele.bossel@gmail.com | g1s3l3 | member, French |
+| Sébastien Bossel | sebastien.bossel@gmail.com | s3b4st1en | member, French |
+| Fanny Bossel | fanny.bossel@gmail.com | f4nny | child, French |
+
+These passwords are in git, so use them only on this dev server. They are shorter than the
+server's 10-character minimum, so the dev server sets `HOMY_MIN_PASSWORD_LENGTH=4`.
+
+## What's in it
+
+Everything goes through the API the apps use, so the data is stored the way real data is: rows
+in Postgres, files in `data-dev/files`, background jobs (mail sync, photo analysis, storage
+imports).
+
+- **Household**: Family, a "Parents" Space (Olivier and Gisèle), and each member's own Space.
+  Every app is on.
+- **Money** (Olivier): the family account with three months of transactions, imported from a
+  camt.053 statement like a bank export, plus cards, savings, 3a, the others' own accounts, a
+  Family budget, invoices (one overdue, one paid), subscriptions (one cancelled), goals, a shared
+  expense and Fanny's pocket money.
+- **Documents**: Family folders (Logement, Assurances, Impôts/2025, École, Santé, Voiture) with
+  PDFs, and private papers. Fanny's document shared to Family waits for a parent's OK.
+- **Calendar**: weekly events (piano, bins, groceries), appointments, a ski camp, past events.
+  Sébastien has a private "Foot" calendar and Olivier a "Travail" one. Sunday's dinner has a guest,
+  so its invitation is in the fake outbox.
+- **Contacts**, **Shopping**, **Chores** (Fanny's rewards, one approval waiting).
+- **Photos**: 19 real photos in `assets/photos` (Unsplash licence, see `CREDITS.md`). The seed
+  gives them EXIF dates and places, so they form events (Zermatt, ski weekend, brunch,
+  Montreux) and a Family album. Fanny's photos wait for a parent's approval, like any child's
+  upload.
+- **Inbox**: a scanned parking fine and a club registration.
+- **Storage**: `data-dev/storages/nas` connected as "NAS du salon", with its photos and scans
+  imported. A WebDAV storage is added too when `docker compose --profile storage up -d` runs.
+
+Dates are relative to the day you seed: "the dentist in 6 days" and "the invoice due in 10
+days" stay current. Reseed to bring everything up to date (`data-dev/seed.json` holds that day).
+
+## Fake services
+
+`pnpm dev:server` (and `dev:seed`) start fakes next to the API (`scripts/fakes`, shared with e2e)
+and point the server at them. The dev accounts use real-looking addresses, so nothing can reach
+the real services:
+
+| Service | Where | |
+|---|---|---|
+| Outgoing mail (SMTP) | :8783 | every mail Homy sends, readable at http://127.0.0.1:8781/mail (`pnpm dev:mail`) |
+| Mailboxes (IMAP) | :8782, password `app-pass` | Olivier's and Gisèle's mail from `seed/mail.ts`. Bills and papers reach their Inbox |
+| Telegram Bot API | http://127.0.0.1:8781 | the household's bot. Sébastien's chat is linked |
+| WhatsApp bridge | http://127.0.0.1:8781/bridge | the household's spare phone. Gisèle's chat is linked |
+
+Control endpoints (`POST /fake/updates`, `/fake/imap/deliver`, `/fake/bridge/link`…) are listed at
+the top of `scripts/fakes/http.mjs`. For example, to deliver a new mail to Olivier:
+
+```sh
+curl -X POST localhost:8781/fake/imap/deliver -H 'content-type: application/json' \
+  -d '{"user":"olivier.bossel@gmail.com","raw":"From: a@b.ch\r\nSubject: Hi\r\n\r\nHello"}'
+```
+
+Ports: `DEV_API_PORT` (8787), `DEV_FAKES_PORT` (8781), `DEV_IMAP_PORT` (8782), `DEV_SMTP_PORT`
+(8783). AI settings come from `.env`, like `pnpm server`.
+
+## Keeping it up to date
+
+Git is the truth: `pnpm dev:seed` drops `homy_dev` and `data-dev/` and replays `dev/seed`.
+Changes made in the app are lost at the next seed. To keep something, add it to the seed.
+
+- A new app adds `seed/apps/<id>.ts` (a default-exported `Step`) and its line in
+  `seed/index.ts`. A new kind of data adds it to the app's step.
+- Each step calls the API as a member (`seed.users.gisele.api.post(...)`), with dates from
+  `lib/dates.ts` (`day(3)`, `at(-2, "14:30")`, `inMonth(-1, 25)`). Ids for later steps go in
+  `seed.ids`.
+- New mail goes at the end of a list in `seed/mail.ts`, so existing UIDs don't change.
+- PDFs come from `lib/docs.ts` (`invoicePdf`, `letterPdf`), photos from `assets/photos` through
+  `photo()` in `apps/photos.ts`.
+
+## Guards
+
+- The scripts only ever use the database `homy_dev`, on the Postgres in `DATABASE_URL`, which
+  must be on this computer. `pnpm server` keeps `homy` and `data/`, and e2e keeps `homy_e2e`.
+- `dev:seed` refuses to run while something listens on the dev ports. Stop `pnpm dev:server`
+  first.
+- `data-dev/` is ignored by git, and `pnpm clean` leaves it alone.
+- Nothing in `dev/` is part of the server, the app or the Docker image.

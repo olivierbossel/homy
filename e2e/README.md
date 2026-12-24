@@ -13,7 +13,8 @@ E2E_WORKERS=4 pnpm e2e    # more workers (default 2: one API serves them all)
 
 - `scripts/start-api.mjs` creates the `homy_e2e` database if missing and runs the API on it with
   sign-up on and AI off. A server already listening on 8790 is reused (outside CI).
-- Next to the API it runs a fake Telegram Bot API (`E2E_TELEGRAM_PORT`, 8791) and a fake IMAP
+- Next to the API it runs the fakes of `scripts/fakes` (shared with the development data in `dev/`):
+  a fake Telegram Bot API (`E2E_TELEGRAM_PORT`, 8791) and a fake IMAP
   server (`E2E_IMAP_PORT`, 8792; any user, password `app-pass`). `deliverMail()` in
   `tests/helpers.ts` puts a message in a user's mailbox. Under `/bridge` the same fake
   answers as the WhatsApp bridge (`HOMY_WA_BRIDGE_URL`): `POST /e2e/bridge/link {household}`

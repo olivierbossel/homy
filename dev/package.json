@@ -1,0 +1,13 @@
+{
+  "name": "@homy/dev",
+  "private": true,
+  "type": "module",
+  "description": "Development data: the Bossel family, replayed through the API by `pnpm dev:seed`. Never shipped.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "~5.9.3"
+  }
+}

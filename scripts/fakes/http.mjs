@@ -1,0 +1,198 @@
+// The fakes' HTTP side, for e2e tests and the development data (`dev/`):
+// - a fake Telegram Bot API (`/bot<token>/<method>`, files at `/file/bot<token>/photos/<id>.jpg`);
+// - a fake WhatsApp bridge (integrations/whatsapp-bridge) under `/bridge`;
+// - control endpoints under `/e2e/` (also reachable as `/fake/`):
+//   POST /e2e/updates {token, update}      queue an update for a bot (tokens with "bad" are refused)
+//   GET  /e2e/sent?chat_id=                what the bots sent
+//   POST /e2e/files {file_id, base64}      a file a bot can download
+//   POST /e2e/imap/deliver {user, raw, date?}   a message in a fake IMAP mailbox
+//   GET  /e2e/mail?to=                     what the fake SMTP server received
+//   POST /e2e/bridge/link {household}      "scan" the WhatsApp QR code
+//   GET  /e2e/bridge/sent                  what the bridge sent
+// - GET /mail: the SMTP outbox as a page, newest first.
+import { createServer } from "node:http";
+
+const readJson = (req) =>
+  new Promise((resolve) => {
+    let body = "";
+    req.on("data", (c) => {
+      body += c;
+    });
+    req.on("end", () => resolve(body ? JSON.parse(body) : {}));
+  });
+
+const esc = (s) =>
+  String(s).replace(
+    /[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+  );
+
+/** Decodes `=?utf-8?B?…?=` / `=?utf-8?Q?…?=` header words. */
+const decodeWords = (s) =>
+  s.replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (_, _cs, enc, text) =>
+    enc.toUpperCase() === "B"
+      ? Buffer.from(text, "base64").toString("utf8")
+      : Buffer.from(
+          text
+            .replace(/_/g, " ")
+            .replace(/=([0-9A-Fa-f]{2})/g, (_m, h) => String.fromCharCode(Number.parseInt(h, 16))),
+          "latin1",
+        ).toString("utf8"),
+  );
+
+function mailPage(outbox) {
+  const rows = [...outbox]
+    .reverse()
+    .map((m) => {
+      const head = m.data.split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, " ");
+      const header = (name) =>
+        decodeWords(head.match(new RegExp(`^${name}:\\s*(.*)$`, "im"))?.[1] ?? "");
+      return `<details><summary><b>${esc(header("Subject") || "(no subject)")}</b>
+        <span>${esc(m.to.join(", "))}</span><time>${esc(m.at ?? "")}</time></summary>
+        <p>From: ${esc(header("From"))}</p><pre>${esc(m.data)}</pre></details>`;
+    })
+    .join("");
+  return `<!doctype html><meta charset="utf-8"><title>Fake outbox</title>
+  <style>body{font:14px system-ui;margin:2rem;max-width:70rem}summary{cursor:pointer;display:flex;gap:1rem;padding:.5rem 0}
+  summary span{color:#555}time{margin-left:auto;color:#888}pre{white-space:pre-wrap;background:#f5f5f5;padding:1rem;font-size:12px}
+  details{border-bottom:1px solid #ddd}</style>
+  <h1>Fake outbox (${outbox.length})</h1><p>Every mail the Homy server sent. Nothing left this computer.</p>${rows || "<p>No mail yet.</p>"}`;
+}
+
+/**
+ * Starts the HTTP fakes on 127.0.0.1:`port`. `imap` and `smtp` are the other fakes (for the
+ * deliver and outbox endpoints). `bridge.linked` holds the households whose WhatsApp is linked;
+ * `onChange` is called when it changes (the dev fakes save it).
+ */
+export function startHttp({
+  port,
+  imap,
+  smtp,
+  bridgeSecret,
+  botUsername = "homy_e2e_bot",
+  bridge = { linked: new Set() },
+  onChange = () => {},
+}) {
+  const queued = new Map(); // token -> updates
+  const sent = [];
+  const bridgeSent = [];
+  const bridgeCodes = new Set();
+  // Files a bot can download: file_id -> bytes, served at /file/bot<token>/photos/<file_id>.jpg.
+  const files = new Map();
+
+  createServer(async (req, res) => {
+    const reply = (status, value) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(value));
+    };
+    const url = new URL(req.url ?? "/", "http://fake");
+    const path = url.pathname.replace(/^\/fake\//, "/e2e/");
+    if (path === "/mail" || path === "/") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return res.end(mailPage(smtp.outbox));
+    }
+    if (path === "/e2e/files") {
+      const { file_id, base64 } = await readJson(req);
+      files.set(file_id, Buffer.from(base64, "base64"));
+      return reply(200, { ok: true });
+    }
+    const file = path.match(/^\/file\/bot[^/]+\/photos\/(.+)\.jpg$/);
+    if (file) {
+      const bytes = files.get(file[1]);
+      if (!bytes) return reply(404, { ok: false, description: "Not Found" });
+      res.writeHead(200, { "content-type": "image/jpeg" });
+      return res.end(bytes);
+    }
+    if (path === "/e2e/updates") {
+      const { token, update } = await readJson(req);
+      queued.set(token, [...(queued.get(token) ?? []), update]);
+      return reply(200, { ok: true });
+    }
+    if (path === "/e2e/imap/deliver") {
+      const { user, raw, date } = await readJson(req);
+      return reply(200, { uid: imap.deliver(user, raw, date) });
+    }
+    if (path === "/e2e/mail") {
+      const to = url.searchParams.get("to");
+      return reply(
+        200,
+        smtp.outbox.filter((m) => !to || m.to.includes(to)),
+      );
+    }
+    if (path === "/e2e/sent") {
+      const chat = url.searchParams.get("chat_id");
+      return reply(
+        200,
+        sent.filter((m) => !chat || String(m.chat_id) === chat),
+      );
+    }
+    // The WhatsApp bridge: pairing shows a QR code until POST /e2e/bridge/link {household}
+    // "scans" it; sent messages: GET /e2e/bridge/sent.
+    if (path === "/e2e/bridge/link") {
+      const { household } = await readJson(req);
+      bridge.linked.add(household);
+      onChange();
+      return reply(200, { ok: true });
+    }
+    if (path === "/e2e/bridge/sent") return reply(200, bridgeSent);
+    const session = path.match(/^\/bridge\/sessions\/([0-9a-f-]+)(\/send)?$/);
+    if (session) {
+      if (req.headers.authorization !== `Bearer ${bridgeSecret}`)
+        return reply(401, { error: "unauthorized" });
+      const [, household, send] = session;
+      if (send) {
+        bridgeSent.push({ household, ...(await readJson(req)) });
+        res.writeHead(204);
+        return res.end();
+      }
+      if (req.method === "DELETE") {
+        bridge.linked.delete(household);
+        onChange();
+        res.writeHead(204);
+        return res.end();
+      }
+      const body = req.method === "POST" ? await readJson(req) : {};
+      if (bridge.linked.has(household))
+        return reply(200, { state: "connected", number: "41790001122", name: "Homy Family" });
+      // Like the real bridge, the pairing code stays in the session until the phone is linked.
+      if (body.phone) bridgeCodes.add(household);
+      return reply(200, {
+        state: "pairing",
+        qr: "2@e2e-qr-code",
+        ...(bridgeCodes.has(household) ? { code: "E2EC-0DE1" } : {}),
+      });
+    }
+    const m = path.match(/^\/bot([^/]+)\/(\w+)$/);
+    if (!m) return reply(404, { ok: false, description: "Not Found" });
+    const [, token, method] = m;
+    const body = await readJson(req);
+    if (token.includes("bad")) return reply(401, { ok: false, description: "Unauthorized" });
+    switch (method) {
+      case "getMe":
+        return reply(200, { ok: true, result: { id: 1, is_bot: true, username: botUsername } });
+      case "getUpdates": {
+        // Answer within a second, so new updates come through quickly.
+        for (let i = 0; i < 10; i++) {
+          const ready = (queued.get(token) ?? []).filter((u) => u.update_id >= (body.offset ?? 0));
+          if (ready.length) {
+            queued.set(token, []);
+            return reply(200, { ok: true, result: ready });
+          }
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        return reply(200, { ok: true, result: [] });
+      }
+      case "getFile":
+        return reply(200, {
+          ok: true,
+          result: { file_id: body.file_id, file_path: `photos/${body.file_id}.jpg` },
+        });
+      case "sendMessage":
+        sent.push({ token, chat_id: body.chat_id, text: body.text });
+        return reply(200, { ok: true, result: { message_id: sent.length } });
+      default:
+        return reply(200, { ok: true, result: true });
+    }
+  }).listen(port, "127.0.0.1");
+  return { sent, bridgeSent };
+}

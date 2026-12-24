@@ -27,6 +27,9 @@
     "gen:api": "pnpm --filter @homy/api-client gen",
     "server": "node scripts/clean.mjs --auto && cargo run --manifest-path server/Cargo.toml -p homy-api",
     "server:test": "node scripts/clean.mjs --auto && cargo test --manifest-path server/Cargo.toml",
+    "dev:server": "node scripts/clean.mjs --auto && node scripts/dev-server.mjs",
+    "dev:seed": "node scripts/clean.mjs --auto && node scripts/dev-seed.mjs",
+    "dev:mail": "node -e \"import('./dev/seed/config.ts').then(c => console.log(c.FAKES_URL + '/mail'))\"",
     "server:lint": "cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings"
   },
   "devDependencies": {
