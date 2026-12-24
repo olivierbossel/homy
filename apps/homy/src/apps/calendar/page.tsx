@@ -31,6 +31,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Download,
   Loader2,
   Lock,
   MapPin,
@@ -40,7 +41,6 @@ import {
   Repeat as RepeatIcon,
   SkipForward,
   Trash2,
-  Upload,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -234,7 +234,7 @@ export function CalendarPage() {
             disabled={importIcs.isPending}
             aria-label={t("calendar.import")}
           >
-            {importIcs.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+            {importIcs.isPending ? <Loader2 className="animate-spin" /> : <Download />}
             <span className="max-md:sr-only">{t("calendar.import")}</span>
           </Button>
           <Button

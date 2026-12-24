@@ -32,7 +32,7 @@ import {
 import type { TFunction } from "i18next";
 import {
   ArrowLeftRight,
-  FileUp,
+  FileDown,
   Landmark,
   Loader2,
   MoreHorizontal,
@@ -125,7 +125,7 @@ export function AccountsPage() {
               aria-label={t("accounts.import")}
               onClick={() => setImporting(true)}
             >
-              <FileUp />
+              <FileDown />
               <span className="max-sm:sr-only">{t("accounts.import")}</span>
             </Button>
           )}
@@ -1204,7 +1204,7 @@ function ImportDialog({
             disabled={!account || importer.isPending}
             onClick={() => fileRef.current?.click()}
           >
-            {importer.isPending ? <Loader2 className="animate-spin" /> : <FileUp />}
+            {importer.isPending ? <Loader2 className="animate-spin" /> : <FileDown />}
             {t("accounts.import")}
           </Button>
         </DialogFooter>

@@ -164,10 +164,10 @@ function BookRow({
     },
     !b.read_only && {
       label: t("contacts.books.importInto"),
-      icon: Upload,
+      icon: Download,
       onSelect: () => onImport(b),
     },
-    { label: t("contacts.books.export"), icon: Download, onSelect: () => onExport(b) },
+    { label: t("contacts.books.export"), icon: Upload, onSelect: () => onExport(b) },
     canEdit &&
       !b.is_default && {
         label: t("contacts.books.delete"),

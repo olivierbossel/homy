@@ -24,6 +24,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   AlertCircle,
   Bot,
+  Download,
   Eye,
   EyeOff,
   Loader2,
@@ -32,7 +33,6 @@ import {
   RefreshCw,
   Settings2,
   Trash2,
-  Upload,
   Users,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useId, useState } from "react";
@@ -221,7 +221,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
     },
     c.source === "local" && {
       label: t("calendar.calendars.importInto"),
-      icon: Upload,
+      icon: Download,
       onSelect: () => onImport(c),
     },
     canEdit &&

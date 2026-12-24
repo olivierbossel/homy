@@ -270,6 +270,8 @@ Depth is glass, not stacking. Every surface is one frosted layer over the glowin
 
 **Household switcher** — a 48px row: ember-wash monogram, household name and role, chevrons; opens a dropdown of households.
 
+**Import and export icons** — the arrow says which way the data goes, as seen from Homy. Import (data comes in) uses the down arrow: `Download`, or `FileDown` when picking a file. Export (data goes out) uses the up arrow: `Upload`, or `FileUp`. Plain file transfers keep their meaning: uploading files to Documents or Photos uses `Upload`, and saving a file (including a finished export) uses `Download`.
+
 **Badges** — shadcn Badge, fully round, secondary (frost) by default.
 
 **Empty state** — Body text in Ink Soft, plus at most one ink-pill action. In a module placeholder, a centred 56px tile above the sentence.

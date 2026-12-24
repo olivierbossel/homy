@@ -14,11 +14,11 @@ import {
   useSpaces,
 } from "@homy/core";
 import {
-  Download,
   LogOut,
   Pencil,
   Plus,
   Trash2,
+  Upload,
   UserMinus,
   UserPlus,
   Users,
@@ -281,7 +281,7 @@ function Former({ space }: { space: FormerSpace }) {
     },
     {
       label: t("spaces.exportFormer"),
-      icon: Download,
+      icon: Upload,
       onSelect: () =>
         exportSpace.mutate(space.id, {
           onSuccess: () => toast.success(t("spaces.exportFormerStarted", { name: space.name })),

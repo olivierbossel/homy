@@ -240,7 +240,7 @@ export function ContactsPage() {
             onClick={() => pickImport(null)}
             disabled={importVcard.isPending}
           >
-            {importVcard.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+            {importVcard.isPending ? <Loader2 className="animate-spin" /> : <Download />}
             {t("contacts.import")}
           </Button>
           {items.length > 0 && (
@@ -250,7 +250,7 @@ export function ContactsPage() {
               onClick={() => onExport()}
               disabled={exportVcard.isPending}
             >
-              <Download />
+              <Upload />
               {t("contacts.export")}
             </Button>
           )}
@@ -285,12 +285,12 @@ export function ContactsPage() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem disabled={importVcard.isPending} onSelect={() => pickImport(null)}>
-                <Upload />
+                <Download />
                 {t("contacts.import")}
               </DropdownMenuItem>
               {items.length > 0 && (
                 <DropdownMenuItem disabled={exportVcard.isPending} onSelect={() => onExport()}>
-                  <Download />
+                  <Upload />
                   {t("contacts.export")}
                 </DropdownMenuItem>
               )}

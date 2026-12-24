@@ -16,7 +16,7 @@ import {
   useRequestExport,
 } from "@homy/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, FileUp, Loader2, Trash2 } from "lucide-react";
+import { Download, FileDown, Loader2, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -77,7 +77,7 @@ function ExportData() {
               })
             }
           >
-            <Download />
+            <Upload />
             {t("portability.export")}
           </Button>
         </div>
@@ -195,7 +195,7 @@ function ImportData() {
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
           <Button variant="outline" onClick={() => input.current?.click()}>
-            <FileUp />
+            <FileDown />
             {file ? file.name : t("portability.chooseFile")}
           </Button>
           <Button

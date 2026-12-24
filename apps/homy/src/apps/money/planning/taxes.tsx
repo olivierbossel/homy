@@ -10,7 +10,7 @@ import {
   useTaxSettings,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, Download, FileText, Landmark, TriangleAlert } from "lucide-react";
+import { ChevronDown, FileText, Landmark, TriangleAlert, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -89,7 +89,7 @@ export function TaxesPage() {
               disabled={exp.isPending}
               onClick={() => download("csv")}
             >
-              <Download /> {t("planning.tax.exportCsv")}
+              <Upload /> {t("planning.tax.exportCsv")}
             </Button>
             <Button
               variant="secondary"
@@ -97,7 +97,7 @@ export function TaxesPage() {
               disabled={exp.isPending}
               onClick={() => download("pdf")}
             >
-              <Download /> {t("planning.tax.exportPdf")}
+              <Upload /> {t("planning.tax.exportPdf")}
             </Button>
           </div>
         )}
