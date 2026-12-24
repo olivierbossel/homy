@@ -1,0 +1,67 @@
+# dev-data Specification
+
+## Purpose
+TBD - created by archiving change dev-seed. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Development dataset in git
+The repository SHALL hold a development dataset (`dev/seed`) that `pnpm dev:seed` replays through
+the public API into a dedicated database `homy_dev` and data folder `data-dev/`, after dropping both.
+It SHALL create the Bossel household:
+- Olivier Bossel, owner and installation admin;
+- Gisèle and Sébastien Bossel, members;
+- Fanny Bossel, a member with a child profile.
+Every app SHALL be on, with data in each app and in the Inbox, storages, connected accounts and
+channels.
+
+#### Scenario: New computer
+- **WHEN** a developer clones the repository, starts Postgres and runs `pnpm dev:seed`
+- **THEN** the four accounts sign in with their documented passwords and see the dataset
+
+#### Scenario: Reseed
+- **WHEN** `pnpm dev:seed` runs on a computer that was already seeded
+- **THEN** changes made in the app since are gone and the data matches the dataset again
+
+### Requirement: Development data stays in development
+The dev scripts SHALL only use the `homy_dev` database on a Postgres on this computer, and SHALL
+refuse to seed while the dev ports are in use. The dataset SHALL NOT be part of the server, the
+app or the Docker image, and e2e tests SHALL NOT use it. Every mail the dev server sends SHALL go
+to the fake SMTP server.
+
+#### Scenario: Remote database
+- **WHEN** `DATABASE_URL` points to a Postgres on another host
+- **THEN** `pnpm dev:seed` refuses to run and changes nothing
+
+#### Scenario: Invitation to a real-looking address
+- **WHEN** a dev account invites a guest to an event
+- **THEN** the invitation is in the fake outbox and no mail leaves the computer
+
+### Requirement: Configurable password minimum
+Registration SHALL refuse passwords shorter than `HOMY_MIN_PASSWORD_LENGTH` characters (default 10).
+A value under 4 SHALL be refused as a setting. The dev server SHALL set it to 4.
+
+#### Scenario: Default
+- **WHEN** the setting is not set and someone registers with a 9-character password
+- **THEN** the server answers 400
+
+#### Scenario: Lowered for development
+- **WHEN** the setting is 4 and someone registers with `f4nny`
+- **THEN** the account is created
+
+### Requirement: Dates relative to the seed day
+Dates in the dataset SHALL be relative to the day it was seeded, in Europe/Zurich, and the dev
+server SHALL keep that day across restarts.
+
+#### Scenario: Seeded today
+- **WHEN** the dataset is seeded
+- **THEN** Gisèle's dentist appointment is 6 days later and the Commune de Pully invoice is due in 10 days
+
+### Requirement: Fake services for development
+`pnpm dev:server` SHALL run the API with fake IMAP, SMTP, Telegram Bot API and WhatsApp bridge
+services (the ones e2e uses). The mailboxes SHALL be filled from the dataset, and the SMTP outbox
+SHALL be readable at `/mail` on the fakes' HTTP port.
+
+#### Scenario: Mail monitors
+- **WHEN** the dataset is seeded
+- **THEN** Olivier's mailbox has been checked and his Swisscom and Groupe Mutuel bills are in his Inbox
