@@ -52,6 +52,23 @@ async fn short_password_rejected(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn min_password_length_is_configurable(db: PgPool) {
+    // The development data lowers it (HOMY_MIN_PASSWORD_LENGTH=4) for its short passwords.
+    let (app, _) = common::test_app_with_state(db, &[("HOMY_MIN_PASSWORD_LENGTH", "4")]);
+    let body = |password: &str| Some(json!({"email":"a@b.c","name":"A","password":password}));
+    let r = send(&app, "POST", "/api/auth/register", None, body("abc")).await;
+    assert_eq!(r.status, 400, "{:?}", r.json);
+    assert!(r.json.to_string().contains("at least 4"), "{:?}", r.json);
+    let r = send(&app, "POST", "/api/auth/register", None, body("f4nny")).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+
+    // Under 4 is refused as a setting.
+    let bad =
+        std::panic::catch_unwind(|| common::test_config(&[("HOMY_MIN_PASSWORD_LENGTH", "2")]));
+    assert!(bad.is_err());
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
 async fn login_and_logout(db: PgPool) {
     let app = test_app(db);
     owner(&app).await;

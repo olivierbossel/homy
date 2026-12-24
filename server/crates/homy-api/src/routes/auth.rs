@@ -33,7 +33,14 @@ async fn register(
     UserAgent(ua): UserAgent,
     Json(input): Json<RegisterInput>,
 ) -> Result<(StatusCode, Json<AuthSession>)> {
-    let session = auth::register(&s.db, input, s.config.allow_signup, ua).await?;
+    let session = auth::register(
+        &s.db,
+        input,
+        s.config.allow_signup,
+        s.config.min_password,
+        ua,
+    )
+    .await?;
     homy_core::instance::promote_listed(
         &s.db,
         session.user.id,

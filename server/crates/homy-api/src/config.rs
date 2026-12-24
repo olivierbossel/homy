@@ -37,6 +37,9 @@ pub struct Config {
     pub channels: homy_core::channels::Apis,
     /// `HOMY_MODEL_CATALOG`: a JSON catalog of local models replacing the built-in one.
     pub model_catalog: Option<PathBuf>,
+    /// `HOMY_MIN_PASSWORD_LENGTH`: the shortest password an account may register with (default
+    /// 10, at least 4). Lowered only for the development data, whose passwords are short.
+    pub min_password: usize,
     /// `HOMY_JOB_RETRY_SECS`: how long a failed job waits before its first retry (default 30);
     /// each next retry waits twice as long, up to an hour.
     pub job_retry: std::time::Duration,
@@ -150,6 +153,14 @@ impl Config {
                 .map_err(|_| ConfigError::Invalid("HOMY_MAX_IMPORT_MB", v.clone()))?,
             None => 20 * 1024,
         };
+        let min_password: usize = match non_empty("HOMY_MIN_PASSWORD_LENGTH") {
+            Some(v) => v
+                .parse()
+                .ok()
+                .filter(|&n| n >= 4)
+                .ok_or_else(|| ConfigError::Invalid("HOMY_MIN_PASSWORD_LENGTH", v.clone()))?,
+            None => homy_core::auth::MIN_PASSWORD,
+        };
         let job_retry_secs: u64 = match non_empty("HOMY_JOB_RETRY_SECS") {
             Some(v) => v
                 .parse()
@@ -175,6 +186,7 @@ impl Config {
             allowed_origins,
             data_dir,
             allow_signup,
+            min_password,
             admin_emails,
             ai,
             storage,

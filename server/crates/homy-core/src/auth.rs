@@ -20,7 +20,8 @@ pub const API_TOKEN_PREFIX: &str = "hk_";
 /// App passwords: tokens that only sign in to CalDAV.
 pub const APP_PASSWORD_PREFIX: &str = "hdav_";
 const SESSION_DAYS: i64 = 30;
-const MIN_PASSWORD: usize = 10;
+/// The shortest password at registration, unless the server is configured otherwise.
+pub const MIN_PASSWORD: usize = 10;
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct User {
@@ -114,7 +115,7 @@ pub struct AuthSession {
     pub user: User,
 }
 
-fn validate_registration(input: &RegisterInput) -> Result<()> {
+fn validate_registration(input: &RegisterInput, min_password: usize) -> Result<()> {
     let email = input.email.trim();
     if !email.contains('@') || email.len() < 3 {
         return Err(Error::validation("invalid email"));
@@ -122,9 +123,9 @@ fn validate_registration(input: &RegisterInput) -> Result<()> {
     if input.name.trim().is_empty() {
         return Err(Error::validation("name is required"));
     }
-    if input.password.chars().count() < MIN_PASSWORD {
+    if input.password.chars().count() < min_password {
         return Err(Error::validation(format!(
-            "password must be at least {MIN_PASSWORD} characters"
+            "password must be at least {min_password} characters"
         )));
     }
     Ok(())
@@ -134,9 +135,10 @@ pub async fn register(
     db: &PgPool,
     input: RegisterInput,
     allow_signup: bool,
+    min_password: usize,
     user_agent: Option<String>,
 ) -> Result<AuthSession> {
-    validate_registration(&input)?;
+    validate_registration(&input, min_password)?;
     let mut tx = db.begin().await?;
     // Serialize first-user registration.
     sqlx::query("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")

@@ -510,6 +510,7 @@ Each release is tested against databases made by every earlier release.
 | `HOMY_SMTP_URL`, `HOMY_SMTP_FROM` | | Mail server and sender for calendar invitations (see [Invitations and meeting links](#invitations-and-meeting-links)). |
 | `HOMY_ZOOM_CLIENT_ID`, `HOMY_ZOOM_CLIENT_SECRET` | | OAuth app for Zoom meeting links. |
 | `HOMY_JOB_RETRY_SECS` | `30` | How long a failed background job waits before its first retry; each next retry waits twice as long, up to an hour. Failures, pauses and retries are in Settings → Activity. |
+| `HOMY_MIN_PASSWORD_LENGTH` | `10` | Shortest password an account may register with (at least 4). Leave it: only the development data (`pnpm dev:seed`) lowers it. |
 | `HOMY_S3_BUCKET`, `HOMY_S3_REGION`, `HOMY_S3_ENDPOINT`, `HOMY_S3_ACCESS_KEY_ID`, `HOMY_S3_SECRET_ACCESS_KEY` | | Store files in S3-compatible storage. |
 | `HOMY_SECRET_KEY` | generated into `$HOMY_DATA_DIR/secret.key` | 32 bytes, base64 or hex. Encrypts the credentials of connected storages and AI provider keys. |
 | `HOMY_STORAGE_ROOTS` | none | Comma-separated folders on the server that admins may connect as storages. |
