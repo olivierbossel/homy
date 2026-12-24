@@ -1174,6 +1174,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/channels/whatsapp/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where linking the spare phone stands (admins); poll it while the QR code is shown. */
+        get: operations["whatsapp_pairing"];
+        put?: never;
+        /**
+         * Link a spare phone as the household's WhatsApp, through the bridge (admins): answers a QR code
+         *     to scan, or a code to type when `phone` is given. 409 when the installation has no bridge.
+         */
+        post: operations["pair_whatsapp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chores": {
         parameters: {
             query?: never;
@@ -7198,7 +7219,10 @@ export interface components {
             code: string;
             /** Format: date-time */
             expires_at: string;
-            /** @description Telegram deep link that sends the code when opened. */
+            /**
+             * @description Opens the chat with the code typed in: a Telegram `start` link, or a `wa.me` link when the
+             *     household's WhatsApp number is known.
+             */
             url?: string | null;
         };
         LinkedDocument: {
@@ -10112,13 +10136,37 @@ export interface components {
         };
         /** @enum {string} */
         VideoCodec: "h264" | "hevc";
+        WhatsappPair: {
+            /** @description Pair by typing a code on this phone number instead of scanning a QR code. */
+            phone?: string | null;
+        };
+        /** @description The household's linked device, as the bridge reports it. */
+        WhatsappPairing: {
+            /** @description The code to type in WhatsApp when pairing with a phone number instead. */
+            code?: string | null;
+            error?: string | null;
+            /** @description The WhatsApp name of the linked number. */
+            name?: string | null;
+            /** @description The linked number, digits only. */
+            number?: string | null;
+            /** @description The QR code to scan from WhatsApp → Linked devices (rotates about every 20 s). */
+            qr?: string | null;
+            /** @description `none`, `pairing`, `connecting`, `connected` or `logged_out`. */
+            state: string;
+        };
         WhatsappSetup: {
             access_token: string;
             app_secret: string;
             phone_number_id: string;
         };
         WhatsappStatus: {
+            /** @description This installation runs the WhatsApp bridge, so a spare phone can be linked. */
+            bridge_available: boolean;
             configured: boolean;
+            /** @description How the number is connected: `bridge` (a linked spare phone) or `cloud` (Meta's API). */
+            mode: string;
+            /** @description The number members message, digits only, when known. */
+            number?: string | null;
             phone_number_id?: string | null;
             /** @description Paste into Meta's webhook settings (admins only). */
             verify_token?: string | null;
@@ -12283,6 +12331,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    whatsapp_pairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsappPairing"];
+                };
+            };
+        };
+    };
+    pair_whatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatsappPair"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsappPairing"];
+                };
             };
         };
     };

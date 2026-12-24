@@ -191,6 +191,16 @@ impl Config {
                     .unwrap_or_else(|| "https://api.telegram.org".into()),
                 whatsapp: non_empty("HOMY_WHATSAPP_API")
                     .unwrap_or_else(|| "https://graph.facebook.com/v21.0".into()),
+                whatsapp_bridge: match (
+                    non_empty("HOMY_WA_BRIDGE_URL"),
+                    non_empty("HOMY_WA_BRIDGE_SECRET"),
+                ) {
+                    (Some(url), Some(secret)) => {
+                        Some(homy_core::channels::bridge::BridgeConfig { url, secret })
+                    }
+                    (Some(_), None) => return Err(ConfigError::Missing("HOMY_WA_BRIDGE_SECRET")),
+                    _ => None,
+                },
             },
             model_catalog: non_empty("HOMY_MODEL_CATALOG").map(PathBuf::from),
             job_retry: std::time::Duration::from_secs(job_retry_secs),

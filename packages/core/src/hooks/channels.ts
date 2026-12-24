@@ -80,3 +80,36 @@ export function useDeleteChannelLink() {
     unwrap(await api.DELETE("/api/channels/links/{id}", { params: { path: { id } } })),
   );
 }
+
+export type WhatsappPairing = Schemas["WhatsappPairing"];
+
+/** Linking the spare phone through the WhatsApp bridge: polled while `live` (QR on screen). */
+export function useWhatsappPairing(enabled: boolean, live: boolean) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: [...channelKeys.all(hid), "pairing"],
+    queryFn: async () => {
+      const p = unwrap(await api.GET("/api/channels/whatsapp/pair"));
+      // Linked: the household's status now says so.
+      if (p.state === "connected")
+        qc.invalidateQueries({ queryKey: [...channelKeys.all(hid), "status"] });
+      return p;
+    },
+    enabled,
+    refetchInterval: live ? 2000 : 30_000,
+  });
+}
+
+/** Start linking the spare phone: a QR code, or a code to type when `phone` is given. */
+export function usePairWhatsapp() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (phone?: string) =>
+      unwrap(await api.POST("/api/channels/whatsapp/pair", { body: { phone: phone ?? null } })),
+    onSuccess: (p) => qc.setQueryData([...channelKeys.all(hid), "pairing"], p),
+  });
+}

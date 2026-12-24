@@ -43,10 +43,11 @@ export const en = {
   },
   channels: {
     telegramHint:
-      "Family members chat with Homy from Telegram: questions, shopping, and photos of bills.",
-    whatsappHint: "The same through WhatsApp, with an official WhatsApp Business number.",
+      "Each member chats with their own Homy assistant from Telegram: questions, shopping, photos of bills.",
+    whatsappHint: "The same from WhatsApp.",
     connectedAs: "Connected as {{name}}",
     connectedNumber: "Connected · number id {{id}}",
+    connectedPhone: "Connected · +{{number}}",
     disconnect: "Disconnect",
     disconnectConfirm:
       "Disconnect this channel? Linked chats stop working until it is connected again.",
@@ -54,9 +55,54 @@ export const en = {
     setUpLink: "Not connected yet. Set it up in Household settings → Channels.",
     telegramMineHint: "Link your Telegram chat to talk with Homy as yourself.",
     whatsappMineHint: "Link your WhatsApp number to talk with Homy as yourself.",
-    tgStep1: "In Telegram, open @BotFather and send /newbot.",
-    tgStep2: "Pick a name, for example “Homy Dupont”.",
-    tgStep3: "Copy the token it gives you and paste it below.",
+    help: "Something's wrong?",
+    hideHelp: "Hide help",
+    done: "Done",
+    tg: {
+      step1Title: "Create a bot in Telegram",
+      step1: "Open @BotFather in Telegram, tap Start, then send /newbot.",
+      openBotFather: "Open @BotFather",
+      step2Title: "Name it",
+      step2:
+        "Send a name, like “Homy Dupont”, then a username that ends in “bot”, like homy_dupont_bot.",
+      step3Title: "Paste the token",
+      step3: "BotFather answers with a token like 123456789:AAH…. Copy it and paste it here.",
+      step4Title: "Test it",
+      step4: "Link your own chat, then send the bot a message.",
+      helpText:
+        "“Token refused”: copy the whole token, the numbers, the colon and the letters, without spaces. “Already connected to another household”: each household needs its own bot, create another one with /newbot. Lost the token? Send /token to BotFather.",
+    },
+    wa: {
+      easy: "With a spare phone",
+      advanced: "Business API",
+      step1Title: "Get a spare number",
+      step1:
+        "Use a phone with WhatsApp on a number nobody uses for themselves, like a prepaid SIM in an old phone. Homy links to it the way WhatsApp Web does.",
+      warning:
+        "This connection is unofficial: WhatsApp may block a number it suspects of automation. Never use your own number. The Business API is the official way.",
+      step2Title: "Link it to Homy",
+      step2:
+        "On the spare phone, open WhatsApp → Settings → Linked devices → Link a device, and scan this code.",
+      showQr: "Show the QR code",
+      newQr: "Show a new code",
+      qrAlt: "QR code to scan from WhatsApp",
+      usePhone: "Link with a phone number instead",
+      useQr: "Scan a QR code instead",
+      phone: "Spare phone's number",
+      getCode: "Get a code",
+      codeHint:
+        "On the spare phone: Linked devices → Link a device → Link with phone number instead, then type this code.",
+      waitingPhone: "Waiting for the phone…",
+      linkedToast: "WhatsApp linked",
+      step3Title: "Test it",
+      step3: "Link your own WhatsApp, then send the household's number a message.",
+      helpText:
+        "The code changes every 20 seconds: scan the newest one. Nothing happens after scanning: keep the spare phone online with WhatsApp open for a minute. “Can't link new devices”: update WhatsApp, or wait a few hours if it was just installed.",
+      noBridge:
+        "The easy way, with a spare phone, needs the WhatsApp bridge on the server. Whoever runs your Homy server can turn it on: see “WhatsApp” in the self-hosting guide.",
+      offline:
+        "The spare phone isn't connected. Check that it is on and online. If it was unlinked from WhatsApp, disconnect here and link it again.",
+    },
     botToken: "Bot token",
     connect: "Connect",
     waNeeds:
@@ -75,13 +121,26 @@ export const en = {
     linkWhatsapp: "Link my WhatsApp",
     sendTelegram: "Send {{command}} to {{bot}}, or open the link below. The code works once.",
     sendWhatsapp: "Send “{{command}}” to the household's WhatsApp number. The code works once.",
+    sendWhatsappTo:
+      "Send “{{command}}” to +{{number}}, or open the link below. The code works once.",
     openTelegram: "Open in Telegram",
+    openWhatsapp: "Open in WhatsApp",
+    scanHint: "On a computer? Scan this with your phone's camera.",
+    qrAlt: "QR code that opens the chat with the code typed in",
     waiting: "Waiting for your message… valid until {{time}}",
     linkedToast: "Chat linked",
     unnamed: "Chat",
     lastSeen: "Last message {{date}}",
     linkedOn: "Linked {{date}}",
     unlink: "Unlink",
+    privacyTitle: "Your chat is private",
+    privacy:
+      "Other members can't read it. The assistant there acts as you: it sees your own things and what is shared with you, nothing else.",
+    firstMessage: "Then try “What's due this week?”, or send a photo of a bill.",
+    inviteHint:
+      "Once they have joined, they can chat with Homy from Telegram or WhatsApp in Settings → Messaging. Send them this:",
+    inviteMessage:
+      "Join our Homy: open {{url}}, create your account with the invite code {{code}}. Then, to chat with Homy from Telegram or WhatsApp, open Settings → Messaging and tap Link.",
   },
   ask: { placeholder: "Ask Homy anything…", shortcut: "⌘K" },
   assistant: {

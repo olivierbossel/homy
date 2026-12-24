@@ -2966,6 +2966,56 @@
         }
       }
     },
+    "/api/channels/whatsapp/pair": {
+      "get": {
+        "tags": [
+          "channels"
+        ],
+        "summary": "Where linking the spare phone stands (admins); poll it while the QR code is shown.",
+        "operationId": "whatsapp_pairing",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsappPairing"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "channels"
+        ],
+        "summary": "Link a spare phone as the household's WhatsApp, through the bridge (admins): answers a QR code\nto scan, or a code to type when `phone` is given. 409 when the installation has no bridge.",
+        "operationId": "pair_whatsapp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatsappPair"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsappPairing"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/chores": {
       "get": {
         "tags": [
@@ -19035,7 +19085,7 @@
               "string",
               "null"
             ],
-            "description": "Telegram deep link that sends the code when opened."
+            "description": "Opens the chat with the code typed in: a Telegram `start` link, or a `wa.me` link when the\nhousehold's WhatsApp number is known."
           }
         }
       },
@@ -27483,6 +27533,65 @@
           "hevc"
         ]
       },
+      "WhatsappPair": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pair by typing a code on this phone number instead of scanning a QR code."
+          }
+        }
+      },
+      "WhatsappPairing": {
+        "type": "object",
+        "description": "The household's linked device, as the bridge reports it.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The code to type in WhatsApp when pairing with a phone number instead."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The WhatsApp name of the linked number."
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The linked number, digits only."
+          },
+          "qr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The QR code to scan from WhatsApp → Linked devices (rotates about every 20 s)."
+          },
+          "state": {
+            "type": "string",
+            "description": "`none`, `pairing`, `connecting`, `connected` or `logged_out`."
+          }
+        }
+      },
       "WhatsappSetup": {
         "type": "object",
         "required": [
@@ -27506,11 +27615,28 @@
         "type": "object",
         "required": [
           "configured",
+          "mode",
+          "bridge_available",
           "webhook_path"
         ],
         "properties": {
+          "bridge_available": {
+            "type": "boolean",
+            "description": "This installation runs the WhatsApp bridge, so a spare phone can be linked."
+          },
           "configured": {
             "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "description": "How the number is connected: `bridge` (a linked spare phone) or `cloud` (Meta's API)."
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The number members message, digits only, when known."
           },
           "phone_number_id": {
             "type": [

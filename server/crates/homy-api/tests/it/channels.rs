@@ -581,3 +581,289 @@ async fn whatsapp_webhook_verifies_and_handles_messages(db: PgPool) {
     let sent = wait_sent(&fake, 1).await;
     assert!(sent[0].contains("no AI set up"), "{sent:?}");
 }
+
+// ---------------------------------------------------------------- WhatsApp bridge
+
+const BRIDGE_SECRET: &str = "bridge-secret-0123456789";
+
+#[derive(Default)]
+struct FakeBridge {
+    /// The spare phone was linked: sessions answer `connected`.
+    linked: bool,
+    sent: Vec<Value>,
+    logged_out: bool,
+    /// Calls without the right bearer.
+    refused: usize,
+}
+type SharedBridge = Arc<Mutex<FakeBridge>>;
+
+/// A fake `integrations/whatsapp-bridge`.
+async fn fake_bridge(fake: SharedBridge) -> String {
+    fn ok(h: &axum::http::HeaderMap, f: &mut FakeBridge) -> bool {
+        let good = h.get("authorization").and_then(|v| v.to_str().ok())
+            == Some(&format!("Bearer {BRIDGE_SECRET}"));
+        if !good {
+            f.refused += 1;
+        }
+        good
+    }
+    fn session(f: &FakeBridge) -> Value {
+        if f.linked {
+            json!({"state": "connected", "number": "41791112233", "name": "Homy Family"})
+        } else {
+            json!({"state": "pairing", "qr": "2@fake-qr"})
+        }
+    }
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::response::IntoResponse;
+    let app = Router::new()
+        .route(
+            "/sessions/{hid}",
+            get(|State(f): State<SharedBridge>, h: HeaderMap| async move {
+                let mut f = f.lock().unwrap();
+                if !ok(&h, &mut f) {
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                axum::Json(session(&f)).into_response()
+            })
+            .post(
+                |State(f): State<SharedBridge>, h: HeaderMap, body: axum::Json<Value>| async move {
+                    let mut f = f.lock().unwrap();
+                    if !ok(&h, &mut f) {
+                        return StatusCode::UNAUTHORIZED.into_response();
+                    }
+                    let mut s = session(&f);
+                    if body["phone"].as_str().is_some_and(|p| !p.is_empty()) && !f.linked {
+                        s["code"] = json!("ABCD-EFGH");
+                    }
+                    axum::Json(s).into_response()
+                },
+            )
+            .delete(|State(f): State<SharedBridge>, h: HeaderMap| async move {
+                let mut f = f.lock().unwrap();
+                if !ok(&h, &mut f) {
+                    return StatusCode::UNAUTHORIZED;
+                }
+                f.logged_out = true;
+                f.linked = false;
+                StatusCode::NO_CONTENT
+            }),
+        )
+        .route(
+            "/sessions/{hid}/send",
+            post(
+                |State(f): State<SharedBridge>, h: HeaderMap, body: axum::Json<Value>| async move {
+                    let mut f = f.lock().unwrap();
+                    if !ok(&h, &mut f) {
+                        return StatusCode::UNAUTHORIZED;
+                    }
+                    f.sent.push(body.0);
+                    StatusCode::NO_CONTENT
+                },
+            ),
+        )
+        .with_state(fake);
+    serve(app).await
+}
+
+async fn from_bridge(app: &Router, hid: Uuid, body: &Value, secret: Option<&str>) -> u16 {
+    let raw = serde_json::to_vec(body).unwrap();
+    let mut req = Request::post(format!("/api/channels/whatsapp/{hid}/bridge"))
+        .header("content-type", "application/json");
+    if let Some(s) = secret {
+        req = req.header("x-homy-signature", whatsapp::sign(s, &raw));
+    }
+    send_raw(app, req.body(Body::from(raw)).unwrap()).await.0
+}
+
+async fn bridge_sent(fake: &SharedBridge, n: usize) -> Vec<Value> {
+    for _ in 0..60 {
+        let sent = fake.lock().unwrap().sent.clone();
+        if sent.len() >= n {
+            return sent;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    fake.lock().unwrap().sent.clone()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn whatsapp_without_a_bridge_offers_only_the_business_api(db: PgPool) {
+    let app = test_app(db);
+    let t = owner(&app).await;
+    let r = send(&app, "GET", "/api/channels", Some(&t), None).await;
+    assert_eq!(r.json["whatsapp"]["bridge_available"], false);
+    assert_eq!(r.json["whatsapp"]["configured"], false);
+    let r = send(
+        &app,
+        "POST",
+        "/api/channels/whatsapp/pair",
+        Some(&t),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(r.status, 409, "{:?}", r.json);
+    let hid = household_id(&app, &t).await;
+    let msg = json!({"from": "41790000000", "text": "hello"});
+    assert_eq!(from_bridge(&app, hid, &msg, Some(BRIDGE_SECRET)).await, 404);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn whatsapp_through_a_linked_spare_phone(db: PgPool) {
+    let fake: SharedBridge = Default::default();
+    let url = fake_bridge(fake.clone()).await;
+    let (app, state) = test_app_with_state(
+        db,
+        &[
+            ("HOMY_WA_BRIDGE_URL", &url),
+            ("HOMY_WA_BRIDGE_SECRET", BRIDGE_SECRET),
+        ],
+    );
+    let t = owner(&app).await;
+    let hid = household_id(&app, &t).await;
+    let r = send(&app, "GET", "/api/channels", Some(&t), None).await;
+    assert_eq!(r.json["whatsapp"]["bridge_available"], true);
+
+    // Pairing: a QR code first, or a code to type for a phone number.
+    let r = send(
+        &app,
+        "POST",
+        "/api/channels/whatsapp/pair",
+        Some(&t),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["state"], "pairing");
+    assert_eq!(r.json["qr"], "2@fake-qr");
+    let r = send(
+        &app,
+        "POST",
+        "/api/channels/whatsapp/pair",
+        Some(&t),
+        Some(json!({"phone": "12"})),
+    )
+    .await;
+    assert_eq!(r.status, 400, "{:?}", r.json);
+    let r = send(
+        &app,
+        "POST",
+        "/api/channels/whatsapp/pair",
+        Some(&t),
+        Some(json!({"phone": "+41 79 111 22 33"})),
+    )
+    .await;
+    assert_eq!(r.json["code"], "ABCD-EFGH");
+    // Not linked yet: members can't get a code.
+    let r = send(
+        &app,
+        "POST",
+        "/api/channels/link-codes",
+        Some(&t),
+        Some(json!({"channel": "whatsapp"})),
+    )
+    .await;
+    assert_eq!(r.status, 409);
+    // Messages for a household that isn't paired are refused.
+    let hello = json!({"from": "41790000000", "name": "Marc", "text": "hello"});
+    assert_eq!(
+        from_bridge(&app, hid, &hello, Some(BRIDGE_SECRET)).await,
+        404
+    );
+
+    // The phone scanned the code: the next poll stores the number.
+    fake.lock().unwrap().linked = true;
+    let r = send(&app, "GET", "/api/channels/whatsapp/pair", Some(&t), None).await;
+    assert_eq!(r.json["state"], "connected");
+    let r = send(&app, "GET", "/api/channels", Some(&t), None).await;
+    assert_eq!(r.json["whatsapp"]["configured"], true, "{:?}", r.json);
+    assert_eq!(r.json["whatsapp"]["mode"], "bridge");
+    assert_eq!(r.json["whatsapp"]["number"], "41791112233");
+
+    // A member's code opens WhatsApp with the message typed in.
+    let code = send(
+        &app,
+        "POST",
+        "/api/channels/link-codes",
+        Some(&t),
+        Some(json!({"channel": "whatsapp", "lang": "en"})),
+    )
+    .await;
+    assert_eq!(code.status, 201, "{:?}", code.json);
+    let c = code.json["code"].as_str().unwrap().to_string();
+    assert_eq!(
+        code.json["url"],
+        format!("https://wa.me/41791112233?text=link%20{c}")
+    );
+
+    // Forged or unsigned messages are refused and nothing is sent.
+    let link = json!({"from": "41790000000", "name": "Marc", "text": format!("link {c}")});
+    assert_eq!(from_bridge(&app, hid, &link, None).await, 401);
+    assert_eq!(from_bridge(&app, hid, &link, Some("forged")).await, 401);
+    assert!(fake.lock().unwrap().sent.is_empty());
+    assert_eq!(
+        from_bridge(&app, hid, &link, Some(BRIDGE_SECRET)).await,
+        200
+    );
+    let sent = bridge_sent(&fake, 1).await;
+    assert_eq!(sent[0]["to"], "41790000000");
+    assert!(
+        sent[0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Done: this chat is linked"),
+        "{sent:?}"
+    );
+
+    // The assistant answers as the linked member; the reply goes back through the bridge.
+    let ai = fake_ollama().await;
+    use_ollama(&app, &t, &ai).await;
+    fake.lock().unwrap().sent.clear();
+    let ask = json!({"from": "41790000000", "name": "Marc", "text": "add milk"});
+    assert_eq!(from_bridge(&app, hid, &ask, Some(BRIDGE_SECRET)).await, 200);
+    let sent = bridge_sent(&fake, 1).await;
+    // Markdown bold becomes WhatsApp bold.
+    assert!(
+        sent[0]["text"].as_str().unwrap().starts_with("*Done*"),
+        "{sent:?}"
+    );
+    let lists = send(&app, "GET", "/api/shopping/lists", Some(&t), None).await;
+    // The fake assistant added "lait, 6 oeufs" to the member's list.
+    assert_eq!(lists.json[0]["open_count"], 2, "{:?}", lists.json);
+
+    // A document lands in the member's inbox.
+    fake.lock().unwrap().sent.clear();
+    use base64::Engine;
+    let doc = json!({"from": "41790000000", "name": "Marc", "caption": "bill",
+        "file": {"filename": "facture.pdf", "mime": "application/pdf",
+                 "data": base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.4 test")}});
+    assert_eq!(from_bridge(&app, hid, &doc, Some(BRIDGE_SECRET)).await, 200);
+    let sent = bridge_sent(&fake, 1).await;
+    assert!(
+        sent[0]["text"].as_str().unwrap().starts_with("Got it"),
+        "{sent:?}"
+    );
+    let inbox = send(&app, "GET", "/api/inbox", Some(&t), None).await;
+    assert_eq!(inbox.json["items"][0]["filename"], "facture.pdf");
+    assert_eq!(inbox.json["items"][0]["note"], "WhatsApp · Marc: bill");
+
+    // Digests go out through the bridge too.
+    fake.lock().unwrap().sent.clear();
+    let (user_id,): (Uuid,) = sqlx::query_as("SELECT user_id FROM channel_links")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let n = homy_core::digests::deliver(&state.db, &state.config.channels, hid, user_id, "Today")
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    assert_eq!(bridge_sent(&fake, 1).await[0]["to"], "41790000000");
+
+    // Disconnecting unlinks the phone at the bridge.
+    let r = send(&app, "DELETE", "/api/channels/whatsapp", Some(&t), None).await;
+    assert_eq!(r.status, 204);
+    assert!(fake.lock().unwrap().logged_out);
+    let r = send(&app, "GET", "/api/channels", Some(&t), None).await;
+    assert_eq!(r.json["whatsapp"]["configured"], false);
+    assert_eq!(fake.lock().unwrap().refused, 0);
+}

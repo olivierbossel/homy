@@ -1,5 +1,6 @@
 # Homy for self-hosting:  cp .env.example .env  (set POSTGRES_PASSWORD), then  docker compose up -d --build
 # Optional:  --profile ollama  (local AI)   --profile https  (Caddy with automatic certificates)
+#            --profile whatsapp  (WhatsApp with a spare phone; set HOMY_WA_BRIDGE_SECRET in .env)
 name: homy-selfhost
 
 services:
@@ -16,6 +17,8 @@ services:
     environment:
       DATABASE_URL: postgres://homy:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/homy
       HOMY_DATA_DIR: /data
+      # Used only when the whatsapp profile runs (and HOMY_WA_BRIDGE_SECRET is set).
+      HOMY_WA_BRIDGE_URL: ${HOMY_WA_BRIDGE_SECRET:+http://whatsapp-bridge:8080}
     ports:
       - "${HOMY_PORT:-8787}:8787"
     volumes:
@@ -43,6 +46,17 @@ services:
     volumes:
       - ollama:/root/.ollama
 
+  whatsapp-bridge:
+    profiles: [whatsapp]
+    build: ../integrations/whatsapp-bridge
+    restart: unless-stopped
+    environment:
+      HOMY_URL: http://homy:8787
+      # Set it in .env: the bridge refuses to start without it.
+      HOMY_WA_BRIDGE_SECRET: ${HOMY_WA_BRIDGE_SECRET:-}
+    volumes:
+      - whatsapp-bridge:/data
+
   caddy:
     profiles: [https]
     image: caddy:2
@@ -63,3 +77,4 @@ volumes:
   homy-db:
   ollama:
   caddy-data:
+  whatsapp-bridge:

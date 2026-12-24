@@ -4,7 +4,7 @@
 
 use crate::apps::AppId;
 use crate::apps::{calendar, chores, invoices, photos, shopping};
-use crate::channels::{self, Apis, TELEGRAM, WHATSAPP};
+use crate::channels::{self, Apis};
 use crate::error::{Error, Result};
 use crate::inbox::{self, InboxQuery};
 use crate::members::{self, Profile};
@@ -510,7 +510,6 @@ pub async fn deliver(
     user_id: Uuid,
     text: &str,
 ) -> Result<i64> {
-    let cfg = channels::settings(db, household_id).await?;
     let links: Vec<(String, String)> = sqlx::query_as(
         "SELECT channel, external_id FROM channel_links WHERE household_id = $1 AND user_id = $2",
     )
@@ -520,25 +519,7 @@ pub async fn deliver(
     .await?;
     let mut sent = 0;
     for (channel, to) in links {
-        let r = match channel.as_str() {
-            TELEGRAM => match &cfg.telegram_token {
-                Some(token) => {
-                    channels::telegram::Telegram::new(&apis.telegram, token)
-                        .send_message(&to, text)
-                        .await
-                }
-                None => continue,
-            },
-            WHATSAPP => match (&cfg.whatsapp_phone_id, &cfg.whatsapp_token) {
-                (Some(phone), Some(token)) => {
-                    channels::whatsapp::WhatsApp::new(&apis.whatsapp, phone, token)
-                        .send_text(&to, text)
-                        .await
-                }
-                _ => continue,
-            },
-            _ => continue,
-        };
+        let r = channels::send_text(db, apis, household_id, &channel, &to, text).await;
         match r {
             Ok(()) => sent += 1,
             Err(e) => {

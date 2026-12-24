@@ -55,8 +55,15 @@ Set up the Telegram or WhatsApp channel in OpenClaw as its documentation describ
 Homy changes per channel. When someone sends a photo or PDF, OpenClaw saves it, and the skill
 tells the agent to upload it with `homy.sh upload` and report what Homy understood.
 
-Each person can have their own token, and so their own agent or channel binding, so Homy records
-who added what. One shared family token also works.
+Give each person their own token, from their own Homy account, and their own agent or channel
+binding. A token acts as its member: the agent sees that person's own things and what is shared
+with them (Family and their shared spaces), nothing else, and Homy records who added what. A
+shared token sees only what its member sees, so avoid one "family" token for everyone: private
+items of the others stay out of reach.
+
+Homy also has its own Telegram and WhatsApp channels, with a private chat per member and nothing
+to install: see [docs/channels.md](../../docs/channels.md). OpenClaw is for people who already run
+it.
 
 ## Native MCP (optional)
 

@@ -228,6 +228,11 @@ mod tests {
     #[test]
     fn signatures() {
         let sig = sign("s3cret", b"{\"a\":1}");
+        // The WhatsApp bridge (Go) signs the same way: see its main_test.go.
+        assert_eq!(
+            sig,
+            "sha256=5910e62016ef5034272c926c27071992a465c2335cecf41851bda071577f4f6d"
+        );
         assert!(verify_signature("s3cret", b"{\"a\":1}", Some(&sig)));
         assert!(!verify_signature("s3cret", b"{\"a\":2}", Some(&sig)));
         assert!(!verify_signature("other", b"{\"a\":1}", Some(&sig)));

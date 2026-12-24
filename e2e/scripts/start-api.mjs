@@ -73,6 +73,11 @@ if (!own)
 const telegramPort = Number(process.env.E2E_TELEGRAM_PORT ?? "8791");
 const queued = new Map(); // token -> updates
 const sent = [];
+// The fake WhatsApp bridge: linked households and what it sent.
+const BRIDGE_SECRET = "e2e-bridge-secret-0123456789";
+const bridgeLinked = new Set();
+const bridgeSent = [];
+const bridgeCodes = new Set();
 // Files a bot can download: file_id -> bytes, served at /file/bot<token>/photos/<file_id>.jpg.
 const files = new Map();
 const readJson = (req) =>
@@ -130,6 +135,40 @@ createServer(async (req, res) => {
       200,
       sent.filter((m) => !chat || String(m.chat_id) === chat),
     );
+  }
+  // A fake WhatsApp bridge (integrations/whatsapp-bridge) under /bridge: pairing shows a QR code
+  // until POST /e2e/bridge/link {household} "scans" it; sent messages: GET /e2e/bridge/sent.
+  if (url.pathname === "/e2e/bridge/link") {
+    const { household } = await readJson(req);
+    bridgeLinked.add(household);
+    return reply(200, { ok: true });
+  }
+  if (url.pathname === "/e2e/bridge/sent") return reply(200, bridgeSent);
+  const session = url.pathname.match(/^\/bridge\/sessions\/([0-9a-f-]+)(\/send)?$/);
+  if (session) {
+    if (req.headers.authorization !== `Bearer ${BRIDGE_SECRET}`)
+      return reply(401, { error: "unauthorized" });
+    const [, household, send] = session;
+    if (send) {
+      bridgeSent.push({ household, ...(await readJson(req)) });
+      res.writeHead(204);
+      return res.end();
+    }
+    if (req.method === "DELETE") {
+      bridgeLinked.delete(household);
+      res.writeHead(204);
+      return res.end();
+    }
+    const body = req.method === "POST" ? await readJson(req) : {};
+    if (bridgeLinked.has(household))
+      return reply(200, { state: "connected", number: "41790001122", name: "Homy Family" });
+    // Like the real bridge, the pairing code stays in the session until the phone is linked.
+    if (body.phone) bridgeCodes.add(household);
+    return reply(200, {
+      state: "pairing",
+      qr: "2@e2e-qr-code",
+      ...(bridgeCodes.has(household) ? { code: "E2EC-0DE1" } : {}),
+    });
   }
   const m = url.pathname.match(/^\/bot([^/]+)\/(\w+)$/);
   if (!m) return reply(404, { ok: false, description: "Not Found" });
@@ -318,6 +357,8 @@ const child = spawn(
       // Tiny models served from files, so Installation → Models downloads without the network.
       HOMY_MODEL_CATALOG: join(root, "e2e", "fixtures", "models", "catalog.json"),
       HOMY_TELEGRAM_API: `http://127.0.0.1:${telegramPort}`,
+      HOMY_WA_BRIDGE_URL: `http://127.0.0.1:${telegramPort}/bridge`,
+      HOMY_WA_BRIDGE_SECRET: BRIDGE_SECRET,
       HOMY_SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,
       HOMY_SMTP_FROM: "Homy <homy@e2e.test>",
       RUST_LOG: "warn",

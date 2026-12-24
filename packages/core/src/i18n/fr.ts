@@ -45,25 +45,71 @@ export const fr: Messages = {
   },
   channels: {
     telegramHint:
-      "La famille parle à Homy depuis Telegram : questions, courses et photos de factures.",
-    whatsappHint: "La même chose via WhatsApp, avec un numéro WhatsApp Business officiel.",
+      "Chaque membre discute avec son propre assistant Homy depuis Telegram : questions, courses, photos de factures.",
+    whatsappHint: "La même chose depuis WhatsApp.",
     connectedAs: "Connecté en tant que {{name}}",
-    connectedNumber: "Connecté · id du numéro {{id}}",
+    connectedNumber: "Connecté · identifiant de numéro {{id}}",
+    connectedPhone: "Connecté · +{{number}}",
     disconnect: "Déconnecter",
     disconnectConfirm:
-      "Déconnecter ce canal ? Les chats reliés ne fonctionneront plus jusqu'à la reconnexion.",
-    askAdmin: "Pas encore connecté. Le propriétaire ou un admin du foyer le configure.",
+      "Déconnecter ce canal ? Les chats reliés ne fonctionneront plus jusqu'à la prochaine connexion.",
+    askAdmin: "Pas encore connecté. Le propriétaire ou un admin du foyer s'en occupe.",
     setUpLink: "Pas encore connecté. Configurez-le dans Réglages du foyer → Canaux.",
     telegramMineHint: "Reliez votre chat Telegram pour parler à Homy en votre nom.",
     whatsappMineHint: "Reliez votre numéro WhatsApp pour parler à Homy en votre nom.",
-    tgStep1: "Dans Telegram, ouvrez @BotFather et envoyez /newbot.",
-    tgStep2: "Choisissez un nom, par exemple « Homy Dupont ».",
-    tgStep3: "Copiez le jeton qu'il vous donne et collez-le ci-dessous.",
+    help: "Un problème ?",
+    hideHelp: "Masquer l'aide",
+    done: "Fait",
+    tg: {
+      step1Title: "Créez un bot dans Telegram",
+      step1: "Ouvrez @BotFather dans Telegram, touchez Démarrer, puis envoyez /newbot.",
+      openBotFather: "Ouvrir @BotFather",
+      step2Title: "Nommez-le",
+      step2:
+        "Envoyez un nom, comme « Homy Dupont », puis un nom d'utilisateur qui finit par « bot », comme homy_dupont_bot.",
+      step3Title: "Collez le jeton",
+      step3: "BotFather répond avec un jeton comme 123456789:AAH…. Copiez-le et collez-le ici.",
+      step4Title: "Essayez",
+      step4: "Reliez votre propre chat, puis envoyez un message au bot.",
+      helpText:
+        "« Jeton refusé » : copiez tout le jeton, les chiffres, les deux-points et les lettres, sans espace. « Déjà connecté à un autre foyer » : chaque foyer a besoin de son propre bot, créez-en un autre avec /newbot. Jeton perdu ? Envoyez /token à BotFather.",
+    },
+    wa: {
+      easy: "Avec un téléphone de secours",
+      advanced: "API Business",
+      step1Title: "Trouvez un numéro de secours",
+      step1:
+        "Utilisez un téléphone avec WhatsApp sur un numéro que personne n'utilise pour soi, comme une carte prépayée dans un ancien téléphone. Homy s'y relie comme WhatsApp Web.",
+      warning:
+        "Cette connexion n'est pas officielle : WhatsApp peut bloquer un numéro qu'il soupçonne d'automatisation. N'utilisez jamais votre propre numéro. L'API Business est la voie officielle.",
+      step2Title: "Reliez-le à Homy",
+      step2:
+        "Sur le téléphone de secours, ouvrez WhatsApp → Réglages → Appareils connectés → Connecter un appareil, et scannez ce code.",
+      showQr: "Afficher le code QR",
+      newQr: "Afficher un nouveau code",
+      qrAlt: "Code QR à scanner depuis WhatsApp",
+      usePhone: "Relier avec un numéro de téléphone",
+      useQr: "Scanner un code QR",
+      phone: "Numéro du téléphone de secours",
+      getCode: "Obtenir un code",
+      codeHint:
+        "Sur le téléphone de secours : Appareils connectés → Connecter un appareil → Connecter avec un numéro de téléphone, puis tapez ce code.",
+      waitingPhone: "En attente du téléphone…",
+      linkedToast: "WhatsApp relié",
+      step3Title: "Essayez",
+      step3: "Reliez votre propre WhatsApp, puis envoyez un message au numéro du foyer.",
+      helpText:
+        "Le code change toutes les 20 secondes : scannez le plus récent. Rien ne se passe après le scan : gardez le téléphone en ligne, WhatsApp ouvert, pendant une minute. « Impossible de connecter de nouveaux appareils » : mettez WhatsApp à jour, ou attendez quelques heures s'il vient d'être installé.",
+      noBridge:
+        "La voie facile, avec un téléphone de secours, demande le pont WhatsApp sur le serveur. La personne qui gère votre serveur Homy peut l'activer : voir « WhatsApp » dans le guide d'auto-hébergement.",
+      offline:
+        "Le téléphone de secours n'est pas connecté. Vérifiez qu'il est allumé et en ligne. S'il a été déconnecté de WhatsApp, déconnectez ici et reliez-le à nouveau.",
+    },
     botToken: "Jeton du bot",
     connect: "Connecter",
     waNeeds:
-      "Il faut une app développeur Meta avec WhatsApp, un numéro professionnel, et ce serveur accessible en HTTPS. Les valeurs sont dans WhatsApp → Configuration de l'API et Paramètres de l'app → Général.",
-    phoneNumberId: "ID du numéro",
+      "Il vous faut une app développeur Meta avec WhatsApp, un numéro professionnel, et ce serveur accessible en HTTPS. Les valeurs se trouvent dans WhatsApp → Configuration de l'API et Paramètres de l'app → Général chez Meta.",
+    phoneNumberId: "Identifiant du numéro",
     accessToken: "Jeton d'accès",
     appSecret: "Clé secrète de l'app",
     webhookHint:
@@ -73,20 +119,34 @@ export const fr: Messages = {
     yourChats: "Vos chats",
     yourChatsHint: "Les chats reliés agissent en votre nom, dans ce foyer.",
     offForYou:
-      "Les canaux de discussion sont désactivés pour vous. Le propriétaire du foyer peut les activer.",
+      "Les canaux de chat sont désactivés pour vous. Le propriétaire du foyer peut les activer.",
     linkTelegram: "Relier mon Telegram",
     linkWhatsapp: "Relier mon WhatsApp",
     sendTelegram:
-      "Envoyez {{command}} à {{bot}}, ou ouvrez le lien ci-dessous. Le code ne sert qu'une fois.",
+      "Envoyez {{command}} à {{bot}}, ou ouvrez le lien ci-dessous. Le code fonctionne une fois.",
     sendWhatsapp:
-      "Envoyez « {{command}} » au numéro WhatsApp du foyer. Le code ne sert qu'une fois.",
+      "Envoyez « {{command}} » au numéro WhatsApp du foyer. Le code fonctionne une fois.",
+    sendWhatsappTo:
+      "Envoyez « {{command}} » au +{{number}}, ou ouvrez le lien ci-dessous. Le code fonctionne une fois.",
     openTelegram: "Ouvrir dans Telegram",
+    openWhatsapp: "Ouvrir dans WhatsApp",
+    scanHint: "Sur un ordinateur ? Scannez ceci avec l'appareil photo de votre téléphone.",
+    qrAlt: "Code QR qui ouvre le chat avec le code déjà tapé",
     waiting: "En attente de votre message… valable jusqu'à {{time}}",
     linkedToast: "Chat relié",
     unnamed: "Chat",
     lastSeen: "Dernier message {{date}}",
     linkedOn: "Relié le {{date}}",
     unlink: "Délier",
+    privacyTitle: "Votre chat est privé",
+    privacy:
+      "Les autres membres ne peuvent pas le lire. L'assistant y agit en votre nom : il voit vos propres affaires et ce qui est partagé avec vous, rien d'autre.",
+    firstMessage:
+      "Essayez ensuite « Qu'est-ce qui est à payer cette semaine ? », ou envoyez la photo d'une facture.",
+    inviteHint:
+      "Une fois inscrits, ils peuvent discuter avec Homy depuis Telegram ou WhatsApp dans Réglages → Messagerie. Envoyez-leur ceci :",
+    inviteMessage:
+      "Rejoins notre Homy : ouvre {{url}} et crée ton compte avec le code d'invitation {{code}}. Ensuite, pour discuter avec Homy depuis Telegram ou WhatsApp, ouvre Réglages → Messagerie et touche Relier.",
   },
   ask: { placeholder: "Demandez n'importe quoi à Homy…", shortcut: "⌘K" },
   assistant: {

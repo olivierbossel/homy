@@ -1,6 +1,7 @@
 //! Chat channels (Telegram, WhatsApp): settings, linking chats to members, and the shared
 //! message handler that routes text to the assistant and files to the inbox.
 
+pub mod bridge;
 pub mod telegram;
 pub mod whatsapp;
 
@@ -29,6 +30,8 @@ const CODE_TTL_MINUTES: i64 = 15;
 pub struct Apis {
     pub telegram: String,
     pub whatsapp: String,
+    /// The WhatsApp bridge (a linked spare phone), when the installation runs one.
+    pub whatsapp_bridge: Option<bridge::BridgeConfig>,
 }
 
 /// Everything a channel needs to act for a household. Cheap to clone.
@@ -57,6 +60,12 @@ pub struct TelegramStatus {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WhatsappStatus {
     pub configured: bool,
+    /// How the number is connected: `bridge` (a linked spare phone) or `cloud` (Meta's API).
+    pub mode: String,
+    /// The number members message, digits only, when known.
+    pub number: Option<String>,
+    /// This installation runs the WhatsApp bridge, so a spare phone can be linked.
+    pub bridge_available: bool,
     pub phone_number_id: Option<String>,
     /// Paste into Meta's webhook settings (admins only).
     pub verify_token: Option<String>,
@@ -92,12 +101,31 @@ pub struct Settings {
     pub whatsapp_token: Option<String>,
     pub whatsapp_app_secret: Option<String>,
     pub whatsapp_verify_token: Option<String>,
+    pub whatsapp_mode: String,
+    pub whatsapp_number: Option<String>,
+}
+
+impl Settings {
+    /// Members can message the household's WhatsApp.
+    pub fn whatsapp_ready(&self) -> bool {
+        match self.whatsapp_mode.as_str() {
+            "bridge" => self.whatsapp_number.is_some(),
+            _ => self.whatsapp_token.is_some(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct WhatsappPair {
+    /// Pair by typing a code on this phone number instead of scanning a QR code.
+    pub phone: Option<String>,
 }
 
 pub async fn settings(db: &PgPool, household_id: Uuid) -> Result<Settings> {
     Ok(sqlx::query_as::<_, Settings>(
         "SELECT telegram_token, telegram_username, telegram_offset, whatsapp_phone_id,
-                whatsapp_token, whatsapp_app_secret, whatsapp_verify_token
+                whatsapp_token, whatsapp_app_secret, whatsapp_verify_token, whatsapp_mode,
+                whatsapp_number
          FROM channel_settings WHERE household_id = $1",
     )
     .bind(household_id)
@@ -106,15 +134,28 @@ pub async fn settings(db: &PgPool, household_id: Uuid) -> Result<Settings> {
     .unwrap_or_default())
 }
 
-pub async fn status(db: &PgPool, household_id: Uuid, admin: bool) -> Result<ChannelStatus> {
+pub async fn status(
+    db: &PgPool,
+    apis: &Apis,
+    household_id: Uuid,
+    admin: bool,
+) -> Result<ChannelStatus> {
     let s = settings(db, household_id).await?;
+    let configured = s.whatsapp_ready();
     Ok(ChannelStatus {
         telegram: TelegramStatus {
             configured: s.telegram_token.is_some(),
             username: s.telegram_username,
         },
         whatsapp: WhatsappStatus {
-            configured: s.whatsapp_token.is_some(),
+            configured,
+            mode: if s.whatsapp_mode == "bridge" {
+                "bridge".into()
+            } else {
+                "cloud".into()
+            },
+            number: s.whatsapp_number,
+            bridge_available: apis.whatsapp_bridge.is_some(),
             phone_number_id: s.whatsapp_phone_id,
             verify_token: if admin { s.whatsapp_verify_token } else { None },
             webhook_path: format!("/api/channels/whatsapp/{household_id}/webhook"),
@@ -171,7 +212,7 @@ pub async fn set_telegram(
     .bind(&username)
     .execute(db)
     .await?;
-    status(db, household_id, true).await
+    status(db, apis, household_id, true).await
 }
 
 pub async fn remove_telegram(db: &PgPool, household_id: Uuid) -> Result<()> {
@@ -187,6 +228,7 @@ pub async fn remove_telegram(db: &PgPool, household_id: Uuid) -> Result<()> {
 
 pub async fn set_whatsapp(
     db: &PgPool,
+    apis: &Apis,
     household_id: Uuid,
     input: WhatsappSetup,
 ) -> Result<ChannelStatus> {
@@ -213,7 +255,8 @@ pub async fn set_whatsapp(
     sqlx::query(
         "UPDATE channel_settings
          SET whatsapp_phone_id = $2, whatsapp_token = $3, whatsapp_app_secret = $4,
-             whatsapp_verify_token = COALESCE(whatsapp_verify_token, $5)
+             whatsapp_verify_token = COALESCE(whatsapp_verify_token, $5),
+             whatsapp_mode = 'cloud', whatsapp_number = NULL
          WHERE household_id = $1",
     )
     .bind(household_id)
@@ -223,19 +266,136 @@ pub async fn set_whatsapp(
     .bind(verify)
     .execute(db)
     .await?;
-    status(db, household_id, true).await
+    status(db, apis, household_id, true).await
 }
 
-pub async fn remove_whatsapp(db: &PgPool, household_id: Uuid) -> Result<()> {
+/// Unlink the bridge's device for the household, if it had one; a bridge that is down is not an
+/// error (the phone still shows the device, the member removes it there).
+async fn unlink_bridge(apis: &Apis, household_id: Uuid) {
+    if let Some(cfg) = &apis.whatsapp_bridge
+        && let Err(e) = bridge::Bridge::new(cfg).logout(household_id).await
+    {
+        tracing::warn!(household = %household_id, error = %e, "could not unlink the WhatsApp device");
+    }
+}
+
+pub async fn remove_whatsapp(db: &PgPool, apis: &Apis, household_id: Uuid) -> Result<()> {
+    if settings(db, household_id).await?.whatsapp_mode == "bridge" {
+        unlink_bridge(apis, household_id).await;
+    }
     sqlx::query(
         "UPDATE channel_settings
-         SET whatsapp_phone_id = NULL, whatsapp_token = NULL, whatsapp_app_secret = NULL
+         SET whatsapp_phone_id = NULL, whatsapp_token = NULL, whatsapp_app_secret = NULL,
+             whatsapp_mode = 'cloud', whatsapp_number = NULL
          WHERE household_id = $1",
     )
     .bind(household_id)
     .execute(db)
     .await?;
     Ok(())
+}
+
+fn bridge_of(apis: &Apis) -> Result<bridge::Bridge> {
+    apis.whatsapp_bridge
+        .as_ref()
+        .map(bridge::Bridge::new)
+        .ok_or_else(|| {
+            Error::Conflict(
+                "this installation has no WhatsApp bridge: see “WhatsApp” in the self-hosting guide, \
+                 or use the WhatsApp Business API"
+                    .into(),
+            )
+        })
+}
+
+/// Store the number once the bridge says the spare phone is linked.
+async fn sync_pairing(db: &PgPool, household_id: Uuid, p: &bridge::WhatsappPairing) -> Result<()> {
+    if p.state != "connected" {
+        return Ok(());
+    }
+    let Some(number) = p.number.as_deref().filter(|n| !n.is_empty()) else {
+        return Ok(());
+    };
+    ensure_row(db, household_id).await?;
+    sqlx::query(
+        "UPDATE channel_settings SET whatsapp_mode = 'bridge', whatsapp_number = $2
+         WHERE household_id = $1
+           AND (whatsapp_mode <> 'bridge' OR whatsapp_number IS DISTINCT FROM $2)",
+    )
+    .bind(household_id)
+    .bind(number)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Start linking a spare phone through the bridge (admins): a QR code, or a code for `phone`.
+pub async fn pair_whatsapp(
+    db: &PgPool,
+    apis: &Apis,
+    household_id: Uuid,
+    input: WhatsappPair,
+) -> Result<bridge::WhatsappPairing> {
+    let b = bridge_of(apis)?;
+    let phone: Option<String> = input
+        .phone
+        .map(|p| p.chars().filter(char::is_ascii_digit).collect())
+        .filter(|p: &String| !p.is_empty());
+    if let Some(p) = &phone
+        && !(7..=15).contains(&p.len())
+    {
+        return Err(Error::validation(
+            "type the full number with its country code, like +41 79 123 45 67",
+        ));
+    }
+    let p = b.pair(household_id, phone.as_deref()).await?;
+    sync_pairing(db, household_id, &p).await?;
+    Ok(p)
+}
+
+/// Where linking the spare phone stands; stores the number once it is linked.
+pub async fn whatsapp_pairing(
+    db: &PgPool,
+    apis: &Apis,
+    household_id: Uuid,
+) -> Result<bridge::WhatsappPairing> {
+    let p = bridge_of(apis)?.session(household_id).await?;
+    sync_pairing(db, household_id, &p).await?;
+    Ok(p)
+}
+
+/// Send `text` to a linked chat, through whatever the household uses for that channel.
+pub async fn send_text(
+    db: &PgPool,
+    apis: &Apis,
+    household_id: Uuid,
+    channel: &str,
+    to: &str,
+    text: &str,
+) -> Result<()> {
+    let s = settings(db, household_id).await?;
+    match channel {
+        TELEGRAM => match &s.telegram_token {
+            Some(token) => {
+                telegram::Telegram::new(&apis.telegram, token)
+                    .send_message(to, text)
+                    .await
+            }
+            None => Err(Error::Conflict("Telegram is not connected".into())),
+        },
+        WHATSAPP if s.whatsapp_mode == "bridge" => {
+            bridge_of(apis)?.send_text(household_id, to, text).await
+        }
+        WHATSAPP => match (&s.whatsapp_phone_id, &s.whatsapp_token) {
+            (Some(phone), Some(token)) => {
+                whatsapp::WhatsApp::new(&apis.whatsapp, phone, token)
+                    .send_text(to, text)
+                    .await
+            }
+            _ => Err(Error::Conflict("WhatsApp is not connected".into())),
+        },
+        _ => Err(Error::validation("unknown channel")),
+    }
 }
 
 // ---------------------------------------------------------------- linking
@@ -255,7 +415,8 @@ pub struct LinkCode {
     pub code: String,
     pub channel: String,
     pub expires_at: DateTime<Utc>,
-    /// Telegram deep link that sends the code when opened.
+    /// Opens the chat with the code typed in: a Telegram `start` link, or a `wa.me` link when the
+    /// household's WhatsApp number is known.
     pub url: Option<String>,
 }
 
@@ -301,7 +462,7 @@ pub async fn create_code(
     let s = settings(db, household_id).await?;
     let configured = match channel {
         TELEGRAM => s.telegram_token.is_some(),
-        _ => s.whatsapp_token.is_some(),
+        _ => s.whatsapp_ready(),
     };
     if !configured {
         return Err(Error::Conflict(format!(
@@ -337,13 +498,17 @@ pub async fn create_code(
         .await?
         .rows_affected();
         if inserted == 1 {
-            let url = (channel == TELEGRAM)
-                .then(|| {
-                    s.telegram_username
-                        .as_ref()
-                        .map(|u| format!("https://t.me/{u}?start={code}"))
-                })
-                .flatten();
+            let url = match channel {
+                TELEGRAM => s
+                    .telegram_username
+                    .as_ref()
+                    .map(|u| format!("https://t.me/{u}?start={code}")),
+                _ => s
+                    .whatsapp_number
+                    .as_ref()
+                    .filter(|_| s.whatsapp_ready())
+                    .map(|n| format!("https://wa.me/{n}?text=link%20{code}")),
+            };
             return Ok(LinkCode {
                 code,
                 channel: channel.into(),

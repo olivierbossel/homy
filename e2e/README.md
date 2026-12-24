@@ -15,7 +15,9 @@ E2E_WORKERS=4 pnpm e2e    # more workers (default 2: one API serves them all)
   sign-up on and AI off. A server already listening on 8790 is reused (outside CI).
 - Next to the API it runs a fake Telegram Bot API (`E2E_TELEGRAM_PORT`, 8791) and a fake IMAP
   server (`E2E_IMAP_PORT`, 8792; any user, password `app-pass`). `deliverMail()` in
-  `tests/helpers.ts` puts a message in a user's mailbox.
+  `tests/helpers.ts` puts a message in a user's mailbox. Under `/bridge` the same fake
+  answers as the WhatsApp bridge (`HOMY_WA_BRIDGE_URL`): `POST /e2e/bridge/link {household}`
+  "scans" the QR code, `GET /e2e/bridge/sent` lists what it sent.
 - Running next to another checkout: give it its own ports and database, e.g.
   `E2E_API_PORT=8890 E2E_TELEGRAM_PORT=8891 E2E_IMAP_PORT=8892 E2E_APP_URL=http://localhost:7520
   E2E_DATABASE_URL=postgres://…/homy_e2e_other`, and start the app with `vite --port 7520`.

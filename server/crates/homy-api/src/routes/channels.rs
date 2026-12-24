@@ -12,7 +12,7 @@ use homy_core::{
     Result,
     channels::{
         self, ChannelCtx, ChannelLink, ChannelStatus, LinkCode, NewLinkCode, TelegramSetup,
-        WhatsappSetup, telegram, whatsapp,
+        WhatsappPair, WhatsappSetup, bridge, bridge::WhatsappPairing, telegram, whatsapp,
     },
     households::Role,
 };
@@ -26,6 +26,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(channel_status))
         .routes(routes!(set_telegram, remove_telegram))
         .routes(routes!(set_whatsapp, remove_whatsapp))
+        .routes(routes!(pair_whatsapp, whatsapp_pairing))
         .routes(routes!(create_link_code))
         .routes(routes!(list_channel_links))
         .routes(routes!(delete_channel_link))
@@ -48,7 +49,13 @@ pub fn ctx(s: &AppState, household_id: Uuid) -> ChannelCtx {
     responses((status = 200, body = ChannelStatus)))]
 async fn channel_status(State(s): State<AppState>, a: Auth) -> Result<Json<ChannelStatus>> {
     Ok(Json(
-        channels::status(&s.db, a.household_id, a.require(Role::Admin).is_ok()).await?,
+        channels::status(
+            &s.db,
+            &s.config.channels,
+            a.household_id,
+            a.require(Role::Admin).is_ok(),
+        )
+        .await?,
     ))
 }
 
@@ -83,15 +90,40 @@ async fn set_whatsapp(
 ) -> Result<Json<ChannelStatus>> {
     a.require(Role::Admin)?;
     Ok(Json(
-        channels::set_whatsapp(&s.db, a.household_id, input).await?,
+        channels::set_whatsapp(&s.db, &s.config.channels, a.household_id, input).await?,
     ))
 }
 
 #[utoipa::path(delete, path = "/channels/whatsapp", tag = "channels", responses((status = 204)))]
 async fn remove_whatsapp(State(s): State<AppState>, a: Auth) -> Result<StatusCode> {
     a.require(Role::Admin)?;
-    channels::remove_whatsapp(&s.db, a.household_id).await?;
+    channels::remove_whatsapp(&s.db, &s.config.channels, a.household_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Link a spare phone as the household's WhatsApp, through the bridge (admins): answers a QR code
+/// to scan, or a code to type when `phone` is given. 409 when the installation has no bridge.
+#[utoipa::path(post, path = "/channels/whatsapp/pair", tag = "channels", request_body = WhatsappPair,
+    responses((status = 200, body = WhatsappPairing)))]
+async fn pair_whatsapp(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<WhatsappPair>,
+) -> Result<Json<WhatsappPairing>> {
+    a.require(Role::Admin)?;
+    Ok(Json(
+        channels::pair_whatsapp(&s.db, &s.config.channels, a.household_id, input).await?,
+    ))
+}
+
+/// Where linking the spare phone stands (admins); poll it while the QR code is shown.
+#[utoipa::path(get, path = "/channels/whatsapp/pair", tag = "channels",
+    responses((status = 200, body = WhatsappPairing)))]
+async fn whatsapp_pairing(State(s): State<AppState>, a: Auth) -> Result<Json<WhatsappPairing>> {
+    a.require(Role::Admin)?;
+    Ok(Json(
+        channels::whatsapp_pairing(&s.db, &s.config.channels, a.household_id).await?,
+    ))
 }
 
 /// A one-time code (15 minutes) to link a chat to the member.
@@ -168,6 +200,28 @@ pub async fn whatsapp_event(
         return StatusCode::BAD_REQUEST.into_response();
     };
     tokio::spawn(whatsapp::process(c, wa, event, Duration::from_secs(45)));
+    StatusCode::OK.into_response()
+}
+
+/// Messages the WhatsApp bridge forwards: signed with the shared secret, handled in the background.
+pub async fn whatsapp_bridge_event(
+    State(s): State<AppState>,
+    Path(household): Path<Uuid>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let c = ctx(&s, household);
+    let sig = headers
+        .get("x-homy-signature")
+        .and_then(|v| v.to_str().ok());
+    let b = match bridge::authenticate(&c, &body, sig).await {
+        Ok(b) => b,
+        Err(e) => return e.into_response(),
+    };
+    let Ok(msg) = serde_json::from_slice(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    tokio::spawn(bridge::process(c, b, msg, Duration::from_secs(45)));
     StatusCode::OK.into_response()
 }
 

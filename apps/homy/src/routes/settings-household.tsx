@@ -14,10 +14,11 @@ import {
   useMe,
   useMembers,
   useRemoveMember,
+  useSession,
   useSetHouseholdQuotas,
   useUpdateHousehold,
 } from "@homy/core";
-import { ChevronRight, Loader2, LogOut, Settings2, Trash2, UserPlus } from "lucide-react";
+import { ChevronRight, Copy, Loader2, LogOut, Settings2, Trash2, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -458,6 +459,8 @@ export function MembersSettings() {
                 })}
               </p>
               <CopyField value={invite.data.code} />
+              <p className="mt-3 text-sm text-muted-foreground">{t("channels.inviteHint")}</p>
+              <WelcomeMessage code={invite.data.code} />
             </div>
           )}
         </Section>
@@ -548,6 +551,30 @@ function StorageOverview() {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** What to send a new member: where to join, and how to chat with Homy afterwards. */
+function WelcomeMessage({ code }: { code: string }) {
+  const { t } = useTranslation();
+  const server = useSession((s) => s.serverUrl) || window.location.origin;
+  const text = t("channels.inviteMessage", { url: server.replace(/\/$/, ""), code });
+  return (
+    <div className="grid gap-2 rounded-2xl bg-secondary p-4 ring-1 ring-border">
+      <p className="text-sm whitespace-pre-line">{text}</p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit rounded-full"
+        onClick={async () => {
+          await navigator.clipboard.writeText(text);
+          toast.success(t("settings.copied"));
+        }}
+      >
+        <Copy /> {t("settings.copy")}
+      </Button>
     </div>
   );
 }

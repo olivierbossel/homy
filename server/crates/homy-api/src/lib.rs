@@ -12,7 +12,7 @@ pub mod worker;
 use axum::{
     Json, Router,
     http::{HeaderValue, Response, header},
-    routing::{any, get},
+    routing::{any, get, post},
 };
 use homy_core::Error;
 use state::AppState;
@@ -130,6 +130,12 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/channels/whatsapp/{household}/webhook",
             get(routes::channels::whatsapp_verify).post(routes::channels::whatsapp_event),
+        )
+        .route(
+            "/api/channels/whatsapp/{household}/bridge",
+            // Files come base64-encoded: up to 40 MB from the bridge.
+            post(routes::channels::whatsapp_bridge_event)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route(
             "/api/mailboxes/oauth/callback",

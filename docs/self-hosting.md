@@ -138,8 +138,8 @@ On a server without internet access, put the model files somewhere the server ca
 
 ## HTTPS and remote access
 
-Use HTTPS for anything reachable outside your home network. You also need it for the WhatsApp
-channel and for phones away from home. The options:
+Use HTTPS for anything reachable outside your home network. You also need it for WhatsApp's
+Business API and for phones away from home. The options:
 
 - **Built-in Caddy:** point a domain at your server, set `HOMY_DOMAIN=homy.example.org` in
   `.env`, open ports 80 and 443, and run `docker compose --profile https up -d`. Certificates
@@ -149,6 +149,43 @@ channel and for phones away from home. The options:
   (1 GB by default) for videos, or `HOMY_MAX_UPLOAD_MB` (50 MB) if you don't add videos.
 - **Without opening ports:** use Tailscale (with Tailscale Funnel for WhatsApp) or a Cloudflare
   Tunnel.
+
+## Telegram and WhatsApp
+
+Members chat with Homy from Telegram or WhatsApp: see [channels.md](channels.md) for the steps
+admins and members follow in the app. Telegram needs nothing on the server.
+
+### WhatsApp
+
+WhatsApp has two options. Meta's **Business API** needs HTTPS (above) and a Meta developer
+account, nothing on the server. The **spare phone** option, which most households find easier,
+needs the WhatsApp bridge next to Homy: a small service
+([`integrations/whatsapp-bridge`](../integrations/whatsapp-bridge/README.md)) that links a spare
+WhatsApp number as a device, the way WhatsApp Web does. One bridge serves every household of the
+installation. It is unofficial: WhatsApp may block a number it suspects of automation, so
+households should use a spare number.
+
+With Docker, add a shared secret to `.env` and start the `whatsapp` profile:
+
+```sh
+echo "HOMY_WA_BRIDGE_SECRET=$(openssl rand -hex 24)" >> .env
+docker compose --profile whatsapp up -d
+```
+
+Compose sets `HOMY_WA_BRIDGE_URL=http://whatsapp-bridge:8080` for Homy and keeps the bridge on
+the internal network. Admins then see **With a spare phone** under Household settings → Channels →
+WhatsApp.
+
+With the single binary, run the bridge with Docker or build it (`go build` in
+`integrations/whatsapp-bridge`, Go 1.26 and a C compiler), and set on both sides:
+
+| | Homy | Bridge |
+| --- | --- | --- |
+| The shared secret (16 characters or more) | `HOMY_WA_BRIDGE_SECRET` | `HOMY_WA_BRIDGE_SECRET` |
+| Where the other one listens | `HOMY_WA_BRIDGE_URL=http://127.0.0.1:8080` | `HOMY_URL=http://127.0.0.1:8787` |
+
+Keep the bridge off the internet: only Homy calls it. Its data folder (`/data` in the container)
+holds the linked devices' keys: back it up like a secret, or households link their phone again.
 
 ## Apps
 
@@ -437,6 +474,7 @@ Each release is tested against databases made by every earlier release.
 | `HOMY_STORAGE_ROOTS` | none | Comma-separated folders on the server that admins may connect as storages. |
 | `HOMY_TELEGRAM_API` | `https://api.telegram.org` | Telegram Bot API server. |
 | `HOMY_WHATSAPP_API` | `https://graph.facebook.com/v21.0` | WhatsApp Graph API. |
+| `HOMY_WA_BRIDGE_URL`, `HOMY_WA_BRIDGE_SECRET` | none | The WhatsApp bridge, for WhatsApp with a spare phone (see [WhatsApp](#whatsapp)). |
 | `RUST_LOG` | `info` | Log level. |
 
 ## Troubleshooting
