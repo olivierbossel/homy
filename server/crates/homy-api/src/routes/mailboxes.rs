@@ -25,9 +25,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[utoipa::path(get, path = "/mailboxes", tag = "mailboxes",
     responses((status = 200, body = Mailboxes)))]
 async fn list_mailboxes(State(s): State<AppState>, a: Auth) -> Result<Json<Mailboxes>> {
-    Ok(Json(
-        mailboxes::list(&s.db, &a).await?,
-    ))
+    Ok(Json(mailboxes::list(&s.db, &a).await?))
 }
 
 /// Change what an address monitors, its folder or password, or pause it.

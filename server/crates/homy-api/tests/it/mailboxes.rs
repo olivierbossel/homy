@@ -319,20 +319,43 @@ async fn addresses_are_added_only_as_connected_accounts(db: PgPool) {
         "POST",
         "/api/mailboxes",
         Some(&t),
-        Some(json!({"address": "me@example.com", "host": "127.0.0.1", "port": imap.port,
-                    "tls": false, "password": "pw"})),
+        Some(
+            json!({"address": "me@example.com", "host": "127.0.0.1", "port": imap.port,
+                    "tls": false, "password": "pw"}),
+        ),
     )
     .await;
     assert_eq!(r.status, 405, "{:?}", r.json);
-    let r = send(&app, "POST", "/api/mailboxes/oauth/google", Some(&t), Some(json!({}))).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/mailboxes/oauth/google",
+        Some(&t),
+        Some(json!({})),
+    )
+    .await;
     assert_eq!(r.status, 404, "{:?}", r.json);
     let r = send(&app, "GET", "/api/instance/mail-sign-in", Some(&t), None).await;
     assert_eq!(r.status, 404, "{:?}", r.json);
 
     let id = connect(&app, &t, &imap, json!([]), 0).await;
-    let r = send(&app, "DELETE", &format!("/api/mailboxes/{id}"), Some(&t), None).await;
+    let r = send(
+        &app,
+        "DELETE",
+        &format!("/api/mailboxes/{id}"),
+        Some(&t),
+        None,
+    )
+    .await;
     assert_eq!(r.status, 405, "{:?}", r.json);
-    let r = send(&app, "POST", &format!("/api/mailboxes/{id}/check"), Some(&t), None).await;
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/mailboxes/{id}/check"),
+        Some(&t),
+        None,
+    )
+    .await;
     assert_eq!(r.status, 404, "{:?}", r.json);
     let r = send(&app, "GET", "/api/mailboxes", Some(&t), None).await;
     assert_eq!(r.json["mailboxes"][0]["id"], id.as_str());

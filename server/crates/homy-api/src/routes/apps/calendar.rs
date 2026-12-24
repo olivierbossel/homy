@@ -16,8 +16,8 @@ use homy_core::{
         meetings::{self, CalendarSettings, MeetingLink, MeetingOption, NewMeeting},
         profiles,
         providers::{
-            self, Account, AddRemoteCalendar, Availability, NewIcsCalendar,
-            OAuthStart, RemoteCalendarEntry,
+            self, Account, AddRemoteCalendar, Availability, NewIcsCalendar, OAuthStart,
+            RemoteCalendarEntry,
         },
         scheduling::{self, Answer},
     },
