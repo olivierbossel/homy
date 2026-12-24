@@ -288,12 +288,12 @@ that are off.
 
 ### Requirement: Member Photos preferences
 Each member SHALL have their own Photos preferences, kept across devices: thumbnail size (small,
-medium, large), grouping (day, month, year), oldest first, the view the page opens on (all, mine,
-family), hiding screenshots and documents, details shown in the viewer, when Live Photos move
-(hover, press, never), videos with sound, download format (original or compatible), slideshow
-seconds (2 to 30) and videos, their default space and album for uploads, On this day, a digest
-line for new Family photos, and hidden people. A member's default space SHALL win over their
-general default space, which wins over the household's Photos default.
+medium, large), grouping (day, month, year), oldest first, hiding screenshots and documents,
+details shown in the viewer, when Live Photos move (hover, press, never), videos with sound,
+download format (original or compatible), slideshow seconds (2 to 30) and videos, their default
+space and album for uploads, On this day, a digest line for new Family photos, and hidden people.
+Which spaces the page shows SHALL be the member's space lens. A member's default space SHALL win
+over their general default space, which wins over the household's Photos default.
 
 #### Scenario: Invalid slideshow
 - **WHEN** a member sets a slideshow to 1 second
