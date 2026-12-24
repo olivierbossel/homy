@@ -69,6 +69,12 @@ toolchains (Rust stable, Node, pnpm) and the Postgres/pgvector image.
   the update to the other sessions and merge it quickly to keep their rebases small.
 
 ## Workflow
+- **One worktree per agent session.** Each session works in its own worktree
+  (`.claude/worktrees/<name>`, on its own branch made from `main`) and commits there. No session
+  owns `main` or works in the main checkout: never edit files there, never leave uncommitted work
+  in it. Once the work is committed and tested, rebase the branch on `main` (retest if `main`
+  moved) and fast-forward `main` to it from the main checkout: `git merge --ff-only <branch>`.
+  Then remove the worktree and its branch (see Disk hygiene).
 - Each feature is an openspec change (`openspec/changes/<id>`): proposal, design, specs, tasks.
   Implement, run `openspec validate --strict <id>`, commit (conventional commit), then
   `openspec archive <id> -y`.
