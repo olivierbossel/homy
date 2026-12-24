@@ -23,6 +23,7 @@
     "clean": "node scripts/clean.mjs",
     "clean:check": "node scripts/clean.mjs --check",
     "clean:all": "node scripts/clean.mjs --all",
+    "deps:check": "node scripts/deps.mjs",
     "gen:api": "pnpm --filter @homy/api-client gen",
     "server": "node scripts/clean.mjs --auto && cargo run --manifest-path server/Cargo.toml -p homy-api",
     "server:test": "node scripts/clean.mjs --auto && cargo test --manifest-path server/Cargo.toml",

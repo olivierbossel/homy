@@ -48,6 +48,26 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
   volume, `TODO.md`, uncommitted work. Drop throwaway test databases (`homy_*_check`) when done.
 - Keep screenshots, logs and scratch files in the session scratchpad, not in the repo.
 
+## Dependencies
+Keep the platform up to date: npm packages, Rust crates (server and `apps/homy/src-tauri`),
+toolchains (Rust stable, Node, pnpm) and the Postgres/pgvector image.
+- Check at least once a week. At the start of a session, run
+  `git log -1 --grep '^chore(deps)' --format=%cr`; if the last dependency commit is older than
+  7 days (or there is none), run `pnpm deps:check` (reports only: outdated packages, newer major
+  versions of direct crates, `pnpm audit` and `cargo audit` advisories) and act on it before
+  other work, or tell the user why not.
+- Security advisories first, as soon as they show: update the crate or package, or its parent
+  when it comes in transitively; when no fix exists, say so to the user.
+- Patch and minor updates: all together (`pnpm update -r`, `cargo update` in each Cargo
+  workspace), one `chore(deps): …` commit once lint, typecheck, unit, server and e2e tests pass.
+- Major versions: one dependency (or one family, e.g. utoipa + utoipa-axum) per commit, after
+  reading its changelog and migration guide; adapt the code and tests in the same commit. When
+  a major needs a redesign or a real product trade-off, propose it to the user instead.
+- Pin nothing without a reason; when a version must be held back, note why in the commit
+  message so the next check doesn't retry it blindly.
+- Work in a worktree: lockfiles (`pnpm-lock.yaml`, `Cargo.lock`) are shared files, so announce
+  the update to the other sessions and merge it quickly to keep their rebases small.
+
 ## Workflow
 - Each feature is an openspec change (`openspec/changes/<id>`): proposal, design, specs, tasks.
   Implement, run `openspec validate --strict <id>`, commit (conventional commit), then
