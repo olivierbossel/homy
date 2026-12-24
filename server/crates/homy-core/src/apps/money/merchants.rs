@@ -502,7 +502,7 @@ pub async fn list(
         visible_having(2, 4)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .bind(q)
     .bind(apps.contains(AppId::Documents))
     .fetch_all(db)

@@ -1011,6 +1011,7 @@ export const fr: Messages = {
     hiddenNote_one: "{{count}} espace masqué",
     hiddenNote_other: "{{count}} espaces masqués",
     spaceOf: "Espace de {{name}}",
+    lensUnavailable: "Ce serveur ne peut pas encore masquer des espaces : mettez-le à jour pour choisir ce qui s’affiche.",
   },
   apps: {
     settingsLink: "Réglages de {{app}}",

@@ -10,6 +10,7 @@ import {
   useExportVcard,
   useImportVcard,
   useMoveContact,
+  useShownSpaceIds,
   useUpdateContact,
 } from "@homy/core";
 import {
@@ -107,7 +108,8 @@ export function ContactsPage() {
   const bookOf = (c: Contact) => books.find((b) => b.id === c.address_book_id);
   const onlyBook = books.find((b) => b.id === only);
   const settingsBook = books.find((b) => b.id === settings?.id) ?? null;
-  const manyBooks = books.filter((b) => !b.hidden).length > 1;
+  const shownSpaces = useShownSpaceIds();
+  const manyBooks = books.filter((b) => !b.hidden && shownSpaces.has(b.space_id)).length > 1;
   const groups = useMemo(
     () => [...new Set((all.data ?? []).flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b)),
     [all.data],

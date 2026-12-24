@@ -674,7 +674,7 @@ pub async fn suggestions(
     ))
     .bind(household_id)
     .bind(since)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
 

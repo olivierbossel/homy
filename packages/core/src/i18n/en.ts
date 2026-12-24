@@ -977,6 +977,7 @@ export const en = {
     hiddenNote_one: "{{count}} space hidden",
     hiddenNote_other: "{{count}} spaces hidden",
     spaceOf: "{{name}}’s space",
+    lensUnavailable: "This server can’t hide spaces yet: update it to choose what shows.",
   },
   apps: {
     settingsLink: "{{app}} settings",

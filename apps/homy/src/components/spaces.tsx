@@ -124,7 +124,8 @@ function useLensSummary(): string {
  */
 function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "start" | "end" }) {
   const { t } = useTranslation();
-  const lens = useSpaceLens();
+  const lens = useSpaceLens((e) => toast.error(errorMessage(e, t)));
+  const off = lens.unavailable;
   const name = useSpaceName();
   const [space] = useViewSpace();
   const of = useSpaceOf();
@@ -144,7 +145,7 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
           <DropdownMenuLabel className="grid gap-0.5">
             <span>{t("spaces.lens")}</span>
             <span className="text-xs font-normal text-muted-foreground">
-              {t("spaces.lensHint")}
+              {t(off ? "spaces.lensUnavailable" : "spaces.lensHint")}
             </span>
           </DropdownMenuLabel>
           {lens.spaces.map((s) => {
@@ -153,7 +154,7 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
               <DropdownMenuCheckboxItem
                 key={s.id}
                 checked={shown}
-                disabled={shown && lens.shown.length === 1}
+                disabled={off || (shown && lens.shown.length === 1)}
                 // Keep the menu open to pick several.
                 onSelect={(e) => e.preventDefault()}
                 onCheckedChange={() => lens.toggle(s.id)}
@@ -169,7 +170,7 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
           })}
           <DropdownMenuSeparator />
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger className="gap-2">
+            <DropdownMenuSubTrigger className="gap-2" disabled={off}>
               <Star className="size-4 text-muted-foreground" aria-hidden />
               <span className="grid min-w-0 flex-1">
                 <span>{t("spaces.focus")}</span>

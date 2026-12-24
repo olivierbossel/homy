@@ -303,3 +303,82 @@ async fn the_assistant_lists_only_the_shown_spaces(db: PgPool) {
     let text = tool(&app, &mom, "list_bills", json!({})).await;
     assert!(!text.contains("Notary"), "{text}");
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn hiding_family_hides_its_calendars_bills_and_contacts(db: PgPool) {
+    let app = test_app(db);
+    let (mom, _dad, parents) = parents(&app).await;
+    let spaces = send(&app, "GET", "/api/spaces", Some(&mom), None)
+        .await
+        .json;
+    let family = space_id(&spaces, "family");
+    for (title, space) in [("School play", "family"), ("Date night", parents.as_str())] {
+        let r = send(
+            &app,
+            "POST",
+            "/api/events",
+            Some(&mom),
+            Some(json!({"title": title, "starts_at": "2026-12-18T18:00:00Z",
+                        "ends_at": "2026-12-18T20:00:00Z", "tz": "Europe/Zurich",
+                        "space": space})),
+        )
+        .await;
+        assert_eq!(r.status, 201, "{:?}", r.json);
+    }
+    let r = send(
+        &app,
+        "POST",
+        "/api/invoices",
+        Some(&mom),
+        Some(
+            json!({"payee": "Electricity", "amount_minor": 12000, "currency": "CHF",
+                    "due_date": "2026-12-20", "space": "family"}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let r = send(
+        &app,
+        "POST",
+        "/api/contacts",
+        Some(&mom),
+        Some(json!({"name": "Plumber Rossi"})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_eq!(r.json["space_id"], json!(family), "{:?}", r.json);
+    let events = "/api/events?from=2026-12-01&to=2026-12-31";
+
+    let r = send(&app, "GET", events, Some(&mom), None).await;
+    let all = r.json.to_string();
+    assert!(
+        all.contains("School play") && all.contains("Electricity"),
+        "{all}"
+    );
+
+    set_view(&app, &mom, json!({"hidden": [family], "focus": null})).await;
+    let shown = send(&app, "GET", events, Some(&mom), None)
+        .await
+        .json
+        .to_string();
+    assert!(!shown.contains("School play"), "{shown}");
+    assert!(!shown.contains("Electricity"), "{shown}");
+    assert!(shown.contains("Date night"), "{shown}");
+    let contacts = send(&app, "GET", "/api/contacts", Some(&mom), None).await;
+    assert!(
+        !contacts.json.to_string().contains("Plumber Rossi"),
+        "{:?}",
+        contacts.json
+    );
+
+    // Asking for the Family space by name still lists it.
+    let r = send(
+        &app,
+        "GET",
+        &format!("{events}&space=family"),
+        Some(&mom),
+        None,
+    )
+    .await;
+    assert!(r.json.to_string().contains("School play"), "{:?}", r.json);
+}

@@ -158,6 +158,57 @@ test("hiding a space takes it out of every app, and a reader only looks", async 
   await expect(dadPage.getByText("You can only look at this space’s budget.")).toBeVisible();
 });
 
+test("hiding Family hides its calendars, events, address books and contacts", async ({
+  browser,
+}) => {
+  const { owner: mom } = await household([{ name: "Marc Keller" }]);
+  const now = new Date();
+  const noon = (day: number) => new Date(now.getFullYear(), now.getMonth(), day, 12);
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  for (const [title, space, day] of [
+    ["School play", "family", 15],
+    ["Dentist", "mine", 16],
+  ] as const) {
+    const r = await api("POST", "/api/events", mom.token, {
+      title,
+      starts_at: noon(day).toISOString(),
+      ends_at: new Date(noon(day).getTime() + 3600_000).toISOString(),
+      tz,
+      space,
+    });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+  }
+  const contact = await api("POST", "/api/contacts", mom.token, { name: "Plumber Rossi" });
+  expect(contact.status, JSON.stringify(contact.json)).toBe(201);
+  const calendarRow = (page: Page, name: string) =>
+    page.getByTestId("calendar-row").filter({ hasText: new RegExp(`^${name}`) });
+  // The month grid's day cells, by their full date ("Tuesday, December 15, 2026").
+  const day = (page: Page, n: number) =>
+    page.getByRole("button", { name: noon(n).toLocaleDateString("en", { dateStyle: "full" }) });
+  const bookRow = (page: Page, name: string) =>
+    page.getByTestId("book-row").filter({ hasText: new RegExp(`^${name}`) });
+
+  const page = await signedIn(browser, mom);
+  await page.goto("/calendar");
+  await expect(calendarRow(page, "Family")).toBeVisible();
+  await expect(day(page, 15)).toContainText("School play");
+
+  await toggleSpace(page, "Family");
+  await expect(calendarRow(page, "Family")).toHaveCount(0);
+  await expect(day(page, 15)).not.toContainText("School play");
+  await expect(day(page, 16)).toContainText("Dentist");
+
+  await page.goto("/contacts");
+  await expect(bookRow(page, "Family")).toHaveCount(0);
+  await expect(page.getByText("Plumber Rossi")).toHaveCount(0);
+
+  // Showing every space brings them back.
+  await toggleSpace(page, "Family");
+  await expect(page.getByText("Plumber Rossi").first()).toBeVisible();
+  await page.goto("/calendar");
+  await expect(calendarRow(page, "Family")).toBeVisible();
+});
+
 test("new items go to the focus space", async ({ browser }) => {
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const [dad] = members;
@@ -212,8 +263,10 @@ test("on a phone the lens is in the More sheet @mobile", async ({ browser }) => 
   await page.getByRole("button", { name: "More" }).click();
   await toggleSpace(page, "Parents");
   await expect(lens(page)).toHaveText(/2 spaces/);
-  const view = (await api("GET", "/api/spaces/view", mom.token)).json;
-  expect(view.hidden).toHaveLength(1);
+  // Saved on the server (the menu shows the change before the save ends).
+  await expect
+    .poll(async () => (await api("GET", "/api/spaces/view", mom.token)).json.hidden.length)
+    .toBe(1);
 });
 
 test("a space is created up front in Settings", async ({ browser }) => {

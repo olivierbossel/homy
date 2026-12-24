@@ -237,7 +237,14 @@ export function useSetSpaceView() {
   return useMutation({
     mutationFn: async (view: SpaceView) =>
       unwrap(await api.PUT("/api/spaces/view", { body: view })),
-    onMutate: (view) => qc.setQueryData(keys.spaceView(hid), view),
+    // Show the change at once, and put the last saved lens back if the server refuses it.
+    onMutate: async (view) => {
+      await qc.cancelQueries({ queryKey: keys.spaceView(hid) });
+      const previous = qc.getQueryData<SpaceView>(keys.spaceView(hid));
+      qc.setQueryData(keys.spaceView(hid), view);
+      return { previous };
+    },
+    onError: (_e, _view, ctx) => qc.setQueryData(keys.spaceView(hid), ctx?.previous),
     onSettled: () => qc.invalidateQueries(),
   });
 }
@@ -259,19 +266,23 @@ export function lensOf<S extends { id: string }>(
 
 /**
  * The lens as a member sees it: the shown spaces (never none), whether some are hidden, and the
- * changes the selector makes.
+ * changes the selector makes. `unavailable` when the server can't keep a lens (an older server):
+ * everything shows and nothing can be changed. `onError` hears about a change the server refused
+ * (the lens is then back to what was saved).
  */
-export function useSpaceLens() {
+export function useSpaceLens(onError?: (error: unknown) => void) {
   const spaces = useSpaces().data ?? [];
-  const view = useSpaceView().data ?? { hidden: [], focus: null };
+  const saved = useSpaceView();
+  const view = saved.data ?? { hidden: [], focus: null };
   const save = useSetSpaceView();
   const { shown, hidden, focus } = lensOf(spaces, view);
-  const write = save.mutate;
+  const write = (next: SpaceView) => save.mutate(next, { onError });
   return {
     spaces,
     shown,
     hidden,
     focus,
+    unavailable: saved.isError && !saved.data,
     /** Show or hide one space; the last shown space stays shown. */
     toggle: (id: string) => {
       const next = hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id];

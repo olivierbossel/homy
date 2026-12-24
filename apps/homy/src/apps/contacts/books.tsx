@@ -9,6 +9,7 @@ import {
   useCreateAddressBook,
   useDeleteAddressBook,
   useOwnership,
+  useShownSpaceIds,
   useSpaceOf,
   useSpaceWord,
   useUpdateAddressBook,
@@ -86,8 +87,11 @@ export function BookList(actions: BookActions) {
   const books = useAddressBooks();
   const [creating, setCreating] = useState(false);
   const own = useOwnership();
-  const family = (books.data ?? []).filter((b) => own(b.space_id) === "family");
-  const mine = (books.data ?? []).filter((b) => own(b.space_id) !== "family");
+  // Books of spaces the lens hides stay out of the panel (settings and pickers still list them).
+  const shownSpaces = useShownSpaceIds();
+  const shown = (books.data ?? []).filter((b) => shownSpaces.has(b.space_id));
+  const family = shown.filter((b) => own(b.space_id) === "family");
+  const mine = shown.filter((b) => own(b.space_id) !== "family");
 
   return (
     <section className="panel grid gap-3 p-4 sm:p-6 lg:self-start" aria-labelledby="book-list">

@@ -260,7 +260,7 @@ pub async fn forecast(db: &PgPool, v: &Viewer, today: NaiveDate) -> Result<Forec
     ))
     .bind(hid)
     .bind(until)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     for b in &bills {
@@ -529,7 +529,7 @@ pub async fn alerts(
             visible_accounts(2)
         ))
         .bind(hid)
-        .bind(v.bind())
+        .bind(v.bind_list())
         .bind(start)
         .bind(start - Months::new(3))
         .bind(&cur)
@@ -569,7 +569,7 @@ pub async fn alerts(
             visible_accounts(2)
         ))
         .bind(hid)
-        .bind(v.bind())
+        .bind(v.bind_list())
         .bind(today - Days::new(100))
         .bind(today - Days::new(40))
         .fetch_all(db)
@@ -611,7 +611,7 @@ pub async fn alerts(
             visible_accounts(2)
         ))
         .bind(hid)
-        .bind(v.bind())
+        .bind(v.bind_list())
         .bind(today - Days::new(200))
         .fetch_all(db)
         .await?;
@@ -663,7 +663,7 @@ pub async fn alerts(
             visible_accounts(2)
         ))
         .bind(hid)
-        .bind(v.bind())
+        .bind(v.bind_list())
         .bind(today - Days::new(30))
         .fetch_all(db)
         .await?;
@@ -694,7 +694,7 @@ pub async fn alerts(
             visible_accounts(2)
         ))
         .bind(hid)
-        .bind(v.bind())
+        .bind(v.bind_list())
         .bind(s.large_minor)
         .bind(today - Days::new(14))
         .fetch_all(db)

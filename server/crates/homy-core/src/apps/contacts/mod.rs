@@ -1289,7 +1289,7 @@ pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<ContactDuplicates
         Viewer::sql("c.space_id", 2)
     ))
     .bind(v.household_id)
-    .bind(v.bind())
+    .bind(v.bind_list())
     .fetch_all(db)
     .await?;
     // Union-find over the pairs.
