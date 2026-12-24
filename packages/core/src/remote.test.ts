@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   caddyConfig,
   connectRemote,
+  hostOf,
   isPairingCode,
   nginxConfig,
   type RemoteAdapter,
@@ -38,6 +39,11 @@ describe("remote access", () => {
     expect(isPairingCode("homy.example.org")).toBe(false);
     expect(isPairingCode("https://homy.example.org")).toBe(false);
     expect(isPairingCode("homy")).toBe(false);
+  });
+
+  it("names hosts without the trailing dot of a fully qualified name", () => {
+    expect(hostOf("https://use1-1.relay.n0.iroh.link./")).toBe("use1-1.relay.n0.iroh.link");
+    expect(hostOf("https://homy.example.org:8443")).toBe("homy.example.org:8443");
   });
 
   it("writes an nginx site for the domain", () => {

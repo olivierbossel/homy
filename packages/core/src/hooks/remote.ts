@@ -111,7 +111,8 @@ export function useRememberRemote(canTunnel: boolean) {
 /** The host of an address (`homy.example.org`). */
 export function hostOf(url: string): string {
   try {
-    return new URL(url).host;
+    // Relay addresses are fully qualified (`relay.example.org.`).
+    return new URL(url).host.replace(/\.$/, "");
   } catch {
     return url;
   }

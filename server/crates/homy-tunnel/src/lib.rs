@@ -112,9 +112,20 @@ pub fn direct_addrs(endpoint: &Endpoint) -> Vec<SocketAddr> {
     endpoint.addr().ip_addrs().copied().collect()
 }
 
-/// The pairing code of `endpoint`, with its current relay and addresses.
+/// The pairing code of `endpoint`. With a relay, only its id and relay: apps find the direct
+/// addresses through it, and the code stays short enough for a readable QR code (a server often
+/// has a dozen addresses, from Docker and VPN interfaces). Without one, its direct addresses.
 pub fn ticket(endpoint: &Endpoint) -> Ticket {
-    Ticket(endpoint.addr())
+    let addr = endpoint.addr();
+    let relays: Vec<_> = addr.relay_urls().cloned().collect();
+    if relays.is_empty() {
+        return Ticket(addr);
+    }
+    Ticket(
+        relays
+            .into_iter()
+            .fold(EndpointAddr::new(addr.id), EndpointAddr::with_relay_url),
+    )
 }
 
 /// What an app needs to reach the server: its id, and the relay and addresses it last had.
