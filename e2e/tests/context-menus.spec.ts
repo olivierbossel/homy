@@ -161,11 +161,8 @@ test("files: right click a photo to compress it or show it in Photos", async ({ 
 
   const page = await signedIn(browser, owner);
   await page.goto(`/files?path=shared/Photos/${now.getUTCFullYear()}/${month}`);
-  const row = page
-    .getByTestId("files-list")
-    .getByRole("listitem")
-    .filter({ hasText: "garden.png" });
-  await row.click({ button: "right" });
+  const pane = page.getByTestId("files-pane-1");
+  await pane.getByRole("option", { name: /^garden\.png/ }).click({ button: "right" });
   await menu(page).getByRole("menuitem", { name: "Compress" }).click();
   await page.getByRole("button", { name: "Compress and replace" }).click();
   await expect
@@ -176,10 +173,19 @@ test("files: right click a photo to compress it or show it in Photos", async ({ 
 
   // The compressed photo is a JPEG now.
   await page.reload();
-  await expect(page.getByRole("button", { name: /^garden\.jpg/ })).toBeVisible();
+  await expect(pane.getByRole("option", { name: /^garden\.jpg/ })).toBeVisible();
 
-  // Keyboard users get the same actions from the row's "…" button.
-  await page.getByRole("button", { name: "Actions for garden.jpg" }).click();
+  // Keyboard users get the same actions from the pane's "…" button, for the selection.
+  await pane.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(pane.getByRole("option", { name: /^garden\.jpg/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page
+    .getByRole("region", { name: "First pane" })
+    .getByRole("button", { name: "1 selected" })
+    .click();
   await page.getByRole("menuitem", { name: "Show in Photos" }).click();
   await expect(page).toHaveURL(/\/photos/);
   await expect(page.getByRole("dialog")).toBeVisible();

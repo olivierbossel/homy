@@ -14,10 +14,15 @@ async fn upload(
     space: &str,
 ) -> Value {
     let b = "homyboundary";
+    let ct = if name.ends_with(".png") {
+        "image/png"
+    } else {
+        "text/plain"
+    };
     let mut body = format!(
         "--{b}\r\nContent-Disposition: form-data; name=\"space\"\r\n\r\n{space}\r\n\
          --{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\
-         Content-Type: text/plain\r\n\r\n"
+         Content-Type: {ct}\r\n\r\n"
     )
     .into_bytes();
     body.extend_from_slice(bytes);
@@ -292,4 +297,139 @@ async fn zip_decrypts_encrypted_files(db: PgPool) {
             b"top secret".to_vec()
         )]
     );
+}
+
+fn png() -> Vec<u8> {
+    use image::{ImageBuffer, ImageEncoder, Rgb};
+    let img: ImageBuffer<Rgb<u8>, _> = ImageBuffer::from_pixel(64, 48, Rgb([40, 120, 200]));
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out)
+        .write_image(&img, 64, 48, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    out
+}
+
+async fn post_raw(app: &Router, token: &str, uri: &str, body: Value) -> (u16, String, Vec<u8>) {
+    let req = Request::post(uri)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    send_raw(app, req).await
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn folders_say_what_they_are_and_who_may_change_them(db: PgPool) {
+    let app = test_app(db);
+    let mom = owner(&app).await;
+    let inv = send(
+        &app,
+        "POST",
+        "/api/households/current/invites",
+        Some(&mom),
+        Some(json!({"role": "member"})),
+    )
+    .await;
+    let r = register(&app, "dad@example.com", inv.json["code"].as_str()).await;
+    let dad = r.json["token"].as_str().unwrap().to_string();
+    let dad_id = r.json["user"]["id"].as_str().unwrap().to_string();
+
+    // A space Mom edits and Dad only reads.
+    let r = send(
+        &app,
+        "POST",
+        "/api/spaces",
+        Some(&mom),
+        Some(json!({"name": "Parents", "members": [{"user_id": dad_id, "role": "read"}]})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let parents = r.json["id"].as_str().unwrap().to_string();
+    upload(&app, &mom, "/api/documents", "will.txt", b"the will", &parents).await;
+    upload(&app, &mom, "/api/documents", "plan.png", &png(), "mine").await;
+
+    let r = send(&app, "GET", "/api/files/tree", Some(&dad), None).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let spaces = r.json["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "spaces")
+        .expect("the shared spaces");
+    assert_eq!(spaces["kind"], "spaces");
+    assert_eq!(spaces["can_edit"], false);
+
+    // A shared space opens (its folder is two segments: spaces/Parents).
+    let r = send(&app, "GET", "/api/files/tree?path=spaces", Some(&dad), None).await;
+    assert_eq!(names(&r.json, "folders"), vec!["Parents"]);
+    assert_eq!(r.json["folders"][0]["kind"], "space");
+    assert_eq!(r.json["folders"][0]["can_edit"], false);
+    let docs = "/api/files/tree?path=spaces/Parents/Documents";
+    let r = send(&app, "GET", docs, Some(&dad), None).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(names(&r.json, "files"), vec!["will.txt"]);
+    assert_eq!(r.json["files"][0]["can_edit"], false);
+    assert_eq!(r.json["files"][0]["has_thumb"], false);
+    assert!(r.json["files"][0]["modified_at"].is_string());
+    let r = send(&app, "GET", docs, Some(&mom), None).await;
+    assert_eq!(r.json["files"][0]["can_edit"], true);
+    let r = send(&app, "GET", "/api/files/tree?path=spaces/Parents", Some(&mom), None).await;
+    assert_eq!(r.json["folders"][0]["kind"], "app");
+
+    // An image that isn't a photo gets a thumbnail; a text file and someone else's file don't.
+    let me = send(&app, "GET", "/api/me", Some(&mom), None).await;
+    let mine = me.json["user"]["name"].as_str().unwrap().to_string();
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/files/tree?path={}/Documents", urlencoding(&mine)),
+        Some(&mom),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let plan = r.json["files"][0].clone();
+    assert_eq!(plan["has_thumb"], true);
+    let thumb = format!("/api/files/{}/thumbnail", plan["id"].as_str().unwrap());
+    let (status, ct, bytes) = get_raw(&app, &mom, &thumb).await;
+    assert_eq!(status, 200);
+    assert_eq!(ct, "image/jpeg");
+    assert!(bytes.starts_with(&[0xFF, 0xD8]));
+    let (status, _, _) = get_raw(&app, &dad, &thumb).await;
+    assert_eq!(status, 404);
+
+    // Several items as one ZIP, each starting at its own name.
+    let (status, _, bytes) = post_raw(
+        &app,
+        &mom,
+        "/api/files/zip",
+        json!({"paths": ["spaces/Parents/Documents", format!("{mine}/Documents/plan.png")]}),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let entries: Vec<String> = zip_entries(&bytes).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(entries, vec!["Documents/will.txt", "plan.png"]);
+    // Nothing Dad can't see, and not the top.
+    let (status, _, _) = post_raw(
+        &app,
+        &dad,
+        "/api/files/zip",
+        json!({"paths": [format!("{mine}/Documents/plan.png")]}),
+    )
+    .await;
+    assert_eq!(status, 404);
+    let (status, _, _) = post_raw(&app, &mom, "/api/files/zip", json!({"paths": [""]})).await;
+    assert_eq!(status, 400);
+}
+
+fn urlencoding(s: &str) -> String {
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
 }

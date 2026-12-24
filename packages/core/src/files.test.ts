@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import {
+  type FilesTree,
+  filesItems,
+  filesPathChain,
+  filesSelect,
+  filesType,
+  parentFilesPath,
+} from "./hooks/files";
+
+const folder = (name: string, bytes: number, modified: string) => ({
+  name,
+  path: `shared/Photos/${name}`,
+  kind: "date" as const,
+  can_edit: true,
+  modified_at: modified,
+  files: 1,
+  bytes,
+  encrypted: false,
+  storages: [null],
+});
+const file = (name: string, size: number, modified: string, mime = "image/jpeg") => ({
+  id: name,
+  item_id: name,
+  name,
+  path: `shared/Photos/${name}`,
+  size,
+  mime,
+  encrypted: false,
+  storage: null,
+  kind: "photo" as const,
+  created_at: modified,
+  modified_at: modified,
+  has_thumb: true,
+  can_edit: true,
+});
+const tree: FilesTree = {
+  path: "shared/Photos",
+  total_files: 4,
+  total_bytes: 40,
+  // Newest year first, as the server sends them.
+  folders: [folder("2026", 5, "2026-01-01T00:00:00Z"), folder("2025", 30, "2025-01-01T00:00:00Z")],
+  files: [file("b10.jpg", 1, "2026-03-01T00:00:00Z"), file("b9.jpg", 4, "2026-02-01T00:00:00Z")],
+};
+
+describe("files paths", () => {
+  it("walks up and down", () => {
+    expect(parentFilesPath("a/b/c")).toBe("a/b");
+    expect(parentFilesPath("a")).toBe("");
+    expect(filesPathChain("a/b")).toEqual(["", "a", "a/b"]);
+    expect(filesPathChain("")).toEqual([""]);
+  });
+});
+
+describe("files order", () => {
+  it("keeps the server's folder order by name and sorts files naturally", () => {
+    const names = filesItems(tree, { key: "name", desc: false }).map((i) => i.name);
+    expect(names).toEqual(["2026", "2025", "b9.jpg", "b10.jpg"]);
+  });
+  it("sorts by size and date, folders first", () => {
+    expect(filesItems(tree, { key: "size", desc: true }).map((i) => i.name)).toEqual([
+      "2025",
+      "2026",
+      "b9.jpg",
+      "b10.jpg",
+    ]);
+    expect(filesItems(tree, { key: "modified", desc: false }).map((i) => i.name)).toEqual([
+      "2025",
+      "2026",
+      "b9.jpg",
+      "b10.jpg",
+    ]);
+  });
+});
+
+describe("files selection", () => {
+  const order = ["a", "b", "c", "d"];
+  it("selects one, toggles and ranges", () => {
+    let s = filesSelect(order, [], null, "b", "only");
+    expect(s).toEqual({ selected: ["b"], anchor: "b" });
+    s = filesSelect(order, s.selected, s.anchor, "d", "range");
+    expect(s.selected).toEqual(["b", "c", "d"]);
+    s = filesSelect(order, s.selected, s.anchor, "c", "toggle");
+    expect(s.selected).toEqual(["b", "d"]);
+    s = filesSelect(order, s.selected, "d", "a", "range");
+    expect(s.selected).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("files types", () => {
+  it("knows common kinds", () => {
+    expect(filesType("text/plain", "notes.txt")).toBe("text");
+    expect(filesType("application/octet-stream", "budget.xlsx")).toBe("spreadsheet");
+    expect(filesType("application/zip", "a.zip")).toBe("archive");
+    expect(filesType("application/octet-stream", "data.csv")).toBe("text");
+    expect(filesType("video/quicktime", "a.mov")).toBe("video");
+    expect(filesType("application/pdf", "a")).toBe("pdf");
+  });
+});

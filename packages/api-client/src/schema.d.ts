@@ -2114,7 +2114,11 @@ export interface paths {
          */
         get: operations["files_zip"];
         put?: never;
-        post?: never;
+        /**
+         * Several files and folders as one ZIP, streamed. Entry names start at each item's own name.
+         *     One item is named after itself; several after the folder of the first.
+         */
+        post: operations["files_zip_selection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2130,6 +2134,26 @@ export interface paths {
         };
         /** One file of the Files view. */
         get: operations["files_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/{id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A small JPEG of a file: a photo's thumbnail (a video's poster), or an image scaled down.
+         *     404 when there is none (yet): the app shows an icon instead.
+         */
+        get: operations["files_thumbnail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6774,6 +6798,11 @@ export interface components {
             space_id: string;
         };
         /**
+         * @description What a folder of the tree stands for.
+         * @enum {string}
+         */
+        FolderKind: "spaces" | "space" | "app" | "album" | "date" | "folder";
+        /**
          * @description Folder names are in this language.
          * @enum {string}
          */
@@ -9721,7 +9750,13 @@ export interface components {
             total_files: number;
         };
         TreeFile: {
+            /** @description The viewer may change it. */
+            can_edit: boolean;
+            /** Format: date-time */
+            created_at: string;
             encrypted: boolean;
+            /** @description `/files/{id}/thumbnail` has an image for it. */
+            has_thumb: boolean;
             /** Format: uuid */
             id: string;
             /**
@@ -9731,6 +9766,8 @@ export interface components {
             item_id: string;
             kind: components["schemas"]["FileKind"];
             mime: string;
+            /** Format: date-time */
+            modified_at: string;
             name: string;
             path: string;
             /** Format: int64 */
@@ -9741,10 +9778,18 @@ export interface components {
         TreeFolder: {
             /** Format: int64 */
             bytes: number;
+            /** @description The viewer may change what is in it. */
+            can_edit: boolean;
             /** @description Every file in it is encrypted. */
             encrypted: boolean;
             /** Format: int64 */
             files: number;
+            kind: components["schemas"]["FolderKind"];
+            /**
+             * Format: date-time
+             * @description The newest change to a file in it.
+             */
+            modified_at: string;
             name: string;
             path: string;
             /** @description Where its files are: storage names, `null` for the Homy server. */
@@ -10250,6 +10295,10 @@ export interface components {
             institution: string;
             kind: string;
             name: string;
+        };
+        ZipSelection: {
+            /** @description Files and folders, like `shared/Photos/2026/12/a.jpg` or `shared/Documents/Taxes`. */
+            paths: string[];
         };
     };
     responses: never;
@@ -14486,6 +14535,42 @@ export interface operations {
             };
         };
     };
+    files_zip_selection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZipSelection"];
+            };
+        };
+        responses: {
+            /** @description ZIP archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     files_download: {
         parameters: {
             query?: {
@@ -14507,6 +14592,34 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_thumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             404: {

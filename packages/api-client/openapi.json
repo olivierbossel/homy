@@ -5932,6 +5932,37 @@
             "description": ""
           }
         }
+      },
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Several files and folders as one ZIP, streamed. Entry names start at each item's own name.\nOne item is named after itself; several after the folder of the first.",
+        "operationId": "files_zip_selection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZipSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ZIP archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
       }
     },
     "/api/files/{id}/content": {
@@ -5969,6 +6000,37 @@
             "description": "File bytes",
             "content": {
               "application/octet-stream": {}
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/{id}/thumbnail": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "A small JPEG of a file: a photo's thumbnail (a video's poster), or an image scaled down.\n404 when there is none (yet): the app shows an icon instead.",
+        "operationId": "files_thumbnail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes",
+            "content": {
+              "image/jpeg": {}
             }
           },
           "404": {
@@ -17814,6 +17876,18 @@
           }
         }
       },
+      "FolderKind": {
+        "type": "string",
+        "description": "What a folder of the tree stands for.",
+        "enum": [
+          "spaces",
+          "space",
+          "app",
+          "album",
+          "date",
+          "folder"
+        ]
+      },
       "FolderLanguage": {
         "type": "string",
         "description": "Folder names are in this language.",
@@ -25728,11 +25802,27 @@
           "mime",
           "encrypted",
           "kind",
-          "item_id"
+          "item_id",
+          "created_at",
+          "modified_at",
+          "has_thumb",
+          "can_edit"
         ],
         "properties": {
+          "can_edit": {
+            "type": "boolean",
+            "description": "The viewer may change it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
           "encrypted": {
             "type": "boolean"
+          },
+          "has_thumb": {
+            "type": "boolean",
+            "description": "`/files/{id}/thumbnail` has an image for it."
           },
           "id": {
             "type": "string",
@@ -25748,6 +25838,10 @@
           },
           "mime": {
             "type": "string"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "name": {
             "type": "string"
@@ -25773,6 +25867,9 @@
         "required": [
           "name",
           "path",
+          "kind",
+          "can_edit",
+          "modified_at",
           "files",
           "bytes",
           "encrypted",
@@ -25783,6 +25880,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "can_edit": {
+            "type": "boolean",
+            "description": "The viewer may change what is in it."
+          },
           "encrypted": {
             "type": "boolean",
             "description": "Every file in it is encrypted."
@@ -25790,6 +25891,14 @@
           "files": {
             "type": "integer",
             "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FolderKind"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The newest change to a file in it."
           },
           "name": {
             "type": "string"
@@ -27763,6 +27872,21 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ZipSelection": {
+        "type": "object",
+        "required": [
+          "paths"
+        ],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files and folders, like `shared/Photos/2026/12/a.jpg` or `shared/Documents/Taxes`."
           }
         }
       }

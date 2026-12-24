@@ -22,7 +22,7 @@ import { AppRoute } from "@/components/app-off";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminPage } from "@/routes/admin";
 import { ConnectPage } from "@/routes/connect";
-import { FilesPage } from "@/routes/files";
+import { FilesPage, filesSearch } from "@/routes/files";
 import { InboxPage } from "@/routes/inbox";
 import { LoginPage } from "@/routes/login";
 import { NoHouseholdPage } from "@/routes/no-household";
@@ -146,8 +146,7 @@ const routeTree = root.addChildren([
       getParentRoute: () => app,
       path: "/files",
       component: FilesRoute,
-      validateSearch: (s: Record<string, unknown>): { path?: string } =>
-        typeof s.path === "string" && s.path ? { path: s.path } : {},
+      validateSearch: filesSearch,
     }),
     // App routes always exist; a turned-off app says so instead of its page.
     ...allApps.flatMap((m) =>

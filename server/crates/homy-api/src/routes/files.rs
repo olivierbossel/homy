@@ -1,4 +1,5 @@
-//! The Files view: the household's files as folders, and folders as ZIP downloads.
+//! The Files view: the household's files as folders, folders and selections as ZIP downloads,
+//! and thumbnails.
 
 use crate::routes::apps::documents::file_response;
 use crate::{extract::Auth, state::AppState};
@@ -12,19 +13,22 @@ use axum::{
 };
 use homy_core::{
     Error, Result, files,
-    files_view::{self, Tree},
+    files_view::{self, FileKind, Tree},
+    photos,
 };
 use serde::Deserialize;
+use std::collections::HashSet;
 use tokio_util::io::ReaderStream;
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(files_tree))
-        .routes(routes!(files_zip))
+        .routes(routes!(files_zip, files_zip_selection))
         .routes(routes!(files_download))
+        .routes(routes!(files_thumbnail))
         // Guests only see what is shared with them in each app, not the household's files.
         .layer(tower_http::add_extension::AddExtensionLayer::new(
             crate::extract::NoGuests,
@@ -76,6 +80,53 @@ async fn files_download(
     Ok(file_response(f, p.download.unwrap_or(false)))
 }
 
+/// A small JPEG of a file: a photo's thumbnail (a video's poster), or an image scaled down.
+/// 404 when there is none (yet): the app shows an icon instead.
+#[utoipa::path(get, path = "/files/{id}/thumbnail", tag = "files",
+    responses((status = 200, description = "Image bytes", content_type = "image/jpeg"),
+        (status = 404)))]
+async fn files_thumbnail(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Response> {
+    let viewer = a.viewer();
+    let entries = files_view::entries(&s.db, &viewer, a.apps).await?;
+    let entry = entries
+        .iter()
+        .find(|e| e.file_id == id && e.has_thumb)
+        .ok_or_else(|| Error::not_found("thumbnail"))?;
+    let thumb: Vec<u8> = if entry.kind == FileKind::Photo {
+        let (f, fixed) = photos::content(
+            &s.db,
+            &s.storage,
+            &viewer,
+            entry.item_id,
+            photos::Rendition::Thumbnail,
+        )
+        .await?;
+        if !fixed {
+            // Still being made: the icon until it is.
+            return Err(Error::not_found("thumbnail"));
+        }
+        f.bytes.to_vec()
+    } else {
+        let f = files::content(&s.db, &s.storage, a.household_id, id).await?;
+        tokio::task::spawn_blocking(move || files_view::scale_down(&f.bytes, &f.mime))
+            .await
+            .map_err(Error::internal)?
+            .ok_or_else(|| Error::not_found("thumbnail"))?
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        thumb,
+    )
+        .into_response())
+}
+
 /// A folder and everything in it as a ZIP, streamed. Encrypted files are decrypted. A file that
 /// can't be read (its storage is down) is left out and named in `Missing files.txt`.
 #[utoipa::path(get, path = "/files/zip", tag = "files", params(PathParams),
@@ -100,9 +151,83 @@ async fn files_zip(
         return Err(Error::not_found("folder"));
     }
     let name = format!("{}.zip", path.last().map(String::as_str).unwrap_or("Homy"));
+    Ok(zip_response(&s, a.household_id, inside, &name))
+}
 
+#[derive(Deserialize, ToSchema)]
+pub struct ZipSelection {
+    /// Files and folders, like `shared/Photos/2026/12/a.jpg` or `shared/Documents/Taxes`.
+    pub paths: Vec<String>,
+}
+
+/// Several files and folders as one ZIP, streamed. Entry names start at each item's own name.
+/// One item is named after itself; several after the folder of the first.
+#[utoipa::path(post, path = "/files/zip", tag = "files", request_body = ZipSelection,
+    responses((status = 200, description = "ZIP archive", content_type = "application/zip"),
+        (status = 400), (status = 404)))]
+async fn files_zip_selection(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<ZipSelection>,
+) -> Result<Response> {
+    if input.paths.is_empty() {
+        return Err(Error::validation("Pick at least one file or folder."));
+    }
+    let all = files_view::entries(&s.db, &a.viewer(), a.apps).await?;
+    let mut inside: Vec<(Uuid, String)> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut picked = Vec::new();
+    for p in &input.paths {
+        let path = files_view::split_path(p)?;
+        if path.is_empty() {
+            return Err(Error::validation("Pick files or folders, not the top."));
+        }
+        let from = path.len() - 1;
+        let mut found = false;
+        for e in all
+            .iter()
+            .filter(|e| e.path.len() >= path.len() && e.path[..path.len()] == path[..])
+        {
+            found = true;
+            if seen.insert(&e.path) {
+                inside.push((e.file_id, e.path[from..].join("/")));
+            }
+        }
+        if !found {
+            return Err(Error::not_found("file"));
+        }
+        picked.push(path);
+    }
+    let first = &picked[0];
+    let name = if picked.len() == 1 {
+        let last = first.last().cloned().unwrap_or_default();
+        let is_file = all.iter().any(|e| &e.path == first);
+        match last.rsplit_once('.') {
+            Some((stem, _)) if is_file && !stem.is_empty() => stem.to_string(),
+            _ => last,
+        }
+    } else if first.len() > 1 {
+        first[first.len() - 2].clone()
+    } else {
+        "Homy".into()
+    };
+    Ok(zip_response(
+        &s,
+        a.household_id,
+        inside,
+        &format!("{name}.zip"),
+    ))
+}
+
+/// Stream files (ids and their names in the archive) as a ZIP named `name`.
+fn zip_response(
+    s: &AppState,
+    household: Uuid,
+    inside: Vec<(Uuid, String)>,
+    name: &str,
+) -> Response {
     let (writer, reader) = tokio::io::duplex(256 * 1024);
-    let (db, storage, household) = (s.db.clone(), s.storage.clone(), a.household_id);
+    let (db, storage) = (s.db.clone(), s.storage.clone());
     tokio::spawn(async move {
         let mut zip = ZipFileWriter::with_tokio(writer);
         let mut missing = Vec::new();
@@ -139,15 +264,15 @@ async fn files_zip(
         }
     });
 
-    Ok((
+    (
         [
             (header::CONTENT_TYPE, "application/zip".to_string()),
-            (header::CONTENT_DISPOSITION, attachment(&name)),
+            (header::CONTENT_DISPOSITION, attachment(name)),
             (header::CACHE_CONTROL, "private, no-store".into()),
         ],
         Body::from_stream(ReaderStream::new(reader)),
     )
-        .into_response())
+        .into_response()
 }
 
 /// `attachment` with an ASCII fallback and the UTF-8 name (RFC 6266).

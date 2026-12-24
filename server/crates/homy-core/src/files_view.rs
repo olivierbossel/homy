@@ -46,6 +46,17 @@ pub struct Entry {
     pub storage: Option<String>,
     pub kind: FileKind,
     pub item_id: Uuid,
+    /// The space it is in.
+    pub space_id: Uuid,
+    /// How many leading path segments name the space: 1 (`shared`, `Ana`) or 2
+    /// (`spaces/Grandparents`).
+    pub space_len: usize,
+    pub created_at: DateTime<Utc>,
+    pub modified_at: DateTime<Utc>,
+    /// The viewer may change it (the space is one they can edit).
+    pub can_edit: bool,
+    /// `/files/{id}/thumbnail` has an image for it.
+    pub has_thumb: bool,
 }
 
 impl Entry {
@@ -57,10 +68,33 @@ impl Entry {
     }
 }
 
+/// What a folder of the tree stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderKind {
+    /// `spaces`, which holds the shared spaces.
+    Spaces,
+    /// The Family space, a member's or a shared space.
+    Space,
+    /// Photos, Documents or Inbox in a space.
+    App,
+    /// A photo album (or sub-album).
+    Album,
+    /// A year or month of photos.
+    Date,
+    /// A Documents folder.
+    Folder,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct TreeFolder {
     pub name: String,
     pub path: String,
+    pub kind: FolderKind,
+    /// The viewer may change what is in it.
+    pub can_edit: bool,
+    /// The newest change to a file in it.
+    pub modified_at: DateTime<Utc>,
     pub files: i64,
     pub bytes: i64,
     /// Every file in it is encrypted.
@@ -82,6 +116,12 @@ pub struct TreeFile {
     pub kind: FileKind,
     /// The photo, document or inbox item it belongs to.
     pub item_id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub modified_at: DateTime<Utc>,
+    /// `/files/{id}/thumbnail` has an image for it.
+    pub has_thumb: bool,
+    /// The viewer may change it.
+    pub can_edit: bool,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -116,6 +156,9 @@ struct Row {
     item_id: Uuid,
     /// `None` for Family.
     space_id: Option<Uuid>,
+    raw_space: Uuid,
+    created_at: DateTime<Utc>,
+    modified_at: DateTime<Utc>,
     file_id: Uuid,
     filename: String,
     mime: String,
@@ -128,7 +171,7 @@ struct Row {
     album_id: Option<Uuid>,
 }
 
-const FILE_COLS: &str = "f.id AS file_id, f.filename, f.mime, f.size_bytes, \
+const FILE_COLS: &str = "x.space_id AS raw_space, x.created_at, f.id AS file_id, f.filename, f.mime, f.size_bytes, \
      f.identity_id IS NOT NULL AS encrypted, l.name AS storage";
 
 /// Every file the viewer may see, with its path. Clashing names get ` (2)`, ` (3)`… in the order
@@ -141,6 +184,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     let photos: Vec<Row> = if apps.contains(AppId::Photos) {
         sqlx::query_as(&format!(
             "SELECT x.id AS item_id, private_space(x.space_id) AS space_id, {FILE_COLS}, coalesce(x.taken_at, x.created_at) AS at,
+                    x.created_at AS modified_at,
                     NULL::text AS title, NULL::uuid AS folder_id, x.home_album_id AS album_id
              FROM photos x JOIN files f ON f.id IN (x.file_id, x.motion_file_id)
              LEFT JOIN storage_locations l ON l.id = f.location_id
@@ -157,7 +201,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     let documents: Vec<Row> = if apps.contains(AppId::Documents) {
         sqlx::query_as(&format!(
             "SELECT x.id AS item_id, private_space(x.space_id) AS space_id, {FILE_COLS}, x.created_at AS at,
-                    x.title, x.folder_id, NULL::uuid AS album_id
+                    x.updated_at AS modified_at, x.title, x.folder_id, NULL::uuid AS album_id
              FROM documents x JOIN files f ON f.id = x.file_id
              LEFT JOIN storage_locations l ON l.id = f.location_id
              WHERE x.household_id = $1 AND {visible}
@@ -172,7 +216,7 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
     };
     let inbox: Vec<Row> = sqlx::query_as(&format!(
         "SELECT x.id AS item_id, private_space(x.space_id) AS space_id, {FILE_COLS}, x.created_at AS at,
-                NULL::text AS title, NULL::uuid AS folder_id, NULL::uuid AS album_id
+                x.updated_at AS modified_at, NULL::text AS title, NULL::uuid AS folder_id, NULL::uuid AS album_id
          FROM inbox_items x JOIN files f ON f.id = x.file_id
          LEFT JOIN storage_locations l ON l.id = f.location_id
          WHERE x.household_id = $1 AND {visible}
@@ -239,9 +283,26 @@ pub async fn entries(db: &PgPool, viewer: &Viewer, apps: AppSet) -> Result<Vec<E
             }
             n += 1;
         };
-        let mut path = dir;
+        let space_len = if r.space_id.is_some() && dir[0].starts_with(&format!("{SPACES}/")) {
+            2
+        } else {
+            1
+        };
+        let has_thumb = kind == FileKind::Photo || thumbable(&r.mime, r.size_bytes);
+        let can_edit = viewer.can_edit(r.raw_space);
+        // A shared space's folder name is `spaces/<name>`: two segments.
+        let mut path: Vec<String> = dir
+            .iter()
+            .flat_map(|d| d.split('/').map(String::from))
+            .collect();
         path.push(file);
         entries.push(Entry {
+            space_id: r.raw_space,
+            space_len,
+            created_at: r.created_at,
+            modified_at: r.modified_at,
+            can_edit,
+            has_thumb,
             path,
             file_id: r.file_id,
             size: r.size_bytes,
@@ -351,6 +412,46 @@ fn titled(title: &str, filename: &str) -> String {
     }
 }
 
+/// Images the server can scale down on the fly for `/files/{id}/thumbnail`.
+pub const THUMB_MAX_BYTES: i64 = 30 * 1024 * 1024;
+
+/// Whether a file that is not a photo still gets a thumbnail: an image the server can decode.
+pub fn thumbable(mime: &str, size: i64) -> bool {
+    matches!(mime, "image/jpeg" | "image/png" | "image/webp") && size <= THUMB_MAX_BYTES
+}
+
+/// A JPEG thumbnail of an image that is not a photo (blocking: decodes the image).
+pub fn scale_down(bytes: &[u8], mime: &str) -> Option<Vec<u8>> {
+    crate::photos::process_image(bytes, mime, chrono_tz::UTC)
+        .ok()
+        .map(|p| p.thumb)
+}
+
+/// What the folder `name`, the `depth`th segment of `e`'s path (counted from 0), stands for.
+fn folder_kind(e: &Entry, depth: usize) -> FolderKind {
+    if depth + 1 < e.space_len {
+        return FolderKind::Spaces;
+    }
+    if depth + 1 == e.space_len {
+        return FolderKind::Space;
+    }
+    if depth == e.space_len {
+        return FolderKind::App;
+    }
+    match e.kind {
+        FileKind::Photo => {
+            // Years and months, at the top of Photos or under an album filed by date.
+            let seg = &e.path[depth];
+            if seg.len() <= 4 && seg.chars().all(|c| c.is_ascii_digit()) {
+                FolderKind::Date
+            } else {
+                FolderKind::Album
+            }
+        }
+        _ => FolderKind::Folder,
+    }
+}
+
 /// The entries in the folder at `path` and below.
 pub fn under<'a>(entries: &'a [Entry], path: &[String]) -> Vec<&'a Entry> {
     entries
@@ -380,6 +481,9 @@ pub fn tree(entries: &[Entry], path: &[String]) -> Result<Tree> {
         bytes: i64,
         encrypted: bool,
         storages: Vec<Option<String>>,
+        kind: FolderKind,
+        can_edit: bool,
+        modified_at: DateTime<Utc>,
     }
     let mut folders: BTreeMap<String, Acc> = BTreeMap::new();
     let mut files = Vec::new();
@@ -395,14 +499,23 @@ pub fn tree(entries: &[Entry], path: &[String]) -> Result<Tree> {
                 storage: e.storage.clone(),
                 kind: e.kind,
                 item_id: e.item_id,
+                created_at: e.created_at,
+                modified_at: e.modified_at,
+                has_thumb: e.has_thumb,
+                can_edit: e.can_edit,
             });
         } else {
+            let kind = folder_kind(e, path.len());
             let a = folders.entry(e.path[path.len()].clone()).or_insert(Acc {
                 files: 0,
                 bytes: 0,
                 encrypted: true,
                 storages: vec![],
+                kind,
+                can_edit: kind != FolderKind::Spaces && e.can_edit,
+                modified_at: e.modified_at,
             });
+            a.modified_at = a.modified_at.max(e.modified_at);
             a.files += 1;
             a.bytes += e.size;
             a.encrypted &= e.encrypted;
@@ -417,6 +530,9 @@ pub fn tree(entries: &[Entry], path: &[String]) -> Result<Tree> {
         .map(|(name, a)| TreeFolder {
             path: join(&name),
             name,
+            kind: a.kind,
+            can_edit: a.can_edit,
+            modified_at: a.modified_at,
             files: a.files,
             bytes: a.bytes,
             encrypted: a.encrypted,
@@ -425,16 +541,26 @@ pub fn tree(entries: &[Entry], path: &[String]) -> Result<Tree> {
         .collect();
     // Spaces: shared first, then members by name; apps in app order; in Photos, years and months
     // newest first, then albums by name; other folders by name.
+    // `spaces` (the shared spaces) comes after the members.
+    let in_photos = folders
+        .iter()
+        .any(|f| matches!(f.kind, FolderKind::Album | FolderKind::Date));
     if path.is_empty() {
-        folders.sort_by_key(|f| (f.name != SHARED, f.name.to_lowercase()));
-    } else if path.len() == 1 {
+        folders.sort_by_key(|f| {
+            (
+                f.name != SHARED,
+                f.kind == FolderKind::Spaces,
+                f.name.to_lowercase(),
+            )
+        });
+    } else if folders.iter().all(|f| f.kind == FolderKind::App) {
         let rank = |n: &str| {
             ["Photos", "Documents", "Inbox"]
                 .iter()
                 .position(|x| *x == n)
         };
         folders.sort_by_key(|f| rank(&f.name));
-    } else if path[1] == "Photos" {
+    } else if in_photos {
         let number = |f: &TreeFolder| f.name.parse::<u32>().ok();
         folders.sort_by(|a, b| match (number(a), number(b)) {
             (Some(x), Some(y)) => y.cmp(&x),
@@ -459,16 +585,80 @@ mod tests {
     use super::*;
 
     fn e(path: &str, size: i64, encrypted: bool) -> Entry {
+        let path: Vec<String> = path.split('/').map(String::from).collect();
+        let space_len = if path[0] == SPACES { 2 } else { 1 };
+        let kind = match path[space_len].as_str() {
+            "Photos" => FileKind::Photo,
+            "Inbox" => FileKind::Inbox,
+            _ => FileKind::Document,
+        };
         Entry {
-            path: path.split('/').map(String::from).collect(),
+            path,
             file_id: Uuid::nil(),
             size,
             mime: "image/jpeg".into(),
             encrypted,
             storage: None,
-            kind: FileKind::Photo,
+            kind,
             item_id: Uuid::nil(),
+            space_id: Uuid::nil(),
+            space_len,
+            created_at: DateTime::<Utc>::MIN_UTC,
+            modified_at: DateTime::<Utc>::MIN_UTC,
+            can_edit: space_len == 1,
+            has_thumb: true,
         }
+    }
+
+    #[test]
+    fn folders_say_what_they_are() {
+        let all = vec![
+            e("shared/Photos/2025/01/a.jpg", 1, false),
+            e("shared/Photos/Trips/2025/b.jpg", 1, false),
+            e("shared/Documents/Taxes/c.pdf", 1, false),
+            e("spaces/Grandparents/Photos/d.jpg", 1, false),
+        ];
+        let kinds = |p: &str| {
+            tree(&all, &split_path(p).unwrap())
+                .unwrap()
+                .folders
+                .into_iter()
+                .map(|f| (f.name, f.kind, f.can_edit))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            kinds(""),
+            vec![
+                ("shared".into(), FolderKind::Space, true),
+                ("spaces".into(), FolderKind::Spaces, false),
+            ]
+        );
+        assert_eq!(
+            kinds("spaces"),
+            vec![("Grandparents".into(), FolderKind::Space, false)]
+        );
+        assert_eq!(
+            kinds("shared"),
+            vec![
+                ("Photos".into(), FolderKind::App, true),
+                ("Documents".into(), FolderKind::App, true),
+            ]
+        );
+        assert_eq!(
+            kinds("shared/Photos"),
+            vec![
+                ("2025".into(), FolderKind::Date, true),
+                ("Trips".into(), FolderKind::Album, true),
+            ]
+        );
+        assert_eq!(
+            kinds("shared/Photos/Trips"),
+            vec![("2025".into(), FolderKind::Date, true)]
+        );
+        assert_eq!(
+            kinds("shared/Documents"),
+            vec![("Taxes".into(), FolderKind::Folder, true)]
+        );
     }
 
     #[test]
