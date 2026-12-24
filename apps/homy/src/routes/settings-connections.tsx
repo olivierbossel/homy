@@ -99,6 +99,12 @@ export function ConnectionsSettings() {
         connectionWarning?: string;
       },
   });
+  // A list already shown stays when a refetch fails; only a first load shows the error.
+  const loading = list.isPending || providers.isPending;
+  const failed =
+    (!list.data && list.isError && list.error) ||
+    (!providers.data && providers.isError && providers.error) ||
+    null;
   const calendarOn = useAppEnabled("calendar");
   const contactsOn = useAppEnabled("contacts");
   /** After connecting: calendars to add, then address books. */
@@ -124,34 +130,64 @@ export function ConnectionsSettings() {
 
   return (
     <Section title={t("connections.title")} hint={t("connections.hint")}>
-      <div className="grid gap-4">
-        {list.data?.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t("connections.empty")}</p>
-        )}
-        {list.data?.map((c) => (
-          <ConnectionRow
-            key={c.id}
-            connection={c}
-            onManage={() => setManaging(c)}
-            onBooks={contactsOn ? () => setPickingBooks(c) : undefined}
-            onWaiting={() => setWaiting(true)}
-          />
-        ))}
-        {providers.data && providers.data.length > 0 ? (
+      {loading ? (
+        <div className="grid gap-4" aria-busy="true">
+          <span className="sr-only">{t("connections.loading")}</span>
+          <Skeleton className="h-16 rounded-2xl" />
+          <Skeleton className="h-16 rounded-2xl" />
+          <Skeleton className="h-11 w-44 rounded-full" />
+        </div>
+      ) : failed ? (
+        <div
+          className="grid justify-items-start gap-3"
+          role="alert"
+          data-testid="connections-error"
+        >
+          <p className="text-sm">{t("connections.loadFailed")}</p>
+          <p className="text-sm text-muted-foreground">{errorMessage(failed, t)}</p>
           <Button
             variant="outline"
-            className="h-11 w-fit rounded-full px-5"
-            onClick={() => setConnecting(true)}
+            className="h-11 rounded-full px-5"
+            disabled={list.isFetching || providers.isFetching}
+            onClick={() => {
+              if (list.isError) void list.refetch();
+              if (providers.isError) void providers.refetch();
+            }}
           >
-            <Plus />
-            {t("connections.connect")}
+            <RefreshCw />
+            {t("connections.retry")}
           </Button>
-        ) : (
-          providers.data && (
-            <p className="text-sm text-muted-foreground">{t("connections.noProviders")}</p>
-          )
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          {list.data?.length === 0 && (
+            <p className="text-sm text-muted-foreground">{t("connections.empty")}</p>
+          )}
+          {list.data?.map((c) => (
+            <ConnectionRow
+              key={c.id}
+              connection={c}
+              onManage={() => setManaging(c)}
+              onBooks={contactsOn ? () => setPickingBooks(c) : undefined}
+              onWaiting={() => setWaiting(true)}
+            />
+          ))}
+          {providers.data && providers.data.length > 0 ? (
+            <Button
+              variant="outline"
+              className="h-11 w-fit rounded-full px-5"
+              onClick={() => setConnecting(true)}
+            >
+              <Plus />
+              {t("connections.connect")}
+            </Button>
+          ) : (
+            providers.data && (
+              <p className="text-sm text-muted-foreground">{t("connections.noProviders")}</p>
+            )
+          )}
+        </div>
+      )}
       {providers.data && (
         <ConnectDialog
           open={connecting}

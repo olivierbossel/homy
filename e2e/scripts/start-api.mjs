@@ -332,7 +332,9 @@ createTcpServer((sock) => {
   sock.on("error", () => {});
 }).listen(smtpPort, "127.0.0.1");
 
-const storageRoot = join(root, "e2e", ".data", "storages");
+// One server per data folder: a run next to another checkout's gives its own (`E2E_DATA_DIR`).
+const dataDir = process.env.E2E_DATA_DIR ?? join(root, "e2e", ".data");
+const storageRoot = join(dataDir, "storages");
 mkdirSync(storageRoot, { recursive: true });
 
 const child = spawn(
@@ -345,7 +347,7 @@ const child = spawn(
       ...env,
       DATABASE_URL: url.toString(),
       HOMY_BIND: `127.0.0.1:${process.env.E2E_API_PORT ?? "8790"}`,
-      HOMY_DATA_DIR: join(root, "e2e", ".data"),
+      HOMY_DATA_DIR: dataDir,
       HOMY_ALLOWED_ORIGINS: process.env.E2E_APP_URL ?? "http://localhost:7420",
       HOMY_ALLOW_SIGNUP: "true",
       // Failed jobs retry after 1 s, 2 s, 4 s… so failures show within a test.

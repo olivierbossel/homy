@@ -171,6 +171,39 @@ test("a member syncs an address book of a CardDAV account both ways", async ({ b
   await expect(page.getByRole("dialog", { name: "Add address books" })).toContainText("Added");
 });
 
+test("the page says when it's loading or can't reach the server, and tries again", async ({
+  browser,
+}) => {
+  const { members } = await household([{ name: "Noé Keller" }]);
+  const page = await signedIn(browser, members[0]);
+  // The server is slow, then fails: a placeholder, then the error with a way to try again.
+  let release: () => void = () => {};
+  const answered = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route("**/api/connections/providers", async (route) => {
+    await answered;
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "internal", message: "the server stopped" } }),
+    });
+  });
+  await page.goto("/settings/connections");
+  await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect an account" })).toHaveCount(0);
+  release();
+  const error = page.getByTestId("connections-error");
+  await expect(error).toContainText("Couldn't load your connected accounts.");
+  await expect(page.getByText("No account connected yet.")).toHaveCount(0);
+
+  await page.unroute("**/api/connections/providers");
+  await error.getByRole("button", { name: "Try again" }).click();
+  await expect(error).toBeHidden();
+  await expect(page.getByText("No account connected yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect an account" })).toBeVisible();
+});
+
 test("a guest can't connect accounts", async ({ browser }) => {
   const { owner } = await household([], ["documents", "calendar"]);
   const inv = await api("POST", "/api/households/current/invites", owner.token, {
