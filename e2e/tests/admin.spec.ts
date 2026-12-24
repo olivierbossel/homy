@@ -194,8 +194,10 @@ test("the admin chooses the connected services and sets up Google; members then 
 
   // iCloud is offered for mail only, Fastmail not at all.
   const icloud = panel.getByTestId("provider-icloud");
-  await icloud.getByRole("checkbox", { name: "Calendars" }).click();
-  await expect(icloud.getByRole("checkbox", { name: "Calendars" })).not.toBeChecked();
+  for (const service of ["Calendars", "Contacts"]) {
+    await icloud.getByRole("checkbox", { name: service }).click();
+    await expect(icloud.getByRole("checkbox", { name: service })).not.toBeChecked();
+  }
   await panel.getByRole("switch", { name: "Offered: Fastmail" }).click();
   await expect(panel.getByRole("switch", { name: "Offered: Fastmail" })).not.toBeChecked();
 
@@ -227,8 +229,10 @@ test("the admin chooses the connected services and sets up Google; members then 
   // Put everything back.
   await panel.getByRole("switch", { name: "Offered: Fastmail" }).click();
   await expect(panel.getByRole("switch", { name: "Offered: Fastmail" })).toBeChecked();
-  await icloud.getByRole("checkbox", { name: "Calendars" }).click();
-  await expect(icloud.getByRole("checkbox", { name: "Calendars" })).toBeChecked();
+  for (const service of ["Calendars", "Contacts"]) {
+    await icloud.getByRole("checkbox", { name: service }).click();
+    await expect(icloud.getByRole("checkbox", { name: service })).toBeChecked();
+  }
   await google.getByRole("button", { name: "Remove" }).click();
   await expect(google).toContainText("Not set up");
 });
