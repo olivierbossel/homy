@@ -58,24 +58,31 @@ export function ItemMenu({
   disabled?: boolean;
 }) {
   const list = shown(actions);
-  // A long press ends with a click on the item: it mustn't also open it.
-  const openedAt = useRef(0);
+  // A long press ends with a click on the item: it mustn't also open it. Only that one click,
+  // and only after a touch: a right click ends without one, and the next click (an action
+  // picked from the menu, then a button of the item) is the member's.
+  const pointer = useRef("");
+  const longPressAt = useRef(0);
   if (disabled || list.length === 0) return children;
   return (
     <ContextMenu
       modal={false}
       onOpenChange={(open) => {
-        if (open) openedAt.current = Date.now();
+        if (open) longPressAt.current = pointer.current === "touch" ? Date.now() : 0;
       }}
     >
       {/* No iOS image callout or text selection on a long press. */}
       <ContextMenuTrigger
         asChild
         className="[-webkit-touch-callout:none]"
+        onPointerDownCapture={(e) => {
+          pointer.current = e.pointerType;
+        }}
         onClickCapture={(e) => {
           // Only the item's own click: menus opened from it (portals) bubble here too.
           const own = e.currentTarget.contains(e.target as Node);
-          if (own && Date.now() - openedAt.current < 1000) {
+          if (own && Date.now() - longPressAt.current < 1000) {
+            longPressAt.current = 0;
             e.preventDefault();
             e.stopPropagation();
           }

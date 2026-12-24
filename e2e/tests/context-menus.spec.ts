@@ -67,9 +67,29 @@ test("a long press on a phone opens an item's menu @mobile", async ({ browser })
   const page = await signedIn(browser, owner);
   await page.goto("/shopping");
   await addItems(page, "eggs");
-  await longPress(page.getByRole("listitem").getByText("Eggs", { exact: true }));
+  const eggs = page.getByLabel("Eggs", { exact: true });
+  await longPress(eggs);
+  // The click that ends the long press doesn't also tick the item.
+  await eggs.dispatchEvent("click");
+  await expect(menu(page)).toBeVisible();
+  await expect(eggs).toHaveAttribute("aria-pressed", "false");
   await menu(page).getByRole("menuitem", { name: "Remove" }).click();
   await expect(page.getByText("“Eggs” removed")).toBeVisible();
+});
+
+test("a click right after a right-click menu closes still counts", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/shopping");
+  await addItems(page, "milk");
+  const milk = page.getByLabel("Milk", { exact: true });
+  await milk.click({ button: "right" });
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
+  // At once, as a quick member does: not swallowed as the end of a long press.
+  await milk.click();
+  await expect(page.getByRole("heading", { name: /In the basket/ })).toBeVisible();
 });
 
 test("photos: right click to move, delete and compress one; members can't compress", async ({
