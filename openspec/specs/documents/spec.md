@@ -230,6 +230,11 @@ Each member SHALL have their own preferences:
 - the list order without a search (document date, date added, title)
 - whether the folder tree is shown
 
+A folder rule's field SHALL list the tokens it accepts, each with what it stands for, when the
+admin types `{` or uses the field's button. Typing on SHALL filter the list by token and label,
+whatever the case and accents. Picking a token, by keyboard or pointer, SHALL write it at the
+caret without saving the rule.
+
 #### Scenario: A member can't change the household's settings
 - **WHEN** a member who is not an admin changes the Documents settings
 - **THEN** the server answers 403, and the app shows the settings read-only
@@ -245,6 +250,15 @@ Each member SHALL have their own preferences:
 #### Scenario: Scanning without outline detection
 - **WHEN** a member who turned page outline detection off adds a photo to a scan
 - **THEN** the whole photo is the page, in the member's scan colour
+
+#### Scenario: Picking a token
+- **WHEN** an admin types `Contrats/{`, then `ye`, and presses Enter
+- **THEN** the list goes from every token to `{year}` only, the field holds `Contrats/{year}`, and
+  the rule is saved once the admin leaves the field
+
+#### Scenario: Closing the list
+- **WHEN** an admin presses Escape while the tokens are listed
+- **THEN** the list closes and the field keeps its text
 
 ### Requirement: Entries from documents
 Once a document is read, it SHALL suggest the entries it could give in the apps that are on:
