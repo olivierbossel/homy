@@ -257,8 +257,14 @@ function CapabilityRow({
     ? data.local_models.filter((m) => modelServes(m.capabilities, capability))
     : [];
   const sd = data.server_default;
+  // Document search uses the default's search model, which a chat-only service (Claude) lacks.
+  const defaultModel = capability === "embeddings" ? sd.embed_model : sd.model;
   const serverDefault =
-    sd.provider === "off" ? t("ai.off") : `${kindLabel(t, sd.provider)} · ${sd.model}`;
+    sd.provider === "off"
+      ? t("ai.off")
+      : defaultModel
+        ? `${kindLabel(t, sd.provider)} · ${defaultModel}`
+        : t("ai.noSearchModel", { kind: kindLabel(t, sd.provider) });
   const localOnly = !state.sources.includes("provider") && !state.sources.includes("default");
 
   const choose = (v: string) => {

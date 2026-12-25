@@ -294,14 +294,18 @@ impl Conn {
         })
     }
 
-    fn embedder(&self) -> Option<Arc<dyn Embedder>> {
-        if !self.ready() {
+    /// The model it embeds documents with, when it can.
+    fn embed_model_name(&self) -> Option<String> {
+        if !self.ready() || matches!(self.kind, ProviderKind::Claude | ProviderKind::Off) {
             return None;
         }
-        let model = self
-            .embed_model
+        self.embed_model
             .clone()
-            .or_else(|| self.kind.default_embed_model().map(str::to_string))?;
+            .or_else(|| self.kind.default_embed_model().map(str::to_string))
+    }
+
+    fn embedder(&self) -> Option<Arc<dyn Embedder>> {
+        let model = self.embed_model_name()?;
         Some(match self.kind {
             ProviderKind::Ollama => Arc::new(OllamaEmbedder::new(
                 self.url.as_deref().unwrap_or(DEFAULT_OLLAMA_URL),
@@ -571,6 +575,8 @@ pub struct ServerDefault {
     pub ready: bool,
     /// It can also embed documents for search.
     pub embeddings: bool,
+    /// The model it embeds documents with, when it can.
+    pub embed_model: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -684,6 +690,7 @@ pub async fn get(
             model: server.model.clone(),
             ready: server.ready(),
             embeddings: server.embedder().is_some(),
+            embed_model: server.embed_model_name(),
         },
         local_models: models
             .catalog
@@ -1157,6 +1164,7 @@ mod tests {
         assert_eq!(c.model, "claude-sonnet-5-5");
         assert!(c.ready());
         assert!(c.embedder().is_none(), "Claude has no embeddings");
+        assert_eq!(c.embed_model_name(), None);
 
         let c = server_conn(&AiDefaults::default());
         assert_eq!(c.model, DEFAULT_CLAUDE_MODEL);
@@ -1168,6 +1176,7 @@ mod tests {
         });
         assert_eq!(c.model, DEFAULT_OLLAMA_MODEL);
         assert!(c.ready() && c.embedder().is_some());
+        assert!(c.embed_model_name().is_some());
 
         let c = server_conn(&AiDefaults {
             provider: ProviderKind::Openai,

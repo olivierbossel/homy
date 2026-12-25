@@ -475,6 +475,7 @@ export const en = {
     facesDeleted: "Face data deleted",
     serverDefault: "Server default",
     serverDefaultValue: "Server default · {{value}}",
+    noSearchModel: "{{kind}} can't search by meaning",
     providers: "Providers",
     providersHint:
       "The AI services this household can use. Keys are stored encrypted and never shown again.",
@@ -534,7 +535,7 @@ export const en = {
       chat: "Answers questions, reads bills and documents, sorts transactions.",
       embeddings: "Finds documents by meaning, not only by words.",
       document_text:
-        "Reads the text in scans, photos of paper and scanned PDFs so you can search them. A model on this server keeps them at home.",
+        "Reads the text in scans, photos of paper and scanned PDFs so you can search them. Choose a model on this server to keep them at home.",
       photo_search: "Find photos by describing them: “dog on the beach”.",
       photo_tags: "Labels what photos show, to browse and search them.",
       photo_captions: "A sentence about each photo. Photos are sent to the provider.",

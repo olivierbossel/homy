@@ -9681,6 +9681,8 @@ export interface components {
         };
         /** @description The server's own provider, which "server default" uses. */
         ServerDefault: {
+            /** @description The model it embeds documents with, when it can. */
+            embed_model?: string | null;
             /** @description It can also embed documents for search. */
             embeddings: boolean;
             model: string;

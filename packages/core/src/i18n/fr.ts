@@ -488,6 +488,7 @@ export const fr: Messages = {
     facesDeleted: "Données de visages supprimées",
     serverDefault: "Défaut du serveur",
     serverDefaultValue: "Défaut du serveur · {{value}}",
+    noSearchModel: "{{kind}} ne sait pas chercher par le sens",
     providers: "Fournisseurs",
     providersHint:
       "Les services d'IA que ce foyer peut utiliser. Les clés sont chiffrées et ne sont plus jamais affichées.",
@@ -553,7 +554,7 @@ export const fr: Messages = {
       photo_documents:
         "Envoie dans la boîte de réception les reçus et documents photographiés avec le téléphone.",
       document_text:
-        "Lit le texte des scans, des photos de papiers et des PDF scannés pour pouvoir les chercher. Un modèle sur ce serveur les garde à la maison.",
+        "Lit le texte des scans, des photos de papiers et des PDF scannés pour pouvoir les chercher. Choisissez un modèle sur ce serveur pour les garder à la maison.",
       faces:
         "Regroupe les photos par personne. Les visages sont des données biométriques : ils ne quittent jamais ce serveur.",
     },

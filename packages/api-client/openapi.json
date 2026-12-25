@@ -25682,6 +25682,13 @@
           "embeddings"
         ],
         "properties": {
+          "embed_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model it embeds documents with, when it can."
+          },
           "embeddings": {
             "type": "boolean",
             "description": "It can also embed documents for search."
