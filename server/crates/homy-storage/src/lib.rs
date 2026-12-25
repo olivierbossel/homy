@@ -92,6 +92,15 @@ pub struct Entry {
     pub meta: Meta,
 }
 
+/// What a folder holds, one level deep.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DirListing {
+    /// Names of the folders directly in it.
+    pub folders: Vec<String>,
+    /// Names of the files directly in it.
+    pub files: Vec<String>,
+}
+
 #[derive(Clone)]
 enum Inner {
     Dal(Operator),
@@ -333,6 +342,52 @@ impl Storage {
         }
     }
 
+    /// The names directly in the folder `path` ("" for the top); `NotFound` when it doesn't exist.
+    pub async fn list_dir(&self, path: &str) -> Result<DirListing> {
+        let path = path.trim_matches('/');
+        let op = match &self.inner {
+            Inner::Dal(op) => op,
+            Inner::Smb(s) => return s.list_dir(path).await,
+        };
+        let prefix = if path.is_empty() {
+            String::new()
+        } else {
+            format!("{path}/")
+        };
+        let entries = op.list_with(&prefix).recursive(false).await?;
+        if entries.is_empty() && !prefix.is_empty() {
+            // Most services list a missing folder as an empty one.
+            op.stat(&prefix).await?;
+        }
+        let mut out = DirListing::default();
+        for e in entries {
+            // Services may list the folder itself.
+            let full = e.path().trim_matches('/');
+            if full == path {
+                continue;
+            }
+            let name = full.rsplit('/').next().unwrap_or(full).to_string();
+            if e.metadata().is_dir() {
+                out.folders.push(name);
+            } else {
+                out.files.push(name);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Make a folder and its parents; one that exists already is fine.
+    pub async fn create_dir(&self, path: &str) -> Result<()> {
+        let path = path.trim_matches('/');
+        match &self.inner {
+            Inner::Dal(op) => {
+                op.create_dir(&format!("{path}/")).await?;
+                Ok(())
+            }
+            Inner::Smb(s) => s.create_dir(path).await,
+        }
+    }
+
     /// Move an object, copying when the storage can't rename.
     pub async fn rename(&self, from: &str, to: &str) -> Result<()> {
         let (from, to) = (clean(from), clean(to));
@@ -406,6 +461,37 @@ mod tests {
             .collect();
         listed.sort();
         assert_eq!(listed, ["Photos/Family/2026/a b.jpg", "Photos/Other/b.jpg"]);
+        s.put("Photos/top.jpg", Bytes::from_static(b"t"))
+            .await
+            .unwrap();
+        s.create_dir("Photos/New one/Deep").await.unwrap();
+        s.create_dir("Photos/New one/Deep").await.unwrap();
+        let mut level = s.list_dir("Photos").await.unwrap();
+        // Live backends keep folders emptied by an earlier run.
+        level.folders.retain(|f| f != "Moved");
+        level.folders.sort();
+        assert_eq!(level.folders, ["Family", "New one", "Other"]);
+        assert_eq!(level.files, ["top.jpg"]);
+        assert_eq!(
+            s.list_dir("Photos/New one").await.unwrap().folders,
+            ["Deep"]
+        );
+        assert_eq!(
+            s.list_dir("Photos/New one/Deep").await.unwrap(),
+            DirListing::default()
+        );
+        assert!(
+            s.list_dir("")
+                .await
+                .unwrap()
+                .folders
+                .contains(&"Photos".to_string())
+        );
+        assert!(matches!(
+            s.list_dir("Photos/Nowhere").await,
+            Err(StorageError::NotFound)
+        ));
+        s.delete("Photos/top.jpg").await.unwrap();
         s.rename("Photos/Other/b.jpg", "Photos/Moved/c.jpg")
             .await
             .unwrap();

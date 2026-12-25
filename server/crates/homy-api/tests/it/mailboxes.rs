@@ -361,3 +361,46 @@ async fn addresses_are_added_only_as_connected_accounts(db: PgPool) {
     assert_eq!(r.json["mailboxes"][0]["id"], id.as_str());
     assert!(r.json.get("sign_in").is_none(), "{:?}", r.json);
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_member_browses_the_folders_of_their_address(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let t = owner(&app).await;
+    let ana = member(&app, &t, "ana@example.com").await;
+    let imap = FakeImap::start("me@example.com", "app-pass").await;
+    let id = connect(&app, &t, &imap, json!([]), 0).await;
+    let uri = format!("/api/mailboxes/{id}/folders");
+
+    let r = send(&app, "GET", &uri, Some(&t), None).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let find = |path: &str| {
+        let all = r.json.as_array().unwrap();
+        all.iter().find(|f| f["path"] == path).cloned().unwrap()
+    };
+    assert_eq!(find("INBOX")["selectable"], true);
+    assert_eq!(find("Maison")["selectable"], false);
+    assert_eq!(
+        find("Maison/Reçus"),
+        json!({"name": "Reçus", "path": "Maison/Reçus", "parent": "Maison", "selectable": true})
+    );
+
+    // Someone else's address.
+    let other = send(&app, "GET", &uri, Some(&ana), None).await;
+    assert_eq!(other.status, 404);
+
+    // The chosen folder is opened under the server's name for it.
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/mailboxes/{id}"),
+        Some(&t),
+        Some(json!({
+            "folder": "Maison/Reçus",
+            "monitors": [{"kind": "bills", "from": "", "subject": ""}]
+        })),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    check(&app, &state, &t, &id).await;
+    assert_eq!(imap.last_selected().as_deref(), Some("Maison/Re&AOc-us"));
+}

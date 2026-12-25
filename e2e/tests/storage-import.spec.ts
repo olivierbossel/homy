@@ -75,3 +75,81 @@ test("import a photo folder already on a storage, rescan it, then remove the imp
   await page.goto("/photos");
   await expect(page.getByRole("button", { name: /^Added / })).toHaveCount(0);
 });
+
+test("@mobile browse the storage to pick the folder to import", async ({ browser }, info) => {
+  const { owner } = await household();
+  const adminToken = await admin();
+  let r = await api("PATCH", `/api/instance/users/${owner.id}`, adminToken, { is_admin: true });
+  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  const dir = join(ROOTS, `browse-${info.project.name}-${Date.now().toString(36)}`);
+  mkdirSync(join(dir, "photo/2019/summer"), { recursive: true });
+  mkdirSync(join(dir, "photo/2020"), { recursive: true });
+  mkdirSync(join(dir, "Homy"), { recursive: true });
+  mkdirSync(join(dir, "@eaDir"), { recursive: true });
+  writeFileSync(join(dir, "photo/2019/lake.png"), png(300, 200));
+  r = await api("POST", "/api/storage/locations", owner.token, {
+    name: "Library NAS",
+    settings: { kind: "folder", path: dir },
+  });
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/household/storage");
+  await page.getByRole("button", { name: "Import a folder" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import a folder" });
+  await dialog.getByRole("button", { name: "Browse…" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose a folder" });
+  const choice = picker.getByTestId("folder-choice");
+  await expect(choice).toHaveText("Library NAS (everything)");
+  // Homy's own folder can't be imported; system folders aren't shown.
+  await expect(picker.getByRole("button", { name: /^Homy Homy's own files/ })).toBeDisabled();
+  await expect(picker.getByText("@eaDir")).toHaveCount(0);
+  // Nothing to create where Homy only reads.
+  await expect(picker.getByRole("button", { name: "New folder" })).toHaveCount(0);
+
+  await picker.getByRole("button", { name: "Open photo" }).click();
+  await expect(choice).toHaveText("photo");
+  await picker.getByRole("button", { name: "2019", exact: true }).click();
+  await expect(choice).toHaveText("photo/2019");
+  await picker.getByRole("button", { name: "Open 2019" }).click();
+  await expect(picker.getByText("1 file here")).toBeVisible();
+  await picker.getByRole("button", { name: "Enclosing folder" }).click();
+  await expect(choice).toHaveText("photo");
+
+  // A tap opens: a finger has no double click.
+  if (info.project.use.hasTouch) {
+    await picker.getByRole("button", { name: "2019", exact: true }).tap();
+    await expect(picker.getByRole("button", { name: "summer", exact: true })).toBeVisible();
+    await expect(choice).toHaveText("photo/2019");
+    await picker.getByRole("button", { name: "Enclosing folder" }).tap();
+  }
+
+  // By keyboard: into 2019, back out, in again.
+  const row = picker.getByRole("button", { name: "2019", exact: true });
+  await row.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(picker.getByRole("button", { name: "2020", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(picker.getByRole("button", { name: "summer", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row).toBeFocused();
+  // From the item's menu.
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Choose this folder" }).click();
+
+  await expect(picker).toBeHidden();
+  await expect(dialog.getByLabel("Folder", { exact: true })).toHaveValue("photo/2019");
+  // It opens again where it was.
+  await dialog.getByRole("button", { name: "Browse…" }).click();
+  await expect(choice).toHaveText("photo/2019");
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(
+    page.getByTestId("storage-import").getByText("Library NAS › photo/2019"),
+  ).toBeVisible();
+});

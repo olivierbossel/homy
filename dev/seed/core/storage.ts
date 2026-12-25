@@ -44,6 +44,9 @@ export default async function storage(seed: Seed) {
       ["Lave-vaisselle V-ZUG Adora 60, n° de série 41057 3392", "Garantie: 5 ans dès la livraison"],
     ),
   );
+  // Folders to come across when browsing the NAS; nothing in them is imported.
+  for (const dir of ["Films", "Musique/Jazz", "Sauvegardes/MacBook", "Vidéos/2019/Été"])
+    mkdirSync(join(nas, dir), { recursive: true });
 
   const loc = await o.post<Row>("/api/storage/locations", {
     name: "NAS du salon",

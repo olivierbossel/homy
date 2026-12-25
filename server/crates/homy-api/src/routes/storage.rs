@@ -4,7 +4,7 @@
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use homy_core::{
@@ -13,10 +13,13 @@ use homy_core::{
     storage::{
         ExportKey, ExportedKey, Location, MoveStatus, NewLocation, Route, SetPrivateEncryption,
         SetRoutes, StorageOverview, UpdateLocation,
+        browse::{self, BrowseStorage, FolderListing, ServerFolder},
         import::{self, Import, NewImport, UpdateImport},
         locations,
     },
 };
+use serde::Deserialize;
+use utoipa::IntoParams;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
@@ -36,6 +39,78 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(create_storage_import))
         .routes(routes!(update_storage_import, delete_storage_import))
         .routes(routes!(scan_storage_import))
+        .routes(routes!(list_storage_folders))
+        .routes(routes!(browse_storage_folders))
+        .routes(routes!(create_storage_folder))
+        .routes(routes!(list_server_folders, create_server_folder))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+struct FolderQuery {
+    /// The folder to list; the top when left out.
+    #[serde(default)]
+    path: String,
+}
+
+/// The folders of a connected storage, one level at a time, from its top (owner).
+#[utoipa::path(get, path = "/storage/locations/{id}/folders", tag = "storage",
+    params(("id" = Uuid, Path), FolderQuery),
+    responses((status = 200, body = FolderListing), (status = 400), (status = 403), (status = 404)))]
+async fn list_storage_folders(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Query(q): Query<FolderQuery>,
+) -> Result<Json<FolderListing>> {
+    Ok(Json(
+        browse::location(&s.db, &s.storage, &a, id, &q.path).await?,
+    ))
+}
+
+/// The folders of a storage from its settings, before they are saved.
+#[utoipa::path(post, path = "/storage/folders/browse", tag = "storage", request_body = BrowseStorage,
+    responses((status = 200, body = FolderListing), (status = 400), (status = 403), (status = 404)))]
+async fn browse_storage_folders(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<BrowseStorage>,
+) -> Result<Json<FolderListing>> {
+    Ok(Json(browse::settings(&s.db, &s.storage, &a, input).await?))
+}
+
+/// Make a folder on a storage from its settings, before they are saved.
+#[utoipa::path(post, path = "/storage/folders", tag = "storage", request_body = BrowseStorage,
+    responses((status = 201, body = FolderListing), (status = 400), (status = 403)))]
+async fn create_storage_folder(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<BrowseStorage>,
+) -> Result<(StatusCode, Json<FolderListing>)> {
+    let made = browse::create(&s.db, &s.storage, &a, input).await?;
+    Ok((StatusCode::CREATED, Json(made)))
+}
+
+/// The server's folders an installation admin may connect, one level at a time.
+#[utoipa::path(get, path = "/storage/server-folders", tag = "storage", params(FolderQuery),
+    responses((status = 200, body = FolderListing), (status = 400), (status = 403)))]
+async fn list_server_folders(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(q): Query<FolderQuery>,
+) -> Result<Json<FolderListing>> {
+    Ok(Json(browse::server(&s.db, &s.storage, &a, &q.path).await?))
+}
+
+/// Make a folder on the server, in one that may be connected.
+#[utoipa::path(post, path = "/storage/server-folders", tag = "storage", request_body = ServerFolder,
+    responses((status = 201, body = FolderListing), (status = 400), (status = 403)))]
+async fn create_server_folder(
+    State(s): State<AppState>,
+    a: Auth,
+    Json(input): Json<ServerFolder>,
+) -> Result<(StatusCode, Json<FolderListing>)> {
+    let made = browse::create_server(&s.db, &s.storage, &a, &input.path).await?;
+    Ok((StatusCode::CREATED, Json(made)))
 }
 
 /// Folders of the household's storages indexed in place (owner).

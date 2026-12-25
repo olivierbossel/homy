@@ -1,6 +1,8 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useApi, useSession } from "../provider";
+import { type FolderSource, mailListing } from "./folder-browser";
 
 export type Mailbox = Schemas["Mailbox"];
 export type Mailboxes = Schemas["Mailboxes"];
@@ -64,4 +66,29 @@ export function useUpdateMailbox() {
       void qc.invalidateQueries({ queryKey: mailboxKeys.all(hid) });
     },
   });
+}
+
+/** The folders of an address, asked from its mail server. */
+export function useMailboxFolders(id: string): FolderSource {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMemo(() => {
+    // The server answers every folder at once: ask again only on a later visit.
+    const all = () =>
+      qc.fetchQuery({
+        queryKey: [...mailboxKeys.all(hid), id, "folders"],
+        staleTime: 30_000,
+        queryFn: async () =>
+          unwrap(await api.GET("/api/mailboxes/{id}/folders", { params: { path: { id } } })),
+      });
+    return {
+      list: async (path) => mailListing(await all(), path),
+      start: async (value) => {
+        const folders = await all();
+        const at = folders.find((f) => f.path === value.trim());
+        return { listing: mailListing(folders, at?.parent ?? ""), selected: at?.path ?? null };
+      },
+    };
+  }, [api, qc, hid, id]);
 }

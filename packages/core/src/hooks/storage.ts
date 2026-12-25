@@ -1,6 +1,8 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useApi, useSession } from "../provider";
+import { childFolder, type FolderSource, parentFolder, startAt } from "./folder-browser";
 import { keys } from "./keys";
 
 export type StorageKind = "s3" | "webdav" | "sftp" | "smb" | "folder";
@@ -212,4 +214,62 @@ export function useScanStorageImport() {
       unwrap(await api.POST("/api/storage/imports/{id}/scan", { params: { path: { id } } })),
     onSuccess: invalidate,
   });
+}
+
+/** The folders of a connected storage, from its top, to import one. */
+export function useStorageFolders(locationId: string): FolderSource {
+  const api = useApi();
+  return useMemo(() => {
+    const list = async (path: string) =>
+      unwrap(
+        await api.GET("/api/storage/locations/{id}/folders", {
+          params: { path: { id: locationId }, query: { path } },
+        }),
+      );
+    return { list, start: (value) => startAt(list, value) };
+  }, [api, locationId]);
+}
+
+/**
+ * The folders of a storage as its form describes it, saved or not, to choose where Homy keeps its
+ * files. `locationId` when editing: secrets left out of `settings` are the stored ones.
+ */
+export function useFormStorageFolders(
+  settings: NewStorageLocation["settings"],
+  locationId?: string,
+): FolderSource {
+  const api = useApi();
+  const body = (path: string) => ({ settings, location_id: locationId, path });
+  const list = async (path: string) =>
+    unwrap(await api.POST("/api/storage/folders/browse", { body: body(path) }));
+  return {
+    list,
+    start: (value) => startAt(list, value),
+    create: async (parent, name) =>
+      unwrap(await api.POST("/api/storage/folders", { body: body(childFolder(parent, name)) })),
+  };
+}
+
+/** The server's folders an installation admin may connect. */
+export function useServerFolders(): FolderSource {
+  const api = useApi();
+  return useMemo(() => {
+    const list = async (path: string) => {
+      const l = unwrap(
+        await api.GET("/api/storage/server-folders", { params: { query: { path } } }),
+      );
+      // The top only lists the allowed folders: it isn't one.
+      return { ...l, selectable: l.path !== "" };
+    };
+    return {
+      list,
+      start: (value) => startAt(list, value.trim(), parentFolder(value.trim())),
+      create: async (parent, name) =>
+        unwrap(
+          await api.POST("/api/storage/server-folders", {
+            body: { path: childFolder(parent, name) },
+          }),
+        ),
+    };
+  }, [api]);
 }

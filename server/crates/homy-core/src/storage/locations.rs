@@ -127,6 +127,25 @@ impl LocationSettings {
         (all, secrets)
     }
 
+    /// `split`, with the secrets left out taken from `saved`, the same storage's settings.
+    fn split_with(&self, saved: Option<&Self>) -> (Value, Map<String, Value>) {
+        let (public, mut secrets) = self.split();
+        if let Some(saved) = saved
+            && saved.kind() == self.kind()
+        {
+            for (k, v) in saved.split().1 {
+                secrets.entry(k).or_insert(v);
+            }
+        }
+        (public, secrets)
+    }
+
+    /// These settings as they would be saved over `saved`: secrets left out keep their value.
+    pub(super) fn over(&self, saved: Option<&Self>) -> Result<Self> {
+        let (public, secrets) = self.split_with(saved);
+        Self::join(&public, secrets)
+    }
+
     fn join(public: &Value, secrets: Map<String, Value>) -> Result<Self> {
         let mut v = public.clone();
         if let Some(obj) = v.as_object_mut() {
@@ -246,7 +265,7 @@ impl LocationSettings {
     }
 }
 
-fn key_file(data_dir: &Path, id: Uuid) -> PathBuf {
+pub(super) fn key_file(data_dir: &Path, id: Uuid) -> PathBuf {
     data_dir.join("keys").join(format!("{id}.key"))
 }
 
@@ -416,7 +435,7 @@ pub(crate) async fn load(db: &PgPool, id: Uuid) -> Result<LocationRow> {
     .ok_or_else(|| Error::not_found("storage"))
 }
 
-async fn load_in(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<LocationRow> {
+pub(super) async fn load_in(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<LocationRow> {
     let row = load(db, id).await?;
     if row.household_id != household_id {
         return Err(Error::not_found("storage"));
@@ -633,15 +652,9 @@ pub async fn export_key(
     })
 }
 
-/// Owners connect storages, if the installation lets them; folders on the server need an
-/// installation admin and one of `HOMY_STORAGE_ROOTS`; private addresses need the installation
-/// to allow them.
-async fn authorize(
-    db: &PgPool,
-    stores: &Stores,
-    ctx: &AuthContext,
-    settings: &LocationSettings,
-) -> Result<()> {
+/// Owners connect storages, if the installation lets them. Answers whether storages may be on
+/// private networks.
+async fn may_connect(db: &PgPool, ctx: &AuthContext) -> Result<bool> {
     ctx.require(Role::Owner)?;
     let (mode, private_ok): (String, bool) =
         sqlx::query_as("SELECT external_storage, storage_private_networks FROM instance_settings")
@@ -660,13 +673,32 @@ async fn authorize(
         }
         _ => {}
     }
+    Ok(private_ok)
+}
+
+/// Folders on the server are for owners who are installation admins.
+pub(super) async fn may_use_server_folders(db: &PgPool, ctx: &AuthContext) -> Result<()> {
+    may_connect(db, ctx).await?;
+    if !instance::is_admin(db, ctx.user_id).await? {
+        return Err(Error::Forbidden(
+            "only the installation's admins can connect a folder on the server".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether these settings may be used: folders on the server need an installation admin and one
+/// of `HOMY_STORAGE_ROOTS`; private addresses need the installation to allow them.
+pub(super) async fn authorize(
+    db: &PgPool,
+    stores: &Stores,
+    ctx: &AuthContext,
+    settings: &LocationSettings,
+) -> Result<()> {
+    let private_ok = may_connect(db, ctx).await?;
     settings.validate()?;
     if let LocationSettings::Folder { path } = settings {
-        if !instance::is_admin(db, ctx.user_id).await? {
-            return Err(Error::Forbidden(
-                "only the installation's admins can connect a folder on the server".into(),
-            ));
-        }
+        may_use_server_folders(db, ctx).await?;
         let path = std::fs::canonicalize(path.trim())
             .map_err(|_| Error::validation("this folder doesn't exist on the server"))?;
         let allowed = stores
@@ -826,15 +858,7 @@ pub async fn update(
     let mut sealed = None;
     let mut public = None;
     if let Some(settings) = input.settings {
-        let (p, mut secrets) = settings.split();
-        if let Some(old) = &current
-            && old.kind() == settings.kind()
-        {
-            let (_, old_secrets) = old.split();
-            for (k, v) in old_secrets {
-                secrets.entry(k).or_insert(v);
-            }
-        }
+        let (p, secrets) = settings.split_with(current.as_ref());
         let merged = LocationSettings::join(&p, secrets.clone())?;
         authorize(db, stores, ctx, &merged).await?;
         try_connect(stores, id, &merged, root.as_deref().unwrap_or(&row.root)).await?;

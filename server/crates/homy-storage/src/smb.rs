@@ -1,7 +1,7 @@
 //! SMB 2/3 shares through the pure-Rust `smb2` client. Paths are `/`-separated below the share's
 //! Homy folder; folders are created as needed.
 
-use crate::{Entry, Meta, Result, StorageError};
+use crate::{DirListing, Entry, Meta, Result, StorageError};
 use bytes::Bytes;
 use smb2::{ClientConfig, ErrorKind, SmbClient, Tree};
 use std::ops::Range;
@@ -193,5 +193,29 @@ impl SmbStore {
             }
         }
         Ok(out)
+    }
+
+    pub(crate) async fn list_dir(&self, path: &str) -> Result<DirListing> {
+        let inner = self.inner(path);
+        let entries = self
+            .with(async |c, t| c.list_directory(t, &inner).await)
+            .await?;
+        let mut out = DirListing::default();
+        for e in entries {
+            if e.name == "." || e.name == ".." {
+                continue;
+            }
+            if e.is_directory {
+                out.folders.push(e.name);
+            } else {
+                out.files.push(e.name);
+            }
+        }
+        Ok(out)
+    }
+
+    pub(crate) async fn create_dir(&self, path: &str) -> Result<()> {
+        // Every part but the last is made: end with an empty one.
+        self.ensure_parents(&format!("{}/", self.inner(path))).await
     }
 }

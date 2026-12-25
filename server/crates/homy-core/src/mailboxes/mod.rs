@@ -1,6 +1,7 @@
 //! Members' email addresses: Homy reads new messages over IMAP and hands what matches a monitor to
 //! the app that handles it. An address and what was picked up from it belong to one member only.
 
+pub mod folders;
 pub mod imap;
 
 use crate::models::Models;
@@ -19,6 +20,7 @@ use crate::{
 };
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
+pub use folders::MailFolder;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{FromRow, PgPool, types::Json};
@@ -511,6 +513,9 @@ pub async fn queue_due(db: &PgPool) -> Result<usize> {
 
 // ---------------------------------------------------------------- checking an address
 
+const ROW: &str = "household_id, user_id, provider, address, host, port, tls, username, \
+    connection_id, secret, folder, monitors, lookback_days, uid_validity, last_uid, paused";
+
 #[derive(FromRow)]
 struct Row {
     household_id: Uuid,
@@ -550,15 +555,10 @@ pub async fn poll(
     max_bytes: usize,
     id: Uuid,
 ) -> Result<Checked> {
-    let Some(row) = sqlx::query_as::<_, Row>(
-        "SELECT household_id, user_id, provider, address, host, port, tls, username, connection_id,
-                secret, folder,
-                monitors, lookback_days, uid_validity, last_uid, paused
-         FROM mailboxes WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_optional(db)
-    .await?
+    let Some(row) = sqlx::query_as::<_, Row>(&format!("SELECT {ROW} FROM mailboxes WHERE id = $1"))
+        .bind(id)
+        .fetch_optional(db)
+        .await?
     else {
         return Ok(Checked::default());
     };
@@ -627,19 +627,13 @@ impl From<sqlx::Error> for Problem {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn read_new(
+/// Log in to an address with its connected account's credentials (or its own, before adoption).
+async fn open(
     db: &PgPool,
     p: &Providers,
     stores: &Stores,
-    ai: &AiDefaults,
-    models: Option<&Models>,
-    max_bytes: usize,
-    id: Uuid,
     row: &Row,
-    ctx: &AuthContext,
-    on: &[&str],
-) -> std::result::Result<Checked, Problem> {
+) -> std::result::Result<imap::Session, Problem> {
     let key = stores.key();
     let (secret, oauth) = match row.connection_id {
         Some(c) => {
@@ -691,13 +685,54 @@ async fn read_new(
     if let Err(Error::Validation(m)) = check_host(db, &row.host, port, row.tls).await {
         return Err(Problem::Mail(m));
     }
-    let mut session = tokio::time::timeout(
+    tokio::time::timeout(
         imap::TIMEOUT,
         imap::connect(&row.host, port, row.tls, login),
     )
     .await
     .map_err(|_| Problem::Mail("the mail server didn't answer in time".into()))?
-    .map_err(Problem::Mail)?;
+    .map_err(Problem::Mail)
+}
+
+/// The folders of one of the member's own addresses, asked from its mail server.
+pub async fn list_folders(
+    db: &PgPool,
+    p: &Providers,
+    stores: &Stores,
+    ctx: &AuthContext,
+    id: Uuid,
+) -> Result<Vec<MailFolder>> {
+    get(db, ctx, id).await?;
+    let row: Row = sqlx::query_as(&format!("SELECT {ROW} FROM mailboxes WHERE id = $1"))
+        .bind(id)
+        .fetch_one(db)
+        .await?;
+    let mut session = open(db, p, stores, &row).await.map_err(|e| match e {
+        Problem::Mail(m) => Error::validation(m),
+        Problem::Homy(e) => e,
+    })?;
+    let listed = tokio::time::timeout(imap::TIMEOUT, imap::folders(&mut session)).await;
+    imap::logout(session).await;
+    let listed = listed
+        .map_err(|_| Error::validation("the mail server didn't answer in time"))?
+        .map_err(Error::validation)?;
+    Ok(folders::tree(listed))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn read_new(
+    db: &PgPool,
+    p: &Providers,
+    stores: &Stores,
+    ai: &AiDefaults,
+    models: Option<&Models>,
+    max_bytes: usize,
+    id: Uuid,
+    row: &Row,
+    ctx: &AuthContext,
+    on: &[&str],
+) -> std::result::Result<Checked, Problem> {
+    let mut session = open(db, p, stores, row).await?;
     let result = read_session(
         db,
         stores,

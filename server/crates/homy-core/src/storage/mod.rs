@@ -4,6 +4,7 @@
 //! path (`shared/Photos/2026/12/IMG_1234.jpg`), and moves it again when it is renamed or its
 //! route changes. The database stays the source of truth.
 
+pub mod browse;
 pub mod crypt;
 pub mod import;
 pub mod layout;

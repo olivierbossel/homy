@@ -12,7 +12,9 @@ import {
   useDeleteStorage,
   useEmptyStorage,
   useExportStorageKey,
+  useFormStorageFolders,
   useMoveStorageFiles,
+  useServerFolders,
   useSetPrivateEncryption,
   useSetStorageRoutes,
   useStorage,
@@ -39,6 +41,7 @@ import {
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { FolderField } from "@/components/folder-picker";
 import { ItemMenu } from "@/components/item-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -430,6 +433,15 @@ function Routes({
 
 type Fields = Record<string, string>;
 
+/** What it takes to reach a storage, and so to look at its folders. */
+const REQUIRED_FIELDS: Record<StorageKind, string[]> = {
+  s3: ["bucket"],
+  webdav: ["url"],
+  sftp: ["host", "user"],
+  smb: ["host", "share", "user"],
+  folder: ["path"],
+};
+
 const SECRET_FIELDS = ["password", "secret_access_key", "private_key"];
 
 function initialFields(l: StorageLocation | null): Fields {
@@ -505,6 +517,8 @@ function LocationDialog({
   const create = useCreateStorage();
   const update = useUpdateStorage();
   const test = useTestStorage();
+  const storageFolders = useFormStorageFolders(toSettings(kind, fields), location?.id);
+  const serverFolders = useServerFolders();
   const saved = new Set(location?.secrets ?? []);
   const busy = create.isPending || update.isPending || test.isPending;
 
@@ -629,10 +643,21 @@ function LocationDialog({
         </div>
       </>
     ),
-    folder: field("path", t("storage.path"), {
-      placeholder: folderRoots[0],
-      hint: folderRoots.join(", "),
-    }),
+    folder: (
+      <div className="grid gap-2">
+        <Label htmlFor="storage-path">{t("storage.path")}</Label>
+        <FolderField
+          id="storage-path"
+          value={fields.path ?? ""}
+          onChange={(path) => setFields((f) => ({ ...f, path }))}
+          source={serverFolders}
+          topName={t("folderPicker.server")}
+          placeholder={folderRoots[0]}
+          inputClassName="h-11 rounded-xl"
+        />
+        <p className="text-xs text-muted-foreground">{folderRoots.join(", ")}</p>
+      </div>
+    ),
   };
 
   return (
@@ -676,12 +701,16 @@ function LocationDialog({
           {kindFields[kind]}
           <div className="grid gap-2">
             <Label htmlFor="storage-root">{t("storage.root")}</Label>
-            <Input
+            <FolderField
               id="storage-root"
               value={root}
+              onChange={(path) => setRoot(path || "/")}
+              onType={setRoot}
+              source={storageFolders}
+              topName={name.trim() || t(`storage.kind_${kind}`)}
               disabled={(location?.files ?? 0) > 0}
-              onChange={(e) => setRoot(e.target.value)}
-              className="h-11 rounded-xl"
+              browseDisabled={REQUIRED_FIELDS[kind].some((k) => !fields[k]?.trim())}
+              inputClassName="h-11 rounded-xl"
             />
             <p className="text-xs text-muted-foreground">{t("storage.rootHint")}</p>
           </div>

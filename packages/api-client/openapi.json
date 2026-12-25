@@ -8930,6 +8930,47 @@
         }
       }
     },
+    "/api/mailboxes/{id}/folders": {
+      "get": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "The folders of an address, asked from its mail server.",
+        "operationId": "mailbox_folders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MailFolder"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/mailboxes/{id}/messages": {
       "get": {
         "tags": [
@@ -13163,6 +13204,83 @@
         }
       }
     },
+    "/api/storage/folders": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Make a folder on a storage from its settings, before they are saved.",
+        "operationId": "create_storage_folder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowseStorage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/storage/folders/browse": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "The folders of a storage from its settings, before they are saved.",
+        "operationId": "browse_storage_folders",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowseStorage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/storage/imports": {
       "get": {
         "tags": [
@@ -13535,6 +13653,56 @@
         }
       }
     },
+    "/api/storage/locations/{id}/folders": {
+      "get": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "The folders of a connected storage, one level at a time, from its top (owner).",
+        "operationId": "list_storage_folders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "The folder to list; the top when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/storage/locations/{id}/imports": {
       "post": {
         "tags": [
@@ -13668,6 +13836,79 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/storage/server-folders": {
+      "get": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "The server's folders an installation admin may connect, one level at a time.",
+        "operationId": "list_server_folders",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "The folder to list; the top when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Make a folder on the server, in one that may be connected.",
+        "operationId": "create_server_folder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
           }
         }
       }
@@ -15860,6 +16101,30 @@
           },
           "reference": {
             "type": "string"
+          }
+        }
+      },
+      "BrowseStorage": {
+        "type": "object",
+        "description": "A folder of a storage as its form describes it, saved or not.",
+        "required": [
+          "settings"
+        ],
+        "properties": {
+          "location_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The storage being edited: secrets left out of `settings` keep their stored value."
+          },
+          "path": {
+            "type": "string",
+            "description": "From the storage's top; empty for the top itself."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/LocationSettings"
           }
         }
       },
@@ -19327,6 +19592,41 @@
           }
         }
       },
+      "FolderCrumb": {
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "FolderEntry": {
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "homy"
+        ],
+        "properties": {
+          "homy": {
+            "type": "boolean",
+            "description": "The folder where Homy keeps its own files, which can't be imported."
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "FolderKind": {
         "type": "string",
         "description": "What a folder of the tree stands for.",
@@ -19346,6 +19646,40 @@
           "en",
           "fr"
         ]
+      },
+      "FolderListing": {
+        "type": "object",
+        "description": "A folder and what it holds, one level deep.",
+        "required": [
+          "path",
+          "crumbs",
+          "folders",
+          "files"
+        ],
+        "properties": {
+          "crumbs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderCrumb"
+            },
+            "description": "The way down to it, without the top."
+          },
+          "files": {
+            "type": "integer",
+            "description": "How many files are directly in it.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderEntry"
+            }
+          },
+          "path": {
+            "type": "string",
+            "description": "The folder listed; empty for the top."
+          }
+        }
       },
       "Forecast": {
         "type": "object",
@@ -21172,6 +21506,35 @@
           "draft",
           "send"
         ]
+      },
+      "MailFolder": {
+        "type": "object",
+        "description": "A folder of an address.",
+        "required": [
+          "name",
+          "path",
+          "selectable"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The path of the folder it is in."
+          },
+          "path": {
+            "type": "string",
+            "description": "What to save as the address's folder."
+          },
+          "selectable": {
+            "type": "boolean",
+            "description": "Whether it holds mail; others only hold folders."
+          }
+        }
       },
       "MailOptions": {
         "type": "object",
@@ -25701,6 +26064,18 @@
           },
           "ready": {
             "type": "boolean"
+          }
+        }
+      },
+      "ServerFolder": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "An absolute path under one of `HOMY_STORAGE_ROOTS`."
           }
         }
       },

@@ -262,7 +262,7 @@ pub struct Folder {
 
 pub async fn select(session: &mut Session, folder: &str) -> Result<Folder, String> {
     let m = session
-        .select(folder)
+        .select(super::folders::wire_name(folder))
         .await
         .map_err(|e| format!("can't open the folder {folder}: {e}"))?;
     let newest = match m.uid_next {
@@ -380,6 +380,29 @@ pub async fn search(session: &mut Session, search: &Search) -> Result<Vec<u32>, 
     let mut uids: Vec<u32> = found.into_iter().collect();
     uids.sort_unstable_by_key(|u| std::cmp::Reverse(*u));
     Ok(uids)
+}
+
+/// Every folder of the account, as the server lists them.
+pub async fn folders(session: &mut Session) -> Result<Vec<super::folders::Listed>, String> {
+    use async_imap::types::NameAttribute;
+    let names: Vec<_> = session
+        .list(Some(""), Some("*"))
+        .await
+        .map_err(err)?
+        .try_collect()
+        .await
+        .map_err(err)?;
+    Ok(names
+        .iter()
+        .map(|n| super::folders::Listed {
+            name: n.name().to_string(),
+            delimiter: n.delimiter().and_then(|d| d.chars().next()),
+            selectable: !n
+                .attributes()
+                .iter()
+                .any(|a| matches!(a, NameAttribute::NoSelect)),
+        })
+        .collect())
 }
 
 /// The folder with this special use (`\\Drafts`, `\\Sent`), or the first of `fallback` that

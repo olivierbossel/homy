@@ -28,6 +28,7 @@ export * from "./hooks/connections";
 export * from "./hooks/digests";
 export * from "./hooks/file-shares";
 export * from "./hooks/files";
+export * from "./hooks/folder-browser";
 export * from "./hooks/households";
 export * from "./hooks/inbox";
 export * from "./hooks/instance";

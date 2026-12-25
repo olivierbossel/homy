@@ -8,6 +8,7 @@ import {
   useEnabledApps,
   useMembers,
   useScanStorageImport,
+  useStorageFolders,
   useStorageImports,
   useUpdateStorageImport,
 } from "@homy/core";
@@ -23,6 +24,7 @@ import {
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { FolderField } from "@/components/folder-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +35,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -217,6 +218,7 @@ function ImportDialog({
   const targets = (["photos", "documents"] as const).filter((a) => apps.includes(a));
   const [location, setLocation] = useState(locations[0]?.id ?? "");
   const [path, setPath] = useState("");
+  const folders = useStorageFolders(location);
   const [target, setTarget] = useState<"photos" | "documents">(targets[0] ?? "photos");
   const [space, setSpace] = useState(FAMILY);
   const [deleteFiles, setDeleteFiles] = useState(false);
@@ -257,7 +259,14 @@ function ImportDialog({
             <>
               <div className="grid gap-2">
                 <Label htmlFor="import-location">{t("storage.importStorage")}</Label>
-                <Select value={location} onValueChange={setLocation}>
+                <Select
+                  value={location}
+                  onValueChange={(id) => {
+                    setLocation(id);
+                    // A path of the other storage.
+                    setPath("");
+                  }}
+                >
                   <SelectTrigger id="import-location" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -272,12 +281,14 @@ function ImportDialog({
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="import-path">{t("storage.importPath")}</Label>
-                <Input
+                <FolderField
                   id="import-path"
                   value={path}
-                  onChange={(e) => setPath(e.target.value)}
+                  onChange={setPath}
+                  source={folders}
+                  topName={locations.find((l) => l.id === location)?.name ?? ""}
+                  homyFolderAllowed={false}
                   placeholder="photo/2019"
-                  autoComplete="off"
                 />
                 <p className="text-xs text-muted-foreground">{t("storage.importPathHint")}</p>
               </div>

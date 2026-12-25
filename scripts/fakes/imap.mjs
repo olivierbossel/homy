@@ -59,6 +59,19 @@ export function startImap({ port, password = "app-pass" }) {
             );
             break;
           }
+          case "LIST":
+            ok(
+              [
+                '(\\HasNoChildren) "/" "INBOX"',
+                '(\\HasNoChildren \\Sent) "/" "Sent"',
+                '(\\Noselect \\HasChildren) "/" "Maison"',
+                // Reçus, in IMAP's modified UTF-7.
+                '(\\HasNoChildren) "/" "Maison/Re&AOc-us"',
+              ]
+                .map((l) => `* LIST ${l}\r\n`)
+                .join(""),
+            );
+            break;
           case "UID": {
             const [sub, ...q] = rest;
             const b = box();

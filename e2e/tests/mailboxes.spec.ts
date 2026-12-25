@@ -113,3 +113,31 @@ test("@mobile an address is connected on a phone", async ({ browser }) => {
   await dialog.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("mailbox")).toContainText(email);
 });
+
+test("a member picks the mail folder an address reads", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/settings/connections");
+  const dialog = await connectMail(page, address(), "app-pass");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  const row = page.getByTestId("connection");
+  await expect(row).toBeVisible();
+
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "What to pick up" }).click();
+  const edit = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Save" }) });
+  await edit.getByRole("button", { name: "Browse…" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose a folder" });
+  const choice = picker.getByTestId("folder-choice");
+  await expect(choice).toHaveText("INBOX");
+  // Maison only holds folders: it opens, but can't be chosen.
+  await picker.getByRole("button", { name: "Open Maison" }).click();
+  await expect(choice).toHaveText("Pick a folder");
+  await picker.getByRole("button", { name: "Reçus" }).click();
+  await picker.getByRole("button", { name: "Choose this folder" }).click();
+  await expect(edit.getByLabel("Folder", { exact: true })).toHaveValue("Maison/Reçus");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  const saved = await api("GET", "/api/mailboxes", owner.token);
+  expect(saved.json.mailboxes[0].folder).toBe("Maison/Reçus");
+});

@@ -167,3 +167,49 @@ test("an encrypted storage keeps only .age files, and the key can be exported", 
   await expect(page.getByText("Private files are encrypted")).toBeVisible();
   expect((await api("GET", "/api/storage", owner.token)).json.encrypt_private).toBe(true);
 });
+
+test("pick the server folder and make Homy's folder in the explorer", async ({ browser }) => {
+  const { owner } = await household();
+  const adminToken = await admin();
+  const r = await api("PATCH", `/api/instance/users/${owner.id}`, adminToken, { is_admin: true });
+  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  const name = `pick-${Date.now().toString(36)}`;
+  mkdirSync(join(ROOTS, name, "Backups"), { recursive: true });
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/household/storage");
+  await page.getByRole("button", { name: "Add storage" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add storage" });
+  await dialog.getByRole("button", { name: "Server folder" }).click();
+  await dialog.getByLabel("Name").fill("Basement NAS");
+  const browse = dialog.getByRole("button", { name: "Browse…" });
+  // No storage to look into yet.
+  await expect(browse.nth(1)).toBeDisabled();
+
+  await browse.first().click();
+  const picker = page.getByRole("dialog", { name: "Choose a folder" });
+  await expect(picker.getByTestId("folder-choice")).toHaveText("Pick a folder");
+  await picker.getByRole("button", { name: /^Open .*storages$/ }).click();
+  await picker.getByRole("button", { name, exact: true }).click();
+  await picker.getByRole("button", { name: "Choose this folder" }).click();
+  await expect(dialog.getByLabel("Folder", { exact: true })).toHaveValue(
+    new RegExp(`/storages/${name}$`),
+  );
+
+  await browse.nth(1).click();
+  await picker.getByRole("button", { name: "Open Backups" }).click();
+  await picker.getByRole("button", { name: "New folder" }).click();
+  const naming = picker.getByLabel("Name of the new folder");
+  await naming.press("Escape");
+  await expect(naming).toBeHidden();
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "New folder" }).click();
+  await naming.fill("Homy files");
+  await naming.press("Enter");
+  await expect(picker.getByTestId("folder-choice")).toHaveText("Backups/Homy files");
+  expect(existsSync(join(ROOTS, name, "Backups/Homy files"))).toBe(true);
+  await picker.getByRole("button", { name: "Choose this folder" }).click();
+  await expect(dialog.getByLabel("Folder on the storage")).toHaveValue("Backups/Homy files");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText("“Basement NAS” is connected")).toBeVisible();
+});

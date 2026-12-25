@@ -5,6 +5,7 @@ import {
   type Mailbox,
   type MailMonitor,
   useMailboxes,
+  useMailboxFolders,
   useMailboxMessages,
   useUpdateMailbox,
 } from "@homy/core";
@@ -12,6 +13,7 @@ import { ChevronDown, Loader2, Pause, Play, SlidersHorizontal } from "lucide-rea
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { FolderField } from "@/components/folder-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -229,6 +231,7 @@ function EditMailbox({
   const update = useUpdateMailbox();
   const [monitors, setMonitors] = useState<MailMonitor[]>(m.monitors);
   const [folder, setFolder] = useState(m.folder);
+  const folders = useMailboxFolders(m.id);
   useEffect(() => {
     if (open) {
       setMonitors(m.monitors.filter((x) => kinds.includes(x.kind)));
@@ -260,11 +263,13 @@ function EditMailbox({
           <MonitorsEditor kinds={kinds} value={monitors} onChange={setMonitors} />
           <div className="grid gap-1.5">
             <Label htmlFor={`folder-${m.id}`}>{t("mailboxes.folder")}</Label>
-            <Input
+            <FolderField
               id={`folder-${m.id}`}
               value={folder}
-              onChange={(e) => setFolder(e.target.value)}
-              className="h-11 rounded-xl"
+              onChange={setFolder}
+              source={folders}
+              topName={m.address}
+              inputClassName="h-11 rounded-xl"
             />
           </div>
         </form>

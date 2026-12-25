@@ -335,3 +335,79 @@ async fn document_folders_keep_their_structure(db: PgPool) {
     assert!(!dir.join("scans/letter.txt").exists());
     assert!(dir.join("scans/Taxes/2025 return.txt").exists());
 }
+
+fn names(listing: &Value) -> Vec<&str> {
+    let folders = listing["folders"].as_array().unwrap();
+    folders
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn the_owner_browses_a_storage_one_level_at_a_time(db: PgPool) {
+    let dir = temp_root();
+    let roots = dir.display().to_string();
+    let (app, _) = test_app_with_state(db.clone(), &[("HOMY_STORAGE_ROOTS", &roots), ("HOMY_ALLOW_SIGNUP", "true")]);
+    let t = owner(&app).await;
+    let inv = send(
+        &app,
+        "POST",
+        "/api/households/current/invites",
+        Some(&t),
+        Some(json!({"role": "member"})),
+    )
+    .await;
+    let ana = register(&app, "ana@example.com", inv.json["code"].as_str()).await;
+    let ana = ana.json["token"].as_str().unwrap().to_string();
+    let stranger = register(&app, "stranger@example.com", None).await;
+
+    write(&dir.join("photo/2019 été/deep/a.png"), b"a");
+    write(&dir.join("photo/b.png"), b"b");
+    write(&dir.join("photo/.DS_Store"), b"x");
+    write(&dir.join("photo/@eaDir/thumb.png"), b"x");
+    write(&dir.join("Homy/shared/x.txt"), b"x");
+    let r = send(
+        &app,
+        "POST",
+        "/api/storage/locations",
+        Some(&t),
+        Some(json!({"name": "NAS", "settings": {"kind": "folder", "path": roots}})),
+    )
+    .await;
+    let nas = r.json["id"].as_str().unwrap().to_string();
+    let uri = format!("/api/storage/locations/{nas}/folders");
+
+    let top = send(&app, "GET", &uri, Some(&t), None).await;
+    assert_eq!(top.status, 200, "{:?}", top.json);
+    assert_eq!(names(&top.json), ["Homy", "photo"]);
+    assert_eq!(top.json["folders"][0]["homy"], true);
+    assert_eq!(top.json["folders"][1]["homy"], false);
+
+    let photo = send(&app, "GET", &format!("{uri}?path=photo"), Some(&t), None).await;
+    assert_eq!(names(&photo.json), ["2019 été"]);
+    assert_eq!(photo.json["folders"][0]["path"], "photo/2019 été");
+    assert_eq!(photo.json["files"], 1);
+    assert_eq!(
+        photo.json["crumbs"],
+        json!([{"name": "photo", "path": "photo"}])
+    );
+
+    let status = async |token: &str, path: &str| {
+        send(
+            &app,
+            "GET",
+            &format!("{uri}?path={path}"),
+            Some(token),
+            None,
+        )
+        .await
+        .status
+    };
+    assert_eq!(status(&t, "photo/../..").await, 400);
+    assert_eq!(status(&t, "nowhere").await, 404);
+    assert_eq!(status(&ana, "photo").await, 403);
+    let token = stranger.json["token"].as_str().unwrap();
+        assert_eq!(status(token, "photo").await, 404);
+    let _ = std::fs::remove_dir_all(dir);
+}

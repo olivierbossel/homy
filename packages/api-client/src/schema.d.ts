@@ -3359,6 +3359,23 @@ export interface paths {
         patch: operations["update_mailbox"];
         trace?: never;
     };
+    "/api/mailboxes/{id}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The folders of an address, asked from its mail server. */
+        get: operations["mailbox_folders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mailboxes/{id}/messages": {
         parameters: {
             query?: never;
@@ -4957,6 +4974,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a folder on a storage from its settings, before they are saved. */
+        post: operations["create_storage_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/folders/browse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The folders of a storage from its settings, before they are saved. */
+        post: operations["browse_storage_folders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage/imports": {
         parameters: {
             query?: never;
@@ -5112,6 +5163,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage/locations/{id}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The folders of a connected storage, one level at a time, from its top (owner). */
+        get: operations["list_storage_folders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage/locations/{id}/imports": {
         parameters: {
             query?: never;
@@ -5174,6 +5242,24 @@ export interface paths {
         /** Choose where each kind of data goes; optionally move the files already stored. */
         put: operations["set_storage_routes"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/server-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's folders an installation admin may connect, one level at a time. */
+        get: operations["list_server_folders"];
+        put?: never;
+        /** Make a folder on the server, in one that may be connected. */
+        post: operations["create_server_folder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5955,6 +6041,17 @@ export interface components {
             key?: string;
             payee: string;
             reference?: string;
+        };
+        /** @description A folder of a storage as its form describes it, saved or not. */
+        BrowseStorage: {
+            /**
+             * Format: uuid
+             * @description The storage being edited: secrets left out of `settings` keep their stored value.
+             */
+            location_id?: string | null;
+            /** @description From the storage's top; empty for the top itself. */
+            path?: string;
+            settings: components["schemas"]["LocationSettings"];
         };
         BudgetItem: {
             /** Format: int64 */
@@ -7307,6 +7404,16 @@ export interface components {
             /** Format: uuid */
             space_id: string;
         };
+        FolderCrumb: {
+            name: string;
+            path: string;
+        };
+        FolderEntry: {
+            /** @description The folder where Homy keeps its own files, which can't be imported. */
+            homy: boolean;
+            name: string;
+            path: string;
+        };
         /**
          * @description What a folder of the tree stands for.
          * @enum {string}
@@ -7317,6 +7424,16 @@ export interface components {
          * @enum {string}
          */
         FolderLanguage: "en" | "fr";
+        /** @description A folder and what it holds, one level deep. */
+        FolderListing: {
+            /** @description The way down to it, without the top. */
+            crumbs: components["schemas"]["FolderCrumb"][];
+            /** @description How many files are directly in it. */
+            files: number;
+            folders: components["schemas"]["FolderEntry"][];
+            /** @description The folder listed; empty for the top. */
+            path: string;
+        };
         Forecast: {
             /** @description Accounts with a stated balance; the others can't be forecast. */
             accounts: components["schemas"]["AccountForecast"][];
@@ -7983,6 +8100,16 @@ export interface components {
          * @enum {string}
          */
         MailAccess: "none" | "read" | "draft" | "send";
+        /** @description A folder of an address. */
+        MailFolder: {
+            name: string;
+            /** @description The path of the folder it is in. */
+            parent?: string | null;
+            /** @description What to save as the address's folder. */
+            path: string;
+            /** @description Whether it holds mail; others only hold folders. */
+            selectable: boolean;
+        };
         /** @description Mail choices made when connecting. */
         MailOptions: {
             /** @description The address to read (defaults to the account). */
@@ -9688,6 +9815,10 @@ export interface components {
             model: string;
             provider: components["schemas"]["ProviderKind"];
             ready: boolean;
+        };
+        ServerFolder: {
+            /** @description An absolute path under one of `HOMY_STORAGE_ROOTS`. */
+            path: string;
         };
         /** @description Where the account's services are. Google and Microsoft need none (Homy knows them). */
         Servers: {
@@ -17682,6 +17813,39 @@ export interface operations {
             };
         };
     };
+    mailbox_folders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailFolder"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     mailbox_messages: {
         parameters: {
             query?: never;
@@ -20621,6 +20785,82 @@ export interface operations {
             };
         };
     };
+    create_storage_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowseStorage"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderListing"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    browse_storage_folders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowseStorage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderListing"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_storage_imports: {
         parameters: {
             query?: never;
@@ -20930,6 +21170,48 @@ export interface operations {
             };
         };
     };
+    list_storage_folders: {
+        parameters: {
+            query?: {
+                /** @description The folder to list; the top when left out. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderListing"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     create_storage_import: {
         parameters: {
             query?: never;
@@ -21035,6 +21317,75 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Route"][];
                 };
+            };
+        };
+    };
+    list_server_folders: {
+        parameters: {
+            query?: {
+                /** @description The folder to list; the top when left out. */
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderListing"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_server_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerFolder"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderListing"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

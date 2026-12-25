@@ -30,6 +30,8 @@ pub struct FakeImap {
     validity: Arc<Mutex<u32>>,
     /// Messages appended to a folder: (folder, flags, raw).
     appended: Arc<Mutex<Vec<Appended>>>,
+    /// Folders opened, as named on the wire.
+    selected: Arc<Mutex<Vec<String>>>,
 }
 
 impl FakeImap {
@@ -42,6 +44,7 @@ impl FakeImap {
             mails: Arc::default(),
             validity: Arc::new(Mutex::new(1)),
             appended: Arc::default(),
+            selected: Arc::default(),
         };
         let server = me.clone();
         tokio::spawn(async move {
@@ -61,6 +64,11 @@ impl FakeImap {
         let uid = mails.last().map_or(1, |m| m.uid + 1);
         mails.push(Mail { uid, date, raw });
         uid
+    }
+
+    /// The folder opened last, as named on the wire.
+    pub fn last_selected(&self) -> Option<String> {
+        self.selected.lock().unwrap().last().cloned()
     }
 
     /// What was appended to folders: (folder, flags, raw message).
@@ -136,6 +144,10 @@ impl FakeImap {
                     }
                 }
                 "SELECT" if authed => {
+                    self.selected
+                        .lock()
+                        .unwrap()
+                        .push(args.trim_matches('"').to_string());
                     let mails = self.mails.lock().unwrap().clone();
                     let next = mails.last().map_or(1, |m| m.uid + 1);
                     let v = *self.validity.lock().unwrap();
@@ -212,7 +224,7 @@ impl FakeImap {
                     }
                 }
                 "LIST" if authed => out.extend(
-                    b"* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\HasNoChildren \\Drafts) \"/\" \"Brouillons\"\r\n* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent\"\r\n",
+                    b"* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\HasNoChildren \\Drafts) \"/\" \"Brouillons\"\r\n* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent\"\r\n* LIST (\\Noselect \\HasChildren) \"/\" \"Maison\"\r\n* LIST (\\HasNoChildren) \"/\" \"Maison/Re&AOc-us\"\r\n",
                 ),
                 // APPEND folder (flags) {n}: the message follows as a literal.
                 "APPEND" if authed => {

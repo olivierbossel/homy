@@ -9,7 +9,7 @@ use axum::{
 };
 use homy_core::{
     Result,
-    mailboxes::{self, Mailbox, MailboxMessage, Mailboxes, UpdateMailbox},
+    mailboxes::{self, MailFolder, Mailbox, MailboxMessage, Mailboxes, UpdateMailbox},
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -18,6 +18,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_mailboxes))
         .routes(routes!(update_mailbox))
+        .routes(routes!(mailbox_folders))
         .routes(routes!(mailbox_messages))
 }
 
@@ -47,6 +48,19 @@ async fn update_mailbox(
             input,
         )
         .await?,
+    ))
+}
+
+/// The folders of an address, asked from its mail server.
+#[utoipa::path(get, path = "/mailboxes/{id}/folders", tag = "mailboxes",
+    responses((status = 200, body = Vec<MailFolder>), (status = 400), (status = 404)))]
+async fn mailbox_folders(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<MailFolder>>> {
+    Ok(Json(
+        mailboxes::list_folders(&s.db, &s.config.calendar_providers, &s.storage, &a, id).await?,
     ))
 }
 

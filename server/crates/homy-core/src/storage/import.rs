@@ -344,7 +344,7 @@ pub async fn rescan_due(db: &PgPool) -> Result<()> {
 }
 
 /// Names that are never imported: hidden files and what NAS and desktops leave around.
-fn ignored(segment: &str) -> bool {
+pub(super) fn ignored(segment: &str) -> bool {
     segment.starts_with('.')
         || segment.starts_with('@')
         || segment.starts_with('#')

@@ -482,3 +482,97 @@ async fn webdav_storage_keeps_secrets(db: PgPool) {
     let r = send(&app, "GET", "/api/storage", Some(&t), None).await;
     assert_eq!(r.json["locations"][0]["files"], 1, "{:?}", r.json);
 }
+
+fn folder_names(listing: &Value) -> Vec<&str> {
+    let folders = listing["folders"].as_array().unwrap();
+    folders
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect()
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_storage_is_browsed_from_its_form(db: PgPool) {
+    let dir = temp_root();
+    let roots = dir.display().to_string();
+    let (app, _) = test_app_with_state(db, &[("HOMY_STORAGE_ROOTS", &roots)]);
+    let t = owner(&app).await;
+    std::fs::create_dir_all(dir.join("Backups")).unwrap();
+    let body = |path: &str| {
+        json!({
+            "settings": {"kind": "folder", "path": roots}, "path": path
+        })
+    };
+
+    let browse = "/api/storage/folders/browse";
+    let r = send(&app, "POST", browse, Some(&t), Some(body(""))).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(folder_names(&r.json), ["Backups"]);
+
+    // Looking around leaves nothing behind.
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    let r = send(&app, "GET", "/api/storage", Some(&t), None).await;
+    assert_eq!(r.json["locations"], json!([]));
+
+    let make = "/api/storage/folders";
+    let r = send(&app, "POST", make, Some(&t), Some(body("Backups/Homy"))).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_eq!(r.json["path"], "Backups/Homy");
+    assert!(dir.join("Backups/Homy").is_dir());
+    let r = send(&app, "POST", make, Some(&t), Some(body(""))).await;
+    assert_eq!(r.status, 400);
+
+    // Settings Homy wouldn't save can't be browsed either.
+    let outside = json!({"settings": {"kind": "folder", "path": "/"}, "path": ""});
+    let r = send(&app, "POST", browse, Some(&t), Some(outside)).await;
+    assert_eq!(r.status, 400, "{:?}", r.json);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(unix)]
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn an_admin_browses_the_servers_folders(db: PgPool) {
+    let dir = temp_root();
+    let secret = temp_root();
+    std::fs::create_dir_all(secret.join("inside")).unwrap();
+    std::fs::create_dir_all(dir.join("nas/films")).unwrap();
+    std::os::unix::fs::symlink(&secret, dir.join("way-out")).unwrap();
+    let roots = dir.display().to_string();
+    let (app, _) = test_app_with_state(db, &[("HOMY_STORAGE_ROOTS", &roots), ("HOMY_ALLOW_SIGNUP", "true")]);
+    let t = owner(&app).await;
+    let uri = "/api/storage/server-folders";
+
+    let top = send(&app, "GET", uri, Some(&t), None).await;
+    assert_eq!(top.status, 200, "{:?}", top.json);
+    assert_eq!(folder_names(&top.json), [roots.as_str()]);
+
+    // The link out of the allowed folders isn't shown, and can't be followed.
+    let r = send(&app, "GET", &format!("{uri}?path={roots}"), Some(&t), None).await;
+    assert_eq!(folder_names(&r.json), ["nas"]);
+    let nas = format!("{roots}/nas");
+    assert_eq!(r.json["folders"][0]["path"], nas.as_str());
+    for path in [
+        format!("{roots}/way-out"),
+        format!("{roots}/nas/../.."),
+        "/".to_string(),
+    ] {
+        let r = send(&app, "GET", &format!("{uri}?path={path}"), Some(&t), None).await;
+        assert_eq!(r.status, 400, "{path}: {:?}", r.json);
+    }
+
+    let make =
+        async |path: String| send(&app, "POST", uri, Some(&t), Some(json!({"path": path}))).await;
+    let r = make(format!("{nas}/homy")).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    assert_eq!(r.json["crumbs"].as_array().unwrap().len(), 3);
+    assert!(dir.join("nas/homy").is_dir());
+    assert_eq!(make(format!("{roots}/way-out/new")).await.status, 400);
+    assert!(!secret.join("new").exists());
+
+    // An owner who isn't an installation admin.
+    let other = register(&app, "other@example.com", None).await;
+    let token = other.json["token"].as_str().unwrap();
+        assert_eq!(send(&app, "GET", uri, Some(token), None).await.status, 403);
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(secret);
+}
