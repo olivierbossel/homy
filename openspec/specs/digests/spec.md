@@ -1,7 +1,8 @@
 # digests Specification
 
 ## Purpose
-TBD - created by archiving change digests. Update Purpose after archive.
+Sends each member who wants it a daily or weekly summary of what matters to them, in their linked
+chats.
 
 ## Requirements
 

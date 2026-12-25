@@ -1,7 +1,8 @@
 # storage Specification
 
 ## Purpose
-TBD - created by archiving change storage-locations. Update Purpose after archive.
+Lets a household keep its files on storages of its own, choose what goes where, encrypt them, and
+bring in folders that already exist.
 
 ## Requirements
 

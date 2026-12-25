@@ -1,7 +1,7 @@
 # jobs Specification
 
 ## Purpose
-TBD - created by archiving change ai-core. Update Purpose after archive.
+Defines how the server runs work in the background so that it survives restarts and failures.
 
 ## Requirements
 

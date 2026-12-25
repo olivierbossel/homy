@@ -1,7 +1,8 @@
 # photo-sync Specification
 
 ## Purpose
-TBD - created by archiving change photo-sync-api. Update Purpose after archive.
+Defines how phones back up their photos and videos to Homy: devices, folder rules, uploads that
+resume, and knowing which files are safe to remove from the phone.
 
 ## Requirements
 

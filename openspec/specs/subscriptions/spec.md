@@ -1,7 +1,8 @@
 # subscriptions Specification
 
 ## Purpose
-TBD - created by archiving change subscriptions. Update Purpose after archive.
+Tracks a household's recurring charges: what they cost, when they renew, and by when to cancel
+them.
 
 ## Requirements
 

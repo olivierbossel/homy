@@ -1,7 +1,8 @@
 # mobile Specification
 
 ## Purpose
-TBD - created by archiving change mobile. Update Purpose after archive.
+Defines what Homy does on phones: the iOS and Android builds, the phone layout, scanning from the
+dock, and backing up and freeing up the phone's photos.
 
 ## Requirements
 

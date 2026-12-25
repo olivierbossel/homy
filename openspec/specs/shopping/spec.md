@@ -1,7 +1,8 @@
 # shopping Specification
 
 ## Purpose
-TBD - created by archiving change shopping. Update Purpose after archive.
+Gives a household shopping lists that are quick to fill, sorted by aisle, and that remember what
+it usually buys.
 
 ## Requirements
 

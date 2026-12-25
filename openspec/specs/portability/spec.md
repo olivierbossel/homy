@@ -1,7 +1,8 @@
 # portability Specification
 
 ## Purpose
-TBD - created by archiving change member-data-portability. Update Purpose after archive.
+Lets members take their data out of Homy and bring it into another household, including what a
+former member left behind.
 
 ## Requirements
 

@@ -1,7 +1,8 @@
 # budget Specification
 
 ## Purpose
-TBD - created by archiving change budget. Update Purpose after archive.
+Lets members plan each space's monthly spending by category and compare it with what its accounts
+really spent.
 
 ## Requirements
 

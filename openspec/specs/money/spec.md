@@ -1,7 +1,8 @@
 # money Specification
 
 ## Purpose
-TBD - created by archiving change money-app. Update Purpose after archive.
+Brings a household's accounts, budget, bills and recurring charges into one app, and builds on
+them: companies, forecasts, alerts, reviews, savings goals, shared expenses, net worth and taxes.
 
 ## Requirements
 

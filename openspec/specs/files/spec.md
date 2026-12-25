@@ -1,7 +1,8 @@
 # files Specification
 
 ## Purpose
-TBD - created by archiving change files-view. Update Purpose after archive.
+Shows everything a member may see as files and folders, and lets them manage, search and share it
+like in a file manager, in the app or from a computer over WebDAV.
 
 ## Requirements
 

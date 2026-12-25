@@ -1,7 +1,8 @@
 # chores Specification
 
 ## Purpose
-TBD - created by archiving change chores. Update Purpose after archive.
+Lets parents share out household chores and keep each child's pocket money, with a parent's
+approval where it is needed.
 
 ## Requirements
 

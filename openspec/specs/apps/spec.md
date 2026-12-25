@@ -1,7 +1,8 @@
 # apps Specification
 
 ## Purpose
-TBD - created by archiving change household-apps. Update Purpose after archive.
+Defines what belongs to Homy's always-on core and what is an app a household turns on or off, and
+how apps are hidden, configured, kept independent and tied to spaces.
 
 ## Requirements
 

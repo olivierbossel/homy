@@ -1,7 +1,8 @@
 # inbox Specification
 
 ## Purpose
-TBD - created by archiving change inbox-scan. Update Purpose after archive.
+Gives each member one place to drop files, from the app, a chat or an email, where Homy reads them
+and files them in the right app or waits for a review.
 
 ## Requirements
 

@@ -1,7 +1,8 @@
 # packaging Specification
 
 ## Purpose
-TBD - created by archiving change packaging. Update Purpose after archive.
+Defines how Homy is released and installed, as a Docker image or a single binary, and how an
+operator backs it up and restores it.
 
 ## Requirements
 

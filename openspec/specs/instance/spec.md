@@ -1,7 +1,8 @@
 # instance Specification
 
 ## Purpose
-TBD - created by archiving change instance-admin. Update Purpose after archive.
+Defines what the admins of a Homy installation control across its households, such as who may
+join, local models and connected services, without access to a household's content.
 
 ## Requirements
 

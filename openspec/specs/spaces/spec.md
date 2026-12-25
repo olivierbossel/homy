@@ -1,7 +1,8 @@
 # spaces Specification
 
 ## Purpose
-TBD - created by archiving change personal-spaces. Update Purpose after archive.
+Defines who sees what in a household: each item lives in a personal, shared or Family space, and
+each member chooses which spaces their apps show.
 
 ## Requirements
 

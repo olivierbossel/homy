@@ -1,7 +1,9 @@
 # connections Specification
 
 ## Purpose
-TBD - created by archiving change connected-accounts. Update Purpose after archive.
+Lets each member connect their outside accounts, such as Google, Microsoft or Proton Mail, once
+and in one place, and choose which services and how much of their mail Homy and the assistant may
+use.
 
 ## Requirements
 

@@ -1,7 +1,8 @@
 # mailboxes Specification
 
 ## Purpose
-TBD - created by archiving change mailboxes. Update Purpose after archive.
+Picks up what matters from the email addresses a member connects, as each member chooses, and
+shows it to that member only.
 
 ## Requirements
 

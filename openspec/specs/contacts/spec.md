@@ -1,7 +1,8 @@
 # contacts Specification
 
 ## Purpose
-TBD - created by archiving change contacts. Update Purpose after archive.
+Gives a household its address books: people and organisations, who may see and change them, their
+links to the rest of Homy, and sync with devices, contacts apps and outside accounts.
 
 ## Requirements
 

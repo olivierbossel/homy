@@ -1,7 +1,8 @@
 # dev-data Specification
 
 ## Purpose
-TBD - created by archiving change dev-seed. Update Purpose after archive.
+Gives developers a realistic household to work on, rebuilt from git at any time, with fake outside
+services and no contact with real data.
 
 ## Requirements
 

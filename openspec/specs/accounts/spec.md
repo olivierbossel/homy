@@ -1,7 +1,8 @@
 # accounts Specification
 
 ## Purpose
-TBD - created by archiving change accounts-transactions. Update Purpose after archive.
+Brings bank accounts into Homy: importing statements, sorting transactions into categories,
+pairing transfers and keeping balances, each account visible only to the members of its space.
 
 ## Requirements
 

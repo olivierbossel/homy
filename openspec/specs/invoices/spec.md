@@ -1,7 +1,8 @@
 # invoices Specification
 
 ## Purpose
-TBD - created by archiving change invoices. Update Purpose after archive.
+Tracks a household's bills, from Swiss QR-bills or entered by hand, and shows what is due and
+when.
 
 ## Requirements
 

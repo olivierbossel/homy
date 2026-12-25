@@ -1,7 +1,8 @@
 # activity Specification
 
 ## Purpose
-TBD - created by archiving change background-activity. Update Purpose after archive.
+Lets the owner and admins follow a household's background work, retry or dismiss what failed,
+pause it, and learn of failures without looking for them.
 
 ## Requirements
 

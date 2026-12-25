@@ -1,7 +1,8 @@
 # members Specification
 
 ## Purpose
-TBD - created by archiving change member-controls. Update Purpose after archive.
+Defines what each member of a household may use: child and guest profiles, apps, AI limits,
+storage quotas and approvals.
 
 ## Requirements
 

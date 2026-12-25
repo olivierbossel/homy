@@ -1,7 +1,8 @@
 # calendar Specification
 
 ## Purpose
-TBD - created by archiving change calendar. Update Purpose after archive.
+Gives a household its calendars: events, reminders, guests and meeting links, who may see and
+change them, and sync with devices, calendar apps and outside accounts.
 
 ## Requirements
 

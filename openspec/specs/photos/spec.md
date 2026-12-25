@@ -1,7 +1,8 @@
 # photos Specification
 
 ## Purpose
-TBD - created by archiving change photos. Update Purpose after archive.
+Keeps a household's photos and videos: the timeline and albums, playing and compressing them, and
+finding them again by people, places, events and content.
 
 ## Requirements
 

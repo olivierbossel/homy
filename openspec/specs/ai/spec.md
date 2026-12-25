@@ -1,7 +1,8 @@
 # ai Specification
 
 ## Purpose
-TBD - created by archiving change ai-core. Update Purpose after archive.
+Defines how Homy uses AI models: the providers and models a household chooses for each capability,
+the shape of what they return, and how their use is measured, limited and tested.
 
 ## Requirements
 

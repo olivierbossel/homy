@@ -1,7 +1,8 @@
 # assistant Specification
 
 ## Purpose
-TBD - created by archiving change assistant. Update Purpose after archive.
+Defines the assistant that answers and acts on a household's data through tools, in the app, in
+the chats and over MCP, within what the member may see and change.
 
 ## Requirements
 

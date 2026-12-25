@@ -1,7 +1,8 @@
 # remote-access Specification
 
 ## Purpose
-TBD - created by archiving change remote-access. Update Purpose after archive.
+Lets members reach their Homy from anywhere, through a public address or a built-in tunnel, and
+guides admins in setting it up and checking it.
 
 ## Requirements
 

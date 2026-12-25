@@ -1,7 +1,7 @@
 # agent-integration Specification
 
 ## Purpose
-TBD - created by archiving change openclaw-integration. Update Purpose after archive.
+Lets agents outside Homy, such as OpenClaw, work with a household through a member's API token.
 
 ## Requirements
 

@@ -1,7 +1,8 @@
 # channels Specification
 
 ## Purpose
-TBD - created by archiving change channels. Update Purpose after archive.
+Lets members reach Homy from Telegram and WhatsApp: linking a chat, talking to the assistant,
+sending files and confirming messages, and how admins set the channels up.
 
 ## Requirements
 

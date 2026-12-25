@@ -1,7 +1,8 @@
 # documents Specification
 
 ## Purpose
-TBD - created by archiving change storage-documents. Update Purpose after archive.
+Keeps a household's documents: adding or scanning them, reading their content, filing and tagging
+them, finding them again, and turning them into entries of other apps.
 
 ## Requirements
 
