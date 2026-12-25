@@ -1237,6 +1237,11 @@ export const fr: Messages = {
     recipe: "Recette",
     other: "Autre",
   },
+  tokens: {
+    insert: "Insérer une variable",
+    list: "Variables",
+    none: "Aucune variable correspondante",
+  },
   docSettings: {
     householdHint: "Pour tout le foyer. Le propriétaire et les admins les modifient.",
     readOnly: "Seuls le propriétaire et les admins modifient ces réglages.",
@@ -1260,8 +1265,13 @@ export const fr: Messages = {
     createFoldersHint: "Désactivé : Homy classe seulement dans des dossiers existants.",
     rules: "Dossier de chaque type",
     rulesHint:
-      "Laissez vide pour garder le modèle. {year}, {person} et {issuer} sont remplis d’après le document ; un tiret laisse ce type hors des dossiers.",
+      "Laissez vide pour garder le modèle. Tapez { pour insérer ce que Homy remplit d’après le document, comme {year} ; un tiret laisse ce type hors des dossiers.",
     ruleFor: "Dossier pour {{kind}}",
+    tokens: {
+      year: "Année du document",
+      person: "Personne concernée",
+      issuer: "Qui l’a envoyé",
+    },
     tags: "Étiquettes",
     tagIssuer: "Étiqueter l’émetteur",
     tagIssuerHint: "Ajoute qui a envoyé le document, comme #swisscom.",

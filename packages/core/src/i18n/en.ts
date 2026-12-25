@@ -1202,6 +1202,11 @@ export const en = {
     recipe: "Recipe",
     other: "Other",
   },
+  tokens: {
+    insert: "Insert a token",
+    list: "Tokens",
+    none: "No matching token",
+  },
   docSettings: {
     householdHint: "For everyone in the household. The owner and admins change them.",
     readOnly: "Only the owner and admins change these settings.",
@@ -1225,8 +1230,13 @@ export const en = {
     createFoldersHint: "Off: Homy only files into folders that already exist.",
     rules: "Folder for each type",
     rulesHint:
-      "Leave empty to keep the preset. {year}, {person} and {issuer} are filled in from the document; a dash keeps that type out of folders.",
+      "Leave empty to keep the preset. Type { to insert what Homy fills in from the document, like {year}; a dash keeps that type out of folders.",
     ruleFor: "Folder for {{kind}}",
+    tokens: {
+      year: "Year of the document",
+      person: "Person it is about",
+      issuer: "Who sent it",
+    },
     tags: "Tags",
     tagIssuer: "Tag the issuer",
     tagIssuerHint: "Adds who sent the document, like #swisscom.",

@@ -297,6 +297,9 @@ export function folderPath(folders: readonly Folder[], id: string | null | undef
   return parts.join("/");
 }
 
+/** The tokens a folder rule accepts, written `{year}` (the server's `settings::PLACEHOLDERS`). */
+export const folderTokens = ["year", "person", "issuer"] as const;
+
 /**
  * The folder the Standard preset gives each kind, as the server files it (`filing::standard`):
  * the placeholder of the household's rules. `{year}`, `{person}` and `{issuer}` come from the

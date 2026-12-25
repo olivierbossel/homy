@@ -141,6 +141,70 @@ test("the household's filing settings are for admins; each member keeps their ow
   await expect(tree(page)).toBeVisible();
 });
 
+test("a folder rule's tokens are picked from a list", async ({ browser }) => {
+  const { owner } = await household([]);
+  const page = await signedIn(browser, owner);
+  await page.goto("/household/documents");
+  await page.getByText("Folder for each type").click();
+  const field = page.getByRole("combobox", { name: "Folder for Contract" });
+  const options = page.getByRole("listbox", { name: "Tokens" }).getByRole("option");
+  const rules = async () =>
+    (await api("GET", "/api/documents/settings", owner.token)).json.filing.rules;
+
+  // "{" lists every token; typing on filters them, and Enter writes the one left.
+  await field.click();
+  await page.keyboard.type("Contrats/{");
+  await expect(options).toHaveCount(3);
+  await page.keyboard.type("ye");
+  await expect(options).toHaveText(["{year}Year of the document"]);
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveValue("Contrats/{year}");
+  await expect(options).toHaveCount(0);
+
+  // The member goes on typing; labels match too, the arrows move, a click picks.
+  await page.keyboard.type("/{sent");
+  await expect(options).toHaveText(["{issuer}Who sent it"]);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace");
+  await expect(options).toHaveCount(3);
+  await page.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await options.nth(2).click();
+  await expect(field).toHaveValue("Contrats/{year}/{issuer}");
+  await expect(field).toBeFocused();
+  // Nothing is saved until the member leaves the field.
+  expect(await rules()).toEqual({});
+  await field.blur();
+  await expect(page.getByText("Documents settings saved")).toBeVisible();
+  expect(await rules()).toEqual({ contract: "Contrats/{year}/{issuer}" });
+
+  // Escape closes the list and keeps the text; an unknown token says so.
+  const invoice = page.getByRole("combobox", { name: "Folder for Invoice" });
+  await invoice.click();
+  await page.keyboard.type("Factures/{mon");
+  await expect(page.getByText("No matching token")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("No matching token")).toHaveCount(0);
+  await expect(invoice).toHaveValue("Factures/{mon");
+  await expect(invoice).toBeFocused();
+});
+
+test("on a phone a button lists a folder rule's tokens @mobile", async ({ browser }) => {
+  const { owner } = await household([]);
+  const page = await signedIn(browser, owner, { viewport: { width: 390, height: 844 } });
+  await page.goto("/household/documents");
+  await page.getByText("Folder for each type").click();
+  const field = page.getByRole("combobox", { name: "Folder for Contract" });
+  await field.fill("Contrats/");
+  await field.locator("..").getByRole("button", { name: "Insert a token" }).click();
+  await page.getByRole("option", { name: "{person}" }).click();
+  await expect(field).toHaveValue("Contrats/{person}");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Documents settings saved")).toBeVisible();
+  const saved = await api("GET", "/api/documents/settings", owner.token);
+  expect(saved.json.filing.rules).toEqual({ contract: "Contrats/{person}" });
+});
+
 test("on a phone the folders open in a sheet @mobile", async ({ browser }) => {
   const { owner } = await household([]);
   const tax = await add(owner.token, "impots.txt", { kind: "tax" });

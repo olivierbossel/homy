@@ -3,6 +3,7 @@ import {
   type DocumentPreferences,
   type DocumentSettings,
   documentKinds,
+  folderTokens,
   scanModes,
   standardFolders,
   useCurrentHousehold,
@@ -18,8 +19,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { AppSettingsLink } from "@/components/app-settings-link";
 import { Choice, Group, NumberField, Toggle } from "@/components/settings-fields";
+import { TokenInput } from "@/components/token-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/errors";
 
 /** The household's choice of scan colour, in the member's list. */
@@ -285,14 +286,15 @@ function Rule({
       <label htmlFor={id} className="truncate text-sm">
         {t(`kinds.${kind}`)}
       </label>
-      <Input
+      <TokenInput
         id={id}
         value={text}
         placeholder={placeholder}
         disabled={disabled}
         aria-label={t("docSettings.ruleFor", { kind: t(`kinds.${kind}`) })}
         className="h-9 rounded-xl bg-background"
-        onChange={(e) => setText(e.target.value)}
+        tokens={folderTokens.map((name) => ({ name, label: t(`docSettings.tokens.${name}`) }))}
+        onValueChange={setText}
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && commit()}
       />
