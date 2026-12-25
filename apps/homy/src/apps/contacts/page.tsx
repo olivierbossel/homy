@@ -397,7 +397,7 @@ export function ContactsPage() {
                 </p>
               </div>
             ) : (
-              <div className="grid gap-2">
+              <div className="grid gap-2" data-arrow-nav="rows">
                 {letters.map(([letter, cs]) => (
                   <div key={letter}>
                     <h2 className="px-4 pt-2 pb-1 text-xs font-medium text-muted-foreground">
@@ -415,7 +415,7 @@ export function ContactsPage() {
                             <ItemMenuButton
                               actions={contactActions(c)}
                               label={`${t("contacts.more")}: ${c.name}`}
-                              className="size-8 opacity-70 group-hover:opacity-100"
+                              className="size-8 opacity-70 group-hover:opacity-100 focus-visible:opacity-100"
                             />
                           </li>
                         </ItemMenu>

@@ -175,7 +175,7 @@ function NavItem({
       <SettingsLink
         group={group}
         section={section}
-        className="flex h-10 items-center gap-3 rounded-full px-3 text-sm transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring data-[status=active]:bg-primary data-[status=active]:text-primary-foreground data-[status=active]:[&_svg]:text-primary-foreground"
+        className="flex h-10 items-center gap-3 rounded-full px-3 text-sm transition-colors hover:bg-accent data-[status=active]:bg-primary data-[status=active]:text-primary-foreground data-[status=active]:[&_svg]:text-primary-foreground"
       >
         {children}
         <span className="min-w-0 flex-1 truncate">{label}</span>

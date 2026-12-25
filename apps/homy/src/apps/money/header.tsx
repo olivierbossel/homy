@@ -34,7 +34,7 @@ export function MoneyHeader({ children }: { children?: ReactNode }) {
                 to={moneyPath(s)}
                 aria-current={current === s ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-9 items-center rounded-full px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+                  "inline-flex h-9 items-center rounded-full px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
                   current === s && "bg-background text-foreground shadow-sm",
                 )}
               >

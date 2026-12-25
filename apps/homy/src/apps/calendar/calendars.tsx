@@ -275,7 +275,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
           <ItemMenuButton
             actions={actions}
             label={`${t("calendar.calendars.more")}: ${c.name}`}
-            className="size-8 opacity-70 group-hover:opacity-100"
+            className="size-8 opacity-70 group-hover:opacity-100 focus-visible:opacity-100"
           />
         </div>
       </ItemMenu>
@@ -346,7 +346,7 @@ export function ColorPicker({
             aria-label={t(`calendar.calendars.colors.${k}`)}
             onClick={() => onChange(k)}
             className={cn(
-              "size-9 rounded-full bg-(--cal-ink) ring-offset-2 ring-offset-background transition focus-visible:outline-2 focus-visible:outline-ring",
+              "size-9 rounded-full bg-(--cal-ink) ring-offset-2 ring-offset-background transition",
               value === k && "ring-2 ring-foreground",
             )}
           />

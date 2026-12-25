@@ -337,11 +337,7 @@ export function AlbumTile({ album, onOpen }: { album: Album; onOpen: () => void 
     album.album_count > 0 && t("photos.albumCount", { count: album.album_count }),
   ].filter(Boolean);
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="group grid gap-2 rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
+    <button type="button" onClick={onOpen} className="group grid gap-2 rounded-2xl text-left">
       <span className="grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-secondary">
         {url ? (
           <img

@@ -137,6 +137,7 @@
   --border: oklch(0.2 0.01 260 / 9%);
   --input: oklch(0.2 0.01 260 / 12%);
   --ring: oklch(0.64 0.2 35 / 60%);
+  --focus: oklch(0.64 0.2 35);
   --chart-1: oklch(0.64 0.2 35);
   --chart-2: oklch(0.62 0.1 250);
   --chart-3: oklch(0.6 0.12 155);
@@ -161,6 +162,7 @@
   --panel-edge: oklch(1 0 0 / 8%);
   --panel-shadow: 0 1px 1px oklch(0 0 0 / 30%), 0 16px 40px -16px oklch(0 0 0 / 60%);
   --brand: oklch(0.68 0.19 38);
+  --focus: oklch(0.68 0.19 38);
   --brand-soft: oklch(0.68 0.19 38 / 16%);
   --tile-ink: oklch(0.2 0.02 40);
 
@@ -210,6 +212,11 @@
       radial-gradient(60rem 40rem at 100% -10%, var(--glow-warm), transparent 60%),
       radial-gradient(50rem 40rem at -10% 110%, var(--glow-cool), transparent 60%), var(--ground);
     background-attachment: fixed;
+  }
+  /* The focus outline follows the element's corners: a control without its own radius gets a
+     soft one while focused, so the outline is never a hard square (utilities still win). */
+  :focus-visible {
+    border-radius: 0.75rem;
   }
   ::selection {
     background: var(--brand-soft);
@@ -265,4 +272,39 @@
   select {
     font-size: 16px; /* unlayered, so it beats the text-sm utility */
   }
+}
+
+/*
+ * Keyboard focus: one Ember outline on everything a member can reach with Tab (DESIGN.md → Focus).
+ * Unlayered, so it beats `outline-none` utilities; it only shows for keyboard focus
+ * (`:focus-visible`), never after a click on a button.
+ * - Rows inside a panel or a clipped grid add `.focus-inset` so the outline stays visible.
+ * - Menu items and options show focus with their highlight, not an outline.
+ * - An input group draws the outline around the group, not around its inner field.
+ */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.focus-inset:focus-visible,
+.focus-inset :focus-visible {
+  outline-offset: -2px;
+}
+:is(
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"],
+  [data-slot="input-group-control"]
+):focus-visible {
+  outline: none;
+}
+[data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* The target of "Skip to content" and of focus after navigation: no outline on the whole page. */
+main:focus-visible,
+[data-focus-target]:focus-visible {
+  outline: none;
 }

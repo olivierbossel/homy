@@ -169,7 +169,7 @@ A near-monochrome room of cool greys and frosted white, warmed by a corner glow 
 
 ### Primary
 - **Ink Pill** (oklch(0.19 0.01 260)): the selection colour. Active nav item, active dock item, active tab, primary buttons ("Scan a bill", "Sign in"), user avatar. In dark theme it inverts to near-white (oklch(0.96 0.003 260)) with ink text.
-- **Ember** (oklch(0.64 0.2 35); dark oklch(0.68 0.19 38)): the only accent. Bills due, items to review, the "token created, copy it now" notice, focus rings (at 60%), and text selection (as Ember Wash). Two identity marks also carry it: the dot in the Homy logo and the Ask spark (the agent's mark).
+- **Ember** (oklch(0.64 0.2 35); dark oklch(0.68 0.19 38)): the only accent. Bills due, items to review, the "token created, copy it now" notice, the keyboard focus outline, and text selection (as Ember Wash). Two identity marks also carry it: the dot in the Homy logo and the Ask spark (the agent's mark).
 - **Ember Wash** (oklch(0.64 0.2 35 / 12%)): the tinted background behind ember content and the `::selection` colour.
 
 ### Neutral
@@ -254,7 +254,7 @@ Depth is glass, not stacking. Every surface is one frosted layer over the glowin
 
 **Module tile** — a painted chip that tells you which module you are in. `--tile-<id>` wash, Tile Ink icon (lucide, 1.75 stroke), Tile lift shadow, 14px radius.
 
-**Primary button (ink pill)** — the one action per panel. Ink Pill fill, Paper text, 44px tall (40px inside panels), 20px horizontal padding, body size at 500, optional 16px leading icon. Hover: 90% opacity (or primary/80 on the shadcn Button). Focus: 2px Ember ring at 60%. Disabled: 50% opacity. Use shadcn `Button` with `rounded-full h-11`.
+**Primary button (ink pill)** — the one action per panel. Ink Pill fill, Paper text, 44px tall (40px inside panels), 20px horizontal padding, body size at 500, optional 16px leading icon. Hover: 90% opacity (or primary/80 on the shadcn Button). Focus: the Focus outline (below). Disabled: 50% opacity. Use shadcn `Button` with `rounded-full h-11`.
 
 **Ghost icon button** — round, 36px, Ink Soft icon; hover fills Hush and darkens to Ink.
 
@@ -276,6 +276,43 @@ Depth is glass, not stacking. Every surface is one frosted layer over the glowin
 
 **Empty state** — Body text in Ink Soft, plus at most one ink-pill action. In a module placeholder, a centred 56px tile above the sentence.
 
+## Keyboard
+
+Everything works with the keyboard alone, and keyboard focus is always visible. Mouse and touch
+users never see it.
+
+**Focus outline**: a 2px solid Ember outline (`--focus`), 2px outside the element, following its
+corners. It comes from one global `:focus-visible` rule in `src/index.css`, so components add no
+focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide it.
+- A row inside a panel or a clipped grid adds `.focus-inset`, which draws the outline 2px inside.
+- Menu items and options show focus with their Hush highlight, not an outline.
+- An input group draws the outline around the whole group.
+- Shape the focusable element itself: a round icon button is `rounded-full`, not a square
+  button around a round icon. A control with no radius of its own gets 12px corners while focused.
+
+**Navigation**
+- "Skip to content" is the first Tab stop on every screen. It moves focus to `main`.
+- Opening another module moves focus to its page, so Tab continues there, not back in the sidebar.
+- `g` then a letter opens a module (`key` in its manifest: `g t` Today, `g i` Inbox, `g f` Files,
+  `g m` Money, `g d` Documents, `g c` Calendar, `g o` Contacts, `g s` Shopping, `g p` Photos,
+  `g r` Chores), `g ,` Settings and `g h` Household settings. ⌘K/Ctrl+K opens the palette.
+- `?` lists the shortcuts. A page with shortcuts of its own (Files) marks its root
+  `data-page-shortcuts` and shows its own list instead.
+- Shift+F10 or the Menu key opens the context menu of what has focus, with its first action focused.
+- Shortcuts never fire while typing in a field or while a dialog, menu or popover is open.
+
+**Every control**
+- Is a real `button`, `a` or form field, or a shadcn/Radix component. Never a `div` with `onClick`.
+- Is reached with Tab in reading order, opened with Enter or Space, and closed with Esc. Focus goes
+  back to what opened it.
+- Has a name: visible text, or `aria-label` on an icon button.
+- Is visible when focused. A control that shows on hover also shows on `focus-visible` or
+  `focus-within`.
+- In a long collection, arrow keys move between items, and Home and End go to the first and last
+  item. Mark a grid `data-arrow-nav` with `data-arrow-item` on each item (↑/↓ follow the columns),
+  or a list `data-arrow-nav="rows"` (each `li` is a row, its first control the item). Files has its
+  own selection model.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -287,6 +324,7 @@ Depth is glass, not stacking. Every surface is one frosted layer over the glowin
 - **Do** use Geist Variable only, with light (300) for Display and Headline and medium (500) for panel titles.
 - **Do** use shadcn/ui components, themed through the tokens in `src/index.css`; add pill shapes at the call site (`rounded-full`).
 - **Do** keep the Ask bar and dock on every authenticated screen, with 112px bottom clearance in the main column.
+- **Do** make everything work with the keyboard, with the Ember focus outline on what has focus (see Keyboard).
 - **Do** honour `prefers-reduced-transparency` (solid panels) and `prefers-reduced-motion` (no pill glide).
 
 ### Don't:

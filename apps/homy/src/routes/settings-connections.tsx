@@ -589,7 +589,7 @@ function ConnectDialog({
               <li key={p.id}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring"
+                  className="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors hover:bg-secondary"
                   onClick={() => setProvider(p)}
                 >
                   <ProviderMark name={p.name} />

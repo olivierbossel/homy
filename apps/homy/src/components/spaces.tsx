@@ -219,7 +219,7 @@ export function SpaceLens() {
       trigger={
         <DropdownMenuTrigger
           aria-label={`${t("spaces.lens")}: ${summary}`}
-          className="mt-2 flex h-10 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="mt-2 flex h-10 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
           <span className="min-w-0 flex-1 truncate">{summary}</span>
@@ -250,7 +250,7 @@ export function FocusChip({ className }: { className?: string }) {
           aria-label={`${t("spaces.focus")}: ${label}`}
           title={t("spaces.viewHint")}
           className={cn(
-            "flex h-11 max-w-60 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium ring-1 ring-border transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+            "flex h-11 max-w-60 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium ring-1 ring-border transition-colors hover:bg-accent",
             className,
           )}
         >
@@ -276,7 +276,7 @@ export function HiddenSpacesNote({ className }: { className?: string }) {
       <button
         type="button"
         onClick={showAll}
-        className="rounded font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        className="rounded font-medium text-foreground underline-offset-2 hover:underline"
       >
         {t("spaces.showAll")}
       </button>
@@ -327,7 +327,7 @@ export function SpacePicker({
               aria-pressed={value === s}
               onClick={() => onChange(s)}
               className={cn(
-                "flex h-9 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                "flex h-9 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
                 value === s
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",
@@ -348,7 +348,7 @@ export function SpacePicker({
               aria-pressed={value === sp.id}
               onClick={() => onChange(sp.id)}
               className={cn(
-                "flex h-8 max-w-full items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 ring-border transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                "flex h-8 max-w-full items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 ring-border transition-colors",
                 value === sp.id
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",
@@ -582,7 +582,7 @@ export function ShareDialog({
                 aria-pressed={audience === key}
                 onClick={() => setAudience(key)}
                 className={cn(
-                  "flex items-center gap-3 rounded-2xl p-3 text-left ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                  "flex items-center gap-3 rounded-2xl p-3 text-left ring-1 transition-colors",
                   audience === key
                     ? "bg-secondary ring-foreground"
                     : "ring-border hover:bg-secondary/60",

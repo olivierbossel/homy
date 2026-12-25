@@ -8,8 +8,9 @@ import {
 } from "@/components/ui/dialog";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 
-const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-export const MOD = mac ? "⌘" : "Ctrl";
+import { MOD } from "@/lib/keys";
+
+export { MOD };
 
 const SHORTCUTS: [string[][], string][] = [
   [[["↑"], ["↓"], ["←"], ["→"]], "files.sc_move"],

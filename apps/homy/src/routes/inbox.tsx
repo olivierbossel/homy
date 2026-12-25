@@ -190,7 +190,10 @@ export function InboxPage() {
         </section>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(18rem,24rem)_1fr]">
-          <ul className="panel h-fit divide-y divide-border/60 overflow-hidden">
+          <ul
+            className="panel focus-inset h-fit divide-y divide-border/60 overflow-hidden"
+            data-arrow-nav="rows"
+          >
             {items.map((item) => (
               <ItemMenu key={item.id} actions={itemActions(item)}>
                 <QueueRow

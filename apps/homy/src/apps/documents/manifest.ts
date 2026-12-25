@@ -7,6 +7,7 @@ export const manifest: AppManifest = {
   id: "documents",
   spaces: "merged",
   path: "/documents",
+  key: "d",
   icon: FileText,
   Page: DocumentsPage,
   settings: DocumentSettingsPanel,

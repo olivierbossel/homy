@@ -481,7 +481,7 @@ function HistoryChart({
                   type="button"
                   onClick={() => onPick(key(h))}
                   aria-label={`${monthLabel(key(h), i18n.language)}: ${money(h.spent_minor)}`}
-                  className="group flex h-full flex-1 items-end justify-center rounded-t-md focus-visible:outline-2"
+                  className="group flex h-full flex-1 items-end justify-center rounded-t-md"
                 >
                   <span
                     className={cn(

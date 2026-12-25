@@ -162,7 +162,7 @@ export function SubscriptionsPage() {
             {status === "cancelled" ? t("subs.emptyCancelled") : t("subs.empty")}
           </p>
         ) : (
-          <ul className="divide-y divide-border/60">
+          <ul className="divide-y divide-border/60" data-arrow-nav="rows">
             {items.map((s) => (
               <ItemMenu
                 key={s.id}

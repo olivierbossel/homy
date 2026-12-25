@@ -115,7 +115,7 @@ function MemberControls({ userId }: { userId: string }) {
               aria-pressed={p.profile === profile}
               onClick={() => p.profile !== profile && save({ profile })}
               className={cn(
-                "h-9 rounded-full text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                "h-9 rounded-full text-sm font-medium transition-colors",
                 p.profile === profile
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",

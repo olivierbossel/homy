@@ -456,7 +456,7 @@ export function DocumentsPage() {
                 </div>
               )
             ) : (
-              <ul className="divide-y divide-border/60">
+              <ul className="divide-y divide-border/60" data-arrow-nav>
                 {items.map((d) => (
                   <DocumentRow
                     key={d.id}
@@ -825,7 +825,8 @@ function DocumentRow({
               e.dataTransfer.effectAllowed = "move";
             }}
             onClick={onOpen}
-            className="flex min-w-0 flex-1 items-center gap-4 py-3.5 pr-2 pl-4 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 focus-visible:outline-none sm:pl-5"
+            data-arrow-item
+            className="focus-inset flex min-w-0 flex-1 items-center gap-4 py-3.5 pr-2 pl-4 text-left transition-colors hover:bg-accent/50 focus-visible:bg-accent/60 sm:pl-5"
           >
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-muted-foreground">
               <Icon className="size-5" strokeWidth={1.5} />

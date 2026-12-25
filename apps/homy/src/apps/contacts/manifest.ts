@@ -6,6 +6,7 @@ export const manifest: AppManifest = {
   id: "contacts",
   spaces: "merged",
   path: "/contacts",
+  key: "o",
   icon: Users,
   Page: ContactsPage,
 };

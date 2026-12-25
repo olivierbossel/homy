@@ -7,6 +7,8 @@ export interface ModuleDef {
   id: string;
   path: string;
   icon: LucideIcon;
+  /** The letter that jumps here after `g` (`g` then `t` opens Today). Unique across modules. */
+  key: string;
   /** Preferred in the mobile dock. */
   dock?: boolean;
 }
@@ -56,7 +58,7 @@ export const tileStyle = (id: string) => ({ background: `var(--tile-${id})` });
 
 /** Always on, before the apps. */
 export const coreModules: ModuleDef[] = [
-  { id: "today", path: "/", icon: Sun, dock: true },
-  { id: "inbox", path: "/inbox", icon: Inbox, dock: true },
-  { id: "files", path: "/files", icon: FolderTree },
+  { id: "today", path: "/", icon: Sun, key: "t", dock: true },
+  { id: "inbox", path: "/inbox", icon: Inbox, key: "i", dock: true },
+  { id: "files", path: "/files", icon: FolderTree, key: "f" },
 ];

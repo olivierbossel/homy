@@ -22,6 +22,18 @@ export const fr: Messages = {
     more: "Plus",
     assistant: "Demander à Homy",
   },
+  keyboard: {
+    skip: "Aller au contenu",
+    title: "Raccourcis clavier",
+    hint: "Tout Homy s'utilise au clavier. Appuyez sur ? sur n'importe quel écran pour revoir cette liste.",
+    tab: "Passer à l'élément suivant ou précédent",
+    activate: "Ouvrir ou activer l'élément sélectionné",
+    close: "Fermer une fenêtre, un menu ou un panneau",
+    menu: "Ouvrir les actions de l'élément sélectionné",
+    palette: "Aller n'importe où ou demander à Homy",
+    help: "Afficher ces raccourcis",
+    goTo: "Aller à",
+  },
   greeting: {
     morning: "Bonjour, {{name}}",
     afternoon: "Bon après-midi, {{name}}",

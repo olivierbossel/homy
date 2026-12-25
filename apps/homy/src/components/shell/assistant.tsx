@@ -140,7 +140,7 @@ function LinkChips({ links }: { links: ItemLink[] }) {
                 search: (l.date ? { open: l.id, date: l.date } : { open: l.id }) as never,
               });
             }}
-            className="inline-flex max-w-56 items-center gap-1.5 rounded-full bg-secondary py-1 pr-3 pl-1 text-xs ring-1 ring-border transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex max-w-56 items-center gap-1.5 rounded-full bg-secondary py-1 pr-3 pl-1 text-xs ring-1 ring-border transition-colors hover:bg-accent"
           >
             <span className="tile size-5 shrink-0 [&_svg]:size-3" style={tileStyle(app.id)}>
               <app.icon />
@@ -211,7 +211,7 @@ function HistoryList({ onPick }: { onPick: (id: string) => void }) {
           <button
             type="button"
             onClick={() => onPick(c.id)}
-            className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-left transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+            className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-left transition hover:bg-accent"
           >
             <p className="truncate">{c.title}</p>
             <p className="text-xs text-muted-foreground">
@@ -353,7 +353,7 @@ export function AssistantSheet() {
                     key={k}
                     type="button"
                     onClick={() => submit(t(`assistant.suggestions.${k}`))}
-                    className="rounded-full bg-accent px-3.5 py-2 text-left text-sm transition hover:bg-accent/70 focus-visible:outline-2 focus-visible:outline-ring"
+                    className="rounded-full bg-accent px-3.5 py-2 text-left text-sm transition hover:bg-accent/70"
                   >
                     {t(`assistant.suggestions.${k}`)}
                   </button>

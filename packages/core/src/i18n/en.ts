@@ -20,6 +20,18 @@ export const en = {
     more: "More",
     assistant: "Ask Homy",
   },
+  keyboard: {
+    skip: "Skip to content",
+    title: "Keyboard shortcuts",
+    hint: "Everything in Homy works with the keyboard. Press ? on any screen to see this list.",
+    tab: "Move to the next or previous control",
+    activate: "Open or press what has focus",
+    close: "Close a dialog, menu or panel",
+    menu: "Open the actions of what has focus",
+    palette: "Jump anywhere or ask Homy",
+    help: "Show these shortcuts",
+    goTo: "Go to",
+  },
   greeting: {
     morning: "Good morning, {{name}}",
     afternoon: "Good afternoon, {{name}}",

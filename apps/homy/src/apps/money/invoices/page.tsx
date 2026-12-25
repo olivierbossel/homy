@@ -212,7 +212,7 @@ export function InvoicesPage() {
                 : t("invoices.emptyOpen")}
           </p>
         ) : (
-          <ul className="divide-y divide-border/60">
+          <ul className="divide-y divide-border/60" data-arrow-nav="rows">
             {items.map((inv) => {
               const due = dueLabel(inv, t, i18n.language);
               return (

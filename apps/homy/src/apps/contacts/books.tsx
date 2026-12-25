@@ -219,7 +219,7 @@ function BookRow({
           <ItemMenuButton
             actions={actions}
             label={`${t("contacts.books.more")}: ${b.name}`}
-            className="size-8 opacity-70 group-hover:opacity-100"
+            className="size-8 opacity-70 group-hover:opacity-100 focus-visible:opacity-100"
           />
         </div>
       </ItemMenu>

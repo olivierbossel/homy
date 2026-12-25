@@ -54,7 +54,7 @@ const ITEM_H = 40;
 const ITEM_GAP = 2;
 
 const itemClass =
-  "relative z-10 flex h-10 shrink-0 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+  "relative z-10 flex h-10 shrink-0 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] text-muted-foreground transition-colors duration-200 hover:text-foreground";
 
 /** Failed background jobs, for the owner and admins; 0 for everyone else. */
 function useFailedJobs() {
@@ -74,7 +74,7 @@ function ActivityAlert({ onClick }: { onClick?: () => void }) {
       to="/household/$section"
       params={{ section: "activity" }}
       onClick={onClick}
-      className="mb-2 flex h-10 items-center gap-2.5 rounded-full bg-destructive/10 px-3.5 text-sm text-destructive transition-colors hover:bg-destructive/15 focus-visible:outline-2 focus-visible:outline-ring"
+      className="mb-2 flex h-10 items-center gap-2.5 rounded-full bg-destructive/10 px-3.5 text-sm text-destructive transition-colors hover:bg-destructive/15"
     >
       <AlertCircle className="size-4 shrink-0" />
       <span className="truncate">{t("activity.alert", { count: failed })}</span>
@@ -145,7 +145,7 @@ function HouseholdSettingsLink() {
   return (
     <Link
       to="/household"
-      className="mb-2 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[status=active]:bg-accent data-[status=active]:font-medium data-[status=active]:text-foreground"
+      className="mb-2 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[status=active]:bg-accent data-[status=active]:font-medium data-[status=active]:text-foreground"
     >
       <House className="size-4 shrink-0" strokeWidth={1.75} />
       <span className="truncate">{t("nav.householdSettings")}</span>
@@ -166,7 +166,7 @@ export function HouseholdSwitcher() {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex h-12 w-full items-center gap-3 rounded-2xl bg-secondary px-3 text-left text-sm ring-1 ring-border transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+        <DropdownMenuTrigger className="flex h-12 w-full items-center gap-3 rounded-2xl bg-secondary px-3 text-left text-sm ring-1 ring-border transition hover:bg-accent">
           <span className="grid size-7 place-items-center rounded-lg bg-foreground text-xs font-semibold text-background">
             {initials(current.name)}
           </span>
@@ -218,7 +218,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="flex items-center gap-3 rounded-full p-1.5 pr-3 text-left text-sm transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex items-center gap-3 rounded-full p-1.5 pr-3 text-left text-sm transition hover:bg-accent"
         aria-label={me.user.name}
       >
         <Avatar className="size-8">
@@ -257,7 +257,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
 }
 
 const dockItem =
-  "grid size-11 shrink-0 place-items-center sm:size-12 rounded-full text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring";
+  "grid size-11 shrink-0 place-items-center sm:size-12 rounded-full text-muted-foreground transition-colors";
 
 /** Camera (or photo/PDF picker) straight into the inbox. */
 function ScanButton() {
@@ -282,7 +282,7 @@ function ScanButton() {
       />
       <button
         type="button"
-        className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground shadow-sm transition-transform focus-visible:outline-2 focus-visible:outline-ring active:scale-95 sm:size-12"
+        className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground shadow-sm transition-transform active:scale-95 sm:size-12"
         aria-label={t("inbox.scan")}
         onClick={() => ref.current?.click()}
       >

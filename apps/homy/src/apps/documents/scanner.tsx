@@ -438,7 +438,7 @@ function CameraView({
         aria-label={t("docs.scan.takePhoto")}
         disabled={!ready}
         onClick={shoot}
-        className="absolute bottom-4 left-1/2 grid size-18 -translate-x-1/2 place-items-center rounded-full border-4 border-white/80 transition-transform focus-visible:outline-2 focus-visible:outline-ring active:scale-95 disabled:opacity-40"
+        className="absolute bottom-4 left-1/2 grid size-18 -translate-x-1/2 place-items-center rounded-full border-4 border-white/80 transition-transform active:scale-95 disabled:opacity-40"
       >
         <span className="size-14 rounded-full bg-white" />
       </button>
@@ -464,7 +464,7 @@ function PageThumb({
       type="button"
       onClick={onOpen}
       aria-label={t("docs.scan.adjust", { n: page.ord + 1 })}
-      className="relative block h-24 overflow-hidden rounded-lg bg-white/10 focus-visible:outline-2 focus-visible:outline-ring"
+      className="relative block h-24 overflow-hidden rounded-lg bg-white/10"
     >
       {url ? (
         <img src={url} alt="" className="h-full w-auto max-w-32 object-contain" />
@@ -587,7 +587,7 @@ function PageEditor({
                 type="button"
                 aria-label={t(`docs.scan.corners.${CORNERS[i]}`)}
                 data-corner={CORNERS[i]}
-                className="absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing"
+                className="absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none place-items-center rounded-full active:cursor-grabbing"
                 style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture(e.pointerId);

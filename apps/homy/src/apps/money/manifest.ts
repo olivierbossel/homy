@@ -9,6 +9,7 @@ export const manifest: AppManifest = {
   id: "money",
   spaces: MONEY_SPACES,
   path: "/money",
+  key: "m",
   sections: MONEY_SECTIONS,
   icon: Wallet,
   Page: MoneyPage,

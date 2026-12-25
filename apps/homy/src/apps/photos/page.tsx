@@ -793,7 +793,7 @@ export function PhotosPage() {
               </section>
             )
           ) : (
-            <div className="grid gap-6 pb-24">
+            <div className="grid gap-6 pb-24" data-arrow-nav>
               {sections.map(([key, list]) => (
                 <section
                   key={key || "results"}
@@ -1018,8 +1018,9 @@ function Thumb({
       onClick={onClick}
       aria-pressed={selecting ? selected : undefined}
       aria-label={label}
+      data-arrow-item
       className={cn(
-        "group relative block aspect-square w-full overflow-hidden rounded-xl bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group relative block aspect-square w-full overflow-hidden rounded-xl bg-secondary",
         selected && "ring-3 ring-primary",
       )}
     >

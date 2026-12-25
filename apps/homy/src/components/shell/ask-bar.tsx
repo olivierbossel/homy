@@ -50,7 +50,7 @@ export function AskBar() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="panel fixed bottom-6 left-1/2 z-30 hidden h-12 w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-full px-5 text-left text-sm text-muted-foreground transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring lg:left-[calc(50%+8.5rem)] lg:flex"
+        className="panel fixed bottom-6 left-1/2 z-30 hidden h-12 w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-full px-5 text-left text-sm text-muted-foreground transition hover:text-foreground lg:left-[calc(50%+8.5rem)] lg:flex"
       >
         <Sparkles className="size-4 text-brand" />
         <span className="flex-1">{t("ask.placeholder")}</span>

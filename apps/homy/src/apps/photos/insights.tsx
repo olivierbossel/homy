@@ -200,7 +200,7 @@ export function PeopleView({ onOpen }: { onOpen: (p: Person) => void }) {
                 type="button"
                 onClick={() => onOpen(p)}
                 aria-label={`${personName(t, p)}, ${t("photos.personPhotos", { count: p.photos })}`}
-                className="rounded-full outline-none transition hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded-full transition hover:scale-[1.03]"
               >
                 <FaceCrop
                   photoId={p.cover_photo_id}
@@ -339,7 +339,7 @@ export function MergeDialog({
               <button
                 type="button"
                 disabled={merge.isPending}
-                className="grid w-full justify-items-center gap-1.5 rounded-xl p-1 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                className="grid w-full justify-items-center gap-1.5 rounded-xl p-1 text-sm hover:bg-accent"
                 onClick={() =>
                   person &&
                   merge.mutate(
@@ -468,7 +468,7 @@ export function PlacesView({
             <button
               type="button"
               onClick={() => onOpen(p)}
-              className="group grid w-full overflow-hidden rounded-2xl bg-secondary text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group grid w-full overflow-hidden rounded-2xl bg-secondary text-left"
             >
               <span className="block aspect-[4/3] overflow-hidden">
                 <Cover
@@ -519,7 +519,7 @@ export function EventsView({
             <button
               type="button"
               onClick={() => onOpen(e)}
-              className="group grid w-full overflow-hidden rounded-2xl bg-secondary text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group grid w-full overflow-hidden rounded-2xl bg-secondary text-left"
             >
               <span
                 className={cn(

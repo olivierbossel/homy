@@ -7,6 +7,7 @@ export const manifest: AppManifest = {
   id: "chores",
   spaces: "none",
   path: "/chores",
+  key: "r",
   icon: ListChecks,
   Page: ChoresPage,
   TodayPill: ChoresPill,

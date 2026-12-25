@@ -96,6 +96,12 @@ toolchains (Rust stable, Node, pnpm) and the Postgres/pgvector image.
   `DESIGN.md` (impeccable). Surfaces use `.panel`, module icons use `.tile` + `tileStyle(id)`.
   Add shadcn components with `pnpm dlx shadcn@latest add <name>` from `apps/homy`.
 - Strings: add to both `packages/core/src/i18n/en.ts` and `fr.ts`.
+- Keyboard: everything works with the keyboard alone (DESIGN.md → Keyboard). Use real buttons,
+  links and shadcn components; never hide the global focus outline or add your own focus ring; a
+  control that shows on hover also shows on focus; a new module gets a `key` (`g` + letter) in its
+  manifest; a page with its own shortcuts marks its root `data-page-shortcuts` and lists them on
+  `?`. Each feature's e2e tests cover its main flow with the keyboard, and
+  `e2e/tests/keyboard.spec.ts` lists every module page in its Tab walk.
 - Context menus: every item a member acts on (a file, a photo, an album, a shopping item, a
   document, an invoice…) opens a context menu with its actions, by right click on desktop and long
   press on touch screens (shadcn `context-menu`). It repeats the item's main actions (open, rename,

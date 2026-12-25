@@ -8,6 +8,7 @@ export const manifest: AppManifest = {
   id: "calendar",
   spaces: "merged",
   path: "/calendar",
+  key: "c",
   icon: CalendarDays,
   Page: CalendarPage,
   dock: true,

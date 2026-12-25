@@ -771,7 +771,7 @@ export function FilesPage() {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4" data-page-shortcuts>
       <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-1 lg:pt-10">
         <div className="min-w-0">
           <h1 className="text-4xl font-light tracking-tight">{t("nav.files")}</h1>

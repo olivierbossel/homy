@@ -246,7 +246,7 @@ export function ShoppingPage() {
             <Staples listId={current.id} />
           </section>
 
-          <section className="panel p-2 sm:p-4">
+          <section className="panel p-2 sm:p-4" data-arrow-nav="rows">
             {items.isLoading ? (
               <Skeleton className="m-2 h-32 rounded-2xl" />
             ) : open.length === 0 ? (
@@ -439,7 +439,7 @@ function ItemRow({ item, onEdit }: { item: ShoppingItem; onEdit: () => void }) {
           aria-pressed={item.checked}
           aria-label={item.name}
           onClick={toggle}
-          className="grid size-12 shrink-0 place-items-center"
+          className="grid size-12 shrink-0 place-items-center rounded-full"
         >
           <span
             className={cn(
@@ -513,7 +513,7 @@ function Basket({
           {t("shopping.clear")}
         </Button>
       </div>
-      <ul>
+      <ul data-arrow-nav="rows">
         {items.map((i) => (
           <li key={i.id}>
             <ItemRow item={i} onEdit={() => onEdit(i)} />
