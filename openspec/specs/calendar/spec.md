@@ -196,12 +196,8 @@ member SHALL be able to dismiss the offer, and the Sync dialog SHALL always offe
 A member SHALL bring calendars of a CalDAV, Google or Microsoft account only through a connected
 account with the calendar service, or subscribe to an `.ics` link:
 - Calendar's "New calendar" SHALL offer On Homy, a subscription, or "From a connected account",
-  which lists the member's accounts that have calendars and links to Settings → Connected
-  accounts to connect one.
-- The account and its encrypted credentials SHALL belong to that member; only they SHALL list,
-  sync or remove it.
-- Signing in again and disconnecting SHALL happen in Settings → Connected accounts.
-- Calendar SHALL have no connect form or route of its own.
+  which lists the member's accounts that have calendars and links to Settings → Connected accounts
+  to connect one.
 
 #### Scenario: Wrong password
 - **WHEN** a member connects an account for calendars with a password the CalDAV server refuses
@@ -216,10 +212,6 @@ account with the calendar service, or subscribe to an `.ics` link:
 #### Scenario: No account yet
 - **WHEN** a member with no connected calendar account picks "From a connected account"
 - **THEN** Homy says so and offers "Connect an account", which opens Settings → Connected accounts
-
-#### Scenario: Someone else's account
-- **WHEN** a member asks for, syncs or deletes another member's account
-- **THEN** Homy answers 404
 
 #### Scenario: Provider not set up
 - **WHEN** the server has no OAuth app for Google or Microsoft
@@ -241,6 +233,15 @@ account with the calendar service, or subscribe to an `.ics` link:
   calendar service
 - **THEN** the account is stored and its calendars can be picked in Calendar; the sign-in state
   works once and expires after 15 minutes
+
+### Requirement: Calendar accounts belong to their member
+A calendar account and its encrypted credentials SHALL belong to the member who connected it; only
+they SHALL list, sync or remove it. Signing in again and disconnecting SHALL happen in Settings →
+Connected accounts. Calendar SHALL have no connect form or route of its own.
+
+#### Scenario: Someone else's account
+- **WHEN** a member asks for, syncs or deletes another member's account
+- **THEN** Homy answers 404
 
 #### Scenario: Sign in again
 - **WHEN** an account asks to sign in again

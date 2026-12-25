@@ -98,8 +98,15 @@ A contact SHALL carry a structured name (prefix, given, middle, family, suffix),
 phonetic given and family names, an organisation, a job title and a department. It SHALL also
 carry labeled lists of phones, emails, postal addresses (street, city, region, postal code,
 country), websites, messaging and social profiles, related people and dates. On top of these: a
-birthday, notes, groups, and a favourite flag. These fields SHALL round-trip through vCard 3.0
-and 4.0, including Apple's `X-ABLabel` labels.
+birthday, notes, groups, and a favourite flag.
+
+#### Scenario: A full contact
+- **WHEN** a member saves a contact with a structured name, a postal address and a birthday
+- **THEN** the contact shows each of them in its own field
+
+### Requirement: Contact fields in vCards
+A contact's fields SHALL round-trip through vCard 3.0 and 4.0, including Apple's `X-ABLabel`
+labels.
 
 #### Scenario: Labeled phone
 - **WHEN** a member saves a phone `+41 79 123 45 67` labeled "mobile" and imports a vCard with
@@ -158,9 +165,7 @@ can add.
 The server SHALL serve each member's visible address books over CardDAV at `/dav/addressbooks/`,
 with discovery at `/.well-known/carddav` and through `addressbook-home-set` on the principal.
 Clients SHALL be able to list the books, read the contacts, create, change and delete them with
-ETag preconditions, and sync with `sync-collection`. Any change made in Homy (the app, the
-assistant, a merge, a move, a photo) SHALL appear in the next sync. When the Contacts app is off,
-the CardDAV paths SHALL answer 404 while CalDAV keeps working.
+ETag preconditions, and sync with `sync-collection`.
 
 #### Scenario: Phone adds a contact
 - **WHEN** a CardDAV client PUTs a new card to the Family book with `If-None-Match: *`
@@ -170,10 +175,6 @@ the CardDAV paths SHALL answer 404 while CalDAV keeps working.
 - **WHEN** a client PUTs a card with an `If-Match` ETag that is no longer current
 - **THEN** the server answers 412 and the contact is unchanged
 
-#### Scenario: Sync after an edit in Homy
-- **WHEN** a member renames a contact in the app after a client synced
-- **THEN** a `sync-collection` with the client's token lists that contact with a new ETag
-
 #### Scenario: Another member's book
 - **WHEN** a client asks for an address book in another member's own space
 - **THEN** the server answers 404
@@ -181,6 +182,15 @@ the CardDAV paths SHALL answer 404 while CalDAV keeps working.
 #### Scenario: Read-only book
 - **WHEN** a client PUTs a card to a read-only book
 - **THEN** the server answers 403
+
+### Requirement: CardDAV follows Homy
+Any change made in Homy to a contact (the app, the assistant, a merge, a move, a photo) SHALL
+appear in the next sync. When the Contacts app is off, the CardDAV paths SHALL answer 404 while
+CalDAV keeps working.
+
+#### Scenario: Sync after an edit in Homy
+- **WHEN** a member renames a contact in the app after a client synced
+- **THEN** a `sync-collection` with the client's token lists that contact with a new ETag
 
 #### Scenario: Contacts off
 - **WHEN** the household turns Contacts off
@@ -243,17 +253,20 @@ ways:
   accounts over Microsoft Graph.
 - Each book SHALL go into a space the member can edit, their own space by default, and SHALL be
   seen like any book of that space.
-- Changes made in Homy (the app, the assistant, a phone over CardDAV, a merge, a move out of the
-  book, a deletion, a photo) SHALL be sent to the account at the next sync, then the account's
-  changes SHALL be read. When both changed the same contact, the account's version SHALL win.
-- Sync SHALL run every 15 minutes, right after a book is added, and when the member checks the
-  connection. A failed sync SHALL be shown on the book, and a refused sign-in on the connection.
-- A book the account doesn't let the member change SHALL be read-only in Homy.
-- Group cards SHALL be read from the account; groups changed in Homy SHALL stay in Homy.
 
 #### Scenario: Add a CardDAV address book
 - **WHEN** a member connects a CardDAV server and adds its "Friends" book to their space
 - **THEN** the book's contacts appear in Contacts, in a book named "Friends" only that member sees
+
+#### Scenario: Microsoft contacts
+- **WHEN** a member adds the contacts folder of a Microsoft connection
+- **THEN** its contacts appear with their names, emails, phones, addresses, company and birthday, and a phone number added in Homy reaches Microsoft
+
+### Requirement: Address book sync
+Changes made in Homy to an external address book (the app, the assistant, a phone over CardDAV, a
+merge, a move out of the book, a deletion, a photo) SHALL be sent to the account at the next sync,
+then the account's changes SHALL be read. When both changed the same contact, the account's
+version SHALL win.
 
 #### Scenario: Edit in Homy
 - **WHEN** a member renames a contact of a synced book in Homy
@@ -267,6 +280,19 @@ ways:
 - **WHEN** a contact was changed in Homy and on the account since the last sync
 - **THEN** after the sync the book holds the account's version
 
-#### Scenario: Microsoft contacts
-- **WHEN** a member adds the contacts folder of a Microsoft connection
-- **THEN** its contacts appear with their names, emails, phones, addresses, company and birthday, and a phone number added in Homy reaches Microsoft
+### Requirement: When address books sync
+Address book sync SHALL run every 15 minutes, right after a book is added, and when the member
+checks the connection. A failed sync SHALL be shown on the book, and a refused sign-in on the
+connection.
+
+#### Scenario: A failed sync
+- **WHEN** the sync of an external book fails
+- **THEN** the book shows the failure
+
+### Requirement: Read-only books and groups of an account
+A book the account doesn't let the member change SHALL be read-only in Homy. Group cards SHALL be
+read from the account; groups changed in Homy SHALL stay in Homy.
+
+#### Scenario: A read-only book
+- **WHEN** a member opens a book their account does not let them change
+- **THEN** the book is read-only in Homy

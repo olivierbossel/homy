@@ -30,13 +30,10 @@ notch and home indicator, and not trigger zoom when a field is focused on iOS.
 - **THEN** the page has no horizontal overflow
 
 ### Requirement: Phone backup
-The iOS, iPadOS and Android apps SHALL back up the phone's photos and videos to Homy by
-themselves once a member turns Phone backup on: the albums or folders the member enabled, by the
-rules stored on Homy, sending only what Homy doesn't have (by SHA-256) through resumable uploads,
-and resuming interrupted uploads. They SHALL back up when the app opens, when new photos arrive,
-and in the background as the system allows, on Wi-Fi only and while charging only when the member
-asks. "Back up now" SHALL send on any network. The server address, session and device SHALL be
-kept in the Keychain or encrypted preferences, and signing out SHALL stop backup on the phone.
+The iOS, iPadOS and Android apps SHALL back up the phone's photos and videos to Homy by themselves
+once a member turns Phone backup on: the albums or folders the member enabled, by the rules stored
+on Homy, sending only what Homy doesn't have (by SHA-256) through resumable uploads, and resuming
+interrupted uploads.
 
 #### Scenario: First backup
 - **WHEN** a member allows access and turns Phone backup on
@@ -47,13 +44,22 @@ kept in the Keychain or encrypted preferences, and signing out SHALL stop backup
 - **WHEN** the connection drops in the middle of a video
 - **THEN** the next run asks Homy where the upload stands and sends the rest
 
+#### Scenario: Turn off and on again
+- **WHEN** a member turns backup off and on again on the same phone
+- **THEN** the same device is used and nothing already sent is sent again
+
+### Requirement: When phone backup runs
+The phone apps SHALL back up when the app opens, when new photos arrive, and in the background as
+the system allows, on Wi-Fi only and while charging only when the member asks. "Back up now" SHALL
+send on any network.
+
 #### Scenario: Background on Wi-Fi only
 - **WHEN** a new photo is taken while the phone is on mobile data with Wi-Fi only on
 - **THEN** it waits until the phone is on Wi-Fi (or the member taps Back up now)
 
-#### Scenario: Turn off and on again
-- **WHEN** a member turns backup off and on again on the same phone
-- **THEN** the same device is used and nothing already sent is sent again
+### Requirement: Phone backup session
+Phone backup's server address, session and device SHALL be kept in the Keychain or encrypted
+preferences, and signing out SHALL stop backup on the phone.
 
 #### Scenario: Sign out
 - **WHEN** a member signs out on the phone

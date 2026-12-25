@@ -12,10 +12,16 @@ Installation admins SHALL have a Remote access area that shows how members reach
 - Homy apps from anywhere (the tunnel);
 - browsers and other services (a public address).
 
-It SHALL set the public address, turn the tunnel on or off, and choose its relay: n0's free
-public relays, the owner's own relay, or none. Values not set SHALL follow `HOMY_PUBLIC_URL`,
-`HOMY_REMOTE_TUNNEL` and `HOMY_IROH_RELAY`, and the area SHALL say when the address comes from the
-environment. Non-admins SHALL get 403.
+#### Scenario: Three ways in
+- **WHEN** an admin opens Remote access
+- **THEN** it shows access at home, for the Homy apps from anywhere, and for browsers and other
+  services
+
+### Requirement: Changing remote access
+The Remote access area SHALL set the public address, turn the tunnel on or off, and choose its
+relay: n0's free public relays, the owner's own relay, or none. Values not set SHALL follow
+`HOMY_PUBLIC_URL`, `HOMY_REMOTE_TUNNEL` and `HOMY_IROH_RELAY`, and the area SHALL say when the
+address comes from the environment. Non-admins SHALL get 403.
 
 #### Scenario: Set a domain
 - **WHEN** an admin saves `Home.Example.net/` as the public address

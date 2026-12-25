@@ -14,12 +14,13 @@ The owner and admins SHALL see the household's background work in Settings → A
 - failures not dismissed, with their error and attempts;
 - the jobs finished or failed in the last 7 days, newest first.
 
-Jobs of apps that are off SHALL be hidden. A job SHALL be named by what it works on, except items
-in another member's private space. Other members SHALL get 403.
-
 #### Scenario: Failure shown
 - **WHEN** reading a scan fails on every attempt
 - **THEN** the owner sees it under Failures with the file's name, the error and "Attempt 5 of 5"
+
+### Requirement: Who sees which jobs
+Jobs of apps that are off SHALL be hidden. A job SHALL be named by what it works on, except items
+in another member's private space. Other members SHALL get 403.
 
 #### Scenario: App off
 - **WHEN** the owner turns Photos off

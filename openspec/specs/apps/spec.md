@@ -51,16 +51,19 @@ routes answer 404, its assistant tool and Today pill disappear, and its data is 
 - **THEN** `/api/chores` answers 404 and Chores leaves the navigation
 
 ### Requirement: App settings
-An app SHALL be able to store settings for the whole household and for each member, as one document
-per household, app and optional member, read with defaults for anything missing or unreadable and
-validated before it is saved. An app MAY offer a household settings component, shown in Household
-settings to the owner and admins while the app is on. It MAY also offer a personal preferences
-component, shown in Settings to every member. The app's gear SHALL open the member's preferences,
-and each of the two SHALL link to the other when the member may open it.
+An app SHALL be able to store settings for the whole household and for each member, as one
+document per household, app and optional member, read with defaults for anything missing or
+unreadable and validated before it is saved.
 
 #### Scenario: Missing setting
 - **WHEN** an app reads settings that were saved before a new setting existed
 - **THEN** the new setting has its default value
+
+### Requirement: App settings pages
+An app MAY offer a household settings component, shown in Household settings to the owner and
+admins while the app is on. It MAY also offer a personal preferences component, shown in Settings
+to every member. The app's gear SHALL open the member's preferences, and each of the two SHALL
+link to the other when the member may open it.
 
 #### Scenario: Link from Settings → Apps
 - **WHEN** the owner opens Household settings → Apps and Photos is on

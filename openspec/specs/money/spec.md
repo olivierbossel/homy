@@ -31,19 +31,21 @@ assistant tools, Today card and calendar items SHALL disappear, and its pages SH
 - **THEN** Money is off for them and `GET /api/invoices` answers 404
 
 ### Requirement: Statements by email
-A member SHALL be able to monitor an address for bank statements from any bank
-(`bank_statements`, needs Money). Each camt, OFX, CSV or PDF attachment SHALL be read as a
-statement of one of the accounts the member sees. The account is matched by:
+A member SHALL be able to monitor an address for bank statements from any bank (`bank_statements`,
+needs Money). Each camt, OFX, CSV or PDF attachment SHALL be read as a statement of one of the
+accounts the member sees. The account is matched by:
 - its IBAN or account number;
 - for a masked number, the only account of the bank ending with its visible digits;
 - for a file without a number, the bank's only account.
 
-An unknown account SHALL be added in the member's own space, in the statement's currency, and named
-after its bank. The bank comes from the IBAN, else the statement, else the email sender. The balance
-the statement states SHALL be recorded as the account's balance and its movements imported without
-duplicates. A PDF SHALL be kept as a `statement` document in the account's space when Documents is
-on. A scanned PDF without text SHALL be read with the household's local text recognition when it
-is set up.
+#### Scenario: No account number
+- **WHEN** `no-reply@revolut.com` emails a CSV export without an account number, twice
+- **THEN** one account "Revolut" holds the movements of both, without the reverted payments
+
+### Requirement: Accounts added from emailed statements
+An account an emailed statement names and Homy does not know SHALL be added in the member's own
+space, in the statement's currency, and named after its bank. The bank comes from the IBAN, else
+the statement, else the email sender.
 
 #### Scenario: camt by email
 - **WHEN** a member's bank emails a camt.053 for an IBAN they have no account for
@@ -54,9 +56,11 @@ is set up.
 - **WHEN** N26 emails a camt.053 in EUR for a German IBAN
 - **THEN** an account "N26 ···8901" in EUR is added with the statement's balance
 
-#### Scenario: No account number
-- **WHEN** `no-reply@revolut.com` emails a CSV export without an account number, twice
-- **THEN** one account "Revolut" holds the movements of both, without the reverted payments
+### Requirement: What an emailed statement brings
+The balance an emailed statement states SHALL be recorded as the account's balance and its
+movements imported without duplicates. A PDF SHALL be kept as a `statement` document in the
+account's space when Documents is on. A scanned PDF without text SHALL be read with the
+household's local text recognition when it is set up.
 
 #### Scenario: PDF statement by email
 - **WHEN** the bank emails a PDF whose text shows the IBAN and `Neuer Saldo per 22.12.2026 CHF
@@ -112,22 +116,27 @@ category, or the category its payments usually have, unless a member chose its t
 - **THEN** it is tagged `insurance` and listed under that company
 
 ### Requirement: Forecast
-For each account the member sees with a stated balance, Money SHALL forecast the balance until
-the end of the month, or the end of the next month during the last week of a month. The forecast
+For each account the member sees with a stated balance, Money SHALL forecast the balance until the
+end of the month, or the end of the next month during the last week of a month. The forecast
 starts from the stated balance plus what was booked since. It adds, by day:
 - open bills, each on its due day;
 - subscription renewals;
 - regular payments: income and expenses that came in two of the last three months with a steady
   amount, and haven't come yet this month.
 
-It SHALL report the lowest point with its day, and the end balance. It SHALL never change the
-account's balance.
-
 #### Scenario: Salary after the insurance
 - **WHEN** the bank stated 3000 on 5 December, 100 was spent on the 7th, a 15 renewal falls on the
   15th, a 4000 bill is due on the 20th, and a 5000 salary usually comes on the 25th
 - **THEN** on 10 December the forecast starts at 2900, lists the renewal, the bill and the
   income, its lowest point is −1115 on the 20th, and it ends at 3885
+
+### Requirement: Forecast result
+The forecast SHALL report the lowest point with its day, and the end balance. It SHALL never
+change the account's balance.
+
+#### Scenario: The balance stays
+- **WHEN** the forecast ends lower than the stated balance
+- **THEN** the account still shows its stated balance
 
 ### Requirement: Warning balance
 A member SHALL be able to set, change or remove a warning balance on an account they see. When
@@ -142,13 +151,7 @@ Money SHALL raise alerts, from the transactions the member sees, for:
 - a category whose spending this month is above 1.5 times its average over the last three months
   and at least 50 above it;
 - a company charging every month for two months or more, not yet a subscription;
-- a regular charge or a subscription's charge that went up;
-- the same amount charged twice to the same company on one account within three days;
-- a payment at or above the member's large amount;
-- a balance heading below its warning balance.
-
-Each alert has a stable key. A member SHALL be able to dismiss an alert for themselves, and to turn
-off each kind and set the large amount in their Money settings.
+- a regular charge or a subscription's charge that went up.
 
 #### Scenario: What stands out
 - **WHEN** groceries were 300 a month and are 600 this month, Digitec charged 49.90 twice, a
@@ -156,9 +159,19 @@ off each kind and set the large amount in their Money settings.
   15.90 to 18.90
 - **THEN** the member sees one alert of each kind
 
+### Requirement: Alerts on payments and balances
+Money SHALL also raise alerts, from the transactions the member sees, for:
+- the same amount charged twice to the same company on one account within three days;
+- a payment at or above the member's large amount;
+- a balance heading below its warning balance.
+
 #### Scenario: Private accounts
 - **WHEN** Ana pays 2000 from her own account
 - **THEN** she gets the large-payment alert and the owner doesn't
+
+### Requirement: Dismissing and choosing alerts
+Each Money alert has a stable key. A member SHALL be able to dismiss an alert for themselves, and
+to turn off each kind and set the large amount in their Money settings.
 
 #### Scenario: Dismissed and turned off
 - **WHEN** the owner dismisses the double charge and turns off large payments
@@ -203,32 +216,36 @@ on, from what the member sees.
 ### Requirement: Savings goals
 A member SHALL be able to create, change and delete savings goals in the Family space or their
 own. A goal has a name, a target above zero and an optional date. It may be linked to an account
-the member sees; a Family goal SHALL only be linked to a Family account. A linked goal's saved
-amount SHALL be the account's latest stated balance, never a sum of transactions. Without an
-account, it SHALL be the amount members enter. With a date, Money SHALL show the amount needed
-each month to reach the target, the target month included.
-
-#### Scenario: Following a savings account
-- **WHEN** a goal of 6000 by 31 May is linked to an account stated at 1500 on 1 December
-- **THEN** on 15 December the goal shows 1500 saved, 25 %, and 750 a month
+the member sees; a Family goal SHALL only be linked to a Family account.
 
 #### Scenario: Someone else's goal
 - **WHEN** Ana creates a goal in her own space
 - **THEN** the owner does not see it, and deleting it answers not found
+
+### Requirement: Progress of a savings goal
+A linked goal's saved amount SHALL be the account's latest stated balance, never a sum of
+transactions. Without an account, it SHALL be the amount members enter. With a date, Money SHALL
+show the amount needed each month to reach the target, the target month included.
+
+#### Scenario: Following a savings account
+- **WHEN** a goal of 6000 by 31 May is linked to an account stated at 1500 on 1 December
+- **THEN** on 15 December the goal shows 1500 saved, 25 %, and 750 a month
 
 ### Requirement: Shared expenses
 A member SHALL be able to record an expense paid by a household member, split equally between
 chosen members or by exact shares that add up to the amount. It may come from a bank transaction
 the member sees, taking its amount, payee and date. Each member's balance SHALL be what they paid
 minus their shares, per currency. Money SHALL list the payments that settle the balances.
-Recording a payment between two members is allowed to either of them, and to the owner and
-admins for anyone. Deleting an expense is allowed to whoever recorded or paid it, the owner and
-admins.
 
 #### Scenario: Two expenses, then settling
 - **WHEN** the owner pays 90 for three members and Ana pays 30 for the same three
 - **THEN** the owner is owed 50, Ana owes 10, Leo owes 40, and Leo paying the owner 40 leaves only
   Ana's 10 to settle
+
+### Requirement: Who settles shared expenses
+Recording a payment between two members SHALL be allowed to either of them, and to the owner and
+admins for anyone. Deleting a shared expense SHALL be allowed to whoever recorded or paid it, the
+owner and admins.
 
 #### Scenario: Not one's own payment
 - **WHEN** Ana records Leo paying the owner
@@ -251,22 +268,30 @@ loan SHALL count as a debt. Currencies SHALL NOT be converted: each currency has
 - **THEN** Ana's Family net worth is 1500, the same as the owner's, and her own is 999
 
 ### Requirement: Tax year
-The owner and admins SHALL be able to set the household's tax country (CH, FR, DE, IT, ES, AT,
-BE, GB or US) and, where it matters, its canton or state. For a year, Money SHALL group the
-payments the member sees the way that country's return asks for them. Words in the payee come
-first, then the category. Each group shows its total, its lines and where it goes in the return.
-The report SHALL show each account's balance on December 31 and the documents behind the figures,
-and SHALL export as CSV and PDF.
-
-The notice "Indicative only. Check every figure and the current rules before you file anything."
-(French: « À titre indicatif. Vérifiez chaque montant et les règles en vigueur avant toute
-déclaration. ») SHALL always be visible with the report, and SHALL be printed in every export.
+The owner and admins SHALL be able to set the household's tax country (CH, FR, DE, IT, ES, AT, BE,
+GB or US) and, where it matters, its canton or state. For a year, Money SHALL group the payments
+the member sees the way that country's return asks for them. Words in the payee come first, then
+the category. Each group shows its total, its lines and where it goes in the return.
 
 #### Scenario: A Swiss year
 - **WHEN** the household is in Vaud and paid a VIAC 3a deposit, an Assura premium and a donation
   to the Red Cross
 - **THEN** they show under pension, insurance and donations with their references, and a "Donner
   Bar" dinner is not a donation
+
+### Requirement: Tax year report
+The tax year report SHALL show each account's balance on December 31 and the documents behind the
+figures, and SHALL export as CSV and PDF.
+
+#### Scenario: Export the year
+- **WHEN** a member exports the tax year as CSV or PDF
+- **THEN** the file holds the report, with each account's balance on December 31
+
+### Requirement: Tax notice
+The notice "Indicative only. Check every figure and the current rules before you file anything."
+(French: « À titre indicatif. Vérifiez chaque montant et les règles en vigueur avant toute
+déclaration. ») SHALL always be visible with the tax year report, and SHALL be printed in every
+export.
 
 #### Scenario: A member
 - **WHEN** a member opens the tax year

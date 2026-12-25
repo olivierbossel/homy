@@ -26,11 +26,7 @@ to one household, and other households SHALL NOT be able to read it.
 ### Requirement: Index document content
 The server SHALL read every document with the household's reader. It SHALL use the text layer of
 PDFs and text files. For images and scanned PDFs, it SHALL read the text with the local OCR model
-when the household chose one for `document_text`, otherwise with the chosen provider. When AI is
-configured, it SHALL suggest a title, tags (preferring tags the household already uses), a date and
-a kind for fields the user left empty, and keep what it found on the document. The text SHALL be
-cut into passages of about 1,000 characters, by page for PDFs, and each passage SHALL be embedded
-when embeddings are available.
+when the household chose one for `document_text`, otherwise with the chosen provider.
 
 #### Scenario: PDF text
 - **WHEN** a PDF with a text layer is indexed
@@ -39,6 +35,19 @@ when embeddings are available.
 #### Scenario: A photo read on the server
 - **WHEN** a member uploads a photo of an invoice, AI is off and `document_text` uses a local OCR model
 - **THEN** the invoice's text is stored and a search for a word in it finds the document
+
+### Requirement: Suggested document details
+When AI is configured, the server SHALL suggest a title, tags (preferring tags the household
+already uses), a date and a kind for fields the user left empty, and keep what it found on the
+document.
+
+#### Scenario: Fields left empty
+- **WHEN** a member uploads a document with only a title and AI reads it
+- **THEN** the title stays, and a date, a kind and tags are suggested
+
+### Requirement: Document passages
+A document's text SHALL be cut into passages of about 1,000 characters, by page for PDFs, and each
+passage SHALL be embedded when embeddings are available.
 
 #### Scenario: Documents read before passages
 - **WHEN** the server starts with documents that have no passages
@@ -105,18 +114,7 @@ every document they can see, and the documents SHALL stay.
 Members SHALL scan paper documents from Documents: each photo added to a scan becomes a page. The
 server SHALL look for the page's outline in each photo and use the whole photo when none is found.
 Members SHALL be able to move a page's four corners, turn it by quarter turns, choose its colour
-mode (auto, colour, greyscale, black & white, original), reorder and remove pages. Saving SHALL
-make one PDF document of the pages, in order. Each page SHALL be straightened along its corners
-with its true proportions, with even lighting and white paper. The document SHALL then be read and
-indexed like an uploaded file.
-
-#### Scenario: A photographed page is straightened
-- **WHEN** a member adds a photo of an invoice lying at an angle on a table
-- **THEN** the page's corners are found and the finished page shows only the invoice, upright, on white paper
-
-#### Scenario: Several pages make one PDF
-- **WHEN** a member adds two photos, turns the second page, moves it first and saves
-- **THEN** one PDF document with two pages is created, the turned page first
+mode (auto, colour, greyscale, black & white, original), reorder and remove pages.
 
 #### Scenario: No outline
 - **WHEN** a photo has no page outline
@@ -125,6 +123,19 @@ indexed like an uploaded file.
 #### Scenario: Corners must outline a page
 - **WHEN** a member sends corners that cross or leave the photo
 - **THEN** the change is refused
+
+### Requirement: Saving a scan
+Saving a scan SHALL make one PDF document of its pages, in order. Each page SHALL be straightened
+along its corners with its true proportions, with even lighting and white paper. The document
+SHALL then be read and indexed like an uploaded file.
+
+#### Scenario: A photographed page is straightened
+- **WHEN** a member adds a photo of an invoice lying at an angle on a table
+- **THEN** the page's corners are found and the finished page shows only the invoice, upright, on white paper
+
+#### Scenario: Several pages make one PDF
+- **WHEN** a member adds two photos, turns the second page, moves it first and saves
+- **THEN** one PDF document with two pages is created, the turned page first
 
 #### Scenario: A scanned page is searchable
 - **WHEN** a scanned PDF is saved and `document_text` uses local OCR
@@ -148,27 +159,39 @@ app off, scanning SHALL answer 404.
 - **THEN** the app asks before throwing them away
 
 ### Requirement: Documents file themselves
-Once a document is read, the server SHALL put it in a folder from its kind:
-- With the Standard preset, each kind has a folder template, for example `Finance/Taxes/{year}`,
-  `Health/{person}` or `Contracts/{issuer}`, named in the household's folder language (English or
-  French).
+Once a document is read, the server SHALL put it in a folder from its kind. With the Standard
+preset, each kind has a folder template, for example `Finance/Taxes/{year}`, `Health/{person}` or
+`Contracts/{issuer}`, named in the household's folder language (English or French).
+
+#### Scenario: A tax letter
+- **WHEN** a tax document dated 2026 is read with the Standard preset in English
+- **THEN** it is in `Finance/Taxes/2026`, those folders are created once and reused, and the sheet says "Filed in Finance/Taxes/2026"
+
+### Requirement: Values in folder templates
+In a folder template:
 - `{year}` SHALL come from the document's date (else when it was added).
 - `{person}` SHALL come from the household member the document is about (else the member who added
   it).
 - `{issuer}` SHALL come from who issued it.
 - A segment whose value is unknown SHALL be left out.
 
-Folders SHALL be looked up by name in the document's space and created when missing, if the
-household allows it. A document of kind `other` SHALL go only to an existing folder that the AI
-names.
+#### Scenario: The person it is about
+- **WHEN** the AI reads a medical document as being about the member Ana
+- **THEN** it is filed in `Health/Ana`
 
-The server SHALL NOT file a document whose folder a member chose (at upload, in the document,
-or by moving it). The document SHALL show the folder it was filed in, and Undo SHALL take it out
-for good. Members SHALL be able to file every document that has no folder by the current rules.
+### Requirement: Folders used for filing
+When a document is filed, folders SHALL be looked up by name in the document's space and created
+when missing, if the household allows it. A document of kind `other` SHALL go only to an existing
+folder that the AI names.
 
-#### Scenario: A tax letter
-- **WHEN** a tax document dated 2026 is read with the Standard preset in English
-- **THEN** it is in `Finance/Taxes/2026`, those folders are created once and reused, and the sheet says "Filed in Finance/Taxes/2026"
+#### Scenario: Private documents
+- **WHEN** a member's private document is filed
+- **THEN** it goes into folders of that member's own space, which others don't see
+
+### Requirement: Filing respects a member's choice
+The server SHALL NOT file a document whose folder a member chose (at upload, in the document, or
+by moving it). The document SHALL show the folder it was filed in, and Undo SHALL take it out for
+good. Members SHALL be able to file every document that has no folder by the current rules.
 
 #### Scenario: Undo
 - **WHEN** a member undoes the filing of a document
@@ -177,14 +200,6 @@ for good. Members SHALL be able to file every document that has no folder by the
 #### Scenario: A member's choice stays
 - **WHEN** a document is uploaded into a folder
 - **THEN** it stays in that folder after it is read
-
-#### Scenario: Private documents
-- **WHEN** a member's private document is filed
-- **THEN** it goes into folders of that member's own space, which others don't see
-
-#### Scenario: The person it is about
-- **WHEN** the AI reads a medical document as being about the member Ana
-- **THEN** it is filed in `Health/Ana`
 
 ### Requirement: Automatic tags
 When a document is read, the server SHALL add, in order:
@@ -213,8 +228,8 @@ the member can see SHALL still succeed. The response SHALL name that document.
 - **THEN** the app says so and offers to open the other document
 
 ### Requirement: Documents settings
-The household SHALL have Documents settings that only the owner and admins change and every
-member can read:
+The household SHALL have Documents settings that only the owner and admins change and every member
+can read:
 - filing preset (Standard, by year only, off)
 - folder language
 - creating missing folders
@@ -224,18 +239,6 @@ member can read:
 - duplicate warning
 - default scan colour
 
-Each member SHALL have their own preferences:
-- documents they send in a chat are filed when Homy is sure, or always wait in their Inbox
-- their scan colour (else the household's)
-- whether a scanned page's outline is looked for
-- the list order without a search (document date, date added, title)
-- whether the folder tree is shown
-
-A folder rule's field SHALL list the tokens it accepts, each with what it stands for, when the
-admin types `{` or uses the field's button. Typing on SHALL filter the list by token and label,
-whatever the case and accents. Picking a token, by keyboard or pointer, SHALL write it at the
-caret without saving the rule.
-
 #### Scenario: A member can't change the household's settings
 - **WHEN** a member who is not an admin changes the Documents settings
 - **THEN** the server answers 403, and the app shows the settings read-only
@@ -244,6 +247,14 @@ caret without saving the rule.
 - **WHEN** an admin saves a rule with an unknown placeholder or more than 5 folders
 - **THEN** the change is refused
 
+### Requirement: Documents preferences
+Each member SHALL have their own Documents preferences:
+- documents they send in a chat are filed when Homy is sure, or always wait in their Inbox
+- their scan colour (else the household's)
+- whether a scanned page's outline is looked for
+- the list order without a search (document date, date added, title)
+- whether the folder tree is shown
+
 #### Scenario: Preferences are one member's
 - **WHEN** a member sorts by title and hides the folder tree
 - **THEN** other members' lists are unchanged
@@ -251,6 +262,12 @@ caret without saving the rule.
 #### Scenario: Scanning without outline detection
 - **WHEN** a member who turned page outline detection off adds a photo to a scan
 - **THEN** the whole photo is the page, in the member's scan colour
+
+### Requirement: Folder rule tokens
+A folder rule's field SHALL list the tokens it accepts, each with what it stands for, when the
+admin types `{` or uses the field's button. Typing on SHALL filter the list by token and label,
+whatever the case and accents. Picking a token, by keyboard or pointer, SHALL write it at the
+caret without saving the rule.
 
 #### Scenario: Picking a token
 - **WHEN** an admin types `Contrats/{`, then `ye`, and presses Enter
@@ -269,35 +286,37 @@ Once a document is read, it SHALL suggest the entries it could give in the apps 
   (Money), up to 5
 - each appointment or deadline a document sets: an event (Calendar), up to 5
 
-Each suggestion SHALL be pre-filled from the reading and editable. A member SHALL add it or
-dismiss it. An added or dismissed suggestion SHALL NOT be suggested again for that document, and
-the document's other suggestions SHALL stay. A bill or an expense SHALL NOT be suggested again
-once one is linked. Dismissing a kind of entry without naming a suggestion SHALL dismiss every
-suggestion of that kind.
-
-An entry made from a document SHALL link to it. The document SHALL list its entries, and each can
-be unlinked without deleting the entry. A member SHALL see the entries only of documents they can
-see. Creating an entry in an app that is off SHALL answer 409.
-
-#### Scenario: An invoice becomes a bill
-- **WHEN** a member adds the bill an invoice suggests, with the amount changed
-- **THEN** a bill with that amount is created in Money, linked to the document, and the suggestion is gone
-
 #### Scenario: A receipt meets its bank transaction
 - **WHEN** a receipt of CHF 54.20 dated 2 December is read and the account has an unlinked transaction of −54.20 on 3 December
 - **THEN** the expense suggestion names that transaction, and adding it attaches the receipt to it instead of creating another
-
-#### Scenario: A transaction takes one receipt
-- **WHEN** a member attaches a second receipt to a transaction that already has one
-- **THEN** the server answers 409
 
 #### Scenario: An appointment
 - **WHEN** a letter sets an appointment on 12 January 2027 at 14:30 and a member in Zurich adds it
 - **THEN** an event at 13:30 UTC is created in Calendar, linked to the letter
 
+### Requirement: Adding or dismissing a suggested entry
+Each suggested entry SHALL be pre-filled from the reading and editable. A member SHALL add it or
+dismiss it. An added or dismissed suggestion SHALL NOT be suggested again for that document, and
+the document's other suggestions SHALL stay. A bill or an expense SHALL NOT be suggested again
+once one is linked. Dismissing a kind of entry without naming a suggestion SHALL dismiss every
+suggestion of that kind.
+
+#### Scenario: An invoice becomes a bill
+- **WHEN** a member adds the bill an invoice suggests, with the amount changed
+- **THEN** a bill with that amount is created in Money, linked to the document, and the suggestion is gone
+
 #### Scenario: Two policies in one letter
 - **WHEN** a letter covers a household contents policy and a liability policy, and a member adds the liability one
 - **THEN** it becomes a subscription linked to the letter, and the household contents policy is still suggested
+
+### Requirement: Entries linked to their document
+An entry made from a document SHALL link to it. The document SHALL list its entries, and each can
+be unlinked without deleting the entry. A member SHALL see the entries only of documents they can
+see. Creating an entry in an app that is off SHALL answer 409.
+
+#### Scenario: A transaction takes one receipt
+- **WHEN** a member attaches a second receipt to a transaction that already has one
+- **THEN** the server answers 409
 
 #### Scenario: App off
 - **WHEN** Money is off

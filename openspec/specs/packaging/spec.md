@@ -20,13 +20,10 @@ compose file that runs it with Postgres.
   get JSON 404s
 
 ### Requirement: Backups
-The project SHALL provide a way to back up and restore the database and the stored files
-together: `homy-server backup <file>` and `homy-server restore <file>`, which work with the
-built-in database and with an external one, and the `deploy/backup.sh` and `deploy/restore.sh`
-scripts for the Docker setup. A restore SHALL refuse an archive made by a newer server, SHALL
-refuse while a server runs on the data folder, SHALL never delete the files it replaces (they are
-moved under `HOMY_DATA_DIR/backups/`), and SHALL also accept a pre-update backup (a database dump
-alone) to go back to the previous version.
+The project SHALL provide a way to back up and restore the database and the stored files together:
+`homy-server backup <file>` and `homy-server restore <file>`, which work with the built-in
+database and with an external one, and the `deploy/backup.sh` and `deploy/restore.sh` scripts for
+the Docker setup.
 
 #### Scenario: Back up and restore
 - **WHEN** an operator runs `deploy/backup.sh` and later `deploy/restore.sh <archive>`
@@ -37,15 +34,21 @@ alone) to go back to the previous version.
   running, and later `homy-server restore homy.tar.gz` on a new machine
 - **THEN** the new machine serves the same households, documents and settings
 
+#### Scenario: Move from Docker to the single binary
+- **WHEN** an operator restores an archive from `deploy/backup.sh` with `homy-server restore`
+- **THEN** the built-in database holds the data that was in the Docker database
+
+### Requirement: Safe restores
+A restore SHALL refuse an archive made by a newer server, SHALL refuse while a server runs on the
+data folder, SHALL never delete the files it replaces (they are moved under
+`HOMY_DATA_DIR/backups/`), and SHALL also accept a pre-update backup (a database dump alone) to go
+back to the previous version.
+
 #### Scenario: Go back after an update
 - **WHEN** an operator stops the server and runs the previous version's
   `homy-server restore <pre-update dump> --replace`
 - **THEN** the database is as it was before the update, the files are untouched, and the previous
   version starts on it
-
-#### Scenario: Move from Docker to the single binary
-- **WHEN** an operator restores an archive from `deploy/backup.sh` with `homy-server restore`
-- **THEN** the built-in database holds the data that was in the Docker database
 
 ### Requirement: Single-binary release
 Each release SHALL publish a `homy-server` archive for Linux (x86-64 and arm64, glibc) and macOS

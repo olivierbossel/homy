@@ -13,9 +13,7 @@ service:
 - Google or Microsoft sign-in, when the installation has that provider's OAuth client.
 
 The connection SHALL be tested before it is saved, and the password or token SHALL be stored
-sealed with the server key on the connection. Guests SHALL NOT connect addresses. There SHALL be
-no other way to add an address: no Settings → Email section, no `POST /api/mailboxes`, and no
-email-only sign-in. Turning the connection's mail service off SHALL remove the address.
+sealed with the server key on the connection. Guests SHALL NOT connect addresses.
 
 #### Scenario: Wrong password
 - **WHEN** a member connects an account for mail with a password the IMAP server refuses
@@ -28,6 +26,11 @@ email-only sign-in. Turning the connection's mail service off SHALL remove the a
 #### Scenario: Private network
 - **WHEN** the installation doesn't allow private networks and the IMAP host resolves to 10.0.0.5
 - **THEN** the account is rejected with 400
+
+### Requirement: One way to add an address
+There SHALL be no other way to add an email address than a connected account: no Settings → Email
+section, no `POST /api/mailboxes`, and no email-only sign-in. Turning the connection's mail
+service off SHALL remove the address.
 
 #### Scenario: Old ways in
 - **WHEN** a client posts an address to `/api/mailboxes` or starts `/api/mailboxes/oauth/google`

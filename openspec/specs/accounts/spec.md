@@ -7,13 +7,9 @@ pairing transfers and keeping balances, each account visible only to the members
 ## Requirements
 
 ### Requirement: Statement import
-The server SHALL import camt.053, camt.052, camt.054, OFX, CSV and PDF statements into an account. It
-SHALL detect the format, columns, date format and number format by itself, and SHALL skip
-transactions already imported. When the statement states a closing balance (camt `CLBD`, else
-`CLAV`; OFX `LEDGERBAL`) it SHALL record it as the account's balance for that day. A statement with
-a balance and no lines SHALL be accepted. A PDF statement SHALL give its closing balance from its
-text (and with AI, when set up, its movements), and SHALL be kept as a `statement` document linked
-from that balance when Documents is on.
+The server SHALL import camt.053, camt.052, camt.054, OFX, CSV and PDF statements into an account.
+It SHALL detect the format, columns, date format and number format by itself, and SHALL skip
+transactions already imported.
 
 #### Scenario: Swiss CSV
 - **WHEN** a `;`-separated CSV with columns `Datum;Buchungstext;Belastung;Gutschrift` and dates
@@ -27,6 +23,13 @@ from that balance when Documents is on.
 #### Scenario: Identical rows
 - **WHEN** a file has two identical coffee purchases on the same day
 - **THEN** both are imported
+
+### Requirement: Closing balance of a statement
+When the statement states a closing balance (camt `CLBD`, else `CLAV`; OFX `LEDGERBAL`) the server
+SHALL record it as the account's balance for that day. A statement with a balance and no lines
+SHALL be accepted. A PDF statement SHALL give its closing balance from its text (and with AI, when
+set up, its movements), and SHALL be kept as a `statement` document linked from that balance when
+Documents is on.
 
 #### Scenario: Closing balance
 - **WHEN** a camt.053 with a `CLBD` balance of 2500.00 CHF on 2026-12-10 is imported

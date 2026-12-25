@@ -7,12 +7,19 @@ each member chooses which spaces their apps show.
 ## Requirements
 
 ### Requirement: Personal and Family spaces
-Every item SHALL belong to exactly one space of its household: the Family space (every member), one
-member's personal space, or a shared space of chosen members. Documents, folders, files, events,
-calendars, shopping lists, inbox items, photos, albums, accounts, savings goals, address books,
-contacts, bills and subscriptions SHALL all follow this rule. A member SHALL see the Family space,
-their personal space, the shared spaces they belong to, and, as the household owner or an admin, the
-personal spaces of child members. An item that is not visible SHALL answer 404.
+Every item SHALL belong to exactly one space of its household: the Family space (every member),
+one member's personal space, or a shared space of chosen members. Documents, folders, files,
+events, calendars, shopping lists, inbox items, photos, albums, accounts, savings goals, address
+books, contacts, bills and subscriptions SHALL all follow this rule.
+
+#### Scenario: Existing items keep their visibility
+- **WHEN** the household is upgraded
+- **THEN** every item that was in the Family space is in the Family space, every private item is in its owner's personal space, and bills and subscriptions are in the Family space
+
+### Requirement: Which spaces a member sees
+A member SHALL see the Family space, their personal space, the shared spaces they belong to, and,
+as the household owner or an admin, the personal spaces of child members. An item that is not
+visible SHALL answer 404.
 
 #### Scenario: Another adult cannot see a private document
 - **WHEN** a member uploads a document to their own space and another adult, the owner included, opens it
@@ -21,10 +28,6 @@ personal spaces of child members. An item that is not visible SHALL answer 404.
 #### Scenario: The owner supervises a child
 - **WHEN** a child saves a document to their own space
 - **THEN** the household owner can open it and sees it in their list
-
-#### Scenario: Existing items keep their visibility
-- **WHEN** the household is upgraded
-- **THEN** every item that was in the Family space is in the Family space, every private item is in its owner's personal space, and bills and subscriptions are in the Family space
 
 ### Requirement: Space filter and moving items
 Lists SHALL show the spaces the member's space lens shows, and SHALL accept a space filter: the
@@ -61,10 +64,9 @@ directly.
 ### Requirement: Shared spaces
 Members SHALL be able to share items with chosen members of their household. Choosing a set of
 members SHALL give the one active shared space whose members are exactly that set, creating it on
-first use with a name made of their first names. Its members SHALL be able to rename it, and a member
-with the edit role SHALL be able to add or remove members; any member SHALL be able to leave it. A
-member with the read role SHALL see its items but get 403 when changing them or adding to it. A space
-with items SHALL NOT be deleted.
+first use with a name made of their first names. Its members SHALL be able to rename it, and a
+member with the edit role SHALL be able to add or remove members; any member SHALL be able to
+leave it.
 
 #### Scenario: A gift list hidden from dad
 - **WHEN** the mother shares a shopping list with her daughter
@@ -73,6 +75,10 @@ with items SHALL NOT be deleted.
 #### Scenario: Same people, same space
 - **WHEN** the daughter later shares a document with her mother
 - **THEN** it goes to the same shared space, whatever its name is now
+
+### Requirement: Roles in a shared space
+A member with the read role SHALL see the items of a shared space but get 403 when changing them
+or adding to it. A shared space with items SHALL NOT be deleted.
 
 #### Scenario: Read-only member
 - **WHEN** a member with the read role adds an item to a shopping list in that space
@@ -127,18 +133,28 @@ no space selector of its own:
 Each member SHALL have one space lens per household, kept on the server: the spaces they see that
 are hidden from every list, and a focus space. A space they don't see SHALL be dropped from it;
 hiding every space SHALL hide none; a hidden or gone focus SHALL be dropped. A space created or
-joined later SHALL show. Lists, Today, the Inbox and the assistant's list tools SHALL leave hidden
-spaces out, while an item in a hidden space SHALL still open by id. Scoped views given no space
-SHALL show the focus space, else the member's default space. A new item given no space SHALL go to
-the focus space when the member may add to it, else to their default space.
+joined later SHALL show.
+
+#### Scenario: New space shows
+- **WHEN** a member who hides Family creates "Taxes"
+- **THEN** what is in "Taxes" shows in their lists
+
+### Requirement: What the space lens hides
+Lists, Today, the Inbox and the assistant's list tools SHALL leave spaces hidden by the lens out,
+while an item in a hidden space SHALL still open by id.
 
 #### Scenario: Hidden space
 - **WHEN** a member hides "Parents"
 - **THEN** its shopping lists, events and bills leave their lists and Today, and a link to one of them still opens it
 
-#### Scenario: New space shows
-- **WHEN** a member who hides Family creates "Taxes"
-- **THEN** what is in "Taxes" shows in their lists
+#### Scenario: Assistant follows the lens
+- **WHEN** a member hides "Parents" and asks the assistant for their bills
+- **THEN** the bills in "Parents" are not listed
+
+### Requirement: The focus space
+Scoped views given no space SHALL show the focus space, else the member's default space. A new
+item given no space SHALL go to the focus space when the member may add to it, else to their
+default space.
 
 #### Scenario: Focus drives the budget
 - **WHEN** a member's focus is "Parents" and the budget is asked for with no space
@@ -147,7 +163,3 @@ the focus space when the member may add to it, else to their default space.
 #### Scenario: New items follow the focus
 - **WHEN** a member's focus is "Parents" and they add an account without naming a space
 - **THEN** the account is in "Parents"
-
-#### Scenario: Assistant follows the lens
-- **WHEN** a member hides "Parents" and asks the assistant for their bills
-- **THEN** the bills in "Parents" are not listed

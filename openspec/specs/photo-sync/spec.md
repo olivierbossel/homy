@@ -7,13 +7,10 @@ resume, and knowing which files are safe to remove from the phone.
 ## Requirements
 
 ### Requirement: Resumable uploads
-The server SHALL accept a file in chunks: a member opens an upload with the file's name, size
-and SHA-256, sends chunks each starting at the offset the server has reached, and can ask where
-the upload stands. A chunk at another offset SHALL be refused with 409, except a chunk already
-received, which SHALL be accepted without being written twice. When the upload is taken, the
-server SHALL check its size and SHA-256 and refuse a file that doesn't match. Uploads SHALL be
-private to the member who opened them, refused to guests, limited to `HOMY_MAX_VIDEO_MB` for videos
-and `HOMY_MAX_UPLOAD_MB` for other files, and thrown away when unfinished after 24 hours.
+The server SHALL accept a file in chunks: a member opens an upload with the file's name, size and
+SHA-256, sends chunks each starting at the offset the server has reached, and can ask where the
+upload stands. A chunk at another offset SHALL be refused with 409, except a chunk already
+received, which SHALL be accepted without being written twice.
 
 #### Scenario: Resume after a dropped connection
 - **WHEN** a phone sends half of a file, loses the answer and sends that half again
@@ -22,6 +19,12 @@ and `HOMY_MAX_UPLOAD_MB` for other files, and thrown away when unfinished after 
 #### Scenario: Wrong offset
 - **WHEN** a chunk starts past the offset the server has reached
 - **THEN** the server answers 409 and the phone asks where the upload stands
+
+### Requirement: Checks and limits on uploads
+When a resumable upload is taken, the server SHALL check its size and SHA-256 and refuse a file
+that doesn't match. Uploads SHALL be private to the member who opened them, refused to guests,
+limited to `HOMY_MAX_VIDEO_MB` for videos and `HOMY_MAX_UPLOAD_MB` for other files, and thrown
+away when unfinished after 24 hours.
 
 #### Scenario: Corrupted file
 - **WHEN** a complete upload's bytes don't match the SHA-256 given when it was opened
@@ -32,12 +35,18 @@ and `HOMY_MAX_UPLOAD_MB` for other files, and thrown away when unfinished after 
 - **THEN** the server deletes it and its bytes
 
 ### Requirement: Devices
-A member SHALL register each phone that backs up photos, with a name, a platform (`ios`,
-`android` or `other`) and backup settings: Wi-Fi only, charging only, edited versions (original,
-edited or both), smart sorting and videos, which default to Wi-Fi only, edited, smart sorting on
-and videos on. The phone SHALL report how many assets wait and how many failed, and when a backup
-finished. Devices are part of Photos: a member SHALL see and change only their own devices, and
-guests SHALL have none. Forgetting a device SHALL keep its photos.
+A member SHALL register each phone that backs up photos, with a name, a platform (`ios`, `android`
+or `other`) and backup settings: Wi-Fi only, charging only, edited versions (original, edited or
+both), smart sorting and videos, which default to Wi-Fi only, edited, smart sorting on and videos
+on. The phone SHALL report how many assets wait and how many failed, and when a backup finished.
+
+#### Scenario: Default settings
+- **WHEN** a member registers a phone without choosing backup settings
+- **THEN** it backs up on Wi-Fi only and sends edited versions, with smart sorting and videos on
+
+### Requirement: Devices are private to their member
+Devices are part of Photos: a member SHALL see and change only their own devices, and guests SHALL
+have none. Forgetting a device SHALL keep its photos.
 
 #### Scenario: Only my devices
 - **WHEN** a member lists devices or opens another member's device
@@ -76,17 +85,19 @@ content (from now on counted as backed up for this phone), or `new`.
 - **THEN** the answer is `new`
 
 ### Requirement: Taking a phone asset
-A complete upload sent as a phone asset SHALL become a photo or video filed by its folder's
-rule, or a Live Photo's video joined to the still sent before it. With smart sorting on, a
-screenshot SHALL go to the member's private Screenshots album and a photo of a document or a
-receipt to the Inbox; with it off, both SHALL be photos like any other. With smart sorting on, a
-phone photo sent in the last 24 hours that photo analysis finds to be a document or a receipt SHALL
-also move to the Inbox, noting the device it came from.
+A complete upload sent as a phone asset SHALL become a photo or video filed by its folder's rule,
+or a Live Photo's video joined to the still sent before it.
 
 #### Scenario: Live Photo
 - **WHEN** the phone sends a still, then its video with `version` `motion` and `motion_of` the
   still's local id
 - **THEN** the photo becomes a Live Photo
+
+### Requirement: Smart sorting
+With smart sorting on, a screenshot SHALL go to the member's private Screenshots album and a photo
+of a document or a receipt to the Inbox; with it off, both SHALL be photos like any other. With
+smart sorting on, a phone photo sent in the last 24 hours that photo analysis finds to be a
+document or a receipt SHALL also move to the Inbox, noting the device it came from.
 
 #### Scenario: Receipt to the Inbox
 - **WHEN** smart sorting is on and the phone sends a photo it flags as a document

@@ -8,26 +8,28 @@ data.
 ## Requirements
 
 ### Requirement: Backup before schema changes
-Before applying migrations to a database that already has data, the server SHALL write a
-backup of the database to `HOMY_DATA_DIR/backups/`, named with the date and the schema
-versions, and SHALL keep the last 5 such backups (`HOMY_UPDATE_BACKUPS`, 0 turns it off). It
-SHALL check there is room for the backup first. With the built-in database a failed backup
-SHALL stop the update: the server SHALL NOT migrate and SHALL exit with the reason. With an
-external database the server SHALL try the same backup; when it can't run one (no compatible
-`pg_dump`), it SHALL log a warning and continue, since that database's operator owns its
-backups.
+Before applying migrations to a database that already has data, the server SHALL write a backup of
+the database to `HOMY_DATA_DIR/backups/`, named with the date and the schema versions, and SHALL
+keep the last 5 such backups (`HOMY_UPDATE_BACKUPS`, 0 turns it off). It SHALL check there is room
+for the backup first.
 
 #### Scenario: Update with new migrations
 - **WHEN** an operator replaces the binary with a newer one that has 2 new migrations, and starts it
 - **THEN** a backup of the database as it was is written first, then the 2 migrations are applied
 
-#### Scenario: No room for the backup
-- **WHEN** the disk has less free space than the backup needs
-- **THEN** the server exits before migrating, saying how much space is missing
-
 #### Scenario: Restart without changes
 - **WHEN** the server restarts with no new migration
 - **THEN** no backup is written
+
+### Requirement: When the backup fails
+With the built-in database a failed backup before migrations SHALL stop the update: the server
+SHALL NOT migrate and SHALL exit with the reason. With an external database the server SHALL try
+the same backup; when it can't run one (no compatible `pg_dump`), it SHALL log a warning and
+continue, since that database's operator owns its backups.
+
+#### Scenario: No room for the backup
+- **WHEN** the disk has less free space than the backup needs
+- **THEN** the server exits before migrating, saying how much space is missing
 
 ### Requirement: All or nothing
 Each migration SHALL apply completely or not at all. When a migration fails, the server SHALL

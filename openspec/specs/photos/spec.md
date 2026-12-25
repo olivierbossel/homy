@@ -35,17 +35,19 @@ Members SHALL be able to create albums in their own space or the Family space, a
 inside another album they can see, up to 16 levels deep. They SHALL be able to add and remove
 visible photos, and to rename, move (into another album, or to the top) and delete albums. An
 album SHALL NOT move inside itself or one of its sub-albums. Deleting an album SHALL keep its
-photos and move its sub-albums, and the photos filed in it, up to its parent. An album's count,
-sub-album count and cover SHALL only use photos and albums the viewer can see; the cover MAY come
-from a sub-album.
-
-#### Scenario: A Family album with a private photo
-- **WHEN** the owner adds a Family photo and their private photo to a Family album
-- **THEN** another adult sees the album with 1 photo
+photos and move its sub-albums, and the photos filed in it, up to its parent.
 
 #### Scenario: Sub-albums
 - **WHEN** a member creates Lisbon inside Trips
 - **THEN** Trips lists 1 sub-album, and moving Trips into Lisbon is refused
+
+### Requirement: Albums count what the viewer sees
+An album's count, sub-album count and cover SHALL only use photos and albums the viewer can see;
+the cover MAY come from a sub-album.
+
+#### Scenario: A Family album with a private photo
+- **WHEN** the owner adds a Family photo and their private photo to a Family album
+- **THEN** another adult sees the album with 1 photo
 
 #### Scenario: A private sub-album
 - **WHEN** Ana creates a private sub-album in a Family album
@@ -92,12 +94,16 @@ Today SHALL show them grouped by how many years ago unless the member turned On 
 ### Requirement: Filing photos
 Each photo SHALL have at most one home album: the album it is filed in, which is its folder on
 connected storages. A member SHALL be able to file photos they can see in an album they can see.
-They MAY give a pattern of `%year`, `%month`, `%month_name` and `%day`, with up to 4 levels
-separated by `/`, which files each photo in sub-albums named from its date. Missing sub-albums
-SHALL be created in the album's space. A photo still being processed SHALL be filed once its date
-is read. Filing SHALL take a photo out of its previous home album; filing with no album SHALL
-take it out of its album. The timeline SHALL list an album's photos, with those of its
-sub-albums on request.
+
+#### Scenario: Photos added in an album
+- **WHEN** a member adds photos while viewing an album
+- **THEN** they are filed in that album
+
+### Requirement: Filing photos by date
+A member filing photos MAY give a pattern of `%year`, `%month`, `%month_name` and `%day`, with up
+to 4 levels separated by `/`, which files each photo in sub-albums named from its date. Missing
+sub-albums SHALL be created in the album's space. A photo still being processed SHALL be filed
+once its date is read.
 
 #### Scenario: File by year and month
 - **WHEN** a photo taken in July 2024 is filed in Trips with `%year/%month`
@@ -108,9 +114,14 @@ sub-albums on request.
 - **WHEN** a member files photos with the pattern `%week`
 - **THEN** the API answers 400
 
-#### Scenario: Photos added in an album
-- **WHEN** a member adds photos while viewing an album
-- **THEN** they are filed in that album
+### Requirement: Changing a photo's home album
+Filing a photo SHALL take it out of its previous home album; filing with no album SHALL take it
+out of its album. The timeline SHALL list an album's photos, with those of its sub-albums on
+request.
+
+#### Scenario: Into another album
+- **WHEN** a photo filed in Trips is filed in Holidays
+- **THEN** Holidays is its home album and it is out of Trips
 
 ### Requirement: Video processing
 The system SHALL read a video's length, size and capture date, and make a poster used as its
@@ -154,36 +165,44 @@ press or the Live button.
 Every photo, and every video's poster, SHALL be analysed in the background once processed, with
 the household's choices for faces, image embeddings, tags, captions and documents. A capability
 turned off in the Photos settings, or all of them when analysis is off, SHALL count as not chosen.
-A perceptual hash SHALL always be computed. When a choice changes, or a chosen local model finishes
-downloading, the photos not yet analysed with the current choices SHALL be analysed in batches. A
-model or provider that fails SHALL not stop the queue. Faces SHALL only be analysed with local
-models. Members SHALL see how many photos are analysed, and an admin SHALL be able to queue the
-photos that are missing.
-
-#### Scenario: Choice changed
-- **WHEN** the owner turns captions on with a provider while photos are already in the library
-- **THEN** those photos are described in the background and the count reaches all of them
-
-#### Scenario: Pending photos count
-- **WHEN** a photo is still being processed
-- **THEN** it counts in the total but not as analysed
+A perceptual hash SHALL always be computed.
 
 #### Scenario: Descriptions off in Photos
 - **WHEN** a describer is chosen but descriptions are off in the Photos settings
 - **THEN** new photos get no caption, and turning descriptions back on describes them
 
+### Requirement: Analysis after a change
+When a photo analysis choice changes, or a chosen local model finishes downloading, the photos not
+yet analysed with the current choices SHALL be analysed in batches.
+
+#### Scenario: Choice changed
+- **WHEN** the owner turns captions on with a provider while photos are already in the library
+- **THEN** those photos are described in the background and the count reaches all of them
+
+### Requirement: Photo analysis queue
+A model or provider that fails SHALL not stop the photo analysis queue. Faces SHALL only be
+analysed with local models. Members SHALL see how many photos are analysed, and an admin SHALL be
+able to queue the photos that are missing.
+
+#### Scenario: Pending photos count
+- **WHEN** a photo is still being processed
+- **THEN** it counts in the total but not as analysed
+
 ### Requirement: People
-Faces found in photos SHALL be grouped into people: a new face SHALL join the person of the nearest
-close face on another photo, or make a new person. Grouping in a household SHALL happen one photo at
-a time. Members SHALL be able to name, hide, merge people, take a face out of a person, and link a
-person to a member or a contact; when the Photos settings say only admins manage people, only the
-owner and admins SHALL; guests SHALL never change people. A person's photo count and cover SHALL use
-only photos the viewer can see. The owner SHALL be able to delete every face and person of the
-household.
+Faces found in photos SHALL be grouped into people: a new face SHALL join the person of the
+nearest close face on another photo, or make a new person. Grouping in a household SHALL happen
+one photo at a time.
 
 #### Scenario: Two photos of the same face
 - **WHEN** two photos with the same face are analysed at the same time
 - **THEN** both faces belong to one person
+
+### Requirement: Managing people in photos
+Members SHALL be able to name, hide, merge people, take a face out of a person, and link a person
+to a member or a contact; when the Photos settings say only admins manage people, only the owner
+and admins SHALL; guests SHALL never change people. A person's photo count and cover SHALL use
+only photos the viewer can see. The owner SHALL be able to delete every face and person of the
+household.
 
 #### Scenario: Merge
 - **WHEN** a member merges one person into another
@@ -263,17 +282,11 @@ SHALL be able to open a person from there or say a face is not that person.
 
 ### Requirement: Household Photos settings
 The household SHALL have Photos settings, all on by default: a main analysis switch; people;
-things and animals; descriptions; search by content; places; events with a minimum number of photos
-(2 to 50, default 3) and a maximum gap (1 to 72 hours, default 8); duplicate suggestions; documents
-to the Inbox; who manages people (members or admins, default members); the default space (Family or
-Mine, default Family); the default album nesting (none by default); and video conversion. Every
-member SHALL be able to read them; only the owner and admins SHALL change them. Turning an analysis
-setting on SHALL analyse the photos already there. The Photos page SHALL hide the views of features
-that are off.
-
-#### Scenario: Member changes the settings
-- **WHEN** a member who is not an admin saves the Photos settings
-- **THEN** the server answers 403
+things and animals; descriptions; search by content; places; events with a minimum number of
+photos (2 to 50, default 3) and a maximum gap (1 to 72 hours, default 8); duplicate suggestions;
+documents to the Inbox; who manages people (members or admins, default members); the default space
+(Family or Mine, default Family); the default album nesting (none by default); and video
+conversion.
 
 #### Scenario: Invalid value
 - **WHEN** the owner sets the events minimum to 1
@@ -287,26 +300,37 @@ that are off.
 - **WHEN** video conversion is off and a video needs a transcode to play in browsers
 - **THEN** the video is kept without a converted copy
 
+### Requirement: Who changes the Photos settings
+Every member SHALL be able to read the household's Photos settings; only the owner and admins
+SHALL change them. Turning an analysis setting on SHALL analyse the photos already there. The
+Photos page SHALL hide the views of features that are off.
+
+#### Scenario: Member changes the settings
+- **WHEN** a member who is not an admin saves the Photos settings
+- **THEN** the server answers 403
+
 ### Requirement: Member Photos preferences
 Each member SHALL have their own Photos preferences, kept across devices: thumbnail size (small,
 medium, large), grouping (day, month, year), oldest first, hiding screenshots and documents,
 details shown in the viewer, when Live Photos move (hover, press, never), videos with sound,
 download format (original or compatible), slideshow seconds (2 to 30) and videos, their default
 space and album for uploads, On this day, a digest line for new Family photos, and hidden people.
-Which spaces the page shows SHALL be the member's space lens. A member's default space SHALL win
-over their general default space, which wins over the household's Photos default.
 
 #### Scenario: Invalid slideshow
 - **WHEN** a member sets a slideshow to 1 second
 - **THEN** the server answers 400
 
-#### Scenario: My uploads in my space
-- **WHEN** a member chooses their own space and uploads without naming a space
-- **THEN** the photo is private to them
-
 #### Scenario: Preferences stay
 - **WHEN** a member groups by year and reloads the page
 - **THEN** the timeline is still grouped by year
+
+### Requirement: Spaces and default space in Photos
+Which spaces the Photos page shows SHALL be the member's space lens. A member's default space
+SHALL win over their general default space, which wins over the household's Photos default.
+
+#### Scenario: My uploads in my space
+- **WHEN** a member chooses their own space and uploads without naming a space
+- **THEN** the photo is private to them
 
 ### Requirement: Me in the photos
 A member SHALL be able to say which person they are; a person SHALL be at most one member, and a
@@ -343,10 +367,22 @@ The owner and admins SHALL choose, in the household's Photos settings, whether p
 are stored as they came (the default) or compressed, and how: the photo format (JPEG, WebP or
 AVIF), quality 50 to 95, a longest side (2048, 3072, 4096 px or unchanged), which EXIF details
 stay (all, all but the place, none), the video codec (H.264 or H.265), its CRF 18 to 34, a largest
-size (720p, 1080p, 2160p or unchanged) and the sound's bitrate (96, 128 or 192 kbit/s). A choice
-the server can't encode SHALL be refused. With compression on, each new photo and video SHALL be
-compressed in the background, and the compressed file SHALL replace the original only when it is
-smaller.
+size (720p, 1080p, 2160p or unchanged) and the sound's bitrate (96, 128 or 192 kbit/s).
+
+#### Scenario: Members read only
+- **WHEN** a member opens the Storage settings or asks for the compression status
+- **THEN** the settings are read-only and the status answers 403
+
+### Requirement: Encoders the server lacks
+A compression choice the server can't encode SHALL be refused.
+
+#### Scenario: Missing encoder
+- **WHEN** the owner picks AVIF and the server's ffmpeg has no AVIF encoder
+- **THEN** the server answers 400 and the app shows AVIF as not on this server
+
+### Requirement: Compressing new photos and videos
+With compression on, each new photo and video SHALL be compressed in the background, and the
+compressed file SHALL replace the original only when it is smaller.
 
 #### Scenario: A photo stored compressed
 - **WHEN** compression is on and a member adds a large photo
@@ -356,14 +392,6 @@ smaller.
 #### Scenario: Not smaller
 - **WHEN** compressing a photo would not make it smaller
 - **THEN** the original is kept
-
-#### Scenario: Missing encoder
-- **WHEN** the owner picks AVIF and the server's ffmpeg has no AVIF encoder
-- **THEN** the server answers 400 and the app shows AVIF as not on this server
-
-#### Scenario: Members read only
-- **WHEN** a member opens the Storage settings or asks for the compression status
-- **THEN** the settings are read-only and the status answers 403
 
 ### Requirement: Phones recognise compressed photos
 A compressed photo SHALL keep the hash and size of the file first uploaded, and a phone that

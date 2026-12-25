@@ -101,15 +101,19 @@ With Documents on, a read-only tool `document_entries` SHALL return a document's
 and the entries made from it. A write tool `add_document_entry` SHALL add one suggested entry. Its
 title, amount, date, time and location MAY be corrected first. For a receipt, it SHALL either
 attach the receipt to its matching transaction or add a new expense on an account named by the
-member. A write tool `dismiss_document_entry` SHALL dismiss a suggestion. The tools SHALL:
-- only reach documents the member can see
-- fail when the entry's app is off
-- put a new expense only on an account the member can see
-Their results SHALL link the bill or event made and the document.
+member. A write tool `dismiss_document_entry` SHALL dismiss a suggestion.
 
 #### Scenario: A receipt sent by chat becomes an expense
 - **WHEN** a member asks the assistant to add a receipt as an expense on the family's account
 - **THEN** `add_document_entry` adds the expense on that account, linked to the receipt
+
+### Requirement: Limits of the document entry tools
+The assistant's document entry tools SHALL:
+- only reach documents the member can see
+- fail when the entry's app is off
+- put a new expense only on an account the member can see
+
+Their results SHALL link the bill or event made and the document.
 
 #### Scenario: Someone else's private account
 - **WHEN** the assistant names an account that is private to another member
@@ -157,9 +161,7 @@ spaces and `share_item` SHALL move an item to one of them under the same rules a
 The assistant SHALL offer mail tools for the member's own connected mail accounts, within each
 account's assistant access: `mail_search` and `mail_read` (read), `mail_draft` (draft) and
 `mail_send` (send). Mail SHALL be read live from the account and not stored, except attachments
-the member asks to save, which go to their inbox. `mail_send` SHALL NOT deliver anything: it
-prepares a message that waits for the member's confirmation. A read-only assistant SHALL get
-`mail_search` and `mail_read` at most. The MCP endpoint SHALL list and allow the same tools.
+the member asks to save, which go to their inbox.
 
 #### Scenario: Search the inbox
 - **WHEN** a member with a `read` account asks "did the plumber write?"
@@ -168,6 +170,11 @@ prepares a message that waits for the member's confirmation. A read-only assista
 #### Scenario: Save an attachment
 - **WHEN** the member asks to file the PDF of a message
 - **THEN** `mail_read` with `save_attachments` puts it in the member's inbox
+
+### Requirement: Limits of the mail tools
+`mail_send` SHALL NOT deliver anything: it prepares a message that waits for the member's
+confirmation. A read-only assistant SHALL get `mail_search` and `mail_read` at most. The MCP
+endpoint SHALL list and allow the same mail tools.
 
 #### Scenario: Send waits for the member
 - **WHEN** the assistant calls `mail_send`
