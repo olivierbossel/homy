@@ -308,9 +308,11 @@ function CapabilityRow({
       <div className="flex items-center gap-2">
         <Select value={value} onValueChange={choose} disabled={!canEdit || set.isPending}>
           <SelectTrigger id={id} className="h-11 w-full min-w-0 rounded-xl">
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
               {state.source !== "off" && <StatusDot ready={state.ready} />}
-              <SelectValue />
+              <span className="min-w-0 flex-1 truncate text-left">
+                <SelectValue />
+              </span>
             </span>
           </SelectTrigger>
           <SelectContent>
