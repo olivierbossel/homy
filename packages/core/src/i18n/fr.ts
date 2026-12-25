@@ -1012,7 +1012,8 @@ export const fr: Messages = {
     hiddenNote_one: "{{count}} espace masqué",
     hiddenNote_other: "{{count}} espaces masqués",
     spaceOf: "Espace de {{name}}",
-    lensUnavailable: "Ce serveur ne peut pas encore masquer des espaces : mettez-le à jour pour choisir ce qui s’affiche.",
+    lensUnavailable:
+      "Ce serveur ne peut pas encore masquer des espaces : mettez-le à jour pour choisir ce qui s’affiche.",
   },
   apps: {
     settingsLink: "Réglages de {{app}}",
@@ -1320,11 +1321,13 @@ export const fr: Messages = {
     user: "Nom d'utilisateur",
     mac: "Mac : Finder → Aller → Se connecter au serveur, puis collez l'adresse.",
     windows: "Windows : Explorateur → Ce PC → Connecter un lecteur réseau, puis collez l'adresse.",
-    linux: "Linux : Fichiers → Autres emplacements, puis utilisez l'adresse avec davs:// (ou dav://).",
+    linux:
+      "Linux : Fichiers → Autres emplacements, puis utilisez l'adresse avec davs:// (ou dav://).",
     passwordFor: "Nouveau mot de passe d'application pour",
     passwordPlaceholder: "MacBook d'Ana",
     create: "Créer le mot de passe",
-    created: "Copiez ce mot de passe maintenant : il ne sera plus affiché. Utilisez-le avec votre e-mail.",
+    created:
+      "Copiez ce mot de passe maintenant : il ne sera plus affiché. Utilisez-le avec votre e-mail.",
     passwords: "Mots de passe d'application",
     used: "Utilisé le {{date}}",
     unused: "Pas encore utilisé",
@@ -3492,7 +3495,8 @@ export const fr: Messages = {
       appsOff: "Activez le tunnel ci-dessous pour que les apps fonctionnent hors de chez vous.",
       web: "Navigateurs et autres services",
       webOn: "Joignable à {{url}}.",
-      webOff: "Indiquez votre domaine ci-dessous pour ouvrir Homy dans un navigateur hors de chez vous.",
+      webOff:
+        "Indiquez votre domaine ci-dessous pour ouvrir Homy dans un navigateur hors de chez vous.",
     },
     tunnel: {
       title: "Apps Homy de partout",
@@ -3500,34 +3504,43 @@ export const fr: Messages = {
       enable: "Activer le tunnel",
       connected: "Actif, connecté au relais {{relay}}.",
       connecting: "Connexion au relais…",
-      direct: "Actif. Sans relais, les apps le joignent seulement sur votre réseau ou par un port ouvert.",
+      direct:
+        "Actif. Sans relais, les apps le joignent seulement sur votre réseau ou par un port ouvert.",
       relayError: "Le relais n’est pas encore joignable : {{error}}",
       failed: "Le tunnel ne peut pas démarrer : {{error}}",
       qr: "Code d’appairage en QR code",
       pairTitle: "Connecter une app",
       pairStep1: "Ouvrez l’app Homy sur votre téléphone ou votre ordinateur.",
       pairStep2: "Sur l’écran de connexion, scannez ce code ou collez-le à la place d’une adresse.",
-      pairStep3: "Les apps déjà connectées à la maison le récupèrent d’elles-mêmes, et s’en servent dès qu’elles quittent votre réseau.",
+      pairStep3:
+        "Les apps déjà connectées à la maison le récupèrent d’elles-mêmes, et s’en servent dès qu’elles quittent votre réseau.",
       code: "Code d’appairage",
       relay: "Relais",
       relayDefault: "Relais publics gratuits (n0)",
       relayCustom: "Mon propre relais",
       relayDisabled: "Aucun relais (connexions directes uniquement)",
-      relayHint_default: "Des relais offerts par n0, les auteurs d’iroh. Ils ne transmettent le trafic que quand une connexion directe est impossible, et ne peuvent pas le lire.",
-      relayHint_custom: "Faites tourner iroh-relay sur un serveur avec une adresse publique et indiquez son adresse ici.",
-      relayHint_disabled: "Rien ne passe par un tiers. Les apps joignent Homy seulement sur votre réseau ou par un port que vous ouvrez.",
+      relayHint_default:
+        "Des relais offerts par n0, les auteurs d’iroh. Ils ne transmettent le trafic que quand une connexion directe est impossible, et ne peuvent pas le lire.",
+      relayHint_custom:
+        "Faites tourner iroh-relay sur un serveur avec une adresse publique et indiquez son adresse ici.",
+      relayHint_disabled:
+        "Rien ne passe par un tiers. Les apps joignent Homy seulement sur votre réseau ou par un port que vous ouvrez.",
       relayUrl: "Adresse du relais",
       goodToKnow: "Bon à savoir",
-      privacy: "Le trafic est chiffré de bout en bout entre l’app et ce serveur. Un relais ne fait passer que des paquets chiffrés.",
-      appsOnly: "Le tunnel sert aux apps Homy. Les navigateurs ne peuvent pas l’utiliser : donnez-leur un domaine.",
-      backup: "Par le tunnel, la sauvegarde du téléphone tourne tant que l’app est ouverte. En arrière-plan, elle a besoin de votre réseau ou de votre domaine.",
+      privacy:
+        "Le trafic est chiffré de bout en bout entre l’app et ce serveur. Un relais ne fait passer que des paquets chiffrés.",
+      appsOnly:
+        "Le tunnel sert aux apps Homy. Les navigateurs ne peuvent pas l’utiliser : donnez-leur un domaine.",
+      backup:
+        "Par le tunnel, la sauvegarde du téléphone tourne tant que l’app est ouverte. En arrière-plan, elle a besoin de votre réseau ou de votre domaine.",
       fair: "Les relais gratuits sont partagés et limités en débit. Pour une grande famille ou beaucoup de vidéos, faites tourner votre propre relais.",
     },
     domain: {
       title: "Votre propre domaine",
       hint: "Avec un domaine qui pointe vers ce serveur et du HTTPS devant, Homy s’ouvre dans n’importe quel navigateur, de partout, et des services comme la connexion Google ou WhatsApp peuvent l’appeler.",
       address: "Adresse publique",
-      addressHint: "Par exemple homy.example.org. Homy l’utilise dans les redirections de connexion, les liens d’invitation et les abonnements aux calendriers.",
+      addressHint:
+        "Par exemple homy.example.org. Homy l’utilise dans les redirections de connexion, les liens d’invitation et les abonnements aux calendriers.",
       fromEnv: "Depuis HOMY_PUBLIC_URL",
       clear: "Retirer",
       check: "Vérifier",
@@ -3535,14 +3548,17 @@ export const fr: Messages = {
       step_dns: "Le domaine pointe vers une adresse",
       step_https: "Une connexion sécurisée s’établit",
       step_homy: "Elle arrive à ce Homy",
-      fix_dns: "Ajoutez un enregistrement A (ou AAAA) pour le domaine chez votre fournisseur DNS, vers votre adresse IP publique. La modification peut prendre quelques minutes.",
-      fix_https: "Rien ne répond en HTTPS : vérifiez que les ports 80 et 443 arrivent à votre reverse proxy et que son certificat est valide.",
+      fix_dns:
+        "Ajoutez un enregistrement A (ou AAAA) pour le domaine chez votre fournisseur DNS, vers votre adresse IP publique. La modification peut prendre quelques minutes.",
+      fix_https:
+        "Rien ne répond en HTTPS : vérifiez que les ports 80 et 443 arrivent à votre reverse proxy et que son certificat est valide.",
       fix_homy: "Un autre serveur a répondu : vérifiez que le reverse proxy transmet à Homy.",
       needs: "Ce qui demande un domaine",
       needBrowser: "Ouvrir Homy dans un navigateur hors de chez vous.",
       needSignIn: "La connexion avec Google ou Microsoft (calendriers, mail, contacts).",
       needWhatsapp: "Le canal WhatsApp.",
-      needCalendars: "Les abonnements aux calendriers et les réponses aux invitations depuis d’autres apps.",
+      needCalendars:
+        "Les abonnements aux calendriers et les réponses aux invitations depuis d’autres apps.",
       needAgents: "Les agents hors de chez vous (Claude Desktop, OpenClaw…) par MCP.",
     },
     guide: {
@@ -3551,23 +3567,31 @@ export const fr: Messages = {
       dns: "Chez votre fournisseur DNS, faites pointer {{host}} vers votre adresse IP publique (un enregistrement A).",
       ports: "Sur votre routeur, redirigez les ports 80 et 443 vers la machine où tourne nginx.",
       certbot: "Obtenez un certificat :",
-      nginxPaste: "Enregistrez la configuration ci-dessous, activez-la (ln -s dans sites-enabled) et rechargez nginx.",
+      nginxPaste:
+        "Enregistrez la configuration ci-dessous, activez-la (ln -s dans sites-enabled) et rechargez nginx.",
       saveHere: "Indiquez le domaine ci-dessus, enregistrez et vérifiez.",
       upstream: "L’adresse de Homy, vue par nginx",
-      upstreamHint: "127.0.0.1 si nginx tourne sur cette machine, sinon l’adresse de ce serveur sur votre réseau.",
+      upstreamHint:
+        "127.0.0.1 si nginx tourne sur cette machine, sinon l’adresse de ce serveur sur votre réseau.",
       caddyBuiltIn: "Le Caddy fourni avec Homy (Docker)",
-      caddyBuiltInHint: "Faites pointer le domaine vers votre IP publique, redirigez les ports 80 et 443, démarrez Homy avec le profil https et indiquez le domaine ci-dessus. Caddy obtient son certificat tout seul.",
+      caddyBuiltInHint:
+        "Faites pointer le domaine vers votre IP publique, redirigez les ports 80 et 443, démarrez Homy avec le profil https et indiquez le domaine ci-dessus. Caddy obtient son certificat tout seul.",
       caddyOwn: "Votre propre Caddy",
-      caddyOwnHint: "Ajoutez ce site à votre Caddyfile et rechargez Caddy : il obtient le certificat tout seul.",
-      noPortsHint: "Quand vous ne pouvez pas ouvrir de ports (box 4G, connexion partagée), un service de tunnel donne à Homy une adresse HTTPS publique. Indiquez ensuite cette adresse ci-dessus.",
+      caddyOwnHint:
+        "Ajoutez ce site à votre Caddyfile et rechargez Caddy : il obtient le certificat tout seul.",
+      noPortsHint:
+        "Quand vous ne pouvez pas ouvrir de ports (box 4G, connexion partagée), un service de tunnel donne à Homy une adresse HTTPS publique. Indiquez ensuite cette adresse ci-dessus.",
       cloudflare: "Gratuit avec un domaine géré par Cloudflare.",
       tailscale: "Donne à Homy une adresse en ts.net, joignable depuis internet.",
     },
     connect: {
-      orCode: "Ou collez le code d’appairage d’Installation → Accès à distance pour joindre Homy de partout.",
+      orCode:
+        "Ou collez le code d’appairage d’Installation → Accès à distance pour joindre Homy de partout.",
       pairing: "Connexion par le tunnel…",
-      failed: "Impossible de joindre Homy avec ce code d’appairage. Vérifiez que le tunnel est activé, puis réessayez.",
-      appsOnly: "Les codes d’appairage fonctionnent dans les apps Homy de bureau et mobiles. Dans un navigateur, saisissez l’adresse de Homy.",
+      failed:
+        "Impossible de joindre Homy avec ce code d’appairage. Vérifiez que le tunnel est activé, puis réessayez.",
+      appsOnly:
+        "Les codes d’appairage fonctionnent dans les apps Homy de bureau et mobiles. Dans un navigateur, saisissez l’adresse de Homy.",
       viaTunnel: "Par le tunnel",
     },
   },

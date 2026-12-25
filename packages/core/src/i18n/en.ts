@@ -1319,8 +1319,7 @@ export const en = {
     views_other: "{{count}} views",
     viewOnly: "View only",
     pendingHint: "A guardian has to approve this link before it works.",
-    localHint:
-      "Remote access isn't set up: links only open where this Homy server can be reached.",
+    localHint: "Remote access isn't set up: links only open where this Homy server can be reached.",
     settingsHint:
       "Links you made to files and folders. A link stops when you stop it, when it expires, or when its item goes to the Trash.",
     everyone: "Everyone's links",

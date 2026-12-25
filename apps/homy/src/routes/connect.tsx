@@ -89,9 +89,7 @@ export function ConnectPage() {
             onChange={(e) => setValue(e.target.value)}
             className="h-11 rounded-xl"
           />
-          {remote && (
-            <p className="text-sm text-muted-foreground">{t("remote.connect.orCode")}</p>
-          )}
+          {remote && <p className="text-sm text-muted-foreground">{t("remote.connect.orCode")}</p>}
           {health.isError && !pairError && <FieldError message={t("auth.serverFail")} />}
           {pairError && <FieldError message={pairError} />}
           {health.isSuccess && (

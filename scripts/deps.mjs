@@ -76,7 +76,9 @@ for (const [label, dir] of [
   title(`cargo (${label}): advisories`);
   const audit = run("cargo", ["audit", "--quiet"], dir);
   console.log(
-    audit.missing ? "cargo-audit isn't installed: cargo install cargo-audit" : audit.out.trim() || "none",
+    audit.missing
+      ? "cargo-audit isn't installed: cargo install cargo-audit"
+      : audit.out.trim() || "none",
   );
 }
 
