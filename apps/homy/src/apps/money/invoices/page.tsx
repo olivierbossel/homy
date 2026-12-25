@@ -392,7 +392,13 @@ function InvoiceSheet({
     if (current) {
       update.mutate(
         { id: current.id, ...body },
-        { onSuccess: (inv) => (setCurrent(inv), toast.success(t("settings.saved"))), onError },
+        {
+          onSuccess: (inv) => {
+            setCurrent(inv);
+            toast.success(t("settings.saved"));
+          },
+          onError,
+        },
       );
     } else {
       create.mutate({ ...body, space }, { onSuccess: onClose, onError });
@@ -437,9 +443,10 @@ function InvoiceSheet({
                     pay.mutate(
                       { id: current.id },
                       {
-                        onSuccess: (inv) => (
-                          setCurrent(inv), toast.success(t("invoices.paidToast"))
-                        ),
+                        onSuccess: (inv) => {
+                          setCurrent(inv);
+                          toast.success(t("invoices.paidToast"));
+                        },
                         onError,
                       },
                     )

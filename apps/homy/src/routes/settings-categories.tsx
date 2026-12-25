@@ -151,7 +151,12 @@ function CategoryItem({ category, onDelete }: { category: Category; onDelete: ()
     if (!v || v === display) return setValue(display);
     update.mutate(
       { id: category.id, name: v },
-      { onError: (e) => (toast.error(errorMessage(e, t)), setValue(display)) },
+      {
+        onError: (e) => {
+          toast.error(errorMessage(e, t));
+          setValue(display);
+        },
+      },
     );
   };
   return (

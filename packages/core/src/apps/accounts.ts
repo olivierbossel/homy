@@ -199,7 +199,7 @@ export function useDeleteTransaction() {
 
 /** Queue AI categorisation for uncategorised transactions. */
 export function useCategorize() {
-  return useMoneyMutation(async (api, _: void) =>
+  return useMoneyMutation(async (api, _: undefined) =>
     unwrap(await api.POST("/api/transactions/categorize")),
   );
 }
