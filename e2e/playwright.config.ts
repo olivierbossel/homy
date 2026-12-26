@@ -20,6 +20,9 @@ export default defineConfig({
   workers: Number(process.env.E2E_WORKERS ?? 2),
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // CI machines are slower: a page loads from the Vite dev server in more than the default 5 s.
+  timeout: process.env.CI ? 60_000 : 30_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: APP_URL,
@@ -52,6 +55,8 @@ export default defineConfig({
     },
     {
       command: "pnpm --dir .. dev",
+      // Pages without a session (a visitor's share link) have no saved server address.
+      env: { VITE_HOMY_SERVER: API_URL },
       url: APP_URL,
       timeout: 120_000,
       reuseExistingServer: !process.env.CI,
