@@ -218,8 +218,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Choose what a capability uses (admin): the server default, a provider, a model downloaded to
-         *     this server, the simple way without AI, or off. Faces only take local models.
+         * Choose what a capability uses (admin): the server default, a provider, a model on this server,
+         *     the simple way without AI, or off. Faces only take local models. An installation admin may
+         *     choose a model that isn't on the server yet: its download starts.
          */
         put: operations["set_capability"];
         post?: never;
@@ -8013,12 +8014,25 @@ export interface components {
          * @enum {string}
          */
         LivePlay: "hover" | "press" | "never";
-        /** @description A downloaded model a household can choose. */
+        /** @description A model a household can choose: on this server, or in the catalog to download. */
         LocalChoice: {
+            /**
+             * Format: int64
+             * @description Bytes downloaded so far, while downloading.
+             */
+            bytes_done: number;
             capabilities: components["schemas"]["ModelCapability"][];
             commercial_use: boolean;
+            /** @description What it is the default for. */
+            default_for: components["schemas"]["ModelCapability"][];
             id: string;
             name: string;
+            /**
+             * Format: int64
+             * @description Download size.
+             */
+            size: number;
+            status: components["schemas"]["ModelStatus"];
         };
         LocalModel: {
             /**
@@ -8028,6 +8042,8 @@ export interface components {
             bytes_done: number;
             capabilities: components["schemas"]["ModelCapability"][];
             commercial_use: boolean;
+            /** @description What households use it for until they choose otherwise. The server downloads it by itself. */
+            default_for: components["schemas"]["ModelCapability"][];
             description: string;
             /**
              * Format: int64

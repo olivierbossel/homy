@@ -36,7 +36,7 @@ const PROVIDER_SIZE: u32 = 1024;
 const FACE_MIN_SCORE: f32 = 0.6;
 /// Smaller faces (in pixels of the analysed image) are too blurry to recognise.
 const FACE_MIN_PX: f32 = 20.0;
-/// A tag is kept when the model gives it at least this share.
+/// A tag is kept when the model gives it at least this share (or the model's own `tag_min`).
 const TAG_MIN: f32 = 0.2;
 const TAG_MAX: usize = 3;
 /// CLIP logit scale.
@@ -397,7 +397,7 @@ async fn local_clip(
             let tags: Vec<(&str, f32)> = ranked
                 .into_iter()
                 .take(TAG_MAX)
-                .filter(|(_, p)| *p >= TAG_MIN)
+                .filter(|(_, p)| *p >= spec.tag_min.unwrap_or(TAG_MIN))
                 .map(|(i, p)| (TAGS[i].0, p))
                 .collect();
             set_tags(db, id, &tags, "local").await?;
@@ -451,12 +451,17 @@ async fn set_tags(db: &PgPool, id: Uuid, tags: &[(&str, f32)], source: &str) -> 
     Ok(())
 }
 
+/// Record what kind of document a photo shows. One a member kept as a photo stays one.
 async fn set_document(db: &PgPool, id: Uuid, kind: Option<&str>) -> Result<()> {
-    sqlx::query("UPDATE photos SET document_kind = $2 WHERE id = $1")
-        .bind(id)
-        .bind(kind)
-        .execute(db)
-        .await?;
+    sqlx::query(
+        "UPDATE photos SET document_kind = CASE WHEN document_guess IS DISTINCT FROM 'kept'
+                                                THEN $2 END
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(kind)
+    .execute(db)
+    .await?;
     Ok(())
 }
 

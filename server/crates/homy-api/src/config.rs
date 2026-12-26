@@ -37,6 +37,9 @@ pub struct Config {
     pub channels: homy_core::channels::Apis,
     /// `HOMY_MODEL_CATALOG`: a JSON catalog of local models replacing the built-in one.
     pub model_catalog: Option<PathBuf>,
+    /// `HOMY_MODEL_AUTO_DOWNLOAD` (default on): download the models households use by default,
+    /// so what they do works out of the box.
+    pub model_auto_download: bool,
     /// `HOMY_MIN_PASSWORD_LENGTH`: the shortest password an account may register with (default
     /// 10, at least 4). Lowered only for the development data, whose passwords are short.
     pub min_password: usize,
@@ -219,6 +222,10 @@ impl Config {
                 },
             },
             model_catalog: non_empty("HOMY_MODEL_CATALOG").map(PathBuf::from),
+            model_auto_download: !matches!(
+                non_empty("HOMY_MODEL_AUTO_DOWNLOAD").as_deref(),
+                Some("off" | "false" | "0" | "no")
+            ),
             job_retry: std::time::Duration::from_secs(job_retry_secs),
             remote: homy_core::remote::RemoteDefaults {
                 public_url: non_empty("HOMY_PUBLIC_URL")

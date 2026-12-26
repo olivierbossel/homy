@@ -105,13 +105,17 @@ owner or an admin:
   Keys are encrypted with the server key (see Storage) and never shown again.
 - **Server default**: what `HOMY_AI_PROVIDER` sets for the whole server. The assistant and
   document search use it until a household chooses otherwise.
-- **Models on this server**: an installation admin downloads open models in **Installation →
-  Models** (CLIP for photo search, tags and documents; InsightFace for faces; PaddleOCR to read
-  documents). They run on the server's CPU with ONNX Runtime, so files read with them never leave
-  it. They take about 600 MB (CLIP), 16 to 190 MB (faces) and 96 MB (PaddleOCR, Latin script:
-  French, German, Italian, English…) in `$HOMY_DATA_DIR/models`. The InsightFace models are
-  licensed for non-commercial use only.
-- **Reading documents** (Settings → AI → Text in scans): with PaddleOCR chosen, scans, photos of
+- **Models on this server**: open models that run on the server's CPU with ONNX Runtime, so files
+  read with them never leave it. At its first start the server downloads the ones households use
+  by default, about 135 MB in `$HOMY_DATA_DIR/models`: TinyCLIP for photo search, tags and
+  documents among photos (24 MB), InsightFace buffalo_s for faces (16 MB) and PaddleOCR to read
+  scans (96 MB, Latin script: French, German, Italian, English…). Until they are there, photo
+  features work the simple way, and the server keeps trying if it has no internet. Set
+  `HOMY_MODEL_AUTO_DOWNLOAD=off` to download nothing by itself. An installation admin downloads
+  larger ones (CLIP, 606 MB; InsightFace buffalo_l, 191 MB) and deletes any of them in
+  **Installation → Models**; a deleted default stays deleted. The InsightFace models are licensed
+  for non-commercial use only: delete them if Homy serves a business.
+- **Reading documents** (Settings → AI → Text in scans): with PaddleOCR (the default), scans, photos of
   paper and scanned PDFs are read on the server, so they are searchable with no provider at all;
   the AI provider then only classifies them from their text. Scanned PDFs are turned into page
   images with `pdftoppm` (poppler-utils, in the Docker image). Without a local model, the
@@ -121,8 +125,8 @@ owner or an admin:
   the passage that matched. The assistant reads documents through the same passages and cites
   them. Documents added before this version are cut into passages once, in the background,
   without any AI reading.
-- **Faces** are biometric data: Homy only analyses them with models on this server, and only once
-  the owner turns it on. Photo analysis is off by default. Face features never leave the server,
+- **Faces** are biometric data: Homy only analyses them with models on this server. The owner turns
+  them off in Settings → AI, and each member can opt out. Face features never leave the server,
   deleting a photo deletes its faces, and the owner can delete every face and person at once in
   **Settings → AI → Photo analysis**.
 - **Photo analysis** runs in the background as photos arrive. When a choice changes, photos already
@@ -505,6 +509,7 @@ Each release is tested against databases made by every earlier release.
 | `HOMY_OLLAMA_URL` | `http://localhost:11434` | Ollama address. |
 | `HOMY_EMBED_MODEL` | `nomic-embed-text` | Embeddings model (Ollama). |
 | `HOMY_MODEL_CATALOG` | built in | A JSON catalog of models to download in Installation → Models, replacing the built-in one. |
+| `HOMY_MODEL_AUTO_DOWNLOAD` | `on` | Download the models households use by default when the server starts. `off`: only what an admin downloads. |
 | `HOMY_GOOGLE_CLIENT_ID`, `HOMY_GOOGLE_CLIENT_SECRET` | | OAuth app for Google Calendar accounts (see [Calendar accounts](#calendar-accounts)). |
 | `HOMY_MICROSOFT_CLIENT_ID`, `HOMY_MICROSOFT_CLIENT_SECRET` | | OAuth app for Microsoft 365 / Outlook calendars. |
 | `HOMY_SMTP_URL`, `HOMY_SMTP_FROM` | | Mail server and sender for calendar invitations (see [Invitations and meeting links](#invitations-and-meeting-links)). |

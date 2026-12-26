@@ -162,6 +162,17 @@ test("the admin downloads a model, a household uses it, and deleting it goes bac
 
   await page.goto("/household/ai");
   await expect(page.getByRole("combobox", { name: "Photo search" })).toContainText("Simple");
+
+  // Picking a model that isn't on the server downloads it, here with the keyboard.
+  await search.focus();
+  await page.keyboard.press("Enter");
+  const option = page.getByRole("option", { name: /^Tiny CLIP · .* to download$/ });
+  await expect(option).toBeVisible();
+  for (let i = 0; i < 5 && !(await option.evaluate((el) => el === document.activeElement)); i++)
+    await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(search).toContainText("Tiny CLIP · on this server");
+  await api("DELETE", "/api/instance/models/tiny-clip", adminToken);
 });
 
 test("only installation admins see Models", async () => {

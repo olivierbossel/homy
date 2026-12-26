@@ -1,7 +1,7 @@
 //! Models downloaded to this server (the installation admin's choice): their catalog, downloads
 //! with progress, the households using them, and the runtime that runs them.
 
-use crate::ai::AiTestResult;
+use crate::ai::{self, AiTestResult, Capability};
 use crate::error::{Error, Result};
 use homy_models::{Catalog, ModelError, ModelSpec, Runtime, Store};
 use serde::Serialize;
@@ -82,6 +82,8 @@ pub struct LocalModel {
     pub name: String,
     pub description: String,
     pub capabilities: Vec<homy_models::Capability>,
+    /// What households use it for until they choose otherwise. The server downloads it by itself.
+    pub default_for: Vec<homy_models::Capability>,
     pub license: String,
     pub license_url: String,
     pub commercial_use: bool,
@@ -107,26 +109,52 @@ pub struct ModelsOverview {
 
 #[derive(sqlx::FromRow)]
 struct Row {
-    id: String,
     status: String,
     bytes_done: i64,
     error: Option<String>,
 }
 
 async fn view(db: &PgPool, m: &Models, spec: &ModelSpec) -> Result<LocalModel> {
-    let row = sqlx::query_as::<_, Row>(
-        "SELECT id, status, bytes_done, error FROM ai_models WHERE id = $1",
-    )
-    .bind(&spec.id)
-    .fetch_optional(db)
-    .await?;
+    let row =
+        sqlx::query_as::<_, Row>("SELECT status, bytes_done, error FROM ai_models WHERE id = $1")
+            .bind(&spec.id)
+            .fetch_optional(db)
+            .await?;
+    // Households that chose it, and those that leave to it what it is the default for.
+    let default_for: Vec<&str> = match &row {
+        Some(r) if r.status == "removed" => Vec::new(),
+        _ => Capability::ALL
+            .into_iter()
+            .filter(|c| c.local().is_some_and(|c| is_default(m, spec, c)))
+            .map(Capability::as_str)
+            .collect(),
+    };
     let households: i64 = sqlx::query_scalar(
-        "SELECT count(DISTINCT household_id) FROM ai_capabilities WHERE model_id = $1",
+        "SELECT count(*) FROM households h
+         WHERE EXISTS (SELECT 1 FROM ai_capabilities c
+                       WHERE c.household_id = h.id AND c.model_id = $1)
+            OR EXISTS (SELECT 1 FROM unnest($2::text[]) AS cap
+                       WHERE NOT EXISTS (SELECT 1 FROM ai_capabilities c
+                                         WHERE c.household_id = h.id AND c.capability = cap))",
     )
     .bind(&spec.id)
+    .bind(&default_for)
     .fetch_one(db)
     .await?;
     Ok(to_view(m, spec, row.as_ref(), households))
+}
+
+fn is_default(m: &Models, spec: &ModelSpec, c: homy_models::Capability) -> bool {
+    m.catalog.default_for(c).is_some_and(|d| d.id == spec.id)
+}
+
+/// Models the admin deleted from this server: nobody's default until downloaded again.
+pub async fn removed(db: &PgPool) -> Result<Vec<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM ai_models WHERE status = 'removed'")
+            .fetch_all(db)
+            .await?,
+    )
 }
 
 fn to_view(m: &Models, spec: &ModelSpec, row: Option<&Row>, households: i64) -> LocalModel {
@@ -142,6 +170,7 @@ fn to_view(m: &Models, spec: &ModelSpec, row: Option<&Row>, households: i64) -> 
         name: spec.name.clone(),
         description: spec.description.clone(),
         capabilities: spec.capabilities.clone(),
+        default_for: spec.default_for.clone(),
         license: spec.license.clone(),
         license_url: spec.license_url.clone(),
         commercial_use: spec.commercial_use,
@@ -161,28 +190,10 @@ fn to_view(m: &Models, spec: &ModelSpec, row: Option<&Row>, households: i64) -> 
 
 /// Every catalog model with its state on this server.
 pub async fn list(db: &PgPool, m: &Models) -> Result<ModelsOverview> {
-    let rows = sqlx::query_as::<_, Row>("SELECT id, status, bytes_done, error FROM ai_models")
-        .fetch_all(db)
-        .await?;
-    let uses: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT model_id, count(DISTINCT household_id) FROM ai_capabilities
-         WHERE model_id IS NOT NULL GROUP BY model_id",
-    )
-    .fetch_all(db)
-    .await?;
-    let models: Vec<LocalModel> = m
-        .catalog
-        .models
-        .iter()
-        .map(|spec| {
-            let row = rows.iter().find(|r| r.id == spec.id);
-            let n = uses
-                .iter()
-                .find(|(id, _)| *id == spec.id)
-                .map_or(0, |(_, n)| *n);
-            to_view(m, spec, row, n)
-        })
-        .collect();
+    let mut models = Vec::with_capacity(m.catalog.models.len());
+    for spec in &m.catalog.models {
+        models.push(view(db, m, spec).await?);
+    }
     Ok(ModelsOverview {
         disk_bytes: models.iter().map(|m| m.disk_bytes).sum(),
         models,
@@ -260,34 +271,72 @@ async fn run_download(db: PgPool, m: Arc<Models>, spec: ModelSpec) {
     .execute(&db)
     .await;
     if result.is_ok() {
-        // Households that chose it before it was here analyse their photos now.
-        let households: Vec<uuid::Uuid> = sqlx::query_scalar(
-            "SELECT DISTINCT household_id FROM ai_capabilities WHERE model_id = $1",
-        )
-        .bind(&spec.id)
-        .fetch_all(&db)
-        .await
-        .unwrap_or_default();
-        for h in households {
-            if let Err(e) = crate::photos::analysis::backfill(&db, h).await {
-                tracing::warn!(household = %h, "cannot queue photo analysis: {e}");
-            }
-        }
-        // Households that read documents with it give their scans a text layer.
-        let readers: Vec<uuid::Uuid> = sqlx::query_scalar(
-            "SELECT household_id FROM ai_capabilities
-             WHERE model_id = $1 AND capability = 'document_text' AND source = 'local'",
-        )
-        .bind(&spec.id)
-        .fetch_all(&db)
-        .await
-        .unwrap_or_default();
-        for h in readers {
-            if let Err(e) = crate::documents::text_layers::backfill(&db, h).await {
-                tracing::warn!(household = %h, "cannot queue text layers: {e}");
-            }
+        tracing::info!(model = %spec.id, "model downloaded");
+        if let Err(e) = catch_up(&db, &m, &spec).await {
+            tracing::warn!(model = %spec.id, "cannot queue what waited for the model: {e}");
         }
     }
+}
+
+/// A model just arrived: households that use it, by choice or by default, analyse the photos
+/// and read the scans that waited for it.
+async fn catch_up(db: &PgPool, m: &Models, spec: &ModelSpec) -> Result<()> {
+    let households: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM households")
+        .fetch_all(db)
+        .await?;
+    for h in households {
+        let (mut photos, mut scans) = (false, false);
+        for cap in Capability::ALL {
+            if ai::local_model(db, h, m, cap).await?.as_deref() == Some(&spec.id) {
+                photos |= crate::photos::analysis::CAPABILITIES.contains(&cap);
+                scans |= cap == Capability::DocumentText;
+            }
+        }
+        if photos {
+            crate::photos::analysis::backfill(db, h).await?;
+        }
+        if scans {
+            crate::documents::text_layers::backfill(db, h).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Start downloading the models households use by default that aren't here yet, except those the
+/// admin deleted. Returns whether any is still missing.
+pub async fn download_defaults(db: &PgPool, m: &Arc<Models>) -> Result<bool> {
+    let removed = removed(db).await?;
+    let mut missing = false;
+    for spec in &m.catalog.models {
+        let wanted = spec.default_for.iter().any(|c| is_default(m, spec, *c));
+        if !wanted || removed.contains(&spec.id) || m.store.installed(spec) {
+            continue;
+        }
+        missing = true;
+        match download(db, m.clone(), &spec.id).await {
+            // Already on its way.
+            Ok(_) | Err(Error::Conflict(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(missing)
+}
+
+/// Download the default models in the background from the start of the server, trying again
+/// (after a minute, then less and less often, up to hourly) while the internet is out of reach.
+pub fn keep_defaults(db: PgPool, m: Arc<Models>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut wait = Duration::from_secs(60);
+        loop {
+            match download_defaults(&db, &m).await {
+                Ok(false) => return,
+                Ok(true) => {}
+                Err(e) => tracing::warn!("cannot download the default models: {e}"),
+            }
+            tokio::time::sleep(wait).await;
+            wait = (wait * 2).min(Duration::from_secs(3600));
+        }
+    })
 }
 
 /// Downloads cut short by a restart are marked failed, to be started again.
@@ -302,7 +351,8 @@ pub async fn recover(db: &PgPool) -> Result<()> {
     Ok(())
 }
 
-/// Delete a model from this server. Households that used it fall back to off.
+/// Delete a model from this server. What used it goes without: the simple way, a provider or off.
+/// A default model is not downloaded again until the admin asks.
 pub async fn remove(db: &PgPool, m: &Models, id: &str) -> Result<()> {
     let spec = m.spec(id)?;
     let downloading: bool = sqlx::query_scalar(
@@ -318,10 +368,14 @@ pub async fn remove(db: &PgPool, m: &Models, id: &str) -> Result<()> {
         .bind(&spec.id)
         .execute(db)
         .await?;
-    sqlx::query("DELETE FROM ai_models WHERE id = $1")
-        .bind(&spec.id)
-        .execute(db)
-        .await?;
+    sqlx::query(
+        "INSERT INTO ai_models (id, status) VALUES ($1, 'removed')
+         ON CONFLICT (id) DO UPDATE SET status = 'removed', bytes_done = 0, error = NULL,
+            updated_at = now()",
+    )
+    .bind(&spec.id)
+    .execute(db)
+    .await?;
     m.runtime.unload(&spec.id);
     m.store.remove(&spec.id).map_err(model_error)
 }

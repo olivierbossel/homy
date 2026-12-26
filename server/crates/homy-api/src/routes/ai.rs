@@ -92,8 +92,9 @@ async fn test_provider(
     ))
 }
 
-/// Choose what a capability uses (admin): the server default, a provider, a model downloaded to
-/// this server, the simple way without AI, or off. Faces only take local models.
+/// Choose what a capability uses (admin): the server default, a provider, a model on this server,
+/// the simple way without AI, or off. Faces only take local models. An installation admin may
+/// choose a model that isn't on the server yet: its download starts.
 #[utoipa::path(put, path = "/ai/capabilities/{capability}", tag = "ai",
     params(("capability" = Capability, Path)), request_body = CapabilityInput,
     responses((status = 200, body = AiSettings)))]
@@ -105,8 +106,36 @@ async fn set_capability(
 ) -> Result<Json<AiSettings>> {
     a.require(Role::Admin)?;
     let cap = capability(&name)?;
-    let settings =
-        ai::set_capability(&s.db, a.household_id, cap, input, &s.config.ai, &s.models).await?;
+    let model = input
+        .model_id
+        .clone()
+        .filter(|m| s.models.ready(m).is_none());
+    let can_download = homy_core::instance::require_admin(&s.db, a.user_id)
+        .await
+        .is_ok();
+    let mut settings = ai::set_capability(
+        &s.db,
+        a.household_id,
+        cap,
+        input,
+        can_download,
+        &s.config.ai,
+        &s.models,
+    )
+    .await?;
+    if let Some(id) = model
+        && settings
+            .capabilities
+            .iter()
+            .any(|c| c.capability == cap && c.model_id.as_ref() == Some(&id))
+    {
+        match homy_core::models::download(&s.db, s.models.clone(), &id).await {
+            // Already on its way.
+            Ok(_) | Err(Error::Conflict(_)) => {}
+            Err(e) => return Err(e),
+        }
+        settings = ai::get(&s.db, a.household_id, &s.config.ai, &s.models).await?;
+    }
     // A new choice for photos analyses the library again with it.
     if homy_core::photos::analysis::CAPABILITIES.contains(&cap) {
         homy_core::photos::analysis::backfill(&s.db, a.household_id).await?;

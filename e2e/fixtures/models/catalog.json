@@ -1,6 +1,25 @@
 {
   "models": [
     {
+      "id": "tiny-tags",
+      "name": "Tiny tags",
+      "description": "The default for tags in end-to-end tests: the server downloads it when it starts.",
+      "capabilities": ["tags"],
+      "default_for": ["tags"],
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "commercial_use": true,
+      "source": "https://example.com/tiny-tags",
+      "files": [
+        {
+          "name": "model.onnx",
+          "url": "tiny.onnx",
+          "sha256": "edb78e3a7d56850be10819287efd02c563fa9146f138a17b6cb7d0a20c5b1b29",
+          "size": 107
+        }
+      ]
+    },
+    {
       "id": "tiny-clip",
       "name": "Tiny CLIP",
       "description": "A tiny stand-in for CLIP, for end-to-end tests.",

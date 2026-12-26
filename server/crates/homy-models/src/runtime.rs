@@ -143,6 +143,13 @@ impl Runtime {
             .retain(|p, _| !p.starts_with(&dir));
     }
 
+    /// The name of each input of a model file.
+    pub fn input_names(&self, spec: &ModelSpec, file: &str) -> Result<Vec<String>> {
+        let session = self.session(spec, file)?;
+        let s = session.lock().unwrap();
+        Ok(s.inputs().iter().map(|i| i.name().to_string()).collect())
+    }
+
     /// The element type of each input of a model file.
     pub fn input_types(&self, spec: &ModelSpec, file: &str) -> Result<Vec<TensorElementType>> {
         let session = self.session(spec, file)?;

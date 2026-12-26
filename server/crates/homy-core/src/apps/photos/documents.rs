@@ -2,8 +2,9 @@
 //! so nothing moves by itself: members send each one to the Inbox, or keep it as a photo.
 
 use super::{Photo, SELECT};
-use crate::ai::{self, Capability, Source};
+use crate::ai::{self, AiDefaults, Capability, Choice};
 use crate::error::Result;
+use crate::models::Models;
 use crate::spaces::{self, Viewer};
 use crate::storage::Stores;
 use sqlx::PgPool;
@@ -27,16 +28,24 @@ pub(super) async fn suggest(db: &PgPool, id: Uuid, found: bool) -> Result<()> {
 
 /// Whether the household gets suggestions: documents are found the simple way, and may go to the
 /// Inbox.
-async fn on(db: &PgPool, household_id: Uuid) -> Result<bool> {
+async fn on(db: &PgPool, d: &AiDefaults, m: &Models, household_id: Uuid) -> Result<bool> {
     let s = super::settings::get(db, household_id).await?;
     Ok(s.documents_to_inbox
         && s.allows(Capability::PhotoDocuments)
-        && ai::source(db, household_id, Capability::PhotoDocuments).await? == Source::Simple)
+        && matches!(
+            ai::choice(db, household_id, d, m, Capability::PhotoDocuments).await?,
+            Choice::Simple
+        ))
 }
 
 /// The photos that look like documents and wait for an answer, newest first.
-pub async fn suggestions(db: &PgPool, v: &Viewer) -> Result<Vec<Photo>> {
-    if !on(db, v.household_id).await? {
+pub async fn suggestions(
+    db: &PgPool,
+    d: &AiDefaults,
+    m: &Models,
+    v: &Viewer,
+) -> Result<Vec<Photo>> {
+    if !on(db, d, m, v.household_id).await? {
         return Ok(Vec::new());
     }
     Ok(sqlx::query_as::<_, Photo>(&format!(
@@ -53,7 +62,13 @@ pub async fn suggestions(db: &PgPool, v: &Viewer) -> Result<Vec<Photo>> {
 }
 
 /// Whether this photo is one of the suggestions.
-pub(super) async fn suggested(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<bool> {
+pub(super) async fn suggested(
+    db: &PgPool,
+    d: &AiDefaults,
+    m: &Models,
+    household_id: Uuid,
+    id: Uuid,
+) -> Result<bool> {
     let guess: bool = sqlx::query_scalar(
         "SELECT kind = 'photo' AND document_kind IS NULL
                 AND document_guess IS NOT DISTINCT FROM 'suggested'
@@ -63,7 +78,7 @@ pub(super) async fn suggested(db: &PgPool, household_id: Uuid, id: Uuid) -> Resu
     .bind(household_id)
     .fetch_one(db)
     .await?;
-    Ok(guess && on(db, household_id).await?)
+    Ok(guess && on(db, d, m, household_id).await?)
 }
 
 /// A member's answer: a document goes to their Inbox and leaves Photos; a photo stays, and is not

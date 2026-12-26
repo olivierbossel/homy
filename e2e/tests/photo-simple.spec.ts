@@ -78,7 +78,7 @@ test("without AI, photos that look like documents wait for the member's choice",
   await expect(page.getByRole("tab", { name: /Documents/ })).toHaveCount(0);
 });
 
-test("photo uses start simple; the owner turns them off, and sees what AI needs", async ({
+test("photo uses start with the local model made for them, else simple; the owner turns them off", async ({
   browser,
 }) => {
   const { owner } = await household();
@@ -88,8 +88,15 @@ test("photo uses start simple; the owner turns them off, and sees what AI needs"
   const use = (name: string) => page.getByRole("combobox", { name, exact: true });
   for (const name of ["Photo search", "Photo descriptions", "Documents among photos"])
     await expect(use(name)).toContainText("Simple");
-  for (const name of ["Things and animals in photos", "Faces"])
-    await expect(use(name)).toContainText("Off");
+  // The server downloaded the default model for tags by itself when it started.
+  await expect(use("Things and animals in photos")).toContainText("Tiny tags · on this server");
+  // No default for faces here: the owner can't download one, the installation admin can.
+  await expect(use("Faces")).toContainText("Off");
+  await use("Faces").click();
+  const tiny = page.getByRole("option", { name: /^Tiny faces/ });
+  await expect(tiny).toContainText(/to download$/);
+  await expect(tiny).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
 
   // The choices, by kind; what isn't there yet says so.
   await use("Photo descriptions").click();
@@ -111,6 +118,7 @@ test("photo uses start simple; the owner turns them off, and sees what AI needs"
   await page.keyboard.press("Enter");
   await expect(page.getByRole("option", { name: "Simple" })).toBeFocused();
   await page.keyboard.press("End");
+  await expect(page.getByRole("option", { name: "Off" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(use("Photo search")).toContainText("Off");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();

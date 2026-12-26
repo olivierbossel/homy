@@ -130,7 +130,9 @@ async fn photo_details(
     a: Auth,
     Path(id): Path<Uuid>,
 ) -> Result<Json<PhotoDetails>> {
-    Ok(Json(explore::details(&s.db, &a.viewer(), id).await?))
+    Ok(Json(
+        explore::details(&s.db, &s.config.ai, &s.models, &a.viewer(), id).await?,
+    ))
 }
 
 /// Move a face to another person, take it from its person, or hide it.
@@ -203,7 +205,9 @@ async fn list_photo_duplicates(
 #[utoipa::path(get, path = "/photos/documents", tag = "photos",
     responses((status = 200, body = Vec<Photo>)))]
 async fn list_document_suggestions(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Photo>>> {
-    Ok(Json(documents::suggestions(&s.db, &a.viewer()).await?))
+    Ok(Json(
+        documents::suggestions(&s.db, &s.config.ai, &s.models, &a.viewer()).await?,
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]

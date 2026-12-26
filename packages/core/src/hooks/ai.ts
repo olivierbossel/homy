@@ -29,6 +29,8 @@ export function useAiSettings() {
   return useQuery({
     queryKey: keys.ai(hid),
     queryFn: async () => unwrap(await api.GET("/api/ai/settings")),
+    refetchInterval: (q) =>
+      q.state.data?.local_models.some((m) => m.status === "downloading") ? 2000 : false,
   });
 }
 
@@ -90,6 +92,8 @@ export function useSetAiCapability() {
       qc.setQueryData(keys.ai(hid), data);
       // A photo capability's new choice starts analysing the library, and changes what photos say.
       void qc.invalidateQueries({ queryKey: ["photos", hid] });
+      // Choosing a model that isn't on the server starts its download.
+      void qc.invalidateQueries({ queryKey: keys.instance("models") });
     },
   });
 }
@@ -105,6 +109,10 @@ export function useTestAiCapability() {
       ),
   });
 }
+
+/** How far a model's download is, in whole percent. */
+export const modelProgress = (m: { bytes_done: number; size: number }) =>
+  Math.min(100, Math.floor((m.bytes_done / Math.max(1, m.size)) * 100));
 
 /** Models this server can download (installation admins). Polls while one downloads. */
 export function useLocalModels() {

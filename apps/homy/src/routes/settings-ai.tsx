@@ -3,7 +3,9 @@ import {
   type AiCapability,
   type AiProviderKind,
   type AiSettings,
+  formatBytes,
   isLocalProvider,
+  modelProgress,
   modelServes,
   type PhotoSettings,
   providerServes,
@@ -243,7 +245,7 @@ function CapabilityRow({
   isAdmin: boolean;
   onAddProvider: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
   const set = useSetAiCapability();
   const test = useTestAiCapability();
@@ -280,8 +282,20 @@ function CapabilityRow({
   const takesProvider = state.sources.includes("provider");
   const atHome = providers.filter(isLocalProvider);
   const online = providers.filter((p) => !isLocalProvider(p));
-  const needsModel = takesLocal && !takesDefault && models.length === 0;
-  const needsProvider = takesProvider && !takesDefault && providers.length === 0;
+  const here = models.filter((m) => m.status === "ready" || m.status === "downloading");
+  const needsAdmin = takesLocal && !isAdmin && models.length > 0 && here.length === 0;
+  const model = models.find((m) => m.id === state.model_id);
+  const waiting =
+    state.source === "local" && model && model.status !== "ready"
+      ? `${
+          model.status === "downloading"
+            ? t("ai.modelDownloading", { name: model.name, percent: modelProgress(model) })
+            : t("ai.modelMissing", { name: model.name })
+        } ${state.sources.includes("simple") ? t("ai.simpleMeanwhile") : ""}`
+      : null;
+  // With a local model doing the work, nothing is missing.
+  const needsProvider =
+    takesProvider && !takesDefault && providers.length === 0 && state.source !== "local";
   const chosen = providers.find((p) => p.id === state.provider_id);
   const sourceHint =
     state.source === "simple"
@@ -294,8 +308,12 @@ function CapabilityRow({
       {p.name} · {capability === "embeddings" ? (p.embed_model ?? p.model) : p.model}
     </SelectItem>
   );
-  const link =
-    "text-primary underline decoration-border underline-offset-4 hover:decoration-current";
+  // A model that isn't here yet downloads when the installation admin picks it.
+  const modelLabel = (m: (typeof models)[number]) => {
+    if (m.status === "ready") return t("ai.onServer", { name: m.name });
+    if (m.status === "downloading") return t("ai.onItsWay", { name: m.name });
+    return t("ai.toDownload", { name: m.name, size: formatBytes(m.size, i18n.language) });
+  };
 
   const choose = (v: string) => {
     const [source, ref] = v.split(/:(.*)/s) as [Schemas["Source"], string | undefined];
@@ -334,38 +352,31 @@ function CapabilityRow({
             {t("photoSettings.offInPhotos")}
           </Link>
         )}
+        {waiting && (
+          <p className="mt-1 text-sm text-muted-foreground tabular-nums" role="status">
+            {waiting}
+          </p>
+        )}
         {sourceHint && <p className="mt-1 text-sm text-muted-foreground">{sourceHint}</p>}
         {capability === "photo_documents" &&
           (state.source === "local" || state.source === "provider") && (
             <p className="mt-1 text-sm text-muted-foreground">{t("ai.aiDocuments")}</p>
           )}
-        {needsModel && !isAdmin && !needsProvider && (
+        {needsAdmin && (
           <p className="mt-1 text-sm text-muted-foreground">
             {t("ai.noLocalModel")} {t("ai.noLocalModelMember")}
           </p>
         )}
-        {canEdit && ((needsModel && isAdmin) || needsProvider) && (
-          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {needsModel && isAdmin && (
-              <Link
-                to="/admin"
-                search={{ tab: "models" }}
-                className={link}
-                aria-label={`${t("ai.downloadModel")} · ${t(`ai.capabilities.${capability}`)}`}
-              >
-                {t("ai.downloadModel")}
-              </Link>
-            )}
-            {needsProvider && (
-              <button
-                type="button"
-                className={link}
-                onClick={onAddProvider}
-                aria-label={`${t("ai.addProvider")} · ${t(`ai.capabilities.${capability}`)}`}
-              >
-                {t("ai.addProvider")}
-              </button>
-            )}
+        {canEdit && needsProvider && (
+          <p className="mt-1 text-sm">
+            <button
+              type="button"
+              className="text-primary underline decoration-border underline-offset-4 hover:decoration-current"
+              onClick={onAddProvider}
+              aria-label={`${t("ai.addProvider")} · ${t(`ai.capabilities.${capability}`)}`}
+            >
+              {t("ai.addProvider")}
+            </button>
           </p>
         )}
       </div>
@@ -395,8 +406,12 @@ function CapabilityRow({
               <SelectGroup>
                 <SelectLabel>{t("ai.groups.local")}</SelectLabel>
                 {models.map((m) => (
-                  <SelectItem key={m.id} value={`local:${m.id}`}>
-                    {t("ai.onServer", { name: m.name })}
+                  <SelectItem
+                    key={m.id}
+                    value={`local:${m.id}`}
+                    disabled={!isAdmin && !here.includes(m) && m.id !== state.model_id}
+                  >
+                    {modelLabel(m)}
                   </SelectItem>
                 ))}
                 {atHome.map(providerItem)}

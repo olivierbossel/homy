@@ -44,13 +44,14 @@ async fn defaults_without_server_key(db: PgPool) {
     );
     assert_eq!(cap(&r.json, "chat")["source"], "default");
     assert_eq!(cap(&r.json, "chat")["ready"], false);
-    // Photos start without AI; what needs a model waits for the owner. Faces only take local ones.
+    // What a local model can do starts with one, ready once downloaded. Faces only take those.
     for (c, source) in [
-        ("photo_search", "simple"),
+        ("photo_search", "local"),
         ("photo_captions", "simple"),
-        ("photo_documents", "simple"),
-        ("photo_tags", "off"),
-        ("faces", "off"),
+        ("photo_documents", "local"),
+        ("photo_tags", "local"),
+        ("faces", "local"),
+        ("document_text", "local"),
     ] {
         assert_eq!(cap(&r.json, c)["source"], source, "{c}");
         assert_eq!(cap(&r.json, c)["ready"], source == "simple", "{c}");
@@ -213,7 +214,7 @@ async fn validates_providers_and_sources(db: PgPool) {
         ("faces", json!({"source":"simple"})),
         ("chat", json!({"source":"simple"})),
         (
-            "photo_tags",
+            "faces",
             json!({"source":"local","model_id":"clip-vit-b-32"}),
         ),
     ] {
@@ -364,6 +365,7 @@ async fn local_models_download_and_serve_capabilities(db: PgPool) {
     let config = test_config(&[
         ("HOMY_DATA_DIR", dir.to_str().unwrap()),
         ("HOMY_MODEL_CATALOG", catalog.to_str().unwrap()),
+        ("HOMY_ALLOW_SIGNUP", "true"),
     ]);
     let app = homy_api::app(state(db, config));
     let t = owner(&app).await;
@@ -373,18 +375,30 @@ async fn local_models_download_and_serve_capabilities(db: PgPool) {
     assert_eq!(r.json["models"].as_array().unwrap().len(), 3);
     assert_eq!(r.json["models"][0]["status"], "available");
 
-    // A model that isn't downloaded can't be chosen.
+    // Only an installation admin can choose a model that isn't downloaded.
     let pick = json!({"source":"local","model_id":"tiny-clip"});
+    let other = register(&app, "other@example.com", None).await;
+    let other = other.json["token"].as_str().unwrap().to_string();
     let r = send(
         &app,
         "PUT",
         "/api/ai/capabilities/photo_search",
-        Some(&t),
+        Some(&other),
         Some(pick.clone()),
     )
     .await;
-    assert_eq!(r.status, 400);
-
+    assert_eq!(r.status, 400, "{:?}", r.json);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/ai/capabilities/faces",
+        Some(&t),
+        Some(json!({"source":"local","model_id":"tiny-faces"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(cap(&r.json, "faces")["model_id"], "tiny-faces");
+    wait_for(&app, &t, "tiny-faces", "ready").await;
     let r = send(
         &app,
         "PUT",
@@ -469,9 +483,101 @@ async fn local_models_download_and_serve_capabilities(db: PgPool) {
     assert_eq!(r.status, 204);
     let r = send(&app, "GET", "/api/ai/settings", Some(&t), None).await;
     assert_eq!(cap(&r.json, "photo_search")["source"], "simple");
-    assert_eq!(r.json["local_models"], json!([]));
+    assert_eq!(r.json["local_models"][0]["status"], "available");
     let m = wait_for(&app, &t, "tiny-clip", "available").await;
     assert_eq!(m["disk_bytes"], 0);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn default_models_come_by_themselves(db: PgPool) {
+    let (dir, catalog) = model_env("defaults");
+    let mut c: Value = serde_json::from_str(&std::fs::read_to_string(&catalog).unwrap()).unwrap();
+    c["models"][0]["default_for"] = json!(["image_search", "tags"]);
+    c["models"].as_array_mut().unwrap().truncate(2);
+    std::fs::write(&catalog, c.to_string()).unwrap();
+    let state = state(
+        db.clone(),
+        test_config(&[
+            ("HOMY_DATA_DIR", dir.to_str().unwrap()),
+            ("HOMY_MODEL_CATALOG", catalog.to_str().unwrap()),
+        ]),
+    );
+    let app = homy_api::app(state.clone());
+    let t = owner(&app).await;
+
+    // Until it is here, the default is announced and the simple way stands in.
+    let r = send(&app, "GET", "/api/ai/settings", Some(&t), None).await;
+    let search = cap(&r.json, "photo_search");
+    assert_eq!(search["source"], "local");
+    assert_eq!(search["model_id"], "tiny-clip");
+    assert_eq!(search["ready"], false);
+    assert_eq!(
+        cap(&r.json, "faces")["source"],
+        "off",
+        "no default for faces"
+    );
+    assert_eq!(cap(&r.json, "photo_documents")["source"], "simple");
+    assert_eq!(r.json["local_models"][0]["status"], "available");
+    let test = |c: &'static str| {
+        let (app, t) = (app.clone(), t.clone());
+        async move {
+            let path = format!("/api/ai/capabilities/{c}/test");
+            send(&app, "POST", &path, Some(&t), None).await.json
+        }
+    };
+    assert_eq!(test("photo_search").await["target"], "Simple");
+    assert_eq!(test("photo_tags").await["target"], "Off");
+
+    // The server downloads it, and only it; the library is then analysed with it.
+    let models = &state.models;
+    assert!(
+        homy_core::models::download_defaults(&db, models)
+            .await
+            .unwrap()
+    );
+    let m = wait_for(&app, &t, "tiny-clip", "ready").await;
+    assert_eq!(m["households"], 1);
+    wait_for(&app, &t, "tiny-faces", "available").await;
+    let mut queued = 0i64;
+    for _ in 0..100 {
+        queued = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = 'photos.analyze'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        if queued > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(queued, 1);
+    assert_eq!(test("photo_tags").await["target"], "tiny-clip");
+    assert!(
+        !homy_core::models::download_defaults(&db, models)
+            .await
+            .unwrap()
+    );
+
+    // A household's own choice wins.
+    let path = "/api/ai/capabilities/photo_tags";
+    let r = send(&app, "PUT", path, Some(&t), Some(json!({"source":"off"}))).await;
+    assert_eq!(cap(&r.json, "photo_tags")["source"], "off");
+    assert_eq!(cap(&r.json, "photo_search")["ready"], true);
+
+    // Deleted by the admin, it stays away until they download it again.
+    let path = "/api/instance/models/tiny-clip";
+    assert_eq!(send(&app, "DELETE", path, Some(&t), None).await.status, 204);
+    let r = send(&app, "GET", "/api/ai/settings", Some(&t), None).await;
+    assert_eq!(cap(&r.json, "photo_search")["source"], "simple");
+    assert!(
+        !homy_core::models::download_defaults(&db, models)
+            .await
+            .unwrap()
+    );
+    wait_for(&app, &t, "tiny-clip", "available").await;
+    assert_eq!(send(&app, "PUT", path, Some(&t), None).await.status, 202);
+    wait_for(&app, &t, "tiny-clip", "ready").await;
+    let r = send(&app, "GET", "/api/ai/settings", Some(&t), None).await;
+    assert_eq!(cap(&r.json, "photo_search")["source"], "local");
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]

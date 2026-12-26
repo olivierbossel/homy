@@ -42,12 +42,21 @@ pub struct ModelSpec {
     pub name: String,
     pub description: String,
     pub capabilities: Vec<Capability>,
+    /// What households use it for until they choose otherwise: the server downloads it by itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub default_for: Vec<Capability>,
     pub license: String,
     pub license_url: String,
     /// The license allows commercial use.
     pub commercial_use: bool,
     /// Where the model comes from.
     pub source: String,
+    /// The share a tag needs to be kept (a small model is less sure of its weak guesses).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag_min: Option<f32>,
+    /// The least similarity between a search and a photo it finds: each model has its own scale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_min: Option<f64>,
     pub files: Vec<ModelFile>,
 }
 
@@ -113,6 +122,11 @@ impl Catalog {
         self.models.iter().find(|m| m.id == id)
     }
 
+    /// The model households use for `c` until they choose another.
+    pub fn default_for(&self, c: Capability) -> Option<&ModelSpec> {
+        self.models.iter().find(|m| m.default_for.contains(&c))
+    }
+
     fn validate(&self) -> Result<()> {
         let mut ids = std::collections::HashSet::new();
         for m in &self.models {
@@ -125,6 +139,9 @@ impl Catalog {
             }
             if m.files.is_empty() || m.capabilities.is_empty() {
                 return bad("a model needs files and capabilities");
+            }
+            if m.default_for.iter().any(|c| !m.can(*c)) {
+                return bad("it can't be the default for what it can't do");
             }
             for f in &m.files {
                 if !safe_name(&f.name) {
@@ -156,6 +173,22 @@ mod tests {
         assert!(clip.can(Capability::ImageSearch));
         assert!(clip.size() > 500_000_000);
         assert!(c.models.iter().any(|m| m.can(Capability::Faces)));
+        // What runs out of the box stays a small download.
+        let defaults: Vec<_> = c
+            .models
+            .iter()
+            .filter(|m| !m.default_for.is_empty())
+            .collect();
+        assert!(defaults.iter().map(|m| m.size()).sum::<u64>() < 150_000_000);
+        for cap in [
+            Capability::ImageSearch,
+            Capability::Tags,
+            Capability::Documents,
+            Capability::Faces,
+            Capability::Ocr,
+        ] {
+            assert!(c.default_for(cap).is_some(), "{cap:?}");
+        }
         let ocr = c.get("paddleocr-latin").unwrap();
         assert!(ocr.can(Capability::Ocr) && ocr.file("dict.txt").is_some());
     }
@@ -174,6 +207,9 @@ mod tests {
             name: "M".into(),
             description: String::new(),
             capabilities: vec![Capability::Tags],
+            default_for: vec![],
+            tag_min: None,
+            search_min: None,
             license: "MIT".into(),
             license_url: String::new(),
             commercial_use: true,
@@ -195,5 +231,8 @@ mod tests {
         ] {
             assert!(Catalog { models: vec![c] }.validate().is_err());
         }
+        let mut c = spec("m", file("m.onnx", &ok));
+        c.default_for = vec![Capability::Faces];
+        assert!(Catalog { models: vec![c] }.validate().is_err());
     }
 }

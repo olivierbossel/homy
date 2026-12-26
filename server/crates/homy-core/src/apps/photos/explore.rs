@@ -3,7 +3,7 @@
 //! close in time) and near-duplicates. Everything is limited to what the member can see.
 
 use super::{COLUMNS, Photo, PhotoPage, SELECT, vocabulary};
-use crate::ai::{self, AiDefaults, Capability, Choice, Source};
+use crate::ai::{self, AiDefaults, Capability, Choice};
 use crate::error::{Error, Result};
 use crate::models::Models;
 use crate::spaces::{Scope, SpaceFilter, Viewer};
@@ -63,6 +63,14 @@ fn like(q: &str) -> String {
     )
 }
 
+/// A search as a local model understands it.
+struct Described {
+    model: String,
+    vector: Vec<f32>,
+    /// Photos less similar than this don't match.
+    min: f64,
+}
+
 /// The embedding of a description, when the household searches photos with a local model.
 async fn describe(
     db: &PgPool,
@@ -70,7 +78,7 @@ async fn describe(
     m: &Models,
     household_id: Uuid,
     q: &str,
-) -> Result<Option<(String, Vec<f32>)>> {
+) -> Result<Option<Described>> {
     let Choice::Local(model) = ai::choice(db, household_id, d, m, Capability::PhotoSearch).await?
     else {
         return Ok(None);
@@ -79,7 +87,11 @@ async fn describe(
         return Ok(None);
     };
     match m.runtime.clip_text(spec, q).await {
-        Ok(v) => Ok(Some((model, v))),
+        Ok(vector) => Ok(Some(Described {
+            min: spec.search_min.unwrap_or(MIN_SIMILARITY),
+            model,
+            vector,
+        })),
         Err(e) => {
             tracing::warn!("photo search model: {e}");
             Ok(None)
@@ -109,7 +121,10 @@ pub async fn search(
             .filter(|t| !t.is_empty())
             .map(|t| t.chars().take(200).collect::<String>());
     if text.is_some()
-        && ai::source(db, v.household_id, Capability::PhotoSearch).await? == Source::Off
+        && matches!(
+            ai::choice(db, v.household_id, d, m, Capability::PhotoSearch).await?,
+            Choice::Off
+        )
     {
         return Err(Error::validation(
             "photo search is off in Household settings → AI",
@@ -127,8 +142,9 @@ pub async fn search(
         .map(String::from)
         .collect();
     let Scope { family, owners } = v.scope(q.space);
+    let min = semantic.as_ref().map_or(MIN_SIMILARITY, |s| s.min);
     let (model, vector) = match semantic {
-        Some((m, v)) => (Some(m), Some(Vector::from(v))),
+        Some(s) => (Some(s.model), Some(Vector::from(s.vector))),
         None => (None, None),
     };
     let sql = format!(
@@ -160,7 +176,7 @@ pub async fn search(
               AND ($15::bool IS NULL OR (p.document_kind IS NOT NULL) = $15)
           ) s0
          ) s
-         WHERE $4::text IS NULL OR hit OR sim >= greatest({MIN_SIMILARITY}, best - {SIMILARITY_SPREAD})
+         WHERE $4::text IS NULL OR hit OR sim >= greatest({min}, best - {SIMILARITY_SPREAD})
          ORDER BY hit DESC, sim DESC NULLS LAST, sort_at DESC, id DESC
          LIMIT $16 OFFSET $17",
         scope = Scope::sql("p.space_id", 2),
@@ -206,7 +222,13 @@ pub struct PhotoDetails {
     pub suggest_document: bool,
 }
 
-pub async fn details(db: &PgPool, v: &Viewer, id: Uuid) -> Result<PhotoDetails> {
+pub async fn details(
+    db: &PgPool,
+    d: &AiDefaults,
+    m: &Models,
+    v: &Viewer,
+    id: Uuid,
+) -> Result<PhotoDetails> {
     let faces = super::people::photo_faces(db, v, id).await?;
     let tags: Vec<String> = sqlx::query_scalar(
         "SELECT label FROM photo_tags WHERE photo_id = $1 ORDER BY confidence DESC, label",
@@ -222,8 +244,11 @@ pub async fn details(db: &PgPool, v: &Viewer, id: Uuid) -> Result<PhotoDetails> 
     let simple_description = super::settings::get(db, v.household_id)
         .await?
         .allows(Capability::PhotoCaptions)
-        && ai::source(db, v.household_id, Capability::PhotoCaptions).await? == Source::Simple;
-    let suggest_document = super::documents::suggested(db, v.household_id, id).await?;
+        && matches!(
+            ai::choice(db, v.household_id, d, m, Capability::PhotoCaptions).await?,
+            Choice::Simple
+        );
+    let suggest_document = super::documents::suggested(db, d, m, v.household_id, id).await?;
     Ok(PhotoDetails {
         tags,
         faces,

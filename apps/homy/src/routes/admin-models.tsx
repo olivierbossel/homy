@@ -61,6 +61,7 @@ export function ModelsPanel() {
               {deleting?.households
                 ? t("models.deleteHint", { count: deleting.households })
                 : t("models.deleteHintUnused")}
+              {deleting?.default_for.length ? ` ${t("models.deleteHintDefault")}` : ""}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

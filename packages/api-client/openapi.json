@@ -528,7 +528,7 @@
         "tags": [
           "ai"
         ],
-        "summary": "Choose what a capability uses (admin): the server default, a provider, a model downloaded to\nthis server, the simple way without AI, or off. Faces only take local models.",
+        "summary": "Choose what a capability uses (admin): the server default, a provider, a model on this server,\nthe simple way without AI, or off. Faces only take local models. An installation admin may\nchoose a model that isn't on the server yet: its download starts.",
         "operationId": "set_capability",
         "parameters": [
           {
@@ -21169,14 +21169,24 @@
       },
       "LocalChoice": {
         "type": "object",
-        "description": "A downloaded model a household can choose.",
+        "description": "A model a household can choose: on this server, or in the catalog to download.",
         "required": [
           "id",
           "name",
           "capabilities",
-          "commercial_use"
+          "default_for",
+          "commercial_use",
+          "size",
+          "status",
+          "bytes_done"
         ],
         "properties": {
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes downloaded so far, while downloading.",
+            "minimum": 0
+          },
           "capabilities": {
             "type": "array",
             "items": {
@@ -21186,11 +21196,27 @@
           "commercial_use": {
             "type": "boolean"
           },
+          "default_for": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            },
+            "description": "What it is the default for."
+          },
           "id": {
             "type": "string"
           },
           "name": {
             "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Download size.",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/ModelStatus"
           }
         }
       },
@@ -21201,6 +21227,7 @@
           "name",
           "description",
           "capabilities",
+          "default_for",
           "license",
           "license_url",
           "commercial_use",
@@ -21226,6 +21253,13 @@
           },
           "commercial_use": {
             "type": "boolean"
+          },
+          "default_for": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            },
+            "description": "What households use it for until they choose otherwise. The server downloads it by itself."
           },
           "description": {
             "type": "string"

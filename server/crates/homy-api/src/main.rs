@@ -153,7 +153,15 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     {
         tracing::warn!("cannot queue text layers: {e}");
     }
-    let background = [
+    // The models households use by default come by themselves, in the background.
+    let mut background = Vec::new();
+    if state.config.model_auto_download {
+        background.push(homy_core::models::keep_defaults(
+            state.db.clone(),
+            state.models.clone(),
+        ));
+    }
+    background.extend([
         homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2)),
         homy_api::routes::channels::supervise(state.clone()),
         homy_api::routes::digests::schedule(state.clone()),
@@ -164,7 +172,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         homy_api::routes::activity::schedule(state.clone()),
         homy_api::routes::mailboxes::schedule(state.clone()),
         homy_api::routes::apps::insights::schedule(state.clone()),
-    ];
+    ]);
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!("homy listening on http://{bind}");
     let router = app(state.clone());

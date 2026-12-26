@@ -1,9 +1,31 @@
 {
   "models": [
     {
+      "id": "tinyclip-vit-8m-16",
+      "name": "TinyCLIP ViT-8M/16",
+      "description": "Understands what a photo shows: search photos by description, tag things and animals, spot documents and receipts. Small and fast.",
+      "capabilities": ["image_search", "tags", "documents"],
+      "default_for": ["image_search", "tags", "documents"],
+      "license": "MIT",
+      "license_url": "https://github.com/wkcn/TinyCLIP/blob/main/LICENSE",
+      "commercial_use": true,
+      "source": "https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX",
+      "tag_min": 0.3,
+      "search_min": 0.34,
+      "files": [
+        {
+          "name": "model.onnx",
+          "url": "https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/resolve/9463a9c508a344c837ffefe9d724f3827bf2dc79/onnx/model_quantized.onnx",
+          "sha256": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
+          "size": 24281512,
+          "test_shape": [1, 3, 224, 224]
+        }
+      ]
+    },
+    {
       "id": "clip-vit-b-32",
       "name": "CLIP ViT-B/32",
-      "description": "Understands what a photo shows: search photos by description, tag things and animals, spot documents and receipts.",
+      "description": "Understands what a photo shows: search photos by description, tag things and animals, spot documents and receipts. Large, and better at naming animals.",
       "capabilities": ["image_search", "tags", "documents"],
       "license": "MIT",
       "license_url": "https://github.com/openai/CLIP/blob/main/LICENSE",
@@ -31,6 +53,7 @@
       "name": "InsightFace buffalo_s",
       "description": "Finds faces and recognises the same person across photos. Small and fast.",
       "capabilities": ["faces"],
+      "default_for": ["faces"],
       "license": "InsightFace model license (non-commercial research use)",
       "license_url": "https://github.com/deepinsight/insightface#license",
       "commercial_use": false,
@@ -83,6 +106,7 @@
       "name": "PaddleOCR (Latin script)",
       "description": "Reads the text in scans and photos of documents: French, German, Italian, English and other Latin-script languages.",
       "capabilities": ["ocr"],
+      "default_for": ["ocr"],
       "license": "Apache-2.0",
       "license_url": "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE",
       "commercial_use": true,

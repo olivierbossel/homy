@@ -3,7 +3,7 @@
 //! server, or nothing), provider resolution, and AI usage per member.
 
 use crate::error::{Error, Result};
-use crate::models::Models;
+use crate::models::{ModelStatus, Models};
 use crate::secret::ServerKey;
 use homy_ai::{
     AiError, AiProvider, ClaudeProvider, DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_EMBED_MODEL,
@@ -214,10 +214,10 @@ impl Capability {
         }
     }
 
-    /// What it uses until the owner chooses. Photos take the simple way where there is one, and
-    /// wait for the owner to use AI; documents are read by the server's default provider, as they
-    /// were before reading had its own choice.
-    fn default_source(self) -> Source {
+    /// What it uses, until the owner chooses, when this server has no local model for it: none in
+    /// the catalog, still downloading, or deleted by the admin (see [`Setting::of`]). Photos then
+    /// take the simple way where there is one; documents are read by the server's provider.
+    fn fallback(self) -> Source {
         match self {
             Self::Chat | Self::Embeddings | Self::DocumentText => Source::Default,
             Self::PhotoSearch | Self::PhotoCaptions | Self::PhotoDocuments => Source::Simple,
@@ -424,6 +424,52 @@ async fn cap_rows(db: &PgPool, household_id: Uuid) -> Result<Vec<CapRow>> {
     .await?)
 }
 
+/// What a household has set for a capability, or its default.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Setting {
+    source: Source,
+    provider_id: Option<Uuid>,
+    model_id: Option<String>,
+}
+
+impl Setting {
+    /// The household's choice, else the local model made for it, else [`Capability::fallback`].
+    /// `removed`: models the admin deleted, which are nobody's default any more.
+    fn of(cap: Capability, row: Option<&CapRow>, models: &Models, removed: &[String]) -> Self {
+        if let Some(chosen) = Self::chosen(row) {
+            return chosen;
+        }
+        let model = cap
+            .local()
+            .and_then(|c| models.catalog.default_for(c))
+            .filter(|m| !removed.contains(&m.id));
+        match model {
+            Some(m) => Self {
+                source: Source::Local,
+                provider_id: None,
+                model_id: Some(m.id.clone()),
+            },
+            None => Self::plain(cap.fallback()),
+        }
+    }
+
+    fn chosen(row: Option<&CapRow>) -> Option<Self> {
+        row.map(|r| Self {
+            source: Source::parse(&r.source),
+            provider_id: r.provider_id,
+            model_id: r.model_id.clone(),
+        })
+    }
+
+    fn plain(source: Source) -> Self {
+        Self {
+            source,
+            provider_id: None,
+            model_id: None,
+        }
+    }
+}
+
 /// What a capability resolves to.
 enum Resolved {
     Off,
@@ -436,6 +482,7 @@ async fn resolve(
     db: &PgPool,
     household_id: Uuid,
     d: &AiDefaults,
+    models: Option<&Models>,
     cap: Capability,
 ) -> Result<Resolved> {
     let row = sqlx::query_as::<_, CapRow>(
@@ -446,10 +493,24 @@ async fn resolve(
     .bind(cap.as_str())
     .fetch_optional(db)
     .await?;
-    let source = row
-        .as_ref()
-        .map(|r| Source::parse(&r.source))
-        .unwrap_or_else(|| cap.default_source());
+    let setting = match models {
+        Some(m) => Setting::of(cap, row.as_ref(), m, &crate::models::removed(db).await?),
+        None => Setting::chosen(row.as_ref()).unwrap_or_else(|| Setting::plain(cap.fallback())),
+    };
+    // Until its model is here, a capability does without: the simple way, or not at all. One
+    // the household never chose may use what it used before there was a model for it.
+    let source = match (&setting.source, &setting.model_id) {
+        (Source::Local, Some(id)) if models.is_none_or(|m| m.ready(id).is_none()) => {
+            if row.is_none() {
+                cap.fallback()
+            } else if cap.sources().contains(&Source::Simple) {
+                Source::Simple
+            } else {
+                Source::Off
+            }
+        }
+        (s, _) => *s,
+    };
     Ok(match source {
         Source::Off => Resolved::Off,
         Source::Simple => Resolved::Simple,
@@ -462,7 +523,7 @@ async fn resolve(
             }
         }
         Source::Provider => {
-            let Some(id) = row.and_then(|r| r.provider_id) else {
+            let Some(id) = setting.provider_id else {
                 return Ok(Resolved::Off);
             };
             Resolved::Provider(
@@ -471,7 +532,7 @@ async fn resolve(
                     .conn(d.key.as_ref()),
             )
         }
-        Source::Local => match row.and_then(|r| r.model_id) {
+        Source::Local => match setting.model_id {
             Some(id) => Resolved::Local(id),
             None => Resolved::Off,
         },
@@ -489,20 +550,8 @@ pub enum Choice {
     Local(String),
 }
 
-/// Where the household gets `cap` from, whether or not it is ready.
-pub async fn source(db: &PgPool, household_id: Uuid, cap: Capability) -> Result<Source> {
-    let chosen: Option<String> = sqlx::query_scalar(
-        "SELECT source FROM ai_capabilities WHERE household_id = $1 AND capability = $2",
-    )
-    .bind(household_id)
-    .bind(cap.as_str())
-    .fetch_optional(db)
-    .await?;
-    Ok(chosen.map_or_else(|| cap.default_source(), |s| Source::parse(&s)))
-}
-
-/// What `cap` uses for the household. A provider that isn't ready, or a local model that isn't
-/// downloaded, counts as off.
+/// What `cap` uses for the household now. A provider that isn't ready counts as off; while a local
+/// model isn't downloaded, the simple way stands in where there is one.
 pub async fn choice(
     db: &PgPool,
     household_id: Uuid,
@@ -510,18 +559,30 @@ pub async fn choice(
     models: &Models,
     cap: Capability,
 ) -> Result<Choice> {
-    Ok(match resolve(db, household_id, d, cap).await? {
-        Resolved::Off => Choice::Off,
-        Resolved::Simple => Choice::Simple,
-        Resolved::Provider(c) => match c.chat() {
-            Ok(p) => Choice::Provider(p),
-            Err(_) => Choice::Off,
+    Ok(
+        match resolve(db, household_id, d, Some(models), cap).await? {
+            Resolved::Off => Choice::Off,
+            Resolved::Simple => Choice::Simple,
+            Resolved::Provider(c) => match c.chat() {
+                Ok(p) => Choice::Provider(p),
+                Err(_) => Choice::Off,
+            },
+            Resolved::Local(id) => Choice::Local(id),
         },
-        Resolved::Local(id) => match models.ready(&id) {
-            Some(_) => Choice::Local(id),
-            None => Choice::Off,
-        },
-    })
+    )
+}
+
+/// What the household set `cap` to, or its default, whether or not it is ready: the local model.
+pub async fn local_model(
+    db: &PgPool,
+    household_id: Uuid,
+    models: &Models,
+    cap: Capability,
+) -> Result<Option<String>> {
+    let rows = cap_rows(db, household_id).await?;
+    let row = rows.iter().find(|r| r.capability == cap.as_str());
+    let removed = crate::models::removed(db).await?;
+    Ok(Setting::of(cap, row, models, &removed).model_id)
 }
 
 /// The household's chat provider, or `Unavailable` when AI is off or incomplete.
@@ -530,7 +591,7 @@ pub async fn provider(
     household_id: Uuid,
     d: &AiDefaults,
 ) -> Result<Arc<dyn AiProvider>> {
-    match resolve(db, household_id, d, Capability::Chat).await? {
+    match resolve(db, household_id, d, None, Capability::Chat).await? {
         Resolved::Provider(c) => c.chat(),
         _ => Err(not_configured()),
     }
@@ -542,7 +603,7 @@ pub async fn provider_if_ready(
     household_id: Uuid,
     d: &AiDefaults,
 ) -> Result<Option<Arc<dyn AiProvider>>> {
-    match resolve(db, household_id, d, Capability::Chat).await? {
+    match resolve(db, household_id, d, None, Capability::Chat).await? {
         Resolved::Provider(c) if c.ready() => c.chat().map(Some),
         _ => Ok(None),
     }
@@ -555,7 +616,7 @@ pub async fn embedder(
     d: &AiDefaults,
 ) -> Result<Option<Arc<dyn Embedder>>> {
     Ok(
-        match resolve(db, household_id, d, Capability::Embeddings).await? {
+        match resolve(db, household_id, d, None, Capability::Embeddings).await? {
             Resolved::Provider(c) => c.embedder(),
             _ => None,
         },
@@ -616,13 +677,20 @@ pub struct CapabilityState {
     pub ready: bool,
 }
 
-/// A downloaded model a household can choose.
+/// A model a household can choose: on this server, or in the catalog to download.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LocalChoice {
     pub id: String,
     pub name: String,
     pub capabilities: Vec<homy_models::Capability>,
+    /// What it is the default for.
+    pub default_for: Vec<homy_models::Capability>,
     pub commercial_use: bool,
+    /// Download size.
+    pub size: u64,
+    pub status: ModelStatus,
+    /// Bytes downloaded so far, while downloading.
+    pub bytes_done: u64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -674,15 +742,16 @@ pub async fn get(
     let rows = providers(db, household_id).await?;
     let caps = cap_rows(db, household_id).await?;
     let server = server_conn(d);
+    let removed = crate::models::removed(db).await?;
     let capabilities = Capability::ALL
         .into_iter()
         .map(|cap| {
             let row = caps.iter().find(|r| r.capability == cap.as_str());
-            let source = row
-                .map(|r| Source::parse(&r.source))
-                .unwrap_or_else(|| cap.default_source());
-            let provider_id = row.and_then(|r| r.provider_id);
-            let model_id = row.and_then(|r| r.model_id.clone());
+            let Setting {
+                source,
+                provider_id,
+                model_id,
+            } = Setting::of(cap, row, models, &removed);
             let ready = match source {
                 Source::Off => false,
                 Source::Simple => true,
@@ -718,16 +787,19 @@ pub async fn get(
             embeddings: server.embedder().is_some(),
             embed_model: server.embed_model_name(),
         },
-        local_models: models
-            .catalog
+        local_models: crate::models::list(db, models)
+            .await?
             .models
-            .iter()
-            .filter(|m| models.store.installed(m))
+            .into_iter()
             .map(|m| LocalChoice {
-                id: m.id.clone(),
-                name: m.name.clone(),
-                capabilities: m.capabilities.clone(),
+                id: m.id,
+                name: m.name,
+                capabilities: m.capabilities,
+                default_for: m.default_for,
                 commercial_use: m.commercial_use,
+                size: m.size,
+                status: m.status,
+                bytes_done: m.bytes_done,
             })
             .collect(),
     })
@@ -868,12 +940,14 @@ pub async fn delete_provider(db: &PgPool, household_id: Uuid, id: Uuid) -> Resul
     Ok(())
 }
 
-/// Choose what a capability uses (admin).
+/// Choose what a capability uses (admin). `can_download`: they may put new models on this server,
+/// so they can choose one that isn't there yet; the caller then starts its download.
 pub async fn set_capability(
     db: &PgPool,
     household_id: Uuid,
     cap: Capability,
     input: CapabilityInput,
+    can_download: bool,
     d: &AiDefaults,
     models: &Models,
 ) -> Result<AiSettings> {
@@ -902,7 +976,9 @@ pub async fn set_capability(
                 .model_id
                 .ok_or_else(|| Error::validation("choose a model"))?;
             let spec = models
-                .ready(&id)
+                .catalog
+                .get(&id)
+                .filter(|m| can_download || models.store.installed(m))
                 .ok_or_else(|| Error::validation("that model is not downloaded on this server"))?;
             if !cap.local().is_some_and(|c| spec.can(c)) {
                 return Err(Error::validation("that model can't do that"));
@@ -1007,23 +1083,25 @@ pub async fn test_capability(
     d: &AiDefaults,
     models: &Models,
 ) -> Result<AiTestResult> {
-    Ok(match resolve(db, household_id, d, cap).await? {
-        Resolved::Off => AiTestResult {
-            ok: false,
-            target: "Off".into(),
-            latency_ms: 0,
-            error: Some("this is turned off".into()),
+    Ok(
+        match resolve(db, household_id, d, Some(models), cap).await? {
+            Resolved::Off => AiTestResult {
+                ok: false,
+                target: "Off".into(),
+                latency_ms: 0,
+                error: Some("this is turned off".into()),
+            },
+            Resolved::Simple => AiTestResult {
+                ok: true,
+                target: "Simple".into(),
+                latency_ms: 0,
+                error: None,
+            },
+            Resolved::Provider(c) if cap == Capability::Embeddings => ping_embed(&c).await,
+            Resolved::Provider(c) => ping_chat(&c).await,
+            Resolved::Local(id) => crate::models::test(models, &id).await,
         },
-        Resolved::Simple => AiTestResult {
-            ok: true,
-            target: "Simple".into(),
-            latency_ms: 0,
-            error: None,
-        },
-        Resolved::Provider(c) if cap == Capability::Embeddings => ping_embed(&c).await,
-        Resolved::Provider(c) => ping_chat(&c).await,
-        Resolved::Local(id) => crate::models::test(models, &id).await,
-    })
+    )
 }
 
 /// Seal API keys stored before keys were sealed (once, at start).
@@ -1220,13 +1298,15 @@ mod tests {
     }
 
     #[test]
-    fn faces_stay_local_and_photos_start_without_ai() {
+    fn faces_stay_local_and_local_models_come_first() {
         assert_eq!(Capability::Faces.sources(), &[Source::Local, Source::Off]);
         assert!(
             !Capability::PhotoSearch
                 .sources()
                 .contains(&Source::Provider)
         );
+        let models = Models::new(&std::env::temp_dir().join("homy-none"), None).unwrap();
+        let all: Vec<String> = models.catalog.models.iter().map(|m| m.id.clone()).collect();
         for c in Capability::ALL {
             let expected = match c {
                 Capability::Chat | Capability::Embeddings | Capability::DocumentText => {
@@ -1235,7 +1315,19 @@ mod tests {
                 Capability::Faces | Capability::PhotoTags => Source::Off,
                 _ => Source::Simple,
             };
-            assert_eq!(c.default_source(), expected, "{c:?}");
+            assert_eq!(c.fallback(), expected, "{c:?}");
+            // With the built-in catalog, everything a local model can do starts with one.
+            let setting = Setting::of(c, None, &models, &[]);
+            assert_eq!(
+                setting.source == Source::Local,
+                c.local().is_some(),
+                "{c:?}"
+            );
+            // Once the admin deleted them all, it does without.
+            assert_eq!(
+                Setting::of(c, None, &models, &all),
+                Setting::plain(expected)
+            );
             assert!(c.sources().contains(&expected) && c.sources().contains(&Source::Off));
             assert_eq!(Capability::parse(c.as_str()), Some(c));
         }

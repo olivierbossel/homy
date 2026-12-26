@@ -547,6 +547,12 @@ export const fr: Messages = {
       "Choisissez, pour chaque chose que Homy fait avec l'IA, quel fournisseur ou modèle s'en charge.",
     off: "Désactivé",
     onServer: "{{name}} · sur ce serveur",
+    onItsWay: "{{name}} · en téléchargement",
+    toDownload: "{{name}} · {{size}} à télécharger",
+    modelDownloading: "{{name}} se télécharge : {{percent}} %.",
+    modelMissing:
+      "{{name}} n'est pas encore sur ce serveur. Le serveur continue d'essayer de le télécharger.",
+    simpleMeanwhile: "D'ici là, Homy s'y prend de façon simple.",
     capabilities: {
       chat: "Assistant et lecture",
       embeddings: "Recherche de documents",
@@ -585,9 +591,8 @@ export const fr: Messages = {
     aiDocuments:
       "Les photos de documents prises au téléphone vont d’elles-mêmes dans la boîte de réception.",
     sentOnline: "Les photos sont envoyées à {{name}}.",
-    noneDownloaded: "Aucun modèle téléchargé",
+    noneDownloaded: "Aucun modèle ne sait encore le faire",
     noneAdded: "Aucun service en ligne ajouté",
-    downloadModel: "Télécharger un modèle",
     noLocalModel: "Aucun modèle de ce serveur ne sait encore le faire.",
     noLocalModelMember: "L'administrateur de l'installation peut en télécharger un.",
     nonCommercial: "Licence non commerciale",
@@ -595,7 +600,7 @@ export const fr: Messages = {
   },
   models: {
     title: "Modèles",
-    hint: "Des modèles ouverts qui tournent sur ce serveur : les photos qu'ils analysent ne le quittent jamais. Les foyers choisissent parmi ceux téléchargés dans Réglages du foyer → IA.",
+    hint: "Des modèles ouverts qui tournent sur ce serveur : les photos qu'ils analysent ne le quittent jamais. Ceux que Homy utilise par défaut se téléchargent d'eux-mêmes ; les foyers en choisissent d'autres dans Réglages du foyer → IA.",
     disk: "{{size}} sur ce serveur",
     size: "{{size}} à télécharger",
     download: "Télécharger",
@@ -612,6 +617,7 @@ export const fr: Messages = {
       "Un foyer l'utilise : ce qu'il y fait revient à l'option simple, ou est désactivé.",
     deleteHint_other:
       "{{count}} foyers l'utilisent : ce qu'il y fait revient à l'option simple, ou est désactivé.",
+    deleteHintDefault: "Homy ne le retélécharge pas tant que vous ne le demandez pas.",
     deleteHintUnused: "Aucun foyer ne l'utilise. Vous pourrez le retélécharger plus tard.",
     deleted: "{{name}} a été supprimé",
     usedBy_one: "Utilisé par un foyer",
