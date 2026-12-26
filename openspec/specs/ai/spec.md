@@ -91,7 +91,8 @@ Each AI capability SHALL accept only the sources it can use. Faces SHALL accept 
 off. Search, reading and sorting SHALL accept simple but not off, since their way without AI is
 always there; the assistant SHALL accept off but not simple. The operator's provider SHALL be
 accepted only when it is set up and can do it. A local model SHALL serve a capability only when it
-is able to; for `document_text`, that is an OCR model.
+is able to; for `document_text`, that is an OCR model, and
+for `embeddings` a text model.
 
 #### Scenario: Faces stay on the server
 - **WHEN** an admin sets faces to a provider
@@ -128,6 +129,10 @@ win.
 - **WHEN** the server is started with a Claude key and a household chose nothing
 - **THEN** Claude reads its documents, sorts its transactions and answers in the assistant
 - **AND** its photos are analysed on the server, and descriptions stay simple
+
+#### Scenario: Documents searched on the server
+- **WHEN** a household that chose nothing has a contract about a flat's rent in French, and the default models are here
+- **THEN** a search for `rent` finds it, with no service and no setting
 
 #### Scenario: Still downloading
 - **WHEN** the default model for photos is not downloaded yet
