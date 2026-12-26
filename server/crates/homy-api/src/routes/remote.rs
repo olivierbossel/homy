@@ -32,7 +32,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 /// Load the settings and start the tunnel when it is on. Called once at startup.
 pub async fn start(s: &AppState) {
     match remote::settings(&s.db, s.remote.defaults()).await {
-        Ok(settings) => s.remote.apply(&settings).await,
+        Ok(settings) => s.remote.apply(s, &settings).await,
         Err(e) => tracing::warn!("cannot read remote access settings: {e}"),
     }
 }
@@ -73,7 +73,7 @@ async fn update_remote_settings(
     Json(input): Json<UpdateRemoteSettings>,
 ) -> Result<Json<RemoteOverview>> {
     let settings = remote::update(&s.db, s.remote.defaults(), input).await?;
-    s.remote.apply(&settings).await;
+    s.remote.apply(&s, &settings).await;
     Ok(Json(overview(&s, settings).await))
 }
 

@@ -178,16 +178,12 @@ pub fn app(state: AppState) -> Router {
         None if web::available() => router.fallback(web::serve),
         None => router.fallback(not_found),
     };
-    let remote = state.remote.clone();
-    let router = router
+    router
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             cache_control,
         ))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
-        .with_state(state);
-    // The tunnel serves the same app to the Homy apps away from home.
-    remote.set_router(router.clone());
-    router
+        .with_state(state)
 }

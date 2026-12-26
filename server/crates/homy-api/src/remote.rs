@@ -1,6 +1,7 @@
 //! Remote access at run time: the public address in use, and the built-in iroh tunnel that serves
 //! the API to the Homy apps from anywhere.
 
+use crate::state::AppState;
 use axum::Router;
 use homy_core::remote::{RelayMode, RemoteDefaults, RemoteSettings};
 use homy_tunnel::{Endpoint, Relay};
@@ -8,7 +9,7 @@ use serde::Serialize;
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Mutex, OnceLock, RwLock},
+    sync::{Mutex, RwLock},
     time::{Duration, Instant},
 };
 use tokio::task::JoinHandle;
@@ -22,8 +23,6 @@ pub struct Remote {
     data_dir: PathBuf,
     /// The public address in use: the admin's, else `HOMY_PUBLIC_URL`.
     public_url: RwLock<Option<String>>,
-    /// The whole app, served to tunnel streams (set once the router is built).
-    router: OnceLock<Router>,
     running: tokio::sync::Mutex<Option<Running>>,
     last_error: RwLock<Option<String>>,
     /// Reachability checks waiting for their request to come back through the public address.
@@ -59,7 +58,6 @@ impl Remote {
             public_url: RwLock::new(defaults.public_url.clone()),
             defaults,
             data_dir,
-            router: OnceLock::new(),
             running: tokio::sync::Mutex::new(None),
             last_error: RwLock::new(None),
             nonces: Mutex::new(HashMap::new()),
@@ -75,12 +73,10 @@ impl Remote {
         self.public_url.read().unwrap().clone()
     }
 
-    pub(crate) fn set_router(&self, router: Router) {
-        let _ = self.router.set(router);
-    }
-
-    /// Follow new settings: the public address, and start, restart or stop the tunnel.
-    pub async fn apply(&self, settings: &RemoteSettings) {
+    /// Follow new settings: the public address, and start, restart or stop the tunnel, which
+    /// serves the whole app of `state`. The app is built when the tunnel starts and never kept
+    /// here: it holds `state`, which holds this, and neither would ever be freed.
+    pub async fn apply(&self, state: &AppState, settings: &RemoteSettings) {
         *self.public_url.write().unwrap() = settings.public_url.clone();
         let want = settings.tunnel_enabled.then(|| relay_of(settings));
         let mut running = self.running.lock().await;
@@ -93,7 +89,7 @@ impl Remote {
         }
         *self.last_error.write().unwrap() = None;
         let Some(relay) = want else { return };
-        match self.start(relay).await {
+        match self.start(state, relay).await {
             Ok(r) => *running = Some(r),
             Err(e) => {
                 tracing::warn!("remote access tunnel: {e}");
@@ -102,12 +98,8 @@ impl Remote {
         }
     }
 
-    async fn start(&self, relay: Relay) -> Result<Running, String> {
-        let router = self
-            .router
-            .get()
-            .cloned()
-            .ok_or("the server is still starting")?;
+    async fn start(&self, state: &AppState, relay: Relay) -> Result<Running, String> {
+        let router = crate::app(state.clone());
         let key = self
             .key()
             .map_err(|e| format!("cannot read iroh.key: {e}"))?;

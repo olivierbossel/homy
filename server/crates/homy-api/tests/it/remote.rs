@@ -304,14 +304,27 @@ async fn the_apps_reach_homy_through_the_tunnel(db: PgPool) {
     dialer.close().await;
     state
         .remote
-        .apply(&homy_core::remote::RemoteSettings {
-            public_url: None,
-            public_url_from_env: false,
-            tunnel_enabled: false,
-            relay_mode: homy_core::remote::RelayMode::Disabled,
-            relay_url: None,
-        })
+        .apply(
+            &state,
+            &homy_core::remote::RemoteSettings {
+                public_url: None,
+                public_url_from_env: false,
+                tunnel_enabled: false,
+                relay_mode: homy_core::remote::RelayMode::Disabled,
+                relay_url: None,
+            },
+        )
         .await;
+}
+
+/// An app that keeps itself alive keeps its database pool too: the tests of this binary share
+/// their connections, and soon wait for one in vain.
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_dropped_app_frees_its_state(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let remote = std::sync::Arc::downgrade(&state.remote);
+    drop((app, state));
+    assert!(remote.upgrade().is_none());
 }
 
 #[test]
