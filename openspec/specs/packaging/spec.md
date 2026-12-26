@@ -51,8 +51,8 @@ back to the previous version.
   version starts on it
 
 ### Requirement: Single-binary release
-Each release SHALL publish a `homy-server` archive for Linux (x86-64 and arm64, glibc) and macOS
-(arm64 and x86-64) that contains the built-in database and the web app, with a checksum file.
+Each release SHALL publish a `homy-server` archive for Linux (x86-64 and arm64, glibc 2.35
+or newer) and macOS (arm64) that contains the built-in database and the web app, with a checksum file.
 The web app built into the binary SHALL be served when `HOMY_WEB_DIR` is not set; a set
 `HOMY_WEB_DIR` SHALL override it. The self-hosting guide SHALL explain how to run it as a
 service (systemd, launchd) and how to update it.

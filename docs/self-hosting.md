@@ -8,7 +8,7 @@ container ([Install with Docker](#install-with-docker)).
 ## Requirements
 
 - Linux (x86-64 or arm64, glibc 2.35 or newer: Debian 12, Ubuntu 22.04, Fedora, RHEL 9,
-  Raspberry Pi OS 12) or macOS (Apple silicon or Intel). Docker: `linux/amd64` or `linux/arm64`.
+  Raspberry Pi OS 12) or macOS on Apple silicon. Docker: `linux/amd64` or `linux/arm64`.
 - About 1 GB of RAM. Add 8 GB or more if you run AI locally with Ollama.
 - Disk space for your documents and photos, plus room for a database backup before each update.
 - Optional, for some media: `heif-convert` (iPhone HEIC photos), `ffmpeg` (videos), `pdftoppm`

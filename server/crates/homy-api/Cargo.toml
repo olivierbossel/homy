@@ -60,3 +60,6 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 embed-web = ["dep:rust-embed"]
 # Build Postgres into the binary (HOMY_PG_ARCHIVE names the runtime archive).
 embedded-db = ["homy-db/embedded-db"]
+# Build ONNX Runtime into the binary as a library, for Linux systems older than glibc 2.38
+# (HOMY_ONNXRUNTIME_LIB names the file made by scripts/fetch-onnxruntime.sh).
+bundled-onnx = ["homy-core/bundled-onnx"]

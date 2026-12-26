@@ -19,10 +19,14 @@ RUN pnpm --filter @homy/app exec vite build
 # ---- server ----------------------------------------------------------------
 FROM rust:1-bookworm AS server
 WORKDIR /src
+COPY deploy/onnxruntime.env /onnx/deploy/
+COPY scripts/fetch-onnxruntime.sh /onnx/scripts/
+RUN /onnx/scripts/fetch-onnxruntime.sh "$(uname -m)-unknown-linux-gnu" /onnx/libonnxruntime.so
 COPY server ./
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=homy-target,target=/src/target \
-    cargo build --release --locked -p homy-api --bin homy-server \
+    HOMY_ONNXRUNTIME_LIB=/onnx/libonnxruntime.so \
+    cargo build --release --locked -p homy-api --bin homy-server --features bundled-onnx \
  && cp target/release/homy-server /homy-server
 
 # ---- runtime ---------------------------------------------------------------

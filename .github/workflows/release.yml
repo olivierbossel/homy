@@ -24,8 +24,8 @@ jobs:
           # glibc 2.35: runs on current Debian, Ubuntu, Fedora, RHEL 9 and Raspberry Pi OS.
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          # No Intel Macs: ONNX Runtime has no build for them since 1.24.
           - { os: macos-14, target: aarch64-apple-darwin }
-          - { os: macos-13, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TERM_COLOR: always
@@ -48,8 +48,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @homy/app build
-      - run: cargo build --release --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web
+      - if: runner.os == 'Linux'
+        run: scripts/fetch-onnxruntime.sh ${{ matrix.target }} libonnxruntime.so
+      - run: cargo build --release --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web${{ runner.os == 'Linux' && ',bundled-onnx' || '' }}
         env:
+          HOMY_ONNXRUNTIME_LIB: ${{ github.workspace }}/libonnxruntime.so
           HOMY_PG_ARCHIVE: ${{ github.workspace }}/pg-runtime.tar.gz
       - run: scripts/smoke-binary.sh server/target/release/homy-server
       - name: pack

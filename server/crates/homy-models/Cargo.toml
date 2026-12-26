@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# ONNX Runtime as a library inside the binary (HOMY_ONNXRUNTIME_LIB names it at build time), for
+# Linux releases: the one `ort` links by default needs glibc 2.38.
+bundled-onnx = ["ort/load-dynamic"]
+
 [dependencies]
 ort = "=2.0.0-rc.15"
 futures-util = "0.3"

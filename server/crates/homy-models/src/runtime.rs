@@ -42,17 +42,51 @@ pub struct Runtime {
     threads: usize,
 }
 
-fn env() -> Result<&'static ort::environment::Environment> {
+fn env(store: &Store) -> Result<&'static ort::environment::Environment> {
     static ENV: OnceLock<std::result::Result<ort::environment::Environment, String>> =
         OnceLock::new();
     ENV.get_or_init(|| {
-        ort::init()
+        init(store)?
             .with_name("homy")
             .build()
             .map_err(|e| e.to_string())
     })
     .as_ref()
     .map_err(|e| ModelError::Runtime(e.clone()))
+}
+
+#[cfg(not(feature = "bundled-onnx"))]
+fn init(_: &Store) -> std::result::Result<ort::environment::EnvironmentBuilder, String> {
+    Ok(ort::init())
+}
+
+/// Loads the ONNX Runtime library built into the binary, unpacked next to the models.
+#[cfg(feature = "bundled-onnx")]
+fn init(store: &Store) -> std::result::Result<ort::environment::EnvironmentBuilder, String> {
+    const LIB: &[u8] = include_bytes!(env!(
+        "HOMY_ONNXRUNTIME_LIB",
+        "set HOMY_ONNXRUNTIME_LIB to the libonnxruntime.so to build with bundled-onnx"
+    ));
+    let path = unpack(LIB, &store.root().join(".onnxruntime"))
+        .map_err(|e| format!("cannot unpack ONNX Runtime: {e}"))?;
+    ort::init_from(&path).map_err(|e| format!("cannot load {}: {e}", path.display()))
+}
+
+/// Writes `lib` to `<dir>/<sha256>.so` unless it is already there, and drops older versions.
+#[cfg(any(feature = "bundled-onnx", test))]
+fn unpack(lib: &[u8], dir: &std::path::Path) -> std::io::Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    let path = dir.join(format!("{}.so", hex::encode(Sha256::digest(lib))));
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() == lib.len() as u64) {
+        return Ok(path);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir)?;
+    // Renamed once complete, so a start that stopped half-way leaves no broken library.
+    let partial = path.with_extension("partial");
+    std::fs::write(&partial, lib)?;
+    std::fs::rename(&partial, &path)?;
+    Ok(path)
 }
 
 fn rt(e: impl std::fmt::Display) -> ModelError {
@@ -85,7 +119,7 @@ impl Runtime {
         if let Some(s) = self.sessions.lock().unwrap().get(&path) {
             return Ok(s.clone());
         }
-        let session = Session::builder(env()?)
+        let session = Session::builder(env(&self.store)?)
             .map_err(rt)?
             .with_intra_threads(self.threads)
             .map_err(rt)?
@@ -218,4 +252,26 @@ fn run_blocking(session: &Shared, inputs: Vec<Input>) -> Result<Vec<Output>> {
         });
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unpacks_the_library_once_and_replaces_an_older_one() {
+        let dir = std::env::temp_dir().join(format!("homy-onnx-{}", std::process::id()));
+        let old = unpack(b"old", &dir).unwrap();
+        assert_eq!(unpack(b"old", &dir).unwrap(), old);
+        // Cut short (a full disk): written again.
+        std::fs::write(&old, b"o").unwrap();
+        assert_eq!(
+            std::fs::read(unpack(b"old", &dir).unwrap()).unwrap(),
+            b"old"
+        );
+        let new = unpack(b"new version", &dir).unwrap();
+        assert_eq!(std::fs::read(&new).unwrap(), b"new version");
+        assert!(!old.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

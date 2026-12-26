@@ -104,6 +104,11 @@ jobs:
       - run: cargo test --manifest-path server/Cargo.toml -p homy-db --test embedded -- --nocapture
         env:
           HOMY_PG_RUNTIME: ${{ runner.temp }}/pg
+      # The local AI models, on the ONNX Runtime library that releases carry.
+      - run: scripts/fetch-onnxruntime.sh x86_64-unknown-linux-gnu libonnxruntime.so
+      - run: cargo test --manifest-path server/Cargo.toml -p homy-models --features bundled-onnx
+        env:
+          HOMY_ONNXRUNTIME_LIB: ${{ github.workspace }}/libonnxruntime.so
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -111,8 +116,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @homy/app build
-      - run: cargo build --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web
+      - run: cargo build --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web,bundled-onnx
         env:
+          HOMY_ONNXRUNTIME_LIB: ${{ github.workspace }}/libonnxruntime.so
           HOMY_PG_ARCHIVE: ${{ github.workspace }}/pg-runtime.tar.gz
       - run: scripts/smoke-binary.sh server/target/debug/homy-server
 
