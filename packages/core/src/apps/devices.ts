@@ -76,6 +76,12 @@ export function useDeviceFolders(id: string | null) {
 const foldersMutation = ["devices", "set-folders"] as const;
 
 /**
+ * Mutations in this scope run one after the other: each change sends every rule, so an older one
+ * arriving last would undo the newer. A backup started right after a change waits for it too.
+ */
+export const foldersScope = { id: "devices-folders" };
+
+/**
  * Replace a device's folder rules. The cache takes the new rules at once, so a second change made
  * before the first one is saved builds on it instead of on the server's older copy.
  */
@@ -85,6 +91,7 @@ export function useSetDeviceFolders() {
   const hid = useSession((s) => s.householdId);
   return useMutation({
     mutationKey: foldersMutation,
+    scope: foldersScope,
     mutationFn: async ({ id, folders }: { id: string; folders: DeviceFolder[] }) =>
       unwrap(
         await api.PUT("/api/devices/{id}/folders", { params: { path: { id } }, body: folders }),

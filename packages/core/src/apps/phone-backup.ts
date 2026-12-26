@@ -3,7 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, createElement, type ReactNode, useContext, useEffect } from "react";
 import { useApi, useHomy, useSession } from "../provider";
 import type { Space } from "../spaces";
-import { type Device, type DeviceFolder, type DeviceSettings, deviceKeys } from "./devices";
+import {
+  type Device,
+  type DeviceFolder,
+  type DeviceSettings,
+  deviceKeys,
+  foldersScope,
+} from "./devices";
 
 /** A folder of the phone's library: an album or smart album on iOS, a bucket on Android. */
 export interface PhoneFolder {
@@ -220,6 +226,8 @@ export function usePhoneSync() {
   const phone = usePhoneAdapter();
   const qc = useQueryClient();
   return useMutation({
+    // After the album rules still being saved: the backup files photos by them.
+    scope: foldersScope,
     mutationFn: async () => phone?.sync(true),
     onSettled: () => qc.invalidateQueries({ queryKey: phoneKeys.status }),
   });

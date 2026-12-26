@@ -384,14 +384,23 @@ export function useDocumentPreferences() {
   });
 }
 
+const preferencesMutation = ["documents", "set-preferences"] as const;
+
+/** Each change sends every preference: saved in order, so the last one made is the one kept. */
 export function useSetDocumentPreferences() {
   const api = useApi();
   const qc = useQueryClient();
   const hid = useSession((s) => s.householdId);
   return useMutation({
+    mutationKey: preferencesMutation,
+    scope: { id: "documents-preferences" },
     mutationFn: async (body: DocumentPreferences) =>
       unwrap(await api.PUT("/api/documents/preferences", { body })),
-    onSuccess: (data) => qc.setQueryData(docKeys.preferences(hid), data),
+    onSuccess: (data) => {
+      // An older answer would show the values from before a change still being saved.
+      if (qc.isMutating({ mutationKey: preferencesMutation }) <= 1)
+        qc.setQueryData(docKeys.preferences(hid), data);
+    },
   });
 }
 
