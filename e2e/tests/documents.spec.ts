@@ -97,3 +97,31 @@ test("rename, merge and remove tags across documents", async ({ browser }) => {
   const tags = (await api("GET", "/api/tags", owner.token)).json;
   expect(tags).toEqual([{ tag: "impôts", count: 3 }]);
 });
+
+test("a document is found by what it is about, in another language", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana" }]);
+  const [ana] = members;
+  for (const [token, name, space, bytes] of [
+    [owner.token, "octavia.txt", "family", "Skoda, première mise en circulation 2019."],
+    [owner.token, "liste.txt", "family", "Farine, sucre, oeufs."],
+    [ana.token, "rex.txt", "mine", "Chien, né en 2020."],
+  ]) {
+    const r = await upload("/api/documents", token, { name, type: "text/plain", bytes }, { space });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+  }
+  await indexed(owner.token, "car", 1);
+  await indexed(ana.token, "dog", 1);
+
+  // With the keyboard, by a word that is not in it.
+  const page = await signedIn(browser, owner);
+  await page.goto("/documents");
+  const search = page.getByPlaceholder("Search documents, words inside them, tags…");
+  await search.focus();
+  await page.keyboard.type("car");
+  await expect(page.getByRole("button", { name: /^octavia/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^liste/ })).toHaveCount(0);
+
+  // Another member's private document stays theirs, whatever it is about.
+  await search.fill("dog");
+  await expect(page.getByText("No documents match.")).toBeVisible();
+});

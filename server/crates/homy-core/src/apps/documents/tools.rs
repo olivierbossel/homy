@@ -266,6 +266,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     ..Default::default()
                 },
                 ctx.ai,
+                ctx.models,
             )
             .await?;
             Ok(json!({"documents": page.items.iter().map(|d| json!({

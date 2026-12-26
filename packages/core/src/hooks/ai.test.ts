@@ -146,5 +146,7 @@ describe("a provider just added", () => {
     const home = provider({ kind: "ollama" });
     expect(suggestsProvider(home, state({ capability: "chat" }))).toBe(true);
     expect(suggestsProvider(home, state({}))).toBe(false);
+    // The model on this server already searches documents.
+    expect(suggestsProvider(home, state({ capability: "embeddings" }))).toBe(false);
   });
 });

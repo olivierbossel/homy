@@ -452,7 +452,9 @@ function Review({
               </dl>
             )}
             <p className="text-xs text-muted-foreground tabular-nums">
-              {t("inbox.confidence", { value: Math.round((item.confidence ?? 0) * 100) })}
+              {x.guessed
+                ? t("inbox.guessed")
+                : t("inbox.confidence", { value: Math.round((item.confidence ?? 0) * 100) })}
             </p>
           </div>
         )}

@@ -114,7 +114,7 @@ async fn list_documents(
     Query(q): Query<DocumentQuery>,
 ) -> Result<Json<DocumentPage>> {
     Ok(Json(
-        documents::list(&s.db, &a.viewer(), q, &s.config.ai).await?,
+        documents::list(&s.db, &a.viewer(), q, &s.config.ai, &s.models).await?,
     ))
 }
 

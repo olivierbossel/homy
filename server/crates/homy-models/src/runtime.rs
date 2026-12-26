@@ -1,5 +1,6 @@
 //! Loads downloaded models with ONNX Runtime and runs them in the blocking pool, a few at a time.
 
+use crate::embed::{TOKENIZER, TextModel, TextRole};
 use crate::{ModelError, ModelSpec, Result, Store};
 use ort::{
     session::Session,
@@ -38,6 +39,7 @@ type Shared = Arc<Mutex<Session>>;
 pub struct Runtime {
     store: Store,
     sessions: Mutex<HashMap<PathBuf, Shared>>,
+    texts: Mutex<HashMap<PathBuf, Arc<TextModel>>>,
     permits: Semaphore,
     threads: usize,
 }
@@ -99,6 +101,7 @@ impl Runtime {
         Self {
             store,
             sessions: Mutex::new(HashMap::new()),
+            texts: Mutex::new(HashMap::new()),
             permits: Semaphore::new(parallel.max(1)),
             threads: threads.max(1),
         }
@@ -134,9 +137,34 @@ impl Runtime {
         Ok(shared)
     }
 
+    /// A text model's tokenizer (`file`) and centers, kept once loaded.
+    pub(crate) async fn text_model(&self, spec: &ModelSpec, file: &str) -> Result<Arc<TextModel>> {
+        if !self.store.installed(spec) {
+            return Err(ModelError::NotInstalled(spec.id.clone()));
+        }
+        if spec.file(file).is_none() {
+            return Err(ModelError::Unknown(format!("{}/{file}", spec.id)));
+        }
+        let path = self.store.path(&spec.id, file);
+        if let Some(t) = self.texts.lock().unwrap().get(&path) {
+            return Ok(t.clone());
+        }
+        let from = path.clone();
+        let loaded = tokio::task::spawn_blocking(move || TextModel::load(&from))
+            .await
+            .map_err(rt)??;
+        let shared = Arc::new(loaded);
+        self.texts.lock().unwrap().insert(path, shared.clone());
+        Ok(shared)
+    }
+
     /// Forget a model's loaded sessions (before deleting its files).
     pub fn unload(&self, id: &str) {
         let dir = self.store.dir(id);
+        self.texts
+            .lock()
+            .unwrap()
+            .retain(|p, _| !p.starts_with(&dir));
         self.sessions
             .lock()
             .unwrap()
@@ -203,6 +231,10 @@ impl Runtime {
                     .collect::<Result<Vec<_>>>()?
             };
             self.run(spec, &f.name, inputs).await?;
+        }
+        if spec.file(TOKENIZER).is_some() {
+            self.embed_texts(spec, &["ping".into()], TextRole::Query)
+                .await?;
         }
         Ok(start.elapsed().as_millis() as u64)
     }

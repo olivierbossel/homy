@@ -61,9 +61,9 @@ async fn update_provider(
     Json(input): Json<AiProviderInput>,
 ) -> Result<Json<AiProviderInfo>> {
     a.require(Role::Admin)?;
-    Ok(Json(
-        ai::update_provider(&s.db, a.household_id, id, input, &s.config.ai).await?,
-    ))
+    let provider = ai::update_provider(&s.db, a.household_id, id, input, &s.config.ai).await?;
+    search_again(&s, a.household_id).await?;
+    Ok(Json(provider))
 }
 
 /// Remove a provider (admin). What used it goes back to its default.
@@ -75,6 +75,7 @@ async fn delete_provider(
 ) -> Result<StatusCode> {
     a.require(Role::Admin)?;
     ai::delete_provider(&s.db, a.household_id, id).await?;
+    search_again(&s, a.household_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -129,7 +130,7 @@ async fn set_capability(
             .iter()
             .any(|c| c.capability == cap && c.model_id.as_ref() == Some(&id))
     {
-        match homy_core::models::download(&s.db, s.models.clone(), &id).await {
+        match homy_core::models::download(&s.db, s.models.clone(), &s.config.ai, &id).await {
             // Already on its way.
             Ok(_) | Err(Error::Conflict(_)) => {}
             Err(e) => return Err(e),
@@ -152,7 +153,15 @@ async fn set_capability(
     {
         homy_core::documents::text_layers::backfill(&s.db, a.household_id).await?;
     }
+    if cap == Capability::Embeddings {
+        search_again(&s, a.household_id).await?;
+    }
     Ok(Json(settings))
+}
+
+/// Another model may search documents now: make their vectors with it.
+async fn search_again(s: &AppState, household_id: Uuid) -> Result<()> {
+    homy_core::documents::meaning::backfill(&s.db, household_id, &s.config.ai, &s.models).await
 }
 
 /// Try what a capability uses now (admin).

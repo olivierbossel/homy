@@ -6,6 +6,7 @@
 mod catalog;
 pub mod clip;
 mod download;
+pub mod embed;
 pub mod faces;
 pub mod ocr;
 pub mod paper;

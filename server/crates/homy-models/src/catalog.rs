@@ -20,6 +20,8 @@ pub enum Capability {
     Documents,
     /// Read the text in scans and photos of documents.
     Ocr,
+    /// Search documents by meaning (text embeddings).
+    Embeddings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -54,9 +56,15 @@ pub struct ModelSpec {
     /// The share a tag needs to be kept (a small model is less sure of its weak guesses).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag_min: Option<f32>,
-    /// The least similarity between a search and a photo it finds: each model has its own scale.
+    /// The least similarity between a search and a photo or text it finds: each model has its own scale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search_min: Option<f64>,
+    /// What a text model wants before a search.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub query_prefix: String,
+    /// What a text model wants before a text to find.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub passage_prefix: String,
     pub files: Vec<ModelFile>,
 }
 
@@ -68,6 +76,12 @@ impl ModelSpec {
 
     pub fn file(&self, name: &str) -> Option<&ModelFile> {
         self.files.iter().find(|f| f.name == name)
+    }
+
+    /// What names the vectors a text model makes. The number goes up when `embed` makes them another
+    /// way, so stored ones are made again.
+    pub fn vectors(&self) -> String {
+        format!("local:{}:1", self.id)
     }
 
     pub fn can(&self, c: Capability) -> bool {
@@ -179,13 +193,14 @@ mod tests {
             .iter()
             .filter(|m| !m.default_for.is_empty())
             .collect();
-        assert!(defaults.iter().map(|m| m.size()).sum::<u64>() < 150_000_000);
+        assert!(defaults.iter().map(|m| m.size()).sum::<u64>() < 300_000_000);
         for cap in [
             Capability::ImageSearch,
             Capability::Tags,
             Capability::Documents,
             Capability::Faces,
             Capability::Ocr,
+            Capability::Embeddings,
         ] {
             assert!(c.default_for(cap).is_some(), "{cap:?}");
         }
@@ -210,6 +225,8 @@ mod tests {
             default_for: vec![],
             tag_min: None,
             search_min: None,
+            query_prefix: String::new(),
+            passage_prefix: String::new(),
             license: "MIT".into(),
             license_url: String::new(),
             commercial_use: true,

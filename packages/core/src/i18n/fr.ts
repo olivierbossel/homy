@@ -578,7 +578,8 @@ export const fr: Messages = {
       photo_captions: "Le lieu, la date et qui est dessus.",
       document_text:
         "Seulement le texte déjà présent dans les PDF. Ce qui lit vos factures et documents reçoit toujours les scans.",
-      document_reading: "Les QR-factures suisses sont lues exactement. Vous complétez le reste.",
+      document_reading:
+        "Les QR-factures suisses sont lues exactement. Pour le reste, des règles simples proposent le montant, les dates et l'expéditeur, et vous vérifiez.",
       embeddings: "Trouve les documents par leurs mots.",
       sorting: "Vos règles et les commerces que Homy connaît.",
     },
@@ -624,7 +625,7 @@ export const fr: Messages = {
   },
   models: {
     title: "Modèles",
-    hint: "Des modèles ouverts qui tournent sur ce serveur : les photos qu'ils analysent ne le quittent jamais. Ceux que Homy utilise par défaut se téléchargent d'eux-mêmes ; les foyers en choisissent d'autres dans Réglages du foyer → IA.",
+    hint: "Des modèles ouverts qui tournent sur ce serveur : les photos et documents qu'ils lisent ne le quittent jamais. Ceux que Homy utilise par défaut se téléchargent d'eux-mêmes ; les foyers en choisissent d'autres dans Réglages du foyer → IA.",
     disk: "{{size}} sur ce serveur",
     size: "{{size}} à télécharger",
     download: "Télécharger",
@@ -654,6 +655,7 @@ export const fr: Messages = {
       tags: "Objets et animaux",
       documents: "Documents",
       ocr: "Texte des scans",
+      embeddings: "Recherche de documents",
     },
   },
   admin: {
@@ -1926,7 +1928,8 @@ export const fr: Messages = {
     fromApp: "Depuis l'app",
     fromEmail: "Par e-mail",
     confidence: "Sûr à {{value}} %",
-    noAi: "L'IA est désactivée : rien n'a été lu. Complétez les infos et classez-le.",
+    guessed: "Lu sans IA. Vérifiez avant de le classer.",
+    noAi: "Homy n'a pas pu dire ce que c'est. Complétez les infos et classez-le.",
     file: "Classer comme document",
     dismiss: "Écarter",
     retry: "Réessayer",

@@ -36,6 +36,7 @@ imageproc = { version = "0.25", default-features = false }
 roxmltree = "0.21.3"
 csv = "1.4.0"
 rrule = "0.14.0"
+regex = "1"
 chrono-tz = "0.10.4"
 reqwest = { version = "0.13", features = ["json", "form"] }
 hmac = "0.12"

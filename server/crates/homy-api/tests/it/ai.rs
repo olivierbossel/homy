@@ -49,7 +49,7 @@ async fn defaults_without_server_key(db: PgPool) {
         ("photo_captions", "simple"),
         ("document_text", "local"),
         ("document_reading", "simple"),
-        ("embeddings", "simple"),
+        ("embeddings", "local"),
         ("sorting", "simple"),
         ("chat", "off"),
     ] {
@@ -85,7 +85,7 @@ async fn the_operators_service_does_words_until_the_household_chooses(db: PgPool
         ("chat", "default"),
         ("document_reading", "default"),
         ("sorting", "default"),
-        ("embeddings", "simple"),
+        ("embeddings", "local"),
         ("photo_vision", "local"),
         ("photo_captions", "simple"),
         ("document_text", "local"),
@@ -455,7 +455,11 @@ async fn validates_providers_and_sources(db: PgPool) {
     )
     .await;
     let r = send(&app, "GET", "/api/ai/settings", Some(&t), None).await;
-    assert_eq!(cap(&r.json, "embeddings")["source"], "simple");
+    assert_eq!(
+        cap(&r.json, "embeddings")["source"],
+        "local",
+        "back to its default"
+    );
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
@@ -723,7 +727,7 @@ async fn default_models_come_by_themselves(db: PgPool) {
     // The server downloads it, and only it; the library is then analysed with it.
     let models = &state.models;
     assert!(
-        homy_core::models::download_defaults(&db, models)
+        homy_core::models::download_defaults(&db, models, &state.config.ai)
             .await
             .unwrap()
     );
@@ -747,7 +751,7 @@ async fn default_models_come_by_themselves(db: PgPool) {
     let all = json!(["photo_search", "photo_tags", "photo_documents"]);
     assert_eq!(on(&app).await, all);
     assert!(
-        !homy_core::models::download_defaults(&db, models)
+        !homy_core::models::download_defaults(&db, models, &state.config.ai)
             .await
             .unwrap()
     );
@@ -768,7 +772,7 @@ async fn default_models_come_by_themselves(db: PgPool) {
     let r = send(&app, "GET", "/api/ai/settings", Some(&t), None).await;
     assert_eq!(cap(&r.json, "photo_vision")["source"], "simple");
     assert!(
-        !homy_core::models::download_defaults(&db, models)
+        !homy_core::models::download_defaults(&db, models, &state.config.ai)
             .await
             .unwrap()
     );

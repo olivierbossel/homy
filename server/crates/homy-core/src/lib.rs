@@ -30,6 +30,7 @@ pub mod palette;
 pub mod places;
 pub mod portable;
 pub mod reader;
+pub mod reading_rules;
 pub mod remote;
 pub mod scan;
 pub mod secret;

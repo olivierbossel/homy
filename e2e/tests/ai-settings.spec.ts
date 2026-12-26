@@ -50,7 +50,7 @@ test("the owner adds a provider, uses it for the assistant, then removes it", as
     await expect(uses.getByRole("checkbox", { name: "Visual analysis" })).not.toBeChecked();
     await expect(uses.getByRole("checkbox", { name: "Faces" })).toHaveCount(0);
     await uses.getByRole("checkbox", { name: "Sorting transactions" }).click();
-    await uses.getByRole("button", { name: "Use it for 3 things" }).click();
+    await uses.getByRole("button", { name: "Use it for 2 things" }).click();
     await expect(uses).toBeHidden();
     await expect(page.getByText("Ollama (your own hardware) · test")).toBeVisible();
 
@@ -96,11 +96,14 @@ test("everything has a category; an online service takes over only what is confi
     ["Visual analysis", "On this server"],
     ["Photo descriptions", "Without AI"],
     ["Reading bills and documents", "Without AI"],
-    ["Document search", "Without AI"],
+    ["Document search", "On this server"],
     ["Sorting transactions", "Without AI"],
     ["Assistant", "Off"],
   ])
     await expect(aiUse(page, use).place(place), use).toBeChecked();
+
+  // Search by meaning needs no service: its model is here, and Ollama is no better.
+  await expect(aiUse(page, "Document search").row).toContainText("Tiny text");
 
   // With the keyboard: online for bills asks for a service, Claude to start with.
   const reading = aiUse(page, "Reading bills and documents");

@@ -19123,6 +19123,10 @@
             "type": "string",
             "description": "For a document of kind `other`: the existing folder that fits it, or empty."
           },
+          "guessed": {
+            "type": "boolean",
+            "description": "Read by simple rules, without AI: something to check, never acted on by itself."
+          },
           "issuer": {
             "type": "string",
             "description": "Who sent or issued it (a company, an office, a person), or empty."
@@ -22579,7 +22583,8 @@
           "image_search",
           "tags",
           "documents",
-          "ocr"
+          "ocr",
+          "embeddings"
         ]
       },
       "ModelStatus": {

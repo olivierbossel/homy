@@ -102,6 +102,7 @@ test("a provider describes photos; search finds them by what they show, in Frenc
     await expect(page.getByText(/Nothing matches/)).toBeVisible();
 
     await page.getByRole("searchbox", { name: "Search photos" }).fill("dog");
+    await expect(page.getByText("1 photo found")).toBeVisible();
     await page.getByRole("list").getByRole("button").first().click();
     const lightbox = page.getByRole("dialog");
     await expect(lightbox.getByText("A dog running on the beach.")).toBeVisible();

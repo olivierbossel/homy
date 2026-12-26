@@ -41,10 +41,10 @@ test("an uploaded PDF waits for review and is filed as a document", async ({ bro
   });
   await expect(page.getByText(/1 file sent/)).toBeVisible();
 
-  // AI is off: nothing is read, it lands for manual review.
+  // Without AI, and too short for the simple rules: it lands for manual review.
   const row = page.getByRole("button", { name: /lease\.pdf/ });
   await expect(row).toContainText("To review");
-  await expect(page.getByText("AI is off, so nothing was read.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Homy couldn't tell what this is.", { exact: false })).toBeVisible();
   await expect(page.getByText("1 waiting")).toBeVisible();
 
   await page.getByLabel("Title").fill("Flat lease");
@@ -104,7 +104,7 @@ test("review and file from the bottom sheet on a phone @mobile", async ({ browse
   await page.goto("/inbox");
   await page.getByRole("button", { name: /warranty\.pdf/ }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("AI is off", { exact: false })).toBeVisible();
+  await expect(sheet.getByText("Homy couldn't tell what this is.", { exact: false })).toBeVisible();
   await sheet.getByLabel("Title").fill("Fridge warranty");
   await sheet.getByLabel("Type").click();
   await page.getByRole("option", { name: "Warranty" }).click();
@@ -113,4 +113,32 @@ test("review and file from the bottom sheet on a phone @mobile", async ({ browse
   await expect(page.getByText("Inbox zero")).toBeVisible();
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scroll).toBeLessThanOrEqual(390);
+});
+
+test("without AI, simple rules suggest what a bill says and the member files it", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/inbox");
+  await page.locator(inboxPicker).setInputFiles({
+    name: "bill.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "Électricité Romande SA\nRue du Lac 4\nLausanne, le 3 mars 2026\nFacture n° 1187\n" +
+        "Total à payer CHF 1'243.15\nPayable jusqu'au 02.04.2026\n",
+    ),
+  });
+  await expect(page.getByRole("button", { name: /bill\.txt/ })).toContainText("To review");
+  await expect(page.getByText("Read without AI. Check it before you file it.")).toBeVisible();
+  await expect(page.getByText(/1.243\.15/).first()).toBeVisible();
+  await expect(page.getByText("Électricité Romande SA").first()).toBeVisible();
+  await expect(page.getByLabel("Type")).toHaveText("Invoice");
+
+  // With the keyboard, the member files it.
+  await page.getByLabel("Title").fill("Electricity");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Filed in Documents")).toBeVisible();
+  const found = await api("GET", "/api/documents?q=Electricity", owner.token);
+  expect(found.json.items[0].kind).toBe("invoice");
 });

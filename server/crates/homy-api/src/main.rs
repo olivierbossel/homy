@@ -153,12 +153,20 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     {
         tracing::warn!("cannot queue text layers: {e}");
     }
+    // Documents embedded by another model than the one that searches them now are done again.
+    if let Err(e) =
+        homy_core::documents::meaning::backfill_all(&state.db, &state.config.ai, &state.models)
+            .await
+    {
+        tracing::warn!("cannot queue document search: {e}");
+    }
     // The models households use by default come by themselves, in the background.
     let mut background = Vec::new();
     if state.config.model_auto_download {
         background.push(homy_core::models::keep_defaults(
             state.db.clone(),
             state.models.clone(),
+            state.config.ai.clone(),
         ));
     }
     background.extend([

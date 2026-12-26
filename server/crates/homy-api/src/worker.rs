@@ -50,6 +50,19 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(documents::meaning::JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let hid = job.household_id.ok_or("job has no household")?;
+                    documents::meaning::run_batch(&s.db, &s.config.ai, &s.models, hid)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .handler(homy_core::apps::money::merchants::LINK_JOB, {
             let s = state.clone();
             move |job: Job| {

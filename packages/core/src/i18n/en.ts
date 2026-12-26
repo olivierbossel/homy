@@ -561,7 +561,8 @@ export const en = {
       photo_captions: "The place, the date and who is in it.",
       document_text:
         "Only the text already in PDFs. What reads your bills and documents still gets the scans.",
-      document_reading: "Swiss QR-bills are read exactly. You fill in the rest.",
+      document_reading:
+        "Swiss QR-bills are read exactly. For the rest, simple rules suggest the amount, the dates and the sender, and you check them.",
       embeddings: "Finds documents by their words.",
       sorting: "Your rules and the shops Homy knows.",
     },
@@ -606,7 +607,7 @@ export const en = {
   },
   models: {
     title: "Models",
-    hint: "Open models that run on this server, so photos analysed with them never leave it. The ones Homy uses by default download by themselves; households choose others in Household settings → AI.",
+    hint: "Open models that run on this server, so the photos and documents they read never leave it. The ones Homy uses by default download by themselves; households choose others in Household settings → AI.",
     disk: "{{size}} on this server",
     size: "{{size}} download",
     download: "Download",
@@ -636,6 +637,7 @@ export const en = {
       tags: "Things and animals",
       documents: "Documents",
       ocr: "Text in scans",
+      embeddings: "Document search",
     },
   },
   admin: {
@@ -1879,7 +1881,8 @@ export const en = {
     fromApp: "From the app",
     fromEmail: "By email",
     confidence: "{{value}}% sure",
-    noAi: "AI is off, so nothing was read. Fill in the details and file it.",
+    guessed: "Read without AI. Check it before you file it.",
+    noAi: "Homy couldn't tell what this is. Fill in the details and file it.",
     file: "File as document",
     dismiss: "Dismiss",
     retry: "Try again",

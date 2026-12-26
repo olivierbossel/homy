@@ -3,6 +3,7 @@
 pub mod chunks;
 pub mod entries;
 pub mod filing;
+pub mod meaning;
 pub mod scans;
 pub mod settings;
 pub mod text_layers;
@@ -51,9 +52,6 @@ pub const KINDS: &[&str] = &[
     "recipe",
     "other",
 ];
-
-/// Passages embedded in one request.
-const EMBED_BATCH: usize = 32;
 
 /// Another document with the same file.
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
@@ -478,6 +476,7 @@ pub async fn list(
     v: &Viewer,
     query: DocumentQuery,
     defaults: &AiDefaults,
+    models: &Models,
 ) -> Result<DocumentPage> {
     let household_id = v.household_id;
     let scope = v.scope(query.space);
@@ -557,14 +556,15 @@ pub async fn list(
     let mut lists = vec![text.into_iter().map(|(id,)| id).collect::<Vec<_>>()];
 
     let mut query_vector = None;
-    if let Some(embedder) = ai::embedder(db, household_id, defaults).await? {
-        match embedder.embed(std::slice::from_ref(&q)).await {
-            Ok(mut v) if !v.is_empty() => {
-                let vector = pgvector::Vector::from(v.swap_remove(0));
-                let near: Vec<(Uuid,)> = sqlx::query_as(&format!(
-                    "SELECT d.id FROM document_chunks c JOIN documents d ON d.id = c.document_id
+    if let Some(embedder) = ai::embedder(db, household_id, defaults, models).await? {
+        match embedder.query(&q).await {
+            Ok(Some(v)) => {
+                let vector = pgvector::Vector::from(v);
+                let mut near: Vec<(Uuid, f64)> = sqlx::query_as(&format!(
+                    "SELECT d.id, min(c.embedding <=> $6) AS distance
+                     FROM document_chunks c JOIN documents d ON d.id = c.document_id
                      WHERE {} AND c.embedding IS NOT NULL AND c.embed_model = $5
-                     GROUP BY d.id ORDER BY min(c.embedding <=> $6) LIMIT 50",
+                     GROUP BY d.id ORDER BY distance LIMIT 50",
                     filters(7)
                 ))
                 .bind(household_id)
@@ -577,10 +577,15 @@ pub async fn list(
                 .bind(&scope.owners)
                 .fetch_all(db)
                 .await?;
-                lists.push(near.into_iter().map(|(id,)| id).collect());
+                // The nearest document can still be about something else.
+                if let Some(least) = embedder.least_similarity() {
+                    let best = near.first().map_or(0.0, |(_, d)| 1.0 - d);
+                    near.retain(|(_, d)| 1.0 - d >= least.max(best - meaning::MARGIN));
+                }
+                lists.push(near.into_iter().map(|(id, _)| id).collect());
                 query_vector = Some((vector, embedder.model().to_string()));
             }
-            Ok(_) => {}
+            Ok(None) => {}
             Err(e) => tracing::warn!("query embedding failed, text search only: {e}"),
         }
     }
@@ -920,6 +925,7 @@ pub async fn index(
     struct IndexRow {
         household_id: Uuid,
         title: String,
+        kind: String,
         filename: String,
         mime: String,
         doc_date: Option<NaiveDate>,
@@ -931,7 +937,7 @@ pub async fn index(
         imported: bool,
     }
     let row: Option<IndexRow> = sqlx::query_as(
-        "SELECT d.household_id, d.title, f.filename, f.mime, d.doc_date, d.tags,
+        "SELECT d.household_id, d.title, d.kind, f.filename, f.mime, d.doc_date, d.tags,
                 d.tags_set_by_member, d.file_id, d.content_text, d.created_by,
                 f.import_id IS NOT NULL AS imported
          FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id = $1",
@@ -943,12 +949,13 @@ pub async fn index(
         return Ok(()); // deleted meanwhile
     };
     let household_id = row.household_id;
+    let embedder = ai::embedder(db, household_id, defaults, models).await?;
 
     if reindex {
         let pages = vec![row.content_text];
         return store_chunks(
             db,
-            defaults,
+            embedder.as_ref(),
             household_id,
             document_id,
             &row.title,
@@ -1003,7 +1010,7 @@ pub async fn index(
         None
     } else {
         let year = row.doc_date.or(new_date).map(|d| d.year().to_string());
-        let auto = auto_tags(&settings, x, year);
+        let auto = auto_tags(&settings, x.filter(|x| !x.guessed), year);
         Some(merge_tags(&row.tags, auto, settings.tags.max)).filter(|t| *t != row.tags)
     };
     // Only replace the kind when the member left it as "other".
@@ -1033,7 +1040,7 @@ pub async fn index(
     let title = new_title.unwrap_or(row.title);
     store_chunks(
         db,
-        defaults,
+        embedder.as_ref(),
         household_id,
         document_id,
         &title,
@@ -1041,8 +1048,12 @@ pub async fn index(
         reading.paged,
     )
     .await?;
-    // Its kind, date and reading are final now: into its folder, then on to its storage.
-    filing::file(db, document_id).await?;
+    // Its kind, date and reading are final now: into its folder, then on to its storage. A kind
+    // that rules guessed waits for a member to file the document.
+    let guessed = x.is_some_and(|x| x.guessed);
+    if !(guessed && row.kind == "other") {
+        filing::file(db, document_id).await?;
+    }
     crate::storage::place::relayout_item(db, household_id, "documents", document_id).await?;
 
     // Entries the household lets documents make on their own (a QR-bill's bill…). A refusal
@@ -1052,7 +1063,7 @@ pub async fn index(
     }
 
     // Apps that react to a document being read.
-    if let Some(x) = x
+    if let Some(x) = x.filter(|x| !x.guessed)
         && crate::apps::enabled(db, household_id)
             .await?
             .contains(crate::apps::AppId::Money)
@@ -1170,7 +1181,7 @@ pub async fn organize(db: &PgPool, v: &Viewer) -> Result<u64> {
 /// Replace a document's passages, embedded when the household has an embedder.
 async fn store_chunks(
     db: &PgPool,
-    defaults: &AiDefaults,
+    embedder: Option<&ai::TextEmbedder<'_>>,
     household_id: Uuid,
     document_id: Uuid,
     title: &str,
@@ -1180,37 +1191,17 @@ async fn store_chunks(
     let pieces = chunks::split(pages, paged);
     let mut vectors: Vec<Option<pgvector::Vector>> = vec![None; pieces.len()];
     let mut model = None;
-    if !pieces.is_empty()
-        && let Some(embedder) = ai::embedder(db, household_id, defaults).await?
-    {
+    if let Some(embedder) = embedder {
         let inputs: Vec<String> = pieces
             .iter()
-            .map(|c| format!("{title}\n{}", c.text))
+            .map(|c| meaning::input(title, &c.text))
             .collect();
-        let mut ok = true;
-        for (i, batch) in inputs.chunks(EMBED_BATCH).enumerate() {
-            match embedder.embed(batch).await {
-                Ok(v) if v.len() == batch.len() => {
-                    for (j, e) in v.into_iter().enumerate() {
-                        vectors[i * EMBED_BATCH + j] = Some(pgvector::Vector::from(e));
-                    }
-                }
-                Ok(_) => {
-                    tracing::warn!(%document_id, "the embedder skipped passages");
-                    ok = false;
-                    break;
-                }
-                Err(e) => {
-                    tracing::warn!(%document_id, "embedding skipped: {e}");
-                    ok = false;
-                    break;
-                }
+        match meaning::passages(embedder, &inputs).await {
+            Ok(v) => {
+                vectors = v.into_iter().map(Some).collect();
+                model = Some(embedder.model());
             }
-        }
-        if ok {
-            model = Some(embedder.model().to_string());
-        } else {
-            vectors = vec![None; pieces.len()];
+            Err(e) => tracing::warn!(%document_id, "embedding skipped: {e}"),
         }
     }
     let mut tx = db.begin().await?;
@@ -1231,7 +1222,7 @@ async fn store_chunks(
         .bind(ord as i32)
         .bind(&c.text)
         .bind(&vector)
-        .bind(vector.as_ref().and(model.as_deref()))
+        .bind(vector.as_ref().and(model))
         .execute(&mut *tx)
         .await?;
     }

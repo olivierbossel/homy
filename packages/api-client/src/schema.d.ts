@@ -7266,6 +7266,8 @@ export interface components {
             date?: string;
             /** @description For a document of kind `other`: the existing folder that fits it, or empty. */
             folder?: string;
+            /** @description Read by simple rules, without AI: something to check, never acted on by itself. */
+            guessed?: boolean;
             /** @description Who sent or issued it (a company, an office, a person), or empty. */
             issuer?: string;
             kind?: string;
@@ -8495,7 +8497,7 @@ export interface components {
          * @description What a local model can be used for.
          * @enum {string}
          */
-        ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr";
+        ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr" | "embeddings";
         /** @enum {string} */
         ModelStatus: "available" | "downloading" | "ready" | "failed";
         ModelsOverview: {

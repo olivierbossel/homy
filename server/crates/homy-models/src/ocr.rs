@@ -446,6 +446,8 @@ mod tests {
             default_for: vec![],
             tag_min: None,
             search_min: None,
+            query_prefix: String::new(),
+            passage_prefix: String::new(),
             license: String::new(),
             license_url: String::new(),
             commercial_use: true,

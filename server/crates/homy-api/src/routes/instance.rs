@@ -158,7 +158,7 @@ async fn download_model(
     _a: AdminAuth,
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<LocalModel>)> {
-    let m = models::download(&s.db, s.models.clone(), &id).await?;
+    let m = models::download(&s.db, s.models.clone(), &s.config.ai, &id).await?;
     Ok((StatusCode::ACCEPTED, Json(m)))
 }
 

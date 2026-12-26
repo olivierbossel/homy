@@ -103,6 +103,7 @@ pub fn type_group(mime: &str, name: &str) -> &'static str {
 pub async fn search(
     c: &Ctx<'_>,
     ai: &AiDefaults,
+    models: &crate::models::Models,
     q: FilesSearchQuery,
 ) -> Result<FilesSearchResults> {
     let words: Vec<String> = fold(&q.q).split_whitespace().map(String::from).collect();
@@ -154,6 +155,7 @@ pub async fn search(
                 ..Default::default()
             },
             ai,
+            models,
         )
         .await;
         // Text search is a bonus: names are still found when it fails (no AI, say).

@@ -1,7 +1,7 @@
 //! Models downloaded to this server (the installation admin's choice): their catalog, downloads
 //! with progress, the households using them, and the runtime that runs them.
 
-use crate::ai::{self, AiTestResult, Capability};
+use crate::ai::{self, AiDefaults, AiTestResult, Capability};
 use crate::error::{Error, Result};
 use homy_models::{Catalog, ModelError, ModelSpec, Runtime, Store};
 use serde::Serialize;
@@ -201,7 +201,7 @@ pub async fn list(db: &PgPool, m: &Models) -> Result<ModelsOverview> {
 }
 
 /// Start downloading a model in the background. Ready models are left alone.
-pub async fn download(db: &PgPool, m: Arc<Models>, id: &str) -> Result<LocalModel> {
+pub async fn download(db: &PgPool, m: Arc<Models>, d: &AiDefaults, id: &str) -> Result<LocalModel> {
     let spec = m.spec(id)?.clone();
     if m.store.installed(&spec) {
         return view(db, &m, &spec).await;
@@ -221,12 +221,12 @@ pub async fn download(db: &PgPool, m: Arc<Models>, id: &str) -> Result<LocalMode
     if claimed == 0 {
         return Err(Error::Conflict("this model is already downloading".into()));
     }
-    let (db2, m2, spec2) = (db.clone(), m.clone(), spec.clone());
-    tokio::spawn(async move { run_download(db2, m2, spec2).await });
+    let (db2, m2, d2, spec2) = (db.clone(), m.clone(), d.clone(), spec.clone());
+    tokio::spawn(async move { run_download(db2, m2, d2, spec2).await });
     view(db, &m, &spec).await
 }
 
-async fn run_download(db: PgPool, m: Arc<Models>, spec: ModelSpec) {
+async fn run_download(db: PgPool, m: Arc<Models>, d: AiDefaults, spec: ModelSpec) {
     let (tx, mut rx) = tokio::sync::watch::channel(0u64);
     let progress_db = db.clone();
     let id = spec.id.clone();
@@ -272,15 +272,15 @@ async fn run_download(db: PgPool, m: Arc<Models>, spec: ModelSpec) {
     .await;
     if result.is_ok() {
         tracing::info!(model = %spec.id, "model downloaded");
-        if let Err(e) = catch_up(&db, &m, &spec).await {
+        if let Err(e) = catch_up(&db, &m, &d, &spec).await {
             tracing::warn!(model = %spec.id, "cannot queue what waited for the model: {e}");
         }
     }
 }
 
-/// A model just arrived: households that use it, by choice or by default, analyse the photos
-/// and read the scans that waited for it.
-async fn catch_up(db: &PgPool, m: &Models, spec: &ModelSpec) -> Result<()> {
+/// A model just arrived: households that use it, by choice or by default, analyse the photos,
+/// read the scans and embed the documents that waited for it.
+async fn catch_up(db: &PgPool, m: &Models, d: &AiDefaults, spec: &ModelSpec) -> Result<()> {
     let households: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM households")
         .fetch_all(db)
         .await?;
@@ -300,13 +300,16 @@ async fn catch_up(db: &PgPool, m: &Models, spec: &ModelSpec) -> Result<()> {
         if scans {
             crate::documents::text_layers::backfill(db, h).await?;
         }
+        if spec.can(homy_models::Capability::Embeddings) {
+            crate::documents::meaning::backfill(db, h, d, m).await?;
+        }
     }
     Ok(())
 }
 
 /// Start downloading the models households use by default that aren't here yet, except those the
 /// admin deleted. Returns whether any is still missing.
-pub async fn download_defaults(db: &PgPool, m: &Arc<Models>) -> Result<bool> {
+pub async fn download_defaults(db: &PgPool, m: &Arc<Models>, d: &AiDefaults) -> Result<bool> {
     let removed = removed(db).await?;
     let mut missing = false;
     for spec in &m.catalog.models {
@@ -315,7 +318,7 @@ pub async fn download_defaults(db: &PgPool, m: &Arc<Models>) -> Result<bool> {
             continue;
         }
         missing = true;
-        match download(db, m.clone(), &spec.id).await {
+        match download(db, m.clone(), d, &spec.id).await {
             // Already on its way.
             Ok(_) | Err(Error::Conflict(_)) => {}
             Err(e) => return Err(e),
@@ -326,11 +329,11 @@ pub async fn download_defaults(db: &PgPool, m: &Arc<Models>) -> Result<bool> {
 
 /// Download the default models in the background from the start of the server, trying again
 /// (after a minute, then less and less often, up to hourly) while the internet is out of reach.
-pub fn keep_defaults(db: PgPool, m: Arc<Models>) -> tokio::task::JoinHandle<()> {
+pub fn keep_defaults(db: PgPool, m: Arc<Models>, d: AiDefaults) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut wait = Duration::from_secs(60);
         loop {
-            match download_defaults(&db, &m).await {
+            match download_defaults(&db, &m, &d).await {
                 Ok(false) => return,
                 Ok(true) => {}
                 Err(e) => tracing::warn!("cannot download the default models: {e}"),

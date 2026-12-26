@@ -314,7 +314,12 @@ pub async fn file(db: &PgPool, document_id: Uuid) -> Result<Option<Uuid>> {
         return Ok(None);
     }
     let s = settings::get(db, doc.household_id).await?;
-    let x = doc.reading.map(|j| j.0).unwrap_or_default();
+    // A sender that rules guessed names no folder.
+    let x = doc
+        .reading
+        .map(|j| j.0)
+        .filter(|x| !x.guessed)
+        .unwrap_or_default();
 
     let (path, create) = match rule(&s, &doc.kind) {
         Some(template) => {

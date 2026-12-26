@@ -1,7 +1,8 @@
 //! One reader for every file that comes in, whether through the Inbox, a chat or an upload to
 //! Documents. In order: HEIC becomes JPEG, a Swiss QR-bill gives exact payment data, the text comes
 //! from the PDF's text layer or from OCR (a local model when the household chose one), then the
-//! household's AI classifies the file and pulls out what the household needs.
+//! household's AI classifies the file and pulls out what the household needs. Without AI, simple rules
+//! suggest what they can (see [`crate::reading_rules`]).
 
 use crate::ai::{self, AiDefaults, Capability, Choice};
 use crate::error::{Error, Result};
@@ -77,6 +78,9 @@ pub struct Extraction {
     /// Payment data comes from a Swiss QR-bill (exact, not guessed).
     #[serde(default)]
     pub qr_bill: bool,
+    /// Read by simple rules, without AI: something to check, never acted on by itself.
+    #[serde(default)]
+    pub guessed: bool,
     /// Household members the document is about (as the AI was given their names).
     #[serde(default)]
     pub people: Vec<String>,
@@ -207,7 +211,7 @@ pub struct Reading {
     pub pages: Vec<String>,
     /// Pages are real pages (a PDF), so passages can name theirs.
     pub paged: bool,
-    /// The AI's classification, the QR-bill, or both. `None` when neither was available.
+    /// The AI's classification (or the simple rules' guess), the QR-bill, or both.
     pub extraction: Option<Extraction>,
     /// Why the AI didn't read the file, to show the member.
     pub note: Option<String>,
@@ -730,6 +734,10 @@ impl Reader<'_> {
                     reading.note = Some("This file type can't be read automatically.".into());
                 }
             }
+        }
+        // Without AI, what simple rules find in the text. A QR-bill says better, and exactly.
+        if opts.classify && x.is_none() && qr.is_none() && chars(&reading.pages) >= MIN_TEXT {
+            x = crate::reading_rules::read(&reading.text(), chrono::Utc::now().date_naive());
         }
         if let Some(q) = &qr {
             let ai_read = x.is_some();

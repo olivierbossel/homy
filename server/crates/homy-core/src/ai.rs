@@ -208,9 +208,8 @@ impl Capability {
             Self::PhotoVision | Self::DocumentText => &[Simple, Local, Default, Provider, Off],
             Self::Faces => &[Local, Off],
             Self::PhotoCaptions => &[Simple, Default, Provider, Off],
-            Self::DocumentReading | Self::Embeddings | Self::Sorting => {
-                &[Simple, Default, Provider]
-            }
+            Self::Embeddings => &[Simple, Local, Default, Provider],
+            Self::DocumentReading | Self::Sorting => &[Simple, Default, Provider],
             Self::Chat => &[Default, Provider, Off],
         }
     }
@@ -240,6 +239,7 @@ impl Capability {
             Self::PhotoVision => Some(homy_models::Capability::ImageSearch),
             Self::Faces => Some(homy_models::Capability::Faces),
             Self::DocumentText => Some(homy_models::Capability::Ocr),
+            Self::Embeddings => Some(homy_models::Capability::Embeddings),
             _ => None,
         }
     }
@@ -673,16 +673,80 @@ pub async fn provider_if_ready(
     }
 }
 
+/// What turns texts into vectors for document search: a provider, or a model on this server.
+pub enum TextEmbedder<'a> {
+    Provider(Arc<dyn Embedder>),
+    Local {
+        models: &'a Models,
+        spec: &'a homy_models::ModelSpec,
+        /// What its vectors are stored under, never the name of a provider's model.
+        name: String,
+    },
+}
+
+impl TextEmbedder<'_> {
+    /// What the vectors are stored under: only vectors of the same name can be compared.
+    pub fn model(&self) -> &str {
+        match self {
+            Self::Provider(e) => e.model(),
+            Self::Local { name, .. } => name,
+        }
+    }
+
+    /// The least similarity (cosine) between a search and what it finds, when it is known.
+    pub fn least_similarity(&self) -> Option<f64> {
+        match self {
+            Self::Provider(_) => None,
+            Self::Local { spec, .. } => spec.search_min,
+        }
+    }
+
+    /// The vector of a search.
+    pub async fn query(&self, text: &str) -> std::result::Result<Option<Vec<f32>>, String> {
+        let mut v = self
+            .embed(&[text.to_string()], homy_models::embed::TextRole::Query)
+            .await?;
+        Ok(v.pop())
+    }
+
+    /// The vectors of texts to find.
+    pub async fn passages(&self, texts: &[String]) -> std::result::Result<Vec<Vec<f32>>, String> {
+        self.embed(texts, homy_models::embed::TextRole::Passage)
+            .await
+    }
+
+    async fn embed(
+        &self,
+        texts: &[String],
+        role: homy_models::embed::TextRole,
+    ) -> std::result::Result<Vec<Vec<f32>>, String> {
+        match self {
+            Self::Provider(e) => e.embed(texts).await.map_err(|e| e.to_string()),
+            Self::Local { models, spec, .. } => models
+                .runtime
+                .embed_texts(spec, texts, role)
+                .await
+                .map_err(|e| e.to_string()),
+        }
+    }
+}
+
 /// The household's embedder for document search; `None` keeps search text-only.
-pub async fn embedder(
+pub async fn embedder<'a>(
     db: &PgPool,
     household_id: Uuid,
     d: &AiDefaults,
-) -> Result<Option<Arc<dyn Embedder>>> {
+    models: &'a Models,
+) -> Result<Option<TextEmbedder<'a>>> {
     Ok(
-        match resolve(db, household_id, d, None, Capability::Embeddings).await? {
-            Resolved::Provider(c) => c.embedder(),
-            _ => None,
+        match resolve(db, household_id, d, Some(models), Capability::Embeddings).await? {
+            Resolved::Provider(c) => c.embedder().map(TextEmbedder::Provider),
+            Resolved::Local(id) => models.ready(&id).map(|spec| TextEmbedder::Local {
+                models,
+                spec,
+                name: spec.vectors(),
+            }),
+            Resolved::Off | Resolved::Simple => None,
         },
     )
 }

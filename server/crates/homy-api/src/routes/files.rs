@@ -597,7 +597,7 @@ async fn files_search(
 ) -> Result<Json<FilesSearchResults>> {
     let v = a.viewer();
     Ok(Json(
-        files_find::search(&ctx(&s, &a, &v), &s.config.ai, q).await?,
+        files_find::search(&ctx(&s, &a, &v), &s.config.ai, &s.models, q).await?,
     ))
 }
 

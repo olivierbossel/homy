@@ -95,8 +95,8 @@ household owner or an admin chooses where each is done: without AI, on this serv
 | Faces | – | InsightFace (default) | never online |
 | Photo descriptions | place, date, people (default) | Ollama | OpenAI |
 | Text in scans | text already in PDFs | PaddleOCR (default) | Claude |
-| Reading bills and documents | Swiss QR-bills (default) | Ollama | Claude |
-| Document search | words (default) | Ollama | OpenAI |
+| Reading bills and documents | Swiss QR-bills, simple rules (default) | Ollama | Claude |
+| Document search | words | Multilingual E5 (default) | OpenAI |
 | Sorting transactions | rules, known shops (default) | Ollama | Claude |
 | Assistant | – | Ollama | Claude |
 
@@ -118,10 +118,10 @@ household owner or an admin chooses where each is done: without AI, on this serv
   Photos are not sent to it unless a household chooses so.
 - **Models on this server**: open models that run on the server's CPU with ONNX Runtime, so files
   read with them never leave it. At its first start the server downloads the ones households use
-  by default, about 135 MB in `$HOMY_DATA_DIR/models`: TinyCLIP for photo search, tags and
-  documents among photos (24 MB), InsightFace buffalo_s for faces (16 MB) and PaddleOCR to read
-  scans (96 MB, Latin script: French, German, Italian, English…). Until they are there, photo
-  features work the simple way, and the server keeps trying if it has no internet. Set
+  by default, about 270 MB in `$HOMY_DATA_DIR/models`: TinyCLIP for photo search, tags and
+  documents among photos (24 MB), InsightFace buffalo_s for faces (16 MB), PaddleOCR to read
+  scans (96 MB, Latin script: French, German, Italian, English…) and Multilingual E5 small to search
+  documents by meaning (135 MB). Until they are there, these features work the simple way, and the server keeps trying if it has no internet. Set
   `HOMY_MODEL_AUTO_DOWNLOAD=off` to download nothing by itself. An installation admin downloads
   larger ones (CLIP, 606 MB; InsightFace buffalo_l, 191 MB) and deletes any of them in
   **Installation → Models**; a deleted default stays deleted. The InsightFace models are licensed
@@ -132,9 +132,14 @@ household owner or an admin chooses where each is done: without AI, on this serv
   images with `pdftoppm` (poppler-utils, in the Docker image). Set to an
   online service, that service transcribes them; without AI, the provider that reads documents gets
   the images itself.
+- **Reading bills and documents without AI**: a Swiss QR-bill in a photo is read exactly. For the rest,
+  simple rules (French and English) suggest what the document is, who sent it, the amount, the due
+  date and the IBAN. They are guesses: nothing is filed, paid or added until a member checks it.
 - **Searching documents**: each document's text is cut into passages of about 1,000 characters.
-  Search matches words in all of them and, with an embeddings provider, their meaning, and shows
-  the passage that matched. The assistant reads documents through the same passages and cites
+  Search matches words in all of them and their meaning, across languages ("rent" finds a
+  "contrat de bail"), and shows the passage that matched. When you choose another model to search
+  with, the documents are prepared again for it in the background; until then they are found by their
+  words. With an online service, that sends it the text of all your documents. The assistant reads documents through the same passages and cites
   them. Documents added before this version are cut into passages once, in the background,
   without any AI reading.
 - **Faces** are biometric data: Homy only analyses them with models on this server. The owner turns

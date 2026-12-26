@@ -167,6 +167,7 @@ export function modelServes(
     photo_vision: "image_search",
     faces: "faces",
     document_text: "ocr",
+    embeddings: "embeddings",
   };
   const n = need[capability];
   return n !== undefined && capabilities.includes(n);
@@ -323,8 +324,5 @@ export function suggestsProvider(
   state: Schemas["CapabilityState"],
 ): boolean {
   if (state.recommended?.kind === p.kind) return true;
-  return (
-    isLocalProvider(p) &&
-    ["document_reading", "embeddings", "sorting", "chat"].includes(state.capability)
-  );
+  return isLocalProvider(p) && ["document_reading", "sorting", "chat"].includes(state.capability);
 }
