@@ -1,6 +1,7 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { COLOR_NAMES, type Color } from "./colors";
 import { useMe } from "./hooks/households";
 import { keys } from "./hooks/keys";
 import { usePreferences } from "./hooks/members";
@@ -17,6 +18,44 @@ export type SpaceInfo = Schemas["SpaceInfo"];
 export type FormerSpace = Schemas["FormerSpace"];
 /** Who sees an item, from the viewer's side. */
 export type Ownership = "family" | "mine" | "shared" | "other";
+
+/** The icons a space may have, as the server names them. */
+export const SPACE_ICONS = [
+  "users",
+  "group",
+  "lock",
+  "home",
+  "heart",
+  "gift",
+  "baby",
+  "plane",
+  "briefcase",
+  "paw",
+  "book",
+  "star",
+] as const;
+export type SpaceIconName = (typeof SPACE_ICONS)[number];
+export type SpaceLook = { color: Color; icon: SpaceIconName };
+
+/** A space's color and icon, with sensible ones for a name this app doesn't know yet. */
+export function lookOf(space: Pick<SpaceInfo, "kind" | "color" | "icon"> | undefined): SpaceLook {
+  const kind = space?.kind ?? "family";
+  const known = SPACE_ICONS.find((i) => i === space?.icon);
+  return {
+    color: COLOR_NAMES.find((c) => c === space?.color) ?? "blue",
+    icon: known ?? (kind === "family" ? "users" : kind === "personal" ? "lock" : "group"),
+  };
+}
+
+/** Whether the member chooses the space's color and icon, which everyone then sees. */
+export function useCanStyleSpace(): (space: SpaceInfo) => boolean {
+  const me = useMe().data;
+  return (space) => {
+    if (space.kind === "family") return me?.role === "owner" || me?.role === "admin";
+    if (space.kind === "personal") return !!me && space.owner_user_id === me.user.id;
+    return space.role === "edit";
+  };
+}
 
 /** The member's default space from their preferences (Family when unset). */
 function usePreferredSpace(): Space {
@@ -87,6 +126,16 @@ export function useSpaceWord() {
   );
 }
 
+/** The space behind what forms name `mine`, `family` or an id. */
+export function useSpaceByWord(): (space: Space) => SpaceInfo | undefined {
+  const spaces = useSpaces().data;
+  const of = useSpaceOf();
+  return useCallback(
+    (word) => spaces?.find((s) => s.id === word || of(s.id).ownership === word),
+    [spaces, of],
+  );
+}
+
 /** Keep the items a filter shows (for endpoints that return every visible item). */
 export function inSpace<T extends { space_id: string }>(
   items: T[],
@@ -123,9 +172,11 @@ export function useShareItem() {
   );
 }
 
-export function useRenameSpace() {
-  return useSpacesMutation(async (api, { id, name }: { id: string; name: string }) =>
-    unwrap(await api.PATCH("/api/spaces/{id}", { params: { path: { id } }, body: { name } })),
+/** Rename a shared space, or change a space's color and icon. */
+export function useUpdateSpace() {
+  return useSpacesMutation(
+    async (api, { id, ...body }: { id: string; name?: string; color?: string; icon?: string }) =>
+      unwrap(await api.PATCH("/api/spaces/{id}", { params: { path: { id } }, body })),
   );
 }
 
@@ -293,6 +344,12 @@ export function useSpaceLens(onError?: (error: unknown) => void) {
     setFocus: (id: string | null) =>
       write({ hidden: id ? hidden.filter((h) => h !== id) : hidden, focus: id }),
     showAll: () => write({ hidden: [], focus }),
+    /** Show one space only, in every app. */
+    showOnly: (id: string) =>
+      write({
+        hidden: spaces.filter((s) => s.id !== id).map((s) => s.id),
+        focus: focus === id ? focus : null,
+      }),
   };
 }
 

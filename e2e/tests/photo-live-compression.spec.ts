@@ -57,7 +57,7 @@ test("compressing a Live Photo compresses its motion too, and it still plays", a
 
   const page = await signedIn(browser, owner);
   await page.goto("/photos");
-  const tile = page.getByRole("button", { name: /Live Photo$/ });
+  const tile = page.getByRole("button", { name: /Live Photo, Family/ });
   await expect(tile).toBeVisible();
   await tile.click({ button: "right" });
   await page.getByRole("menu").getByRole("menuitem", { name: "Compress" }).click();
@@ -71,7 +71,7 @@ test("compressing a Live Photo compresses its motion too, and it still plays", a
     .toBeGreaterThan(motion.length / 2);
 
   await page.reload();
-  await page.getByRole("button", { name: /Live Photo$/ }).click();
+  await page.getByRole("button", { name: /Live Photo, Family/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "Play the Live Photo" })).toBeEnabled({
     timeout: 20_000,

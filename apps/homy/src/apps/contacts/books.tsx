@@ -2,7 +2,7 @@ import {
   type AddressBook,
   AGENT_ACCESS,
   type AgentAccess,
-  type CalendarColor,
+  type Color,
   type Space,
   useAddressBooks,
   useCanManageFamilyBooks,
@@ -31,8 +31,9 @@ import {
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ColorDot, ColorPicker, colorStyle } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { SpacePicker } from "@/components/spaces";
+import { AddingTo, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -63,7 +64,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { CalendarDot, ColorPicker, calStyle } from "../calendar/calendars";
 
 /** May I change this book's settings (not just hide it)? */
 export function useCanEditBook(b: AddressBook | null | undefined): boolean {
@@ -200,7 +200,7 @@ function BookRow({
             className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
           >
             <span
-              style={calStyle(b.color)}
+              style={colorStyle(b.color)}
               aria-hidden
               className={cn(
                 "grid size-4 shrink-0 place-items-center rounded-[5px] ring-[1.5px] ring-(--cal-ink) ring-inset",
@@ -307,7 +307,7 @@ function NewBookDialog({ open, onClose }: { open: boolean; onClose: () => void }
   const manager = useCanManageFamilyBooks();
   const create = useCreateAddressBook();
   const [name, setName] = useState("");
-  const [color, setColor] = useState<CalendarColor>("blue");
+  const [color, setColor] = useState<Color>("blue");
   const [space, setSpace] = useState<Space>(manager ? "family" : "mine");
   const [access, setAccess] = useState<AgentAccess>("read");
 
@@ -409,7 +409,7 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="px-6 pt-6">
           <SheetTitle className="flex items-center gap-2 pr-8 text-xl font-medium">
-            {b && <CalendarDot color={b.color} className="size-3" />}
+            {b && <ColorDot color={b.color} className="size-3" />}
             {b?.name}
           </SheetTitle>
           <SheetDescription>
@@ -455,6 +455,7 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
             )}
             {canEdit && manager && !b.is_default && (
               <SpacePicker
+                existing
                 value={spaceWord(b.space_id)}
                 onChange={(space) => save({ id: b.id, space })}
               />
@@ -536,7 +537,7 @@ export function BookPicker({
                   <SelectLabel>{t(`contacts.books.${g.key}`)}</SelectLabel>
                   {g.list.map((b) => (
                     <SelectItem key={b.id} value={b.id}>
-                      <CalendarDot color={b.color} />
+                      <ColorDot color={b.color} />
                       {b.name}
                     </SelectItem>
                   ))}
@@ -545,6 +546,7 @@ export function BookPicker({
           )}
         </SelectContent>
       </Select>
+      <AddingTo space={books.find((b) => b.id === value)?.space_id ?? ""} />
     </div>
   );
 }

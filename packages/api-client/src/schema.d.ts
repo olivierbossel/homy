@@ -4970,8 +4970,11 @@ export interface paths {
         delete: operations["delete_space"];
         options?: never;
         head?: never;
-        /** Rename a shared space. */
-        patch: operations["rename_space"];
+        /**
+         * Rename a shared space, or change the color and icon everyone sees on a space: the editors of a
+         *     shared space, the member for their own, the owner and admins for Family.
+         */
+        patch: operations["update_space"];
         trace?: never;
     };
     "/api/spaces/{id}/members/{user_id}": {
@@ -9046,6 +9049,10 @@ export interface components {
             transaction_id?: string | null;
         };
         NewSpace: {
+            /** @description Its color; one few spaces of the household have when left out. */
+            color?: string | null;
+            /** @description Its icon; `group` when left out. */
+            icon?: string | null;
             /** @description The other members and their role; the caller is always in, with `edit`. */
             members: components["schemas"]["NewSpaceMember"][];
             name: string;
@@ -9751,9 +9758,6 @@ export interface components {
             relay_url?: string | null;
             tunnel_enabled: boolean;
         };
-        RenameSpace: {
-            name: string;
-        };
         RenameTag: {
             /** @description The new name; an existing tag's name merges the two. */
             name: string;
@@ -10166,6 +10170,18 @@ export interface components {
         Source: "default" | "provider" | "local" | "simple" | "off";
         /** @description `mine`, `family`, or a space id */
         Space: string;
+        /** @description What changes in a space; what is left out stays. */
+        SpaceChanges: {
+            /** @description `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red` or `pink`. */
+            color?: string | null;
+            /**
+             * @description `users`, `group`, `lock`, `home`, `heart`, `gift`, `baby`, `plane`, `briefcase`, `paw`,
+             *     `book` or `star`.
+             */
+            icon?: string | null;
+            /** @description Shared spaces only. */
+            name?: string | null;
+        };
         SpaceFor: {
             /**
              * @description The other members; the caller is always in. None means the caller's own space; everyone
@@ -10175,6 +10191,10 @@ export interface components {
         };
         /** @description A space as members see it. */
         SpaceInfo: {
+            /** @description Its color, the same for everyone: a name of the shared palette (`blue`, `violet`…). */
+            color: string;
+            /** @description Its icon, the same for everyone: `users`, `group`, `lock`, `home`… */
+            icon: string;
             /** Format: uuid */
             id: string;
             /**
@@ -10590,6 +10610,11 @@ export interface components {
             folders: components["schemas"]["TreeFolder"][];
             kind?: null | components["schemas"]["FolderKind"];
             path: string;
+            /**
+             * Format: uuid
+             * @description The space the folder is or is in (`null` for the top).
+             */
+            space_id?: string | null;
             /** Format: int64 */
             total_bytes: number;
             /** Format: int64 */
@@ -10638,6 +10663,11 @@ export interface components {
             modified_at?: string | null;
             name: string;
             path: string;
+            /**
+             * Format: uuid
+             * @description The space it is or is in; `null` for the folder that holds the shared spaces.
+             */
+            space_id?: string | null;
             /** @description Where its files are: storage names, `null` for the Homy server. */
             storages: (string | null)[];
         };
@@ -20765,7 +20795,7 @@ export interface operations {
             };
         };
     };
-    rename_space: {
+    update_space: {
         parameters: {
             query?: never;
             header?: never;
@@ -20776,7 +20806,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RenameSpace"];
+                "application/json": components["schemas"]["SpaceChanges"];
             };
         };
         responses: {
@@ -20787,6 +20817,18 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SpaceInfo"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {

@@ -17,7 +17,7 @@ export interface ModuleDef {
  * How an app shows what is in several spaces (Family, Mine, shared spaces). Which spaces show is
  * the member's one space lens (`SpaceLens`, under the household switcher): apps have no space
  * selector of their own.
- * - `merged`: independent items, all in one view, each with its badge (`PrivateMark`): every
+ * - `merged`: independent items, all in one view, each with its badge (`SpaceMark`): every
  *   space the lens shows (the server leaves hidden ones out), with `HiddenSpacesNote` above.
  * - `scoped`: totals that only make sense for one space (a budget, net worth): the lens's focus
  *   space (`useViewSpace`), named by a `FocusChip` that opens the lens.

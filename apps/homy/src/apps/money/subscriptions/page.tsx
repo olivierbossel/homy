@@ -28,7 +28,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu } from "@/components/item-menu";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { PrivateMark, SpacePicker, useShareAction } from "@/components/spaces";
+import { SpaceMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -174,6 +174,12 @@ export function SubscriptionsPage() {
                     name: s.name,
                     spaceId: s.space_id,
                   }),
+                  share.space({
+                    kind: "subscription",
+                    id: s.id,
+                    name: s.name,
+                    spaceId: s.space_id,
+                  }),
                 ]}
               >
                 <li>
@@ -221,7 +227,7 @@ function SubscriptionRow({ sub, onOpen }: { sub: Subscription; onOpen: () => voi
           )}
         >
           {sub.name}
-          <PrivateMark spaceId={sub.space_id} className="ml-1.5 align-middle" />
+          <SpaceMark still spaceId={sub.space_id} className="ml-1.5 align-middle" />
         </span>
         <span className="mt-0.5 flex flex-wrap gap-x-2 text-sm text-muted-foreground">
           <span>{status}</span>

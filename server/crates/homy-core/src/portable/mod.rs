@@ -104,6 +104,11 @@ pub struct ManifestSpace {
     /// `family`, `personal` or `shared`.
     pub kind: String,
     pub name: Option<String>,
+    /// Its color and icon; archives made before spaces had them carry none.
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 fn dir(storage: &Stores, kind: &str) -> PathBuf {
@@ -346,4 +351,18 @@ pub async fn imports(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<V
     .bind(user_id)
     .fetch_all(db)
     .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_archive_from_before_space_looks_still_reads() {
+        let s: ManifestSpace = serde_json::from_value(serde_json::json!({
+            "id": Uuid::nil(), "kind": "shared", "name": "Parents"
+        }))
+        .unwrap();
+        assert!(s.color.is_none() && s.icon.is_none());
+    }
 }

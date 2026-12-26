@@ -3,6 +3,7 @@
 use super::tables::{Fixed, Pick, TABLES, Table};
 use super::{FORMAT, Manifest, import_path};
 use crate::error::{Error, Result};
+use crate::palette::{check_color, check_space_icon};
 use crate::storage::Stores;
 use async_zip::tokio::read::fs::ZipFileReader;
 use serde_json::{Map, Value, json};
@@ -222,15 +223,20 @@ async fn apply(
                 .name
                 .clone()
                 .unwrap_or_else(|| manifest.member.name.clone());
+            // A look this server doesn't know is dropped: the space gets a default one.
+            let color = s.color.as_deref().and_then(|c| check_color(c).ok());
+            let icon = s.icon.as_deref().and_then(|i| check_space_icon(i).ok());
             let mut tx = db.begin().await?;
             sqlx::query(
-                "INSERT INTO spaces (id, household_id, kind, name, created_by)
-                 VALUES ($1, $2, 'shared', $3, $4)",
+                "INSERT INTO spaces (id, household_id, kind, name, created_by, color, icon)
+                 VALUES ($1, $2, 'shared', $3, $4, $5, $6)",
             )
             .bind(id)
             .bind(household_id)
             .bind(&name)
             .bind(user_id)
+            .bind(color)
+            .bind(icon)
             .execute(&mut *tx)
             .await?;
             sqlx::query(

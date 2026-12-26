@@ -7,6 +7,7 @@
 //! not exist.
 
 use crate::auth::AuthContext;
+use crate::palette::{check_color, check_space_icon};
 use crate::{Error, Result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sqlx::PgPool;
@@ -681,6 +682,10 @@ pub struct SpaceInfo {
     pub kind: String,
     /// Shared spaces only.
     pub name: Option<String>,
+    /// Its color, the same for everyone: a name of the shared palette (`blue`, `violet`…).
+    pub color: String,
+    /// Its icon, the same for everyone: `users`, `group`, `lock`, `home`…
+    pub icon: String,
     /// Personal spaces: whose.
     pub owner_user_id: Option<Uuid>,
     /// Shared spaces: who is in it.
@@ -731,8 +736,9 @@ async fn item_count(db: &PgPool, space: Uuid) -> Result<i64> {
 
 /// The spaces the viewer sees.
 pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
-    let rows: Vec<(Uuid, String, Option<String>, Option<Uuid>)> = sqlx::query_as(&format!(
-        "SELECT id, kind, name, owner_user_id FROM spaces
+    type Row = (Uuid, String, Option<String>, String, String, Option<Uuid>);
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT id, kind, name, color, icon, owner_user_id FROM spaces
          WHERE household_id = $1 AND archived_at IS NULL AND {}
          ORDER BY CASE kind WHEN 'family' THEN 0 WHEN 'personal' THEN 1 ELSE 2 END,
                   lower(name), created_at",
@@ -743,7 +749,7 @@ pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
     .fetch_all(db)
     .await?;
     let mut out = Vec::with_capacity(rows.len());
-    for (id, kind, name, owner_user_id) in rows {
+    for (id, kind, name, color, icon, owner_user_id) in rows {
         let members: Vec<(Uuid, String, String)> = sqlx::query_as(
             "SELECT m.user_id, u.name, m.role FROM space_members m JOIN users u ON u.id = m.user_id
              WHERE m.space_id = $1 ORDER BY lower(u.name)",
@@ -755,6 +761,8 @@ pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
             id,
             kind,
             name,
+            color,
+            icon,
             owner_user_id,
             members: members
                 .into_iter()
@@ -890,18 +898,71 @@ async fn shared(db: &PgPool, viewer: &Viewer, id: Uuid) -> Result<()> {
     }
 }
 
-pub async fn rename(db: &PgPool, viewer: &Viewer, id: Uuid, name: &str) -> Result<SpaceInfo> {
-    shared(db, viewer, id).await?;
+/// What changes in a space; what is left out stays.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+pub struct SpaceChanges {
+    /// Shared spaces only.
+    pub name: Option<String>,
+    /// `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red` or `pink`.
+    pub color: Option<String>,
+    /// `users`, `group`, `lock`, `home`, `heart`, `gift`, `baby`, `plane`, `briefcase`, `paw`,
+    /// `book` or `star`.
+    pub icon: Option<String>,
+}
+
+/// Rename a shared space, or change a space's color and icon. Everyone sees the same look, so it
+/// is chosen by the editors of a shared space, the member for their own space, and a `manager`
+/// (the owner or an admin) for the Family space.
+pub async fn update(
+    db: &PgPool,
+    viewer: &Viewer,
+    manager: bool,
+    id: Uuid,
+    changes: SpaceChanges,
+) -> Result<SpaceInfo> {
+    let name = match changes.name.as_deref() {
+        Some(name) => {
+            shared(db, viewer, id).await?;
+            Some(check_name(name)?)
+        }
+        None => None,
+    };
+    let color = changes.color.as_deref().map(check_color).transpose()?;
+    let icon = changes.icon.as_deref().map(check_space_icon).transpose()?;
+    if color.is_some() || icon.is_some() {
+        let space = get(db, viewer, id).await?;
+        let allowed = match space.kind.as_str() {
+            "family" => manager,
+            "personal" => space.owner_user_id.is_some() && space.owner_user_id == viewer.user_id,
+            _ => viewer.can_edit(id),
+        };
+        if !allowed {
+            return Err(Error::Forbidden(
+                "only those who manage a space choose its color and icon".into(),
+            ));
+        }
+    }
+    sqlx::query(
+        "UPDATE spaces SET name = coalesce($3, name), color = coalesce($4, color),
+                icon = coalesce($5, icon)
+         WHERE id = $1 AND household_id = $2",
+    )
+    .bind(id)
+    .bind(viewer.household_id)
+    .bind(name)
+    .bind(color)
+    .bind(icon)
+    .execute(db)
+    .await?;
+    get(db, viewer, id).await
+}
+
+fn check_name(name: &str) -> Result<&str> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 80 {
         return Err(Error::validation("a name has 1 to 80 characters"));
     }
-    sqlx::query("UPDATE spaces SET name = $2 WHERE id = $1")
-        .bind(id)
-        .bind(name)
-        .execute(db)
-        .await?;
-    get(db, viewer, id).await
+    Ok(name)
 }
 
 /// Add a member, or change their role (`edit` or `read`). Editors only.
@@ -1333,14 +1394,15 @@ pub async fn create(
     viewer: &Viewer,
     name: &str,
     members: &[NewSpaceMember],
+    color: Option<&str>,
+    icon: Option<&str>,
 ) -> Result<SpaceInfo> {
     let me = viewer
         .user_id
         .ok_or_else(|| Error::validation("only members create spaces"))?;
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 80 {
-        return Err(Error::validation("a name has 1 to 80 characters"));
-    }
+    let name = check_name(name)?;
+    let color = color.map(check_color).transpose()?;
+    let icon = icon.map(check_space_icon).transpose()?;
     let all = household_users(db, viewer.household_id).await?;
     let mut rows: Vec<(Uuid, &str)> = vec![(me, "edit")];
     for m in members {
@@ -1361,12 +1423,14 @@ pub async fn create(
     }
     let mut tx = db.begin().await?;
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO spaces (household_id, kind, name, created_by)
-         VALUES ($1, 'shared', $2, $3) RETURNING id",
+        "INSERT INTO spaces (household_id, kind, name, created_by, color, icon)
+         VALUES ($1, 'shared', $2, $3, $4, $5) RETURNING id",
     )
     .bind(viewer.household_id)
     .bind(name)
     .bind(me)
+    .bind(color)
+    .bind(icon)
     .fetch_one(&mut *tx)
     .await?;
     for (user_id, role) in &rows {

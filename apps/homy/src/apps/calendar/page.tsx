@@ -32,6 +32,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Expand,
   Loader2,
   Lock,
   MapPin,
@@ -45,8 +46,10 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { colorStyle } from "@/components/color-picker";
+import { ItemMenu } from "@/components/item-menu";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { HiddenSpacesNote, PrivateMark } from "@/components/spaces";
+import { HiddenSpacesNote, SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -79,7 +82,7 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
-import { CalendarList, CalendarPicker, CalendarSettingsSheet, calStyle } from "./calendars";
+import { CalendarList, CalendarPicker, CalendarSettingsSheet } from "./calendars";
 import { RemindersField } from "./reminders";
 import {
   AnswerButtons,
@@ -420,7 +423,7 @@ function DayCell({
           {items.slice(0, 4).map((o) => (
             <span
               key={o.id}
-              style={calStyle(o.color)}
+              style={colorStyle(o.color)}
               className={cn(
                 "size-1.5 rounded-full",
                 o.kind === "event" && own(o.space_id) !== "family"
@@ -439,7 +442,7 @@ function DayCell({
         {shown.map((o) => (
           <span
             key={o.id}
-            style={calStyle(o.color)}
+            style={colorStyle(o.color)}
             className={cn(
               "flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
               o.kind !== "event"
@@ -473,6 +476,7 @@ function DayCell({
 
 export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => void }) {
   const { t, i18n } = useTranslation();
+  const card = useSpaceCard();
   const when = o.all_day
     ? t("calendar.allDay")
     : `${timeOf(o.starts_at, i18n.language)} – ${timeOf(o.ends_at, i18n.language)}`;
@@ -493,12 +497,12 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
           {o.kind === "event" && (
             <span
               aria-hidden
-              style={calStyle(o.color)}
+              style={colorStyle(o.color)}
               className="size-2.5 shrink-0 rounded-full bg-(--cal-ink)"
             />
           )}
           <span className="truncate">{o.title}</span>
-          <PrivateMark spaceId={o.space_id} />
+          <SpaceMark still spaceId={o.space_id} />
           {o.recurring && o.kind === "event" && (
             <RepeatIcon
               className="size-3.5 shrink-0 text-muted-foreground"
@@ -534,12 +538,24 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
     </>
   );
   const cls = "flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left";
-  return onOpen ? (
-    <button type="button" onClick={onOpen} className={cn(cls, "transition hover:bg-accent")}>
-      {body}
-    </button>
-  ) : (
-    <div className={cls}>{body}</div>
+  return (
+    <>
+      <ItemMenu
+        actions={[
+          !!onOpen && { label: t("itemMenu.open"), icon: Expand, onSelect: onOpen },
+          card.action(o.space_id),
+        ]}
+      >
+        {onOpen ? (
+          <button type="button" onClick={onOpen} className={cn(cls, "transition hover:bg-accent")}>
+            {body}
+          </button>
+        ) : (
+          <div className={cls}>{body}</div>
+        )}
+      </ItemMenu>
+      {card.dialog}
+    </>
   );
 }
 

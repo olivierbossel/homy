@@ -39,7 +39,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { canPreview, FilePreview } from "@/components/file-preview";
 import { ItemMenu } from "@/components/item-menu";
-import { PrivateMark, SpacePicker, useShareAction } from "@/components/spaces";
+import { SpaceMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -226,6 +226,12 @@ export function InvoicesPage() {
                       name: inv.payee,
                       spaceId: inv.space_id,
                     }),
+                    share.space({
+                      kind: "invoice",
+                      id: inv.id,
+                      name: inv.payee,
+                      spaceId: inv.space_id,
+                    }),
                   ]}
                 >
                   <li className="flex items-center gap-2 pr-3 sm:pr-4">
@@ -235,15 +241,17 @@ export function InvoicesPage() {
                       className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 sm:px-5"
                     >
                       <span className="min-w-0 flex-1">
-                        <span
-                          className={cn(
-                            "block truncate font-medium",
-                            inv.status === "cancelled" && "text-muted-foreground line-through",
-                          )}
-                        >
-                          {inv.payee}
+                        <span className="flex items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "truncate font-medium",
+                              inv.status === "cancelled" && "text-muted-foreground line-through",
+                            )}
+                          >
+                            {inv.payee}
+                          </span>
+                          <SpaceMark still spaceId={inv.space_id} />
                         </span>
-                        <PrivateMark spaceId={inv.space_id} />
                         <span className={cn("mt-0.5 block text-sm", toneClass[due.tone])}>
                           {due.text}
                         </span>

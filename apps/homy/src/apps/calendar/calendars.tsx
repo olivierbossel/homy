@@ -1,11 +1,9 @@
 import {
   AGENT_ACCESS,
   type AgentAccess,
-  CALENDAR_COLORS,
   type Calendar,
   type CalendarAccount,
-  type CalendarColor,
-  calendarHue,
+  type Color,
   type Space,
   useAddIcsCalendar,
   useCalendarAccounts,
@@ -35,11 +33,12 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { type CSSProperties, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ColorDot, ColorPicker, colorStyle } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { SpaceHint, SpacePicker } from "@/components/spaces";
+import { AddingTo, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -72,25 +71,6 @@ import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { AccountPicker, ExternalSection, IcsFields, RemotePicker } from "./external";
 import { RemindersField } from "./reminders";
-
-/** CSS variables `--cal-bg` and `--cal-ink` for a calendar color, themed by `--cal-*` tokens. */
-export function calStyle(color: string | null | undefined): CSSProperties {
-  const h = calendarHue(color);
-  return {
-    "--cal-bg": `oklch(var(--cal-bg-l) var(--cal-bg-c) ${h})`,
-    "--cal-ink": `oklch(var(--cal-ink-l) var(--cal-ink-c) ${h})`,
-  } as CSSProperties;
-}
-
-export function CalendarDot({ color, className }: { color: string; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      style={calStyle(color)}
-      className={cn("size-2.5 shrink-0 rounded-full bg-(--cal-ink)", className)}
-    />
-  );
-}
 
 /** May I change this calendar's settings (not just hide it)? */
 function useCanEdit(c: Calendar): boolean {
@@ -251,7 +231,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
             className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
           >
             <span
-              style={calStyle(c.color)}
+              style={colorStyle(c.color)}
               aria-hidden
               className={cn(
                 "grid size-4 shrink-0 place-items-center rounded-[5px] ring-[1.5px] ring-(--cal-ink) ring-inset",
@@ -325,37 +305,6 @@ function DeleteCalendarDialog({ c, onClose }: { c: Calendar | null; onClose: () 
 
 // ---------------------------------------------------------------- fields
 
-export function ColorPicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (c: CalendarColor) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-2 text-sm font-medium">{t("calendar.calendars.color")}</legend>
-      <div className="flex flex-wrap gap-2">
-        {(Object.keys(CALENDAR_COLORS) as CalendarColor[]).map((k) => (
-          <button
-            key={k}
-            type="button"
-            style={calStyle(k)}
-            aria-pressed={value === k}
-            aria-label={t(`calendar.calendars.colors.${k}`)}
-            onClick={() => onChange(k)}
-            className={cn(
-              "size-9 rounded-full bg-(--cal-ink) ring-offset-2 ring-offset-background transition",
-              value === k && "ring-2 ring-foreground",
-            )}
-          />
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
 function AccessPicker({
   value,
   onChange,
@@ -413,7 +362,7 @@ function NewCalendarDialog({
   const [account, setAccount] = useState<CalendarAccount | null>(null);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [color, setColor] = useState<CalendarColor>("blue");
+  const [color, setColor] = useState<Color>("blue");
   const [space, setSpace] = useState<Space>(manager ? "family" : "mine");
   const [access, setAccess] = useState<AgentAccess>("read");
 
@@ -564,7 +513,7 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="px-6 pt-6">
           <SheetTitle className="flex items-center gap-2 pr-8 text-xl font-medium">
-            {c && <CalendarDot color={c.color} className="size-3" />}
+            {c && <ColorDot color={c.color} className="size-3" />}
             {c?.name}
           </SheetTitle>
           <SheetDescription>
@@ -617,6 +566,7 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
             )}
             {canEdit && manager && !c.is_default && (
               <SpacePicker
+                existing
                 value={spaceWord(c.space_id)}
                 onChange={(space) => save({ id: c.id, space })}
               />
@@ -702,7 +652,7 @@ export function CalendarPicker({
                   <SelectLabel>{t(`calendar.calendars.${g.key}`)}</SelectLabel>
                   {g.list.map((c) => (
                     <SelectItem key={c.id} value={c.id}>
-                      <CalendarDot color={c.color} />
+                      <ColorDot color={c.color} />
                       {c.name}
                     </SelectItem>
                   ))}
@@ -711,9 +661,7 @@ export function CalendarPicker({
           )}
         </SelectContent>
       </Select>
-      <p className="text-xs text-muted-foreground">
-        <SpaceHint spaceId={cals.find((c) => c.id === value)?.space_id} />
-      </p>
+      <AddingTo space={cals.find((c) => c.id === value)?.space_id ?? ""} />
     </div>
   );
 }

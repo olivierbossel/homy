@@ -81,6 +81,6 @@ test("a Family event is in every member's calendar", async ({ browser }) => {
   await cell.click();
   const row = anaPage.getByRole("button", { name: /Grandma's birthday dinner/ });
   await expect(row).toBeVisible();
-  // Family items carry no private lock.
-  await expect(row.getByRole("img", { name: /Private/ })).toHaveCount(0);
+  // It wears the Family badge.
+  await expect(row.getByRole("img", { name: /^Family · Everyone/ })).toBeVisible();
 });

@@ -1,7 +1,7 @@
 import {
   type Calendar,
   type CalendarAccount,
-  type CalendarColor,
+  type Color,
   formatDate,
   type OAuthProvider,
   oauthDoneUrl,
@@ -19,6 +19,7 @@ import { AlertCircle, Check, Link2, Loader2, LogIn, Plus, RefreshCw } from "luci
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ColorDot } from "@/components/color-picker";
 import { SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -26,7 +27,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
-import { CalendarDot } from "./calendars";
 
 function useServer(): string {
   return useSession((s) => s.serverUrl) || window.location.origin;
@@ -193,7 +193,7 @@ export function RemotePicker({
               className="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-accent"
               data-testid="remote-calendar"
             >
-              <CalendarDot color={r.color} />
+              <ColorDot color={r.color} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{r.name}</span>
                 {!r.writable && (
@@ -220,7 +220,7 @@ export function RemotePicker({
                       {
                         accountId: account.id,
                         remote_id: r.remote_id,
-                        color: r.color as CalendarColor,
+                        color: r.color as Color,
                         space,
                       },
                       {

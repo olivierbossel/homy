@@ -25,7 +25,7 @@ test("a gift list shared by Mom and Léa stays hidden from Dad", async ({ browse
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(momPage.getByText("Now visible to Léa")).toBeVisible();
   await expect(
-    momPage.getByRole("img", { name: "Shared with Léa Keller, Nora Keller" }),
+    momPage.getByRole("img", { name: "Léa & Nora · Shared with Léa Keller, Nora Keller" }),
   ).toBeVisible();
 
   // Léa sees it and adds an idea; Dad doesn't know it exists.
@@ -70,7 +70,7 @@ test("a shared space is renamed and made read-only for one person", async ({ bro
   const momPage = await signedIn(browser, mom);
   await momPage.goto("/settings/spaces");
   const card = momPage.getByRole("listitem").filter({ hasText: "1 item" }).first();
-  await card.getByRole("button", { name: /Léa/ }).first().click();
+  await card.getByRole("button", { name: /^Léa/ }).first().click();
   await momPage.getByRole("menuitem", { name: "Rename" }).click();
   await momPage.getByLabel("Name", { exact: true }).fill("Gift ideas");
   await momPage.getByRole("button", { name: "Save" }).click();
@@ -106,7 +106,7 @@ test("a private bill stays with its member", async ({ browser }) => {
   await sheet.getByRole("button", { name: "Mine" }).click();
   await sheet.getByRole("button", { name: "Add bill" }).click();
   await expect(page.getByText("Jeweller")).toBeVisible();
-  await expect(page.getByRole("img", { name: "Private" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Mine · Only you can see it." })).toBeVisible();
   const seen = (await api("GET", "/api/invoices", dad.token)).json;
   const items = seen.items ?? seen;
   expect(items.map((i: { payee: string }) => i.payee)).not.toContain("Jeweller");

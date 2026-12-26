@@ -1,7 +1,9 @@
 import {
   type FormerSpace,
+  lookOf,
   type SpaceInfo,
   useAdoptFormerSpace,
+  useCanStyleSpace,
   useDeleteSpace,
   useExportFormerSpace,
   useFormerSpaces,
@@ -9,12 +11,13 @@ import {
   useMembers,
   usePurgeFormerSpace,
   useRemoveSpaceMember,
-  useRenameSpace,
   useSetSpaceMember,
   useSpaces,
+  useUpdateSpace,
 } from "@homy/core";
 import {
   LogOut,
+  Palette,
   Pencil,
   Plus,
   Trash2,
@@ -22,7 +25,6 @@ import {
   UserMinus,
   UserPlus,
   Users,
-  UsersRound,
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,11 +35,13 @@ import {
   ItemMenu,
   ItemMenuButton,
 } from "@/components/item-menu";
-import { CreateSpaceDialog, spaceLabel } from "@/components/spaces";
+import { LookPicker, SpaceBadge } from "@/components/space-look";
+import { CreateSpaceDialog, spaceLabel, useAudience, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -54,28 +58,146 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { Section } from "./settings-ui";
 
-/** Settings → You → Shared spaces: the spaces I share with some members, and who is in them. */
+/** Settings → You → Spaces: every space I use with its look, and who is in the shared ones. */
 export function SpacesSettings() {
   const { t } = useTranslation();
-  const shared = (useSpaces().data ?? []).filter((s) => s.kind === "shared");
+  const all = useSpaces().data ?? [];
+  const shared = all.filter((s) => s.kind === "shared");
+  const me = useMe().data?.user.id;
+  // Family and my own space: only their look can change.
+  const basic = all.filter((s) => s.kind === "family" || s.owner_user_id === me);
   const [creating, setCreating] = useState(false);
   return (
     <Section title={t("spaces.title")} hint={t("spaces.settingsHint")}>
-      {shared.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("spaces.none")}</p>
-      ) : (
-        <ul className="grid gap-3">
-          {shared.map((s) => (
-            <SharedSpace key={s.id} space={s} />
-          ))}
-        </ul>
+      <ul className="grid gap-3">
+        {basic.map((s) => (
+          <BasicSpace key={s.id} space={s} />
+        ))}
+        {shared.map((s) => (
+          <SharedSpace key={s.id} space={s} />
+        ))}
+      </ul>
+      {shared.length === 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">{t("spaces.none")}</p>
       )}
-      <Button variant="outline" className="justify-self-start" onClick={() => setCreating(true)}>
+      <Button
+        variant="outline"
+        className="mt-3 justify-self-start"
+        onClick={() => setCreating(true)}
+      >
         <Plus aria-hidden />
         {t("spaces.newSpaceTitle")}
       </Button>
       {creating && <CreateSpaceDialog onClose={() => setCreating(false)} />}
     </Section>
+  );
+}
+
+/** The badge of a space, as a button that changes it for those who choose it. */
+function LookButton({
+  space,
+  name,
+  onClick,
+}: {
+  space: SpaceInfo;
+  name: string;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation();
+  const canStyle = useCanStyleSpace()(space);
+  if (!canStyle) return <SpaceBadge space={space} className="size-9" />;
+  const label = t("spaces.changeLookOf", { name });
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={t("spaces.changeLook")}
+      onClick={onClick}
+      className="rounded-full transition hover:opacity-85"
+    >
+      <SpaceBadge space={space} className="size-9" />
+    </button>
+  );
+}
+
+/** Family or my own space: its look, who sees it and what is in it. */
+function BasicSpace({ space }: { space: SpaceInfo }) {
+  const { t } = useTranslation();
+  const name = useSpaceName()(space);
+  const audience = useAudience()(space);
+  const canStyle = useCanStyleSpace()(space);
+  const [styling, setStyling] = useState(false);
+  const actions: ItemActions = [
+    canStyle && { label: t("spaces.changeLook"), icon: Palette, onSelect: () => setStyling(true) },
+  ];
+  return (
+    <ItemMenu actions={actions}>
+      <li className="flex items-center gap-3 rounded-2xl p-4 ring-1 ring-border">
+        <LookButton space={space} name={name} onClick={() => setStyling(true)} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">{name}</p>
+          <p className="text-sm text-muted-foreground">
+            {audience} · {t("spaces.items", { count: space.items })}
+          </p>
+        </div>
+        <ItemMenuButton actions={actions} label={name} />
+        {styling && <LookDialog space={space} name={name} onClose={() => setStyling(false)} />}
+      </li>
+    </ItemMenu>
+  );
+}
+
+/** Choose a space's color and icon. */
+function LookDialog({
+  space,
+  name,
+  onClose,
+}: {
+  space: SpaceInfo;
+  name: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const update = useUpdateSpace();
+  const [look, setLook] = useState(lookOf(space));
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            update.mutate(
+              { id: space.id, ...look },
+              {
+                onSuccess: () => {
+                  toast.success(t("spaces.lookSaved"));
+                  onClose();
+                },
+                onError: (err) => toast.error(errorMessage(err, t)),
+              },
+            );
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3">
+              <SpaceBadge look={look} className="size-9" />
+              <span className="min-w-0 truncate">{name}</span>
+            </DialogTitle>
+            <DialogDescription>{t("spaces.lookHint")}</DialogDescription>
+          </DialogHeader>
+          <LookPicker value={look} onChange={setLook} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("spaces.cancel")}
+            </Button>
+            <Button type="submit" disabled={update.isPending}>
+              {t("spaces.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -87,6 +209,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
   const removeMember = useRemoveSpaceMember();
   const del = useDeleteSpace();
   const [renaming, setRenaming] = useState(false);
+  const [styling, setStyling] = useState(false);
   const editor = space.role === "edit";
   const label = spaceLabel(space);
   const outside = everyone.filter((m) => !space.members.some((x) => x.user_id === m.user_id));
@@ -94,6 +217,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
 
   const actions: ItemActions = [
     editor && { label: t("spaces.rename"), icon: Pencil, onSelect: () => setRenaming(true) },
+    editor && { label: t("spaces.changeLook"), icon: Palette, onSelect: () => setStyling(true) },
     editor &&
       outside.length > 0 && {
         label: t("spaces.addMember"),
@@ -128,9 +252,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
     <ItemMenu actions={actions}>
       <li className="grid gap-3 rounded-2xl p-4 ring-1 ring-border">
         <div className="flex items-center gap-3">
-          <span className="tile size-9" aria-hidden>
-            <UsersRound className="size-4" />
-          </span>
+          <LookButton space={space} name={label} onClick={() => setStyling(true)} />
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{label}</p>
             <p className="text-sm text-muted-foreground">
@@ -189,6 +311,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
         {editor && space.items > 0 && (
           <p className="text-xs text-muted-foreground">{t("spaces.deleteEmptyOnly")}</p>
         )}
+        {styling && <LookDialog space={space} name={label} onClose={() => setStyling(false)} />}
         {renaming && <RenameDialog space={space} onClose={() => setRenaming(false)} />}
       </li>
     </ItemMenu>
@@ -197,7 +320,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
 
 function RenameDialog({ space, onClose }: { space: SpaceInfo; onClose: () => void }) {
   const { t } = useTranslation();
-  const rename = useRenameSpace();
+  const rename = useUpdateSpace();
   const [name, setName] = useState(space.name ?? "");
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

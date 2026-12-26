@@ -8,9 +8,9 @@
 //! (`manager`) create, change or delete Family books; members manage their own.
 
 pub use crate::calendar::calendars::AgentAccess;
-use crate::calendar::calendars::COLORS;
 use crate::error::{Error, Result};
 use crate::new_id;
+use crate::palette::check_color;
 use crate::spaces::{Space, Viewer};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -96,14 +96,6 @@ fn clean_name(n: &str) -> Result<String> {
         return Err(Error::validation("name is required"));
     }
     Ok(n.chars().take(100).collect())
-}
-
-fn check_color(c: &str) -> Result<&str> {
-    COLORS
-        .iter()
-        .find(|k| **k == c)
-        .copied()
-        .ok_or_else(|| Error::validation(format!("unknown color: {c}")))
 }
 
 const COLUMNS: &str = "b.id, b.name, b.color, b.space_id, b.source, b.agent_access, b.is_default, \
@@ -354,7 +346,6 @@ mod tests {
 
     #[test]
     fn checks() {
-        assert!(check_color("teal").is_ok() && check_color("chartreuse").is_err());
         assert!(clean_name("  ").is_err());
         assert_eq!(clean_name(" Work ").unwrap(), "Work");
     }

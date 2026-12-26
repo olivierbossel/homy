@@ -188,6 +188,8 @@ pub struct TreeFolder {
     pub name: String,
     pub path: String,
     pub kind: FolderKind,
+    /// The space it is or is in; `null` for the folder that holds the shared spaces.
+    pub space_id: Option<Uuid>,
     /// The viewer may put things in it, rename, move or delete it.
     pub can_edit: bool,
     /// The newest change to it or a file in it; `null` for an empty space or app folder.
@@ -226,6 +228,8 @@ pub struct Tree {
     pub path: String,
     /// What the folder itself is (`null` for the top).
     pub kind: Option<FolderKind>,
+    /// The space the folder is or is in (`null` for the top).
+    pub space_id: Option<Uuid>,
     /// The viewer may put things in this folder.
     pub can_edit: bool,
     pub folders: Vec<TreeFolder>,
@@ -800,6 +804,7 @@ impl Index {
             name: f.name().to_string(),
             path: f.path_string(),
             kind: f.place.kind(),
+            space_id: f.place.space(),
             can_edit: f.can_edit,
             modified_at: inside
                 .iter()
@@ -918,6 +923,7 @@ impl Index {
                 TreeFolder {
                     path: join(&name),
                     kind: f.place.kind(),
+                    space_id: f.place.space(),
                     can_edit: f.can_edit,
                     modified_at: a.and_then(|a| a.modified_at).max(f.modified_at),
                     files: a.map_or(0, |a| a.files),
@@ -968,6 +974,7 @@ impl Index {
         Ok(Tree {
             path: prefix,
             kind: here.map(|f| f.place.kind()),
+            space_id: here.and_then(|f| f.place.space()),
             can_edit: here.is_some_and(|f| f.can_edit && f.place.holds_files()),
             total_files: inside.len() as i64,
             total_bytes: inside.iter().map(|e| e.size).sum(),

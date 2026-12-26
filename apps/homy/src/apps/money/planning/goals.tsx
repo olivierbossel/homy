@@ -24,7 +24,7 @@ import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import {
   FocusChip,
-  PrivateMark,
+  SpaceMark,
   SpacePicker,
   useShareAction,
   useSpaceFilter,
@@ -122,6 +122,7 @@ function GoalRow({ goal: g, onEdit }: { goal: Goal; onEdit: () => void }) {
   const actions = [
     { label: t("planning.goals.edit"), icon: Pencil, onSelect: onEdit },
     share.action({ kind: "goal", id: g.id, name: g.name, spaceId: g.space_id }),
+    share.space({ kind: "goal", id: g.id, name: g.name, spaceId: g.space_id }),
     {
       label: t("planning.goals.delete"),
       icon: Trash2,
@@ -147,7 +148,7 @@ function GoalRow({ goal: g, onEdit }: { goal: Goal; onEdit: () => void }) {
               className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium"
             >
               <span className="truncate">{g.name}</span>
-              <PrivateMark spaceId={g.space_id} />
+              <SpaceMark still spaceId={g.space_id} />
             </button>
             <span className="text-sm text-muted-foreground">
               {g.percent >= 100 ? t("planning.goals.reached") : `${g.percent} %`}
@@ -380,9 +381,12 @@ function NetWorthCard() {
             <ul className="grid gap-1 text-sm">
               {nw.data?.accounts.map((a) => (
                 <li key={a.id} className="flex items-baseline gap-3">
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
-                    {a.name}
-                    <PrivateMark spaceId={a.space_id} />
+                  <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="truncate">{a.name}</span>
+                    <SpaceMark
+                      spaceId={a.space_id}
+                      item={{ kind: "account", id: a.id, name: a.name }}
+                    />
                   </span>
                   <span
                     className={cn(

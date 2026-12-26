@@ -13107,8 +13107,8 @@
         "tags": [
           "spaces"
         ],
-        "summary": "Rename a shared space.",
-        "operationId": "rename_space",
+        "summary": "Rename a shared space, or change the color and icon everyone sees on a space: the editors of a\nshared space, the member for their own, the owner and admins for Family.",
+        "operationId": "update_space",
         "parameters": [
           {
             "name": "id",
@@ -13124,7 +13124,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RenameSpace"
+                "$ref": "#/components/schemas/SpaceChanges"
               }
             }
           },
@@ -13140,6 +13140,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
           },
           "404": {
             "description": ""
@@ -24142,6 +24148,20 @@
           "members"
         ],
         "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its color; one few spaces of the household have when left out."
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its icon; `group` when left out."
+          },
           "members": {
             "type": "array",
             "items": {
@@ -25867,17 +25887,6 @@
           }
         }
       },
-      "RenameSpace": {
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
       "RenameTag": {
         "type": "object",
         "required": [
@@ -27030,6 +27039,33 @@
         "type": "string",
         "description": "`mine`, `family`, or a space id"
       },
+      "SpaceChanges": {
+        "type": "object",
+        "description": "What changes in a space; what is left out stays.",
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red` or `pink`."
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`users`, `group`, `lock`, `home`, `heart`, `gift`, `baby`, `plane`, `briefcase`, `paw`,\n`book` or `star`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shared spaces only."
+          }
+        }
+      },
       "SpaceFor": {
         "type": "object",
         "required": [
@@ -27052,11 +27088,21 @@
         "required": [
           "id",
           "kind",
+          "color",
+          "icon",
           "members",
           "role",
           "items"
         ],
         "properties": {
+          "color": {
+            "type": "string",
+            "description": "Its color, the same for everyone: a name of the shared palette (`blue`, `violet`…)."
+          },
+          "icon": {
+            "type": "string",
+            "description": "Its icon, the same for everyone: `users`, `group`, `lock`, `home`…"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -28183,6 +28229,14 @@
           "path": {
             "type": "string"
           },
+          "space_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The space the folder is or is in (`null` for the top)."
+          },
           "total_bytes": {
             "type": "integer",
             "format": "int64"
@@ -28308,6 +28362,14 @@
           },
           "path": {
             "type": "string"
+          },
+          "space_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The space it is or is in; `null` for the folder that holds the shared spaces."
           },
           "storages": {
             "type": "array",

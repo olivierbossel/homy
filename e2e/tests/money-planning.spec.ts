@@ -64,7 +64,7 @@ test("a savings goal follows its account, and net worth adds up the balances", a
   await expect(goal).toContainText("50 %");
 
   // Deleted from its context menu.
-  await goal.getByRole("button", { name: "Holidays", exact: true }).click({ button: "right" });
+  await goal.getByRole("button", { name: /^Holidays/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(page.getByText("Goal deleted")).toBeVisible();
 

@@ -1,4 +1,4 @@
-import { type FilesItem, filesType, useFilesThumb } from "@homy/core";
+import { type FilesItem, filesType, useFilesThumb, useSpaceOf } from "@homy/core";
 import {
   Archive,
   CalendarDays,
@@ -18,6 +18,7 @@ import {
 import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "@/components/file-preview";
+import { SpaceBadge } from "@/components/space-look";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICON: Record<ReturnType<typeof filesType>, LucideIcon> = {
@@ -100,10 +101,16 @@ export function ItemVisual({
   const thumb = useFilesThumb(wants && seen && item.type === "file" ? item.id : null);
   const url = useObjectUrl(thumb.data);
   const Icon = itemIcon(item);
+  // A space's folder wears the badge of the space.
+  const of = useSpaceOf();
+  const space =
+    item.type === "folder" && item.kind === "space" ? of(item.space_id).space : undefined;
   return (
     <span ref={ref} className={cn("grid place-items-center overflow-hidden", className)}>
       {url ? (
         <img src={url} alt="" draggable={false} className="size-full object-cover" />
+      ) : space ? (
+        <SpaceBadge space={space} className={cn("size-5", iconClassName)} />
       ) : (
         <Icon
           aria-hidden

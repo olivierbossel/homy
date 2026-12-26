@@ -35,10 +35,11 @@ import {
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ColorDot } from "@/components/color-picker";
+import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CalendarDot } from "../calendar/calendars";
 import { Avatar } from "./avatar";
 import { useLabelText } from "./editor";
 
@@ -124,9 +125,10 @@ export function ContactCard({
             </SheetDescription>
             {book && (
               <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <CalendarDot color={book.color} className="size-2" />
+                <ColorDot color={book.color} className="size-2" />
                 {book.name}
                 {book.read_only && ` · ${t("contacts.books.readOnly")}`}
+                <SpaceMark spaceId={book.space_id} name="always" className="ml-1" />
               </span>
             )}
           </div>

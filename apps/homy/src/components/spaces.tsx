@@ -1,14 +1,20 @@
 import {
+  COLOR_NAMES,
+  type Color,
+  lookOf,
   type Space,
   type SpaceInfo,
+  type SpaceLook,
   useCreateSpace,
   useMe,
   useMembers,
   useShareItem,
+  useSpaceByWord,
   useSpaceFor,
   useSpaceLens,
   useSpaceOf,
   useSpaces,
+  useSpaceWord,
   useViewSpace,
 } from "@homy/core";
 import { cn } from "cn";
@@ -16,19 +22,19 @@ import {
   ChevronDown,
   ChevronsUpDown,
   Clock,
+  Filter,
   Layers,
-  Lock,
   Plus,
   Share2,
   Star,
   UserRound,
-  Users,
   UsersRound,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
+import { LookPicker, SPACE_GLYPHS, SpaceBadge } from "@/components/space-look";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -55,6 +61,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -102,9 +115,20 @@ export function useSpaceLabel(): (space: Space) => string {
   };
 }
 
-function SpaceIcon({ space, className }: { space: SpaceInfo; className?: string }) {
-  const Icon = space.kind === "family" ? Users : space.kind === "shared" ? UsersRound : Lock;
-  return <Icon className={cn("size-4 shrink-0", className)} aria-hidden />;
+/** Who sees what is in a space, in a few words. */
+export function useAudience(): (space: SpaceInfo | undefined) => string {
+  const { t } = useTranslation();
+  const me = useMe().data;
+  const members = useMembers().data;
+  return (space) => {
+    if (!space || space.kind === "family") return t("spaces.familyHint");
+    if (space.kind === "shared")
+      return t("spaces.sharedWith", { names: space.members.map((m) => m.name).join(", ") });
+    if (space.owner_user_id === me?.user.id)
+      return t(me?.policy?.profile === "child" ? "spaces.mineChildHint" : "spaces.mineHint");
+    const name = members?.find((m) => m.user_id === space.owner_user_id)?.name;
+    return name ? t("spaces.privateOf", { name }) : t("spaces.private");
+  };
 }
 
 /** What the lens shows, in a few words: all spaces, the one space, or how many. */
@@ -160,7 +184,7 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
                 onCheckedChange={() => lens.toggle(s.id)}
                 className="gap-2"
               >
-                <SpaceIcon space={s} className="text-muted-foreground" />
+                <SpaceBadge space={s} />
                 <span className="min-w-0 flex-1 truncate">{name(s)}</span>
                 {s.id === focusId && (
                   <Star className="size-3.5 fill-current text-muted-foreground" aria-hidden />
@@ -183,7 +207,7 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
               <DropdownMenuRadioGroup value={focusId} onValueChange={(id) => lens.setFocus(id)}>
                 {lens.spaces.map((s) => (
                   <DropdownMenuRadioItem key={s.id} value={s.id} className="gap-2">
-                    <SpaceIcon space={s} className="text-muted-foreground" />
+                    <SpaceBadge space={s} />
                     <span className="truncate">{name(s)}</span>
                   </DropdownMenuRadioItem>
                 ))}
@@ -211,7 +235,7 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
  */
 export function SpaceLens() {
   const { t } = useTranslation();
-  const { spaces } = useSpaceLens();
+  const { spaces, shown } = useSpaceLens();
   const summary = useLensSummary();
   if (spaces.length < 2) return null;
   return (
@@ -221,7 +245,11 @@ export function SpaceLens() {
           aria-label={`${t("spaces.lens")}: ${summary}`}
           className="mt-2 flex h-10 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+          {shown.length === 1 ? (
+            <SpaceBadge space={shown[0]} className="size-4" />
+          ) : (
+            <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+          )}
           <span className="min-w-0 flex-1 truncate">{summary}</span>
           <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
         </DropdownMenuTrigger>
@@ -254,7 +282,7 @@ export function FocusChip({ className }: { className?: string }) {
             className,
           )}
         >
-          <Star className="size-3.5 shrink-0 fill-current text-muted-foreground" aria-hidden />
+          <SpaceBadge space={current} />
           <span className="truncate">{label}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </DropdownMenuTrigger>
@@ -295,49 +323,45 @@ export function useSpaceFilter<T extends { space_id: string }>(
   return { shown: items, note: <HiddenSpacesNote className={className} /> };
 }
 
-/** "Save to: Mine / Family" in create and upload forms, with who will see it. */
+/**
+ * "Save to: Mine / Family" in forms, each with its badge, and a line that says where the item goes
+ * and who will see it. `existing` for an item that is already somewhere (it isn't being added).
+ */
 export function SpacePicker({
   value,
   onChange,
   className,
+  existing = false,
 }: {
   value: Space;
   onChange: (v: Space) => void;
   className?: string;
+  existing?: boolean;
 }) {
   const { t } = useTranslation();
-  const child = useMe().data?.policy?.profile === "child";
+  const byWord = useSpaceByWord();
   const shared = useSharedSpaces().filter((sp) => sp.role === "edit");
-  const picked = shared.find((sp) => sp.id === value);
-  const hint = picked
-    ? t("spaces.sharedWith", { names: picked.members.map((m) => m.name).join(", ") })
-    : value === "family"
-      ? t("spaces.familyHint")
-      : t(child ? "spaces.mineChildHint" : "spaces.mineHint");
   return (
     <fieldset className={cn("grid gap-2", className)}>
       <legend className="mb-2 text-sm font-medium">{t("spaces.saveTo")}</legend>
       <div className="grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
-        {(["family", "mine"] as const).map((s) => {
-          const Icon = s === "family" ? Users : Lock;
-          return (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={value === s}
-              onClick={() => onChange(s)}
-              className={cn(
-                "flex h-9 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
-                value === s
-                  ? "bg-foreground text-background"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Icon className="size-3.5" aria-hidden />
-              {t(`spaces.${s}`)}
-            </button>
-          );
-        })}
+        {(["family", "mine"] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={value === s}
+            onClick={() => onChange(s)}
+            className={cn(
+              "flex h-9 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
+              value === s
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <SpaceBadge space={byWord(s)} look={byWord(s) ? undefined : FALLBACK[s]} />
+            {t(`spaces.${s}`)}
+          </button>
+        ))}
       </div>
       {shared.length > 0 && (
         <div className="flex flex-wrap gap-1">
@@ -348,88 +372,296 @@ export function SpacePicker({
               aria-pressed={value === sp.id}
               onClick={() => onChange(sp.id)}
               className={cn(
-                "flex h-8 max-w-full items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 ring-border transition-colors",
+                "flex h-8 max-w-full items-center gap-1.5 rounded-full pr-3 pl-1.5 text-xs font-medium ring-1 ring-border transition-colors",
                 value === sp.id
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <UsersRound className="size-3.5 shrink-0" aria-hidden />
+              <SpaceBadge space={sp} />
               <span className="truncate">{spaceLabel(sp)}</span>
             </button>
           ))}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">{hint}</p>
+      <AddingTo space={value} existing={existing} />
     </fieldset>
   );
 }
 
-/**
- * Who sees an item, when it isn't the whole Family: a lock on a private item (with the child's
- * name for a guardian), or the shared space's name. Renders nothing for Family items.
- */
-export function PrivateMark({
-  spaceId,
+/** Looks before the spaces are loaded. */
+const FALLBACK = {
+  family: { color: "blue", icon: "users" },
+  mine: { color: "violet", icon: "lock" },
+} as const;
+
+/** "Adding to ● Parents · Shared with Olivier, Léa": where a new item goes and who will see it. */
+export function AddingTo({
+  space,
+  existing = false,
   className,
 }: {
-  spaceId: string | null | undefined;
+  space: Space;
+  existing?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
-  const { ownership, space } = useSpaceOf()(spaceId);
-  const members = useMembers().data;
-  if (ownership === "family") return null;
-  if (ownership === "shared" && space) {
-    const names = space.members.map((m) => m.name).join(", ");
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            role="img"
-            aria-label={t("spaces.sharedWith", { names })}
-            className={cn(
-              "inline-flex min-w-0 shrink items-center gap-1 text-muted-foreground",
-              className,
-            )}
-          >
-            <UsersRound className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate text-xs">{spaceLabel(space)}</span>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{t("spaces.sharedWith", { names })}</TooltipContent>
-      </Tooltip>
-    );
-  }
-  const owner = space?.owner_user_id;
-  const name = ownership === "other" ? members?.find((m) => m.user_id === owner)?.name : undefined;
-  const label = name ? t("spaces.privateOf", { name }) : t("spaces.private");
+  const found = useSpaceByWord()(space);
+  const label = useSpaceLabel();
+  const audience = useAudience();
+  if (!found) return null;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          role="img"
-          aria-label={label}
-          className={cn("inline-flex shrink-0 items-center gap-1 text-muted-foreground", className)}
-        >
-          <Lock className="size-3.5" aria-hidden />
-          {name && <span className="text-xs">{name.split(" ")[0]}</span>}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <p
+      data-adding-to
+      className={cn(
+        "flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground",
+        className,
+      )}
+    >
+      {!existing && <span>{t("spaces.addingTo")} </span>}
+      <SpaceBadge space={found} className="size-4" />
+      <span>
+        <span className="font-medium text-foreground">{label(space)}</span> · {audience(found)}
+      </span>
+    </p>
   );
 }
 
-/** Who will see what goes into a space, in one line. */
-export function SpaceHint({ spaceId }: { spaceId: string | null | undefined }) {
+/**
+ * Where uploads of a page go, beside its Upload button: the reminder of `AddingTo` as a menu that
+ * picks another space the member can add to.
+ */
+export function AddingToMenu({
+  space,
+  onChange,
+  className,
+}: {
+  space: Space;
+  onChange: (space: Space) => void;
+  className?: string;
+}) {
   const { t } = useTranslation();
+  const spaces = useSpaces().data ?? [];
+  const word = useSpaceWord();
+  const of = useSpaceOf();
+  const found = useSpaceByWord()(space);
+  const name = useSpaceName();
+  const audience = useAudience();
+  const choices = spaces.filter((s) => s.role === "edit" && of(s.id).ownership !== "other");
+  if (!found) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        data-adding-to
+        aria-label={t("spaces.addingToChoose", { name: name(found) })}
+        className={cn(
+          "flex h-9 max-w-full items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          className,
+        )}
+      >
+        <span className="shrink-0">{t("spaces.addingTo")}</span>
+        <SpaceBadge space={found} />
+        <span className="truncate font-medium text-foreground">{name(found)}</span>
+        <span className="hidden truncate sm:inline">· {audience(found)}</span>
+        <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuRadioGroup value={found.id} onValueChange={(id) => onChange(word(id))}>
+          {choices.map((s) => (
+            <DropdownMenuRadioItem key={s.id} value={s.id} className="gap-2.5">
+              <SpaceBadge space={s} />
+              <span className="grid min-w-0">
+                <span className="truncate">{name(s)}</span>
+                <span className="truncate text-xs text-muted-foreground">{audience(s)}</span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+type ShareItem = { kind: ShareKind; id: string; name: string; spaceId: string };
+
+/** What the mark of a space opens: its name, who sees it, and what a member can do from there. */
+function SpaceCard({
+  space,
+  onShare,
+  onDone,
+}: {
+  space: SpaceInfo;
+  /** Open the share dialog of the item the mark is on, when the member may move it. */
+  onShare?: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const lens = useSpaceLens((e) => toast.error(errorMessage(e, t)));
+  const only = lens.shown.length === 1 && lens.shown[0]?.id === space.id;
+  return (
+    <div className="grid gap-1">
+      {lens.spaces.length > 1 && !lens.unavailable && (
+        <Button
+          variant="ghost"
+          className="h-10 justify-start"
+          onClick={() => {
+            if (only) lens.showAll();
+            else lens.showOnly(space.id);
+            onDone();
+          }}
+        >
+          {only ? <Layers /> : <Filter />}
+          {t(only ? "spaces.showAll" : "spaces.onlyThis")}
+        </Button>
+      )}
+      {onShare && space.role === "edit" && (
+        <Button
+          variant="ghost"
+          className="h-10 justify-start"
+          onClick={() => {
+            onDone();
+            onShare();
+          }}
+        >
+          <Share2 />
+          {t("spaces.moveOrShare")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The space an item is in: its badge, and its name when that says more than the badge (a shared
+ * space, a child's) or when asked for with `name="always"`. Its accessible name always gives the
+ * space and who sees it, so color is never the only sign.
+ *
+ * Inside a button or a link it is a picture (`still`), and the item's menu opens the card (see
+ * `useSpaceCard`); elsewhere it is a button that opens the card, with "Move or share…" when it is
+ * given the `item`.
+ */
+export function SpaceMark({
+  spaceId,
+  name: showName = "auto",
+  still = false,
+  item,
+  className,
+  badgeClassName,
+}: {
+  spaceId: string | null | undefined;
+  name?: "auto" | "always" | "never";
+  still?: boolean;
+  item?: Omit<ShareItem, "spaceId">;
+  className?: string;
+  badgeClassName?: string;
+}) {
   const { ownership, space } = useSpaceOf()(spaceId);
-  const child = useMe().data?.policy?.profile === "child";
-  if (ownership === "shared" && space)
-    return <>{t("spaces.sharedWith", { names: space.members.map((m) => m.name).join(", ") })}</>;
-  if (ownership === "family") return <>{t("spaces.familyHint")}</>;
-  return <>{t(child ? "spaces.mineChildHint" : "spaces.mineHint")}</>;
+  const nameOf = useSpaceName();
+  const audience = useAudience();
+  const [open, setOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  // Nothing to say while spaces load, or for a space the member no longer sees.
+  if (!space) return null;
+  const name = nameOf(space);
+  const label = `${name} · ${audience(space)}`;
+  const written =
+    showName === "always" ||
+    (showName === "auto" && (ownership === "shared" || ownership === "other"));
+  const body = (
+    <>
+      <SpaceBadge space={space} className={badgeClassName} />
+      {written && <span className="truncate text-xs">{name}</span>}
+    </>
+  );
+  const look = cn(
+    "inline-flex min-w-0 items-center gap-1.5 text-muted-foreground",
+    written ? "shrink" : "shrink-0",
+    className,
+  );
+  if (still)
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span role="img" aria-label={label} data-space-mark className={look}>
+            {body}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    );
+  return (
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          aria-label={label}
+          data-space-mark
+          className={cn(look, "-m-1.5 rounded-full p-1.5 transition-colors hover:bg-accent")}
+        >
+          {body}
+        </PopoverTrigger>
+        <PopoverContent align="start" aria-label={name} className="rounded-2xl p-3">
+          <div className="flex items-center gap-3 px-1">
+            <SpaceBadge space={space} className="size-9" />
+            <div className="min-w-0">
+              <PopoverTitle className="truncate">{name}</PopoverTitle>
+              <PopoverDescription className="text-xs">{audience(space)}</PopoverDescription>
+            </div>
+          </div>
+          <SpaceCard
+            space={space}
+            onShare={item && (() => setSharing(true))}
+            onDone={() => setOpen(false)}
+          />
+        </PopoverContent>
+      </Popover>
+      {sharing && item && (
+        <ShareDialog item={{ ...item, spaceId: space.id }} onClose={() => setSharing(false)} />
+      )}
+    </>
+  );
+}
+
+/**
+ * The card of an item's space from the item's menus, for items whose mark is inside a button:
+ * an action ("Space: Parents") and the dialog it opens.
+ */
+export function useSpaceCard(): {
+  action: (
+    spaceId: string | null | undefined,
+    onShare?: (() => void) | false,
+  ) => ItemAction | undefined;
+  dialog: ReactNode;
+} {
+  const { t } = useTranslation();
+  const of = useSpaceOf();
+  const name = useSpaceName();
+  const audience = useAudience();
+  const [open, setOpen] = useState<{ space: SpaceInfo; onShare?: () => void } | null>(null);
+  return {
+    action: (spaceId, onShare) => {
+      const { space } = of(spaceId);
+      if (!space) return undefined;
+      return {
+        label: t("spaces.spaceIs", { name: name(space) }),
+        icon: SPACE_GLYPHS[lookOf(space).icon],
+        onSelect: () => setOpen({ space, onShare: onShare || undefined }),
+      };
+    },
+    dialog: open && (
+      <Dialog open onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3">
+              <SpaceBadge space={open.space} className="size-9" />
+              <span className="min-w-0 truncate">{name(open.space)}</span>
+            </DialogTitle>
+            <DialogDescription>{audience(open.space)}</DialogDescription>
+          </DialogHeader>
+          <SpaceCard space={open.space} onShare={open.onShare} onDone={() => setOpen(null)} />
+        </DialogContent>
+      </Dialog>
+    ),
+  };
 }
 
 /** A child's upload waiting for a guardian to share it with the Family. */
@@ -480,34 +712,33 @@ type Audience = "mine" | "family" | "some";
  * id, name and current space.
  */
 export function useShareAction(): {
-  action: (item: { kind: ShareKind; id: string; name: string; spaceId: string }) => ItemAction;
+  action: (item: ShareItem) => ItemAction;
+  /** "Space: Parents": the card of the item's space, which leads to the same dialog. */
+  space: (item: ShareItem) => ItemAction | undefined;
   dialog: ReactNode;
 } {
   const { t } = useTranslation();
-  const [item, setItem] = useState<{
-    kind: ShareKind;
-    id: string;
-    name: string;
-    spaceId: string;
-  } | null>(null);
+  const [item, setItem] = useState<ShareItem | null>(null);
+  const card = useSpaceCard();
   return {
     action: (it) => ({ label: t("spaces.share"), icon: Share2, onSelect: () => setItem(it) }),
-    dialog: item && <ShareDialog key={item.id} item={item} onClose={() => setItem(null)} />,
+    space: (it) => card.action(it.spaceId, () => setItem(it)),
+    dialog: (
+      <>
+        {card.dialog}
+        {item && <ShareDialog key={item.id} item={item} onClose={() => setItem(null)} />}
+      </>
+    ),
   };
 }
 
 /** Pick who sees an item: only me, everyone, or some people. */
-export function ShareDialog({
-  item,
-  onClose,
-}: {
-  item: { kind: ShareKind; id: string; name: string; spaceId: string };
-  onClose: () => void;
-}) {
+export function ShareDialog({ item, onClose }: { item: ShareItem; onClose: () => void }) {
   const { t } = useTranslation();
   const me = useMe().data?.user.id;
   const members = (useMembers().data ?? []).filter((m) => m.user_id !== me);
   const { ownership, space } = useSpaceOf()(item.spaceId);
+  const byWord = useSpaceByWord();
   const spaceFor = useSpaceFor();
   const share = useShareItem();
   const [audience, setAudience] = useState<Audience>(
@@ -548,10 +779,10 @@ export function ShareDialog({
     }
   };
 
-  const options: { key: Audience; icon: typeof Lock; hint: string }[] = [
-    { key: "mine", icon: Lock, hint: t("spaces.onlyMeHint") },
-    { key: "family", icon: Users, hint: t("spaces.everyoneHint") },
-    { key: "some", icon: UsersRound, hint: t("spaces.someMembersHint") },
+  const options: { key: Audience; hint: string }[] = [
+    { key: "mine", hint: t("spaces.onlyMeHint") },
+    { key: "family", hint: t("spaces.everyoneHint") },
+    { key: "some", hint: t("spaces.someMembersHint") },
   ];
   const labels: Record<Audience, string> = {
     mine: t("spaces.onlyMe"),
@@ -575,7 +806,7 @@ export function ShareDialog({
           </DialogHeader>
           <fieldset className="grid gap-2">
             <legend className="sr-only">{t("spaces.share")}</legend>
-            {options.map(({ key, icon: Icon, hint }) => (
+            {options.map(({ key, hint }) => (
               <button
                 key={key}
                 type="button"
@@ -588,7 +819,15 @@ export function ShareDialog({
                     : "ring-border hover:bg-secondary/60",
                 )}
               >
-                <Icon className="size-4 shrink-0" aria-hidden />
+                {key === "some" ? (
+                  ownership === "shared" ? (
+                    <SpaceBadge space={space} />
+                  ) : (
+                    <UsersRound className="mx-0.5 size-4 shrink-0" aria-hidden />
+                  )
+                ) : (
+                  <SpaceBadge space={byWord(key)} look={byWord(key) ? undefined : FALLBACK[key]} />
+                )}
                 <span className="grid">
                   <span className="text-sm font-medium">{labels[key]}</span>
                   <span className="text-xs text-muted-foreground">{hint}</span>
@@ -638,6 +877,13 @@ export function ShareDialog({
   );
 }
 
+/** The color the fewest of the member's spaces have, to start a new space from. */
+function useFreeColor(): Color {
+  const spaces = useSpaces().data ?? [];
+  const count = (c: Color) => spaces.filter((s) => s.color === c).length;
+  return [...COLOR_NAMES].sort((a, b) => count(a) - count(b))[0] ?? "blue";
+}
+
 /** Create a named space up front: a name, the people in it and what each may do. */
 export function CreateSpaceDialog({
   onClose,
@@ -651,6 +897,8 @@ export function CreateSpaceDialog({
   const members = (useMembers().data ?? []).filter((m) => m.user_id !== me);
   const create = useCreateSpace();
   const [name, setName] = useState("");
+  const [look, setLook] = useState<SpaceLook | null>(null);
+  const free = useFreeColor();
   const [roles, setRoles] = useState<Record<string, "edit" | "read">>({});
   const picked = Object.keys(roles);
 
@@ -659,6 +907,8 @@ export function CreateSpaceDialog({
     try {
       const sp = await create.mutateAsync({
         name: name.trim(),
+        // What the picker shows is what is made.
+        ...(look ?? { color: free, icon: "group" }),
         members: picked.map((user_id) => ({ user_id, role: roles[user_id] ?? "edit" })),
       });
       toast.success(t("spaces.created"));
@@ -694,6 +944,7 @@ export function CreateSpaceDialog({
               autoFocus
             />
           </div>
+          <LookPicker value={look ?? { color: free, icon: "group" }} onChange={setLook} />
           <fieldset className="grid gap-1">
             <legend className="mb-2 text-sm font-medium">{t("spaces.members")}</legend>
             {members.map((m) => {

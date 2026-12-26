@@ -227,7 +227,7 @@ test("new items go to the focus space", async ({ browser }) => {
     mimeType: "text/plain",
     buffer: Buffer.from("Notary appointment"),
   });
-  await expect(page.getByText("Save to Parents")).toBeVisible();
+  await expect(page.getByText("Added to Parents")).toBeVisible();
   const docs = (await api("GET", "/api/documents", mom.token)).json;
   const list = Array.isArray(docs) ? docs : docs.items;
   expect(list.find((d: { title: string }) => d.title.startsWith("notary")).space_id).toBe(space.id);

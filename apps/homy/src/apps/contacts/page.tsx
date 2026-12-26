@@ -37,7 +37,9 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ColorDot } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -66,7 +68,6 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
-import { CalendarDot } from "../calendar/calendars";
 import { Avatar } from "./avatar";
 import { BookList, BookSettingsSheet, useWritableBooks } from "./books";
 import { ContactCard } from "./card";
@@ -103,6 +104,7 @@ export function ContactsPage() {
   const copy = useCopyContact();
   const move = useMoveContact();
   const fileRef = useRef<HTMLInputElement>(null);
+  const card = useSpaceCard();
   const items = list.data ?? [];
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const bookOf = (c: Contact) => books.find((b) => b.id === c.address_book_id);
@@ -149,6 +151,7 @@ export function ContactsPage() {
         onSelect: () => update.mutate({ id: c.id, favorite: !c.favorite }, { onError }),
       },
       { label: t("contacts.share.action"), icon: Share2, onSelect: () => setSharing(c) },
+      card.action(book?.space_id),
       others.length > 0 && {
         label: t("contacts.copyTo"),
         icon: Copy,
@@ -362,7 +365,7 @@ export function ContactsPage() {
           {onlyBook && (
             <div className="flex">
               <span className="flex items-center gap-2 rounded-full bg-secondary py-1 pr-1 pl-3 text-sm">
-                <CalendarDot color={onlyBook.color} />
+                <ColorDot color={onlyBook.color} />
                 {t("contacts.books.onlyShown", { name: onlyBook.name })}
                 <Button
                   variant="ghost"
@@ -410,6 +413,7 @@ export function ContactsPage() {
                             <ContactRow
                               c={c}
                               book={manyBooks ? bookOf(c) : undefined}
+                              spaceId={bookOf(c)?.space_id}
                               onOpen={() => setOpen({ id: c.id, edit: false })}
                             />
                             <ItemMenuButton
@@ -442,6 +446,7 @@ export function ContactsPage() {
 
       <ContactSheet open={open} setOpen={setOpen} bookId={only} onShare={setSharing} />
       <ShareDialog contact={sharing} onClose={() => setSharing(null)} />
+      {card.dialog}
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
       <SyncDialog open={syncing} onClose={() => setSyncing(false)} />
       <BookSettingsSheet b={settingsBook} onClose={() => setSettings(null)} />
@@ -474,9 +479,12 @@ export function ContactsPage() {
 function ContactRow({
   c,
   book,
+  spaceId,
   onOpen,
 }: {
   c: Contact;
+  /** The space of its address book. */
+  spaceId?: string;
   /** Shown when several books are on screen. */
   book?: AddressBook;
   onOpen: () => void;
@@ -498,7 +506,8 @@ function ContactRow({
         {sub && <span className="truncate text-sm text-muted-foreground">{sub}</span>}
       </span>
       {c.favorite && <Star className="size-4 shrink-0 fill-current text-muted-foreground" />}
-      {book && <CalendarDot color={book.color} className="size-2" />}
+      {book && <ColorDot color={book.color} className="size-2" />}
+      <SpaceMark still name="never" spaceId={spaceId} />
     </button>
   );
 }

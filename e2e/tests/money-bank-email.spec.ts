@@ -61,7 +61,7 @@ test("bank statements by email add the account and set its balance", async ({ br
   await expect(statement).toContainText("new account");
 
   await page.goto("/money/accounts");
-  const card = page.getByRole("button", { name: /^PostFinance ···2957 Private/ });
+  const card = page.getByRole("button", { name: /^PostFinance ···2957 Mine/ });
   await expect(card).toBeVisible();
   await expect(card).toContainText("2,500.00");
 

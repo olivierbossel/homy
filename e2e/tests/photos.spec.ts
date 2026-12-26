@@ -62,9 +62,13 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("img")).toBeVisible();
   await expect(dialog.getByText("320 × 240")).toBeVisible();
-  await dialog.getByRole("button", { name: "Make private" }).click();
-  await expect(page.getByText("Moved")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Share with the family" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Share…" }).click();
+  const share = page.getByRole("dialog", { name: /Who can see/ });
+  await share.getByRole("button", { name: /Only me/ }).click();
+  await share.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Now visible to you")).toBeVisible();
+  await expect(share).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /^Mine · Only you/ })).toBeVisible();
   await page.keyboard.press("Escape");
   // Only Mine in the space lens: the photo is there; only Family: it isn't.
   await toggleSpace(page, "Family");
@@ -393,9 +397,9 @@ test("add a video and a Live Photo", async ({ browser }) => {
     { name: "IMG_0042.MOV", mimeType: "video/quicktime", buffer: motion },
   ]);
   await expect(page.getByText("2 photos added")).toBeVisible();
-  const walk = page.getByRole("button", { name: /video, 0:02$/ });
+  const walk = page.getByRole("button", { name: /video, 0:02, Family/ });
   await expect(walk.locator("img")).toBeVisible({ timeout: 20_000 });
-  const live = page.getByRole("button", { name: /Live Photo$/ });
+  const live = page.getByRole("button", { name: /Live Photo, Family/ });
   await expect(live).toBeVisible();
 
   // The lightbox plays the video from a signed link that answers byte ranges.

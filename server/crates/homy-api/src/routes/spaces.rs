@@ -9,7 +9,7 @@ use axum::{
 };
 use homy_core::{
     Result,
-    spaces::{self, FormerSpace, NewSpaceMember, Space, SpaceInfo, SpaceView},
+    spaces::{self, FormerSpace, NewSpaceMember, Space, SpaceChanges, SpaceInfo, SpaceView},
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -21,7 +21,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_spaces, create_space))
         .routes(routes!(get_space_view, set_space_view))
         .routes(routes!(space_for))
-        .routes(routes!(rename_space, delete_space))
+        .routes(routes!(update_space, delete_space))
         .routes(routes!(set_space_member, remove_space_member))
         .routes(routes!(share_item))
         .routes(routes!(former_spaces))
@@ -62,6 +62,10 @@ pub struct NewSpace {
     pub name: String,
     /// The other members and their role; the caller is always in, with `edit`.
     pub members: Vec<NewSpaceMember>,
+    /// Its color; one few spaces of the household have when left out.
+    pub color: Option<String>,
+    /// Its icon; `group` when left out.
+    pub icon: Option<String>,
 }
 
 /// Create a named shared space up front, such as "Parents", before anything is in it.
@@ -72,7 +76,15 @@ async fn create_space(
     a: Auth,
     Json(input): Json<NewSpace>,
 ) -> Result<(StatusCode, Json<SpaceInfo>)> {
-    let space = spaces::create(&s.db, &a.viewer(), &input.name, &input.members).await?;
+    let space = spaces::create(
+        &s.db,
+        &a.viewer(),
+        &input.name,
+        &input.members,
+        input.color.as_deref(),
+        input.icon.as_deref(),
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(space)))
 }
 
@@ -96,22 +108,25 @@ async fn space_for(
     ))
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct RenameSpace {
-    pub name: String,
-}
-
-/// Rename a shared space.
-#[utoipa::path(patch, path = "/spaces/{id}", tag = "spaces", request_body = RenameSpace,
-    responses((status = 200, body = SpaceInfo), (status = 404)))]
-async fn rename_space(
+/// Rename a shared space, or change the color and icon everyone sees on a space: the editors of a
+/// shared space, the member for their own, the owner and admins for Family.
+#[utoipa::path(patch, path = "/spaces/{id}", tag = "spaces", request_body = SpaceChanges,
+    responses((status = 200, body = SpaceInfo), (status = 400), (status = 403), (status = 404)))]
+async fn update_space(
     State(s): State<AppState>,
     a: Auth,
     Path(id): Path<Uuid>,
-    Json(input): Json<RenameSpace>,
+    Json(input): Json<SpaceChanges>,
 ) -> Result<Json<SpaceInfo>> {
     Ok(Json(
-        spaces::rename(&s.db, &a.viewer(), id, &input.name).await?,
+        spaces::update(
+            &s.db,
+            &a.viewer(),
+            a.role >= homy_core::households::Role::Admin,
+            id,
+            input,
+        )
+        .await?,
     ))
 }
 

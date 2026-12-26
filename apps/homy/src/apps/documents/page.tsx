@@ -53,9 +53,10 @@ import { toast } from "sonner";
 import { canPreview, FilePreview } from "@/components/file-preview";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import {
+  AddingToMenu,
   AwaitingMark,
   HiddenSpacesNote,
-  PrivateMark,
+  SpaceMark,
   SpacePicker,
   useShareAction,
   useSpaceLabel,
@@ -126,7 +127,10 @@ export function DocumentsPage() {
   const [folderId, setFolderId] = useState<string | undefined>();
   const [tag, setTag] = useState<string | undefined>();
   const [managingTags, setManagingTags] = useState(false);
-  const target: Space = useDefaultSpace();
+  const defaultSpace = useDefaultSpace();
+  // Where uploads and scans go: the default space until the member picks another here.
+  const [uploadSpace, setUploadSpace] = useState<Space | null>(null);
+  const target: Space = uploadSpace ?? defaultSpace;
   const spaceLabel = useSpaceLabel();
   const [openId, setOpenId] = useState<string | null>(null);
   // A link (the assistant, a contact, Settings → Apps) asks for a document or the settings.
@@ -192,7 +196,7 @@ export function DocumentsPage() {
     if (ok)
       toast.success(t("docs.uploaded", { count: ok }), {
         id: toastId,
-        description: `${t("spaces.saveTo")} ${spaceLabel(target)}`,
+        description: t("spaces.addedTo", { name: spaceLabel(target) }),
       });
     else toast.dismiss(toastId);
   };
@@ -267,6 +271,7 @@ export function DocumentsPage() {
               {t("docs.count", { count: docs.data.total })}
             </p>
           )}
+          <AddingToMenu space={target} onChange={setUploadSpace} className="-ml-2" />
         </div>
         <input
           ref={inputRef}
@@ -790,6 +795,7 @@ function DocumentRow({
     { label: t("itemMenu.open"), icon: FileText, onSelect: onOpen },
     !doc.awaiting_approval &&
       share.action({ kind: "document", id: doc.id, name: doc.title, spaceId: doc.space_id }),
+    share.space({ kind: "document", id: doc.id, name: doc.title, spaceId: doc.space_id }),
     targets.length > 0 && {
       label: t("docs.moveTo"),
       icon: FolderInput,
@@ -837,7 +843,7 @@ function DocumentRow({
                 {doc.awaiting_approval ? (
                   <AwaitingMark label />
                 ) : (
-                  <PrivateMark spaceId={doc.space_id} />
+                  <SpaceMark still spaceId={doc.space_id} />
                 )}
                 {doc.status === "pending" && (
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">

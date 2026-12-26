@@ -42,6 +42,7 @@ import {
   usePhotoSupport,
   usePhotos,
   useRemoveFromAlbum,
+  useSpaceOf,
   useUploadPhoto,
   useVideoUrl,
 } from "@homy/core";
@@ -65,6 +66,7 @@ import {
   Play,
   Radio,
   Search,
+  Share2,
   Shrink,
   Trash2,
   Upload,
@@ -76,7 +78,17 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
-import { HiddenSpacesNote, PrivateMark, useShareAction } from "@/components/spaces";
+import { SpaceBadge } from "@/components/space-look";
+import {
+  AddingToMenu,
+  HiddenSpacesNote,
+  ShareDialog,
+  SpaceMark,
+  useAudience,
+  useShareAction,
+  useSpaceLabel,
+  useSpaceName,
+} from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -166,10 +178,13 @@ export function PhotosPage() {
   const defaultSpace = useDefaultSpace();
   const mine = usePhotoPreferences().data;
   const prefs = mine?.preferences;
-  const target: Space = mine?.upload_space ?? defaultSpace;
+  // Where uploads go: the member's choice for photos, until they pick another space here.
+  const [uploadSpace, setUploadSpace] = useState<Space | null>(null);
+  const spaceLabel = useSpaceLabel();
+  const target: Space = uploadSpace ?? mine?.upload_space ?? defaultSpace;
   // Until the member's choice is known, send no space: the server applies it (never Family by
   // mistake right after the page opens).
-  const uploadTo: Space | undefined = mine?.upload_space;
+  const uploadTo: Space | undefined = uploadSpace ?? mine?.upload_space;
   const [slideshow, setSlideshow] = useState(false);
   const photos = usePhotos({
     album_id: albumId,
@@ -344,7 +359,7 @@ export function PhotosPage() {
     if (added.length)
       toast.success(t("photos.uploaded", { count: added.length }), {
         id: toastId,
-        description: `${t("spaces.saveTo")} ${t(`spaces.${target}`)}`,
+        description: t("spaces.addedTo", { name: spaceLabel(target) }),
       });
     else toast.dismiss(toastId);
   };
@@ -407,6 +422,7 @@ export function PhotosPage() {
       },
       !p.awaiting_approval &&
         share.action({ kind: "photo", id: p.id, name: p.filename, spaceId: p.space_id }),
+      share.space({ kind: "photo", id: p.id, name: p.filename, spaceId: p.space_id }),
       albums.length > 0 && {
         label: t("photos.addToAlbum"),
         icon: FolderPlus,
@@ -449,6 +465,7 @@ export function PhotosPage() {
       onSelect: () => setAlbumDialog({ mode: "edit", album: a }),
     },
     share.action({ kind: "album", id: a.id, name: a.name, spaceId: a.space_id }),
+    share.space({ kind: "album", id: a.id, name: a.name, spaceId: a.space_id }),
     {
       label: t("photos.newSubAlbum"),
       icon: FolderPlus,
@@ -613,7 +630,10 @@ export function PhotosPage() {
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <HiddenSpacesNote className="px-2" />
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+            <AddingToMenu space={target} onChange={setUploadSpace} />
+            <HiddenSpacesNote className="px-2" />
+          </div>
           {view === "photos" && items.length > 0 && (
             <div className="flex gap-1">
               {!selecting && (
@@ -682,7 +702,7 @@ export function PhotosPage() {
                 <span className="contents">
                   <Chip active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
                     {a.name}
-                    <PrivateMark spaceId={a.space_id} className="text-current opacity-70" />
+                    <SpaceMark still name="never" spaceId={a.space_id} />
                     {(a.photo_count > 0 || a.album_count === 0) && (
                       <span className="tabular-nums opacity-60">{a.photo_count}</span>
                     )}
@@ -1004,7 +1024,7 @@ function Chip({
   );
 }
 
-/** A square thumbnail; the private lock sits in a corner. */
+/** A square thumbnail; the badge of its space sits in a corner. */
 function Thumb({
   photo,
   selecting,
@@ -1024,12 +1044,16 @@ function Thumb({
     month: "long",
     year: "numeric",
   });
-  const mine = useOwnership()(photo.space_id) !== "family";
+  const { space } = useSpaceOf()(photo.space_id);
+  const nameOf = useSpaceName();
+  const audience = useAudience();
   const label = [
     photo.taken_at ? t("photos.taken", { date: when }) : t("photos.added", { date: when }),
     photo.kind === "video" &&
       t("photos.videoLength", { duration: formatDuration(photo.duration_ms ?? 0) }),
     photo.kind === "live" && t("photos.livePhoto"),
+    space && `${nameOf(space)} · ${audience(space)}`,
+    photo.awaiting_approval && t("spaces.awaiting"),
   ]
     .filter(Boolean)
     .join(", ");
@@ -1066,15 +1090,15 @@ function Thumb({
       ) : (
         <Skeleton className="size-full rounded-none" />
       )}
-      {mine && (
-        <span className="absolute top-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-black/45 text-white">
-          {photo.awaiting_approval ? (
-            <Clock className="size-3" aria-label={t("spaces.awaiting")} />
-          ) : (
-            <Lock className="size-3" aria-hidden />
-          )}
-        </span>
-      )}
+      <span className="absolute top-1.5 left-1.5 flex gap-1">
+        {/* The light outline keeps the badge apart from any picture. */}
+        {space && <SpaceBadge space={space} className="size-6 ring-2 ring-white/90" />}
+        {photo.awaiting_approval && (
+          <span className="grid size-6 place-items-center rounded-full bg-black/45 text-white">
+            <Clock className="size-3" aria-hidden />
+          </span>
+        )}
+      </span>
       {photo.kind === "video" && (
         <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-black/55 py-0.5 pr-2 pl-1.5 text-[11px] font-medium text-white tabular-nums">
           <Play className="size-3 fill-current" aria-hidden />
@@ -1127,10 +1151,9 @@ function Lightbox({
   const url = useObjectUrl(full.data ?? thumb.data);
   const moving = photo?.kind === "video" || photo?.kind === "live";
   const stream = useVideoUrl(moving && photo ? photo.id : null);
-  const move = useMovePhoto();
   const del = useDeletePhoto();
   const remove = useRemoveFromAlbum();
-  const ownership = useOwnership()(photo?.space_id);
+  const [sharing, setSharing] = useState<Photo | null>(null);
   const go = (d: number) => {
     if (index == null) return;
     const next = index + d;
@@ -1166,6 +1189,8 @@ function Lightbox({
       <DialogContent
         className="grid h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] grid-rows-[minmax(0,1fr)_auto] gap-3 bg-neutral-950 p-3 text-white ring-white/10 sm:max-w-[calc(100%-4rem)] lg:max-w-6xl [&_[data-slot=dialog-close]]:text-white [&_[data-slot=dialog-close]]:hover:bg-white/10"
         onKeyDown={(e) => {
+          // Not the arrows of a dialog or a card opened from here.
+          if (!e.currentTarget.contains(e.target as Node)) return;
           if (e.key === "ArrowLeft") go(-1);
           if (e.key === "ArrowRight") go(1);
         }}
@@ -1237,17 +1262,18 @@ function Lightbox({
                     ? t("photos.taken", { date: when })
                     : t("photos.added", { date: when })}
                 </p>
-                <p className="flex items-center gap-1.5 text-xs text-white/60">
-                  {ownership === "family" ? (
-                    <Users className="size-3" aria-hidden />
-                  ) : (
-                    <Lock className="size-3" aria-hidden />
-                  )}
-                  {ownership === "family"
-                    ? t("spaces.family")
-                    : photo.awaiting_approval
-                      ? t("spaces.awaiting")
-                      : t("spaces.private")}
+                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-white/60">
+                  <SpaceMark
+                    name="always"
+                    spaceId={photo.space_id}
+                    item={
+                      photo.awaiting_approval
+                        ? undefined
+                        : { kind: "photo", id: photo.id, name: photo.filename }
+                    }
+                    className="text-white/80 hover:bg-white/10 hover:text-white"
+                  />
+                  {photo.awaiting_approval && ` · ${t("spaces.awaiting")}`}
                   {photo.width && photo.height ? ` · ${photo.width} × ${photo.height}` : ""}
                   {photo.kind === "video" && photo.duration_ms != null
                     ? ` · ${formatDuration(photo.duration_ms)}`
@@ -1263,22 +1289,10 @@ function Lightbox({
                 <Button
                   variant="ghost"
                   className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
-                  disabled={move.isPending}
-                  onClick={() =>
-                    move.mutate(
-                      { id: photo.id, space: ownership === "family" ? "mine" : "family" },
-                      {
-                        onSuccess: (p) =>
-                          toast.success(
-                            p.awaiting_approval ? t("spaces.askedToShare") : t("spaces.moved"),
-                          ),
-                        onError,
-                      },
-                    )
-                  }
+                  onClick={() => setSharing(photo)}
                 >
-                  {ownership === "family" ? <Lock /> : <Users />}
-                  {ownership === "family" ? t("spaces.moveToMine") : t("spaces.moveToFamily")}
+                  <Share2 />
+                  {t("spaces.share")}
                 </Button>
               )}
               {album && (
@@ -1326,6 +1340,17 @@ function Lightbox({
               </Button>
             </div>
           </div>
+        )}
+        {sharing && (
+          <ShareDialog
+            item={{
+              kind: "photo",
+              id: sharing.id,
+              name: sharing.filename,
+              spaceId: sharing.space_id,
+            }}
+            onClose={() => setSharing(null)}
+          />
         )}
       </DialogContent>
     </Dialog>

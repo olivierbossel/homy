@@ -24,12 +24,14 @@ test("private documents: mine, family, and a child's for the guardian", async ({
     buffer: Buffer.from("dear diary"),
   });
   await expect(anaPage.getByText("Journal")).toBeVisible();
-  await expect(anaPage.getByRole("img", { name: "Private" })).toBeVisible();
+  await expect(anaPage.getByRole("img", { name: "Mine · Only you can see it." })).toBeVisible();
 
   const ownerPage = await signedIn(browser, owner);
   await ownerPage.goto("/documents");
   await expect(ownerPage.getByText("Wifi password")).toBeVisible();
-  await expect(ownerPage.getByRole("img", { name: "Private to Léo Keller" })).toBeVisible();
+  await expect(
+    ownerPage.getByRole("img", { name: "Léo’s space · Private to Léo Keller" }),
+  ).toBeVisible();
   await expect(ownerPage.getByText("Journal")).toHaveCount(0);
 });
 

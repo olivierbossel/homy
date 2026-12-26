@@ -39,7 +39,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { FilePreview } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
-import { SpacePicker } from "@/components/spaces";
+import { AddingTo, SpaceMark, SpacePicker, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -96,6 +96,7 @@ export function InboxPage() {
   const del = useDeleteInboxItem();
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const closeIf = (id: string) => () => setSelected((s) => (s === id ? null : s));
+  const card = useSpaceCard();
   // What an item's context menu (right click, long press) offers.
   const itemActions = (item: InboxItem): ItemActions => [
     { label: t("itemMenu.open"), icon: Expand, onSelect: () => setSelected(item.id) },
@@ -110,6 +111,7 @@ export function InboxPage() {
           icon: Archive,
           onSelect: () => dismiss.mutate(item.id, { onSuccess: closeIf(item.id), onError }),
         },
+    card.action(item.space_id),
     {
       label: t("inbox.delete"),
       icon: Trash2,
@@ -131,6 +133,8 @@ export function InboxPage() {
               {t("inbox.waiting", { count: waiting })}
             </p>
           )}
+          {/* What is sent here waits in the member's own space until it is filed. */}
+          <AddingTo space="mine" className="mt-1.5" />
         </div>
         <div className="flex gap-2">
           <input
@@ -216,6 +220,7 @@ export function InboxPage() {
         </div>
       )}
 
+      {card.dialog}
       {!desktop && (
         <Sheet open={!!current} onOpenChange={(o) => !o && setSelected(null)}>
           <SheetContent
@@ -293,6 +298,7 @@ function QueueRow({
             <StatusLine item={item} />
             <span aria-hidden>·</span>
             <span className="tabular-nums">{formatDate(item.created_at, i18n.language)}</span>
+            <SpaceMark still spaceId={item.space_id} />
           </span>
         </span>
         {money.amount > 0 && (

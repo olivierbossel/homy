@@ -32,6 +32,7 @@ import {
 import type { TFunction } from "i18next";
 import {
   ArrowLeftRight,
+  Expand,
   FileDown,
   Landmark,
   Loader2,
@@ -46,9 +47,9 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { PrivateMark, SpacePicker, useSpaceFilter } from "@/components/spaces";
+import { SpaceMark, SpacePicker, useShareAction, useSpaceFilter } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -98,6 +99,7 @@ function signedMoney(minor: number, currency: string, locale: string) {
 
 export function AccountsPage() {
   const { t, i18n } = useTranslation();
+  const share = useShareAction();
   const accounts = useAccounts();
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<Account | "new" | null>(null);
@@ -166,6 +168,12 @@ export function AccountsPage() {
           {list.map((a) => (
             <AccountCard
               key={a.id}
+              actions={[
+                { label: t("itemMenu.open"), icon: Expand, onSelect: () => setSelected(a.id) },
+                { label: t("itemMenu.edit"), icon: Pencil, onSelect: () => setEditing(a) },
+                share.action({ kind: "account", id: a.id, name: a.name, spaceId: a.space_id }),
+                share.space({ kind: "account", id: a.id, name: a.name, spaceId: a.space_id }),
+              ]}
               active={selected === a.id}
               onSelect={() => setSelected(a.id)}
               onEdit={() => setEditing(a)}
@@ -186,6 +194,7 @@ export function AccountsPage() {
 
       {list.length > 0 && <Transactions accountId={selected} accounts={list} />}
 
+      {share.dialog}
       <AccountSheet
         account={editing === "new" ? null : editing}
         open={editing !== null}
@@ -227,6 +236,7 @@ function AccountCard({
   muted,
   note,
   spaceId,
+  actions = [],
   onSelect,
   onEdit,
 }: {
@@ -237,53 +247,57 @@ function AccountCard({
   muted?: boolean;
   note?: string;
   spaceId?: string | null;
+  /** Its context menu. */
+  actions?: ItemActions;
   onSelect: () => void;
   onEdit?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <div
-      className={cn(
-        "panel relative min-w-60 shrink-0 snap-start p-5 transition-shadow",
-        active ? "ring-2 ring-foreground" : "hover:ring-1 hover:ring-border",
-        muted && "opacity-60",
-      )}
-    >
-      <button
-        type="button"
-        onClick={onSelect}
-        className="block w-full text-left"
-        aria-pressed={active}
+    <ItemMenu actions={actions}>
+      <div
+        className={cn(
+          "panel relative min-w-60 shrink-0 snap-start p-5 transition-shadow",
+          active ? "ring-2 ring-foreground" : "hover:ring-1 hover:ring-border",
+          muted && "opacity-60",
+        )}
       >
-        <span className="flex items-center gap-1.5 pr-8 font-medium">
-          <span className="truncate">{title}</span>
-          <PrivateMark spaceId={spaceId} />
-        </span>
-        <span className="block truncate text-sm text-muted-foreground">{subtitle || " "}</span>
-        <span className="numeral mt-4 block text-2xl tabular-nums">
-          {amounts.length === 0
-            ? "—"
-            : formatMoney(amounts[0]?.[1] ?? 0, amounts[0]?.[0], i18n.language)}
-        </span>
-        {amounts.slice(1).map(([c, v]) => (
-          <span key={c} className="numeral block text-sm tabular-nums text-muted-foreground">
-            + {formatMoney(v, c, i18n.language)}
-          </span>
-        ))}
-        {note && <span className="mt-1 block text-xs text-muted-foreground">{note}</span>}
-      </button>
-      {onEdit && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute top-3 right-3 size-9 rounded-full text-muted-foreground"
-          aria-label={`${t("accounts.save")}: ${title}`}
-          onClick={onEdit}
+        <button
+          type="button"
+          onClick={onSelect}
+          className="block w-full text-left"
+          aria-pressed={active}
         >
-          <MoreHorizontal />
-        </Button>
-      )}
-    </div>
+          <span className="flex items-center gap-1.5 pr-8 font-medium">
+            <span className="truncate">{title}</span>
+            {spaceId && <SpaceMark still spaceId={spaceId} />}
+          </span>
+          <span className="block truncate text-sm text-muted-foreground">{subtitle || " "}</span>
+          <span className="numeral mt-4 block text-2xl tabular-nums">
+            {amounts.length === 0
+              ? "—"
+              : formatMoney(amounts[0]?.[1] ?? 0, amounts[0]?.[0], i18n.language)}
+          </span>
+          {amounts.slice(1).map(([c, v]) => (
+            <span key={c} className="numeral block text-sm tabular-nums text-muted-foreground">
+              + {formatMoney(v, c, i18n.language)}
+            </span>
+          ))}
+          {note && <span className="mt-1 block text-xs text-muted-foreground">{note}</span>}
+        </button>
+        {onEdit && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute top-3 right-3 size-9 rounded-full text-muted-foreground"
+            aria-label={`${t("accounts.save")}: ${title}`}
+            onClick={onEdit}
+          >
+            <MoreHorizontal />
+          </Button>
+        )}
+      </div>
+    </ItemMenu>
   );
 }
 

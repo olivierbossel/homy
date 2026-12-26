@@ -18,7 +18,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Landmark, PiggyBank, Receipt, Repeat } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { FocusChip, PrivateMark } from "@/components/spaces";
+import { ItemMenu } from "@/components/item-menu";
+import { FocusChip, SpaceMark, useShareAction } from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
@@ -153,6 +154,7 @@ function Balances() {
   const currency = useCurrentHousehold()?.currency ?? "CHF";
   const [space] = useViewSpace();
   const ownership = useOwnership();
+  const share = useShareAction();
   if (accounts.isLoading) return <Skeleton className="h-24 rounded-2xl" />;
   // The overview is about the space picked in its header.
   const list = inSpace(accounts.data ?? [], space, ownership).filter((a) => !a.archived);
@@ -182,27 +184,36 @@ function Balances() {
       ))}
       <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]">
         {list.map((a) => (
-          <li key={a.id}>
-            <Link
-              to={moneyPath("accounts")}
-              className="flex items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-accent/60"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <span className="truncate">{a.name}</span>
-                  <PrivateMark spaceId={a.space_id} />
-                </span>
-                {a.institution && (
-                  <span className="block truncate text-sm text-muted-foreground">
-                    {a.institution}
+          <ItemMenu
+            key={a.id}
+            actions={[
+              share.action({ kind: "account", id: a.id, name: a.name, spaceId: a.space_id }),
+              share.space({ kind: "account", id: a.id, name: a.name, spaceId: a.space_id }),
+            ]}
+          >
+            <li>
+              <Link
+                to={moneyPath("accounts")}
+                className="flex items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-accent/60"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <span className="truncate">{a.name}</span>
+                    <SpaceMark still spaceId={a.space_id} />
                   </span>
-                )}
-              </span>
-              <BalanceLine account={a} />
-            </Link>
-          </li>
+                  {a.institution && (
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {a.institution}
+                    </span>
+                  )}
+                </span>
+                <BalanceLine account={a} />
+              </Link>
+            </li>
+          </ItemMenu>
         ))}
       </ul>
+      {share.dialog}
     </div>
   );
 }

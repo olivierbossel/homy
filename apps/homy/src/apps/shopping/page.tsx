@@ -33,7 +33,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { PrivateMark, SpacePicker, useShareAction } from "@/components/spaces";
+import { SpaceMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -147,6 +147,12 @@ export function ShoppingPage() {
                   name: l.name,
                   spaceId: l.space_id,
                 }),
+                share.space({
+                  kind: "shopping_list",
+                  id: l.id,
+                  name: l.name,
+                  spaceId: l.space_id,
+                }),
                 {
                   label: t("shopping.deleteList"),
                   icon: Trash2,
@@ -171,7 +177,7 @@ export function ShoppingPage() {
                 )}
               >
                 {l.name}
-                <PrivateMark spaceId={l.space_id} className="text-current opacity-70" />
+                <SpaceMark still name="never" spaceId={l.space_id} />
                 {l.open_count > 0 && (
                   <span className="tabular-nums opacity-70">{l.open_count}</span>
                 )}
@@ -191,7 +197,11 @@ export function ShoppingPage() {
                 <ShoppingBasket strokeWidth={1.75} />
               </span>
               <h2 className="min-w-0 truncate text-lg font-medium">{current.name}</h2>
-              <PrivateMark spaceId={current.space_id} />
+              <SpaceMark
+                name="always"
+                spaceId={current.space_id}
+                item={{ kind: "shopping_list", id: current.id, name: current.name }}
+              />
               <span className="flex-1" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

@@ -18,7 +18,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
-import { PrivateMark, SpacePicker } from "@/components/spaces";
+import { SpaceMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -351,9 +351,9 @@ export function AlbumTile({ album, onOpen }: { album: Album; onOpen: () => void 
         )}
       </span>
       <span className="min-w-0 px-1">
-        <span className="flex items-center gap-1.5 truncate font-medium">
-          {album.name}
-          <PrivateMark spaceId={album.space_id} />
+        <span className="flex items-center gap-1.5 font-medium">
+          <span className="truncate">{album.name}</span>
+          <SpaceMark still spaceId={album.space_id} />
         </span>
         <span className="block text-xs text-muted-foreground tabular-nums">
           {parts.join(" · ") || t("photos.emptyAlbum")}

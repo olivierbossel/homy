@@ -199,6 +199,8 @@ Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <li
 
 **The Wash Stays in the Tile Rule.** Module washes paint only the module tile (icon chip, More-sheet tile, empty-state tile). They never become panel backgrounds, headers or charts.
 
+**The Space Badge Rule.** A space's color shows only in its badge (`SpaceBadge`: a small disc with the space's icon) and in the pickers that choose it. Never a panel, a row, a text or a button in a space's color, and never the color without the icon: the badge says which space, its accessible name says who sees it. A calendar's or address book's own color stays a dot beside it.
+
 ## Typography
 
 **Font:** Geist Variable (sans-serif fallback), one family for everything. Tabular figures (`tnum`) and Geist's `cv11` alternates are on globally, so amounts and dates align in any list.

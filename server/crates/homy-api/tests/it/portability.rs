@@ -208,6 +208,15 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
     let shared = r.json["id"].as_str().unwrap().to_string();
     let r = send(
         &app,
+        "PATCH",
+        &format!("/api/spaces/{shared}"),
+        Some(&lea),
+        Some(json!({"color": "pink", "icon": "gift"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let r = send(
+        &app,
         "POST",
         "/api/shopping/lists",
         Some(&lea),
@@ -336,6 +345,8 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
         .find(|s| s["id"] == gift["space_id"])
         .expect("the shared space");
     assert_eq!(space["kind"], "shared");
+    assert_eq!(space["color"], "pink", "its color came along");
+    assert_eq!(space["icon"], "gift", "its icon came along");
     assert_eq!(
         space["members"].as_array().map(|m| m.len()),
         Some(1),

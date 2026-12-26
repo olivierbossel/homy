@@ -30,24 +30,6 @@ export function rruleOf(repeat: Repeat): string | null {
   return repeat === "none" ? null : `FREQ=${repeat.toUpperCase()}`;
 }
 
-/** Calendar colors (as the server stores them) and their hues; the app draws them with the
- * per-theme `--cal-*` lightness and chroma tokens. */
-export const CALENDAR_COLORS = {
-  violet: 295,
-  blue: 250,
-  teal: 195,
-  green: 150,
-  amber: 80,
-  orange: 50,
-  red: 25,
-  pink: 350,
-} as const;
-export type CalendarColor = keyof typeof CALENDAR_COLORS;
-
-export function calendarHue(color: string | null | undefined): number {
-  return CALENDAR_COLORS[(color ?? "violet") as CalendarColor] ?? CALENDAR_COLORS.violet;
-}
-
 export const AGENT_ACCESS = ["none", "read", "write"] as const;
 
 export const calendarKeys = {

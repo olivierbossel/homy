@@ -9,17 +9,13 @@
 
 use crate::error::{Error, Result};
 use crate::new_id;
+use crate::palette::check_color;
 use crate::spaces::{Space, Viewer};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 use uuid::Uuid;
-
-/// The colors a calendar may have; the app maps each to a hue.
-pub const COLORS: &[&str] = &[
-    "violet", "blue", "teal", "green", "amber", "orange", "red", "pink",
-];
 
 /// What agents (the assistant, MCP clients and chat channels) may do with a calendar.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -141,14 +137,6 @@ fn clean_name(n: &str) -> Result<String> {
         return Err(Error::validation("name is required"));
     }
     Ok(n.chars().take(100).collect())
-}
-
-fn check_color(c: &str) -> Result<&str> {
-    COLORS
-        .iter()
-        .find(|k| **k == c)
-        .copied()
-        .ok_or_else(|| Error::validation(format!("unknown color: {c}")))
 }
 
 const COLUMNS: &str = "c.id, c.name, c.color, c.space_id, c.source, c.agent_access, c.is_default, \
@@ -444,7 +432,6 @@ mod tests {
         for a in [AgentAccess::None, AgentAccess::Read, AgentAccess::Write] {
             assert_eq!(AgentAccess::parse(a.as_str()), a);
         }
-        assert!(check_color("teal").is_ok() && check_color("chartreuse").is_err());
         assert!(clean_name("  ").is_err());
     }
 }
