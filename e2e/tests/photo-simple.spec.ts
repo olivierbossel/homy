@@ -101,6 +101,7 @@ test("photos start with the local model made for them; the owner turns them off"
   await expect(faces.place("Off")).toBeChecked();
   await expect(faces.place("On this server")).toBeDisabled();
   await expect(faces.row).toContainText("The installation admin can download one.");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 
   // Descriptions work without AI; anywhere else takes a service first.
   const captions = aiUse(page, "Photo descriptions");

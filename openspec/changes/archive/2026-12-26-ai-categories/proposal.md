@@ -20,6 +20,6 @@ nor what an online service would improve.
 - Specs: `ai`, `photos`.
 - Code: `homy-core/src/{ai,models,reader}.rs`, photos analysis, search and settings, accounts, bank
   statements, `packages/core/src/hooks/ai.ts`, `apps/homy/src/routes/settings-ai.tsx`.
-- Migration `0150_ai_categories.sql` keeps what each household had. A provider chosen for the text in
+- Migration `0151_ai_categories.sql` keeps what each household had. A provider chosen for the text in
   scans was ignored before; it goes back to "without AI", so nothing goes to a new place.
 - Later changes add local models for search and language, photo quality, voice and translation.

@@ -134,8 +134,8 @@ async fn a_use_can_take_another_model_of_the_service(db: PgPool) {
 /// Settings from before the categories keep doing what they did.
 #[sqlx::test(migrations = false)]
 async fn settings_by_category_migrate(db: PgPool) {
-    let mut before = homy_db::MIGRATOR.iter().filter(|m| m.version < 150);
-    let migration = homy_db::MIGRATOR.iter().find(|m| m.version == 150).unwrap();
+    let mut before = homy_db::MIGRATOR.iter().filter(|m| m.version < 151);
+    let migration = homy_db::MIGRATOR.iter().find(|m| m.version == 151).unwrap();
     for m in before.by_ref() {
         sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
     }
