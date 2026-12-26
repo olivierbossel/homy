@@ -98,7 +98,7 @@ test("photos start with the local model made for them; the owner turns them off"
   await expect(vision.model).toContainText("Tiny tags · on this server · recommended");
   // No default for faces here: the owner can't download one, the installation admin can.
   const faces = aiUse(page, "Faces");
-  await expect(faces.place("Off")).toBeChecked();
+  await expect(faces.place("Without AI")).toBeChecked();
   await expect(faces.place("On this server")).toBeDisabled();
   await expect(faces.row).toContainText("The installation admin can download one.");
   await page.unrouteAll({ behavior: "ignoreErrors" });

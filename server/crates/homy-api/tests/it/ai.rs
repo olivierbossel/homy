@@ -47,6 +47,7 @@ async fn defaults_without_server_key(db: PgPool) {
         ("photo_vision", "local"),
         ("faces", "local"),
         ("photo_captions", "simple"),
+        ("photo_quality", "simple"),
         ("document_text", "local"),
         ("document_reading", "simple"),
         ("embeddings", "local"),
@@ -56,7 +57,10 @@ async fn defaults_without_server_key(db: PgPool) {
         assert_eq!(cap(&r.json, c)["source"], source, "{c}");
         assert_eq!(cap(&r.json, c)["ready"], source == "simple", "{c}");
     }
-    assert_eq!(cap(&r.json, "faces")["sources"], json!(["local", "off"]));
+    assert_eq!(
+        cap(&r.json, "faces")["sources"],
+        json!(["simple", "local", "off"])
+    );
     assert_eq!(cap(&r.json, "faces")["recommended"], Value::Null);
     assert_eq!(cap(&r.json, "sorting")["recommended"]["kind"], "claude");
     assert_eq!(
@@ -395,7 +399,10 @@ async fn validates_providers_and_sources(db: PgPool) {
         ("embeddings", json!({"source":"provider","provider_id":id})),
         ("photo_vision", json!({"source":"default"})),
         ("sorting", json!({"source":"off"})),
-        ("faces", json!({"source":"simple"})),
+        (
+            "photo_quality",
+            json!({"source":"provider","provider_id":id}),
+        ),
         ("chat", json!({"source":"simple"})),
         (
             "faces",
@@ -702,7 +709,7 @@ async fn default_models_come_by_themselves(db: PgPool) {
     assert_eq!(search["ready"], false);
     assert_eq!(
         cap(&r.json, "faces")["source"],
-        "off",
+        "simple",
         "no default for faces"
     );
     assert_eq!(r.json["local_models"][0]["status"], "available");

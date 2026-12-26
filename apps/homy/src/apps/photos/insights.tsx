@@ -6,11 +6,14 @@ import {
   type PhotoPlace,
   photoFacts,
   useAnswerDocument,
+  useBlurryPhotos,
   useCanManagePeople,
   useDeletePhoto,
   useDocumentSuggestions,
   useIsGuest,
+  useKeepBlurry,
   useMergePerson,
+  useNameOnPhoto,
   usePeople,
   usePhotoAnalysis,
   usePhotoDetails,
@@ -25,6 +28,7 @@ import {
 import { cn } from "cn";
 import {
   CalendarDays,
+  Check,
   Copy,
   Expand,
   Eye,
@@ -38,6 +42,7 @@ import {
   Pencil,
   ScanFace,
   Trash2,
+  UserPlus,
   UserRound,
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -74,19 +79,20 @@ export function eventLabel(e: PhotoEvent, locale: string): string {
   return e.city ? `${e.city} · ${dates}` : dates;
 }
 
-/** A photo's thumbnail cropped to a face, with some room around it. */
+/** A photo's thumbnail cropped to a face, with some room around it; its middle without a box
+ * (someone named by hand). */
 export function FaceCrop({
   photoId,
   box,
   className,
 }: {
   photoId: string;
-  box: number[];
+  box?: number[] | null;
   className?: string;
 }) {
   const img = usePhotoImage(photoId, true);
   const url = useObjectUrl(img.data);
-  const [x = 0, y = 0, w = 1, h = 1] = box;
+  const [x = 0, y = 0, w = 1, h = 1] = box ?? [];
   // Zoom out around the face's centre.
   const pad = 1.7;
   const bw = Math.min(w * pad, 1);
@@ -103,13 +109,17 @@ export function FaceCrop({
           src={url}
           alt=""
           draggable={false}
-          className="absolute max-w-none"
-          style={{
-            width: `${100 / bw}%`,
-            height: `${100 / bh}%`,
-            left: `${(-bx / bw) * 100}%`,
-            top: `${(-by / bh) * 100}%`,
-          }}
+          className={box ? "absolute max-w-none" : "size-full object-cover"}
+          style={
+            box
+              ? {
+                  width: `${100 / bw}%`,
+                  height: `${100 / bh}%`,
+                  left: `${(-bx / bw) * 100}%`,
+                  top: `${(-by / bh) * 100}%`,
+                }
+              : undefined
+          }
         />
       ) : (
         <Skeleton className="size-full rounded-full" />
@@ -660,6 +670,78 @@ function Duplicates({ group }: { group: DuplicateGroup }) {
   );
 }
 
+// ---------------------------------------------------------------- blurry
+
+/** Photos where nothing is sharp: a member keeps or deletes each. */
+export function BlurryView() {
+  const { t } = useTranslation();
+  const found = useBlurryPhotos();
+  const keep = useKeepBlurry();
+  const del = useDeletePhoto();
+  const guest = useIsGuest();
+  const busy = keep.isPending || del.isPending;
+  const list = found.data ?? [];
+  if (found.isLoading) return <Loading />;
+  if (list.length === 0) return <Empty icon={ImageIcon}>{t("photos.blurryEmpty")}</Empty>;
+  const done = (message: string) => ({
+    onSuccess: () => toast.success(message),
+    onError: (e: unknown) => toast.error(errorMessage(e, t)),
+  });
+  const keepIt = (p: Photo) => keep.mutate(p.id, done(t("photos.blurryKept")));
+  const deleteIt = (p: Photo) => del.mutate(p.id, done(t("photos.blurryDeleted")));
+  return (
+    <div className="grid gap-4 pb-24">
+      <p className="px-2 text-sm text-muted-foreground">{t("photos.blurryHint")}</p>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((p) => (
+          <ItemMenu
+            key={p.id}
+            disabled={busy || guest}
+            actions={[
+              { label: t("photos.keepBlurry"), icon: Check, onSelect: () => keepIt(p) },
+              {
+                label: t("photos.delete"),
+                icon: Trash2,
+                destructive: true,
+                separated: true,
+                onSelect: () => deleteIt(p),
+              },
+            ]}
+          >
+            <li className="panel grid gap-3 p-3" aria-label={p.filename}>
+              <span className="block aspect-[4/3] overflow-hidden rounded-xl">
+                <Cover photoId={p.id} />
+              </span>
+              <span className="truncate px-1 text-sm text-muted-foreground">{p.filename}</span>
+              {!guest && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    className="h-9 rounded-full px-4"
+                    disabled={busy}
+                    onClick={() => keepIt(p)}
+                  >
+                    {t("photos.keepBlurry")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="h-9 rounded-full px-4 text-destructive"
+                    disabled={busy}
+                    onClick={() => deleteIt(p)}
+                  >
+                    <Trash2 />
+                    {t("photos.delete")}
+                  </Button>
+                </div>
+              )}
+            </li>
+          </ItemMenu>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- documents
 
 /** Send a photo to the Inbox or keep it, and say so. */
@@ -740,6 +822,96 @@ export function DocumentsView() {
 
 // ---------------------------------------------------------------- one photo
 
+/** Say who is in a photo: someone already known, or a new name. */
+export function AddPersonDialog({
+  photoId,
+  onClose,
+}: {
+  photoId: string | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [name, setName] = useState("");
+  const people = usePeople(false).data ?? [];
+  const add = useNameOnPhoto();
+  useEffect(() => {
+    if (photoId) setName("");
+  }, [photoId]);
+  const typed = name.trim().toLowerCase();
+  const known = people.filter((p) => p.name?.toLowerCase().includes(typed));
+  const save = (who: { person_id: string } | { name: string }, shown: string) => {
+    if (!photoId) return;
+    add.mutate(
+      { id: photoId, ...who },
+      {
+        onSuccess: () => {
+          toast.success(t("photos.addPersonDone", { name: shown }));
+          onClose();
+        },
+        onError: (e) => toast.error(errorMessage(e, t)),
+      },
+    );
+  };
+  return (
+    <Dialog open={!!photoId} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{t("photos.whoIsIt")}</DialogTitle>
+          <DialogDescription>{t("photos.addPersonHint")}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (typed) save({ name: name.trim() }, name.trim());
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor={id}>{t("photos.personName")}</Label>
+            <Input
+              id={id}
+              value={name}
+              maxLength={80}
+              autoFocus
+              autoComplete="off"
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          {known.length > 0 && (
+            <ul
+              aria-label={t("photos.knownPeople")}
+              className="grid max-h-[40dvh] grid-cols-3 gap-2 overflow-y-auto p-1"
+            >
+              {known.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    disabled={add.isPending}
+                    className="grid w-full justify-items-center gap-1.5 rounded-xl p-1 text-sm hover:bg-accent"
+                    onClick={() => save({ person_id: p.id }, personName(t, p))}
+                  >
+                    <FaceCrop photoId={p.cover_photo_id} box={p.cover_box} className="size-14" />
+                    <span className="max-w-full truncate">{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" className="rounded-full" onClick={onClose}>
+              {t("photos.cancel")}
+            </Button>
+            <Button type="submit" className="rounded-full px-6" disabled={add.isPending || !typed}>
+              {t("photos.save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Where a photo was taken, what it shows and who is in it, under the lightbox. */
 export function PhotoInsights({
   photo,
@@ -767,7 +939,17 @@ export function PhotoInsights({
         ? facts.when
         : t(facts.when ? "photos.withPeople" : "photos.onlyPeople", facts)));
   const suggest = !!details?.suggest_document && !guest;
-  if (!place && !caption && !faces.length && !tags.length && !photo.document_kind && !suggest)
+  const [adding, setAdding] = useState(false);
+  const canAdd = canManage && !!details?.people_by_hand;
+  if (
+    !place &&
+    !caption &&
+    !faces.length &&
+    !tags.length &&
+    !photo.document_kind &&
+    !suggest &&
+    !canAdd
+  )
     return null;
   return (
     <div className="grid gap-2 px-1 text-sm">
@@ -845,12 +1027,25 @@ export function PhotoInsights({
             )}
           </span>
         ))}
+        {canAdd && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-white/70 ring-1 ring-white/20 ring-inset hover:bg-white/10 hover:text-white"
+            onClick={() => setAdding(true)}
+          >
+            <UserPlus className="size-3" aria-hidden />
+            {t("photos.addPerson")}
+          </button>
+        )}
         {tags.map((tag) => (
           <span key={tag} className="rounded-full bg-white/5 px-2.5 py-1 text-white/70">
             {t(`photoTags.${tag}`, { defaultValue: tag })}
           </span>
         ))}
       </div>
+      {canAdd && (
+        <AddPersonDialog photoId={adding ? photo.id : null} onClose={() => setAdding(false)} />
+      )}
     </div>
   );
 }

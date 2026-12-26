@@ -315,7 +315,7 @@ async fn keep_out(tx: &mut sqlx::PgConnection, person: Uuid) -> Result<()> {
         "UPDATE people pe SET opted_out = true, hidden = true,
                 signature = s.signature, signature_model = s.model
          FROM (SELECT model, avg(embedding) AS signature FROM photo_faces
-               WHERE person_id = $1 GROUP BY model ORDER BY count(*) DESC LIMIT 1) s
+               WHERE person_id = $1 AND embedding IS NOT NULL GROUP BY model ORDER BY count(*) DESC LIMIT 1) s
          WHERE pe.id = $1",
     )
     .bind(person)

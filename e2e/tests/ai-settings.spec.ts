@@ -68,6 +68,7 @@ test("the owner adds a provider, uses it for the assistant, then removes it", as
     // Faces never go online, and a service doesn't change that.
     const faces = aiUse(page, "Faces");
     await expect(faces.place("Off")).toBeVisible();
+    await expect(faces.place("Without AI")).toBeVisible();
     await expect(faces.place("Online")).toHaveCount(0);
 
     // AI settings are not a plain member's: their household page has no AI section.

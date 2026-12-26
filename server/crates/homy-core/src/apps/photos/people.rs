@@ -1,9 +1,13 @@
 //! People in the household's photos. Faces found by a local model are grouped as they come: a
 //! face close enough to one already known joins that face's person; two close faces of no one
-//! yet make a new, unnamed person. Members name, merge and hide people, and move or hide single
+//! yet make a new, unnamed person. Members also say who is in a photo by hand, which takes no
+//! model. Members name, merge and hide people, and move or hide single
 //! faces. A member only sees people, faces and counts from photos they can see.
 
+use super::analysis::PhotoTask;
+use crate::ai::{self, AiDefaults, Capability, Choice};
 use crate::error::{Error, Result};
+use crate::models::Models;
 use crate::new_id;
 use crate::spaces::{Scope, Viewer};
 use chrono::{DateTime, Utc};
@@ -14,6 +18,8 @@ use uuid::Uuid;
 
 /// Faces closer than this (cosine distance) are the same person.
 pub const SAME_PERSON: f64 = 0.5;
+/// The `model` of a person a member named on a photo: there is no box, and no face to compare.
+pub const BY_HAND: &str = "hand";
 /// How many close faces a new face looks at.
 const NEIGHBOURS: i64 = 5;
 
@@ -107,24 +113,25 @@ pub struct Person {
     pub contact_id: Option<Uuid>,
     /// Photos with them that the member can see.
     pub photos: i64,
-    /// Their clearest face: the photo and the face's box in it.
+    /// Their clearest face: the photo and the face's box in it. No box when they were only named
+    /// by hand.
     pub cover_photo_id: Uuid,
     /// x, y, width, height as fractions of the photo.
-    pub cover_box: Vec<f32>,
+    pub cover_box: Option<Vec<f32>>,
     pub created_at: DateTime<Utc>,
 }
 
-/// One face in a photo.
+/// One face in a photo, or a person named on it by hand.
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct Face {
     pub id: Uuid,
     pub photo_id: Uuid,
     pub person_id: Option<Uuid>,
     pub person_name: Option<String>,
-    /// x, y, width, height as fractions of the photo.
+    /// x, y, width, height as fractions of the photo; `None` for a person named by hand.
     #[sqlx(rename = "box")]
     #[serde(rename = "box")]
-    pub bbox: Vec<f32>,
+    pub bbox: Option<Vec<f32>>,
     pub hidden: bool,
 }
 
@@ -300,6 +307,18 @@ pub async fn merge(db: &PgPool, v: &Viewer, id: Uuid, input: MergePeople) -> Res
     get(db, v, id).await?;
     get(db, v, input.into).await?;
     let mut tx = db.begin().await?;
+    lock(&mut tx, v.household_id).await?;
+    // Named by hand twice on a photo: once is enough.
+    sqlx::query(
+        "DELETE FROM photo_faces f WHERE f.person_id = $1 AND f.model = $3
+           AND EXISTS (SELECT 1 FROM photo_faces o
+                       WHERE o.photo_id = f.photo_id AND o.person_id = $2 AND o.model = $3)",
+    )
+    .bind(id)
+    .bind(input.into)
+    .bind(BY_HAND)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("UPDATE photo_faces SET person_id = $2 WHERE person_id = $1")
         .bind(id)
         .bind(input.into)
@@ -323,31 +342,177 @@ pub async fn merge(db: &PgPool, v: &Viewer, id: Uuid, input: MergePeople) -> Res
     get(db, v, input.into).await
 }
 
-/// The faces in a photo the member can see.
+/// The faces in a photo the member can see, and the people named on it by hand whose face was not
+/// found too.
 pub async fn photo_faces(db: &PgPool, v: &Viewer, photo_id: Uuid) -> Result<Vec<Face>> {
     crate::spaces::visible_space(db, v, "photos", photo_id).await?;
     Ok(sqlx::query_as(
         "SELECT f.id, f.photo_id, f.person_id, pe.name AS person_name, f.box, f.hidden
          FROM photo_faces f LEFT JOIN people pe ON pe.id = f.person_id
          WHERE f.photo_id = $1 AND f.household_id = $2
-         ORDER BY f.box[1]",
+           AND NOT (f.model = $3 AND EXISTS (
+                    SELECT 1 FROM photo_faces o WHERE o.photo_id = f.photo_id
+                      AND o.person_id = f.person_id AND o.model <> $3 AND NOT o.hidden))
+         ORDER BY f.box[1] NULLS LAST, pe.name, f.id",
     )
     .bind(photo_id)
     .bind(v.household_id)
+    .bind(BY_HAND)
     .fetch_all(db)
     .await?)
 }
 
-/// Move a face to another person, take it from its person, or hide it.
-pub async fn update_face(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateFace) -> Result<Face> {
-    let photo: Option<Uuid> =
-        sqlx::query_scalar("SELECT photo_id FROM photo_faces WHERE id = $1 AND household_id = $2")
-            .bind(id)
+/// Whether members can say who is in a photo: people are on, and faces are not turned off.
+pub(super) async fn by_hand_on(
+    db: &PgPool,
+    d: &AiDefaults,
+    m: &Models,
+    household_id: Uuid,
+) -> Result<bool> {
+    Ok(super::settings::get(db, household_id)
+        .await?
+        .allows(PhotoTask::Faces)
+        && !matches!(
+            ai::choice(db, household_id, d, m, Capability::Faces).await?,
+            Choice::Off
+        ))
+}
+
+/// Who is in a photo, said by a member: someone Homy knows, or a name.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct NamePerson {
+    /// Someone from the list of people.
+    pub person_id: Option<Uuid>,
+    /// Or their name: the person who has it, or a new one.
+    pub name: Option<String>,
+}
+
+/// Say that someone is in a photo. Returns who is in it.
+pub async fn name_on_photo(
+    db: &PgPool,
+    d: &AiDefaults,
+    m: &Models,
+    v: &Viewer,
+    photo_id: Uuid,
+    input: NamePerson,
+) -> Result<Vec<Face>> {
+    crate::spaces::editable_space(db, v, "photos", photo_id).await?;
+    if !by_hand_on(db, d, m, v.household_id).await? {
+        return Err(Error::validation("people in photos are turned off"));
+    }
+    let name = input.name.as_deref().map(str::trim).unwrap_or_default();
+    if name.chars().count() > 80 {
+        return Err(Error::validation("a name is at most 80 characters"));
+    }
+    let known = match input.person_id {
+        Some(p) => Some(get(db, v, p).await?.id),
+        None if name.is_empty() => {
+            return Err(Error::validation("choose a person or give a name"));
+        }
+        // Only someone the member can see: a name used in others' own photos stays theirs.
+        None => list(db, v, true)
+            .await?
+            .into_iter()
+            .find(|p| {
+                p.name
+                    .as_deref()
+                    .is_some_and(|n| n.to_lowercase() == name.to_lowercase())
+            })
+            .map(|p| p.id),
+    };
+    let mut tx = db.begin().await?;
+    lock(&mut tx, v.household_id).await?;
+    let person = match known {
+        Some(p) => {
+            // Under the lock: they may just have been merged, or have chosen to keep out.
+            let out: Option<bool> =
+                sqlx::query_scalar("SELECT opted_out FROM people WHERE id = $1")
+                    .bind(p)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            match out {
+                None => return Err(Error::not_found("person")),
+                Some(true) => {
+                    return Err(Error::Conflict(
+                        "this member keeps out of face recognition".into(),
+                    ));
+                }
+                Some(false) => p,
+            }
+        }
+        None => {
+            // A member who keeps out isn't named under a new person either.
+            let out: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM people WHERE household_id = $1 AND opted_out
+                                AND lower(name) = lower($2))",
+            )
             .bind(v.household_id)
-            .fetch_optional(db)
+            .bind(name)
+            .fetch_one(&mut *tx)
             .await?;
-    let photo = photo.ok_or_else(|| Error::not_found("face"))?;
+            if out {
+                return Err(Error::Conflict(
+                    "this member keeps out of face recognition".into(),
+                ));
+            }
+            let p = new_id();
+            sqlx::query("INSERT INTO people (id, household_id, name) VALUES ($1, $2, $3)")
+                .bind(p)
+                .bind(v.household_id)
+                .bind(name)
+                .execute(&mut *tx)
+                .await?;
+            p
+        }
+    };
+    sqlx::query(
+        "INSERT INTO photo_faces (id, household_id, photo_id, person_id, model, score)
+         SELECT $1, $2, $3, $4, $5, 0
+         WHERE NOT EXISTS (SELECT 1 FROM photo_faces
+                           WHERE photo_id = $3 AND person_id = $4 AND NOT hidden)",
+    )
+    .bind(new_id())
+    .bind(v.household_id)
+    .bind(photo_id)
+    .bind(person)
+    .bind(BY_HAND)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    photo_faces(db, v, photo_id).await
+}
+
+/// Move a face to another person, take it from its person, or hide it. A person named by hand who
+/// is taken off or hidden is no longer on the photo.
+pub async fn update_face(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateFace) -> Result<Face> {
+    let found: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT photo_id, model FROM photo_faces WHERE id = $1 AND household_id = $2",
+    )
+    .bind(id)
+    .bind(v.household_id)
+    .fetch_optional(db)
+    .await?;
+    let (photo, model) = found.ok_or_else(|| Error::not_found("face"))?;
     crate::spaces::editable_space(db, v, "photos", photo).await?;
+    if model == BY_HAND && (input.unassign || input.hidden == Some(true)) {
+        let person: Option<Uuid> =
+            sqlx::query_scalar("DELETE FROM photo_faces WHERE id = $1 RETURNING person_id")
+                .bind(id)
+                .fetch_optional(db)
+                .await?
+                .flatten();
+        if let Some(p) = person {
+            forget_empty(db, p).await?;
+        }
+        return Ok(Face {
+            id,
+            photo_id: photo,
+            person_id: None,
+            person_name: None,
+            bbox: None,
+            hidden: false,
+        });
+    }
     if let Some(p) = input.person_id {
         check_person(db, v.household_id, p).await?;
     }

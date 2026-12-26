@@ -27,3 +27,5 @@ their metadata stripped. The seed adds EXIF dates and places when it uploads the
 | concert.jpg | 452 |
 
 `receipt.jpg` is generated, not a photo.
+
+`dog-moving.jpg` is `dog-floor.jpg` blurred, as if the dog had moved.

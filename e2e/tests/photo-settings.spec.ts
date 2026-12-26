@@ -86,7 +86,7 @@ test("events of two photos, and no duplicate suggestions", async ({ browser }) =
   const saving = page.waitForResponse(
     (r) => r.request().method() !== "GET" && r.url().includes("/settings") && r.ok(),
   );
-  await sheet.getByRole("switch", { name: "Duplicate suggestions" }).click();
+  await sheet.getByRole("switch", { name: "Duplicates and blurry photos" }).click();
   await saving;
   await openPhotos(page);
 

@@ -122,6 +122,8 @@ pub enum Capability {
     Faces,
     /// A sentence describing each photo.
     PhotoCaptions,
+    /// Finding photos that look the same, and blurry ones.
+    PhotoQuality,
     /// Reading the text in scans and photos of documents (OCR).
     DocumentText,
     /// Understanding bills, documents and bank statements: what they are, amounts, dates.
@@ -172,10 +174,11 @@ impl Source {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 8] = [
+    pub const ALL: [Capability; 9] = [
         Self::PhotoVision,
         Self::Faces,
         Self::PhotoCaptions,
+        Self::PhotoQuality,
         Self::DocumentText,
         Self::DocumentReading,
         Self::Embeddings,
@@ -188,6 +191,7 @@ impl Capability {
             Self::PhotoVision => "photo_vision",
             Self::Faces => "faces",
             Self::PhotoCaptions => "photo_captions",
+            Self::PhotoQuality => "photo_quality",
             Self::DocumentText => "document_text",
             Self::DocumentReading => "document_reading",
             Self::Embeddings => "embeddings",
@@ -206,7 +210,8 @@ impl Capability {
         use Source::*;
         match self {
             Self::PhotoVision | Self::DocumentText => &[Simple, Local, Default, Provider, Off],
-            Self::Faces => &[Local, Off],
+            Self::Faces => &[Simple, Local, Off],
+            Self::PhotoQuality => &[Simple, Local],
             Self::PhotoCaptions => &[Simple, Default, Provider, Off],
             Self::Embeddings => &[Simple, Local, Default, Provider],
             Self::DocumentReading | Self::Sorting => &[Simple, Default, Provider],
@@ -223,12 +228,17 @@ impl Capability {
         )
     }
 
+    /// Whether the way without AI is good enough to stay the default next to a local model.
+    fn simple_first(self) -> bool {
+        self == Self::PhotoQuality
+    }
+
     /// What it uses, until the owner chooses, when neither the operator's provider nor a local
     /// model does it (none in the catalog, still downloading, or deleted by the admin; see
     /// [`Setting::of`]).
     fn fallback(self) -> Source {
         match self {
-            Self::Faces | Self::Chat => Source::Off,
+            Self::Chat => Source::Off,
             _ => Source::Simple,
         }
     }
@@ -236,7 +246,7 @@ impl Capability {
     /// What a local model must be able to do to serve this capability.
     pub fn local(self) -> Option<homy_models::Capability> {
         match self {
-            Self::PhotoVision => Some(homy_models::Capability::ImageSearch),
+            Self::PhotoVision | Self::PhotoQuality => Some(homy_models::Capability::ImageSearch),
             Self::Faces => Some(homy_models::Capability::Faces),
             Self::DocumentText => Some(homy_models::Capability::Ocr),
             Self::Embeddings => Some(homy_models::Capability::Embeddings),
@@ -247,7 +257,7 @@ impl Capability {
     /// The online service Homy recommends for it.
     fn recommended(self) -> Option<Recommended> {
         let (kind, model) = match self {
-            Self::Faces => return None,
+            Self::Faces | Self::PhotoQuality => return None,
             Self::PhotoVision | Self::PhotoCaptions => {
                 (ProviderKind::Openai, Some("gpt-6.1-terra"))
             }
@@ -524,6 +534,7 @@ fn default_model<'a>(
     removed: &[String],
 ) -> Option<&'a homy_models::ModelSpec> {
     cap.local()
+        .filter(|_| !cap.simple_first())
         .and_then(|c| models.catalog.default_for(c))
         .filter(|m| !removed.contains(&m.id))
 }
@@ -1109,7 +1120,9 @@ pub async fn set_capability(
 ) -> Result<AiSettings> {
     if !cap.sources().contains(&input.source) {
         return Err(Error::validation(match cap {
-            Capability::Faces => "faces are only analysed by models on this server",
+            Capability::Faces | Capability::PhotoQuality => {
+                "photos are only looked at for this on this server"
+            }
             _ => "this source can't be used here",
         }));
     }
@@ -1465,7 +1478,9 @@ mod tests {
 
     #[test]
     fn defaults_come_in_order() {
-        assert_eq!(Capability::Faces.sources(), &[Source::Local, Source::Off]);
+        for c in [Capability::Faces, Capability::PhotoQuality] {
+            assert!(!c.sources().contains(&Source::Provider), "{c:?} stays here");
+        }
         let models = Models::new(&std::env::temp_dir().join("homy-none"), None).unwrap();
         let all: Vec<String> = models.catalog.models.iter().map(|m| m.id.clone()).collect();
         let none = server_conn(&AiDefaults::default());
@@ -1478,11 +1493,14 @@ mod tests {
         };
         for c in Capability::ALL {
             let expected = match c {
-                Capability::Chat | Capability::Faces => Source::Off,
+                Capability::Chat => Source::Off,
                 _ => Source::Simple,
             };
             // Everything a local model can do starts with one, else goes without AI.
-            let local = c.local().map_or(expected, |_| Source::Local);
+            let local = match c.local() {
+                Some(_) if !c.simple_first() => Source::Local,
+                _ => expected,
+            };
             assert_eq!(source(c, &none, &[]), local, "{c:?}");
             assert_eq!(source(c, &none, &all), expected, "{c:?}");
             // The operator's provider comes first for words, never for photos and scans.

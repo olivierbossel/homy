@@ -53,6 +53,7 @@ mod money_insights;
 mod money_planning;
 mod openapi;
 mod photo_insights;
+mod photo_quality;
 mod photo_sync;
 mod photos;
 mod portability;

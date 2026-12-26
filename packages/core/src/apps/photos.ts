@@ -510,6 +510,13 @@ export function useUpdateFace() {
   );
 }
 
+/** Say that someone is in a photo: a person Homy knows, or a name. */
+export function useNameOnPhoto() {
+  return usePhotoMutation(async (api, { id, ...body }: { id: string } & Schemas["NamePerson"]) =>
+    unwrap(await api.POST("/api/photos/{id}/people", { params: { path: { id } }, body })),
+  );
+}
+
 /** Delete every face and person of the household (owner). */
 export function useDeleteFaces() {
   return usePhotoMutation(async (api, _: undefined) =>
@@ -552,6 +559,25 @@ export function usePhotoDuplicates() {
     queryKey: [...photoKeys.all(hid), "duplicates"],
     enabled: on,
     queryFn: async () => unwrap(await api.GET("/api/photos/duplicates")),
+  });
+}
+
+/** Photos where nothing is sharp, blurriest first, except those a member keeps. */
+export function useBlurryPhotos() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "blurry"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/photos/blurry")),
+  });
+}
+
+/** Keep a blurry photo: it is not suggested again. */
+export function useKeepBlurry() {
+  return usePhotoMutation(async (api, id: string) => {
+    unwrap(await api.POST("/api/photos/{id}/keep-blurry", { params: { path: { id } } }));
   });
 }
 

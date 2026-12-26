@@ -4,7 +4,7 @@
 
 use super::analysis::{self, PhotoTask};
 use super::{COLUMNS, Photo, PhotoPage, SELECT, vocabulary};
-use crate::ai::{AiDefaults, Choice};
+use crate::ai::{self, AiDefaults, Capability, Choice};
 use crate::error::{Error, Result};
 use crate::models::Models;
 use crate::spaces::{Scope, SpaceFilter, Viewer};
@@ -23,6 +23,16 @@ const MIN_SIMILARITY: f64 = 0.2;
 const SIMILARITY_SPREAD: f64 = 0.06;
 /// Photos whose hashes differ in this many bits or fewer look the same.
 pub const DUPLICATE_BITS: u32 = 4;
+/// Two shots taken one after the other within this many seconds…
+const SHOT_SECONDS: i64 = 60;
+/// …that a local model finds this similar are almost the same. With the default model, a shot moved
+/// or zoomed a little scores more in 19 cases out of 20, and different photos at most 0.78.
+const SHOT_SIMILARITY: f64 = 0.92;
+/// Photos less sharp than this are blurry (see [`vision::sharpness`]). Measured on 1020 photos
+/// with something sharp in them, none is under it; nine in ten clearly blurred ones are.
+const BLURRY: f32 = 0.13;
+/// Blurry photos shown at once.
+const MAX_BLURRY: i64 = 200;
 
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -222,6 +232,8 @@ pub struct PhotoDetails {
     pub simple_description: bool,
     /// It looks like a document: the member can send it to the Inbox, or keep it.
     pub suggest_document: bool,
+    /// Members can say who is in it.
+    pub people_by_hand: bool,
 }
 
 pub async fn details(
@@ -251,6 +263,7 @@ pub async fn details(
             Choice::Simple
         );
     let suggest_document = super::documents::suggested(db, d, m, v.household_id, id).await?;
+    let people_by_hand = super::people::by_hand_on(db, d, m, v.household_id).await?;
     Ok(PhotoDetails {
         tags,
         faces,
@@ -258,6 +271,7 @@ pub async fn details(
         lon,
         simple_description,
         suggest_document,
+        people_by_hand,
     })
 }
 
@@ -405,7 +419,7 @@ pub async fn events(db: &PgPool, v: &Viewer, limit: Option<i64>) -> Result<Vec<E
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DuplicateGroup {
-    /// Best first: the largest image, then the largest file.
+    /// Best first: the largest image, then the sharpest, then the largest file.
     pub photos: Vec<Photo>,
 }
 
@@ -415,9 +429,9 @@ struct Hashed {
     phash: i64,
 }
 
-/// Groups of hashes within [`DUPLICATE_BITS`] of each other (by index). Two such hashes share
+/// Groups of hashes within [`DUPLICATE_BITS`] of each other (by index), or linked by `pairs`. Two such hashes share
 /// at least one of five 13-bit chunks, so only hashes sharing a chunk are compared.
-fn near_groups(hashes: &[u64]) -> Vec<Vec<usize>> {
+fn near_groups(hashes: &[u64], pairs: &[(usize, usize)]) -> Vec<Vec<usize>> {
     let mut parent: Vec<usize> = (0..hashes.len()).collect();
     fn root(p: &mut [usize], mut i: usize) -> usize {
         while p[i] != i {
@@ -425,6 +439,10 @@ fn near_groups(hashes: &[u64]) -> Vec<Vec<usize>> {
             i = p[i];
         }
         i
+    }
+    for &(a, b) in pairs {
+        let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+        parent[ra] = rb;
     }
     for chunk in 0..5 {
         let mut buckets: HashMap<u64, Vec<usize>> = HashMap::new();
@@ -457,8 +475,41 @@ fn near_groups(hashes: &[u64]) -> Vec<Vec<usize>> {
     out
 }
 
-/// Photos that look the same, newest groups first.
-pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<DuplicateGroup>> {
+/// Shots that are almost the same, although their hashes differ: each photo with the one taken
+/// just before it, when a local model finds them alike.
+async fn alike_shots(db: &PgPool, v: &Viewer) -> Result<Vec<(Uuid, Uuid)>> {
+    let Scope { family, owners } = v.scope(None);
+    Ok(sqlx::query_as(&format!(
+        "SELECT id, before FROM (
+            SELECT p.id, lag(p.id) OVER shots AS before,
+                   p.taken_at - lag(p.taken_at) OVER shots AS gap,
+                   1 - (p.embedding <=> lag(p.embedding) OVER shots) AS sim
+            FROM photos p
+            WHERE p.household_id = $1 AND p.status = 'ready' AND p.kind <> 'video'
+              AND p.phash IS NOT NULL AND p.taken_at IS NOT NULL AND p.embedding IS NOT NULL
+              AND {}
+            WINDOW shots AS (PARTITION BY p.embed_model ORDER BY p.taken_at, p.id)
+         ) s
+         WHERE before IS NOT NULL AND gap <= make_interval(secs => $4) AND sim >= $5",
+        Scope::sql("p.space_id", 2)
+    ))
+    .bind(v.household_id)
+    .bind(family)
+    .bind(&owners)
+    .bind(SHOT_SECONDS as f64)
+    .bind(SHOT_SIMILARITY)
+    .fetch_all(db)
+    .await?)
+}
+
+/// Photos that look the same, newest groups first. With a local model, also shots taken together
+/// that are almost the same.
+pub async fn duplicates(
+    db: &PgPool,
+    d: &AiDefaults,
+    m: &Models,
+    v: &Viewer,
+) -> Result<Vec<DuplicateGroup>> {
     if !super::settings::get(db, v.household_id).await?.duplicates {
         return Ok(Vec::new());
     }
@@ -475,7 +526,18 @@ pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<DuplicateGroup>> 
     .fetch_all(db)
     .await?;
     let hashes: Vec<u64> = hashed.iter().map(|h| h.phash as u64).collect();
-    let groups: Vec<Vec<Uuid>> = near_groups(&hashes)
+    let quality = ai::choice(db, v.household_id, d, m, Capability::PhotoQuality).await?;
+    let pairs: Vec<(usize, usize)> = if matches!(quality, Choice::Local(_)) {
+        let at: HashMap<Uuid, usize> = hashed.iter().enumerate().map(|(i, h)| (h.id, i)).collect();
+        alike_shots(db, v)
+            .await?
+            .iter()
+            .filter_map(|(a, b)| Some((*at.get(a)?, *at.get(b)?)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let groups: Vec<Vec<Uuid>> = near_groups(&hashes, &pairs)
         .into_iter()
         .take(200)
         .map(|g| g.into_iter().map(|i| hashed[i].id).collect())
@@ -483,7 +545,8 @@ pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<DuplicateGroup>> 
     let ids: Vec<Uuid> = groups.iter().flatten().copied().collect();
     let photos: Vec<Photo> = sqlx::query_as(&format!(
         "{SELECT} WHERE p.id = ANY($1)
-         ORDER BY coalesce(p.width, 0)::bigint * coalesce(p.height, 0) DESC, f.size_bytes DESC, p.id"
+         ORDER BY coalesce(p.width, 0)::bigint * coalesce(p.height, 0) DESC,
+                  round(p.sharpness::numeric, 1) DESC NULLS LAST, f.size_bytes DESC, p.id"
     ))
     .bind(&ids)
     .fetch_all(db)
@@ -503,6 +566,38 @@ pub async fn duplicates(db: &PgPool, v: &Viewer) -> Result<Vec<DuplicateGroup>> 
         .collect();
     out.sort_by_key(|a| std::cmp::Reverse(a.0));
     Ok(out.into_iter().map(|(_, g)| g).collect())
+}
+
+/// Photos where nothing is sharp, blurriest first, except those a member keeps.
+pub async fn blurry(db: &PgPool, v: &Viewer) -> Result<Vec<Photo>> {
+    if !super::settings::get(db, v.household_id).await?.duplicates {
+        return Ok(Vec::new());
+    }
+    let Scope { family, owners } = v.scope(None);
+    Ok(sqlx::query_as(&format!(
+        "{SELECT} WHERE p.household_id = $1 AND p.status = 'ready' AND p.sharpness < $4
+           AND NOT p.sharpness_kept AND p.document_kind IS DISTINCT FROM 'screenshot' AND {}
+         ORDER BY p.sharpness, p.id LIMIT $5",
+        Scope::sql("p.space_id", 2)
+    ))
+    .bind(v.household_id)
+    .bind(family)
+    .bind(&owners)
+    .bind(BLURRY)
+    .bind(MAX_BLURRY)
+    .fetch_all(db)
+    .await?)
+}
+
+/// A member keeps a blurry photo: it is not suggested again.
+pub async fn keep_blurry(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
+    crate::spaces::editable_space(db, v, "photos", id).await?;
+    sqlx::query("UPDATE photos SET sharpness_kept = true WHERE id = $1 AND household_id = $2")
+        .bind(id)
+        .bind(v.household_id)
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -594,8 +689,11 @@ mod tests {
             0x0123_4567_89AB_CDEF,
             0x0123_4567_89AB_CDEF ^ (1 << 40),
         ];
-        let g = near_groups(&hashes);
+        let g = near_groups(&hashes, &[]);
         assert_eq!(g, vec![vec![0, 1, 3], vec![4, 5]]);
+        // Shots a model finds alike join them.
+        let g = near_groups(&hashes, &[(2, 5)]);
+        assert_eq!(g, vec![vec![0, 1, 3], vec![2, 4, 5]]);
     }
 
     #[test]

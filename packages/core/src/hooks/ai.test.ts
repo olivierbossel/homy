@@ -128,9 +128,23 @@ describe("aiChoices", () => {
     expect(aiChoices(ollama, chat).place).toBe("local");
   });
 
-  it("gives faces no online place", () => {
-    const c = aiChoices(settings({}), state({ capability: "faces", sources: ["local", "off"] }));
-    expect(c.places).toEqual(["local", "off"]);
+  it("gives faces and photos to sort out no online place", () => {
+    const faces = state({ capability: "faces", sources: ["simple", "local", "off"] });
+    expect(aiChoices(settings({}), faces).places).toEqual(["simple", "local", "off"]);
+    // What understands photos can compare them; until then the way without AI is used.
+    const c = aiChoices(
+      settings({}),
+      state({
+        capability: "photo_quality",
+        source: "simple",
+        model_id: null,
+        default_model: null,
+        sources: ["simple", "local"],
+      }),
+    );
+    expect(c.places).toEqual(["simple", "local"]);
+    expect(c.place).toBe("simple");
+    expect(c.local.length).toBeGreaterThan(0);
   });
 });
 

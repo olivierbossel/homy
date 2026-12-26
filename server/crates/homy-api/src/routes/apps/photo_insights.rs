@@ -17,7 +17,7 @@ use homy_core::{
         compression::{self, CompressionEstimate, CompressionStatus},
         documents,
         explore::{self, DuplicateGroup, Event, PhotoDetails, PlaceCount, SearchQuery},
-        people::{self, Face, MergePeople, Person, UpdateFace, UpdatePerson},
+        people::{self, Face, MergePeople, NamePerson, Person, UpdateFace, UpdatePerson},
         preferences::{self, MyPhotos, PhotoPreferences, SetMe},
         settings::{self, PeopleManagers, PhotoSettings},
     },
@@ -38,7 +38,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(delete_faces))
         .routes(routes!(list_photo_places))
         .routes(routes!(list_photo_events))
+        .routes(routes!(name_on_photo))
         .routes(routes!(list_photo_duplicates))
+        .routes(routes!(list_blurry_photos))
+        .routes(routes!(keep_blurry_photo))
         .routes(routes!(list_document_suggestions))
         .routes(routes!(answer_document_suggestion))
         .routes(routes!(analysis_status, analyse_library))
@@ -198,7 +201,43 @@ async fn list_photo_duplicates(
     State(s): State<AppState>,
     a: Auth,
 ) -> Result<Json<Vec<DuplicateGroup>>> {
-    Ok(Json(explore::duplicates(&s.db, &a.viewer()).await?))
+    Ok(Json(
+        explore::duplicates(&s.db, &s.config.ai, &s.models, &a.viewer()).await?,
+    ))
+}
+
+/// Photos where nothing is sharp, blurriest first. Homy only suggests them: it deletes nothing.
+#[utoipa::path(get, path = "/photos/blurry", tag = "photos",
+    responses((status = 200, body = Vec<Photo>)))]
+async fn list_blurry_photos(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Photo>>> {
+    Ok(Json(explore::blurry(&s.db, &a.viewer()).await?))
+}
+
+/// Keep a blurry photo: it is not suggested again.
+#[utoipa::path(post, path = "/photos/{id}/keep-blurry", tag = "photos",
+    responses((status = 204)))]
+async fn keep_blurry_photo(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    explore::keep_blurry(&s.db, &a.viewer(), id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Say that someone is in a photo, without face recognition. Returns who is in it.
+#[utoipa::path(post, path = "/photos/{id}/people", tag = "photos", request_body = NamePerson,
+    responses((status = 200, body = Vec<Face>)))]
+async fn name_on_photo(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<NamePerson>,
+) -> Result<Json<Vec<Face>>> {
+    may_manage_people(&s, &a).await?;
+    Ok(Json(
+        people::name_on_photo(&s.db, &s.config.ai, &s.models, &a.viewer(), id, input).await?,
+    ))
 }
 
 /// Photos that look like documents, found without AI, waiting for a member's answer.

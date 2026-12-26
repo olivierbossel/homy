@@ -3850,6 +3850,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/blurry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos where nothing is sharp, blurriest first. Homy only suggests them: it deletes nothing. */
+        get: operations["list_blurry_photos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/compression": {
         parameters: {
             query?: never;
@@ -4307,6 +4324,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/{id}/keep-blurry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep a blurry photo: it is not suggested again. */
+        post: operations["keep_blurry_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/{id}/motion": {
         parameters: {
             query?: never;
@@ -4318,6 +4352,23 @@ export interface paths {
         put?: never;
         /** Add the motion video of a Live Photo (the `.MOV` an iPhone pairs with a `.HEIC`). */
         post: operations["photo_motion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say that someone is in a photo, without face recognition. Returns who is in it. */
+        post: operations["name_on_photo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6304,7 +6355,7 @@ export interface components {
          * @description Something Homy does with AI. Each one is set separately.
          * @enum {string}
          */
-        Capability: "photo_vision" | "faces" | "photo_captions" | "document_text" | "document_reading" | "embeddings" | "sorting" | "chat";
+        Capability: "photo_vision" | "faces" | "photo_captions" | "photo_quality" | "document_text" | "document_reading" | "embeddings" | "sorting" | "chat";
         /** @description Choose what a capability uses. */
         CapabilityInput: {
             model_id?: string | null;
@@ -7040,7 +7091,7 @@ export interface components {
          */
         DownloadFormat: "original" | "compatible";
         DuplicateGroup: {
-            /** @description Best first: the largest image, then the largest file. */
+            /** @description Best first: the largest image, then the sharpest, then the largest file. */
             photos: components["schemas"]["Photo"][];
         };
         /** @description Another document with the same file. */
@@ -7288,10 +7339,10 @@ export interface components {
             text?: string;
             title?: string;
         };
-        /** @description One face in a photo. */
+        /** @description One face in a photo, or a person named on it by hand. */
         Face: {
-            /** @description x, y, width, height as fractions of the photo. */
-            box: number[];
+            /** @description x, y, width, height as fractions of the photo; `None` for a person named by hand. */
+            box?: number[] | null;
             hidden: boolean;
             /** Format: uuid */
             id: string;
@@ -8652,6 +8703,16 @@ export interface components {
             /** @description Where an upload goes when it names no space: my choice, else the household's. */
             upload_space: components["schemas"]["Space"];
         };
+        /** @description Who is in a photo, said by a member: someone Homy knows, or a name. */
+        NamePerson: {
+            /** @description Or their name: the person who has it, or a new one. */
+            name?: string | null;
+            /**
+             * Format: uuid
+             * @description Someone from the list of people.
+             */
+            person_id?: string | null;
+        };
         NetWorth: {
             /** @description Each account's latest balance, as it counts (loans negative). */
             accounts: components["schemas"]["AccountWorth"][];
@@ -9290,10 +9351,11 @@ export interface components {
              */
             contact_id?: string | null;
             /** @description x, y, width, height as fractions of the photo. */
-            cover_box: number[];
+            cover_box?: number[] | null;
             /**
              * Format: uuid
-             * @description Their clearest face: the photo and the face's box in it.
+             * @description Their clearest face: the photo and the face's box in it. No box when they were only named
+             *     by hand.
              */
             cover_photo_id: string;
             /** Format: date-time */
@@ -9370,6 +9432,8 @@ export interface components {
             lat?: number | null;
             /** Format: double */
             lon?: number | null;
+            /** @description Members can say who is in it. */
+            people_by_hand: boolean;
             /** @description Describe it from what is known (place, date, people): descriptions are the simple ones. */
             simple_description: boolean;
             /** @description It looks like a document: the member can send it to the Inbox, or keep it. */
@@ -9516,7 +9580,7 @@ export interface components {
              */
             documents_to_inbox: boolean;
             /**
-             * @description Suggest near-duplicates to delete.
+             * @description Suggest photos to sort out: those that look the same, and blurry ones.
              * @default true
              */
             duplicates: boolean;
@@ -18813,6 +18877,25 @@ export interface operations {
             };
         };
     };
+    list_blurry_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"][];
+                };
+            };
+        };
+    };
     compression_status: {
         parameters: {
             query?: never;
@@ -19467,6 +19550,25 @@ export interface operations {
             };
         };
     };
+    keep_blurry_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     photo_motion: {
         parameters: {
             query?: never;
@@ -19488,6 +19590,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Photo"];
+                };
+            };
+        };
+    };
+    name_on_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamePerson"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Face"][];
                 };
             };
         };

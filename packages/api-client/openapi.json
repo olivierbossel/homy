@@ -10219,6 +10219,30 @@
         }
       }
     },
+    "/api/photos/blurry": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Photos where nothing is sharp, blurriest first. Homy only suggests them: it deletes nothing.",
+        "operationId": "list_blurry_photos",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Photo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos/compression": {
       "get": {
         "tags": [
@@ -11196,6 +11220,31 @@
         }
       }
     },
+    "/api/photos/{id}/keep-blurry": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Keep a blurry photo: it is not suggested again.",
+        "operationId": "keep_blurry_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/photos/{id}/motion": {
       "post": {
         "tags": [
@@ -11231,6 +11280,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/photos/{id}/people": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Say that someone is in a photo, without face recognition. Returns who is in it.",
+        "operationId": "name_on_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamePerson"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Face"
+                  }
                 }
               }
             }
@@ -16614,6 +16708,7 @@
           "photo_vision",
           "faces",
           "photo_captions",
+          "photo_quality",
           "document_text",
           "document_reading",
           "embeddings",
@@ -18609,7 +18704,7 @@
             "items": {
               "$ref": "#/components/schemas/Photo"
             },
-            "description": "Best first: the largest image, then the largest file."
+            "description": "Best first: the largest image, then the sharpest, then the largest file."
           }
         }
       },
@@ -19178,21 +19273,23 @@
       },
       "Face": {
         "type": "object",
-        "description": "One face in a photo.",
+        "description": "One face in a photo, or a person named on it by hand.",
         "required": [
           "id",
           "photo_id",
-          "box",
           "hidden"
         ],
         "properties": {
           "box": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "number",
               "format": "float"
             },
-            "description": "x, y, width, height as fractions of the photo."
+            "description": "x, y, width, height as fractions of the photo; `None` for a person named by hand."
           },
           "hidden": {
             "type": "boolean"
@@ -22883,6 +22980,27 @@
           }
         }
       },
+      "NamePerson": {
+        "type": "object",
+        "description": "Who is in a photo, said by a member: someone Homy knows, or a name.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Or their name: the person who has it, or a new one."
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Someone from the list of people."
+          }
+        }
+      },
       "NetWorth": {
         "type": "object",
         "required": [
@@ -24790,7 +24908,6 @@
           "hidden",
           "photos",
           "cover_photo_id",
-          "cover_box",
           "created_at"
         ],
         "properties": {
@@ -24803,7 +24920,10 @@
             "description": "The contact they are (Contacts app)."
           },
           "cover_box": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "number",
               "format": "float"
@@ -24813,7 +24933,7 @@
           "cover_photo_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Their clearest face: the photo and the face's box in it."
+            "description": "Their clearest face: the photo and the face's box in it. No box when they were only named\nby hand."
           },
           "created_at": {
             "type": "string",
@@ -24976,7 +25096,8 @@
           "tags",
           "faces",
           "simple_description",
-          "suggest_document"
+          "suggest_document",
+          "people_by_hand"
         ],
         "properties": {
           "faces": {
@@ -24998,6 +25119,10 @@
               "null"
             ],
             "format": "double"
+          },
+          "people_by_hand": {
+            "type": "boolean",
+            "description": "Members can say who is in it."
           },
           "simple_description": {
             "type": "boolean",
@@ -25274,7 +25399,7 @@
           },
           "duplicates": {
             "type": "boolean",
-            "description": "Suggest near-duplicates to delete.",
+            "description": "Suggest photos to sort out: those that look the same, and blurry ones.",
             "default": true
           },
           "events": {

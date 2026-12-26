@@ -12,7 +12,7 @@ export type LocalModel = Schemas["LocalModel"];
 
 /** The AI settings by what they are about, in the order Settings shows them. */
 export const AI_CATEGORIES: { id: "photos" | "documents" | "assistant"; uses: AiCapability[] }[] = [
-  { id: "photos", uses: ["photo_vision", "faces", "photo_captions"] },
+  { id: "photos", uses: ["photo_vision", "faces", "photo_captions", "photo_quality"] },
   { id: "documents", uses: ["document_text", "document_reading", "embeddings", "sorting"] },
   { id: "assistant", uses: ["chat"] },
 ];
@@ -166,6 +166,7 @@ export function modelServes(
   const need: Partial<Record<AiCapability, Schemas["ModelCapability"]>> = {
     photo_vision: "image_search",
     faces: "faces",
+    photo_quality: "image_search",
     document_text: "ocr",
     embeddings: "embeddings",
   };

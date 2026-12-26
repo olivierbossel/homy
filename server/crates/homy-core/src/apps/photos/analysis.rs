@@ -109,9 +109,10 @@ impl PhotoTask {
 }
 
 /// The capabilities photo analysis uses.
-pub const CAPABILITIES: [Capability; 3] = [
+pub const CAPABILITIES: [Capability; 4] = [
     Capability::PhotoVision,
     Capability::PhotoCaptions,
+    Capability::PhotoQuality,
     Capability::Faces,
 ];
 
@@ -155,6 +156,10 @@ pub struct Plan {
     choices: Vec<(PhotoTask, Choice)>,
 }
 
+/// How a photo records that its hash and sharpness were measured (`photos.analysis`): a better
+/// measure looks at the library again.
+const QUALITY: (&str, &str) = ("quality", "1");
+
 /// Version of the simple document check: a better one looks at the library again.
 const SIMPLE_DOCUMENTS: &str = "simple:1";
 
@@ -181,6 +186,17 @@ impl Plan {
             };
             choices.push((cap, choice));
         }
+        // Finding shots that are almost the same compares what search indexes: when nothing on
+        // this server indexes photos for search, it is done for that.
+        if settings.analysis
+            && settings.duplicates
+            && let Some((_, search)) = choices.iter_mut().find(|c| c.0 == PhotoTask::PhotoSearch)
+            && !matches!(search, Choice::Local(_))
+            && let c @ Choice::Local(_) =
+                ai::choice(db, household_id, d, m, Capability::PhotoQuality).await?
+        {
+            *search = c;
+        }
         Ok(Plan { choices })
     }
 
@@ -192,11 +208,13 @@ impl Plan {
             .unwrap_or(&Choice::Off)
     }
 
-    /// What analyses each capability that is on, as a photo records it.
+    /// What analyses each capability that is on, as a photo records it, and the measures every
+    /// photo gets.
     pub fn signatures(&self) -> Map<String, Value> {
         self.choices
             .iter()
             .filter_map(|(cap, c)| signature(*cap, c).map(|s| (cap.as_str().to_string(), json!(s))))
+            .chain([(QUALITY.0.to_string(), json!(QUALITY.1))])
             .collect()
     }
 }
@@ -209,7 +227,6 @@ struct Row {
     file_id: Uuid,
     preview_file_id: Option<Uuid>,
     analysis: Value,
-    phash: Option<i64>,
     created_by: Option<Uuid>,
 }
 
@@ -248,6 +265,22 @@ pub async fn backfill(db: &PgPool, household_id: Uuid) -> Result<()> {
     Ok(())
 }
 
+/// Queue the analysis of every library that has photos to catch up with (at the start of the
+/// server: a new version may measure something new).
+pub async fn backfill_all(db: &PgPool) -> Result<()> {
+    let households: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT household_id FROM photos
+         WHERE status = 'ready' AND NOT analysis @> $1",
+    )
+    .bind(json!({ QUALITY.0: QUALITY.1 }))
+    .fetch_all(db)
+    .await?;
+    for h in households {
+        backfill(db, h).await?;
+    }
+    Ok(())
+}
+
 /// Analyse the next photos of a household that its current choices haven't analysed; queue the
 /// rest. Returns how many were analysed.
 pub async fn backfill_batch(
@@ -261,7 +294,7 @@ pub async fn backfill_batch(
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM photos
          WHERE household_id = $1 AND status = 'ready'
-           AND (phash IS NULL OR NOT analysis @> $2)
+           AND NOT analysis @> $2
          ORDER BY created_at DESC LIMIT $3",
     )
     .bind(household_id)
@@ -310,7 +343,7 @@ async fn analyze_with(
     id: Uuid,
 ) -> Result<()> {
     let row: Option<Row> = sqlx::query_as(
-        "SELECT household_id, status, kind, file_id, preview_file_id, analysis, phash, created_by
+        "SELECT household_id, status, kind, file_id, preview_file_id, analysis, created_by
          FROM photos WHERE id = $1",
     )
     .bind(id)
@@ -331,22 +364,21 @@ async fn analyze_with(
                 .is_some_and(|s| row.analysis.get(c.as_str()) != Some(s))
         })
         .collect();
-    if todo.is_empty() && row.phash.is_some() {
+    let measured = row.analysis.get(QUALITY.0) == wanted.get(QUALITY.0);
+    if todo.is_empty() && measured {
         return Ok(());
     }
     let img = image(db, storage, &row).await?;
     let mut done = Map::new();
     let Some(img) = img else {
         // Nothing to look at: don't try again with these choices.
-        return save(db, id, &wanted, None).await;
+        return save(db, id, &wanted).await;
     };
     let img = Arc::new(img);
-    let phash = {
-        let img = img.clone();
-        tokio::task::spawn_blocking(move || vision::phash(&img) as i64)
-            .await
-            .map_err(Error::internal)?
-    };
+    if !measured {
+        measure(db, id, img.clone(), row.kind != "video").await?;
+        done.insert(QUALITY.0.into(), json!(QUALITY.1));
+    }
 
     let mut clip: HashMap<String, Vec<f32>> = HashMap::new();
     let mut provider_caps: Vec<PhotoTask> = Vec::new();
@@ -377,7 +409,7 @@ async fn analyze_with(
                         tracing::warn!(photo = %id, model, "photo analysis: {e}")
                     }
                     Err(e) => {
-                        save(db, id, &done, Some(phash)).await?;
+                        save(db, id, &done).await?;
                         return Err(e);
                     }
                 }
@@ -403,7 +435,7 @@ async fn analyze_with(
                 continue;
             };
             if let Err(e) = describe(db, p, &row, id, &img, &caps).await {
-                save(db, id, &done, Some(phash)).await?;
+                save(db, id, &done).await?;
                 return Err(e);
             }
             for cap in caps {
@@ -411,20 +443,35 @@ async fn analyze_with(
             }
         }
     }
-    save(db, id, &done, Some(phash)).await?;
+    save(db, id, &done).await?;
     super::smart_sort::after_analysis(db, storage, id).await
 }
 
-/// Record what analysed a photo (merged into what did before) and its hash.
-async fn save(db: &PgPool, id: Uuid, done: &Map<String, Value>, phash: Option<i64>) -> Result<()> {
-    sqlx::query(
-        "UPDATE photos SET analysis = analysis || $2, phash = coalesce($3, phash) WHERE id = $1",
-    )
-    .bind(id)
-    .bind(Value::Object(done.clone()))
-    .bind(phash)
-    .execute(db)
-    .await?;
+/// Measure a photo's hash, to find others that look the same, and how sharp it is (not for a
+/// video, where one frame says little).
+async fn measure(db: &PgPool, id: Uuid, img: Arc<DynamicImage>, sharp: bool) -> Result<()> {
+    let (phash, sharpness) = tokio::task::spawn_blocking(move || {
+        let sharpness = sharp.then(|| vision::sharpness(&img)).flatten();
+        (vision::phash(&img) as i64, sharpness)
+    })
+    .await
+    .map_err(Error::internal)?;
+    sqlx::query("UPDATE photos SET phash = $2, sharpness = $3 WHERE id = $1")
+        .bind(id)
+        .bind(phash)
+        .bind(sharpness)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Record what analysed a photo (merged into what did before).
+async fn save(db: &PgPool, id: Uuid, done: &Map<String, Value>) -> Result<()> {
+    sqlx::query("UPDATE photos SET analysis = analysis || $2 WHERE id = $1")
+        .bind(id)
+        .bind(Value::Object(done.clone()))
+        .execute(db)
+        .await?;
     Ok(())
 }
 
@@ -580,8 +627,10 @@ async fn faces(
     let (w, h) = (img.width() as f32, img.height() as f32);
     let mut tx = db.begin().await?;
     super::people::lock(&mut tx, household_id).await?;
-    sqlx::query("DELETE FROM photo_faces WHERE photo_id = $1")
+    // People a member named by hand stay.
+    sqlx::query("DELETE FROM photo_faces WHERE photo_id = $1 AND model <> $2")
         .bind(id)
+        .bind(super::people::BY_HAND)
         .execute(&mut *tx)
         .await?;
     for f in found {
@@ -674,8 +723,7 @@ pub async fn faces_back_batch(
     .await?;
     for &id in &ids {
         let row: Option<Row> = sqlx::query_as(
-            "SELECT household_id, status, kind, file_id, preview_file_id, analysis, phash,
-                    created_by
+            "SELECT household_id, status, kind, file_id, preview_file_id, analysis, created_by
              FROM photos WHERE id = $1",
         )
         .bind(id)
@@ -695,11 +743,12 @@ pub async fn faces_back_batch(
         let (w, h) = (img.width() as f32, img.height() as f32);
         let mut tx = db.begin().await?;
         super::people::lock(&mut tx, household_id).await?;
-        let kept: Vec<Vec<f32>> =
-            sqlx::query_scalar("SELECT box FROM photo_faces WHERE photo_id = $1")
-                .bind(id)
-                .fetch_all(&mut *tx)
-                .await?;
+        let kept: Vec<Vec<f32>> = sqlx::query_scalar(
+            "SELECT box FROM photo_faces WHERE photo_id = $1 AND box IS NOT NULL",
+        )
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
         for f in found {
             let [x1, y1, x2, y2] = f.detection.bbox;
             let (x1, y1, x2, y2) = (x1.max(0.0), y1.max(0.0), x2.min(w), y2.min(h));
@@ -910,7 +959,7 @@ pub async fn status(db: &PgPool, d: &AiDefaults, m: &Models, v: &Viewer) -> Resu
         .map(|(c, _)| *c)
         .collect();
     let (total, analysed): (i64, i64) = sqlx::query_as(
-        "SELECT count(*), count(*) FILTER (WHERE phash IS NOT NULL AND analysis @> $2)
+        "SELECT count(*), count(*) FILTER (WHERE analysis @> $2)
          FROM photos WHERE household_id = $1 AND status <> 'failed'",
     )
     .bind(v.household_id)
@@ -918,7 +967,7 @@ pub async fn status(db: &PgPool, d: &AiDefaults, m: &Models, v: &Viewer) -> Resu
     .fetch_one(db)
     .await?;
     let (faces, people): (i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM photo_faces WHERE household_id = $1),
+        "SELECT (SELECT count(*) FROM photo_faces WHERE household_id = $1 AND box IS NOT NULL),
                 (SELECT count(*) FROM people WHERE household_id = $1)",
     )
     .bind(v.household_id)

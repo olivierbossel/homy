@@ -259,6 +259,8 @@ function photoSwitchOff(s: PhotoSettings, capability: AiCapability) {
     photo_vision: s.tags || s.content_search || s.documents,
     photo_captions: s.descriptions,
   };
+  // Measured for every photo, analysis or not.
+  if (capability === "photo_quality") return !s.duplicates;
   const on = switches[capability];
   return on !== undefined && (!s.analysis || !on);
 }
@@ -445,6 +447,7 @@ function CapabilityRow({
         )}
         {placeHint && <p>{placeHint}</p>}
         {capability === "photo_vision" && option && <p>{t("ai.aiDocuments")}</p>}
+        {capability === "photo_quality" && option && <p>{t("ai.alikeShots")}</p>}
         {needsAdmin && place !== "local" && (
           <p>
             {t("ai.noLocalModel")} {t("ai.noLocalModelMember")}

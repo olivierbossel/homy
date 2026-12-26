@@ -160,6 +160,10 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     {
         tracing::warn!("cannot queue document search: {e}");
     }
+    // Photos not measured yet by this version (their hash, how sharp they are) are.
+    if let Err(e) = homy_core::photos::analysis::backfill_all(&state.db).await {
+        tracing::warn!("cannot queue photo analysis: {e}");
+    }
     // The models households use by default come by themselves, in the background.
     let mut background = Vec::new();
     if state.config.model_auto_download {

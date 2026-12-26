@@ -66,7 +66,7 @@ pub struct PhotoSettings {
     /// Name the town and country photos were taken in.
     pub places: bool,
     pub events: EventSettings,
-    /// Suggest near-duplicates to delete.
+    /// Suggest photos to sort out: those that look the same, and blurry ones.
     pub duplicates: bool,
     /// Phone photos of documents and receipts may go to the Inbox (each phone still chooses).
     pub documents_to_inbox: bool,

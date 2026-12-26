@@ -552,6 +552,7 @@ export const fr: Messages = {
       photo_vision: "Analyse visuelle",
       faces: "Visages",
       photo_captions: "Descriptions des photos",
+      photo_quality: "Doublons et photos floues",
       document_text: "Texte des scans",
       document_reading: "Lecture des factures et documents",
       embeddings: "Recherche de documents",
@@ -564,6 +565,7 @@ export const fr: Messages = {
       faces:
         "Regroupe les photos par personne. Les visages sont des données biométriques : ils ne quittent jamais ce serveur.",
       photo_captions: "Une ligne sur chaque photo.",
+      photo_quality: "Propose des photos à trier. Homy n’en supprime jamais de lui-même.",
       document_text:
         "Lit le texte des scans, des photos de papiers et des PDF scannés pour pouvoir les chercher (OCR).",
       document_reading:
@@ -575,7 +577,9 @@ export const fr: Messages = {
     simpleHints: {
       photo_vision:
         "Trouve les noms de fichiers, les lieux, les personnes et les descriptions, et propose les photos qui ressemblent à du papier.",
+      faces: "Vous dites qui est sur une photo en l’ouvrant.",
       photo_captions: "Le lieu, la date et qui est dessus.",
+      photo_quality: "Trouve les copies d’une même image, et les photos où rien n’est net.",
       document_text:
         "Seulement le texte déjà présent dans les PDF. Ce qui lit vos factures et documents reçoit toujours les scans.",
       document_reading:
@@ -607,6 +611,7 @@ export const fr: Messages = {
     recommended: "{{name}} · recommandé",
     staysHome: "Rien ne quitte votre maison.",
     modelFor: "Modèle · {{use}}",
+    alikeShots: "Trouve aussi les photos prises à la suite qui sont presque identiques.",
     aiDocuments:
       "Les photos de documents prises au téléphone vont d’elles-mêmes dans la boîte de réception.",
     noLocalModel: "Aucun modèle de ce serveur ne sait encore le faire.",
@@ -3146,7 +3151,19 @@ export const fr: Messages = {
     viewPlaces: "Lieux",
     viewEvents: "Événements",
     viewDuplicates: "Doublons",
+    viewBlurry: "Floues",
     viewDocuments: "Documents",
+    blurryEmpty: "Plus rien à trier : aucune photo floue.",
+    blurryHint:
+      "Rien n’est net sur ces photos. Gardez-les ou supprimez-les : Homy ne décide pas pour vous.",
+    keepBlurry: "Garder",
+    blurryKept: "Gardée",
+    blurryDeleted: "Photo supprimée",
+    whoIsIt: "Qui est dessus ?",
+    addPerson: "Ajouter une personne",
+    addPersonHint: "Choisissez quelqu’un, ou écrivez un nouveau nom.",
+    addPersonDone: "{{name}} est sur cette photo",
+    knownPeople: "Personnes connues",
     documentsEmpty: "Plus rien à trier : aucune photo ne ressemble à un document.",
     documentsHint:
       "Ces photos ressemblent à des documents. Envoyez-les dans votre boîte de réception pour les classer, ou gardez-les ici.",
@@ -3158,7 +3175,7 @@ export const fr: Messages = {
     withPeople: "{{when}}, avec {{people}}",
     onlyPeople: "Avec {{people}}",
     peopleOff:
-      "Homy peut reconnaître les personnes sur vos photos avec un modèle de visages qui tourne sur ce serveur. Un administrateur l’active dans Réglages du foyer → IA.",
+      "Pas encore de personnes. Ouvrez une photo pour dire qui est dessus. Homy peut aussi reconnaître les personnes avec un modèle de visages qui tourne sur ce serveur : un administrateur l’active dans Réglages du foyer → IA.",
     peopleWaiting:
       "Pas encore de personnes. Elles apparaissent ici à mesure que les photos sont analysées.",
     unnamed: "Ajouter un nom",
@@ -3179,7 +3196,7 @@ export const fr: Messages = {
     showHidden: "Afficher les personnes masquées",
     hideHidden: "Masquer les personnes masquées",
     notThisPerson: "Ce n’est pas {{name}}",
-    faceRemoved: "Visage retiré de {{name}}",
+    faceRemoved: "{{name}} n’est plus sur cette photo",
     someone: "Quelqu’un",
     placesEmpty:
       "Pas encore de lieux. Les photos prises avec la localisation apparaissent ici, par ville.",
@@ -3188,7 +3205,8 @@ export const fr: Messages = {
     makeAlbum: "Créer un album",
     albumMade: "Album « {{name}} » créé",
     duplicatesEmpty: "Aucun doublon : aucune photo n’en ressemble à une autre.",
-    duplicatesHint: "Ces photos se ressemblent. Gardez la meilleure et supprimez les autres.",
+    duplicatesHint:
+      "Ces photos sont identiques, ou presque. Gardez la meilleure et supprimez les autres.",
     best: "Meilleure",
     keepOnly: "Ne garder que celle-ci",
     keepBest_one: "Garder la meilleure, supprimer {{count}} autre",
@@ -3315,8 +3333,8 @@ export const fr: Messages = {
     minPhotosUnit: "photos",
     maxGap: "Écart d'au plus",
     maxGapUnit: "heures",
-    duplicates: "Suggestions de doublons",
-    duplicatesHint: "Proposer les photos qui se ressemblent, pour garder la meilleure.",
+    duplicates: "Doublons et photos floues",
+    duplicatesHint: "Proposer les photos qui se ressemblent, et les floues, pour les trier.",
     documentsToInbox: "Documents vers la boîte de réception",
     documentsToInboxHint:
       "Les photos de documents et de tickets prises au téléphone vont dans la boîte de réception, si le tri intelligent du téléphone est activé.",

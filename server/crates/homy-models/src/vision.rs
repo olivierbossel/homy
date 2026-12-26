@@ -35,6 +35,78 @@ pub fn phash(img: &DynamicImage) -> u64 {
         .fold(0u64, |h, (i, c)| if *c > median { h | (1 << i) } else { h })
 }
 
+/// Longest side of the image sharpness is measured on.
+const SHARP_SIZE: u32 = 640;
+/// Smaller images say nothing about how the photo was taken.
+const SHARP_MIN_SIZE: u32 = 320;
+const SHARP_TILE: usize = 32;
+/// Tiles flatter than this (mean squared contrast) have no edge to judge.
+const SHARP_CONTRAST: f64 = 60.0;
+/// A direction is judged on at least this many tiles.
+const SHARP_TILES: usize = 8;
+
+/// How sharp the sharpest parts of a photo are: about 0.07 for a very blurry one, more than 0.2
+/// for nearly all others. `None` when it can't be told: a small image, or one without edges.
+///
+/// In each tile, the contrast between neighbouring pixels is compared to the contrast between
+/// the means of four pixels on either side: an edge keeps both when it is sharp, only the second
+/// when it is not. Only the best tiles count, so a blurry background is fine as long as something
+/// is sharp. Camera shake blurs along one direction, so the worst of four directions decides.
+pub fn sharpness(img: &DynamicImage) -> Option<f32> {
+    let longest = img.width().max(img.height());
+    if longest < SHARP_MIN_SIZE {
+        return None;
+    }
+    let gray = if longest > SHARP_SIZE {
+        img.resize(SHARP_SIZE, SHARP_SIZE, FilterType::Triangle)
+            .to_luma8()
+    } else {
+        img.to_luma8()
+    };
+    let (w, h) = (gray.width() as usize, gray.height() as usize);
+    let px: Vec<f64> = gray.pixels().map(|p| p.0[0] as f64).collect();
+    // The coarse contrast reads up to four pixels out of the tile.
+    const MARGIN: usize = 4;
+    let starts = |side: usize| {
+        (MARGIN..)
+            .step_by(SHARP_TILE / 2)
+            .take_while(move |s| s + SHARP_TILE + MARGIN <= side)
+    };
+    [1isize, w as isize, w as isize + 1, 1 - w as isize]
+        .into_iter()
+        .filter_map(|step| {
+            let mut tiles = Vec::new();
+            for ty in starts(h) {
+                for tx in starts(w) {
+                    let (mut fine, mut coarse) = (0f64, 0f64);
+                    for y in ty..ty + SHARP_TILE {
+                        for i in y * w + tx..y * w + tx + SHARP_TILE {
+                            let at = |n: isize| px[(i as isize + n * step) as usize];
+                            let near = at(1) - at(0);
+                            let far =
+                                (at(1) + at(2) + at(3) + at(4) - at(0) - at(-1) - at(-2) - at(-3))
+                                    / 4.0;
+                            fine += near * near;
+                            coarse += far * far;
+                        }
+                    }
+                    let n = (SHARP_TILE * SHARP_TILE) as f64;
+                    let (fine, coarse) = (fine / n, coarse / n);
+                    if coarse >= SHARP_CONTRAST {
+                        // One grey level of rounding and noise is no detail.
+                        tiles.push((fine - 1.0).max(0.0) / coarse);
+                    }
+                }
+            }
+            if tiles.len() < SHARP_TILES {
+                return None;
+            }
+            tiles.sort_by(|a, b| b.total_cmp(a));
+            Some(tiles[tiles.len() / 20] as f32)
+        })
+        .reduce(f32::min)
+}
+
 /// Bits that differ between two hashes.
 pub fn hamming(a: u64, b: u64) -> u32 {
     (a ^ b).count_ones()
@@ -250,5 +322,54 @@ mod tests {
         let p = softmax(&[0.2, 0.3, 0.25], 100.0);
         assert!((p.iter().sum::<f32>() - 1.0).abs() < 1e-5);
         assert!(p[1] > p[2] && p[2] > p[0]);
+    }
+
+    /// Blocks of random greys: edges everywhere, like a sharp photo of something detailed.
+    fn detailed(w: u32, h: u32) -> DynamicImage {
+        let mut seed = 7u32;
+        let mut cells = vec![0u8; ((w / 8 + 1) * (h / 8 + 1)) as usize];
+        for c in &mut cells {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            *c = (seed >> 16) as u8;
+        }
+        DynamicImage::ImageLuma8(GrayImage::from_fn(w, h, |x, y| {
+            image::Luma([cells[(y / 8 * (w / 8 + 1) + x / 8) as usize]])
+        }))
+    }
+
+    #[test]
+    fn sharpness_tells_blurry_photos() {
+        const BLURRY: f32 = 0.13;
+        let sharp = detailed(640, 480);
+        assert!(sharpness(&sharp).unwrap() > 0.2);
+        let out_of_focus = sharp.blur(2.5);
+        assert!(sharpness(&out_of_focus).unwrap() < BLURRY);
+
+        // Camera shake: each pixel is the mean of twelve on its row.
+        let g = sharp.to_luma8();
+        let shaken = GrayImage::from_fn(640, 480, |x, y| {
+            let sum: u32 = (0..12)
+                .map(|n| g.get_pixel((x + n).min(639), y).0[0] as u32)
+                .sum();
+            image::Luma([(sum / 12) as u8])
+        });
+        assert!(sharpness(&shaken.into()).unwrap() < BLURRY);
+
+        // A sharp subject in front of a blurry background is a good photo.
+        let mut portrait = out_of_focus.to_luma8();
+        image::imageops::replace(
+            &mut portrait,
+            &sharp.crop_imm(200, 100, 240, 240).to_luma8(),
+            200,
+            100,
+        );
+        assert!(sharpness(&portrait.into()).unwrap() > BLURRY);
+    }
+
+    #[test]
+    fn sharpness_is_unknown_without_edges_or_pixels() {
+        let flat = DynamicImage::ImageLuma8(GrayImage::from_pixel(640, 480, image::Luma([90])));
+        assert_eq!(sharpness(&flat), None);
+        assert_eq!(sharpness(&detailed(200, 150)), None);
     }
 }

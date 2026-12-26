@@ -24,6 +24,8 @@ import {
   useAlbumFromSearch,
   useAlbums,
   useAttachMotion,
+  useBlurryPhotos,
+  useCanManagePeople,
   useCreateAlbum,
   useCurrentHousehold,
   useDefaultSpace,
@@ -70,6 +72,7 @@ import {
   Shrink,
   Trash2,
   Upload,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -113,7 +116,9 @@ import { useOpenParam } from "@/lib/open-param";
 import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./albums";
 import { CompressDialog } from "./compression";
 import {
+  AddPersonDialog,
   AnalysisNote,
+  BlurryView,
   DocumentsView,
   DuplicatesView,
   EventsView,
@@ -134,7 +139,15 @@ const GRID: Record<PhotoPreferences["grid"], string> = {
   large: "grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4",
 };
 
-const VIEWS = ["photos", "people", "places", "events", "duplicates", "documents"] as const;
+const VIEWS = [
+  "photos",
+  "people",
+  "places",
+  "events",
+  "duplicates",
+  "blurry",
+  "documents",
+] as const;
 type View = (typeof VIEWS)[number];
 const VIEW_KEYS: Record<View, string> = {
   photos: "photos.viewPhotos",
@@ -142,6 +155,7 @@ const VIEW_KEYS: Record<View, string> = {
   places: "photos.viewPlaces",
   events: "photos.viewEvents",
   duplicates: "photos.viewDuplicates",
+  blurry: "photos.viewBlurry",
   documents: "photos.viewDocuments",
 };
 
@@ -163,6 +177,7 @@ export function PhotosPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [albumDialog, setAlbumDialog] = useState<AlbumDialogState>(null);
   const [filing, setFiling] = useState<string[] | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
   // The photos a delete waits to be confirmed for: the selection, or one from its menu.
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const [compressing, setCompressing] = useState<{ id: string; name: string } | null>(null);
@@ -234,7 +249,10 @@ export function PhotosPage() {
   // A link asks for a photo: open it in the lightbox once the timeline has it.
   const linked = useOpenParam("/photos");
   const photoSettings = usePhotoSettings().data;
+  const canManagePeople = useCanManagePeople();
+  const canNamePeople = canManagePeople && !!photoSettings?.analysis && photoSettings.people;
   const papers = useDocumentSuggestions().data ?? [];
+  const blurry = useBlurryPhotos().data ?? [];
   const searchSource = useAiSettings().data?.capabilities.find(
     (c) => c.capability === "photo_vision",
   )?.source;
@@ -439,6 +457,11 @@ export function PhotosPage() {
         })),
       },
       { label: t("photos.moveToAlbum"), icon: FolderInput, onSelect: () => setFiling([p.id]) },
+      canNamePeople && {
+        label: t("photos.addPerson"),
+        icon: UserPlus,
+        onSelect: () => setNaming(p.id),
+      },
       manager &&
         !p.compressed &&
         p.status === "ready" && {
@@ -664,6 +687,7 @@ export function PhotosPage() {
                 (v) =>
                   // Only there while something waits, or while the member sorts the last one.
                   (v !== "documents" || papers.length > 0 || view === "documents") &&
+                  (v !== "blurry" || blurry.length > 0 || view === "blurry") &&
                   (!photoSettings ||
                     ((v !== "people" || (photoSettings.analysis && photoSettings.people)) &&
                       (v !== "places" || photoSettings.places) &&
@@ -674,6 +698,9 @@ export function PhotosPage() {
                   {t(VIEW_KEYS[v])}
                   {v === "documents" && papers.length > 0 && (
                     <span className="tabular-nums opacity-60">{papers.length}</span>
+                  )}
+                  {v === "blurry" && blurry.length > 0 && (
+                    <span className="tabular-nums opacity-60">{blurry.length}</span>
                   )}
                 </TabsTrigger>
               ))}
@@ -773,6 +800,8 @@ export function PhotosPage() {
         />
       ) : view === "duplicates" && !searching ? (
         <DuplicatesView />
+      ) : view === "blurry" && !searching ? (
+        <BlurryView />
       ) : view === "documents" && !searching ? (
         <DocumentsView />
       ) : (
@@ -973,6 +1002,7 @@ export function PhotosPage() {
         onClose={() => setFiling(null)}
         onDone={() => setSelecting(false)}
       />
+      <AddPersonDialog photoId={naming} onClose={() => setNaming(null)} />
       <CompressDialog item={compressing} onClose={() => setCompressing(null)} />
       {share.dialog}
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
