@@ -49,6 +49,26 @@ for b in postgres initdb pg_ctl pg_dump pg_restore psql pg_upgrade pg_controldat
 done
 cp -R "$pg/lib" "$rt/lib"
 rm -rf "$rt/lib/bitcode" "$rt/lib/pkgconfig" "$rt/lib/"*.a
+# PL/Python is not used: it would bring a whole Python and its libraries.
+rm -rf "$rt/lib/"*plpython* "$rt/lib/"libpython* "$rt/lib/"python3* "$rt/lib/pgxs"
+if [ "$(uname)" = Linux ]; then
+  # The release bundles its build machine's C++ libraries, which need a newer glibc than Postgres
+  # does: take this machine's (ubuntu-22.04 in CI). Nothing uses the other two once Python is out.
+  rm -f "$rt/lib/"libexpat.so* "$rt/lib/"libcrypt.so*
+  for l in libstdc++.so.6 libgcc_s.so.1; do
+    cp -L --remove-destination "$(g++ -print-file-name="$l")" "$rt/lib/$l"
+  done
+  # Homy runs on glibc 2.35 and newer (docs/self-hosting.md).
+  max=2.35
+  newer="$(find "$rt" -type f \( -path '*/bin/*' -o -name '*.so*' \) -print0 |
+    while IFS= read -r -d '' f; do
+      v="$(objdump -T "$f" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | cut -d_ -f2 | sort -V | tail -1 || true)"
+      if [ -n "$v" ] && [ "$(printf '%s\n' "$v" "$max" | sort -V | tail -1)" != "$max" ]; then
+        echo "${f#"$rt"/} needs glibc $v"
+      fi
+    done)"
+  [ -z "$newer" ] || { echo "$newer" >&2; echo "newer than glibc $max" >&2; exit 1; }
+fi
 cp -R "$pg/share" "$rt/share"
 rm -rf "$rt/share/doc" "$rt/share/man"
 cp "$pg/LICENSE" "$rt/POSTGRES-LICENSE" 2>/dev/null || cp "$pg/COPYRIGHT" "$rt/POSTGRES-LICENSE"
