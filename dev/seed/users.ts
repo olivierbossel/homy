@@ -11,8 +11,6 @@ export interface UserSpec {
   language: "en" | "fr";
   /** Connects a mailbox on the fake IMAP server, filled from `mail.ts`. */
   mailbox: boolean;
-  /** Links a chat with the household's Telegram bot (the fake). */
-  telegram: boolean;
 }
 
 export const USERS: Record<UserKey, UserSpec> = {
@@ -24,7 +22,6 @@ export const USERS: Record<UserKey, UserSpec> = {
     profile: "adult",
     language: "en",
     mailbox: true,
-    telegram: false,
   },
   sebastien: {
     name: "Sébastien Bossel",
@@ -34,7 +31,6 @@ export const USERS: Record<UserKey, UserSpec> = {
     profile: "adult",
     language: "fr",
     mailbox: false,
-    telegram: true,
   },
   gisele: {
     name: "Gisèle Bossel",
@@ -44,7 +40,6 @@ export const USERS: Record<UserKey, UserSpec> = {
     profile: "adult",
     language: "fr",
     mailbox: true,
-    telegram: false,
   },
   fanny: {
     name: "Fanny Bossel",
@@ -54,7 +49,6 @@ export const USERS: Record<UserKey, UserSpec> = {
     profile: "child",
     language: "fr",
     mailbox: false,
-    telegram: false,
   },
 };
 

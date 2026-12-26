@@ -1,13 +1,14 @@
 import { type Language, pickLanguage } from "@homy/core";
+import { deviceStorage } from "@/platform/storage";
 
 const KEY = "homy.language";
 
 export function initialLanguage(): Language {
-  const saved = localStorage.getItem(KEY);
+  const saved = deviceStorage.getItem(KEY);
   return pickLanguage(saved ? [saved] : navigator.languages);
 }
 
 export function saveLanguage(lng: Language) {
-  localStorage.setItem(KEY, lng);
+  deviceStorage.setItem(KEY, lng);
   document.documentElement.lang = lng;
 }

@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { errorMessage } from "@/lib/errors";
+import { deviceStorage } from "@/platform/storage";
 import { CopyField, useDeviceName } from "../calendar/sync";
 
 /** CardDAV details and app passwords, and this device. */
@@ -267,11 +268,11 @@ export function DeviceOffer() {
   const name = useDeviceName(device);
   const offer = useContactsDeviceOffer();
   const key = dismissKey(device?.kind);
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem(key) === "1");
+  const [dismissed, setDismissed] = useState(() => deviceStorage.getItem(key) === "1");
   const { add, pending } = useAddHere();
-  if (!offer || dismissed || !name || localStorage.getItem(key) === "1") return null;
+  if (!offer || dismissed || !name || deviceStorage.getItem(key) === "1") return null;
   const dismiss = () => {
-    localStorage.setItem(key, "1");
+    deviceStorage.setItem(key, "1");
     setDismissed(true);
   };
   return (

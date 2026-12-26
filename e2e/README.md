@@ -22,7 +22,10 @@ E2E_WORKERS=4 pnpm e2e    # more workers (default 2: one API serves them all)
 - Running next to another checkout: give it its own ports and database, e.g.
   `E2E_API_PORT=8890 E2E_TELEGRAM_PORT=8891 E2E_IMAP_PORT=8892 E2E_APP_URL=http://localhost:7520
   E2E_DATABASE_URL=postgres://…/homy_e2e_other E2E_DATA_DIR=/tmp/homy-e2e-other`, and start the
-  app with `VITE_HOMY_SERVER=http://127.0.0.1:8890 vite --port 7520`.
+  app with `VITE_HOMY_SERVER=http://127.0.0.1:8890 VITE_HOMY_DEV_FAKES=http://127.0.0.1:8891
+  VITE_HOMY_DEV_TOOLS=off vite --port 7520`.
+- The development tools (Dev button) are hidden, so they don't get in other tests' way:
+  `dev-tools.spec.ts` turns them on with `localStorage["homy.dev-tools"] = "on"`.
 - Each test makes its own household with `household()` in `tests/helpers.ts`, so tests never share
   data and can run in parallel. Seed with the API helpers, then act in the UI as a member with
   `signedIn()`.

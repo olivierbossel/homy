@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { deviceStorage } from "@/platform/storage";
 
 export type ThemeMode = "light" | "dark" | "system";
 const KEY = "homy.theme";
@@ -11,9 +12,9 @@ function apply(mode: ThemeMode) {
 }
 
 export const useTheme = create<{ mode: ThemeMode; setMode: (m: ThemeMode) => void }>((set) => ({
-  mode: (localStorage.getItem(KEY) as ThemeMode | null) ?? "system",
+  mode: (deviceStorage.getItem(KEY) as ThemeMode | null) ?? "system",
   setMode: (mode) => {
-    localStorage.setItem(KEY, mode);
+    deviceStorage.setItem(KEY, mode);
     apply(mode);
     set({ mode });
   },

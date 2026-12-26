@@ -56,7 +56,12 @@ export default defineConfig({
     {
       command: "pnpm --dir .. dev",
       // Pages without a session (a visitor's share link) have no saved server address.
-      env: { VITE_HOMY_SERVER: API_URL },
+      // The Dev button stays hidden, except for the tests that turn it on (dev-tools.spec.ts).
+      env: {
+        VITE_HOMY_SERVER: API_URL,
+        VITE_HOMY_DEV_FAKES: TELEGRAM_URL,
+        VITE_HOMY_DEV_TOOLS: "off",
+      },
       url: APP_URL,
       timeout: 120_000,
       reuseExistingServer: !process.env.CI,

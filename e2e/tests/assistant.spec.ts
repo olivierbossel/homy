@@ -1,7 +1,5 @@
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { expect, type Page, test } from "@playwright/test";
-import { household, signedIn, useOllama } from "./helpers";
+import { fakeOllama, household, signedIn, useOllama } from "./helpers";
 
 /** Ask Homy from the floating bar and the ⌘K palette (desktop). */
 async function ask(page: Page, question: string) {
@@ -11,31 +9,6 @@ async function ask(page: Page, question: string) {
   const sheet = page.getByRole("dialog", { name: "Ask Homy" });
   await expect(sheet).toBeVisible();
   return sheet;
-}
-
-/** A fake Ollama that answers every chat with `reply`; closed after the test. */
-async function fakeOllama(reply: string) {
-  const server = http.createServer((req, res) => {
-    req.resume();
-    req.on("end", () => {
-      if (req.method !== "POST" || req.url !== "/api/chat") {
-        res.writeHead(404).end();
-        return;
-      }
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          message: { role: "assistant", content: reply },
-          done_reason: "stop",
-          prompt_eval_count: 10,
-          eval_count: 5,
-        }),
-      );
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}`, close: () => server.close() };
 }
 
 test("without an AI provider the assistant says so and leads to Household settings → AI", async ({

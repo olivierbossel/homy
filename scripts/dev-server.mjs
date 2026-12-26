@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import {
   API_PORT,
+  API_URL,
   BRIDGE_SECRET,
   DATA_DIR,
   DEV_DB,
@@ -19,6 +20,7 @@ import {
   SMTP_PORT,
 } from "../dev/seed/config.ts";
 import { setAnchor } from "../dev/seed/lib/dates.ts";
+import { createDev, emptyState } from "./fakes/dev.mjs";
 import { startHttp } from "./fakes/http.mjs";
 import { startImap } from "./fakes/imap.mjs";
 import { startSmtp } from "./fakes/smtp.mjs";
@@ -99,27 +101,54 @@ export function startDevServer({ quiet = false } = {}) {
   const saved = existsSync(FAKES_FILE) ? JSON.parse(readFileSync(FAKES_FILE, "utf8")) : {};
   const bridge = { linked: new Set(saved.bridgeLinked ?? []) };
   const smtp = { outbox: saved.outbox ?? [] };
+  const chats = { ...emptyState(), ...saved.chats };
+  // Mail delivered while testing, after the dataset's own: its UIDs must not be given out again.
+  const delivered = saved.delivered ?? [];
   const save = () =>
     writeFileSync(
       FAKES_FILE,
-      JSON.stringify({ bridgeLinked: [...bridge.linked], outbox: smtp.outbox }, null, 1),
+      JSON.stringify(
+        { bridgeLinked: [...bridge.linked], outbox: smtp.outbox, chats, delivered },
+        null,
+        1,
+      ),
     );
 
   const imap = startImap({ port: IMAP_PORT, password: MAIL_PASSWORD });
   startSmtp({ port: SMTP_PORT, outbox: smtp.outbox, onMessage: save });
+  const deliver = (user, raw, date = new Date().toISOString()) => {
+    delivered.push({ user, raw, date });
+    save();
+    return imap.deliver(user, raw, date);
+  };
+  const apiEnv = {
+    ...env,
+    DATABASE_URL: url.toString(),
+    HOMY_ALLOWED_ORIGINS: env.HOMY_ALLOWED_ORIGINS ?? "http://localhost:7420",
+  };
   startHttp({
     port: FAKES_PORT,
-    imap,
+    imap: { ...imap, deliver },
     smtp,
     bridge,
     bridgeSecret: BRIDGE_SECRET,
     botUsername: "bossel_homy_bot",
     onChange: save,
+    dev: createDev({
+      env: apiEnv,
+      apiUrl: API_URL,
+      origins: apiEnv.HOMY_ALLOWED_ORIGINS.split(",").map((o) => o.trim()),
+      bridgeSecret: BRIDGE_SECRET,
+      mail: { smtp, deliver, password: MAIL_PASSWORD, imapPort: IMAP_PORT, smtpPort: SMTP_PORT },
+      state: chats,
+      save,
+    }),
   });
   // The mailboxes' content, from dev/seed/mail.ts (loaded lazily: it builds PDFs).
   const mail = import("../dev/seed/mail.ts").then(({ mailboxes }) => {
     for (const [login, messages] of mailboxes())
       for (const m of messages) imap.deliver(login, m.raw, m.date);
+    for (const m of [...delivered]) imap.deliver(m.user, m.raw, m.date);
   });
 
   const child = spawn(
@@ -129,11 +158,9 @@ export function startDevServer({ quiet = false } = {}) {
       cwd: ROOT,
       stdio: "inherit",
       env: {
-        ...env,
-        DATABASE_URL: url.toString(),
+        ...apiEnv,
         HOMY_BIND: `127.0.0.1:${API_PORT}`,
         HOMY_DATA_DIR: DATA_DIR,
-        HOMY_ALLOWED_ORIGINS: env.HOMY_ALLOWED_ORIGINS ?? "http://localhost:7420",
         HOMY_ADMIN_EMAILS: "olivier.bossel@gmail.com",
         // The dev accounts' passwords are short (dev/seed/users.ts).
         HOMY_MIN_PASSWORD_LENGTH: "4",

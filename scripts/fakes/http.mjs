@@ -9,6 +9,7 @@
 //   GET  /e2e/mail?to=                     what the fake SMTP server received
 //   POST /e2e/bridge/link {household}      "scan" the WhatsApp QR code
 //   GET  /e2e/bridge/sent                  what the bridge sent
+// - the API of the app's Dev button under `/dev/`, when given one (dev.mjs);
 // - GET /mail: the SMTP outbox as a page, newest first.
 import { createServer } from "node:http";
 
@@ -62,7 +63,8 @@ function mailPage(outbox) {
 /**
  * Starts the HTTP fakes on 127.0.0.1:`port`. `imap` and `smtp` are the other fakes (for the
  * deliver and outbox endpoints). `bridge.linked` holds the households whose WhatsApp is linked;
- * `onChange` is called when it changes (the dev fakes save it).
+ * `onChange` is called when it changes (the dev fakes save it). `dev` is the Dev button's API
+ * (`createDev`), which also keeps the chats' history.
  */
 export function startHttp({
   port,
@@ -72,6 +74,7 @@ export function startHttp({
   botUsername = "homy_e2e_bot",
   bridge = { linked: new Set() },
   onChange = () => {},
+  dev,
 }) {
   const queued = new Map(); // token -> updates
   const sent = [];
@@ -80,6 +83,12 @@ export function startHttp({
   // Files a bot can download: file_id -> bytes, served at /file/bot<token>/photos/<file_id>.jpg.
   const files = new Map();
 
+  const queue = (token, update) => queued.set(token, [...(queued.get(token) ?? []), update]);
+  const linkBridge = (household) => {
+    bridge.linked.add(household);
+    onChange();
+  };
+
   createServer(async (req, res) => {
     const reply = (status, value) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -87,6 +96,8 @@ export function startHttp({
     };
     const url = new URL(req.url ?? "/", "http://fake");
     const path = url.pathname.replace(/^\/fake\//, "/e2e/");
+    if (dev && path.startsWith("/dev/"))
+      return dev.handle(req, res, path, url.searchParams, { readJson, queue, linkBridge });
     if (path === "/mail" || path === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(mailPage(smtp.outbox));
@@ -96,16 +107,17 @@ export function startHttp({
       files.set(file_id, Buffer.from(base64, "base64"));
       return reply(200, { ok: true });
     }
-    const file = path.match(/^\/file\/bot[^/]+\/photos\/(.+)\.jpg$/);
+    const file = path.match(/^\/file\/bot[^/]+\/(?:photos|documents)\/(.+)\.\w+$/);
     if (file) {
-      const bytes = files.get(file[1]);
+      const sent = dev?.file(file[1]);
+      const bytes = files.get(file[1]) ?? sent?.bytes;
       if (!bytes) return reply(404, { ok: false, description: "Not Found" });
-      res.writeHead(200, { "content-type": "image/jpeg" });
+      res.writeHead(200, { "content-type": sent?.type || "image/jpeg" });
       return res.end(bytes);
     }
     if (path === "/e2e/updates") {
       const { token, update } = await readJson(req);
-      queued.set(token, [...(queued.get(token) ?? []), update]);
+      queue(token, update);
       return reply(200, { ok: true });
     }
     if (path === "/e2e/imap/deliver") {
@@ -130,8 +142,7 @@ export function startHttp({
     // "scans" it; sent messages: GET /e2e/bridge/sent.
     if (path === "/e2e/bridge/link") {
       const { household } = await readJson(req);
-      bridge.linked.add(household);
-      onChange();
+      linkBridge(household);
       return reply(200, { ok: true });
     }
     if (path === "/e2e/bridge/sent") return reply(200, bridgeSent);
@@ -141,7 +152,9 @@ export function startHttp({
         return reply(401, { error: "unauthorized" });
       const [, household, send] = session;
       if (send) {
-        bridgeSent.push({ household, ...(await readJson(req)) });
+        const message = await readJson(req);
+        bridgeSent.push({ household, ...message });
+        dev?.received("whatsapp", household, message.to, message.text, "whatsapp");
         res.writeHead(204);
         return res.end();
       }
@@ -182,13 +195,31 @@ export function startHttp({
         }
         return reply(200, { ok: true, result: [] });
       }
-      case "getFile":
+      case "getFile": {
+        const type = dev?.file(body.file_id)?.type ?? "image/jpeg";
         return reply(200, {
           ok: true,
-          result: { file_id: body.file_id, file_path: `photos/${body.file_id}.jpg` },
+          result: {
+            file_id: body.file_id,
+            file_path:
+              type === "image/jpeg"
+                ? `photos/${body.file_id}.jpg`
+                : `documents/${body.file_id}.bin`,
+          },
         });
+      }
+      case "sendChatAction":
+        dev?.typing(token, body.chat_id);
+        return reply(200, { ok: true, result: true });
       case "sendMessage":
         sent.push({ token, chat_id: body.chat_id, text: body.text });
+        dev?.received(
+          "telegram",
+          token,
+          body.chat_id,
+          body.text,
+          body.parse_mode === "HTML" ? "html" : "plain",
+        );
         return reply(200, { ok: true, result: { message_id: sent.length } });
       default:
         return reply(200, { ok: true, result: true });

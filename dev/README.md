@@ -50,6 +50,22 @@ imports).
 Dates are relative to the day you seed: "the dentist in 6 days" and "the invoice due in 10
 days" stay current. Reseed to bring everything up to date (`data-dev/seed.json` holds that day).
 
+## The Dev button
+
+With `pnpm server` and `pnpm dev` running, the owner has a **Dev** button at the bottom right of
+the web app:
+
+- **WhatsApp**, **Telegram**: the member's chat with the agent. Text, photos and files go through
+  the same code as real messages. The agent needs an AI provider: put `ANTHROPIC_API_KEY=…` (or
+  `HOMY_AI_PROVIDER=ollama` and `HOMY_OLLAMA_URL`) in `.env`, where it survives `pnpm dev:seed`.
+- **Mail**: what Homy sent the member, and a form to deliver a mail to their mailbox.
+- **Open a tab as…**: a new tab signed in as another member, with their own devices, language and
+  theme. Your own tab doesn't change. Reloading keeps the member; close the tab to stop.
+
+`localStorage["homy.dev-tools"] = "off"` hides the button. The code is in `apps/homy/src/dev` and
+`scripts/fakes/dev.mjs`; it is never in a built app. Its API opens a session as any member, so it
+answers this computer and the development app only.
+
 ## Fake services
 
 `pnpm server` (and `dev:seed`) start fakes next to the API (`scripts/fakes`, shared with e2e)
@@ -60,8 +76,8 @@ the real services:
 |---|---|---|
 | Outgoing mail (SMTP) | :8783 | every mail Homy sends, readable at http://127.0.0.1:8781/mail (`pnpm dev:mail`) |
 | Mailboxes (IMAP) | :8782, password `app-pass` | Olivier's and Gisèle's mail from `seed/mail.ts`. Bills and papers reach their Inbox |
-| Telegram Bot API | http://127.0.0.1:8781 | the household's bot. Sébastien's chat is linked |
-| WhatsApp bridge | http://127.0.0.1:8781/bridge | the household's spare phone. Gisèle's chat is linked |
+| Telegram Bot API | http://127.0.0.1:8781 | the household's bot. Every member's chat is linked |
+| WhatsApp bridge | http://127.0.0.1:8781/bridge | the household's spare phone. Every member's chat is linked |
 
 Control endpoints (`POST /fake/updates`, `/fake/imap/deliver`, `/fake/bridge/link`…) are listed at
 the top of `scripts/fakes/http.mjs`. For example, to deliver a new mail to Olivier:
@@ -72,7 +88,8 @@ curl -X POST localhost:8781/fake/imap/deliver -H 'content-type: application/json
 ```
 
 Ports: `DEV_API_PORT` (8787), `DEV_FAKES_PORT` (8781), `DEV_IMAP_PORT` (8782), `DEV_SMTP_PORT`
-(8783). AI settings come from `.env`.
+(8783). A second checkout also names its own database: `HOMY_DEV_DB=homy_dev_x`, and starts the app
+with `VITE_HOMY_SERVER` and `VITE_HOMY_DEV_FAKES`. AI settings come from `.env`.
 
 ## Keeping it up to date
 
@@ -90,7 +107,7 @@ Changes made in the app are lost at the next seed. To keep something, add it to 
 
 ## Guards
 
-- The scripts only ever use the database `homy_dev`, on the Postgres in `DATABASE_URL`, which
+- The scripts only ever use the database `homy_dev` (or `HOMY_DEV_DB`, `homy_dev_…`), on the Postgres in `DATABASE_URL`, which
   must be on this computer. `pnpm server:plain` (the API on `.env` as is) keeps `homy` and
   `data/`, and e2e keeps `homy_e2e`.
 - `dev:seed` stops a running `pnpm server` itself (it records its pid in `data-dev/server.pid`),

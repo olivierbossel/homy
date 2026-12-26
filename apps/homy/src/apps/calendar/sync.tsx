@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { errorMessage } from "@/lib/errors";
+import { deviceStorage } from "@/platform/storage";
 
 function useCopy() {
   const { t } = useTranslation();
@@ -387,11 +388,11 @@ export function DeviceOffer() {
   const device = useCalendarDevice();
   const name = useDeviceName(device);
   const offer = useCalendarDeviceOffer();
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISSED) === "1");
+  const [dismissed, setDismissed] = useState(() => deviceStorage.getItem(DISMISSED) === "1");
   const { add, pending } = useAddHere();
   if (!offer || dismissed || !name) return null;
   const dismiss = () => {
-    localStorage.setItem(DISMISSED, "1");
+    deviceStorage.setItem(DISMISSED, "1");
     setDismissed(true);
   };
   return (

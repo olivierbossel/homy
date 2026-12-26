@@ -4,8 +4,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-/** The only database the dev scripts ever touch. */
-export const DEV_DB = "homy_dev";
+/** The only database the dev scripts ever touch. A second checkout can name its own (`homy_dev_…`). */
+export const DEV_DB = process.env.HOMY_DEV_DB ?? "homy_dev";
+if (!/^homy_dev(_[a-z0-9_]+)?$/.test(DEV_DB))
+  throw new Error(`HOMY_DEV_DB must start with "homy_dev", not be ${DEV_DB}`);
 export const DATA_DIR = join(ROOT, "data-dev");
 /** The seed day, so data relative to "today" stays put after a restart. */
 export const SEED_FILE = join(DATA_DIR, "seed.json");

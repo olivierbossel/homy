@@ -9,7 +9,7 @@ import {
   useRememberRemote,
 } from "@homy/core";
 import { RouterProvider } from "@tanstack/react-router";
-import { StrictMode, useEffect } from "react";
+import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { Toaster } from "@/components/ui/sonner";
@@ -48,6 +48,15 @@ function CalendarDeviceSession() {
 
 const remote = detectRemote();
 
+/** Development only, never in a build: simulated devices and members (src/dev). */
+const DevTools = import.meta.env.DEV ? lazy(() => import("@/dev/tools")) : null;
+/** A tab opened as another member signs in before the app starts. */
+const simulated = import.meta.env.DEV
+  ? import("@/dev/api")
+      .then((m) => m.startSimulation(defaultServer))
+      .catch((e) => console.error("Could not open the simulated session:", e))
+  : null;
+
 /** Keeps the server's pairing code, and switches between its address and tunnel as needed. */
 function RemoteSession() {
   const { session } = useHomy();
@@ -59,24 +68,30 @@ function RemoteSession() {
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("missing #root");
 const root = createRoot(rootEl);
-void Promise.all([detectPhone(), detectCalendarDevice()]).then(([phone, calendarDevice]) =>
-  root.render(
-    <StrictMode>
-      <I18nextProvider i18n={i18n}>
-        <HomyProvider storage={webStorage} defaultServerUrl={defaultServer} remote={remote}>
-          <RemoteSession />
-          <PhoneBackupProvider adapter={phone}>
-            <CalendarDeviceProvider adapter={calendarDevice}>
-              <PhoneSession />
-              <CalendarDeviceSession />
-              <TooltipProvider>
-                <RouterProvider router={router} />
-                <Toaster position="top-center" />
-              </TooltipProvider>
-            </CalendarDeviceProvider>
-          </PhoneBackupProvider>
-        </HomyProvider>
-      </I18nextProvider>
-    </StrictMode>,
-  ),
+void Promise.all([detectPhone(), detectCalendarDevice(), simulated]).then(
+  ([phone, calendarDevice]) =>
+    root.render(
+      <StrictMode>
+        <I18nextProvider i18n={i18n}>
+          <HomyProvider storage={webStorage} defaultServerUrl={defaultServer} remote={remote}>
+            <RemoteSession />
+            <PhoneBackupProvider adapter={phone}>
+              <CalendarDeviceProvider adapter={calendarDevice}>
+                <PhoneSession />
+                <CalendarDeviceSession />
+                <TooltipProvider>
+                  <RouterProvider router={router} />
+                  {DevTools && (
+                    <Suspense fallback={null}>
+                      <DevTools />
+                    </Suspense>
+                  )}
+                  <Toaster position="top-center" />
+                </TooltipProvider>
+              </CalendarDeviceProvider>
+            </PhoneBackupProvider>
+          </HomyProvider>
+        </I18nextProvider>
+      </StrictMode>,
+    ),
 );

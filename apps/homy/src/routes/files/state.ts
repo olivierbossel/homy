@@ -7,6 +7,7 @@ import {
   useFilesTree,
 } from "@homy/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { deviceStorage } from "@/platform/storage";
 
 export type FilesView = "list" | "icons" | "columns";
 export type IconSize = "small" | "medium" | "large";
@@ -18,14 +19,14 @@ export const ICON_PX: Record<IconSize, number> = { small: 96, medium: 136, large
 export function useLocalPref<T extends string>(key: string, fallback: T, allowed: readonly T[]) {
   const full = `homy.files.${key}`;
   const [value, setValue] = useState<T>(() => {
-    const saved = typeof localStorage === "undefined" ? null : localStorage.getItem(full);
+    const saved = deviceStorage?.getItem(full);
     return saved && (allowed as readonly string[]).includes(saved) ? (saved as T) : fallback;
   });
   const set = useCallback(
     (v: T) => {
       setValue(v);
       try {
-        localStorage.setItem(full, v);
+        deviceStorage.setItem(full, v);
       } catch {
         // Private mode: the choice lasts for the visit.
       }

@@ -4,6 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDev, emptyState } from "../../scripts/fakes/dev.mjs";
 import { startHttp } from "../../scripts/fakes/http.mjs";
 import { startImap } from "../../scripts/fakes/imap.mjs";
 import { startSmtp } from "../../scripts/fakes/smtp.mjs";
@@ -73,10 +74,21 @@ if (!own)
 // SMTP server. Tests drive them through the control endpoints of `scripts/fakes/http.mjs`.
 const telegramPort = Number(process.env.E2E_TELEGRAM_PORT ?? "8791");
 const BRIDGE_SECRET = "e2e-bridge-secret-0123456789";
-const imap = startImap({ port: Number(process.env.E2E_IMAP_PORT ?? "8792") });
+const imapPort = Number(process.env.E2E_IMAP_PORT ?? "8792");
+const imap = startImap({ port: imapPort });
 const smtpPort = Number(process.env.E2E_SMTP_PORT ?? "8793");
 const smtp = startSmtp({ port: smtpPort });
-startHttp({ port: telegramPort, imap, smtp, bridgeSecret: BRIDGE_SECRET });
+const apiPort = process.env.E2E_API_PORT ?? "8790";
+const appUrl = process.env.E2E_APP_URL ?? "http://localhost:7420";
+const dev = createDev({
+  env: { DATABASE_URL: url.toString(), HOMY_AI_PROVIDER: "off" },
+  apiUrl: `http://127.0.0.1:${apiPort}`,
+  origins: [appUrl],
+  bridgeSecret: BRIDGE_SECRET,
+  mail: { smtp, deliver: imap.deliver, password: "app-pass", imapPort, smtpPort },
+  state: emptyState(),
+});
+startHttp({ port: telegramPort, imap, smtp, bridgeSecret: BRIDGE_SECRET, dev });
 
 // One server per data folder: a run next to another checkout's gives its own (`E2E_DATA_DIR`).
 const dataDir = process.env.E2E_DATA_DIR ?? join(root, "e2e", ".data");
@@ -92,9 +104,9 @@ const child = spawn(
     env: {
       ...env,
       DATABASE_URL: url.toString(),
-      HOMY_BIND: `127.0.0.1:${process.env.E2E_API_PORT ?? "8790"}`,
+      HOMY_BIND: `127.0.0.1:${apiPort}`,
       HOMY_DATA_DIR: dataDir,
-      HOMY_ALLOWED_ORIGINS: process.env.E2E_APP_URL ?? "http://localhost:7420",
+      HOMY_ALLOWED_ORIGINS: appUrl,
       HOMY_ALLOW_SIGNUP: "true",
       // Failed jobs retry after 1 s, 2 s, 4 s… so failures show within a test.
       HOMY_JOB_RETRY_SECS: "1",

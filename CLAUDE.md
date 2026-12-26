@@ -30,7 +30,8 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
 - `pnpm server` runs the API on :8787 on the development data (database `homy_dev`, `data-dev/`,
   fake mail/Telegram/WhatsApp); `pnpm dev:seed` rebuilds that data from `dev/seed` and restarts it
   (see `dev/README.md`). `pnpm server:plain` runs the API on `.env` as is (database `homy`, `data/`,
-  real services). `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
+  real services). On the development data the app has a **Dev** button (`apps/homy/src/dev`):
+  simulated WhatsApp, Telegram and mail, and "Open a tab as…" any member. `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
 - `pnpm server:lint`, `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Disk hygiene
@@ -96,6 +97,9 @@ toolchains (Rust stable, Node, pnpm) and the Postgres/pgvector image.
   `DESIGN.md` (impeccable). Surfaces use `.panel`, module icons use `.tile` + `tileStyle(id)`.
   Add shadcn components with `pnpm dlx shadcn@latest add <name>` from `apps/homy`.
 - Strings: add to both `packages/core/src/i18n/en.ts` and `fr.ts`.
+- Development tools (`apps/homy/src/dev`, `scripts/fakes/dev.mjs`) never ship: only reach them
+  behind `import.meta.env.DEV` (the build fails otherwise). They are the exception to two rules:
+  their strings are English only and their hooks stay there, not in `packages/core`.
 - Keyboard: everything works with the keyboard alone (DESIGN.md → Keyboard). Use real buttons,
   links and shadcn components; never hide the global focus outline or add your own focus ring; a
   control that shows on hover also shows on focus; a new module gets a `key` (`g` + letter) in its

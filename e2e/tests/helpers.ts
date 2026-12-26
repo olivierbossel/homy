@@ -1,3 +1,5 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import zlib from "node:zlib";
 import { type Browser, expect, type Page } from "@playwright/test";
 import { API_URL, IMAP_PORT, SMTP_PORT, TELEGRAM_URL } from "../playwright.config";
@@ -282,6 +284,31 @@ export async function useOllama(token: string, url: string): Promise<string> {
     expect(c.status, JSON.stringify(c.json)).toBe(200);
   }
   return r.json.id;
+}
+
+/** A fake Ollama that answers every chat with `reply`; close it after the test. */
+export async function fakeOllama(reply: string) {
+  const server = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      if (req.method !== "POST" || req.url !== "/api/chat") {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          message: { role: "assistant", content: reply },
+          done_reason: "stop",
+          prompt_eval_count: 10,
+          eval_count: 5,
+        }),
+      );
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return { url: `http://127.0.0.1:${port}`, close: () => server.close() };
 }
 
 /** Deliver a message to `user`'s mailbox on the e2e fake IMAP server (password "app-pass"). */
