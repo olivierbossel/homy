@@ -49,6 +49,7 @@ rust-embed = { version = "8", optional = true, features = ["mime-guess"] }
 age = "0.13"
 chrono-tz = "0.10.4"
 futures = "0.3"
+homy-models.workspace = true
 http-body-util = "0.1"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 qrcode = "0.15.0"

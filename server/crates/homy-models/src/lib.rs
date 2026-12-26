@@ -3,6 +3,7 @@
 //! loads and runs them. Nothing here leaves the server: photos analysed with a local model are never
 //! sent anywhere.
 
+pub mod audio;
 mod catalog;
 pub mod clip;
 mod download;
@@ -11,6 +12,7 @@ pub mod faces;
 pub mod ocr;
 pub mod paper;
 mod runtime;
+mod speech;
 pub mod vision;
 
 pub use catalog::{Capability, Catalog, ModelFile, ModelSpec};

@@ -166,6 +166,16 @@ export const fr: Messages = {
     askThis: "Demander à Homy « {{q}} »",
     placeholder: "Factures, agenda, courses…",
     send: "Envoyer",
+    speak: "Parler",
+    recording: "J'écoute · {{time}}",
+    stopRecording: "Arrêter et mettre par écrit",
+    cancelRecording: "Abandonner l'enregistrement",
+    writingDown: "Mise par écrit…",
+    heardNothing: "Homy n'a rien entendu. Vérifiez votre micro et réessayez.",
+    microphoneDenied:
+      "Homy n'a pas accès au micro. Autorisez-le dans les réglages du navigateur ou de l'appareil.",
+    microphoneMissing: "Aucun micro trouvé.",
+    microphoneInsecure: "Le micro ne marche que si l'adresse de Homy commence par https.",
     newChat: "Nouvelle conversation",
     history: "Conversations précédentes",
     noHistory: "Vos conversations apparaissent ici.",
@@ -558,6 +568,7 @@ export const fr: Messages = {
       embeddings: "Recherche de documents",
       sorting: "Classement des transactions",
       chat: "Assistant",
+      voice: "Voix",
     },
     capabilityHints: {
       photo_vision:
@@ -573,6 +584,8 @@ export const fr: Messages = {
       embeddings: "Trouve les documents par le sens, pas seulement par les mots.",
       sorting: "Range les transactions bancaires dans leur catégorie de budget.",
       chat: "Répond aux questions sur votre foyer et agit pour vous.",
+      voice:
+        "Parlez à l'assistant, ou envoyez-lui des messages vocaux dans Telegram et WhatsApp. Les enregistrements ne sont pas gardés.",
     },
     simpleHints: {
       photo_vision:
@@ -586,6 +599,7 @@ export const fr: Messages = {
         "Les QR-factures suisses sont lues exactement. Pour le reste, des règles simples proposent le montant, les dates et l'expéditeur, et vous vérifiez.",
       embeddings: "Trouve les documents par leurs mots.",
       sorting: "Vos règles et les commerces que Homy connaît.",
+      voice: "Vous écrivez à l'assistant.",
     },
     sent: {
       photo_vision: "Vos photos sont envoyées à {{name}}.",
@@ -595,6 +609,7 @@ export const fr: Messages = {
       embeddings: "Le texte de vos documents est envoyé à {{name}}.",
       sorting: "Vos transactions sont envoyées à {{name}}.",
       chat: "Vos questions, et ce que l’assistant consulte pour répondre, sont envoyés à {{name}}.",
+      voice: "Les enregistrements de ce que vous dites sont envoyés à {{name}}.",
     },
     categories: {
       photos: "Photos",

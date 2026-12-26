@@ -2,6 +2,7 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { localTimeZone } from "../format";
 import { useApi, useSession } from "../provider";
+import { keys } from "./keys";
 
 export type Conversation = Schemas["Conversation"];
 export type ConversationDetail = Schemas["ConversationDetail"];
@@ -60,6 +61,33 @@ export function useSendAssistantMessage() {
           !(q.queryKey[0] === "assistant" && q.queryKey[2] === "c") && q.queryKey[0] !== "me",
       });
     },
+  });
+}
+
+/** Whether something can write down what members say in this household. */
+export function useVoiceStatus() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    // Choosing another way to listen in the AI settings refreshes it.
+    queryKey: [...keys.ai(hid), "voice"],
+    queryFn: async () => unwrap(await api.GET("/api/assistant/voice")),
+  });
+}
+
+/** Write down a recording (WAV at 16 kHz) of a member who speaks `lang`. The server doesn't keep it. */
+export function useWriteDown() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async ({ recording, lang }: { recording: Blob; lang: string }) =>
+      unwrap(
+        await api.POST("/api/assistant/voice", {
+          params: { query: { lang } },
+          body: recording as unknown as number[],
+          bodySerializer: (b) => b as unknown as BodyInit,
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
+      ).text,
   });
 }
 

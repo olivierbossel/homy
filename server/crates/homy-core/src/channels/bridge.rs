@@ -143,6 +143,9 @@ pub struct BridgeFile {
     pub mime: Option<String>,
     /// Base64.
     pub data: String,
+    /// A voice message, not a file to keep.
+    #[serde(default)]
+    pub voice: bool,
 }
 
 /// Check the signature and that this household's WhatsApp goes through the bridge.
@@ -182,16 +185,23 @@ async fn message(
         return Ok(());
     }
     let content = match msg.file {
-        Some(f) => Content::File {
-            bytes: Bytes::from(
+        Some(f) => {
+            let bytes = Bytes::from(
                 base64::engine::general_purpose::STANDARD
                     .decode(f.data.as_bytes())
                     .map_err(|_| Error::validation("file data is not base64"))?,
-            ),
-            filename: f.filename,
-            mime: f.mime.filter(|m| !m.is_empty()),
-            caption: msg.caption.unwrap_or_default(),
-        },
+            );
+            if f.voice {
+                Content::Voice(bytes)
+            } else {
+                Content::File {
+                    bytes,
+                    filename: f.filename,
+                    mime: f.mime.filter(|m| !m.is_empty()),
+                    caption: msg.caption.unwrap_or_default(),
+                }
+            }
+        }
         None => Content::Text(msg.text.unwrap_or_default()),
     };
     let outcome = handle(

@@ -15,17 +15,17 @@ use std::time::Duration;
 use uuid::Uuid;
 
 #[derive(Default)]
-struct Fake {
-    updates: Vec<Value>,
+pub struct Fake {
+    pub updates: Vec<Value>,
     /// Updates for the next `getUpdates`, once `updates` are taken.
     later: Vec<Value>,
-    sent: Vec<Value>,
+    pub sent: Vec<Value>,
     /// What the file server answers; a few bytes that aren't an image when empty.
-    file: Vec<u8>,
+    pub file: Vec<u8>,
 }
-type Shared = Arc<Mutex<Fake>>;
+pub type Shared = Arc<Mutex<Fake>>;
 
-async fn serve(app: Router) -> String {
+pub async fn serve(app: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -33,7 +33,7 @@ async fn serve(app: Router) -> String {
 }
 
 /// A fake Telegram Bot API (and file server) recording what the bot sends.
-async fn fake_telegram(fake: Shared) -> String {
+pub async fn fake_telegram(fake: Shared) -> String {
     async fn method(
         State(f): State<Shared>,
         Path((_bot, method)): Path<(String, String)>,
@@ -99,7 +99,7 @@ async fn fake_graph(fake: Shared) -> String {
 }
 
 /// A fake Ollama: adds shopping items, then answers with the tool result.
-async fn fake_ollama() -> String {
+pub async fn fake_ollama() -> String {
     let app = Router::new().route(
         "/api/chat",
         post(|axum::Json(body): axum::Json<Value>| async move {
@@ -117,14 +117,14 @@ async fn fake_ollama() -> String {
     serve(app).await
 }
 
-fn private(update_id: i64, chat: i64, message: Value) -> Value {
+pub fn private(update_id: i64, chat: i64, message: Value) -> Value {
     let mut m = message;
     m["chat"] = json!({"id": chat, "type": "private"});
     m["from"] = json!({"id": chat, "first_name": "Claire", "language_code": "fr"});
     json!({"update_id": update_id, "message": m})
 }
 
-async fn household_id(app: &Router, token: &str) -> Uuid {
+pub async fn household_id(app: &Router, token: &str) -> Uuid {
     let me = send(app, "GET", "/api/me", Some(token), None).await;
     me.json["households"][0]["id"]
         .as_str()
@@ -570,6 +570,18 @@ async fn whatsapp_webhook_verifies_and_handles_messages(db: PgPool) {
     assert_eq!(inbox.json["items"][0]["filename"], "facture.pdf");
     assert_eq!(inbox.json["items"][0]["note"], "WhatsApp · Marc");
 
+    // A voice message is not a file for the inbox; no model listens here yet.
+    fake.lock().unwrap().sent.clear();
+    let voice = wa_message(
+        "41790000000",
+        json!({"type": "audio", "audio": {"id": "media2", "mime_type": "audio/ogg; codecs=opus", "voice": true}}),
+    );
+    assert_eq!(webhook(&app, hid, &voice, Some("s3cret")).await, 200);
+    let sent = wait_sent(&fake, 1).await;
+    assert!(sent[0].contains("write to me instead"), "{sent:?}");
+    let inbox = send(&app, "GET", "/api/inbox", Some(&t), None).await;
+    assert_eq!(inbox.json["items"].as_array().unwrap().len(), 1);
+
     // No AI configured: text gets a clear answer instead of an error.
     fake.lock().unwrap().sent.clear();
     let ask = wa_message(
@@ -846,6 +858,26 @@ async fn whatsapp_through_a_linked_spare_phone(db: PgPool) {
     let inbox = send(&app, "GET", "/api/inbox", Some(&t), None).await;
     assert_eq!(inbox.json["items"][0]["filename"], "facture.pdf");
     assert_eq!(inbox.json["items"][0]["note"], "WhatsApp · Marc: bill");
+
+    // A voice message doesn't; no model listens here yet.
+    fake.lock().unwrap().sent.clear();
+    let voice = json!({"from": "41790000000", "name": "Marc",
+        "file": {"filename": "voice.ogg", "mime": "audio/ogg; codecs=opus", "voice": true,
+                 "data": base64::engine::general_purpose::STANDARD.encode(b"OggS")}});
+    assert_eq!(
+        from_bridge(&app, hid, &voice, Some(BRIDGE_SECRET)).await,
+        200
+    );
+    let sent = bridge_sent(&fake, 1).await;
+    assert!(
+        sent[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("write to me instead"),
+        "{sent:?}"
+    );
+    let inbox = send(&app, "GET", "/api/inbox", Some(&t), None).await;
+    assert_eq!(inbox.json["items"].as_array().unwrap().len(), 1);
 
     // Digests go out through the bridge too.
     fake.lock().unwrap().sent.clear();

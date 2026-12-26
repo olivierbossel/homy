@@ -173,6 +173,12 @@ fn attachment(msg: &Value) -> Option<(String, i64, String, Option<String>)> {
     }
 }
 
+/// A voice message's file and size.
+fn voice(msg: &Value) -> Option<(&str, i64)> {
+    let v = &msg["voice"];
+    Some((v["file_id"].as_str()?, v["file_size"].as_i64().unwrap_or(0)))
+}
+
 /// The album an update belongs to: Telegram sends each photo of an album as its own message,
 /// with the same `media_group_id`. (chat, group)
 fn album_of(update: &Value) -> Option<(i64, &str)> {
@@ -216,6 +222,10 @@ async fn handle_updates(
         .to_string();
 
     tg.typing(&chat_id).await;
+    let recording = match voice(msg) {
+        Some((id, size)) if size <= MAX_FILE => Some(tg.download(id).await?.0),
+        _ => None,
+    };
     let mut files = Vec::new();
     for u in updates {
         let Some((id, size, filename, mime)) = attachment(&u["message"]) else {
@@ -238,7 +248,9 @@ async fn handle_updates(
             bytes,
         });
     }
-    let content = if files.len() > 1 {
+    let content = if let Some(recording) = recording {
+        Content::Voice(recording)
+    } else if files.len() > 1 {
         Content::Album {
             photos: files,
             caption,

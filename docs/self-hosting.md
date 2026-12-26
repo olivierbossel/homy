@@ -99,6 +99,7 @@ household owner or an admin chooses where each is done: without AI, on this serv
 | Document search | words | Multilingual E5 (default) | OpenAI |
 | Sorting transactions | rules, known shops (default) | Ollama | Claude |
 | Assistant | – | Ollama | Claude |
+| Voice | members write | Whisper small (default) | OpenAI |
 
 - **Providers**: add as many as you like.
   - **Claude (Anthropic)**: the best quality. Create an API key in the Anthropic Console.
@@ -118,10 +119,10 @@ household owner or an admin chooses where each is done: without AI, on this serv
   Photos are not sent to it unless a household chooses so.
 - **Models on this server**: open models that run on the server's CPU with ONNX Runtime, so files
   read with them never leave it. At its first start the server downloads the ones households use
-  by default, about 270 MB in `$HOMY_DATA_DIR/models`: TinyCLIP for photo search, tags and
+  by default, about 520 MB in `$HOMY_DATA_DIR/models`: TinyCLIP for photo search, tags and
   documents among photos (24 MB), InsightFace buffalo_s for faces (16 MB), PaddleOCR to read
-  scans (96 MB, Latin script: French, German, Italian, English…) and Multilingual E5 small to search
-  documents by meaning (135 MB). Until they are there, these features work the simple way, and the server keeps trying if it has no internet. Set
+  scans (96 MB, Latin script: French, German, Italian, English…), Multilingual E5 small to search
+  documents by meaning (135 MB) and Whisper small to understand speech (252 MB). Until they are there, these features work the simple way, and the server keeps trying if it has no internet. Set
   `HOMY_MODEL_AUTO_DOWNLOAD=off` to download nothing by itself. An installation admin downloads
   larger ones (CLIP, 606 MB; InsightFace buffalo_l, 191 MB) and deletes any of them in
   **Installation → Models**; a deleted default stays deleted. The InsightFace models are licensed
@@ -142,6 +143,11 @@ household owner or an admin chooses where each is done: without AI, on this serv
   words. With an online service, that sends it the text of all your documents. The assistant reads documents through the same passages and cites
   them. Documents added before this version are cut into passages once, in the background,
   without any AI reading.
+- **Voice**: members speak to the assistant with its microphone button, or send it voice messages in
+  Telegram and WhatsApp. Recordings (five minutes at most) are written down and never stored. With
+  an OpenAI-compatible server, Homy asks for the model `whisper-1`. Browsers only give the microphone to
+  pages at an `https` address: see Remote access. The model takes about 400 MB of memory while it is in
+  use, and leaves it after five minutes.
 - **Faces** are biometric data: Homy only analyses them with models on this server. The owner turns
   them off in Settings → AI, and each member can opt out. Face features never leave the server,
   deleting a photo deletes its faces, and the owner can delete every face and person at once in

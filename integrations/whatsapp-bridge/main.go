@@ -98,6 +98,7 @@ type File struct {
 	Filename string `json:"filename"`
 	Mime     string `json:"mime"`
 	Data     string `json:"data"` // base64
+	Voice    bool   `json:"voice,omitempty"`
 }
 
 func main() {
@@ -420,8 +421,15 @@ func (b *bridge) forward(s *session, m *events.Message) {
 		if doc.GetFileLength() > maxMedia {
 			media = nil
 		}
+	case msg.GetAudioMessage().GetPTT():
+		audio := msg.GetAudioMessage()
+		media = audio
+		in.File = &File{Mime: audio.GetMimetype(), Filename: "voice.ogg", Voice: true}
+		if audio.GetFileLength() > maxMedia {
+			media = nil
+		}
 	default:
-		// Stickers, voice notes, reactions…: Homy answers with what it understands.
+		// Stickers, music, reactions…: Homy answers with what it understands.
 	}
 	if in.File != nil {
 		if media == nil {

@@ -347,7 +347,9 @@ function CapabilityRow({
     if (to === "simple" || to === "off") return choose({ source: to });
     const best = (to === "local" ? local : online).find(usable);
     if (best) return choose(best.choice);
-    onAddProvider(to === "local" ? "ollama" : (state.recommended?.kind ?? "claude"));
+    // Ollama answers, but doesn't listen.
+    const home = capability === "voice" ? "compatible" : "ollama";
+    onAddProvider(to === "local" ? home : (state.recommended?.kind ?? "claude"));
   };
 
   return (

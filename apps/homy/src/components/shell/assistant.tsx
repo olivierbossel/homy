@@ -7,11 +7,25 @@ import {
   useConversations,
   useDeleteConversation,
   useSendAssistantMessage,
+  useVoiceStatus,
+  useWriteDown,
 } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUp, History, MessageSquarePlus, Sparkles, Trash2, Wrench } from "lucide-react";
+import {
+  ArrowUp,
+  History,
+  Loader2,
+  MessageSquarePlus,
+  Mic,
+  Sparkles,
+  Square,
+  Trash2,
+  Wrench,
+  X,
+} from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { useApps } from "@/apps";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,8 +36,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
+import { canRecord, useRecorder } from "@/lib/recorder";
 import { PendingMailList } from "./pending-mail";
 
 const SUGGESTIONS = ["week", "shopping", "spent", "next"] as const;
@@ -233,6 +249,39 @@ function HistoryList({ onPick }: { onPick: (id: string) => void }) {
   );
 }
 
+/** Speak instead of typing: what was said comes back as text, to check before it is sent. */
+function useDictation(onText: (text: string) => void) {
+  const { t, i18n } = useTranslation();
+  const writeDown = useWriteDown();
+  const recorder = useRecorder(
+    (wav) =>
+      writeDown.mutate(
+        { recording: wav, lang: i18n.language.slice(0, 2) },
+        {
+          onSuccess: (text) => (text ? onText(text) : toast.info(t("assistant.heardNothing"))),
+          onError: (e) => toast.error(errorMessage(e, t)),
+        },
+      ),
+    (e) => {
+      const name = e instanceof DOMException ? e.name : "";
+      if (name === "NotAllowedError") toast.error(t("assistant.microphoneDenied"));
+      else if (name === "NotFoundError") toast.error(t("assistant.microphoneMissing"));
+      else toast.error(t("errors.generic"));
+    },
+  );
+  return {
+    ...recorder,
+    writing: writeDown.isPending,
+    toggle: () => {
+      if (recorder.recording) recorder.stop();
+      else if (canRecord()) void recorder.start();
+      else toast.error(t("assistant.microphoneInsecure"));
+    },
+  };
+}
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
 /** The assistant: a side sheet with one conversation at a time and the history behind a toggle. */
 export function AssistantSheet() {
   const { t } = useTranslation();
@@ -246,6 +295,16 @@ export function AssistantSheet() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const listening = useVoiceStatus().data?.listening ?? false;
+  const dictation = useDictation((said) => {
+    setText((before) => (before.trim() ? `${before.trimEnd()} ${said}` : said));
+    input.current?.focus();
+  });
+  const { cancel: dropRecording } = dictation;
+  // The microphone goes off with the sheet.
+  useEffect(() => {
+    if (!open) dropRecording();
+  }, [open, dropRecording]);
 
   const submit = (value: string) => {
     const q = value.trim();
@@ -419,14 +478,64 @@ export function AssistantSheet() {
             }}
             placeholder={t("assistant.placeholder")}
             aria-label={t("assistant.placeholder")}
-            className="max-h-40 min-h-11 resize-none rounded-2xl px-4 py-3"
+            className={`max-h-40 min-h-11 resize-none rounded-2xl px-4 py-3 ${dictation.recording ? "hidden" : ""}`}
           />
+          {dictation.recording && (
+            <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl bg-brand-soft pr-1 pl-4 text-sm">
+              <span
+                aria-hidden
+                className="size-2 shrink-0 animate-pulse rounded-full bg-brand motion-reduce:animate-none"
+              />
+              <span className="flex-1 truncate tabular-nums" role="timer">
+                {t("assistant.recording", { time: clock(dictation.seconds) })}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                aria-label={t("assistant.cancelRecording")}
+                onClick={() => {
+                  dictation.cancel();
+                  setTimeout(() => input.current?.focus(), 0);
+                }}
+              >
+                <X />
+              </Button>
+            </div>
+          )}
+          {listening && (
+            <Button
+              type="button"
+              size="icon"
+              variant={dictation.recording ? "default" : "ghost"}
+              className="size-11 shrink-0 rounded-full"
+              aria-label={t(
+                dictation.writing
+                  ? "assistant.writingDown"
+                  : dictation.recording
+                    ? "assistant.stopRecording"
+                    : "assistant.speak",
+              )}
+              aria-busy={dictation.writing}
+              disabled={send.isPending || dictation.writing}
+              onClick={dictation.toggle}
+            >
+              {dictation.writing ? (
+                <Loader2 className="animate-spin" />
+              ) : dictation.recording ? (
+                <Square className="fill-current" />
+              ) : (
+                <Mic />
+              )}
+            </Button>
+          )}
           <Button
             type="submit"
             size="icon"
             className="size-11 shrink-0 rounded-full"
             aria-label={t("assistant.send")}
-            disabled={!text.trim() || send.isPending}
+            disabled={!text.trim() || send.isPending || dictation.recording}
           >
             <ArrowUp />
           </Button>

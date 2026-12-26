@@ -199,6 +199,10 @@ async fn message(
                 caption: media["caption"].as_str().unwrap_or_default().to_string(),
             }
         }
+        "audio" => {
+            let id = m["audio"]["id"].as_str().unwrap_or_default();
+            Content::Voice(wa.download(id).await?)
+        }
         _ => Content::Text(String::new()),
     };
     let outcome = handle(

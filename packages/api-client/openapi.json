@@ -1072,6 +1072,75 @@
         }
       }
     },
+    "/api/assistant/voice": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Whether the household has something that writes down what members say.",
+        "operationId": "voice_status",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Write down a recording (16-bit WAV at 16 kHz, or Ogg Opus; five minutes at most) for the member\nto check and send. The recording is not kept. 409 when the household has nothing that listens, or\nthe member can't use the assistant.",
+        "operationId": "write_down",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "description": "The member's language (`fr`), for recordings too short to tell theirs.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcript"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -16713,7 +16782,8 @@
           "document_reading",
           "embeddings",
           "sorting",
-          "chat"
+          "chat",
+          "voice"
         ]
       },
       "CapabilityInput": {
@@ -22681,7 +22751,8 @@
           "tags",
           "documents",
           "ocr",
-          "embeddings"
+          "embeddings",
+          "voice"
         ]
       },
       "ModelStatus": {
@@ -28307,6 +28378,19 @@
           }
         }
       },
+      "Transcript": {
+        "type": "object",
+        "description": "What a member said, written down.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Empty when nobody speaks in the recording."
+          }
+        }
+      },
       "TrashIds": {
         "type": "object",
         "required": [
@@ -30363,6 +30447,19 @@
           "h264",
           "hevc"
         ]
+      },
+      "VoiceStatus": {
+        "type": "object",
+        "description": "Whether members can speak to Homy.",
+        "required": [
+          "listening"
+        ],
+        "properties": {
+          "listening": {
+            "type": "boolean",
+            "description": "Something can write down what they say, now."
+          }
+        }
       },
       "WhatsappPair": {
         "type": "object",

@@ -137,6 +137,8 @@ phone.
 
 - Any question or request, in English or French.
 - `/new` starts a fresh conversation.
+- Voice messages (five minutes at most): Homy writes down what you say, repeats it and answers. To
+  send an email it prepared, write “yes”: a spoken one is not enough.
 - Photos and PDFs (up to 20 MB on Telegram): they go to your inbox. Add a caption to leave a
   note. On Telegram, several photos of a letter sent together can become one scanned PDF.
 - When the assistant prepares an email for you, answer `yes` to send it or `no` to cancel.

@@ -9,7 +9,7 @@ mod openai;
 
 pub use claude::ClaudeProvider;
 pub use ollama::{OllamaEmbedder, OllamaProvider};
-pub use openai::{OPENAI_URL, OpenAiEmbedder, OpenAiProvider};
+pub use openai::{OPENAI_URL, OpenAiEmbedder, OpenAiProvider, OpenAiTranscriber};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,10 @@ pub const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434";
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-5";
 /// Default OpenAI embedding model.
 pub const DEFAULT_OPENAI_EMBED_MODEL: &str = "text-embedding-3-small";
+/// Default model for speech to text with OpenAI.
+pub const DEFAULT_OPENAI_VOICE_MODEL: &str = "gpt-transcribe";
+/// The name servers that copy OpenAI's API give their speech model.
+pub const DEFAULT_COMPATIBLE_VOICE_MODEL: &str = "whisper-1";
 
 #[derive(Debug, thiserror::Error)]
 pub enum AiError {

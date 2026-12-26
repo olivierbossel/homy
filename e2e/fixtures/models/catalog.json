@@ -107,6 +107,43 @@
           "size": 827
         }
       ]
+    },
+    {
+      "id": "tiny-voice",
+      "name": "Tiny voice",
+      "description": "A tiny stand-in for a speech model, for end-to-end tests: whatever is said, it hears “Add milk to the shopping list”.",
+      "capabilities": ["voice"],
+      "default_for": ["voice"],
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "commercial_use": true,
+      "source": "https://example.com/tiny-voice",
+      "files": [
+        {
+          "name": "encoder.onnx",
+          "url": "voice-encoder.onnx",
+          "sha256": "12da757fd6df63a0c5e4965b690d05cccfa50cb47233461407b40178aad598bc",
+          "size": 187
+        },
+        {
+          "name": "decoder.onnx",
+          "url": "voice-decoder.onnx",
+          "sha256": "b6236f64a1ef735f6d57db04c5eba64e405b7cfa486d5d745fc7be8659564a29",
+          "size": 1834
+        },
+        {
+          "name": "vocabulary.json",
+          "url": "voice-vocabulary.txt",
+          "sha256": "54f6b97b5f6671fe245882a73703c00a86e7c16b4acbd712b76364f60f10fdfb",
+          "size": 407
+        },
+        {
+          "name": "generation.json",
+          "url": "voice-generation.txt",
+          "sha256": "27f6d6a4d8e41c2858ca847a1fb529b255c36d8162b9b3a01ca0940243d7d9b2",
+          "size": 208
+        }
+      ]
     }
   ]
 }

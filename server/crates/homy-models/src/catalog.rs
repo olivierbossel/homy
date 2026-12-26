@@ -22,6 +22,8 @@ pub enum Capability {
     Ocr,
     /// Search documents by meaning (text embeddings).
     Embeddings,
+    /// Write down what is said (speech to text).
+    Voice,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -187,13 +189,13 @@ mod tests {
         assert!(clip.can(Capability::ImageSearch));
         assert!(clip.size() > 500_000_000);
         assert!(c.models.iter().any(|m| m.can(Capability::Faces)));
-        // What runs out of the box stays a small download.
+        // What runs out of the box stays a small download, half of it to understand speech.
         let defaults: Vec<_> = c
             .models
             .iter()
             .filter(|m| !m.default_for.is_empty())
             .collect();
-        assert!(defaults.iter().map(|m| m.size()).sum::<u64>() < 300_000_000);
+        assert!(defaults.iter().map(|m| m.size()).sum::<u64>() < 550_000_000);
         for cap in [
             Capability::ImageSearch,
             Capability::Tags,
@@ -201,6 +203,7 @@ mod tests {
             Capability::Faces,
             Capability::Ocr,
             Capability::Embeddings,
+            Capability::Voice,
         ] {
             assert!(c.default_for(cap).is_some(), "{cap:?}");
         }

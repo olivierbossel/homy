@@ -14,7 +14,7 @@ export type LocalModel = Schemas["LocalModel"];
 export const AI_CATEGORIES: { id: "photos" | "documents" | "assistant"; uses: AiCapability[] }[] = [
   { id: "photos", uses: ["photo_vision", "faces", "photo_captions", "photo_quality"] },
   { id: "documents", uses: ["document_text", "document_reading", "embeddings", "sorting"] },
-  { id: "assistant", uses: ["chat"] },
+  { id: "assistant", uses: ["chat", "voice"] },
 ];
 export const AI_CAPABILITIES: AiCapability[] = AI_CATEGORIES.flatMap((c) => c.uses);
 
@@ -86,6 +86,7 @@ export function useSetAiCapability() {
       ),
     onSuccess: (data) => {
       qc.setQueryData(keys.ai(hid), data);
+      void qc.invalidateQueries({ queryKey: [...keys.ai(hid), "voice"] });
       // A photo capability's new choice starts analysing the library, and changes what photos say.
       void qc.invalidateQueries({ queryKey: ["photos", hid] });
       // Choosing a model that isn't on the server starts its download.
@@ -169,10 +170,17 @@ export function modelServes(
     photo_quality: "image_search",
     document_text: "ocr",
     embeddings: "embeddings",
+    voice: "voice",
   };
   const n = need[capability];
   return n !== undefined && capabilities.includes(n);
 }
+
+/** The model that listens at a service: never the one that answers. Others can't listen. */
+const VOICE_MODELS: Partial<Record<AiProviderKind, string>> = {
+  openai: "gpt-transcribe",
+  compatible: "whisper-1",
+};
 
 /** Whether a provider can serve a capability (embeddings need an embedding model; not Claude). */
 export function providerServes(p: Schemas["AiProviderInfo"], capability: AiCapability): boolean {
@@ -181,6 +189,7 @@ export function providerServes(p: Schemas["AiProviderInfo"], capability: AiCapab
       p.kind === "openai" || p.kind === "ollama" || (p.kind === "compatible" && !!p.embed_model)
     );
   }
+  if (capability === "voice") return p.kind in VOICE_MODELS;
   return true;
 }
 
@@ -239,6 +248,21 @@ export function providerChoice(
   };
 }
 
+/** The model a service uses for a capability when none is chosen for it. */
+function usualModel(
+  kind: AiProviderKind,
+  p: { model: string; embed_model?: string | null },
+  capability: AiCapability,
+): string {
+  const special =
+    capability === "embeddings"
+      ? p.embed_model
+      : capability === "voice"
+        ? VOICE_MODELS[kind]
+        : null;
+  return special ?? p.model;
+}
+
 /** What a capability can use, by place, the recommended option first. */
 export function aiChoices(data: AiSettings, state: Schemas["CapabilityState"]): AiChoices {
   const { capability, sources, recommended } = state;
@@ -263,7 +287,7 @@ export function aiChoices(data: AiSettings, state: Schemas["CapabilityState"]): 
   const sd = data.server_default;
   const serverList = isLocalProvider({ kind: sd.provider }) ? local : online;
   if (state.server_ready) {
-    const model = (capability === "embeddings" ? sd.embed_model : sd.model) ?? sd.model;
+    const model = usualModel(sd.provider, sd, capability);
     add(serverList, {
       choice: { source: "default" },
       recommended: false,
@@ -275,7 +299,7 @@ export function aiChoices(data: AiSettings, state: Schemas["CapabilityState"]): 
     for (const p of data.providers) {
       if (!providerServes(p, capability)) continue;
       const list = isLocalProvider(p) ? local : online;
-      const own = (capability === "embeddings" ? p.embed_model : null) ?? p.model;
+      const own = usualModel(p.kind, p, capability);
       const best = recommended?.kind === p.kind;
       const option = (model: string | null, good: boolean) =>
         add(list, {

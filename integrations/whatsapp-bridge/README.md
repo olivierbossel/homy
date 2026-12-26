@@ -42,11 +42,13 @@ to `{HOMY_URL}/api/channels/whatsapp/{household}/bridge`:
 {"from": "41791234567", "name": "Ana", "text": "what's due?"}
 {"from": "41791234567", "name": "Ana", "caption": "bill",
  "file": {"filename": "whatsapp.jpg", "mime": "image/jpeg", "data": "<base64>"}}
+{"from": "41791234567", "name": "Ana",
+ "file": {"filename": "voice.ogg", "mime": "audio/ogg; codecs=opus", "voice": true, "data": "<base64>"}}
 ```
 
 with `X-Homy-Signature: sha256=<hex HMAC-SHA256 of the body, keyed with the secret>`. `from` is the
-sender's number when WhatsApp gives it, or their full JID (`…@lid`) when it hides it. Images and
-documents up to 40 MB are forwarded. The bridge marks messages read and shows "typing…" while
+sender's number when WhatsApp gives it, or their full JID (`…@lid`) when it hides it. Images,
+documents and voice messages up to 40 MB are forwarded. The bridge marks messages read and shows "typing…" while
 Homy answers.
 
 ## Development

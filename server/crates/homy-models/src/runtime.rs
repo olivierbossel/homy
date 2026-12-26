@@ -1,15 +1,17 @@
 //! Loads downloaded models with ONNX Runtime and runs them in the blocking pool, a few at a time.
 
+use crate::audio::RATE;
 use crate::embed::{TOKENIZER, TextModel, TextRole};
-use crate::{ModelError, ModelSpec, Result, Store};
+use crate::{Capability, ModelError, ModelSpec, Result, Store};
 use ort::{
     session::Session,
     value::{Tensor, TensorElementType, ValueType},
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 
 /// Tensor data for one input.
@@ -38,7 +40,9 @@ type Shared = Arc<Mutex<Session>>;
 
 pub struct Runtime {
     store: Store,
-    sessions: Mutex<HashMap<PathBuf, Shared>>,
+    sessions: Arc<Mutex<HashMap<PathBuf, Shared>>>,
+    /// How many times models that don't stay loaded were used (see `unload_after`).
+    uses: Arc<AtomicU64>,
     texts: Mutex<HashMap<PathBuf, Arc<TextModel>>>,
     permits: Semaphore,
     threads: usize,
@@ -100,7 +104,8 @@ impl Runtime {
     pub fn new(store: Store, parallel: usize, threads: usize) -> Self {
         Self {
             store,
-            sessions: Mutex::new(HashMap::new()),
+            sessions: Arc::default(),
+            uses: Arc::default(),
             texts: Mutex::new(HashMap::new()),
             permits: Semaphore::new(parallel.max(1)),
             threads: threads.max(1),
@@ -171,6 +176,43 @@ impl Runtime {
             .retain(|p, _| !p.starts_with(&dir));
     }
 
+    /// Forget the sessions of a large model once it hasn't been used for `idle`.
+    pub(crate) fn unload_after(&self, id: &str, idle: Duration) {
+        let use_ = self.uses.fetch_add(1, Ordering::Relaxed) + 1;
+        let (uses, sessions, dir) = (self.uses.clone(), self.sessions.clone(), self.store.dir(id));
+        tokio::spawn(async move {
+            tokio::time::sleep(idle).await;
+            if uses.load(Ordering::Relaxed) == use_ {
+                sessions.lock().unwrap().retain(|p, _| !p.starts_with(&dir));
+            }
+        });
+    }
+
+    /// Run `f` with several files of a model in the blocking pool, as one of the models at work.
+    pub(crate) async fn with_sessions<T, F, const N: usize>(
+        &self,
+        spec: &ModelSpec,
+        files: [&str; N],
+        f: F,
+    ) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce([&mut Session; N]) -> Result<T> + Send + 'static,
+    {
+        let _permit = self.permits.acquire().await.map_err(rt)?;
+        let sessions = files
+            .into_iter()
+            .map(|file| self.session(spec, file))
+            .collect::<Result<Vec<_>>>()?;
+        tokio::task::spawn_blocking(move || {
+            let mut held: Vec<_> = sessions.iter().map(|s| s.lock().unwrap()).collect();
+            let all: Vec<&mut Session> = held.iter_mut().map(|s| &mut **s).collect();
+            f(all.try_into().map_err(|_| rt("missing session"))?)
+        })
+        .await
+        .map_err(rt)?
+    }
+
     /// The name of each input of a model file.
     pub fn input_names(&self, spec: &ModelSpec, file: &str) -> Result<Vec<String>> {
         let session = self.session(spec, file)?;
@@ -219,6 +261,12 @@ impl Runtime {
     /// runtime can execute. Returns the time it took.
     pub async fn self_test(&self, spec: &ModelSpec) -> Result<u64> {
         let start = Instant::now();
+        if spec.can(Capability::Voice) {
+            // A second of a low note: nothing to write, but every part of the model runs.
+            let note = (0..RATE).map(|i| (i as f32 * 0.08).sin() * 0.1).collect();
+            self.listen(spec, note, None).await?;
+            return Ok(start.elapsed().as_millis() as u64);
+        }
         // Other files (an OCR dictionary) are data, not models.
         for f in spec.files.iter().filter(|f| f.name.ends_with(".onnx")) {
             let session = self.session(spec, &f.name)?;

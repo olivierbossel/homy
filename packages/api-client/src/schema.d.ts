@@ -454,6 +454,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the household has something that writes down what members say. */
+        get: operations["voice_status"];
+        put?: never;
+        /**
+         * Write down a recording (16-bit WAV at 16 kHz, or Ogg Opus; five minutes at most) for the member
+         *     to check and send. The recording is not kept. 409 when the household has nothing that listens, or
+         *     the member can't use the assistant.
+         */
+        post: operations["write_down"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -6355,7 +6377,7 @@ export interface components {
          * @description Something Homy does with AI. Each one is set separately.
          * @enum {string}
          */
-        Capability: "photo_vision" | "faces" | "photo_captions" | "photo_quality" | "document_text" | "document_reading" | "embeddings" | "sorting" | "chat";
+        Capability: "photo_vision" | "faces" | "photo_captions" | "photo_quality" | "document_text" | "document_reading" | "embeddings" | "sorting" | "chat" | "voice";
         /** @description Choose what a capability uses. */
         CapabilityInput: {
             model_id?: string | null;
@@ -8548,7 +8570,7 @@ export interface components {
          * @description What a local model can be used for.
          * @enum {string}
          */
-        ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr" | "embeddings";
+        ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr" | "embeddings" | "voice";
         /** @enum {string} */
         ModelStatus: "available" | "downloading" | "ready" | "failed";
         ModelsOverview: {
@@ -10667,6 +10689,11 @@ export interface components {
              */
             uncategorized: number;
         };
+        /** @description What a member said, written down. */
+        Transcript: {
+            /** @description Empty when nobody speaks in the recording. */
+            text: string;
+        };
         TrashIds: {
             ids: string[];
         };
@@ -11212,6 +11239,11 @@ export interface components {
         };
         /** @enum {string} */
         VideoCodec: "h264" | "hevc";
+        /** @description Whether members can speak to Homy. */
+        VoiceStatus: {
+            /** @description Something can write down what they say, now. */
+            listening: boolean;
+        };
         WhatsappPair: {
             /** @description Pair by typing a code on this phone number instead of scanning a QR code. */
             phone?: string | null;
@@ -12005,6 +12037,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SendResult"];
+                };
+            };
+        };
+    };
+    voice_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceStatus"];
+                };
+            };
+        };
+    };
+    write_down: {
+        parameters: {
+            query?: {
+                /** @description The member's language (`fr`), for recordings too short to tell theirs. */
+                lang?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcript"];
                 };
             };
         };

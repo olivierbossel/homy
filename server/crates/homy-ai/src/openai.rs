@@ -36,7 +36,10 @@ async fn post(
     path: &str,
     body: &Value,
 ) -> Result<Value> {
-    let mut req = http.post(format!("{url}{path}")).json(body);
+    send(http.post(format!("{url}{path}")).json(body), api_key).await
+}
+
+async fn send(mut req: reqwest::RequestBuilder, api_key: Option<&str>) -> Result<Value> {
     if let Some(k) = api_key {
         req = req.bearer_auth(k);
     }
@@ -51,6 +54,53 @@ async fn post(
         return Err(AiError::Provider(format!("{status}: {msg}")));
     }
     resp.json().await.map_err(provider_err)
+}
+
+/// Speech to text through the `/audio/transcriptions` API of OpenAI and the servers that copy it.
+#[derive(Clone)]
+pub struct OpenAiTranscriber {
+    http: reqwest::Client,
+    url: String,
+    api_key: Option<String>,
+    model: String,
+}
+
+impl OpenAiTranscriber {
+    pub fn new(url: &str, api_key: Option<String>, model: impl Into<String>) -> Self {
+        Self {
+            http: reqwest::Client::new(),
+            url: url.trim_end_matches('/').to_string(),
+            api_key: api_key.filter(|k| !k.is_empty()),
+            model: model.into(),
+        }
+    }
+
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// The words said in a WAV recording.
+    pub async fn transcribe(&self, wav: Vec<u8>) -> Result<String> {
+        let file = reqwest::multipart::Part::bytes(wav)
+            .file_name("voice.wav")
+            .mime_str("audio/wav")
+            .map_err(provider_err)?;
+        let form = reqwest::multipart::Form::new()
+            .text("model", self.model.clone())
+            .text("response_format", "json")
+            .part("file", file);
+        let r = send(
+            self.http
+                .post(format!("{}/audio/transcriptions", self.url))
+                .multipart(form),
+            self.api_key.as_deref(),
+        )
+        .await?;
+        r["text"]
+            .as_str()
+            .map(|t| t.trim().to_string())
+            .ok_or_else(|| AiError::InvalidOutput("no text in the transcription".into()))
+    }
 }
 
 impl OpenAiProvider {
@@ -346,11 +396,36 @@ mod tests {
                         { "index": 0, "embedding": [1.0, 0.0] },
                     ]}))
                 }),
+            )
+            .route(
+                "/v1/audio/transcriptions",
+                route_post(|h: HeaderMap, body: String| async move {
+                    let form = h["content-type"].to_str().unwrap().to_string();
+                    assert!(form.starts_with("multipart/form-data"), "{form}");
+                    assert!(body.contains("name=\"model\"\r\n\r\nwhisper-1"), "{body}");
+                    assert!(body.contains("filename=\"voice.wav\"") && body.contains("RIFF"));
+                    if h.get("authorization").is_none() {
+                        return Json(json!({ "nothing": 1 }));
+                    }
+                    Json(json!({ "text": " Add milk. " }))
+                }),
             );
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/v1", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
         (url, seen)
+    }
+
+    #[tokio::test]
+    async fn writes_down_a_recording() {
+        let (url, _) = server(json!({})).await;
+        let t = OpenAiTranscriber::new(&url, Some("k".into()), "whisper-1");
+        assert_eq!(t.transcribe(b"RIFF".to_vec()).await.unwrap(), "Add milk.");
+        let t = OpenAiTranscriber::new(&url, None, "whisper-1");
+        assert!(matches!(
+            t.transcribe(b"RIFF".to_vec()).await,
+            Err(AiError::InvalidOutput(_))
+        ));
     }
 
     #[tokio::test]

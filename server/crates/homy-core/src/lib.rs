@@ -38,6 +38,7 @@ pub mod spaces;
 pub mod storage;
 pub mod uploads;
 pub mod video;
+pub mod voice;
 
 pub use apps::accounts::statements;
 pub use apps::calendar::ics;

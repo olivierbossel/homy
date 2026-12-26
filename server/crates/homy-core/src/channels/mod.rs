@@ -565,6 +565,8 @@ pub enum Content {
         bytes: Bytes,
         caption: String,
     },
+    /// A voice message.
+    Voice(Bytes),
     /// Photos sent together (a Telegram album).
     Album {
         photos: Vec<Photo>,
@@ -658,8 +660,20 @@ fn t(lang: &str, key: &str) -> &'static str {
         "mail_cancelled" => "OK, the message won't be sent.",
         "mail_failed" if fr => "Le message n'est pas parti : ",
         "mail_failed" => "The message wasn't sent: ",
-        "unsupported" if fr => "Je comprends le texte, les photos et les documents.",
-        "unsupported" => "I understand text, photos and documents.",
+        "unsupported" if fr => {
+            "Je comprends le texte, les messages vocaux, les photos et les documents."
+        }
+        "unsupported" => "I understand text, voice messages, photos and documents.",
+        "no_voice" if fr => {
+            "Je ne peux pas écouter les messages vocaux pour l'instant : écrivez-moi."
+        }
+        "no_voice" => "I can't listen to voice messages for now: write to me instead.",
+        "voice_empty" if fr => "Je n'ai rien entendu dans ce message. Réessayez, ou écrivez-moi.",
+        "voice_empty" => "I couldn't hear anything in that message. Try again, or write to me.",
+        "voice_long" if fr => "Ce message est trop long : j'écoute jusqu'à cinq minutes.",
+        "voice_long" => "That message is too long: I listen to five minutes at most.",
+        "write_yes" if fr => "Pour envoyer le message préparé, écrivez « oui ».",
+        "write_yes" => "To send the prepared message, write “yes”.",
         _ => "",
     }
 }
@@ -722,6 +736,58 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
     }
 
     match msg.content {
+        Content::Voice(recording) => {
+            if let Some(b) = blocked(ctx, link.user_id).await? {
+                return Ok(reply(t(lang, b)));
+            }
+            let heard = crate::voice::hear(
+                db,
+                ctx.household_id,
+                &ctx.ai,
+                &ctx.models,
+                recording,
+                Some(lang),
+            )
+            .await;
+            use crate::voice::Heard;
+            let words = match heard {
+                Ok(Heard::Words(w)) => w,
+                Ok(Heard::Nothing) => return Ok(reply(t(lang, "voice_empty"))),
+                Ok(Heard::TooLong) => return Ok(reply(t(lang, "voice_long"))),
+                Ok(Heard::Unreadable) => return Ok(reply(t(lang, "unsupported"))),
+                Ok(Heard::NotListening) => return Ok(reply(t(lang, "no_voice"))),
+                Err(e) => {
+                    tracing::warn!(error = %e, "could not listen to a voice message");
+                    return Ok(reply(t(lang, "error")));
+                }
+            };
+            // A misheard word must not send a mail: that yes is written.
+            if confirmation(&words) == Some(true)
+                && !outbox::pending(db, ctx.household_id, link.user_id)
+                    .await?
+                    .is_empty()
+            {
+                return Ok(reply(t(lang, "write_yes")));
+            }
+            let quote = if lang == "fr" {
+                format!("« {words} »")
+            } else {
+                format!("“{words}”")
+            };
+            let mut outcome = Box::pin(handle(
+                ctx,
+                Inbound {
+                    content: Content::Text(words),
+                    ..msg
+                },
+            ))
+            .await?;
+            // Say what was understood: the member sees at once when it is wrong.
+            if let Some(first) = outcome.replies.first_mut() {
+                *first = format!("{quote}\n\n{first}");
+            }
+            Ok(outcome)
+        }
         Content::Text(text) => {
             let text = text.trim();
             if text.is_empty() {
@@ -765,17 +831,8 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
                     );
                 }
             }
-            match crate::ai::blocked(
-                db,
-                ctx.household_id,
-                Some(link.user_id),
-                crate::ai::UsageKind::Chat,
-            )
-            .await?
-            {
-                Some(crate::ai::Blocked::Off) => return Ok(reply(t(lang, "ai_off"))),
-                Some(_) => return Ok(reply(t(lang, "limit"))),
-                None => {}
+            if let Some(b) = blocked(ctx, link.user_id).await? {
+                return Ok(reply(t(lang, b)));
             }
             let sent = assistant::send(
                 db,
@@ -869,6 +926,19 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
             .await
         }
     }
+}
+
+/// What to tell a member who can't use the assistant now.
+async fn blocked(ctx: &ChannelCtx, user_id: Uuid) -> Result<Option<&'static str>> {
+    use crate::ai::{self, Blocked, UsageKind};
+    Ok(
+        ai::blocked(&ctx.db, ctx.household_id, Some(user_id), UsageKind::Chat)
+            .await?
+            .map(|b| match b {
+                Blocked::Off => "ai_off",
+                _ => "limit",
+            }),
+    )
 }
 
 /// Put files from a chat in the sender's inbox, to be read; the adapter reports on each.

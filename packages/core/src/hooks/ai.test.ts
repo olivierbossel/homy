@@ -128,6 +128,31 @@ describe("aiChoices", () => {
     expect(aiChoices(ollama, chat).place).toBe("local");
   });
 
+  it("lets only services that listen take voice, with the model that listens", () => {
+    const voice = state({
+      capability: "voice",
+      source: "simple",
+      model_id: null,
+      default_model: null,
+      sources: ["simple", "local", "default", "provider"],
+      recommended: { kind: "openai", model: "gpt-transcribe" },
+    });
+    const c = aiChoices(
+      settings({
+        providers: [
+          provider({ id: "o", kind: "openai" }),
+          provider({ id: "home", kind: "compatible", base_url: "http://localhost:1234/v1" }),
+          provider({ id: "c", kind: "claude" }),
+          provider({ id: "l", kind: "ollama" }),
+        ],
+      }),
+      voice,
+    );
+    expect(c.places).toEqual(["simple", "local", "online"]);
+    expect(c.online.map((o) => o.service?.model)).toEqual(["gpt-transcribe"]);
+    expect(c.local.map((o) => [o.key, o.service?.model])).toEqual([["provider:home", "whisper-1"]]);
+  });
+
   it("gives faces and photos to sort out no online place", () => {
     const faces = state({ capability: "faces", sources: ["simple", "local", "off"] });
     expect(aiChoices(settings({}), faces).places).toEqual(["simple", "local", "off"]);

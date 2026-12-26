@@ -160,6 +160,15 @@ export const en = {
     askThis: "Ask Homy “{{q}}”",
     placeholder: "Ask about bills, the calendar, shopping…",
     send: "Send",
+    speak: "Speak",
+    recording: "Listening · {{time}}",
+    stopRecording: "Stop and write it down",
+    cancelRecording: "Drop the recording",
+    writingDown: "Writing it down…",
+    heardNothing: "Homy heard nothing. Check your microphone and try again.",
+    microphoneDenied: "Homy can't use the microphone. Allow it in your browser or device settings.",
+    microphoneMissing: "No microphone was found.",
+    microphoneInsecure: "The microphone only works when Homy's address starts with https.",
     newChat: "New conversation",
     history: "Earlier conversations",
     noHistory: "Your conversations appear here.",
@@ -543,6 +552,7 @@ export const en = {
       embeddings: "Document search",
       sorting: "Sorting transactions",
       chat: "Assistant",
+      voice: "Voice",
     },
     capabilityHints: {
       photo_vision:
@@ -556,6 +566,8 @@ export const en = {
       embeddings: "Finds documents by meaning, not only by words.",
       sorting: "Puts bank transactions in their budget category.",
       chat: "Answers questions about your household and does things for you.",
+      voice:
+        "Speak to the assistant, or send it voice messages in Telegram and WhatsApp. Recordings are not kept.",
     },
     simpleHints: {
       photo_vision:
@@ -569,6 +581,7 @@ export const en = {
         "Swiss QR-bills are read exactly. For the rest, simple rules suggest the amount, the dates and the sender, and you check them.",
       embeddings: "Finds documents by their words.",
       sorting: "Your rules and the shops Homy knows.",
+      voice: "You write to the assistant.",
     },
     sent: {
       photo_vision: "Your photos are sent to {{name}}.",
@@ -578,6 +591,7 @@ export const en = {
       embeddings: "The text of your documents is sent to {{name}}.",
       sorting: "Your transactions are sent to {{name}}.",
       chat: "Your questions, and what the assistant looks up to answer, are sent to {{name}}.",
+      voice: "Recordings of what you say are sent to {{name}}.",
     },
     categories: {
       photos: "Photos",

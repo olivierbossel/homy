@@ -6,9 +6,10 @@ use crate::error::{Error, Result};
 use crate::models::{ModelStatus, Models};
 use crate::secret::ServerKey;
 use homy_ai::{
-    AiError, AiProvider, ClaudeProvider, DEFAULT_CLAUDE_MODEL, DEFAULT_OLLAMA_EMBED_MODEL,
-    DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_EMBED_MODEL, DEFAULT_OPENAI_MODEL,
-    Embedder, OPENAI_URL, OllamaEmbedder, OllamaProvider, OpenAiEmbedder, OpenAiProvider,
+    AiError, AiProvider, ClaudeProvider, DEFAULT_CLAUDE_MODEL, DEFAULT_COMPATIBLE_VOICE_MODEL,
+    DEFAULT_OLLAMA_EMBED_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL,
+    DEFAULT_OPENAI_EMBED_MODEL, DEFAULT_OPENAI_MODEL, DEFAULT_OPENAI_VOICE_MODEL, Embedder,
+    OPENAI_URL, OllamaEmbedder, OllamaProvider, OpenAiEmbedder, OpenAiProvider, OpenAiTranscriber,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -134,6 +135,8 @@ pub enum Capability {
     Sorting,
     /// The assistant.
     Chat,
+    /// Writing down what a member says to the assistant.
+    Voice,
 }
 
 /// Where a capability gets its AI from.
@@ -174,7 +177,7 @@ impl Source {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 9] = [
+    pub const ALL: [Capability; 10] = [
         Self::PhotoVision,
         Self::Faces,
         Self::PhotoCaptions,
@@ -184,6 +187,7 @@ impl Capability {
         Self::Embeddings,
         Self::Sorting,
         Self::Chat,
+        Self::Voice,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -197,6 +201,7 @@ impl Capability {
             Self::Embeddings => "embeddings",
             Self::Sorting => "sorting",
             Self::Chat => "chat",
+            Self::Voice => "voice",
         }
     }
 
@@ -213,14 +218,14 @@ impl Capability {
             Self::Faces => &[Simple, Local, Off],
             Self::PhotoQuality => &[Simple, Local],
             Self::PhotoCaptions => &[Simple, Default, Provider, Off],
-            Self::Embeddings => &[Simple, Local, Default, Provider],
+            Self::Embeddings | Self::Voice => &[Simple, Local, Default, Provider],
             Self::DocumentReading | Self::Sorting => &[Simple, Default, Provider],
             Self::Chat => &[Default, Provider, Off],
         }
     }
 
-    /// Whether the operator's provider does it until the household chooses. Photos and scans
-    /// are not sent for these on their own: that takes a choice of the household.
+    /// Whether the operator's provider does it until the household chooses. Photos, scans and
+    /// voices are not sent for these on their own: that takes a choice of the household.
     fn uses_server(self) -> bool {
         matches!(
             self,
@@ -250,6 +255,7 @@ impl Capability {
             Self::Faces => Some(homy_models::Capability::Faces),
             Self::DocumentText => Some(homy_models::Capability::Ocr),
             Self::Embeddings => Some(homy_models::Capability::Embeddings),
+            Self::Voice => Some(homy_models::Capability::Voice),
             _ => None,
         }
     }
@@ -267,6 +273,7 @@ impl Capability {
             Self::Sorting => (ProviderKind::Claude, Some("claude-haiku-5-5")),
             Self::Embeddings => (ProviderKind::Openai, Some(DEFAULT_OPENAI_EMBED_MODEL)),
             Self::Chat => (ProviderKind::Claude, None),
+            Self::Voice => (ProviderKind::Openai, Some(DEFAULT_OPENAI_VOICE_MODEL)),
         };
         Some(Recommended {
             kind,
@@ -281,6 +288,8 @@ impl Capability {
                 kind != ProviderKind::Claude
                     && (embed_model.is_some() || kind.default_embed_model().is_some())
             }
+            // The others don't listen.
+            Self::Voice => matches!(kind, ProviderKind::Openai | ProviderKind::Compatible),
             _ => kind != ProviderKind::Off,
         }
     }
@@ -336,6 +345,28 @@ impl Conn {
                 key,
                 &self.model,
             )),
+        })
+    }
+
+    /// The model that listens is not the one that answers: `model`, or the service's usual one.
+    fn listening(mut self, model: Option<String>) -> Self {
+        self.model = model.unwrap_or_else(|| {
+            match self.kind {
+                ProviderKind::Openai => DEFAULT_OPENAI_VOICE_MODEL,
+                _ => DEFAULT_COMPATIBLE_VOICE_MODEL,
+            }
+            .into()
+        });
+        self
+    }
+
+    fn transcriber(&self) -> Option<OpenAiTranscriber> {
+        (self.ready() && Capability::Voice.provider_ok(self.kind, None)).then(|| {
+            OpenAiTranscriber::new(
+                self.url.as_deref().unwrap_or(OPENAI_URL),
+                self.api_key.clone(),
+                &self.model,
+            )
         })
     }
 
@@ -476,6 +507,7 @@ struct Setting {
 fn server_serves(cap: Capability, server: &Conn) -> bool {
     match cap {
         Capability::Embeddings => server.embed_model_name().is_some(),
+        Capability::Voice => server.transcriber().is_some(),
         _ => server.ready(),
     }
 }
@@ -600,6 +632,7 @@ async fn resolve(
     Ok(match source {
         Source::Off => Resolved::Off,
         Source::Simple => Resolved::Simple,
+        Source::Default if cap == Capability::Voice => Resolved::Provider(server.listening(None)),
         Source::Default => Resolved::Provider(server),
         Source::Provider => {
             let Some(id) = setting.provider_id else {
@@ -608,7 +641,9 @@ async fn resolve(
             let mut conn = provider_row(db, household_id, id)
                 .await?
                 .conn(d.key.as_ref());
-            if let Some(model) = setting.provider_model {
+            if cap == Capability::Voice {
+                conn = conn.listening(setting.provider_model);
+            } else if let Some(model) = setting.provider_model {
                 match cap {
                     Capability::Embeddings => conn.embed_model = Some(model),
                     _ => conn.model = model,
@@ -757,6 +792,29 @@ pub async fn embedder<'a>(
                 spec,
                 name: spec.vectors(),
             }),
+            Resolved::Off | Resolved::Simple => None,
+        },
+    )
+}
+
+/// What writes down a member's words.
+pub enum Listener {
+    /// A model on this server (its catalog id).
+    Local(String),
+    Online(OpenAiTranscriber),
+}
+
+/// Who listens for the household; `None` when members write.
+pub async fn listener(
+    db: &PgPool,
+    household_id: Uuid,
+    d: &AiDefaults,
+    models: &Models,
+) -> Result<Option<Listener>> {
+    Ok(
+        match resolve(db, household_id, d, Some(models), Capability::Voice).await? {
+            Resolved::Local(id) => Some(Listener::Local(id)),
+            Resolved::Provider(c) => c.transcriber().map(Listener::Online),
             Resolved::Off | Resolved::Simple => None,
         },
     )
@@ -1243,6 +1301,30 @@ async fn ping_embed(c: &Conn) -> AiTestResult {
     result
 }
 
+/// Have it listen to a second of a low note.
+async fn ping_voice(c: &Conn) -> AiTestResult {
+    let mut result = AiTestResult {
+        ok: false,
+        target: label(c),
+        latency_ms: 0,
+        error: None,
+    };
+    let Some(t) = c.transcriber() else {
+        result.error = Some("this provider can't listen".into());
+        return result;
+    };
+    let note: Vec<f32> = (0..homy_models::audio::RATE)
+        .map(|i| (i as f32 * 0.08).sin() * 0.1)
+        .collect();
+    let start = Instant::now();
+    match t.transcribe(homy_models::audio::wav(&note)).await {
+        Ok(_) => result.ok = true,
+        Err(e) => result.error = Some(e.to_string()),
+    }
+    result.latency_ms = start.elapsed().as_millis() as u64;
+    result
+}
+
 /// Send a tiny request to one of the household's providers (admin).
 pub async fn test_provider(
     db: &PgPool,
@@ -1277,6 +1359,7 @@ pub async fn test_capability(
                 error: None,
             },
             Resolved::Provider(c) if cap == Capability::Embeddings => ping_embed(&c).await,
+            Resolved::Provider(c) if cap == Capability::Voice => ping_voice(&c).await,
             Resolved::Provider(c) => ping_chat(&c).await,
             Resolved::Local(id) => crate::models::test(models, &id).await,
         },
@@ -1530,5 +1613,17 @@ mod tests {
         assert!(!Capability::Embeddings.provider_ok(ProviderKind::Compatible, None));
         assert!(Capability::Embeddings.provider_ok(ProviderKind::Compatible, Some("e")));
         assert!(Capability::Embeddings.provider_ok(ProviderKind::Ollama, None));
+        assert!(!Capability::Voice.provider_ok(ProviderKind::Claude, None));
+        assert!(!Capability::Voice.provider_ok(ProviderKind::Ollama, None));
+        assert!(!server_serves(Capability::Voice, &claude));
+        let openai = server_conn(&AiDefaults {
+            provider: ProviderKind::Openai,
+            openai_api_key: Some("k".into()),
+            ..AiDefaults::default()
+        });
+        // It could listen, but a voice only leaves the house when the household says so.
+        assert!(server_serves(Capability::Voice, &openai));
+        assert_eq!(source(Capability::Voice, &openai, &[]), Source::Local);
+        assert_eq!(openai.listening(None).model, DEFAULT_OPENAI_VOICE_MODEL);
     }
 }

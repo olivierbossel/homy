@@ -70,3 +70,4 @@ mod subscriptions;
 mod updates;
 mod upgrades;
 mod videos;
+mod voice;
