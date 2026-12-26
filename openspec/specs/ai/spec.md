@@ -71,7 +71,8 @@ simple way without AI, or off. The capabilities are:
   photos), faces (`faces`), descriptions (`photo_captions`), and duplicates and blurry photos
   (`photo_quality`)
 - documents: text in scans (`document_text`), reading bills, documents and bank statements
-  (`document_reading`), search by meaning (`embeddings`) and sorting transactions (`sorting`)
+  (`document_reading`), search by meaning (`embeddings`), sorting transactions (`sorting`) and
+  translation (`translation`)
 - the assistant (`chat`)
 
 #### Scenario: Reading scans on the server
@@ -89,10 +90,10 @@ simple way without AI, or off. The capabilities are:
 
 ### Requirement: Default AI choices
 Until the household chooses, a capability SHALL use the first of these that can do it:
-1. the operator's provider when it is set up, for reading documents, document search, sorting and the
-   assistant only
+1. the operator's provider when it is set up, for reading documents, document search, sorting,
+   translation and the assistant only
 2. the server's default local model for it, except for duplicates and blurry photos
-3. the simple way, or off for the assistant
+3. the simple way, or off for translation and the assistant
 
 Photos, scans and voices SHALL NOT go to the operator's provider unless the household chooses it.
 
@@ -174,8 +175,8 @@ online SHALL say what is sent and to whom.
 ### Requirement: What a new provider is used for
 After a provider is added in Household settings → AI, Homy SHALL list the capabilities it can serve
 with what each uses now and, for an online one, what would be sent. The ones it is recommended for
-SHALL be ticked; for a provider at home, those SHALL be reading documents, document search, sorting
-and the assistant. Nothing SHALL change until the admin confirms.
+SHALL be ticked; for a provider at home, those SHALL be reading documents, sorting,
+translation and the assistant. Nothing SHALL change until the admin confirms.
 
 #### Scenario: Not now
 - **WHEN** the owner adds Claude and answers "Not now"
@@ -189,7 +190,7 @@ and the assistant. Nothing SHALL change until the admin confirms.
 Each AI capability SHALL accept only the sources it can use. Faces SHALL accept only simple,
 local models or off; duplicates and blurry photos only simple or local models. Search, reading,
 sorting, voice, and duplicates and blurry photos SHALL NOT accept off, since their way without AI is
-always there; the assistant SHALL accept off but not simple. The operator's provider SHALL be
+always there; translation and the assistant SHALL accept off but not simple. The operator's provider SHALL be
 accepted only when it is set up and can do it. A local model SHALL serve a capability only when it
 is able to; for `document_text`, that is an OCR model, for `embeddings` a text model, and for `voice`
 a speech model. Voice SHALL accept only OpenAI and compatible servers as providers, and use their
@@ -278,3 +279,23 @@ someone chooses it.
 #### Scenario: Not enough disk
 - **WHEN** an installation admin picks a model larger than the free disk space
 - **THEN** the choice is refused with the space it needs, and nothing changes
+
+### Requirement: Translation setting
+Translation (`translation`) SHALL be an AI capability of the documents category. It SHALL accept a
+language model on this server, the operator's provider, one of the household's providers, or off, and
+SHALL NOT accept simple, since there is no translation without AI. Until the household chooses, it SHALL
+use the operator's provider when it is set up, else the server's default language model when there is
+one, else be off. Homy SHALL recommend Claude for it online. Translating a document SHALL count as one
+use of AI of the member who asked, whatever its length.
+
+#### Scenario: No way without AI
+- **WHEN** an admin sets translation to simple
+- **THEN** the request is rejected with 400
+
+#### Scenario: On the server
+- **WHEN** an admin sets translation to a language model on the server and a member translates a document
+- **THEN** the document's text is sent to no provider
+
+#### Scenario: Not set up
+- **WHEN** the server has no provider and no language model, and the household chose nothing
+- **THEN** translation is off, and the settings say so
