@@ -88,8 +88,8 @@ export function useSetAiCapability() {
       ),
     onSuccess: (data) => {
       qc.setQueryData(keys.ai(hid), data);
-      // A photo capability's new choice starts analysing the library.
-      void qc.invalidateQueries({ queryKey: ["photos", hid, "analysis"] });
+      // A photo capability's new choice starts analysing the library, and changes what photos say.
+      void qc.invalidateQueries({ queryKey: ["photos", hid] });
     },
   });
 }
@@ -178,4 +178,21 @@ export function providerServes(p: Schemas["AiProviderInfo"], capability: AiCapab
     );
   }
   return true;
+}
+
+/** Whether a provider's models run on the household's own hardware, not at an online service. */
+export function isLocalProvider(p: { kind: AiProviderKind; base_url?: string | null }): boolean {
+  if (p.kind !== "ollama" && p.kind !== "compatible") return false;
+  if (!p.base_url) return p.kind === "ollama";
+  try {
+    const host = new URL(p.base_url).hostname.replace(/^\[|\]$/g, "");
+    return (
+      host === "::1" ||
+      !(host.includes(".") || host.includes(":")) ||
+      /\.(local|lan|home|internal)$/.test(host) ||
+      /^(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(host)
+    );
+  } catch {
+    return false;
+  }
 }

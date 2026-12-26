@@ -67,8 +67,8 @@ test("without an AI provider the assistant says so and leads to Household settin
   await expect(page.getByRole("option", { name: "Server default · Off" })).toBeVisible();
   await expect(page.getByRole("option", { name: "Off", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Add a provider" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a provider" });
+  await page.getByRole("button", { name: "Add a provider", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a provider", exact: true });
   await dialog.getByRole("combobox", { name: "Service" }).click();
   for (const name of [
     "Claude (Anthropic)",
@@ -87,7 +87,7 @@ test("a member has no AI settings to open", async ({ browser }) => {
   const page = await signedIn(browser, members[0]);
   await page.goto("/household/ai");
   await expect(page).toHaveURL(/\/household\/general$/);
-  await expect(page.getByRole("button", { name: "Add a provider" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add a provider", exact: true })).toHaveCount(0);
 });
 
 test("with a model set up, a question gets an answer", async ({ browser }) => {

@@ -33,7 +33,7 @@ test("the owner adds a provider, uses it for the assistant, then removes it", as
     await page.goto("/household/ai");
     await expect(page.getByText("No provider yet.", { exact: false })).toBeVisible();
 
-    await page.getByRole("button", { name: "Add a provider" }).click();
+    await page.getByRole("button", { name: "Add a provider", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add a provider" });
     // Claude needs a key.
     await expect(dialog.getByLabel("API key")).toHaveAttribute("required", "");
@@ -57,13 +57,16 @@ test("the owner adds a provider, uses it for the assistant, then removes it", as
     await expect(page.getByText(/Ollama · test answered in \d+ ms/).first()).toBeVisible();
 
     // Faces never go to a provider: only Off and models on this server (other tests may have
-    // downloaded the test face model).
+    // downloaded the test face model; if not, the list says none is).
     const faces = page.getByRole("combobox", { name: "Faces" });
     await faces.click();
     await expect(page.getByRole("option", { name: "Off" })).toBeVisible();
     await expect(page.getByRole("option", { name: /Ollama/ })).toHaveCount(0);
     for (const option of await page.getByRole("option").allTextContents())
-      expect(option === "Off" || option.endsWith("on this server"), option).toBe(true);
+      expect(
+        ["Off", "No model downloaded yet"].includes(option) || option.endsWith("on this server"),
+        option,
+      ).toBe(true);
     await page.keyboard.press("Escape");
 
     // AI settings are not a plain member's: their household page has no AI section.

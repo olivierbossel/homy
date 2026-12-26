@@ -8,6 +8,7 @@ pub mod clip;
 mod download;
 pub mod faces;
 pub mod ocr;
+pub mod paper;
 mod runtime;
 pub mod vision;
 

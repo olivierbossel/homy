@@ -205,6 +205,8 @@ function ModelNote({ capability }: { capability: AiCapability }) {
   const ai = useAiSettings().data;
   if (!ai) return null;
   const c = ai.capabilities.find((x) => x.capability === capability);
+  if (c?.source === "simple")
+    return <p className="mt-1 text-xs text-muted-foreground">{t("photoSettings.usesSimple")}</p>;
   let model: string | null = null;
   if (c?.ready && c.source === "provider")
     model = ai.providers.find((p) => p.id === c.provider_id)?.name ?? null;

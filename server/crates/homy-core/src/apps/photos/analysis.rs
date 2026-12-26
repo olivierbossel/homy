@@ -12,7 +12,7 @@ use crate::new_id;
 use crate::spaces::Viewer;
 use crate::storage::Stores;
 use homy_ai::{Attachment, ExtractRequest};
-use homy_models::{ModelSpec, vision};
+use homy_models::{ModelSpec, paper, vision};
 use image::DynamicImage;
 use pgvector::Vector;
 use serde_json::{Map, Value, json};
@@ -57,9 +57,15 @@ pub struct Plan {
     choices: Vec<(Capability, Choice)>,
 }
 
-fn signature(c: &Choice) -> Option<String> {
+/// Version of the simple document check: a better one looks at the library again.
+const SIMPLE_DOCUMENTS: &str = "simple:1";
+
+/// What a photo records once `cap` is done with this choice; `None` when there is nothing to do
+/// to the photo: simple search and descriptions only use what is already known about it.
+fn signature(cap: Capability, c: &Choice) -> Option<String> {
     match c {
         Choice::Off => None,
+        Choice::Simple => (cap == Capability::PhotoDocuments).then(|| SIMPLE_DOCUMENTS.to_string()),
         Choice::Local(id) => Some(format!("local:{id}")),
         Choice::Provider(p) => Some(format!("provider:{}:{}", p.name(), p.model())),
     }
@@ -92,13 +98,8 @@ impl Plan {
     pub fn signatures(&self) -> Map<String, Value> {
         self.choices
             .iter()
-            .filter_map(|(cap, c)| signature(c).map(|s| (cap.as_str().to_string(), json!(s))))
+            .filter_map(|(cap, c)| signature(*cap, c).map(|s| (cap.as_str().to_string(), json!(s))))
             .collect()
-    }
-
-    /// Whether any photo capability is on.
-    pub fn any(&self) -> bool {
-        self.choices.iter().any(|(_, c)| !matches!(c, Choice::Off))
     }
 }
 
@@ -256,6 +257,14 @@ async fn analyze_with(
         let sig = wanted[cap.as_str()].clone();
         match choice {
             Choice::Off => {}
+            Choice::Simple => {
+                let img = img.clone();
+                let found = tokio::task::spawn_blocking(move || paper::looks_like_document(&img))
+                    .await
+                    .map_err(Error::internal)?;
+                super::documents::suggest(db, id, found).await?;
+                done.insert(cap.as_str().into(), sig);
+            }
             Choice::Provider(_) => provider_caps.push(cap),
             Choice::Local(model) => {
                 let Some(spec) = m.ready(model) else { continue };
@@ -777,7 +786,7 @@ async fn describe(
 /// How far analysis of a household's library has come.
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 pub struct AnalysisStatus {
-    /// Photo capabilities turned on.
+    /// Photo capabilities turned on that look at each photo.
     pub on: Vec<Capability>,
     /// Photos in the library, including those still being processed.
     pub total: i64,
@@ -794,7 +803,7 @@ pub async fn status(db: &PgPool, d: &AiDefaults, m: &Models, v: &Viewer) -> Resu
     let on: Vec<Capability> = plan
         .choices
         .iter()
-        .filter(|(_, c)| !matches!(c, Choice::Off))
+        .filter(|(cap, c)| signature(*cap, c).is_some())
         .map(|(c, _)| *c)
         .collect();
     let (total, analysed): (i64, i64) = sqlx::query_as(

@@ -560,18 +560,35 @@ export const fr: Messages = {
     capabilityHints: {
       chat: "Répond aux questions, lit factures et documents, classe les transactions.",
       embeddings: "Trouve les documents par le sens, pas seulement par les mots.",
-      photo_search: "Trouvez des photos en les décrivant : « chien sur la plage ».",
+      photo_search:
+        "Trouve les photos par des mots. Avec un modèle, aussi par ce qu’elles montrent : « chien sur la plage ».",
       photo_tags: "Indique ce que montrent les photos, pour les parcourir et les chercher.",
-      photo_captions: "Une phrase sur chaque photo. Les photos sont envoyées au fournisseur.",
-      photo_documents:
-        "Envoie dans la boîte de réception les reçus et documents photographiés avec le téléphone.",
+      photo_captions: "Une ligne sur chaque photo.",
+      photo_documents: "Trouve les reçus et les documents parmi vos photos.",
       document_text:
         "Lit le texte des scans, des photos de papiers et des PDF scannés pour pouvoir les chercher. Choisissez un modèle sur ce serveur pour les garder à la maison.",
       faces:
         "Regroupe les photos par personne. Les visages sont des données biométriques : ils ne quittent jamais ce serveur.",
     },
+    simple: "Simple",
+    groups: {
+      simple: "Sans IA",
+      local: "Modèles locaux",
+      online: "Services en ligne",
+    },
+    simpleHints: {
+      photo_search:
+        "Simple : trouve les noms de fichiers, les lieux, les personnes, les étiquettes et les descriptions.",
+      photo_captions: "Simple : le lieu, la date et qui est dessus.",
+      photo_documents: "Simple : propose les photos qui ressemblent à du papier, et vous décidez.",
+    },
+    aiDocuments:
+      "Les photos de documents prises au téléphone vont d’elles-mêmes dans la boîte de réception.",
+    sentOnline: "Les photos sont envoyées à {{name}}.",
+    noneDownloaded: "Aucun modèle téléchargé",
+    noneAdded: "Aucun service en ligne ajouté",
+    downloadModel: "Télécharger un modèle",
     noLocalModel: "Aucun modèle de ce serveur ne sait encore le faire.",
-    noLocalModelAdmin: "Téléchargez-en un dans Installation → Modèles.",
     noLocalModelMember: "L'administrateur de l'installation peut en télécharger un.",
     nonCommercial: "Licence non commerciale",
     adminOnly: "Seuls les administrateurs peuvent modifier les réglages d'IA.",
@@ -592,9 +609,9 @@ export const fr: Messages = {
     delete: "Supprimer",
     deleteTitle: "Supprimer {{name}} ?",
     deleteHint_one:
-      "Un foyer l'utilise : ce qu'il y fait est désactivé jusqu'au choix d'un autre modèle.",
+      "Un foyer l'utilise : ce qu'il y fait revient à l'option simple, ou est désactivé.",
     deleteHint_other:
-      "{{count}} foyers l'utilisent : ce qu'il y fait est désactivé jusqu'au choix d'un autre modèle.",
+      "{{count}} foyers l'utilisent : ce qu'il y fait revient à l'option simple, ou est désactivé.",
     deleteHintUnused: "Aucun foyer ne l'utilise. Vous pourrez le retélécharger plus tard.",
     deleted: "{{name}} a été supprimé",
     usedBy_one: "Utilisé par un foyer",
@@ -3059,6 +3076,7 @@ export const fr: Messages = {
   photos: {
     searchPlaceholder: "Rechercher : un chien sur la plage, Lisbonne, un prénom…",
     search: "Rechercher des photos",
+    searchPlaceholderSimple: "Rechercher : Lisbonne, un prénom, un fichier…",
     clearSearch: "Effacer la recherche",
     results_one: "{{count}} photo trouvée",
     results_other: "{{count}} photos trouvées",
@@ -3069,6 +3087,17 @@ export const fr: Messages = {
     viewPlaces: "Lieux",
     viewEvents: "Événements",
     viewDuplicates: "Doublons",
+    viewDocuments: "Documents",
+    documentsEmpty: "Plus rien à trier : aucune photo ne ressemble à un document.",
+    documentsHint:
+      "Ces photos ressemblent à des documents. Envoyez-les dans votre boîte de réception pour les classer, ou gardez-les ici.",
+    looksLikeDocument: "Cette photo ressemble à un document.",
+    sendToInbox: "Envoyer dans la boîte de réception",
+    keepAsPhoto: "Garder comme photo",
+    sentToInbox: "Envoyée dans votre boîte de réception",
+    keptAsPhoto: "Gardée comme photo",
+    withPeople: "{{when}}, avec {{people}}",
+    onlyPeople: "Avec {{people}}",
     peopleOff:
       "Homy peut reconnaître les personnes sur vos photos avec un modèle de visages qui tourne sur ce serveur. Un administrateur l’active dans Réglages du foyer → IA.",
     peopleWaiting:
@@ -3208,10 +3237,12 @@ export const fr: Messages = {
     tags: "Objets et animaux",
     tagsHint: "Étiqueter les photos avec ce qu'elles montrent : un chien, une plage, une voiture…",
     descriptions: "Descriptions",
-    descriptionsHint: "Une phrase qui décrit chaque photo, utilisée par la recherche.",
+    descriptionsHint:
+      "Une ligne sur chaque photo : où, quand et qui, ou une phrase écrite par l’IA.",
     contentSearch: "Recherche par contenu",
     contentSearchHint: "Trouver les photos par ce qu'elles montrent, même sans étiquettes.",
     uses: "Utilise {{model}}",
+    usesSimple: "Simple, sans IA",
     noModel: "Choisissez un modèle dans Réglages du foyer → IA",
     organising: "Organisation",
     places: "Lieux",

@@ -7,6 +7,7 @@ import {
   isPhotoFile,
   pairLivePhotos,
   patternNames,
+  photoFacts,
   topAlbums,
 } from "./photos";
 
@@ -76,5 +77,28 @@ describe("videos", () => {
     expect(formatDuration(7400)).toBe("0:07");
     expect(formatDuration(750_000)).toBe("12:30");
     expect(formatDuration(3_723_000)).toBe("1:02:03");
+  });
+});
+
+describe("photoFacts", () => {
+  const photo = { place_city: "Lisbon", taken_at: "2026-05-12T10:00:00Z" };
+
+  it("says where, when and who", () => {
+    expect(photoFacts(photo, ["Anna", "Léo", "Anna"], "en-GB")).toEqual({
+      when: "Lisbon, 12 May 2026",
+      people: "Anna and Léo",
+    });
+    expect(photoFacts(photo, ["Anna", "Léo"], "fr")).toEqual({
+      when: "Lisbon, 12 mai 2026",
+      people: "Anna et Léo",
+    });
+  });
+
+  it("says nothing when only the date is known", () => {
+    expect(photoFacts({ ...photo, place_city: null }, [], "en")).toBeNull();
+    expect(photoFacts({ place_city: null, taken_at: null }, ["Anna"], "en")).toEqual({
+      when: "",
+      people: "Anna",
+    });
   });
 });

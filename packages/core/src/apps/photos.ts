@@ -555,6 +555,57 @@ export function usePhotoDuplicates() {
   });
 }
 
+/** Photos that look like documents, found without AI, waiting for an answer. */
+export function useDocumentSuggestions() {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  const on = useAppEnabled("photos");
+  return useQuery({
+    queryKey: [...photoKeys.all(hid), "documents"],
+    enabled: on,
+    queryFn: async () => unwrap(await api.GET("/api/photos/documents")),
+  });
+}
+
+/** Send a photo of a document to my Inbox (it leaves Photos), or keep it as a photo. */
+export function useAnswerDocument() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({ id, document }: { id: string; document: boolean }) => {
+      unwrap(
+        await api.POST("/api/photos/{id}/document", {
+          params: { path: { id } },
+          body: { document },
+        }),
+      );
+    },
+    onSettled: (_data, _error, { document }) => {
+      if (document) void qc.invalidateQueries({ queryKey: ["inbox", hid] });
+      return qc.invalidateQueries({ queryKey: photoKeys.all(hid) });
+    },
+  });
+}
+
+/**
+ * A photo described without AI, from what is known: "Lisbon, 12 May 2026" and who is in it.
+ * `null` when neither the place nor anyone is known: the date alone says nothing new.
+ */
+export function photoFacts(
+  photo: Pick<Photo, "place_city" | "taken_at">,
+  names: string[],
+  locale: string,
+): { when: string; people: string } | null {
+  if (!photo.place_city && names.length === 0) return null;
+  const date =
+    photo.taken_at && new Date(photo.taken_at).toLocaleDateString(locale, { dateStyle: "long" });
+  return {
+    when: [photo.place_city, date].filter(Boolean).join(", "),
+    people: new Intl.ListFormat(locale, { type: "conjunction" }).format([...new Set(names)]),
+  };
+}
+
 /** How far analysis has come; refreshes while photos wait for it. */
 export function usePhotoAnalysis() {
   const api = useApi();

@@ -219,7 +219,7 @@ export interface paths {
         get?: never;
         /**
          * Choose what a capability uses (admin): the server default, a provider, a model downloaded to
-         *     this server, or off. Faces only take local models.
+         *     this server, the simple way without AI, or off. Faces only take local models.
          */
         put: operations["set_capability"];
         post?: never;
@@ -3909,6 +3909,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos that look like documents, found without AI, waiting for a member's answer. */
+        get: operations["list_document_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/duplicates": {
         parameters: {
             query?: never;
@@ -4151,7 +4168,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search photos by what they show (with photo search on), tags, captions, places, people's
+         * Search photos by what they show (with a photo search model), tags, captions, places, people's
          *     names and file names, with filters. Best matches first.
          */
         get: operations["search_photos"];
@@ -4249,6 +4266,23 @@ export interface paths {
         get: operations["photo_details"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say whether a photo is a document: it goes to my Inbox, or stays a photo for good. */
+        post: operations["answer_document_suggestion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5849,7 +5883,7 @@ export interface components {
              * @description Faces found.
              */
             faces: number;
-            /** @description Photo capabilities turned on. */
+            /** @description Photo capabilities turned on that look at each photo. */
             on: components["schemas"]["Capability"][];
             /**
              * Format: int64
@@ -6882,6 +6916,10 @@ export interface components {
             title: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        DocumentAnswer: {
+            /** @description Send it to my Inbox (it leaves Photos), or keep it as a photo. */
+            document: boolean;
         };
         DocumentDetail: components["schemas"]["Document"] & {
             /** @description Extracted text (first 20 000 characters). */
@@ -9298,6 +9336,10 @@ export interface components {
             lat?: number | null;
             /** Format: double */
             lon?: number | null;
+            /** @description Describe it from what is known (place, date, people): descriptions are the simple ones. */
+            simple_description: boolean;
+            /** @description It looks like a document: the member can send it to the Inbox, or keep it. */
+            suggest_document: boolean;
             /** @description Tag labels (see the vocabulary), most likely first. */
             tags: string[];
         };
@@ -10105,7 +10147,7 @@ export interface components {
          * @description Where a capability gets its AI from.
          * @enum {string}
          */
-        Source: "default" | "provider" | "local" | "off";
+        Source: "default" | "provider" | "local" | "simple" | "off";
         /** @description `mine`, `family`, or a space id */
         Space: string;
         SpaceFor: {
@@ -18758,6 +18800,25 @@ export interface operations {
             };
         };
     };
+    list_document_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"][];
+                };
+            };
+        };
+    };
     list_photo_duplicates: {
         parameters: {
             query?: never;
@@ -19068,8 +19129,8 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Words to look for: what the photo shows (when photo search is on), a tag, a caption, a
-                 *     place, a person's name or a file name.
+                 * @description Words to look for: a tag, a caption, a place, a person's name or a file name, and what the
+                 *     photo shows when photo search uses a model. Refused when photo search is off.
                  */
                 q?: string;
                 person_id?: string;
@@ -19279,6 +19340,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PhotoDetails"];
                 };
+            };
+        };
+    };
+    answer_document_suggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentAnswer"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

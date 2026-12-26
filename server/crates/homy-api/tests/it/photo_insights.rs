@@ -349,7 +349,7 @@ async fn faces_become_people_members_name_and_merge(db: PgPool) {
 
     // Analysis status, then only the owner deletes all face data.
     let r = send(&app, "GET", "/api/photos/analysis", Some(&ana), None).await;
-    assert_eq!(r.json["on"], json!(["faces"]));
+    assert_eq!(r.json["on"], json!(["photo_documents", "faces"]));
     assert_eq!(r.json["total"], 4);
     assert_eq!(r.json["analysed"], 4);
     assert_eq!(r.json["faces"], 4);
@@ -1333,4 +1333,132 @@ async fn one_photo_is_compressed_on_request_while_the_library_stays_original(db:
     )
     .await;
     assert_eq!(r.status, 404);
+}
+
+/// A printed page on a dark table; `seed` makes different pages.
+fn paper(seed: u32) -> Vec<u8> {
+    let (w, h) = (600, 760);
+    let img: ImageBuffer<Rgb<u8>, _> = ImageBuffer::from_fn(w, h, |x, y| {
+        let on_page = (120..480).contains(&x) && (76..684).contains(&y);
+        let margin = (150..450).contains(&x) && (108 + seed..652).contains(&y);
+        match (on_page, margin && y % 10 < 5 && x % 5 < 2) {
+            (false, _) => Rgb([60, 45, 35]),
+            (true, true) => Rgb([40, 40, 45]),
+            (true, false) => Rgb([235, 232, 225]),
+        }
+    });
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)
+        .write_image(&img, w, h, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    out
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn without_ai_documents_are_suggested_and_members_decide(db: PgPool) {
+    let (app, state) = test_app_with_state(db, &[]);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    let bill = upload(&app, &owner, &paper(0), "bill.jpg", "family").await;
+    let drawing = upload(&app, &owner, &paper(120), "drawing.jpg", "family").await;
+    let private = upload(&app, &owner, &paper(240), "private.jpg", "mine").await;
+    let lake = upload(
+        &app,
+        &owner,
+        &jpeg(BLUE, Some(geneva())),
+        "lake.jpg",
+        "family",
+    )
+    .await;
+    drain(&state, 50).await;
+
+    let suggested = async |token: &str| {
+        let r = send(&app, "GET", "/api/photos/documents", Some(token), None).await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+        let mut ids: Vec<String> = r
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap().to_string())
+            .collect();
+        ids.sort();
+        ids
+    };
+    let sorted = |mut v: Vec<String>| {
+        v.sort();
+        v
+    };
+    // Nothing moved by itself, and each member is only asked about photos they see.
+    assert_eq!(
+        suggested(&owner).await,
+        sorted(vec![bill.clone(), drawing.clone(), private.clone()])
+    );
+    assert_eq!(
+        suggested(&ana).await,
+        sorted(vec![bill.clone(), drawing.clone()])
+    );
+    let details = async |id: &str| {
+        let path = format!("/api/photos/{id}/details");
+        send(&app, "GET", &path, Some(&owner), None).await.json
+    };
+    let d = details(&bill).await;
+    assert_eq!(d["suggest_document"], true);
+    assert_eq!(d["simple_description"], true);
+    assert_eq!(details(&lake).await["suggest_document"], false);
+
+    let answer = async |token: &str, id: &str, document: bool| {
+        let path = format!("/api/photos/{id}/document");
+        let body = json!({ "document": document });
+        send(&app, "POST", &path, Some(token), Some(body))
+            .await
+            .status
+    };
+    assert_eq!(answer(&ana, &private, true).await, 404);
+    // Kept as a photo: not suggested again, even when the library is analysed again.
+    assert_eq!(answer(&owner, &drawing, false).await, 204);
+    sqlx::query("UPDATE photos SET analysis = '{}'")
+        .execute(&state.db)
+        .await
+        .unwrap();
+    send(&app, "POST", "/api/photos/analysis", Some(&owner), None).await;
+    drain(&state, 50).await;
+    assert_eq!(suggested(&ana).await, vec![bill.clone()]);
+    // A document: it leaves Photos for the Inbox of the member who said so.
+    assert_eq!(answer(&owner, &bill, true).await, 204);
+    let r = send(
+        &app,
+        "GET",
+        &format!("/api/photos/{bill}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404);
+    let r = send(&app, "GET", "/api/inbox", Some(&owner), None).await;
+    assert!(r.json.to_string().contains("bill.jpg"), "{:?}", r.json);
+
+    // Off: no suggestion left.
+    let off = async |cap: &str| {
+        let path = format!("/api/ai/capabilities/{cap}");
+        let body = json!({"source": "off"});
+        let r = send(&app, "PUT", &path, Some(&owner), Some(body)).await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    };
+    off("photo_documents").await;
+    assert!(suggested(&owner).await.is_empty());
+    off("photo_captions").await;
+    let d = details(&private).await;
+    assert_eq!(d["suggest_document"], false);
+    assert_eq!(d["simple_description"], false);
+
+    // The simple search finds places; off, words are refused and filters still work.
+    let search = async |q: &str| {
+        let path = format!("/api/photos/search?{q}");
+        send(&app, "GET", &path, Some(&owner), None).await
+    };
+    assert_eq!(ids(&search("q=geneva").await.json), vec![lake.clone()]);
+    off("photo_search").await;
+    assert_eq!(search("q=geneva").await.status, 400);
+    assert_eq!(ids(&search("place=Geneva").await.json), vec![lake]);
 }

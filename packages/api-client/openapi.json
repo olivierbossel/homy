@@ -528,7 +528,7 @@
         "tags": [
           "ai"
         ],
-        "summary": "Choose what a capability uses (admin): the server default, a provider, a model downloaded to\nthis server, or off. Faces only take local models.",
+        "summary": "Choose what a capability uses (admin): the server default, a provider, a model downloaded to\nthis server, the simple way without AI, or off. Faces only take local models.",
         "operationId": "set_capability",
         "parameters": [
           {
@@ -10292,6 +10292,30 @@
         }
       }
     },
+    "/api/photos/documents": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Photos that look like documents, found without AI, waiting for a member's answer.",
+        "operationId": "list_document_suggestions",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Photo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos/duplicates": {
       "get": {
         "tags": [
@@ -10745,13 +10769,13 @@
         "tags": [
           "photos"
         ],
-        "summary": "Search photos by what they show (with photo search on), tags, captions, places, people's\nnames and file names, with filters. Best matches first.",
+        "summary": "Search photos by what they show (with a photo search model), tags, captions, places, people's\nnames and file names, with filters. Best matches first.",
         "operationId": "search_photos",
         "parameters": [
           {
             "name": "q",
             "in": "query",
-            "description": "Words to look for: what the photo shows (when photo search is on), a tag, a caption, a\nplace, a person's name or a file name.",
+            "description": "Words to look for: a tag, a caption, a place, a person's name or a file name, and what the\nphoto shows when photo search uses a model. Refused when photo search is off.",
             "required": false,
             "schema": {
               "type": "string"
@@ -11087,6 +11111,41 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/photos/{id}/document": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Say whether a photo is a document: it goes to my Inbox, or stays a photo for good.",
+        "operationId": "answer_document_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
           }
         }
       }
@@ -15650,7 +15709,7 @@
             "items": {
               "$ref": "#/components/schemas/Capability"
             },
-            "description": "Photo capabilities turned on."
+            "description": "Photo capabilities turned on that look at each photo."
           },
           "people": {
             "type": "integer",
@@ -18180,6 +18239,18 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "DocumentAnswer": {
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "type": "boolean",
+            "description": "Send it to my Inbox (it leaves Photos), or keep it as a photo."
           }
         }
       },
@@ -24808,7 +24879,9 @@
         "description": "What analysis found in one photo.",
         "required": [
           "tags",
-          "faces"
+          "faces",
+          "simple_description",
+          "suggest_document"
         ],
         "properties": {
           "faces": {
@@ -24830,6 +24903,14 @@
               "null"
             ],
             "format": "double"
+          },
+          "simple_description": {
+            "type": "boolean",
+            "description": "Describe it from what is known (place, date, people): descriptions are the simple ones."
+          },
+          "suggest_document": {
+            "type": "boolean",
+            "description": "It looks like a document: the member can send it to the Inbox, or keep it."
           },
           "tags": {
             "type": "array",
@@ -26907,6 +26988,7 @@
           "default",
           "provider",
           "local",
+          "simple",
           "off"
         ]
       },

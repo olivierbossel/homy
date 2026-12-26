@@ -20,6 +20,7 @@ import {
   subAlbums,
   topAlbums,
   useAddToAlbum,
+  useAiSettings,
   useAlbumFromSearch,
   useAlbums,
   useAttachMotion,
@@ -28,6 +29,7 @@ import {
   useDefaultSpace,
   useDeleteAlbum,
   useDeletePhoto,
+  useDocumentSuggestions,
   useDownloadPhoto,
   useFilePhotos,
   useMovePhoto,
@@ -100,6 +102,7 @@ import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./alb
 import { CompressDialog } from "./compression";
 import {
   AnalysisNote,
+  DocumentsView,
   DuplicatesView,
   EventsView,
   eventLabel,
@@ -119,7 +122,7 @@ const GRID: Record<PhotoPreferences["grid"], string> = {
   large: "grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4",
 };
 
-const VIEWS = ["photos", "people", "places", "events", "duplicates"] as const;
+const VIEWS = ["photos", "people", "places", "events", "duplicates", "documents"] as const;
 type View = (typeof VIEWS)[number];
 const VIEW_KEYS: Record<View, string> = {
   photos: "photos.viewPhotos",
@@ -127,6 +130,7 @@ const VIEW_KEYS: Record<View, string> = {
   places: "photos.viewPlaces",
   events: "photos.viewEvents",
   duplicates: "photos.viewDuplicates",
+  documents: "photos.viewDocuments",
 };
 
 /** `value`, once it has stopped changing for `ms`. */
@@ -215,6 +219,10 @@ export function PhotosPage() {
   // A link asks for a photo: open it in the lightbox once the timeline has it.
   const linked = useOpenParam("/photos");
   const photoSettings = usePhotoSettings().data;
+  const papers = useDocumentSuggestions().data ?? [];
+  const searchSource = useAiSettings().data?.capabilities.find(
+    (c) => c.capability === "photo_search",
+  )?.source;
   const [linkDone, setLinkDone] = useState<string | null>(null);
   useEffect(() => {
     if (!linked || linkDone === linked.id || !shown.data) return;
@@ -541,43 +549,49 @@ export function PhotosPage() {
       </header>
 
       <div className="panel grid grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-5">
-        <search>
-          <form
-            className="relative"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setView("photos");
-            }}
-          >
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (e.target.value.trim()) setView("photos");
+        {searchSource !== "off" && (
+          <search>
+            <form
+              className="relative"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setView("photos");
               }}
-              placeholder={t("photos.searchPlaceholder")}
-              aria-label={t("photos.search")}
-              className="h-11 rounded-full pr-11 pl-10 [&::-webkit-search-cancel-button]:hidden"
-            />
-            {text && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="absolute top-1/2 right-1.5 size-8 -translate-y-1/2 rounded-full"
-                onClick={() => setText("")}
-                aria-label={t("photos.clearSearch")}
-              >
-                <X />
-              </Button>
-            )}
-          </form>
-        </search>
+            >
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  if (e.target.value.trim()) setView("photos");
+                }}
+                placeholder={t(
+                  searchSource === "local"
+                    ? "photos.searchPlaceholder"
+                    : "photos.searchPlaceholderSimple",
+                )}
+                aria-label={t("photos.search")}
+                className="h-11 rounded-full pr-11 pl-10 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {text && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute top-1/2 right-1.5 size-8 -translate-y-1/2 rounded-full"
+                  onClick={() => setText("")}
+                  aria-label={t("photos.clearSearch")}
+                >
+                  <X />
+                </Button>
+              )}
+            </form>
+          </search>
+        )}
         {filters.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {filters.map((f) => (
@@ -628,14 +642,19 @@ export function PhotosPage() {
             <TabsList aria-label={t("photos.views")} className="max-w-full overflow-x-auto">
               {VIEWS.filter(
                 (v) =>
-                  !photoSettings ||
-                  ((v !== "people" || (photoSettings.analysis && photoSettings.people)) &&
-                    (v !== "places" || photoSettings.places) &&
-                    (v !== "events" || photoSettings.events.on) &&
-                    (v !== "duplicates" || photoSettings.duplicates)),
+                  // Only there while something waits, or while the member sorts the last one.
+                  (v !== "documents" || papers.length > 0 || view === "documents") &&
+                  (!photoSettings ||
+                    ((v !== "people" || (photoSettings.analysis && photoSettings.people)) &&
+                      (v !== "places" || photoSettings.places) &&
+                      (v !== "events" || photoSettings.events.on) &&
+                      (v !== "duplicates" || photoSettings.duplicates))),
               ).map((v) => (
                 <TabsTrigger key={v} value={v}>
                   {t(VIEW_KEYS[v])}
+                  {v === "documents" && papers.length > 0 && (
+                    <span className="tabular-nums opacity-60">{papers.length}</span>
+                  )}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -734,6 +753,8 @@ export function PhotosPage() {
         />
       ) : view === "duplicates" && !searching ? (
         <DuplicatesView />
+      ) : view === "documents" && !searching ? (
+        <DocumentsView />
       ) : (
         <>
           {children.length > 0 && !searching && (
@@ -1153,7 +1174,7 @@ function Lightbox({
           {photo?.taken_at ? t("photos.taken", { date: when }) : t("photos.added", { date: when })}
         </DialogTitle>
         <DialogDescription className="sr-only">{photo?.filename}</DialogDescription>
-        <div className="relative grid min-h-0 place-items-center">
+        <div className="relative grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center">
           {photo?.kind === "video" ? (
             stream.data ? (
               <video

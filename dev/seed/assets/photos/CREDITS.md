@@ -25,3 +25,5 @@ their metadata stripped. The seed adds EXIF dates and places when it uploads the
 | lake-canal.jpg | 164 |
 | lake-street.jpg | 437 |
 | concert.jpg | 452 |
+
+`receipt.jpg` is generated, not a photo.

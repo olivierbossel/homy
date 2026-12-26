@@ -144,6 +144,8 @@ pub enum Source {
     Provider,
     /// A model downloaded to this server.
     Local,
+    /// No AI: rules and what is already known (places, names, dates).
+    Simple,
     Off,
 }
 
@@ -153,6 +155,7 @@ impl Source {
             Self::Default => "default",
             Self::Provider => "provider",
             Self::Local => "local",
+            Self::Simple => "simple",
             Self::Off => "off",
         }
     }
@@ -162,6 +165,7 @@ impl Source {
             "default" => Self::Default,
             "provider" => Self::Provider,
             "local" => Self::Local,
+            "simple" => Self::Simple,
             _ => Self::Off,
         }
     }
@@ -201,19 +205,23 @@ impl Capability {
         use Source::*;
         match self {
             Self::Chat | Self::Embeddings => &[Default, Provider, Off],
-            Self::PhotoSearch | Self::Faces => &[Local, Off],
-            Self::PhotoTags | Self::PhotoDocuments => &[Local, Provider, Off],
-            Self::PhotoCaptions => &[Provider, Off],
+            Self::PhotoSearch => &[Simple, Local, Off],
+            Self::Faces => &[Local, Off],
+            Self::PhotoTags => &[Local, Provider, Off],
+            Self::PhotoDocuments => &[Simple, Local, Provider, Off],
+            Self::PhotoCaptions => &[Simple, Provider, Off],
             Self::DocumentText => &[Local, Default, Provider, Off],
         }
     }
 
-    /// What it uses until the owner chooses. Photo analysis waits for the owner; documents are
-    /// read by the server's default provider, as they were before reading had its own choice.
+    /// What it uses until the owner chooses. Photos take the simple way where there is one, and
+    /// wait for the owner to use AI; documents are read by the server's default provider, as they
+    /// were before reading had its own choice.
     fn default_source(self) -> Source {
         match self {
             Self::Chat | Self::Embeddings | Self::DocumentText => Source::Default,
-            _ => Source::Off,
+            Self::PhotoSearch | Self::PhotoCaptions | Self::PhotoDocuments => Source::Simple,
+            Self::PhotoTags | Self::Faces => Source::Off,
         }
     }
 
@@ -419,6 +427,7 @@ async fn cap_rows(db: &PgPool, household_id: Uuid) -> Result<Vec<CapRow>> {
 /// What a capability resolves to.
 enum Resolved {
     Off,
+    Simple,
     Provider(Conn),
     Local(String),
 }
@@ -443,6 +452,7 @@ async fn resolve(
         .unwrap_or_else(|| cap.default_source());
     Ok(match source {
         Source::Off => Resolved::Off,
+        Source::Simple => Resolved::Simple,
         Source::Default => {
             let c = server_conn(d);
             if c.kind == ProviderKind::Off {
@@ -472,9 +482,23 @@ async fn resolve(
 #[derive(Clone)]
 pub enum Choice {
     Off,
+    /// Without AI.
+    Simple,
     Provider(Arc<dyn AiProvider>),
     /// A downloaded model's catalog id.
     Local(String),
+}
+
+/// Where the household gets `cap` from, whether or not it is ready.
+pub async fn source(db: &PgPool, household_id: Uuid, cap: Capability) -> Result<Source> {
+    let chosen: Option<String> = sqlx::query_scalar(
+        "SELECT source FROM ai_capabilities WHERE household_id = $1 AND capability = $2",
+    )
+    .bind(household_id)
+    .bind(cap.as_str())
+    .fetch_optional(db)
+    .await?;
+    Ok(chosen.map_or_else(|| cap.default_source(), |s| Source::parse(&s)))
 }
 
 /// What `cap` uses for the household. A provider that isn't ready, or a local model that isn't
@@ -488,6 +512,7 @@ pub async fn choice(
 ) -> Result<Choice> {
     Ok(match resolve(db, household_id, d, cap).await? {
         Resolved::Off => Choice::Off,
+        Resolved::Simple => Choice::Simple,
         Resolved::Provider(c) => match c.chat() {
             Ok(p) => Choice::Provider(p),
             Err(_) => Choice::Off,
@@ -660,6 +685,7 @@ pub async fn get(
             let model_id = row.and_then(|r| r.model_id.clone());
             let ready = match source {
                 Source::Off => false,
+                Source::Simple => true,
                 Source::Default => match cap {
                     Capability::Embeddings => server.embedder().is_some(),
                     _ => server.ready(),
@@ -883,7 +909,7 @@ pub async fn set_capability(
             }
             (None, Some(id))
         }
-        Source::Default | Source::Off => (None, None),
+        Source::Default | Source::Simple | Source::Off => (None, None),
     };
     sqlx::query(
         "INSERT INTO ai_capabilities (household_id, capability, source, provider_id, model_id)
@@ -987,6 +1013,12 @@ pub async fn test_capability(
             target: "Off".into(),
             latency_ms: 0,
             error: Some("this is turned off".into()),
+        },
+        Resolved::Simple => AiTestResult {
+            ok: true,
+            target: "Simple".into(),
+            latency_ms: 0,
+            error: None,
         },
         Resolved::Provider(c) if cap == Capability::Embeddings => ping_embed(&c).await,
         Resolved::Provider(c) => ping_chat(&c).await,
@@ -1188,7 +1220,7 @@ mod tests {
     }
 
     #[test]
-    fn faces_stay_local_and_photos_wait_for_the_owner() {
+    fn faces_stay_local_and_photos_start_without_ai() {
         assert_eq!(Capability::Faces.sources(), &[Source::Local, Source::Off]);
         assert!(
             !Capability::PhotoSearch
@@ -1196,11 +1228,15 @@ mod tests {
                 .contains(&Source::Provider)
         );
         for c in Capability::ALL {
-            let photo = !matches!(
-                c,
-                Capability::Chat | Capability::Embeddings | Capability::DocumentText
-            );
-            assert_eq!(c.default_source() == Source::Off, photo, "{c:?}");
+            let expected = match c {
+                Capability::Chat | Capability::Embeddings | Capability::DocumentText => {
+                    Source::Default
+                }
+                Capability::Faces | Capability::PhotoTags => Source::Off,
+                _ => Source::Simple,
+            };
+            assert_eq!(c.default_source(), expected, "{c:?}");
+            assert!(c.sources().contains(&expected) && c.sources().contains(&Source::Off));
             assert_eq!(Capability::parse(c.as_str()), Some(c));
         }
         assert!(!Capability::Embeddings.provider_ok(ProviderKind::Claude, Some("x")));

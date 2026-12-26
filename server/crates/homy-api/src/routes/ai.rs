@@ -93,7 +93,7 @@ async fn test_provider(
 }
 
 /// Choose what a capability uses (admin): the server default, a provider, a model downloaded to
-/// this server, or off. Faces only take local models.
+/// this server, the simple way without AI, or off. Faces only take local models.
 #[utoipa::path(put, path = "/ai/capabilities/{capability}", tag = "ai",
     params(("capability" = Capability, Path)), request_body = CapabilityInput,
     responses((status = 200, body = AiSettings)))]

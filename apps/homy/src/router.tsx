@@ -20,7 +20,7 @@ import { OLD_MONEY_PATHS } from "@/apps/money/sections";
 import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
 import { AppShell } from "@/components/shell/app-shell";
-import { AdminPage } from "@/routes/admin";
+import { AdminPage, adminSearch } from "@/routes/admin";
 import { ConnectPage } from "@/routes/connect";
 import { FilesPage, filesSearch } from "@/routes/files";
 import { InboxPage } from "@/routes/inbox";
@@ -147,7 +147,12 @@ const routeTree = root.addChildren([
         component: () => <SettingsSectionPage group="household" />,
       }),
     ]),
-    createRoute({ getParentRoute: () => app, path: "/admin", component: AdminPage }),
+    createRoute({
+      getParentRoute: () => app,
+      path: "/admin",
+      component: AdminPage,
+      validateSearch: adminSearch,
+    }),
     createRoute({ getParentRoute: () => app, path: "/inbox", component: InboxRoute }),
     createRoute({
       getParentRoute: () => app,

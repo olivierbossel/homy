@@ -95,6 +95,11 @@ export default async function photos(seed: Seed) {
     "family",
     ["samsung", "Galaxy S24"],
   );
+  // A receipt among the photos: found without AI, it waits in Photos → Documents.
+  await upload(gisele, [{ file: "receipt", day: -4, time: "12:20", gps: PULLY }], "family", [
+    "samsung",
+    "Galaxy S24",
+  ]);
   // Sébastien's concert, his own.
   await upload(
     sebastien,
@@ -121,5 +126,5 @@ export default async function photos(seed: Seed) {
     await fanny.api
       .post("/api/spaces/share", { kind: "photo", id: first, space: "family" })
       .catch((e: Error) => seed.warn(`Fanny's shared photo: ${e.message}`));
-  seed.log("19 photos with dates and places, an album; Fanny's photos await a parent's OK");
+  seed.log("20 photos with dates and places, an album; Fanny's photos await a parent's OK");
 }

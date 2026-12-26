@@ -12,9 +12,10 @@ use homy_core::{
     households::Role,
     members::Profile,
     photos::{
-        PhotoPage,
+        Photo, PhotoPage,
         analysis::{self, AnalysisStatus},
         compression::{self, CompressionEstimate, CompressionStatus},
+        documents,
         explore::{self, DuplicateGroup, Event, PhotoDetails, PlaceCount, SearchQuery},
         people::{self, Face, MergePeople, Person, UpdateFace, UpdatePerson},
         preferences::{self, MyPhotos, PhotoPreferences, SetMe},
@@ -38,6 +39,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_photo_places))
         .routes(routes!(list_photo_events))
         .routes(routes!(list_photo_duplicates))
+        .routes(routes!(list_document_suggestions))
+        .routes(routes!(answer_document_suggestion))
         .routes(routes!(analysis_status, analyse_library))
         .routes(routes!(get_photo_settings, set_photo_settings))
         .routes(routes!(get_photo_preferences, set_photo_preferences))
@@ -59,7 +62,7 @@ async fn may_manage_people(s: &AppState, a: &Auth) -> Result<()> {
     Ok(())
 }
 
-/// Search photos by what they show (with photo search on), tags, captions, places, people's
+/// Search photos by what they show (with a photo search model), tags, captions, places, people's
 /// names and file names, with filters. Best matches first.
 #[utoipa::path(get, path = "/photos/search", tag = "photos", params(SearchQuery),
     responses((status = 200, body = PhotoPage)))]
@@ -194,6 +197,40 @@ async fn list_photo_duplicates(
     a: Auth,
 ) -> Result<Json<Vec<DuplicateGroup>>> {
     Ok(Json(explore::duplicates(&s.db, &a.viewer()).await?))
+}
+
+/// Photos that look like documents, found without AI, waiting for a member's answer.
+#[utoipa::path(get, path = "/photos/documents", tag = "photos",
+    responses((status = 200, body = Vec<Photo>)))]
+async fn list_document_suggestions(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Photo>>> {
+    Ok(Json(documents::suggestions(&s.db, &a.viewer()).await?))
+}
+
+#[derive(Deserialize, ToSchema)]
+struct DocumentAnswer {
+    /// Send it to my Inbox (it leaves Photos), or keep it as a photo.
+    document: bool,
+}
+
+/// Say whether a photo is a document: it goes to my Inbox, or stays a photo for good.
+#[utoipa::path(post, path = "/photos/{id}/document", tag = "photos", request_body = DocumentAnswer,
+    responses((status = 204)))]
+async fn answer_document_suggestion(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<DocumentAnswer>,
+) -> Result<StatusCode> {
+    documents::answer(
+        &s.db,
+        &s.storage,
+        &a.viewer(),
+        a.user_id,
+        id,
+        input.document,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// How far analysis of the household's photos has come.

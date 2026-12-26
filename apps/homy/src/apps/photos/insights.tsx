@@ -4,8 +4,12 @@ import {
   type Photo,
   type PhotoEvent,
   type PhotoPlace,
+  photoFacts,
+  useAnswerDocument,
   useCanManagePeople,
   useDeletePhoto,
+  useDocumentSuggestions,
+  useIsGuest,
   useMergePerson,
   usePeople,
   usePhotoAnalysis,
@@ -25,7 +29,10 @@ import {
   Expand,
   Eye,
   EyeOff,
+  FileText,
   FolderPlus,
+  ImageIcon,
+  Inbox,
   MapPin,
   Merge,
   Pencil,
@@ -653,6 +660,84 @@ function Duplicates({ group }: { group: DuplicateGroup }) {
   );
 }
 
+// ---------------------------------------------------------------- documents
+
+/** Send a photo to the Inbox or keep it, and say so. */
+function useDocumentAnswer() {
+  const { t } = useTranslation();
+  const answer = useAnswerDocument();
+  return {
+    busy: answer.isPending,
+    send: (id: string, document: boolean) =>
+      answer.mutate(
+        { id, document },
+        {
+          onSuccess: () => toast.success(t(document ? "photos.sentToInbox" : "photos.keptAsPhoto")),
+          onError: (e) => toast.error(errorMessage(e, t)),
+        },
+      ),
+  };
+}
+
+/** Photos that look like documents: each goes to the Inbox, or stays a photo. */
+export function DocumentsView() {
+  const { t } = useTranslation();
+  const found = useDocumentSuggestions();
+  const { busy, send } = useDocumentAnswer();
+  const guest = useIsGuest();
+  const list = found.data ?? [];
+  if (found.isLoading) return <Loading />;
+  if (list.length === 0) return <Empty icon={FileText}>{t("photos.documentsEmpty")}</Empty>;
+  return (
+    <div className="grid gap-4 pb-24">
+      <p className="px-2 text-sm text-muted-foreground">{t("photos.documentsHint")}</p>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((p) => (
+          <ItemMenu
+            key={p.id}
+            disabled={busy || guest}
+            actions={[
+              { label: t("photos.sendToInbox"), icon: Inbox, onSelect: () => send(p.id, true) },
+              {
+                label: t("photos.keepAsPhoto"),
+                icon: ImageIcon,
+                onSelect: () => send(p.id, false),
+              },
+            ]}
+          >
+            <li className="panel grid gap-3 p-3" aria-label={p.filename}>
+              <span className="block aspect-[4/3] overflow-hidden rounded-xl">
+                <Cover photoId={p.id} />
+              </span>
+              <span className="truncate px-1 text-sm text-muted-foreground">{p.filename}</span>
+              {!guest && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="h-9 rounded-full px-4"
+                    disabled={busy}
+                    onClick={() => send(p.id, true)}
+                  >
+                    <Inbox />
+                    {t("photos.sendToInbox")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="h-9 rounded-full px-4"
+                    disabled={busy}
+                    onClick={() => send(p.id, false)}
+                  >
+                    {t("photos.keepAsPhoto")}
+                  </Button>
+                </div>
+              )}
+            </li>
+          </ItemMenu>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- one photo
 
 /** Where a photo was taken, what it shows and who is in it, under the lightbox. */
@@ -663,18 +748,52 @@ export function PhotoInsights({
   photo: Photo;
   onPerson: (personId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const details = usePhotoDetails(photo.id).data;
+  const { busy, send } = useDocumentAnswer();
+  const guest = useIsGuest();
   const updateFace = useUpdateFace();
   const canManage = useCanManagePeople();
   const faces = (details?.faces ?? []).filter((f) => !f.hidden && f.person_id);
   const place = [photo.place_city, photo.place_country].filter(Boolean).join(", ");
   const tags = details?.tags ?? [];
-  if (!place && !photo.caption && !faces.length && !tags.length && !photo.document_kind)
+  const names = faces.map((f) => f.person_name).filter((n) => !!n) as string[];
+  const facts =
+    !photo.caption && details?.simple_description ? photoFacts(photo, names, i18n.language) : null;
+  const caption =
+    photo.caption ??
+    (facts &&
+      (!facts.people
+        ? facts.when
+        : t(facts.when ? "photos.withPeople" : "photos.onlyPeople", facts)));
+  const suggest = !!details?.suggest_document && !guest;
+  if (!place && !caption && !faces.length && !tags.length && !photo.document_kind && !suggest)
     return null;
   return (
     <div className="grid gap-2 px-1 text-sm">
-      {photo.caption && <p className="text-white/85">{photo.caption}</p>}
+      {caption && <p className="text-white/85">{caption}</p>}
+      {suggest && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-white/85">{t("photos.looksLikeDocument")}</span>
+          <Button
+            size="sm"
+            className="rounded-full bg-white text-black hover:bg-white/85"
+            disabled={busy}
+            onClick={() => send(photo.id, true)}
+          >
+            {t("photos.sendToInbox")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="rounded-full text-white hover:bg-white/10 hover:text-white"
+            disabled={busy}
+            onClick={() => send(photo.id, false)}
+          >
+            {t("photos.keepAsPhoto")}
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         {place && (
           <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">

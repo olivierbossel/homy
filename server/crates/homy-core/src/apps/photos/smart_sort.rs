@@ -14,8 +14,8 @@ use uuid::Uuid;
 const RECENT_HOURS: i32 = 24;
 
 pub async fn after_analysis(db: &PgPool, storage: &Stores, id: Uuid) -> Result<()> {
-    let found: Option<(Uuid, Uuid, String, String, Uuid)> = sqlx::query_as(
-        "SELECT p.household_id, d.user_id, d.name, a.local_id, a.device_id
+    let found: Option<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT p.household_id, d.user_id, d.name
          FROM photos p
          JOIN device_assets a ON a.photo_id = p.id
          JOIN devices d ON d.id = a.device_id
@@ -28,7 +28,7 @@ pub async fn after_analysis(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
     .bind(RECENT_HOURS)
     .fetch_optional(db)
     .await?;
-    let Some((household_id, user_id, device, local_id, device_id)) = found else {
+    let Some((household_id, user_id, device)) = found else {
         return Ok(());
     };
     if !super::settings::get(db, household_id)
@@ -37,37 +37,51 @@ pub async fn after_analysis(db: &PgPool, storage: &Stores, id: Uuid) -> Result<(
     {
         return Ok(());
     }
-    let file_id: Uuid = sqlx::query_scalar("SELECT file_id FROM photos WHERE id = $1")
-        .bind(id)
-        .fetch_one(db)
-        .await?;
-    let f = files::content(db, storage, household_id, file_id).await?;
+    let v = Viewer::system(household_id);
+    to_inbox(db, storage, &v, user_id, id, format!("From {device}")).await?;
+    Ok(())
+}
+
+/// Move a photo to a member's Inbox. The phones it came from keep knowing it as backed up.
+pub(super) async fn to_inbox(
+    db: &PgPool,
+    storage: &Stores,
+    v: &Viewer,
+    user_id: Uuid,
+    id: Uuid,
+    note: String,
+) -> Result<()> {
+    let file_id: Uuid =
+        sqlx::query_scalar("SELECT file_id FROM photos WHERE id = $1 AND household_id = $2")
+            .bind(id)
+            .bind(v.household_id)
+            .fetch_one(db)
+            .await?;
+    let f = files::content(db, storage, v.household_id, file_id).await?;
     let item = inbox::receive(
         db,
         storage,
-        household_id,
+        v.household_id,
         user_id,
         Incoming {
             filename: f.filename,
             mime: Some(f.mime),
             bytes: f.bytes,
             source: "app".into(),
-            note: format!("From {device}"),
+            note,
         },
     )
     .await?;
     sqlx::query(
-        "UPDATE device_assets SET photo_id = NULL, inbox_item_id = $3,
-                file_id = (SELECT file_id FROM inbox_items WHERE id = $3)
-         WHERE device_id = $1 AND local_id = $2 AND photo_id = $4",
+        "UPDATE device_assets SET photo_id = NULL, inbox_item_id = $2,
+                file_id = (SELECT file_id FROM inbox_items WHERE id = $2)
+         WHERE photo_id = $1",
     )
-    .bind(device_id)
-    .bind(&local_id)
-    .bind(item.id)
     .bind(id)
+    .bind(item.id)
     .execute(db)
     .await?;
-    super::delete(db, storage, &Viewer::system(household_id), id).await?;
+    super::delete(db, storage, v, id).await?;
     tracing::info!(photo = %id, inbox_item = %item.id, "photo of a document moved to the inbox");
     Ok(())
 }

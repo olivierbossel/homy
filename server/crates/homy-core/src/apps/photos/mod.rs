@@ -5,6 +5,7 @@ mod albums;
 pub mod analysis;
 pub mod compression;
 pub mod devices;
+pub mod documents;
 pub mod explore;
 pub mod people;
 pub mod preferences;

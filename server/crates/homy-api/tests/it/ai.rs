@@ -44,15 +44,16 @@ async fn defaults_without_server_key(db: PgPool) {
     );
     assert_eq!(cap(&r.json, "chat")["source"], "default");
     assert_eq!(cap(&r.json, "chat")["ready"], false);
-    // Photo analysis waits for the owner; faces only take local models.
-    for c in [
-        "photo_search",
-        "photo_tags",
-        "photo_captions",
-        "photo_documents",
-        "faces",
+    // Photos start without AI; what needs a model waits for the owner. Faces only take local ones.
+    for (c, source) in [
+        ("photo_search", "simple"),
+        ("photo_captions", "simple"),
+        ("photo_documents", "simple"),
+        ("photo_tags", "off"),
+        ("faces", "off"),
     ] {
-        assert_eq!(cap(&r.json, c)["source"], "off", "{c}");
+        assert_eq!(cap(&r.json, c)["source"], source, "{c}");
+        assert_eq!(cap(&r.json, c)["ready"], source == "simple", "{c}");
     }
     assert_eq!(cap(&r.json, "faces")["sources"], json!(["local", "off"]));
 }
@@ -208,6 +209,9 @@ async fn validates_providers_and_sources(db: PgPool) {
         ),
         ("embeddings", json!({"source":"provider","provider_id":id})),
         ("photo_tags", json!({"source":"default"})),
+        ("photo_tags", json!({"source":"simple"})),
+        ("faces", json!({"source":"simple"})),
+        ("chat", json!({"source":"simple"})),
         (
             "photo_tags",
             json!({"source":"local","model_id":"clip-vit-b-32"}),
@@ -453,7 +457,7 @@ async fn local_models_download_and_serve_capabilities(db: PgPool) {
     .await;
     assert_eq!(r.status, 403);
 
-    // Deleting the model turns off what used it.
+    // Deleting the model puts what used it back to the simple way.
     let r = send(
         &app,
         "DELETE",
@@ -464,7 +468,7 @@ async fn local_models_download_and_serve_capabilities(db: PgPool) {
     .await;
     assert_eq!(r.status, 204);
     let r = send(&app, "GET", "/api/ai/settings", Some(&t), None).await;
-    assert_eq!(cap(&r.json, "photo_search")["source"], "off");
+    assert_eq!(cap(&r.json, "photo_search")["source"], "simple");
     assert_eq!(r.json["local_models"], json!([]));
     let m = wait_for(&app, &t, "tiny-clip", "available").await;
     assert_eq!(m["disk_bytes"], 0);

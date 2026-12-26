@@ -120,7 +120,7 @@ test("the admin limits signup and household creation", async ({ browser }) => {
   await expect.poll(async () => (await api("GET", "/api/health")).json.signup).toBe("open");
 });
 
-test("the admin downloads a model, a household uses it, and deleting it turns that off", async ({
+test("the admin downloads a model, a household uses it, and deleting it goes back to simple", async ({
   browser,
 }) => {
   // Start from a clean slate if an earlier run left the model downloaded.
@@ -161,7 +161,7 @@ test("the admin downloads a model, a household uses it, and deleting it turns th
   await expect(row.getByRole("button", { name: "Download" })).toBeVisible();
 
   await page.goto("/household/ai");
-  await expect(page.getByRole("combobox", { name: "Photo search" })).toContainText("Off");
+  await expect(page.getByRole("combobox", { name: "Photo search" })).toContainText("Simple");
 });
 
 test("only installation admins see Models", async () => {

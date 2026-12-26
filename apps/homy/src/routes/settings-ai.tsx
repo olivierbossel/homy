@@ -3,6 +3,7 @@ import {
   type AiCapability,
   type AiProviderKind,
   type AiSettings,
+  isLocalProvider,
   modelServes,
   type PhotoSettings,
   providerServes,
@@ -40,7 +41,10 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -64,6 +68,7 @@ export function AiSettingsPanel() {
   const settings = useAiSettings();
   const canEdit = me?.role === "owner" || me?.role === "admin";
   const data = settings.data;
+  const [adding, setAdding] = useState(false);
 
   if (!data) {
     return (
@@ -83,6 +88,7 @@ export function AiSettingsPanel() {
               data={data}
               canEdit={canEdit}
               isAdmin={!!me?.is_admin}
+              onAddProvider={() => setAdding(true)}
             />
           ))}
         </ul>
@@ -90,6 +96,7 @@ export function AiSettingsPanel() {
       </Section>
       <PhotoAnalysis canEdit={canEdit} isOwner={me?.role === "owner"} />
       <Providers data={data} canEdit={canEdit} />
+      {adding && <ProviderDialog provider={null} onClose={() => setAdding(false)} />}
     </div>
   );
 }
@@ -228,11 +235,13 @@ function CapabilityRow({
   data,
   canEdit,
   isAdmin,
+  onAddProvider,
 }: {
   capability: AiCapability;
   data: AiSettings;
   canEdit: boolean;
   isAdmin: boolean;
+  onAddProvider: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -265,7 +274,28 @@ function CapabilityRow({
       : defaultModel
         ? `${kindLabel(t, sd.provider)} · ${defaultModel}`
         : t("ai.noSearchModel", { kind: kindLabel(t, sd.provider) });
-  const localOnly = !state.sources.includes("provider") && !state.sources.includes("default");
+  // The server's default is always there: only the photo uses can lack an AI to choose.
+  const takesDefault = state.sources.includes("default");
+  const takesLocal = state.sources.includes("local");
+  const takesProvider = state.sources.includes("provider");
+  const atHome = providers.filter(isLocalProvider);
+  const online = providers.filter((p) => !isLocalProvider(p));
+  const needsModel = takesLocal && !takesDefault && models.length === 0;
+  const needsProvider = takesProvider && !takesDefault && providers.length === 0;
+  const chosen = providers.find((p) => p.id === state.provider_id);
+  const sourceHint =
+    state.source === "simple"
+      ? t(`ai.simpleHints.${capability}`)
+      : state.source === "provider" && !takesDefault && chosen && !isLocalProvider(chosen)
+        ? t("ai.sentOnline", { name: chosen.name })
+        : null;
+  const providerItem = (p: Provider) => (
+    <SelectItem key={p.id} value={`provider:${p.id}`}>
+      {p.name} · {capability === "embeddings" ? (p.embed_model ?? p.model) : p.model}
+    </SelectItem>
+  );
+  const link =
+    "text-primary underline decoration-border underline-offset-4 hover:decoration-current";
 
   const choose = (v: string) => {
     const [source, ref] = v.split(/:(.*)/s) as [Schemas["Source"], string | undefined];
@@ -304,10 +334,38 @@ function CapabilityRow({
             {t("photoSettings.offInPhotos")}
           </Link>
         )}
-        {localOnly && models.length === 0 && (
+        {sourceHint && <p className="mt-1 text-sm text-muted-foreground">{sourceHint}</p>}
+        {capability === "photo_documents" &&
+          (state.source === "local" || state.source === "provider") && (
+            <p className="mt-1 text-sm text-muted-foreground">{t("ai.aiDocuments")}</p>
+          )}
+        {needsModel && !isAdmin && !needsProvider && (
           <p className="mt-1 text-sm text-muted-foreground">
-            {t("ai.noLocalModel")}{" "}
-            {isAdmin ? t("ai.noLocalModelAdmin") : t("ai.noLocalModelMember")}
+            {t("ai.noLocalModel")} {t("ai.noLocalModelMember")}
+          </p>
+        )}
+        {canEdit && ((needsModel && isAdmin) || needsProvider) && (
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {needsModel && isAdmin && (
+              <Link
+                to="/admin"
+                search={{ tab: "models" }}
+                className={link}
+                aria-label={`${t("ai.downloadModel")} · ${t(`ai.capabilities.${capability}`)}`}
+              >
+                {t("ai.downloadModel")}
+              </Link>
+            )}
+            {needsProvider && (
+              <button
+                type="button"
+                className={link}
+                onClick={onAddProvider}
+                aria-label={`${t("ai.addProvider")} · ${t(`ai.capabilities.${capability}`)}`}
+              >
+                {t("ai.addProvider")}
+              </button>
+            )}
           </p>
         )}
       </div>
@@ -322,21 +380,45 @@ function CapabilityRow({
             </span>
           </SelectTrigger>
           <SelectContent>
-            {state.sources.includes("default") && (
+            {takesDefault && (
               <SelectItem value="default">
                 {t("ai.serverDefaultValue", { value: serverDefault })}
               </SelectItem>
             )}
-            {providers.map((p) => (
-              <SelectItem key={p.id} value={`provider:${p.id}`}>
-                {p.name} · {capability === "embeddings" ? (p.embed_model ?? p.model) : p.model}
-              </SelectItem>
-            ))}
-            {models.map((m) => (
-              <SelectItem key={m.id} value={`local:${m.id}`}>
-                {t("ai.onServer", { name: m.name })}
-              </SelectItem>
-            ))}
+            {state.sources.includes("simple") && (
+              <SelectGroup>
+                <SelectLabel>{t("ai.groups.simple")}</SelectLabel>
+                <SelectItem value="simple">{t("ai.simple")}</SelectItem>
+              </SelectGroup>
+            )}
+            {(takesLocal || atHome.length > 0) && (
+              <SelectGroup>
+                <SelectLabel>{t("ai.groups.local")}</SelectLabel>
+                {models.map((m) => (
+                  <SelectItem key={m.id} value={`local:${m.id}`}>
+                    {t("ai.onServer", { name: m.name })}
+                  </SelectItem>
+                ))}
+                {atHome.map(providerItem)}
+                {models.length + atHome.length === 0 && (
+                  <SelectItem value="no-model" disabled>
+                    {t("ai.noneDownloaded")}
+                  </SelectItem>
+                )}
+              </SelectGroup>
+            )}
+            {takesProvider && (
+              <SelectGroup>
+                <SelectLabel>{t("ai.groups.online")}</SelectLabel>
+                {online.map(providerItem)}
+                {online.length === 0 && (
+                  <SelectItem value="no-service" disabled>
+                    {t("ai.noneAdded")}
+                  </SelectItem>
+                )}
+              </SelectGroup>
+            )}
+            <SelectSeparator />
             <SelectItem value="off">{t("ai.off")}</SelectItem>
           </SelectContent>
         </Select>
@@ -347,7 +429,7 @@ function CapabilityRow({
             size="icon"
             className="size-11 shrink-0 rounded-full"
             aria-label={`${t("ai.test")} · ${t(`ai.capabilities.${capability}`)}`}
-            disabled={state.source === "off" || test.isPending}
+            disabled={state.source === "off" || state.source === "simple" || test.isPending}
             onClick={() =>
               test.mutate(capability, {
                 onSuccess: showTest,

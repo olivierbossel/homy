@@ -3,7 +3,7 @@
 //! close in time) and near-duplicates. Everything is limited to what the member can see.
 
 use super::{COLUMNS, Photo, PhotoPage, SELECT, vocabulary};
-use crate::ai::{self, AiDefaults, Capability, Choice};
+use crate::ai::{self, AiDefaults, Capability, Choice, Source};
 use crate::error::{Error, Result};
 use crate::models::Models;
 use crate::spaces::{Scope, SpaceFilter, Viewer};
@@ -26,8 +26,8 @@ pub const DUPLICATE_BITS: u32 = 4;
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct SearchQuery {
-    /// Words to look for: what the photo shows (when photo search is on), a tag, a caption, a
-    /// place, a person's name or a file name.
+    /// Words to look for: a tag, a caption, a place, a person's name or a file name, and what the
+    /// photo shows when photo search uses a model. Refused when photo search is off.
     pub q: Option<String>,
     pub person_id: Option<Uuid>,
     /// A city or a country.
@@ -108,6 +108,13 @@ pub async fn search(
             .map(str::trim)
             .filter(|t| !t.is_empty())
             .map(|t| t.chars().take(200).collect::<String>());
+    if text.is_some()
+        && ai::source(db, v.household_id, Capability::PhotoSearch).await? == Source::Off
+    {
+        return Err(Error::validation(
+            "photo search is off in Household settings → AI",
+        ));
+    }
     let semantic = match &text {
         Some(t) => describe(db, d, m, v.household_id, t).await?,
         None => None,
@@ -193,6 +200,10 @@ pub struct PhotoDetails {
     pub faces: Vec<super::people::Face>,
     pub lat: Option<f64>,
     pub lon: Option<f64>,
+    /// Describe it from what is known (place, date, people): descriptions are the simple ones.
+    pub simple_description: bool,
+    /// It looks like a document: the member can send it to the Inbox, or keep it.
+    pub suggest_document: bool,
 }
 
 pub async fn details(db: &PgPool, v: &Viewer, id: Uuid) -> Result<PhotoDetails> {
@@ -208,11 +219,18 @@ pub async fn details(db: &PgPool, v: &Viewer, id: Uuid) -> Result<PhotoDetails> 
             .bind(id)
             .fetch_one(db)
             .await?;
+    let simple_description = super::settings::get(db, v.household_id)
+        .await?
+        .allows(Capability::PhotoCaptions)
+        && ai::source(db, v.household_id, Capability::PhotoCaptions).await? == Source::Simple;
+    let suggest_document = super::documents::suggested(db, v.household_id, id).await?;
     Ok(PhotoDetails {
         tags,
         faces,
         lat,
         lon,
+        simple_description,
+        suggest_document,
     })
 }
 

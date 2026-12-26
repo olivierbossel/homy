@@ -16,7 +16,7 @@ import {
   useSetUserAdmin,
   useUpdateInstanceSettings,
 } from "@homy/core";
-import { Navigate } from "@tanstack/react-router";
+import { Navigate, useSearch } from "@tanstack/react-router";
 import { Loader2, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,10 +48,20 @@ import { errorMessage } from "@/lib/errors";
 import { ModelsPanel } from "./admin-models";
 import { RemoteAccessPanel } from "./admin-remote";
 
+const TABS = ["households", "users", "models", "remote", "settings"] as const;
+type Tab = (typeof TABS)[number];
+
+/** `?tab=models` opens the installation on a tab. */
+export const adminSearch = (s: Record<string, unknown>): { tab?: Tab } => {
+  const tab = TABS.find((k) => k === s.tab);
+  return tab ? { tab } : {};
+};
+
 /** The installation admin area: households, users and settings. Admins only. */
 export function AdminPage() {
   const { t } = useTranslation();
   const me = useMe();
+  const { tab }: { tab?: Tab } = useSearch({ strict: false });
   if (me.data && !me.data.is_admin) return <Navigate to="/" />;
   return (
     <div className="grid gap-4">
@@ -59,9 +69,9 @@ export function AdminPage() {
         <h1 className="text-4xl font-light tracking-tight">{t("admin.title")}</h1>
         <p className="mt-2 max-w-prose text-sm text-muted-foreground">{t("admin.hint")}</p>
       </div>
-      <Tabs defaultValue="households" className="min-w-0 gap-4">
+      <Tabs key={tab} defaultValue={tab ?? "households"} className="min-w-0 gap-4">
         <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
-          {(["households", "users", "models", "remote", "settings"] as const).map((k) => (
+          {TABS.map((k) => (
             <TabsTrigger key={k} value={k} className="shrink-0">
               {t(`admin.${k}`)}
             </TabsTrigger>
