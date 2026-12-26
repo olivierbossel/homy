@@ -68,7 +68,8 @@ Each AI capability SHALL be set separately to the operator's provider, one of th
 providers (with its own model or another one of that service), a model downloaded to the server, the
 simple way without AI, or off. The capabilities are:
 - photos: visual analysis (`photo_vision`: search by description, things and animals, documents among
-  photos), faces (`faces`) and descriptions (`photo_captions`)
+  photos), faces (`faces`), descriptions (`photo_captions`), and duplicates and blurry photos
+  (`photo_quality`)
 - documents: text in scans (`document_text`), reading bills, documents and bank statements
   (`document_reading`), search by meaning (`embeddings`) and sorting transactions (`sorting`)
 - the assistant (`chat`)
@@ -86,36 +87,12 @@ simple way without AI, or off. The capabilities are:
 - **WHEN** an admin sets sorting to a provider with another model than its own
 - **THEN** transactions are sorted with that model, and the assistant keeps the provider's own
 
-### Requirement: Sources a capability accepts
-Each AI capability SHALL accept only the sources it can use. Faces SHALL accept only local models or
-off. Search, reading and sorting SHALL accept simple but not off, since their way without AI is
-always there; the assistant SHALL accept off but not simple. The operator's provider SHALL be
-accepted only when it is set up and can do it. A local model SHALL serve a capability only when it
-is able to; for `document_text`, that is an OCR model, and
-for `embeddings` a text model.
-
-#### Scenario: Faces stay on the server
-- **WHEN** an admin sets faces to a provider
-- **THEN** the request is rejected with 400
-
-#### Scenario: Embeddings need an embedding model
-- **WHEN** an admin sets document search to Claude, or to a compatible server without an embedding model
-- **THEN** the request is rejected with 400
-
-#### Scenario: No simple faces
-- **WHEN** an admin sets faces to simple
-- **THEN** the request is rejected with 400
-
-#### Scenario: No operator's provider
-- **WHEN** the server has no provider set up and an admin sets the assistant to it
-- **THEN** the request is rejected with 400
-
 ### Requirement: Default AI choices
 Until the household chooses, a capability SHALL use the first of these that can do it:
 1. the operator's provider when it is set up, for reading documents, document search, sorting and the
    assistant only
-2. the server's default local model for it
-3. the simple way, or off for faces and the assistant
+2. the server's default local model for it, except for duplicates and blurry photos
+3. the simple way, or off for the assistant
 
 While a local model is not downloaded, the third SHALL stand in. A capability whose provider or
 model is removed SHALL go back to its default. A household's own choice, off included, SHALL always
@@ -201,3 +178,32 @@ and the assistant. Nothing SHALL change until the admin confirms.
 #### Scenario: Confirming
 - **WHEN** the owner adds Claude and confirms the ticked ones
 - **THEN** those use Claude with the model recommended for each, and photos stay on the server
+
+### Requirement: What each AI capability accepts
+Each AI capability SHALL accept only the sources it can use. Faces SHALL accept only simple,
+local models or off; duplicates and blurry photos only simple or local models. Search, reading,
+sorting, and duplicates and blurry photos SHALL NOT accept off, since their way without AI is always
+there; the assistant SHALL accept off but not simple. The operator's provider SHALL be
+accepted only when it is set up and can do it. A local model SHALL serve a capability only when it
+is able to; for `document_text`, that is an OCR model, and
+for `embeddings` a text model.
+
+#### Scenario: Faces stay on the server
+- **WHEN** an admin sets faces to a provider
+- **THEN** the request is rejected with 400
+
+#### Scenario: Embeddings need an embedding model
+- **WHEN** an admin sets document search to Claude, or to a compatible server without an embedding model
+- **THEN** the request is rejected with 400
+
+#### Scenario: Faces without AI
+- **WHEN** an admin sets faces to simple
+- **THEN** no photo is analysed for faces, and members can still say who is in one
+
+#### Scenario: Photos to sort out stay on the server
+- **WHEN** an admin sets duplicates and blurry photos to a provider
+- **THEN** the request is rejected with 400
+
+#### Scenario: No operator's provider
+- **WHEN** the server has no provider set up and an admin sets the assistant to it
+- **THEN** the request is rejected with 400
