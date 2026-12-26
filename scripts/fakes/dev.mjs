@@ -5,6 +5,9 @@
 // - POST /dev/send {household, user, channel, text, files}   a message from the member's chat
 // - POST /dev/mail {to, from, subject, text, files}          a mail in a fake mailbox
 // - POST /dev/whatsapp/scan {household}     "scan" the WhatsApp QR code
+// - POST /dev/whatsapp/unlink {household}   the phone drops Homy's linked device
+// - POST /dev/failures {household, user, kind, on}   a simulated outage (`FAILURES`)
+// - GET  /dev/snapshots, POST /dev/snapshots/{save,restore,delete} {name}   (dev-snapshots.mjs)
 // - GET  /dev/files/<id>                    a file sent from a chat
 // It writes sessions straight into the development database, so it only answers this computer
 // (loopback `Host`) and the development app (`Origin`), or scripts, which send no `Origin`.
@@ -14,6 +17,8 @@ import PostalMime from "postal-mime";
 import { mime } from "../../dev/seed/lib/mail.ts";
 
 const CHANNELS = ["telegram", "whatsapp"];
+/** What can be made to fail: the household's channels, and the member's mail. */
+const FAILURES = ["telegram", "whatsapp", "mailbox", "mail"];
 /** Messages kept for each chat. */
 const HISTORY = 200;
 const TYPING_MS = 90_000;
@@ -47,14 +52,24 @@ export const emptyState = () => ({ phones: {}, chats: {}, lastUpdate: 0 });
 
 /**
  * `env` is the API's environment, `state` what `emptyState` describes, and `save` is called when it
- * changes.
+ * changes. `snapshots` (`createSnapshots`) is absent where the data can't be saved (e2e).
  */
-export function createDev({ env, apiUrl, origins, bridgeSecret, mail, state, save = () => {} }) {
+export function createDev({
+  env,
+  apiUrl,
+  origins,
+  bridgeSecret,
+  mail,
+  state,
+  snapshots,
+  save = () => {},
+}) {
   const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 3 });
   // `dev:seed` drops the database under idle connections: the next query opens a new one.
   pool.on("error", () => {});
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0];
   const files = new Map(); // id -> {bytes, type}
+  const failures = new Set(); // `<kind>:<bot token, household or address>`
   const typing = new Map(); // chat key -> since when
   const parsed = new WeakMap(); // outbox message -> its content
 
@@ -100,6 +115,22 @@ export function createDev({ env, apiUrl, origins, bridgeSecret, mail, state, sav
       ));
     if (!m) throw Object.assign(new Error("not a member of this household"), { status: 404 });
     return m;
+  }
+
+  const failureKey = (kind, scope) => `${kind}:${scope}`.toLowerCase();
+  /** What each outage concerns, for a member of a household. */
+  const failureKeys = (household, m, s) => ({
+    telegram: failureKey("telegram", s?.telegram_token),
+    whatsapp: failureKey("whatsapp", household),
+    mailbox: failureKey("mailbox", m.email),
+    mail: failureKey("mail", m.email),
+  });
+  async function setFailure({ household, user, kind, on }) {
+    if (!FAILURES.includes(kind)) throw Object.assign(new Error("unknown outage"), { status: 400 });
+    const m = await member(household, user);
+    const key = failureKeys(household, m, await settings(household))[kind];
+    if (on) failures.add(key);
+    else failures.delete(key);
   }
 
   async function mailContent(m) {
@@ -156,8 +187,10 @@ export function createDev({ env, apiUrl, origins, bridgeSecret, mail, state, sav
     const received = mail.smtp.outbox.filter((o) =>
       o.to.some((t) => t.toLowerCase() === m.email.toLowerCase()),
     );
+    const keys = failureKeys(household, m, s);
     return {
       ai,
+      failures: FAILURES.filter((k) => failures.has(keys[k])),
       channels_allowed: m.channels_allowed,
       channels,
       mail: {
@@ -222,6 +255,8 @@ export function createDev({ env, apiUrl, origins, bridgeSecret, mail, state, sav
     const name = m.name.split(" ")[0];
     const scope = channel === "telegram" ? s?.telegram_token : household;
     if (!scope) throw Object.assign(new Error(`${channel} is not set up`), { status: 409 });
+    if (channel === "whatsapp" && failures.has(failureKey("whatsapp", household)))
+      throw Object.assign(new Error("WhatsApp is down (simulated)"), { status: 503 });
     const key = chatKey(channel, scope, id);
     const sent = attached.map(keep);
     record(key, { from: "member", text, files: sent });
@@ -278,6 +313,8 @@ export function createDev({ env, apiUrl, origins, bridgeSecret, mail, state, sav
   return {
     /** A file sent from a chat, for the Telegram Bot API's download. */
     file: (id) => files.get(id),
+    /** Whether `scope` (a bot token, a household or an address) has that simulated outage. */
+    failing: (kind, scope) => failures.has(failureKey(kind, scope)),
     typing: (token, chat) => typing.set(chatKey("telegram", token, chat), Date.now()),
     /** What Homy sent; `format` is how its text is marked up. */
     received(channel, scope, chat, text, format) {
@@ -306,6 +343,10 @@ export function createDev({ env, apiUrl, origins, bridgeSecret, mail, state, sav
       try {
         const route = `${req.method} ${path}`;
         if (route === "GET /dev/status") return reply(200, { api: apiUrl });
+        if (route === "GET /dev/snapshots")
+          return reply(200, { available: !!snapshots, items: snapshots?.list() ?? [] });
+        // The database is being copied: a query now would get in the way.
+        if (snapshots?.busy) return reply(503, { error: "The development data is being copied" });
         if (route === "GET /dev/state")
           return reply(200, await memberState(query.get("household"), query.get("user")));
         const file = path.match(/^\/dev\/files\/([\w-]+)$/);
@@ -328,8 +369,24 @@ export function createDev({ env, apiUrl, origins, bridgeSecret, mail, state, sav
           return reply(200, { ok: true });
         }
         if (path === "/dev/mail") return reply(200, deliver(body));
-        if (path === "/dev/whatsapp/scan") {
-          linkBridge(body.household);
+        if (path === "/dev/whatsapp/scan" || path === "/dev/whatsapp/unlink") {
+          linkBridge(body.household, path.endsWith("scan"));
+          return reply(200, { ok: true });
+        }
+        if (path === "/dev/failures") {
+          await setFailure(body);
+          return reply(200, { ok: true });
+        }
+        const action = path.match(/^\/dev\/snapshots\/(save|restore|delete)$/)?.[1];
+        if (action && snapshots) {
+          if (action === "save") await snapshots.save(body.name);
+          else if (action === "delete") await snapshots.remove(body.name);
+          else {
+            await snapshots.restore(body.name);
+            // The caller's session may be newer than the snapshot, and so may the caller.
+            const session = await openSession(body).catch(() => ({ token: null }));
+            return reply(200, session);
+          }
           return reply(200, { ok: true });
         }
         return reply(404, { error: "not found" });

@@ -174,3 +174,109 @@ test("the dev API refuses other websites and people outside the household", asyn
   expect((await ask(owner.id, { origin: "https://evil.example" })).status).toBe(403);
   expect((await ask(other.owner.id)).status).toBe(404);
 });
+
+test("two members side by side: one sees what the other added", async ({ browser }) => {
+  // Three copies of the app load.
+  test.slow();
+  const { owner } = await household([{ name: "Ana Keller" }]);
+  const page = await withTools(browser, owner);
+  await devButton(page).click();
+  const opened = page.context().waitForEvent("page");
+  await page.getByRole("menuitem", { name: "Side by side" }).click();
+  const both = await opened;
+  // Wide enough for each side to have the desktop layout.
+  await both.setViewportSize({ width: 2200, height: 900 });
+  const nora = both.frameLocator('iframe[title="Nora Keller"]');
+  const ana = both.frameLocator('iframe[title="Ana Keller"]');
+  await expect(nora.getByRole("note")).toContainText("Simulating Nora Keller");
+  await expect(ana.getByRole("note")).toContainText("Simulating Ana Keller");
+
+  await nora.getByRole("link", { name: "Shopping" }).first().click();
+  await nora.getByRole("textbox", { name: "Add" }).fill("Oat milk");
+  await nora.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(nora.locator('button[aria-pressed][aria-label="Oat milk"]')).toBeVisible();
+  await ana.getByRole("link", { name: "Shopping" }).first().click();
+  await expect(ana.locator('button[aria-pressed][aria-label="Oat milk"]')).toBeVisible();
+
+  // One less, and it stays so.
+  await both.getByRole("button", { name: "Nora Keller" }).first().click();
+  await expect(both.locator("iframe")).toHaveCount(1);
+  await both.reload();
+  await expect(both.locator("iframe")).toHaveCount(1);
+  await expect(ana.getByRole("note")).toContainText("Simulating Ana Keller");
+});
+
+test("run now and a WhatsApp outage", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await withTools(browser, owner);
+  const device = await openDevice(page, "WhatsApp");
+  await device.getByRole("button", { name: "Set up WhatsApp" }).click();
+  await device.getByRole("button", { name: "Link this chat" }).click();
+  await expect(device.getByRole("button", { name: "Link this chat" })).toHaveCount(0);
+  const messages = device.getByRole("list", { name: "Messages" }).getByRole("listitem");
+  await expect(messages).toHaveCount(2);
+
+  const choose = async (menu: string, item: string) => {
+    await devButton(page).click();
+    await page.getByRole("menuitem", { name: menu }).press("ArrowRight");
+    await page
+      .getByRole(/is |refuse/.test(item) ? "menuitemcheckbox" : "menuitem", { name: item })
+      .click();
+  };
+  // Nothing to tell yet: Homy's own words are shown.
+  await choose("Run now", "Send my digest");
+  await expect(page.getByText("nothing to tell you right now")).toBeVisible();
+  const event = await api("POST", "/api/events", owner.token, {
+    title: "Piano recital",
+    starts_at: new Date().toISOString(),
+    reminders: [],
+  });
+  expect(event.status, JSON.stringify(event.json)).toBe(201);
+  await choose("Run now", "Send my digest");
+  await expect(messages).toHaveCount(3);
+  await expect(messages.last()).toContainText("Piano recital");
+
+  await choose("Outages", "WhatsApp is down");
+  await expect(page.getByRole("button", { name: /1 simulated outages/ })).toBeVisible();
+  await device.getByRole("textbox", { name: "Message on WhatsApp" }).fill("Hello?");
+  await device.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("WhatsApp is down (simulated)").first()).toBeVisible();
+  await expect(messages).toHaveCount(3);
+
+  await choose("Outages", "WhatsApp is down");
+  await device.getByRole("button", { name: "Send" }).click();
+  await expect(messages).toHaveCount(5);
+});
+
+test("Telegram down: no answer until it is back", async ({ browser }) => {
+  test.slow();
+  const { owner } = await household();
+  const me = (await api("GET", "/api/me", owner.token)).json;
+  const who = { household: me.current_household_id, user: owner.id };
+  const dev = async (path: string, body: object) =>
+    expect(
+      (
+        await fetch(`${TELEGRAM_URL}/dev/${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...who, ...body }),
+        })
+      ).status,
+    ).toBe(200);
+  await api("PUT", "/api/channels/telegram", owner.token, {
+    token: `7000000003:E2E-${who.household}`,
+  });
+  await dev("failures", { kind: "telegram", on: true });
+  const page = await withTools(browser, owner);
+  await expect(page.getByRole("button", { name: /1 simulated outages/ })).toBeVisible();
+  const device = await openDevice(page, "Telegram");
+  await device.getByRole("textbox", { name: "Message on Telegram" }).fill("Hello?");
+  await page.keyboard.press("Enter");
+  const messages = device.getByRole("list", { name: "Messages" }).getByRole("listitem");
+  await expect(messages).toHaveCount(1);
+  await page.waitForTimeout(3000);
+  await expect(messages).toHaveCount(1);
+  await dev("failures", { kind: "telegram", on: false });
+  // Homy looks for new bots every 10 s, and waits longer after each failure.
+  await expect(messages).toHaveCount(2, { timeout: 45_000 });
+});

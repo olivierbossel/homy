@@ -1,5 +1,5 @@
 // A fake IMAP server (plain TCP), for e2e tests and the development data (`dev/`).
-// Any user logs in with `password`; `deliver(user, raw, date)` puts a message in their INBOX.
+// Any user logs in with `password`, unless `refuse(user)`; `deliver(user, raw, date)` puts a message in their INBOX.
 import { createServer } from "node:net";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -12,7 +12,7 @@ const imapDate = (d) => {
  * Starts the fake on 127.0.0.1:`port`. Returns `{ mailboxes, deliver }`: `mailboxes` maps a
  * login to its messages `[{uid, raw, date}]`, UIDs counting from 1 in delivery order.
  */
-export function startImap({ port, password = "app-pass" }) {
+export function startImap({ port, password = "app-pass", refuse = () => false }) {
   const mailboxes = new Map();
   const deliver = (user, raw, date) => {
     const box = mailboxes.get(user) ?? [];
@@ -46,7 +46,7 @@ export function startImap({ port, password = "app-pass" }) {
             break;
           case "LOGIN": {
             const [u, p] = args.split(" ").map((s) => s.replace(/^"|"$/g, ""));
-            if (p === password) {
+            if (p === password && !refuse(u)) {
               user = u;
               ok();
             } else sock.write(`${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`);

@@ -4,9 +4,10 @@ import { createServer } from "node:net";
 
 /**
  * Starts the fake on 127.0.0.1:`port`. `outbox` (`[{to: [addr], data, at}]`) is filled as mail
- * arrives; `onMessage` is called after each one (the dev fakes save it).
+ * arrives; `onMessage` is called after each one (the dev fakes save it). Mail to an address
+ * `refuse` answers true for is turned away.
  */
-export function startSmtp({ port, outbox = [], onMessage = () => {} }) {
+export function startSmtp({ port, outbox = [], onMessage = () => {}, refuse = () => false }) {
   createServer((sock) => {
     sock.setEncoding("utf8");
     sock.write("220 fake ESMTP\r\n");
@@ -34,8 +35,12 @@ export function startSmtp({ port, outbox = [], onMessage = () => {} }) {
           // Connected accounts log in to send: any credentials do.
           else if (cmd.startsWith("AUTH ")) sock.write("235 accepted\r\n");
           else if (cmd.startsWith("RCPT TO:")) {
-            to.push(line.slice(8).trim().replace(/^<|>$/g, ""));
-            sock.write("250 OK\r\n");
+            const address = line.slice(8).trim().replace(/^<|>$/g, "");
+            if (refuse(address)) sock.write("550 mailbox unavailable (simulated)\r\n");
+            else {
+              to.push(address);
+              sock.write("250 OK\r\n");
+            }
           } else if (cmd.startsWith("DATA")) {
             data = "";
             sock.write("354 go on\r\n");

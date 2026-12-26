@@ -43,8 +43,11 @@ export interface MailMessage {
   attachments: string[];
 }
 
+export type Outage = "telegram" | "whatsapp" | "mailbox" | "mail";
+
 export interface DevState {
   ai: boolean;
+  failures: Outage[];
   channels_allowed: boolean;
   channels: Record<Channel, ChatState>;
   mail: {
@@ -72,6 +75,13 @@ export const devGet = <T>(path: string) => call<T>(path);
 export const devPost = <T = unknown>(path: string, body: unknown) => call<T>(path, body);
 
 export const openSession = (s: Simulation) => devPost<{ token: string }>("sessions", s);
+
+/** The data of an API answer, or an error with Homy's own words. */
+export function answered<T>({ data, error }: { data?: T; error?: unknown }): T {
+  if (error === undefined) return data as T;
+  const said = (error as { error?: { message?: string } } | null)?.error?.message;
+  throw new Error(said ?? "Homy refused it");
+}
 
 const port = (url: string | null) => {
   try {

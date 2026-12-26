@@ -8,17 +8,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { type DevState, devPost, readFile, useRefresh } from "./api";
+import { answered, type DevState, devPost, readFile, useRefresh } from "./api";
 import { DevicePanel, Notice } from "./panel";
 
 /** Checks the member's connected mailboxes now instead of at the next poll. */
 export function useCheckMail() {
   const api = useApi();
   return async () => {
-    const { data } = await api.GET("/api/connections");
-    const boxes = (data ?? []).filter((c) => c.services.includes("mail"));
+    const boxes = answered(await api.GET("/api/connections")).filter((c) =>
+      c.services.includes("mail"),
+    );
     for (const c of boxes)
-      await api.POST("/api/connections/{id}/check", { params: { path: { id: c.id } } });
+      answered(await api.POST("/api/connections/{id}/check", { params: { path: { id: c.id } } }));
     return boxes.length;
   };
 }
@@ -30,7 +31,7 @@ function Connect({ mail }: { mail: DevState["mail"] }) {
   const connect = useMutation({
     mutationFn: async () => {
       const server = (port: number) => ({ host: "127.0.0.1", port, tls: false });
-      const { error } = await api.POST("/api/connections", {
+      const added = await api.POST("/api/connections", {
         body: {
           provider: "other",
           account: mail.address,
@@ -40,7 +41,7 @@ function Connect({ mail }: { mail: DevState["mail"] }) {
           mail: { lookback_days: 60, monitors: [{ kind: "bills" }, { kind: "documents" }] },
         },
       });
-      if (error) throw new Error((error as { message?: string }).message ?? "Homy refused it");
+      answered(added);
     },
     onSuccess: refresh,
     onError: (e) => toast.error(e.message),

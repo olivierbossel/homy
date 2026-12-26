@@ -10,6 +10,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Navigate,
   Outlet,
   redirect,
@@ -182,6 +183,16 @@ const routeTree = root.addChildren([
     ),
   ]),
   sharedLink,
+  // Development only, never in a build (src/dev).
+  ...(import.meta.env.DEV
+    ? [
+        createRoute({
+          getParentRoute: () => root,
+          path: "/dev/side-by-side",
+          component: lazyRouteComponent(() => import("@/dev/side-by-side"), "SideBySide"),
+        }),
+      ]
+    : []),
   pub.addChildren([
     createRoute({ getParentRoute: () => pub, path: "/connect", component: ConnectPage }),
     createRoute({ getParentRoute: () => pub, path: "/login", component: LoginPage }),

@@ -31,7 +31,8 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
   fake mail/Telegram/WhatsApp); `pnpm dev:seed` rebuilds that data from `dev/seed` and restarts it
   (see `dev/README.md`). `pnpm server:plain` runs the API on `.env` as is (database `homy`, `data/`,
   real services). On the development data the app has a **Dev** button (`apps/homy/src/dev`):
-  simulated WhatsApp, Telegram and mail, and "Open a tab as…" any member. `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
+  simulated WhatsApp, Telegram and mail, "Open a tab as…" any member, outages, and snapshots of
+  the data. `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
 - `pnpm server:lint`, `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Disk hygiene
@@ -39,7 +40,8 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
 - Rebuildable, safe to delete at any time: `server/target/` (Rust builds, grows by GBs a day:
   each change relinks the test binaries and keeps the old ones), `apps/homy/dist/`, `apps/homy/src-tauri/target/`,
   `e2e/test-results/`, `e2e/playwright-report/`, `e2e/.data/` (e2e uploads), `data-dev/` (rebuilt by
-  `pnpm dev:seed`, but `pnpm clean` leaves it alone), `.impeccable/review/`
+  `pnpm dev:seed`, but `pnpm clean` leaves it alone; the user's snapshots of it are in
+  `data-dev-snapshots/`, not rebuildable), `.impeccable/review/`
   screenshots once reviewed, and `node_modules/.vite`.
 - Check sizes with `pnpm clean:check`; clean with `pnpm clean` (incremental caches, stale test
   binaries, e2e output). Run it after each feature commit, and `pnpm clean:all` (full `cargo clean`)

@@ -9,6 +9,8 @@ export const DEV_DB = process.env.HOMY_DEV_DB ?? "homy_dev";
 if (!/^homy_dev(_[a-z0-9_]+)?$/.test(DEV_DB))
   throw new Error(`HOMY_DEV_DB must start with "homy_dev", not be ${DEV_DB}`);
 export const DATA_DIR = join(ROOT, "data-dev");
+/** Snapshots saved from the app's Dev button (scripts/dev-snapshots.mjs). */
+export const SNAPSHOTS_DIR = join(ROOT, "data-dev-snapshots");
 /** The seed day, so data relative to "today" stays put after a restart. */
 export const SEED_FILE = join(DATA_DIR, "seed.json");
 /** The running dev server's process, so `pnpm dev:seed` can stop it before rebuilding. */

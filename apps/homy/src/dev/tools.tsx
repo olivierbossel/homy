@@ -1,7 +1,15 @@
 // The Dev button and its simulated devices. Development only: main.tsx loads this module behind
 // `import.meta.env.DEV`, so it is never in a build. English only, for the same reason.
-import { useCurrentHousehold, useHomy, useMe, useMembers, useSession } from "@homy/core";
-import { FlaskConical, Mail, UserRound } from "lucide-react";
+import { useApi, useCurrentHousehold, useHomy, useMe, useMembers, useSession } from "@homy/core";
+import {
+  Archive,
+  Columns2,
+  FlaskConical,
+  Mail,
+  Play,
+  TriangleAlert,
+  UserRound,
+} from "lucide-react";
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,21 +20,29 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { deviceStorage } from "@/platform/storage";
 import {
+  answered,
   type Channel,
   type DevState,
+  devPost,
+  type Outage,
   openSession,
   toolsOn,
   useDevState,
   useFakes,
   useIdentity,
+  useRefresh,
 } from "./api";
 import { CHANNELS, ChatDevice } from "./chat";
-import { MailDevice } from "./mail";
+import { MailDevice, useCheckMail } from "./mail";
 import { type Simulation, simulation, simulationUrl } from "./simulation";
+import { Snapshots } from "./snapshots";
 
 type Device = Channel | "mail";
 const DEVICES: Device[] = ["whatsapp", "telegram", "mail"];
@@ -113,6 +129,105 @@ function useKeepSimulating() {
   }, [signedOut, session]);
 }
 
+/** Runs `work`, then says how it went. */
+const report = (work: Promise<string>) =>
+  work.then(
+    (done) => toast.success(done),
+    (e: Error) => toast.error(e.message),
+  );
+
+/** What Homy does on a schedule, for this member and now. */
+function RunNow() {
+  const api = useApi();
+  const checkMail = useCheckMail();
+  const digest = async () => {
+    answered(await api.POST("/api/me/digest/send"));
+    return "Digest sent";
+  };
+  const mail = async () => {
+    const boxes = await checkMail();
+    return boxes ? "Homy is reading the mail" : "This member has no mailbox connected";
+  };
+  // Homy sends due reminders every minute: one that is due now arrives within the minute.
+  const reminder = async () => {
+    answered(
+      await api.POST("/api/events", {
+        body: {
+          title: "Test reminder",
+          starts_at: new Date().toISOString(),
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          reminders: [0],
+        },
+      }),
+    );
+    return "Added a “Test reminder” event: its reminder arrives within a minute";
+  };
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Play /> Run now
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuItem onSelect={() => report(digest())}>Send my digest</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => report(mail())}>Check my mail</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => report(reminder())}>
+          Send a test reminder
+        </DropdownMenuItem>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+const OUTAGES: Record<Outage, string> = {
+  telegram: "Telegram is down",
+  whatsapp: "WhatsApp is down",
+  mailbox: "My mailbox refuses the password",
+  mail: "Mail to me is refused",
+};
+
+function Outages({ who, state }: { who: Simulation; state: DevState }) {
+  const refresh = useRefresh();
+  const set = (kind: Outage, on: boolean) =>
+    report(
+      devPost("failures", { ...who, kind, on }).then(() => {
+        void refresh();
+        if (on) return `${OUTAGES[kind]} (simulated)`;
+        // Homy waits longer between tries while Telegram fails, up to a minute.
+        return kind === "telegram" ? "Telegram is back: Homy notices within a minute" : "Back";
+      }),
+    );
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <TriangleAlert /> Outages
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        {(Object.keys(OUTAGES) as Outage[]).map((kind) => (
+          <DropdownMenuCheckboxItem
+            key={kind}
+            checked={state.failures.includes(kind)}
+            onCheckedChange={(on) => set(kind, on === true)}
+          >
+            {OUTAGES[kind]}
+          </DropdownMenuCheckboxItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() =>
+            report(
+              devPost("whatsapp/unlink", { household: who.household }).then(
+                () => "The phone dropped Homy: link it again in Household settings → Channels",
+              ),
+            )
+          }
+        >
+          Unlink the WhatsApp phone
+        </DropdownMenuItem>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
 function Tools({ who }: { who: Simulation }) {
   const household = useCurrentHousehold();
   const owner = household?.role === "owner";
@@ -121,7 +236,8 @@ function Tools({ who }: { who: Simulation }) {
   const state = useDevState(who, open.length > 0).data;
   const unread = useUnread(state, open);
   const trigger = useRef<HTMLButtonElement>(null);
-  const opening = useRef(false);
+  const opening = useRef<Device | null>(null);
+  const [snapshots, setSnapshots] = useState(false);
   if (!owner && !simulation) return null;
 
   const total = DEVICES.reduce((n, d) => n + unread(d), 0);
@@ -157,6 +273,12 @@ function Tools({ who }: { who: Simulation }) {
             className="fixed right-4 bottom-24 z-40 rounded-full shadow-md lg:bottom-7"
           >
             <FlaskConical /> Dev
+            {!!state?.failures.length && (
+              <>
+                <TriangleAlert className="text-brand" />
+                <span className="sr-only">, {state.failures.length} simulated outages</span>
+              </>
+            )}
             {total > 0 && (
               <span className="rounded-full bg-brand px-1.5 text-xs text-white">
                 {total}
@@ -169,10 +291,13 @@ function Tools({ who }: { who: Simulation }) {
           align="end"
           side="top"
           className="w-64"
-          // An opened device takes the focus itself.
+          // Not back to the button: to the message field of the chat just opened.
           onCloseAutoFocus={(e) => {
-            if (opening.current) e.preventDefault();
-            opening.current = false;
+            const field = document.getElementById(`dev-message-${opening.current}`);
+            opening.current = null;
+            if (!field) return;
+            e.preventDefault();
+            field.focus();
           }}
         >
           <DropdownMenuLabel>Devices</DropdownMenuLabel>
@@ -184,7 +309,7 @@ function Tools({ who }: { who: Simulation }) {
                 key={d}
                 checked={open.includes(d)}
                 onCheckedChange={(on) => {
-                  opening.current = on === true;
+                  opening.current = on ? d : null;
                   setOpen(on ? [d, ...open] : open.filter((x) => x !== d));
                 }}
               >
@@ -214,8 +339,18 @@ function Tools({ who }: { who: Simulation }) {
                 </span>
               </DropdownMenuItem>
             ))}
+          <DropdownMenuItem onSelect={() => window.open("/dev/side-by-side", "_blank", "noopener")}>
+            <Columns2 /> Side by side
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <RunNow />
+          {state && <Outages who={who} state={state} />}
+          <DropdownMenuItem onSelect={() => setSnapshots(true)}>
+            <Archive /> Snapshots…
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <Snapshots who={who} open={snapshots} onOpenChange={setSnapshots} />
     </>
   );
 }
@@ -251,7 +386,9 @@ class Contained extends Component<{ children: ReactNode }, { failed: boolean }> 
 }
 
 export default function DevTools() {
-  if (!toolsOn && !simulation) return null;
+  // The side by side page has none of its own: each member on it does.
+  const page = window.location.pathname.startsWith("/dev/");
+  if ((!toolsOn && !simulation) || page) return null;
   return (
     <Contained>
       <WithFakes />

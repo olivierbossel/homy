@@ -86,7 +86,7 @@ mkdirSync(DATA_DIR, { recursive: true });
 const seededAt = new Date();
 writeFileSync(SEED_FILE, JSON.stringify({ at: seededAt.toISOString() }));
 
-const { child, mail } = startDevServer({ quiet: true });
+const { child, mail, snapshots } = startDevServer({ quiet: true });
 let stopping = false;
 const stop = (code) => {
   stopping = true;
@@ -117,6 +117,9 @@ await mail;
 try {
   const { seed } = await import("../dev/seed/index.ts");
   await seed({ apiUrl: API_URL, seededAt });
+  // The app's Dev button goes back to it in seconds.
+  await snapshots.save("seeded", { replace: true });
+  console.log('\nSaved as the snapshot "seeded" (Dev → Snapshots in the app).');
 } catch (e) {
   console.error("\nSeeding failed:", e instanceof Error ? e.message : e);
   stop(1);

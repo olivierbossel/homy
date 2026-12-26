@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import {
+  answered,
   type Channel,
   type ChatMessage,
   type DevState,
@@ -131,32 +132,32 @@ function Setup({
     mutationFn: async () => {
       if (channel === "telegram") {
         const token = `7000000002:DEV-${who.household}`;
-        const { error } = await api.PUT("/api/channels/telegram", { body: { token } });
-        if (error) throw new Error("Homy refused the fake bot");
+        answered(await api.PUT("/api/channels/telegram", { body: { token } }));
         return;
       }
-      await api.POST("/api/channels/whatsapp/pair", { body: { phone: null } });
+      answered(await api.POST("/api/channels/whatsapp/pair", { body: { phone: null } }));
       await devPost("whatsapp/scan", { household: who.household });
-      const { data } = await api.GET("/api/channels/whatsapp/pair");
-      if (data?.state !== "connected") throw new Error("The fake WhatsApp did not connect");
+      const pairing = answered(await api.GET("/api/channels/whatsapp/pair"));
+      if (pairing.state !== "connected") throw new Error("The fake WhatsApp did not connect");
     },
     onSuccess: refresh,
     onError,
   });
   const link = useMutation({
     mutationFn: async () => {
-      const { data } = await api.POST("/api/channels/link-codes", {
-        body: {
-          channel,
-          lang: document.documentElement.lang,
-          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        },
-      });
-      if (!data) throw new Error("Homy gave no link code");
+      const { code } = answered(
+        await api.POST("/api/channels/link-codes", {
+          body: {
+            channel,
+            lang: document.documentElement.lang,
+            tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          },
+        }),
+      );
       await devPost("send", {
         ...who,
         channel,
-        text: `${channel === "telegram" ? "/start" : "link"} ${data.code}`,
+        text: `${channel === "telegram" ? "/start" : "link"} ${code}`,
       });
     },
     onSuccess: refresh,
@@ -218,7 +219,6 @@ export function ChatDevice({
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
   const send = useMutation({
@@ -247,9 +247,6 @@ export function ChatDevice({
     );
   };
 
-  useEffect(() => {
-    input.current?.focus();
-  }, []);
   const last = chat.messages.at(-1)?.at;
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls when a message arrives
   useEffect(() => {
@@ -313,7 +310,7 @@ export function ChatDevice({
           <Paperclip />
         </Button>
         <Input
-          ref={input}
+          id={`dev-message-${channel}`}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Message"

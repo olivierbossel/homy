@@ -61,6 +61,14 @@ the web app:
 - **Mail**: what Homy sent the member, and a form to deliver a mail to their mailbox.
 - **Open a tab as…**: a new tab signed in as another member, with their own devices, language and
   theme. Your own tab doesn't change. Reloading keeps the member; close the tab to stop.
+- **Side by side**: two or more members on one page, each signed in on their own.
+- **Run now**: the member's digest, a mail check, and a test reminder (an event that starts now;
+  Homy sends due reminders every minute).
+- **Outages**: Telegram or WhatsApp down for the household, its WhatsApp phone unlinked, the
+  member's mailbox refusing the password, or mail to them refused. They end with `pnpm server`.
+  AI calls don't go through the fakes, so an AI outage can't be simulated.
+- **Snapshots**: save the database and `data-dev/` under a name, and go back to them in seconds.
+  `pnpm dev:seed` saves the fresh dataset as `seeded` and keeps the others.
 
 `localStorage["homy.dev-tools"] = "off"` hides the button. The code is in `apps/homy/src/dev` and
 `scripts/fakes/dev.mjs`; it is never in a built app. Its API opens a session as any member, so it
@@ -112,5 +120,7 @@ Changes made in the app are lost at the next seed. To keep something, add it to 
   `data/`, and e2e keeps `homy_e2e`.
 - `dev:seed` stops a running `pnpm server` itself (it records its pid in `data-dev/server.pid`),
   but refuses while another server holds the dev ports.
-- `data-dev/` is ignored by git, and `pnpm clean` leaves it alone.
+- `data-dev/` is ignored by git, and `pnpm clean` leaves it alone. So are the snapshots: files in
+  `data-dev-snapshots/`, databases named `homy_dev_snap_<name>`. Delete them from the Dev button,
+  which removes both. A snapshot from a newer version may not open on an older checkout.
 - Nothing in `dev/` is part of the server, the app or the Docker image.

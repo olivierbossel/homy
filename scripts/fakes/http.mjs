@@ -84,8 +84,9 @@ export function startHttp({
   const files = new Map();
 
   const queue = (token, update) => queued.set(token, [...(queued.get(token) ?? []), update]);
-  const linkBridge = (household) => {
-    bridge.linked.add(household);
+  const linkBridge = (household, linked = true) => {
+    if (linked) bridge.linked.add(household);
+    else bridge.linked.delete(household);
     onChange();
   };
 
@@ -151,6 +152,7 @@ export function startHttp({
       if (req.headers.authorization !== `Bearer ${bridgeSecret}`)
         return reply(401, { error: "unauthorized" });
       const [, household, send] = session;
+      if (dev?.failing("whatsapp", household)) return reply(503, { error: "down (simulated)" });
       if (send) {
         const message = await readJson(req);
         bridgeSent.push({ household, ...message });
@@ -180,6 +182,8 @@ export function startHttp({
     const [, token, method] = m;
     const body = await readJson(req);
     if (token.includes("bad")) return reply(401, { ok: false, description: "Unauthorized" });
+    if (dev?.failing("telegram", token))
+      return reply(503, { ok: false, description: "Service Unavailable (simulated)" });
     switch (method) {
       case "getMe":
         return reply(200, { ok: true, result: { id: 1, is_bot: true, username: botUsername } });
