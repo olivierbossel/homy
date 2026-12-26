@@ -15713,9 +15713,9 @@
           "on": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Capability"
+              "$ref": "#/components/schemas/PhotoTask"
             },
-            "description": "Photo capabilities turned on that look at each photo."
+            "description": "Photo tasks turned on that look at each photo."
           },
           "people": {
             "type": "integer",
@@ -16611,14 +16611,14 @@
         "type": "string",
         "description": "Something Homy does with AI. Each one is set separately.",
         "enum": [
-          "chat",
-          "embeddings",
-          "photo_search",
-          "photo_tags",
-          "photo_captions",
-          "photo_documents",
+          "photo_vision",
           "faces",
-          "document_text"
+          "photo_captions",
+          "document_text",
+          "document_reading",
+          "embeddings",
+          "sorting",
+          "chat"
         ]
       },
       "CapabilityInput": {
@@ -16641,6 +16641,13 @@
             ],
             "format": "uuid"
           },
+          "provider_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A model of the provider to use for this instead of its own."
+          },
           "source": {
             "$ref": "#/components/schemas/Source"
           }
@@ -16652,11 +16659,19 @@
           "capability",
           "source",
           "sources",
-          "ready"
+          "ready",
+          "server_ready"
         ],
         "properties": {
           "capability": {
             "$ref": "#/components/schemas/Capability"
+          },
+          "default_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The local model made for it, unless the admin deleted it."
           },
           "model_id": {
             "type": [
@@ -16671,9 +16686,30 @@
             ],
             "format": "uuid"
           },
+          "provider_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's model to use for this, when not its own."
+          },
           "ready": {
             "type": "boolean",
             "description": "The choice works now (provider set up, model downloaded)."
+          },
+          "recommended": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Recommended"
+              }
+            ]
+          },
+          "server_ready": {
+            "type": "boolean",
+            "description": "The operator's provider can do it."
           },
           "source": {
             "$ref": "#/components/schemas/Source"
@@ -25221,6 +25257,11 @@
             "description": "Describe each photo in a sentence.",
             "default": true
           },
+          "documents": {
+            "type": "boolean",
+            "description": "Tell documents and receipts apart from photos.",
+            "default": true
+          },
           "documents_to_inbox": {
             "type": "boolean",
             "description": "Phone photos of documents and receipts may go to the Inbox (each phone still chooses).",
@@ -25292,6 +25333,17 @@
             "description": "ffmpeg is installed: videos get a poster and play in every browser."
           }
         }
+      },
+      "PhotoTask": {
+        "type": "string",
+        "description": "One thing analysis does to a photo. A photo records what did each of them, so several can come\nfrom one setting (see [`Capability`]) and still be turned off apart in the Photos settings.",
+        "enum": [
+          "photo_search",
+          "photo_tags",
+          "photo_captions",
+          "photo_documents",
+          "faces"
+        ]
       },
       "PlaceCount": {
         "type": "object",
@@ -25642,6 +25694,25 @@
           "payload": {
             "type": "string",
             "description": "The text content of a Swiss QR-bill code."
+          }
+        }
+      },
+      "Recommended": {
+        "type": "object",
+        "description": "The online service Homy recommends for a capability.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ProviderKind"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model to use there; the provider's own when absent."
           }
         }
       },
@@ -26161,7 +26232,7 @@
       },
       "ServerDefault": {
         "type": "object",
-        "description": "The server's own provider, which \"server default\" uses.",
+        "description": "The provider the server's operator set up.",
         "required": [
           "provider",
           "model",

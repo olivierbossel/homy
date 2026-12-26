@@ -268,6 +268,17 @@ export async function admin(): Promise<string> {
   return reg.json.token;
 }
 
+/** Settings → AI: the choices of one use, by its name. */
+export const aiUse = (page: Page, name: string) => ({
+  place: (place: string) =>
+    page
+      .getByRole("radiogroup", { name, exact: true })
+      .or(page.getByRole("group", { name, exact: true }))
+      .getByRole("radio", { name: place, exact: true }),
+  model: page.getByRole("combobox", { name: `Model · ${name}`, exact: true }),
+  row: page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) }),
+});
+
 /** Register an Ollama provider at `url` (model "test") and use it for the assistant and search. */
 export async function useOllama(token: string, url: string): Promise<string> {
   const r = await api("POST", "/api/ai/providers", token, {
@@ -276,7 +287,7 @@ export async function useOllama(token: string, url: string): Promise<string> {
     model: "test",
   });
   expect(r.status, JSON.stringify(r.json)).toBe(201);
-  for (const capability of ["chat", "embeddings"]) {
+  for (const capability of ["chat", "document_reading", "sorting", "embeddings"]) {
     const c = await api("PUT", `/api/ai/capabilities/${capability}`, token, {
       source: "provider",
       provider_id: r.json.id,

@@ -428,7 +428,7 @@ async fn a_provider_tags_and_describes_photos_and_search_finds_them(db: PgPool) 
     )
     .await;
     assert_eq!(r.json["tags"], json!([]));
-    for cap in ["photo_tags", "photo_captions", "photo_documents"] {
+    for cap in ["photo_vision", "photo_captions"] {
         let r = send(
             &app,
             "PUT",
@@ -604,7 +604,7 @@ async fn a_phone_photo_of_a_receipt_goes_to_the_inbox(db: PgPool) {
     let r = send(
         &app,
         "PUT",
-        "/api/ai/capabilities/photo_documents",
+        "/api/ai/capabilities/photo_vision",
         Some(&owner),
         Some(json!({"source": "provider", "provider_id": provider})),
     )
@@ -716,7 +716,7 @@ async fn household_photo_settings_shape_analysis_and_views(db: PgPool) {
     )
     .await;
     let provider = r.json["id"].as_str().unwrap().to_string();
-    for cap in ["photo_tags", "photo_captions"] {
+    for cap in ["photo_vision", "photo_captions"] {
         let r = send(
             &app,
             "PUT",
@@ -1445,7 +1445,14 @@ async fn without_ai_documents_are_suggested_and_members_decide(db: PgPool) {
         let r = send(&app, "PUT", &path, Some(&owner), Some(body)).await;
         assert_eq!(r.status, 200, "{:?}", r.json);
     };
-    off("photo_documents").await;
+    let switch = async |on: bool| {
+        let path = "/api/photos/settings";
+        let mut s = send(&app, "GET", path, Some(&owner), None).await.json;
+        s["documents"] = json!(on);
+        let r = send(&app, "PUT", path, Some(&owner), Some(s)).await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    };
+    switch(false).await;
     assert!(suggested(&owner).await.is_empty());
     off("photo_captions").await;
     let d = details(&private).await;
@@ -1458,7 +1465,7 @@ async fn without_ai_documents_are_suggested_and_members_decide(db: PgPool) {
         send(&app, "GET", &path, Some(&owner), None).await
     };
     assert_eq!(ids(&search("q=geneva").await.json), vec![lake.clone()]);
-    off("photo_search").await;
+    off("photo_vision").await;
     assert_eq!(search("q=geneva").await.status, 400);
     assert_eq!(ids(&search("place=Geneva").await.json), vec![lake]);
 }

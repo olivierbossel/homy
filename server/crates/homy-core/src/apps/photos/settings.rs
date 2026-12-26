@@ -1,6 +1,6 @@
 //! Photos settings for the whole household, chosen by the owner and admins.
 
-use crate::ai::Capability;
+use super::analysis::PhotoTask;
 use crate::app_settings::{self, AppSettings};
 use crate::apps::AppId;
 use crate::{Error, Result};
@@ -57,6 +57,8 @@ pub struct PhotoSettings {
     pub people: bool,
     /// Tag things and animals.
     pub tags: bool,
+    /// Tell documents and receipts apart from photos.
+    pub documents: bool,
     /// Describe each photo in a sentence.
     pub descriptions: bool,
     /// Search photos by what they show.
@@ -84,6 +86,7 @@ impl Default for PhotoSettings {
             analysis: true,
             people: true,
             tags: true,
+            documents: true,
             descriptions: true,
             content_search: true,
             places: true,
@@ -117,16 +120,15 @@ impl AppSettings for PhotoSettings {
 }
 
 impl PhotoSettings {
-    /// Whether the household lets analysis use this capability.
-    pub fn allows(&self, cap: Capability) -> bool {
+    /// Whether the household lets analysis do this.
+    pub fn allows(&self, cap: PhotoTask) -> bool {
         self.analysis
             && match cap {
-                Capability::Faces => self.people,
-                Capability::PhotoTags => self.tags,
-                Capability::PhotoCaptions => self.descriptions,
-                Capability::PhotoSearch => self.content_search,
-                Capability::PhotoDocuments => true,
-                _ => true,
+                PhotoTask::Faces => self.people,
+                PhotoTask::PhotoTags => self.tags,
+                PhotoTask::PhotoCaptions => self.descriptions,
+                PhotoTask::PhotoSearch => self.content_search,
+                PhotoTask::PhotoDocuments => self.documents,
             }
     }
 }
@@ -140,8 +142,10 @@ pub async fn get(db: &PgPool, household_id: Uuid) -> Result<PhotoSettings> {
 pub async fn set(db: &PgPool, household_id: Uuid, new: PhotoSettings) -> Result<PhotoSettings> {
     let old = get(db, household_id).await?;
     app_settings::set_household(db, household_id, &new).await?;
-    let caps = super::analysis::CAPABILITIES;
-    if caps.iter().any(|&c| new.allows(c) && !old.allows(c)) {
+    if PhotoTask::ALL
+        .iter()
+        .any(|&c| new.allows(c) && !old.allows(c))
+    {
         super::analysis::backfill(db, household_id).await?;
     }
     if new.places != old.places {
@@ -225,15 +229,11 @@ mod tests {
             analysis: false,
             ..Default::default()
         };
-        assert!(analysis_caps().iter().all(|&c| !s.allows(c)));
+        assert!(PhotoTask::ALL.iter().all(|&c| !s.allows(c)));
         let s = PhotoSettings {
             people: false,
             ..Default::default()
         };
-        assert!(!s.allows(Capability::Faces) && s.allows(Capability::PhotoTags));
-    }
-
-    fn analysis_caps() -> [Capability; 5] {
-        super::super::analysis::CAPABILITIES
+        assert!(!s.allows(PhotoTask::Faces) && s.allows(PhotoTask::PhotoTags));
     }
 }

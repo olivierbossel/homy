@@ -1,15 +1,19 @@
 import {
-  AI_CAPABILITIES,
+  AI_CATEGORIES,
   type AiCapability,
+  type AiOption,
+  type AiPlace,
   type AiProviderKind,
   type AiSettings,
+  aiChoices,
   formatBytes,
   isLocalProvider,
   modelProgress,
-  modelServes,
   type PhotoSettings,
+  providerChoice,
   providerServes,
   type Schemas,
+  suggestsProvider,
   useAiSettings,
   useAnalyseLibrary,
   useAppEnabled,
@@ -30,6 +34,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -43,18 +48,20 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { errorMessage } from "@/lib/errors";
 import { Section } from "./settings-ui";
 
 type Provider = Schemas["AiProviderInfo"];
 type TestResult = Schemas["AiTestResult"];
+type CapabilityState = Schemas["CapabilityState"];
+
+/** A provider to add: which service to start from, and what it is wanted for. */
+type Adding = { kind?: AiProviderKind; wantedFor?: AiCapability };
 
 function useTestToast() {
   const { t } = useTranslation();
@@ -70,7 +77,8 @@ export function AiSettingsPanel() {
   const settings = useAiSettings();
   const canEdit = me?.role === "owner" || me?.role === "admin";
   const data = settings.data;
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<Adding | null>(null);
+  const [added, setAdded] = useState<(Adding & { id: string }) | null>(null);
 
   if (!data) {
     return (
@@ -79,26 +87,51 @@ export function AiSettingsPanel() {
       </Section>
     );
   }
+  const newProvider = data.providers.find((p) => p.id === added?.id);
   return (
     <div className="grid gap-4">
       <Section title={t("ai.uses")} hint={t("ai.usesHint")}>
-        <ul className="grid divide-y divide-border">
-          {AI_CAPABILITIES.map((c) => (
-            <CapabilityRow
-              key={c}
-              capability={c}
-              data={data}
-              canEdit={canEdit}
-              isAdmin={!!me?.is_admin}
-              onAddProvider={() => setAdding(true)}
-            />
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
+          {AI_CATEGORIES.map((category) => (
+            <section key={category.id} aria-label={t(`ai.categories.${category.id}`)}>
+              {category.uses.length > 1 && (
+                <h3 className="mb-4 font-medium">{t(`ai.categories.${category.id}`)}</h3>
+              )}
+              <ul className="grid grid-cols-[minmax(0,1fr)] divide-y divide-border">
+                {category.uses.map((c) => (
+                  <CapabilityRow
+                    key={c}
+                    capability={c}
+                    data={data}
+                    canEdit={canEdit}
+                    isAdmin={!!me?.is_admin}
+                    onAddProvider={(kind) => setAdding({ kind, wantedFor: c })}
+                  />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
         {!canEdit && <p className="mt-4 text-sm text-muted-foreground">{t("ai.adminOnly")}</p>}
       </Section>
       <PhotoAnalysis canEdit={canEdit} isOwner={me?.role === "owner"} />
-      <Providers data={data} canEdit={canEdit} />
-      {adding && <ProviderDialog provider={null} onClose={() => setAdding(false)} />}
+      <Providers data={data} canEdit={canEdit} onAdd={() => setAdding({})} />
+      {adding && (
+        <ProviderDialog
+          provider={null}
+          kind={adding.kind}
+          onClose={() => setAdding(null)}
+          onAdded={(id) => setAdded({ ...adding, id })}
+        />
+      )}
+      {newProvider && added && (
+        <UseForDialog
+          provider={newProvider}
+          data={data}
+          wantedFor={added.wantedFor}
+          onClose={() => setAdded(null)}
+        />
+      )}
     </div>
   );
 }
@@ -223,13 +256,29 @@ function kindLabel(t: (k: string) => string, k: AiProviderKind) {
 function photoSwitchOff(s: PhotoSettings, capability: AiCapability) {
   const switches: Partial<Record<AiCapability, boolean>> = {
     faces: s.people,
-    photo_tags: s.tags,
+    photo_vision: s.tags || s.content_search || s.documents,
     photo_captions: s.descriptions,
-    photo_search: s.content_search,
-    photo_documents: true,
   };
   const on = switches[capability];
   return on !== undefined && (!s.analysis || !on);
+}
+
+/** What an option is called: a model of this server with its state, or a service and its model. */
+function useOptionLabel() {
+  const { t, i18n } = useTranslation();
+  return (o: AiOption) => {
+    let label: string;
+    if (o.model) {
+      const { name, status, size } = o.model;
+      if (status === "ready") label = t("ai.onServer", { name });
+      else if (status === "downloading") label = t("ai.onItsWay", { name });
+      else label = t("ai.toDownload", { name, size: formatBytes(size, i18n.language) });
+    } else {
+      const { kind, name, model } = o.service as NonNullable<AiOption["service"]>;
+      label = `${name ?? kindLabel(t, kind)} · ${model}`;
+    }
+    return o.recommended ? t("ai.recommended", { name: label }) : label;
+  };
 }
 
 function CapabilityRow({
@@ -243,226 +292,291 @@ function CapabilityRow({
   data: AiSettings;
   canEdit: boolean;
   isAdmin: boolean;
-  onAddProvider: () => void;
+  onAddProvider: (kind: AiProviderKind) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const id = useId();
   const set = useSetAiCapability();
   const test = useTestAiCapability();
   const showTest = useTestToast();
-  const state = data.capabilities.find((c) => c.capability === capability);
+  const label = useOptionLabel();
   const photos = usePhotoSettings().data;
+  const state = data.capabilities.find((c) => c.capability === capability);
   if (!state) return null;
+  const { places, place, current, local, online } = aiChoices(data, state);
+  const use = t(`ai.capabilities.${capability}`);
   const offInPhotos = photos && photoSwitchOff(photos, capability);
 
-  const value =
-    state.source === "provider"
-      ? `provider:${state.provider_id}`
-      : state.source === "local"
-        ? `local:${state.model_id}`
-        : state.source;
-  const providers = state.sources.includes("provider")
-    ? data.providers.filter((p) => providerServes(p, capability))
-    : [];
-  const models = state.sources.includes("local")
-    ? data.local_models.filter((m) => modelServes(m.capabilities, capability))
-    : [];
-  const sd = data.server_default;
-  // Document search uses the default's search model, which a chat-only service (Claude) lacks.
-  const defaultModel = capability === "embeddings" ? sd.embed_model : sd.model;
-  const serverDefault =
-    sd.provider === "off"
-      ? t("ai.off")
-      : defaultModel
-        ? `${kindLabel(t, sd.provider)} · ${defaultModel}`
-        : t("ai.noSearchModel", { kind: kindLabel(t, sd.provider) });
-  // The server's default is always there: only the photo uses can lack an AI to choose.
-  const takesDefault = state.sources.includes("default");
-  const takesLocal = state.sources.includes("local");
-  const takesProvider = state.sources.includes("provider");
-  const atHome = providers.filter(isLocalProvider);
-  const online = providers.filter((p) => !isLocalProvider(p));
-  const here = models.filter((m) => m.status === "ready" || m.status === "downloading");
-  const needsAdmin = takesLocal && !isAdmin && models.length > 0 && here.length === 0;
-  const model = models.find((m) => m.id === state.model_id);
+  // A model that isn't here yet downloads when the installation admin picks it.
+  const usable = (o: AiOption) =>
+    isAdmin || o.key === current || !o.model || ["ready", "downloading"].includes(o.model.status);
+  const options = place === "local" ? local : place === "online" ? online : [];
+  const option = options.find((o) => o.key === current);
+  const model = option?.model;
   const waiting =
-    state.source === "local" && model && model.status !== "ready"
+    model && model.status !== "ready"
       ? `${
           model.status === "downloading"
             ? t("ai.modelDownloading", { name: model.name, percent: modelProgress(model) })
             : t("ai.modelMissing", { name: model.name })
         } ${state.sources.includes("simple") ? t("ai.simpleMeanwhile") : ""}`
       : null;
-  // With a local model doing the work, nothing is missing.
-  const needsProvider =
-    takesProvider && !takesDefault && providers.length === 0 && state.source !== "local";
-  const chosen = providers.find((p) => p.id === state.provider_id);
-  const sourceHint =
-    state.source === "simple"
+  const needsAdmin = local.length > 0 && !local.some(usable);
+  const serviceName =
+    option?.service?.name ?? (option?.service && kindLabel(t, option.service.kind));
+  const placeHint =
+    place === "simple"
       ? t(`ai.simpleHints.${capability}`)
-      : state.source === "provider" && !takesDefault && chosen && !isLocalProvider(chosen)
-        ? t("ai.sentOnline", { name: chosen.name })
-        : null;
-  const providerItem = (p: Provider) => (
-    <SelectItem key={p.id} value={`provider:${p.id}`}>
-      {p.name} · {capability === "embeddings" ? (p.embed_model ?? p.model) : p.model}
-    </SelectItem>
-  );
-  // A model that isn't here yet downloads when the installation admin picks it.
-  const modelLabel = (m: (typeof models)[number]) => {
-    if (m.status === "ready") return t("ai.onServer", { name: m.name });
-    if (m.status === "downloading") return t("ai.onItsWay", { name: m.name });
-    return t("ai.toDownload", { name: m.name, size: formatBytes(m.size, i18n.language) });
-  };
+      : place === "online"
+        ? t(`ai.sent.${capability}`, { name: serviceName })
+        : option?.service
+          ? t("ai.staysHome")
+          : null;
 
-  const choose = (v: string) => {
-    const [source, ref] = v.split(/:(.*)/s) as [Schemas["Source"], string | undefined];
+  const choose = (o: AiOption["choice"]) =>
     set.mutate(
-      {
-        capability,
-        source,
-        provider_id: source === "provider" ? ref : null,
-        model_id: source === "local" ? ref : null,
-      },
+      { capability, ...o },
       {
         onSuccess: () => toast.success(t("ai.saved")),
         onError: (e) => toast.error(errorMessage(e, t)),
       },
     );
+  const goTo = (to: AiPlace) => {
+    if (to === "simple" || to === "off") return choose({ source: to });
+    const best = (to === "local" ? local : online).find(usable);
+    if (best) return choose(best.choice);
+    onAddProvider(to === "local" ? "ollama" : (state.recommended?.kind ?? "claude"));
   };
 
   return (
-    <li className="grid gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[1fr_minmax(0,18rem)] sm:items-center">
+    <li className="grid grid-cols-[minmax(0,1fr)] gap-3 py-5 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <Label htmlFor={id} className="flex items-center gap-2 text-sm font-medium">
+        <p className="flex items-center gap-2 text-sm font-medium" id={id}>
           {capability === "faces" && (
             <ShieldCheck className="size-4 text-muted-foreground" aria-hidden />
           )}
-          {t(`ai.capabilities.${capability}`)}
-        </Label>
+          {use}
+        </p>
         <p className="mt-1 text-sm text-muted-foreground">
           {t(`ai.capabilityHints.${capability}`)}
         </p>
+      </div>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        value={place}
+        onValueChange={(v) => v && v !== place && goTo(v as AiPlace)}
+        disabled={!canEdit || set.isPending}
+        aria-labelledby={id}
+        className="w-full flex-wrap"
+      >
+        {places.map((p) => (
+          <ToggleGroupItem
+            key={p}
+            value={p}
+            className="h-11 rounded-full px-4"
+            disabled={p === "local" && p !== place && needsAdmin}
+          >
+            {t(`ai.places.${p}`)}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {option && (
+        <div className="flex max-w-md items-center gap-2">
+          {options.length > 1 ? (
+            <Select
+              value={option.key}
+              onValueChange={(key) => {
+                const o = options.find((x) => x.key === key);
+                if (o) choose(o.choice);
+              }}
+              disabled={!canEdit || set.isPending}
+            >
+              <SelectTrigger
+                aria-label={t("ai.modelFor", { use })}
+                className="h-11 w-full min-w-0 rounded-xl"
+              >
+                <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                  <StatusDot ready={state.ready} />
+                  <span className="min-w-0 flex-1 truncate text-left">
+                    <SelectValue />
+                  </span>
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((o) => (
+                  <SelectItem key={o.key} value={o.key} disabled={!usable(o)}>
+                    {label(o)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <p className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+              <StatusDot ready={state.ready} />
+              <span className="truncate">{label(option)}</span>
+            </p>
+          )}
+          {canEdit && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 shrink-0 rounded-full"
+              aria-label={`${t("ai.test")} · ${use}`}
+              disabled={test.isPending}
+              onClick={() =>
+                test.mutate(capability, {
+                  onSuccess: showTest,
+                  onError: (e) => toast.error(errorMessage(e, t)),
+                })
+              }
+            >
+              {test.isPending ? <Loader2 className="animate-spin" /> : <PlugZap />}
+            </Button>
+          )}
+        </div>
+      )}
+      <div className="grid gap-1 text-sm text-muted-foreground empty:hidden">
+        {waiting && (
+          <p className="tabular-nums" role="status">
+            {waiting}
+          </p>
+        )}
+        {placeHint && <p>{placeHint}</p>}
+        {capability === "photo_vision" && option && <p>{t("ai.aiDocuments")}</p>}
+        {needsAdmin && place !== "local" && (
+          <p>
+            {t("ai.noLocalModel")} {t("ai.noLocalModelMember")}
+          </p>
+        )}
+        {place !== "online" && state.recommended && (
+          <p>{t("ai.recommendedOnline", { name: kindLabel(t, state.recommended.kind) })}</p>
+        )}
         {offInPhotos && (
           <Link
             to="/household/$section"
             params={{ section: "photos" }}
-            className="mt-1 inline-block text-sm text-primary underline-offset-4 hover:underline"
+            className="justify-self-start text-primary underline-offset-4 hover:underline"
           >
             {t("photoSettings.offInPhotos")}
           </Link>
-        )}
-        {waiting && (
-          <p className="mt-1 text-sm text-muted-foreground tabular-nums" role="status">
-            {waiting}
-          </p>
-        )}
-        {sourceHint && <p className="mt-1 text-sm text-muted-foreground">{sourceHint}</p>}
-        {capability === "photo_documents" &&
-          (state.source === "local" || state.source === "provider") && (
-            <p className="mt-1 text-sm text-muted-foreground">{t("ai.aiDocuments")}</p>
-          )}
-        {needsAdmin && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("ai.noLocalModel")} {t("ai.noLocalModelMember")}
-          </p>
-        )}
-        {canEdit && needsProvider && (
-          <p className="mt-1 text-sm">
-            <button
-              type="button"
-              className="text-primary underline decoration-border underline-offset-4 hover:decoration-current"
-              onClick={onAddProvider}
-              aria-label={`${t("ai.addProvider")} · ${t(`ai.capabilities.${capability}`)}`}
-            >
-              {t("ai.addProvider")}
-            </button>
-          </p>
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <Select value={value} onValueChange={choose} disabled={!canEdit || set.isPending}>
-          <SelectTrigger id={id} className="h-11 w-full min-w-0 rounded-xl">
-            <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-              {state.source !== "off" && <StatusDot ready={state.ready} />}
-              <span className="min-w-0 flex-1 truncate text-left">
-                <SelectValue />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent>
-            {takesDefault && (
-              <SelectItem value="default">
-                {t("ai.serverDefaultValue", { value: serverDefault })}
-              </SelectItem>
-            )}
-            {state.sources.includes("simple") && (
-              <SelectGroup>
-                <SelectLabel>{t("ai.groups.simple")}</SelectLabel>
-                <SelectItem value="simple">{t("ai.simple")}</SelectItem>
-              </SelectGroup>
-            )}
-            {(takesLocal || atHome.length > 0) && (
-              <SelectGroup>
-                <SelectLabel>{t("ai.groups.local")}</SelectLabel>
-                {models.map((m) => (
-                  <SelectItem
-                    key={m.id}
-                    value={`local:${m.id}`}
-                    disabled={!isAdmin && !here.includes(m) && m.id !== state.model_id}
-                  >
-                    {modelLabel(m)}
-                  </SelectItem>
-                ))}
-                {atHome.map(providerItem)}
-                {models.length + atHome.length === 0 && (
-                  <SelectItem value="no-model" disabled>
-                    {t("ai.noneDownloaded")}
-                  </SelectItem>
-                )}
-              </SelectGroup>
-            )}
-            {takesProvider && (
-              <SelectGroup>
-                <SelectLabel>{t("ai.groups.online")}</SelectLabel>
-                {online.map(providerItem)}
-                {online.length === 0 && (
-                  <SelectItem value="no-service" disabled>
-                    {t("ai.noneAdded")}
-                  </SelectItem>
-                )}
-              </SelectGroup>
-            )}
-            <SelectSeparator />
-            <SelectItem value="off">{t("ai.off")}</SelectItem>
-          </SelectContent>
-        </Select>
-        {canEdit && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 shrink-0 rounded-full"
-            aria-label={`${t("ai.test")} · ${t(`ai.capabilities.${capability}`)}`}
-            disabled={state.source === "off" || state.source === "simple" || test.isPending}
-            onClick={() =>
-              test.mutate(capability, {
-                onSuccess: showTest,
-                onError: (e) => toast.error(errorMessage(e, t)),
-              })
-            }
-          >
-            {test.isPending ? <Loader2 className="animate-spin" /> : <PlugZap />}
-          </Button>
         )}
       </div>
     </li>
   );
 }
 
-function Providers({ data, canEdit }: { data: AiSettings; canEdit: boolean }) {
+/** After a provider is added: what it does from now on. Nothing changes until confirmed. */
+function UseForDialog({
+  provider,
+  data,
+  wantedFor,
+  onClose,
+}: {
+  provider: Provider;
+  data: AiSettings;
+  wantedFor?: AiCapability;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const [editing, setEditing] = useState<Provider | "new" | null>(null);
+  const id = useId();
+  const set = useSetAiCapability();
+  const label = useOptionLabel();
+  const [saving, setSaving] = useState(false);
+  const states = AI_CATEGORIES.flatMap((c) => c.uses)
+    .map((c) => data.capabilities.find((s) => s.capability === c))
+    .filter(
+      (s): s is CapabilityState =>
+        !!s && s.sources.includes("provider") && providerServes(provider, s.capability),
+    );
+  const [chosen, setChosen] = useState<AiCapability[]>(() =>
+    states
+      .filter((s) => s.capability === wantedFor || suggestsProvider(provider, s))
+      .map((s) => s.capability),
+  );
+  const now = (s: CapabilityState) => {
+    const c = aiChoices(data, s);
+    const option = [...c.local, ...c.online].find((o) => o.key === c.current);
+    return option ? label({ ...option, recommended: false }) : t(`ai.places.${c.place}`);
+  };
+  const apply = async () => {
+    setSaving(true);
+    try {
+      for (const s of states)
+        if (chosen.includes(s.capability))
+          await set.mutateAsync({ capability: s.capability, ...providerChoice(provider, s) });
+      toast.success(t("ai.saved"));
+      onClose();
+    } catch (e) {
+      toast.error(errorMessage(e, t));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t("ai.useFor.title", { name: provider.name })}</DialogTitle>
+          <DialogDescription>{t("ai.useFor.hint")}</DialogDescription>
+        </DialogHeader>
+        <ul className="-mx-2 grid max-h-[55dvh] gap-1 overflow-y-auto px-2 py-1">
+          {states.map((s) => (
+            <li key={s.capability} className="flex items-start gap-3 py-2">
+              <Checkbox
+                id={`${id}-${s.capability}`}
+                className="mt-0.5"
+                checked={chosen.includes(s.capability)}
+                aria-describedby={`${id}-${s.capability}-hint`}
+                onCheckedChange={(on) =>
+                  setChosen((c) =>
+                    on ? [...c, s.capability] : c.filter((x) => x !== s.capability),
+                  )
+                }
+              />
+              <div className="min-w-0">
+                <Label htmlFor={`${id}-${s.capability}`}>
+                  {t(`ai.capabilities.${s.capability}`)}
+                </Label>
+                <p id={`${id}-${s.capability}-hint`} className="mt-1 text-sm text-muted-foreground">
+                  {!isLocalProvider(provider) &&
+                    `${t(`ai.sent.${s.capability}`, { name: provider.name })} `}
+                  {t("ai.useFor.now", { value: now(s) })}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <DialogFooter>
+          <Button variant="ghost" className="rounded-full" onClick={onClose}>
+            {t("ai.useFor.later")}
+          </Button>
+          <Button
+            className="rounded-full px-6"
+            disabled={saving || chosen.length === 0}
+            onClick={apply}
+          >
+            {saving && <Loader2 className="animate-spin" />}
+            {t("ai.useFor.apply", { count: chosen.length })}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Providers({
+  data,
+  canEdit,
+  onAdd,
+}: {
+  data: AiSettings;
+  canEdit: boolean;
+  onAdd: () => void;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState<Provider | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
   const test = useTestAiProvider();
   const showTest = useTestToast();
@@ -471,15 +585,12 @@ function Providers({ data, canEdit }: { data: AiSettings; canEdit: boolean }) {
 
   return (
     <Section title={t("ai.providers")} hint={t("ai.providersHint")}>
-      <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <StatusDot ready={sd.ready} />
-        {t("ai.serverLine", {
-          value:
-            sd.provider === "off"
-              ? t("ai.off")
-              : `${kindLabel(t, sd.provider)} · ${sd.model} · ${sd.ready ? t("ai.ready") : t("ai.notReady")}`,
-        })}
-      </p>
+      {sd.ready && (
+        <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+          <StatusDot ready />
+          {t("ai.serverLine", { value: `${kindLabel(t, sd.provider)} · ${sd.model}` })}
+        </p>
+      )}
       {data.providers.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("ai.noProviders")}</p>
       ) : (
@@ -544,21 +655,12 @@ function Providers({ data, canEdit }: { data: AiSettings; canEdit: boolean }) {
         </ul>
       )}
       {canEdit && (
-        <Button
-          variant="outline"
-          className="mt-5 h-11 rounded-full px-5"
-          onClick={() => setEditing("new")}
-        >
+        <Button variant="outline" className="mt-5 h-11 rounded-full px-5" onClick={onAdd}>
           <Plus />
           {t("ai.addProvider")}
         </Button>
       )}
-      {editing && (
-        <ProviderDialog
-          provider={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      {editing && <ProviderDialog provider={editing} onClose={() => setEditing(null)} />}
       <Dialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
         <DialogContent>
           <DialogHeader>
@@ -601,11 +703,21 @@ const MODEL_PLACEHOLDER: Partial<Record<AiProviderKind, string>> = {
   compatible: "qwen3",
 };
 
-function ProviderDialog({ provider, onClose }: { provider: Provider | null; onClose: () => void }) {
+function ProviderDialog({
+  provider,
+  kind: startKind = "claude",
+  onClose,
+  onAdded,
+}: {
+  provider: Provider | null;
+  kind?: AiProviderKind;
+  onClose: () => void;
+  onAdded?: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const ids = useId();
   const save = useSaveAiProvider();
-  const [kind, setKind] = useState<AiProviderKind>(provider?.kind ?? "claude");
+  const [kind, setKind] = useState<AiProviderKind>(provider?.kind ?? startKind);
   const [name, setName] = useState(provider?.name ?? "");
   const [model, setModel] = useState(provider?.model ?? "");
   const [url, setUrl] = useState(provider?.base_url ?? "");
@@ -642,9 +754,10 @@ function ProviderDialog({ provider, onClose }: { provider: Provider | null; onCl
         ...(key ? { api_key: key } : {}),
       },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
           toast.success(t("ai.saved"));
           onClose();
+          if (!provider) onAdded?.(saved.id);
         },
         onError: (err) => toast.error(errorMessage(err, t)),
       },

@@ -2,8 +2,9 @@
 //! and people's names, with filters; and the views built from analysis: places, events (photos
 //! close in time) and near-duplicates. Everything is limited to what the member can see.
 
+use super::analysis::{self, PhotoTask};
 use super::{COLUMNS, Photo, PhotoPage, SELECT, vocabulary};
-use crate::ai::{self, AiDefaults, Capability, Choice};
+use crate::ai::{AiDefaults, Choice};
 use crate::error::{Error, Result};
 use crate::models::Models;
 use crate::spaces::{Scope, SpaceFilter, Viewer};
@@ -79,7 +80,8 @@ async fn describe(
     household_id: Uuid,
     q: &str,
 ) -> Result<Option<Described>> {
-    let Choice::Local(model) = ai::choice(db, household_id, d, m, Capability::PhotoSearch).await?
+    let Choice::Local(model) =
+        analysis::choice(db, household_id, d, m, PhotoTask::PhotoSearch).await?
     else {
         return Ok(None);
     };
@@ -122,7 +124,7 @@ pub async fn search(
             .map(|t| t.chars().take(200).collect::<String>());
     if text.is_some()
         && matches!(
-            ai::choice(db, v.household_id, d, m, Capability::PhotoSearch).await?,
+            analysis::choice(db, v.household_id, d, m, PhotoTask::PhotoSearch).await?,
             Choice::Off
         )
     {
@@ -243,9 +245,9 @@ pub async fn details(
             .await?;
     let simple_description = super::settings::get(db, v.household_id)
         .await?
-        .allows(Capability::PhotoCaptions)
+        .allows(PhotoTask::PhotoCaptions)
         && matches!(
-            ai::choice(db, v.household_id, d, m, Capability::PhotoCaptions).await?,
+            analysis::choice(db, v.household_id, d, m, PhotoTask::PhotoCaptions).await?,
             Choice::Simple
         );
     let suggest_document = super::documents::suggested(db, d, m, v.household_id, id).await?;

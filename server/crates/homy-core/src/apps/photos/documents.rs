@@ -1,8 +1,9 @@
 //! Photos that look like documents, found without AI (see [`homy_models::paper`]). It is a guess,
 //! so nothing moves by itself: members send each one to the Inbox, or keep it as a photo.
 
+use super::analysis::{self, PhotoTask};
 use super::{Photo, SELECT};
-use crate::ai::{self, AiDefaults, Capability, Choice};
+use crate::ai::{AiDefaults, Choice};
 use crate::error::Result;
 use crate::models::Models;
 use crate::spaces::{self, Viewer};
@@ -31,9 +32,9 @@ pub(super) async fn suggest(db: &PgPool, id: Uuid, found: bool) -> Result<()> {
 async fn on(db: &PgPool, d: &AiDefaults, m: &Models, household_id: Uuid) -> Result<bool> {
     let s = super::settings::get(db, household_id).await?;
     Ok(s.documents_to_inbox
-        && s.allows(Capability::PhotoDocuments)
+        && s.allows(PhotoTask::PhotoDocuments)
         && matches!(
-            ai::choice(db, household_id, d, m, Capability::PhotoDocuments).await?,
+            analysis::choice(db, household_id, d, m, PhotoTask::PhotoDocuments).await?,
             Choice::Simple
         ))
 }

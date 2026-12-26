@@ -1,4 +1,4 @@
-import { api, household, pngOf, signedIn, upload } from "./helpers";
+import { aiUse, api, household, pngOf, signedIn, upload } from "./helpers";
 import {
   addPhoto,
   analysed,
@@ -83,10 +83,11 @@ test("a provider describes photos; search finds them by what they show, in Frenc
     // The owner turns tags and captions on in Settings → AI; the photo already there is analysed.
     const page = await signedIn(browser, owner);
     await page.goto("/household/ai");
-    for (const name of ["Things and animals in photos", "Photo descriptions"]) {
-      await page.getByRole("combobox", { name }).click();
-      await page.getByRole("option", { name: /Ollama/ }).click();
-    }
+    const vision = aiUse(page, "Visual analysis");
+    await vision.model.click();
+    await page.getByRole("option", { name: /Ollama/ }).click();
+    await expect(vision.model).toContainText("Ollama");
+    await aiUse(page, "Photo descriptions").place("On this server").click();
     const analysis = page.locator("section", {
       has: page.getByRole("heading", { name: "Photo analysis" }),
     });

@@ -236,7 +236,7 @@ export function PhotosPage() {
   const photoSettings = usePhotoSettings().data;
   const papers = useDocumentSuggestions().data ?? [];
   const searchSource = useAiSettings().data?.capabilities.find(
-    (c) => c.capability === "photo_search",
+    (c) => c.capability === "photo_vision",
   )?.source;
   const [linkDone, setLinkDone] = useState<string | null>(null);
   useEffect(() => {

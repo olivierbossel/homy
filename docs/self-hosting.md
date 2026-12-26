@@ -86,10 +86,19 @@ version tags.
 
 ## AI
 
-Homy reads scanned bills, sorts transactions, searches documents and answers in the assistant.
-With Photos, it can also find faces, tag things and animals, spot documents among photos and search
-photos by description. Each of these is set separately in **Settings → AI**, by the household
-owner or an admin:
+Homy does what it can on its own server from the start. **Household settings → AI** lists what it does, and the
+household owner or an admin chooses where each is done: without AI, on this server, or online.
+
+| | Without AI | On this server | Recommended online |
+|---|---|---|---|
+| Visual analysis of photos | names, places, dates | TinyCLIP (default) | OpenAI |
+| Faces | – | InsightFace (default) | never online |
+| Photo descriptions | place, date, people (default) | Ollama | OpenAI |
+| Text in scans | text already in PDFs | PaddleOCR (default) | Claude |
+| Reading bills and documents | Swiss QR-bills (default) | Ollama | Claude |
+| Document search | words (default) | Ollama | OpenAI |
+| Sorting transactions | rules, known shops (default) | Ollama | Claude |
+| Assistant | – | Ollama | Claude |
 
 - **Providers**: add as many as you like.
   - **Claude (Anthropic)**: the best quality. Create an API key in the Anthropic Console.
@@ -103,8 +112,10 @@ owner or an admin:
     address (for example `http://localhost:1234/v1`), a model, and a key if it asks for one.
 
   Keys are encrypted with the server key (see Storage) and never shown again.
-- **Server default**: what `HOMY_AI_PROVIDER` sets for the whole server. The assistant and
-  document search use it until a household chooses otherwise.
+  After you add one, Homy asks what to use it for; nothing changes until you confirm.
+- **A provider for the whole server**: what `HOMY_AI_PROVIDER` and its key set up. Reading
+  documents, document search, sorting and the assistant use it until a household chooses otherwise.
+  Photos are not sent to it unless a household chooses so.
 - **Models on this server**: open models that run on the server's CPU with ONNX Runtime, so files
   read with them never leave it. At its first start the server downloads the ones households use
   by default, about 135 MB in `$HOMY_DATA_DIR/models`: TinyCLIP for photo search, tags and
@@ -115,11 +126,12 @@ owner or an admin:
   larger ones (CLIP, 606 MB; InsightFace buffalo_l, 191 MB) and deletes any of them in
   **Installation → Models**; a deleted default stays deleted. The InsightFace models are licensed
   for non-commercial use only: delete them if Homy serves a business.
-- **Reading documents** (Settings → AI → Text in scans): with PaddleOCR (the default), scans, photos of
+- **Text in scans**: with PaddleOCR (the default), scans, photos of
   paper and scanned PDFs are read on the server, so they are searchable with no provider at all;
-  the AI provider then only classifies them from their text. Scanned PDFs are turned into page
-  images with `pdftoppm` (poppler-utils, in the Docker image). Without a local model, the
-  provider reads the images itself, as before.
+  what reads bills and documents then only gets their text. Scanned PDFs are turned into page
+  images with `pdftoppm` (poppler-utils, in the Docker image). Set to an
+  online service, that service transcribes them; without AI, the provider that reads documents gets
+  the images itself.
 - **Searching documents**: each document's text is cut into passages of about 1,000 characters.
   Search matches words in all of them and, with an embeddings provider, their meaning, and shows
   the passage that matched. The assistant reads documents through the same passages and cites
@@ -134,7 +146,7 @@ owner or an admin:
 - **Places** need no AI: the server reads the GPS position of photos and videos and names the
   nearest town from a built-in list (GeoNames cities of 1,000 people or more, licensed
   CC BY 4.0, see `server/crates/homy-core/data/README.md`). No position is sent anywhere.
-- **Off**: Homy works without AI. You then fill in scanned items yourself.
+- **No AI at all**: choose "Without AI" or "Off" everywhere. You then fill in scanned items yourself.
 
 On a server without internet access, put the model files somewhere the server can read and point
 `HOMY_MODEL_CATALOG` to a catalog listing them (same format as

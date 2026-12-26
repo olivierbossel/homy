@@ -5887,8 +5887,8 @@ export interface components {
              * @description Faces found.
              */
             faces: number;
-            /** @description Photo capabilities turned on that look at each photo. */
-            on: components["schemas"]["Capability"][];
+            /** @description Photo tasks turned on that look at each photo. */
+            on: components["schemas"]["PhotoTask"][];
             /**
              * Format: int64
              * @description People recognised.
@@ -6304,21 +6304,30 @@ export interface components {
          * @description Something Homy does with AI. Each one is set separately.
          * @enum {string}
          */
-        Capability: "chat" | "embeddings" | "photo_search" | "photo_tags" | "photo_captions" | "photo_documents" | "faces" | "document_text";
+        Capability: "photo_vision" | "faces" | "photo_captions" | "document_text" | "document_reading" | "embeddings" | "sorting" | "chat";
         /** @description Choose what a capability uses. */
         CapabilityInput: {
             model_id?: string | null;
             /** Format: uuid */
             provider_id?: string | null;
+            /** @description A model of the provider to use for this instead of its own. */
+            provider_model?: string | null;
             source: components["schemas"]["Source"];
         };
         CapabilityState: {
             capability: components["schemas"]["Capability"];
+            /** @description The local model made for it, unless the admin deleted it. */
+            default_model?: string | null;
             model_id?: string | null;
             /** Format: uuid */
             provider_id?: string | null;
+            /** @description The provider's model to use for this, when not its own. */
+            provider_model?: string | null;
             /** @description The choice works now (provider set up, model downloaded). */
             ready: boolean;
+            recommended?: null | components["schemas"]["Recommended"];
+            /** @description The operator's provider can do it. */
+            server_ready: boolean;
             source: components["schemas"]["Source"];
             /** @description The sources it can use. */
             sources: components["schemas"]["Source"][];
@@ -9495,6 +9504,11 @@ export interface components {
              */
             descriptions: boolean;
             /**
+             * @description Tell documents and receipts apart from photos.
+             * @default true
+             */
+            documents: boolean;
+            /**
              * @description Phone photos of documents and receipts may go to the Inbox (each phone still chooses).
              * @default true
              */
@@ -9544,6 +9558,12 @@ export interface components {
             /** @description ffmpeg is installed: videos get a poster and play in every browser. */
             video: boolean;
         };
+        /**
+         * @description One thing analysis does to a photo. A photo records what did each of them, so several can come
+         *     from one setting (see [`Capability`]) and still be turned off apart in the Photos settings.
+         * @enum {string}
+         */
+        PhotoTask: "photo_search" | "photo_tags" | "photo_captions" | "photo_documents" | "faces";
         PlaceCount: {
             city: string;
             country: string;
@@ -9665,6 +9685,12 @@ export interface components {
         QrPayload: {
             /** @description The text content of a Swiss QR-bill code. */
             payload: string;
+        };
+        /** @description The online service Homy recommends for a capability. */
+        Recommended: {
+            kind: components["schemas"]["ProviderKind"];
+            /** @description The model to use there; the provider's own when absent. */
+            model?: string | null;
         };
         /** @description A regular payment a contract sets. */
         Recurring: {
@@ -9868,7 +9894,7 @@ export interface components {
             /** @description The messages added by this exchange, starting with the member's. */
             messages: components["schemas"]["AssistantMessage"][];
         };
-        /** @description The server's own provider, which "server default" uses. */
+        /** @description The provider the server's operator set up. */
         ServerDefault: {
             /** @description The model it embeds documents with, when it can. */
             embed_model?: string | null;

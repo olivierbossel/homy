@@ -10,17 +10,13 @@ export type AiSettings = Schemas["AiSettings"];
 export type AiProviderInput = Schemas["AiProviderInput"];
 export type LocalModel = Schemas["LocalModel"];
 
-/** Capabilities in the order Settings shows them. */
-export const AI_CAPABILITIES: AiCapability[] = [
-  "chat",
-  "embeddings",
-  "document_text",
-  "photo_search",
-  "photo_tags",
-  "photo_captions",
-  "photo_documents",
-  "faces",
+/** The AI settings by what they are about, in the order Settings shows them. */
+export const AI_CATEGORIES: { id: "photos" | "documents" | "assistant"; uses: AiCapability[] }[] = [
+  { id: "photos", uses: ["photo_vision", "faces", "photo_captions"] },
+  { id: "documents", uses: ["document_text", "document_reading", "embeddings", "sorting"] },
+  { id: "assistant", uses: ["chat"] },
 ];
+export const AI_CAPABILITIES: AiCapability[] = AI_CATEGORIES.flatMap((c) => c.uses);
 
 /** The household's providers, what each capability uses, and the models on this server. */
 export function useAiSettings() {
@@ -168,9 +164,7 @@ export function modelServes(
   capability: AiCapability,
 ): boolean {
   const need: Partial<Record<AiCapability, Schemas["ModelCapability"]>> = {
-    photo_search: "image_search",
-    photo_tags: "tags",
-    photo_documents: "documents",
+    photo_vision: "image_search",
     faces: "faces",
     document_text: "ocr",
   };
@@ -203,4 +197,134 @@ export function isLocalProvider(p: { kind: AiProviderKind; base_url?: string | n
   } catch {
     return false;
   }
+}
+
+/** Where a capability's work is done. `local` is this server, or a provider at home. */
+export type AiPlace = "simple" | "local" | "online" | "off";
+
+/** One thing a capability can use at home or online. */
+export type AiOption = {
+  /** Identifies it among the options. */
+  key: string;
+  choice: Omit<Schemas["CapabilityInput"], "source"> & { source: AiSource };
+  recommended: boolean;
+  /** A model of this server's catalog. */
+  model?: Schemas["LocalChoice"];
+  /** Who runs it, and with which model. */
+  service?: { kind: AiProviderKind; name: string | null; model: string };
+};
+
+export type AiChoices = {
+  /** The places it can be done at, even when nothing is set up there yet. */
+  places: AiPlace[];
+  place: AiPlace;
+  /** The option in use, when `place` is `local` or `online`. */
+  current: string | null;
+  local: AiOption[];
+  online: AiOption[];
+};
+
+/** What a provider would be used with for a capability: the recommended model where there is one. */
+export function providerChoice(
+  p: { id: string; kind: AiProviderKind },
+  state: Pick<Schemas["CapabilityState"], "recommended">,
+): AiOption["choice"] {
+  const r = state.recommended;
+  return {
+    source: "provider",
+    provider_id: p.id,
+    provider_model: r?.kind === p.kind ? (r.model ?? null) : null,
+  };
+}
+
+/** What a capability can use, by place, the recommended option first. */
+export function aiChoices(data: AiSettings, state: Schemas["CapabilityState"]): AiChoices {
+  const { capability, sources, recommended } = state;
+  const local: AiOption[] = [];
+  const online: AiOption[] = [];
+  const optionKey = (c: AiOption["choice"]) =>
+    [c.source, c.provider_id ?? c.model_id, c.provider_model].filter(Boolean).join(":");
+  const add = (list: AiOption[], o: Omit<AiOption, "key">) => {
+    const key = optionKey(o.choice);
+    if (!list.some((x) => x.key === key)) list.push({ ...o, key });
+  };
+
+  if (sources.includes("local"))
+    for (const model of data.local_models)
+      if (modelServes(model.capabilities, capability))
+        add(local, {
+          choice: { source: "local", model_id: model.id },
+          recommended: model.id === state.default_model,
+          model,
+        });
+
+  const sd = data.server_default;
+  const serverList = isLocalProvider({ kind: sd.provider }) ? local : online;
+  if (state.server_ready) {
+    const model = (capability === "embeddings" ? sd.embed_model : sd.model) ?? sd.model;
+    add(serverList, {
+      choice: { source: "default" },
+      recommended: false,
+      service: { kind: sd.provider, name: null, model },
+    });
+  }
+
+  if (sources.includes("provider"))
+    for (const p of data.providers) {
+      if (!providerServes(p, capability)) continue;
+      const list = isLocalProvider(p) ? local : online;
+      const own = (capability === "embeddings" ? p.embed_model : null) ?? p.model;
+      const best = recommended?.kind === p.kind;
+      const option = (model: string | null, good: boolean) =>
+        add(list, {
+          choice: { source: "provider", provider_id: p.id, provider_model: model },
+          recommended: good,
+          service: { kind: p.kind, name: p.name, model: model ?? own },
+        });
+      if (best && recommended.model) option(recommended.model, true);
+      if (!best || !recommended.model || recommended.model !== own)
+        option(null, best && !recommended.model);
+      if (state.provider_id === p.id) option(state.provider_model ?? null, false);
+    }
+
+  for (const list of [local, online])
+    list.sort((a, b) => Number(b.recommended) - Number(a.recommended));
+
+  const current = optionKey({
+    source: state.source,
+    provider_id: state.provider_id,
+    provider_model: state.provider_model,
+    model_id: state.model_id,
+  });
+  const place: AiPlace =
+    state.source === "simple" || state.source === "off"
+      ? state.source
+      : local.some((o) => o.key === current)
+        ? "local"
+        : "online";
+  const places: AiPlace[] = [];
+  if (sources.includes("simple")) places.push("simple");
+  if (sources.includes("local") || sources.includes("provider")) places.push("local");
+  if (sources.includes("provider")) places.push("online");
+  if (sources.includes("off")) places.push("off");
+  return {
+    places,
+    place,
+    current: place === "local" || place === "online" ? current : null,
+    local,
+    online,
+  };
+}
+
+/** Whether to suggest a provider just added for a capability: the recommended service for it, or
+ * one at home for words, which nothing on this server does yet. */
+export function suggestsProvider(
+  p: Schemas["AiProviderInfo"],
+  state: Schemas["CapabilityState"],
+): boolean {
+  if (state.recommended?.kind === p.kind) return true;
+  return (
+    isLocalProvider(p) &&
+    ["document_reading", "embeddings", "sorting", "chat"].includes(state.capability)
+  );
 }

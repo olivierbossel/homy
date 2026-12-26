@@ -42,19 +42,117 @@ const TAG_MAX: usize = 3;
 /// CLIP logit scale.
 const CLIP_SCALE: f32 = 100.0;
 
+/// One thing analysis does to a photo. A photo records what did each of them, so several can come
+/// from one setting (see [`Capability`]) and still be turned off apart in the Photos settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoTask {
+    /// An embedding, to search photos by description.
+    PhotoSearch,
+    /// Things and animals.
+    PhotoTags,
+    /// A sentence.
+    PhotoCaptions,
+    /// Telling documents and receipts apart from photos.
+    PhotoDocuments,
+    Faces,
+}
+
+impl PhotoTask {
+    pub const ALL: [PhotoTask; 5] = [
+        Self::PhotoSearch,
+        Self::PhotoTags,
+        Self::PhotoCaptions,
+        Self::PhotoDocuments,
+        Self::Faces,
+    ];
+
+    /// How a photo records it (`photos.analysis`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PhotoSearch => "photo_search",
+            Self::PhotoTags => "photo_tags",
+            Self::PhotoCaptions => "photo_captions",
+            Self::PhotoDocuments => "photo_documents",
+            Self::Faces => "faces",
+        }
+    }
+
+    /// The setting that says what does it.
+    pub fn capability(self) -> Capability {
+        match self {
+            Self::PhotoSearch | Self::PhotoTags | Self::PhotoDocuments => Capability::PhotoVision,
+            Self::PhotoCaptions => Capability::PhotoCaptions,
+            Self::Faces => Capability::Faces,
+        }
+    }
+
+    /// What a local model must be able to do for it.
+    fn local(self) -> Option<homy_models::Capability> {
+        match self {
+            Self::PhotoSearch => Some(homy_models::Capability::ImageSearch),
+            Self::PhotoTags => Some(homy_models::Capability::Tags),
+            Self::PhotoDocuments => Some(homy_models::Capability::Documents),
+            Self::Faces => Some(homy_models::Capability::Faces),
+            Self::PhotoCaptions => None,
+        }
+    }
+
+    /// Without AI: names, places and dates to search, and photos that look like paper. Things
+    /// and animals take a model.
+    fn simple(self) -> Choice {
+        match self {
+            Self::PhotoTags | Self::Faces => Choice::Off,
+            _ => Choice::Simple,
+        }
+    }
+}
+
 /// The capabilities photo analysis uses.
-pub const CAPABILITIES: [Capability; 5] = [
-    Capability::PhotoSearch,
-    Capability::PhotoTags,
+pub const CAPABILITIES: [Capability; 3] = [
+    Capability::PhotoVision,
     Capability::PhotoCaptions,
-    Capability::PhotoDocuments,
     Capability::Faces,
 ];
 
-/// What a household uses for each photo capability now.
+/// What does `task` for the household now.
+pub async fn choice(
+    db: &PgPool,
+    household_id: Uuid,
+    d: &AiDefaults,
+    m: &Models,
+    task: PhotoTask,
+) -> Result<Choice> {
+    let choice = ai::choice(db, household_id, d, m, task.capability()).await?;
+    Ok(match choice {
+        Choice::Simple => task.simple(),
+        // A model that does only part of it leaves the rest to the simple way.
+        Choice::Local(id) => {
+            let able = m
+                .catalog
+                .get(&id)
+                .is_some_and(|spec| task.local().is_some_and(|c| spec.can(c)));
+            if able {
+                Choice::Local(id)
+            } else {
+                task.simple()
+            }
+        }
+        // A service tags photos but can't index them: the model on this server still does.
+        Choice::Provider(_) if task == PhotoTask::PhotoSearch => {
+            match ai::default_ready(db, m, Capability::PhotoVision).await? {
+                Some(id) => Choice::Local(id),
+                None => Choice::Simple,
+            }
+        }
+        c => c,
+    })
+}
+
+/// What a household uses for each photo task now.
 #[derive(Clone)]
 pub struct Plan {
-    choices: Vec<(Capability, Choice)>,
+    choices: Vec<(PhotoTask, Choice)>,
 }
 
 /// Version of the simple document check: a better one looks at the library again.
@@ -62,10 +160,10 @@ const SIMPLE_DOCUMENTS: &str = "simple:1";
 
 /// What a photo records once `cap` is done with this choice; `None` when there is nothing to do
 /// to the photo: simple search and descriptions only use what is already known about it.
-fn signature(cap: Capability, c: &Choice) -> Option<String> {
+fn signature(cap: PhotoTask, c: &Choice) -> Option<String> {
     match c {
         Choice::Off => None,
-        Choice::Simple => (cap == Capability::PhotoDocuments).then(|| SIMPLE_DOCUMENTS.to_string()),
+        Choice::Simple => (cap == PhotoTask::PhotoDocuments).then(|| SIMPLE_DOCUMENTS.to_string()),
         Choice::Local(id) => Some(format!("local:{id}")),
         Choice::Provider(p) => Some(format!("provider:{}:{}", p.name(), p.model())),
     }
@@ -75,9 +173,9 @@ impl Plan {
     pub async fn of(db: &PgPool, household_id: Uuid, d: &AiDefaults, m: &Models) -> Result<Self> {
         let settings = super::settings::get(db, household_id).await?;
         let mut choices = Vec::new();
-        for cap in CAPABILITIES {
+        for cap in PhotoTask::ALL {
             let choice = if settings.allows(cap) {
-                ai::choice(db, household_id, d, m, cap).await?
+                choice(db, household_id, d, m, cap).await?
             } else {
                 Choice::Off
             };
@@ -86,7 +184,7 @@ impl Plan {
         Ok(Plan { choices })
     }
 
-    fn get(&self, cap: Capability) -> &Choice {
+    fn get(&self, cap: PhotoTask) -> &Choice {
         self.choices
             .iter()
             .find(|(c, _)| *c == cap)
@@ -225,7 +323,7 @@ async fn analyze_with(
         return Ok(());
     }
     let wanted = plan.signatures();
-    let todo: Vec<Capability> = CAPABILITIES
+    let todo: Vec<PhotoTask> = PhotoTask::ALL
         .into_iter()
         .filter(|c| {
             wanted
@@ -251,7 +349,7 @@ async fn analyze_with(
     };
 
     let mut clip: HashMap<String, Vec<f32>> = HashMap::new();
-    let mut provider_caps: Vec<Capability> = Vec::new();
+    let mut provider_caps: Vec<PhotoTask> = Vec::new();
     for &cap in &todo {
         let choice = plan.get(cap);
         let sig = wanted[cap.as_str()].clone();
@@ -269,7 +367,7 @@ async fn analyze_with(
             Choice::Local(model) => {
                 let Some(spec) = m.ready(model) else { continue };
                 let result = match cap {
-                    Capability::Faces => faces(db, m, spec, row.household_id, id, &img).await,
+                    PhotoTask::Faces => faces(db, m, spec, row.household_id, id, &img).await,
                     _ => local_clip(db, m, spec, cap, id, &img, &mut clip).await,
                 };
                 match result {
@@ -289,7 +387,7 @@ async fn analyze_with(
     }
     if !provider_caps.is_empty() {
         // One call per provider, for all it does.
-        let mut by_provider: Vec<(String, Vec<Capability>)> = Vec::new();
+        let mut by_provider: Vec<(String, Vec<PhotoTask>)> = Vec::new();
         for cap in provider_caps {
             let sig = wanted[cap.as_str()]
                 .as_str()
@@ -365,7 +463,7 @@ async fn local_clip(
     db: &PgPool,
     m: &Models,
     spec: &ModelSpec,
-    cap: Capability,
+    cap: PhotoTask,
     id: Uuid,
     img: &DynamicImage,
     cache: &mut HashMap<String, Vec<f32>>,
@@ -379,7 +477,7 @@ async fn local_clip(
         }
     };
     match cap {
-        Capability::PhotoSearch => {
+        PhotoTask::PhotoSearch => {
             sqlx::query("UPDATE photos SET embedding = $2, embed_model = $3 WHERE id = $1")
                 .bind(id)
                 .bind(Vector::from(image))
@@ -387,7 +485,7 @@ async fn local_clip(
                 .execute(db)
                 .await?;
         }
-        Capability::PhotoTags => {
+        PhotoTask::PhotoTags => {
             let texts: Vec<String> = TAGS.iter().map(|t| vocabulary::prompt(t.1)).collect();
             let text = prompts(m, spec, "tags", &texts).await?;
             let logits: Vec<f32> = text.iter().map(|t| vision::dot(&image, t)).collect();
@@ -402,7 +500,7 @@ async fn local_clip(
                 .collect();
             set_tags(db, id, &tags, "local").await?;
         }
-        Capability::PhotoDocuments => {
+        PhotoTask::PhotoDocuments => {
             let texts: Vec<String> = DOCUMENT_PROMPTS.iter().map(|d| d.1.to_string()).collect();
             let text = prompts(m, spec, "documents", &texts).await?;
             let logits: Vec<f32> = text.iter().map(|t| vision::dot(&image, t)).collect();
@@ -690,7 +788,7 @@ async fn describe(
     row: &Row,
     id: Uuid,
     img: &DynamicImage,
-    caps: &[Capability],
+    caps: &[PhotoTask],
 ) -> Result<()> {
     let language = match row.created_by {
         Some(u) => crate::members::preferences(db, u).await?.language,
@@ -715,7 +813,7 @@ async fn describe(
     };
     let mut properties = Map::new();
     let mut asks = Vec::new();
-    if caps.contains(&Capability::PhotoTags) {
+    if caps.contains(&PhotoTask::PhotoTags) {
         let labels: Vec<&str> = TAGS.iter().map(|t| t.0).collect();
         properties.insert(
             "tags".into(),
@@ -723,11 +821,11 @@ async fn describe(
         );
         asks.push("tags: up to five labels from the list for things and animals clearly visible");
     }
-    if caps.contains(&Capability::PhotoCaptions) {
+    if caps.contains(&PhotoTask::PhotoCaptions) {
         properties.insert("caption".into(), json!({ "type": "string" }));
         asks.push("caption: one short sentence that describes the photo");
     }
-    if caps.contains(&Capability::PhotoDocuments) {
+    if caps.contains(&PhotoTask::PhotoDocuments) {
         properties.insert(
             "document".into(),
             json!({ "type": "string", "enum": ["none", "document", "receipt", "screenshot"] }),
@@ -756,7 +854,7 @@ async fn describe(
     let out = p.extract(&req).await.map_err(ai::ai_error)?;
     ai::record(db, row.household_id, None, UsageKind::Photos, 1, out.usage).await?;
     let v = out.value;
-    if caps.contains(&Capability::PhotoTags) {
+    if caps.contains(&PhotoTask::PhotoTags) {
         let tags: Vec<(&str, f32)> = v["tags"]
             .as_array()
             .into_iter()
@@ -767,7 +865,7 @@ async fn describe(
             .collect();
         set_tags(db, id, &tags, "provider").await?;
     }
-    if caps.contains(&Capability::PhotoCaptions) {
+    if caps.contains(&PhotoTask::PhotoCaptions) {
         let caption = v["caption"]
             .as_str()
             .map(|c| c.trim().chars().take(300).collect::<String>())
@@ -778,7 +876,7 @@ async fn describe(
             .execute(db)
             .await?;
     }
-    if caps.contains(&Capability::PhotoDocuments) {
+    if caps.contains(&PhotoTask::PhotoDocuments) {
         let kind = match v["document"].as_str() {
             Some(k @ ("document" | "receipt" | "screenshot")) => Some(k),
             _ => None,
@@ -791,8 +889,8 @@ async fn describe(
 /// How far analysis of a household's library has come.
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 pub struct AnalysisStatus {
-    /// Photo capabilities turned on that look at each photo.
-    pub on: Vec<Capability>,
+    /// Photo tasks turned on that look at each photo.
+    pub on: Vec<PhotoTask>,
     /// Photos in the library, including those still being processed.
     pub total: i64,
     /// Photos analysed with the current choices.
@@ -805,7 +903,7 @@ pub struct AnalysisStatus {
 
 pub async fn status(db: &PgPool, d: &AiDefaults, m: &Models, v: &Viewer) -> Result<AnalysisStatus> {
     let plan = Plan::of(db, v.household_id, d, m).await?;
-    let on: Vec<Capability> = plan
+    let on: Vec<PhotoTask> = plan
         .choices
         .iter()
         .filter(|(cap, c)| signature(*cap, c).is_some())

@@ -582,6 +582,29 @@ impl Reader<'_> {
             _ => None,
         };
 
+        let mut provider = None;
+        if opts.classify {
+            provider = ai::provider_if_ready(
+                self.db,
+                self.household_id,
+                self.defaults,
+                Capability::DocumentReading,
+            )
+            .await?;
+        }
+        // A service reads scans when the household chose one, unless the same one reads the file
+        // below anyway.
+        let ocr_service = match &text_choice {
+            Choice::Provider(p)
+                if !provider
+                    .as_ref()
+                    .is_some_and(|r| r.name() == p.name() && r.model() == p.model()) =>
+            {
+                Some(p.clone())
+            }
+            _ => None,
+        };
+
         // The text: the PDF's layer, text files as they are, OCR for images and scanned PDFs.
         let mut reading = Reading::default();
         if pdf {
@@ -623,6 +646,23 @@ impl Reader<'_> {
         {
             reading.pages = vec![t];
         }
+        if let Some(p) = ocr_service
+            && (image || pdf)
+            && chars(&reading.pages) < MIN_TEXT
+        {
+            match self
+                .transcribe(p.as_ref(), &f, pdf, provider.is_none())
+                .await
+            {
+                Ok(Ok(pages)) if chars(&pages) > chars(&reading.pages) => reading.pages = pages,
+                Ok(Ok(_)) => {}
+                Ok(Err(note)) => reading.note = Some(note),
+                Err(e) if qr.is_some() => {
+                    tracing::warn!("text not read, using the QR-bill only: {e}");
+                }
+                Err(e) => return Err(e),
+            }
+        }
         for p in &mut reading.pages {
             *p = truncate(p.trim(), MAX_TEXT).to_string();
         }
@@ -631,8 +671,6 @@ impl Reader<'_> {
         // household turned reading files with AI off).
         let mut x: Option<Extraction> = None;
         if opts.classify {
-            let mut provider =
-                ai::provider_if_ready(self.db, self.household_id, self.defaults).await?;
             if provider.is_some()
                 && let Some(b) = ai::blocked(
                     self.db,
@@ -702,6 +740,75 @@ impl Reader<'_> {
         }
         reading.extraction = x;
         Ok(reading)
+    }
+
+    /// The text of a scan or a photo of paper, page by page, from the service the household chose
+    /// for it. `counts`: nothing else counts this file against the member's monthly limit.
+    async fn transcribe(
+        &self,
+        provider: &dyn homy_ai::AiProvider,
+        f: &FileContent,
+        pdf: bool,
+        counts: bool,
+    ) -> Result<std::result::Result<Vec<String>, String>> {
+        if let Some(b) = ai::blocked(
+            self.db,
+            self.household_id,
+            self.uploader,
+            ai::UsageKind::Scan,
+        )
+        .await?
+        {
+            return Ok(Err(b.message()));
+        }
+        let mut images = Vec::new();
+        if pdf {
+            let bytes = f.bytes.clone();
+            images = tokio::task::spawn_blocking(move || render_pdf(&bytes, MAX_OCR_PAGES))
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|png| Attachment::new(png, "image/png"))
+                .collect();
+        }
+        if images.is_empty() {
+            images.push(Attachment::new(f.bytes.to_vec(), f.mime.clone()));
+        }
+        let mut pages = Vec::new();
+        let mut usage = homy_ai::Usage::default();
+        for image in images {
+            let request = ExtractRequest {
+                system: "You transcribe scanned pages and photos of paper exactly.".into(),
+                instructions: "Transcribe all the text into `text`, in reading order, in its own \
+                               language. Add nothing. Leave it empty when there is none."
+                    .into(),
+                schema: json!({
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["text"],
+                    "properties": { "text": { "type": "string" } },
+                }),
+                attachments: vec![image],
+            };
+            match provider.extract(&request).await {
+                Ok(out) => {
+                    usage += out.usage;
+                    pages.push(out.value["text"].as_str().unwrap_or_default().to_string());
+                }
+                Err(homy_ai::AiError::Unsupported(m)) => return Ok(Err(m)),
+                Err(e) => return Err(ai::ai_error(e)),
+            }
+        }
+        ai::record(
+            self.db,
+            self.household_id,
+            self.uploader,
+            ai::UsageKind::Scan,
+            counts.into(),
+            usage,
+        )
+        .await?;
+        Ok(Ok(pages))
     }
 
     /// Tags to reuse (when the household wants them reused), members and folders.

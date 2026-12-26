@@ -486,7 +486,13 @@ pub async fn read_pdf(
     };
     let mut currency = None;
     let mut bank = None;
-    let mut provider = ai::provider_if_ready(db, ctx.household_id, ai_defaults).await?;
+    let mut provider = ai::provider_if_ready(
+        db,
+        ctx.household_id,
+        ai_defaults,
+        ai::Capability::DocumentReading,
+    )
+    .await?;
     if provider.is_some()
         && ai::blocked(db, ctx.household_id, Some(ctx.user_id), ai::UsageKind::Scan)
             .await?

@@ -285,7 +285,9 @@ async fn catch_up(db: &PgPool, m: &Models, spec: &ModelSpec) -> Result<()> {
         .fetch_all(db)
         .await?;
     for h in households {
-        let (mut photos, mut scans) = (false, false);
+        // The default for photos also searches them when a service does the rest.
+        let mut photos = is_default(m, spec, homy_models::Capability::ImageSearch);
+        let mut scans = false;
         for cap in Capability::ALL {
             if ai::local_model(db, h, m, cap).await?.as_deref() == Some(&spec.id) {
                 photos |= crate::photos::analysis::CAPABILITIES.contains(&cap);

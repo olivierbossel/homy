@@ -164,7 +164,7 @@ pub async fn use_ollama(app: &Router, token: &str, url: &str) -> String {
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
     let id = r.json["id"].as_str().unwrap().to_string();
-    for cap in ["chat", "embeddings"] {
+    for cap in ["chat", "document_reading", "sorting", "embeddings"] {
         let r = send(
             app,
             "PUT",
@@ -181,13 +181,18 @@ pub async fn use_ollama(app: &Router, token: &str, url: &str) -> String {
 /// Turn chat and embeddings off for the household.
 #[allow(dead_code)]
 pub async fn ai_off(app: &Router, token: &str) {
-    for cap in ["chat", "embeddings"] {
+    for (cap, source) in [
+        ("chat", "off"),
+        ("document_reading", "simple"),
+        ("sorting", "simple"),
+        ("embeddings", "simple"),
+    ] {
         let r = send(
             app,
             "PUT",
             &format!("/api/ai/capabilities/{cap}"),
             Some(token),
-            Some(serde_json::json!({"source": "off"})),
+            Some(serde_json::json!({"source": source})),
         )
         .await;
         assert_eq!(r.status, 200, "{:?}", r.json);

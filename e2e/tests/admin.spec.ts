@@ -1,4 +1,4 @@
-import { ADMIN_EMAIL, API_URL, admin, api, household, PASSWORD, signedIn } from "./helpers";
+import { ADMIN_EMAIL, API_URL, admin, aiUse, api, household, PASSWORD, signedIn } from "./helpers";
 import { expect, test } from "./test";
 
 // Runs in its own project, after every other test: these settings are global.
@@ -139,17 +139,14 @@ test("the admin downloads a model, a household uses it, and deleting it goes bac
   await row.getByRole("button", { name: "Test" }).click();
   await expect(page.getByText(/Tiny CLIP ran in \d+ ms/)).toBeVisible();
 
-  // The admin's own household picks it for photo search.
+  // The admin's own household picks it for photos.
   await page.goto("/household/ai");
-  const search = page.getByRole("combobox", { name: "Photo search" });
-  await search.click();
+  const vision = aiUse(page, "Visual analysis").model;
+  await vision.click();
   await page.getByRole("option", { name: "Tiny CLIP · on this server" }).click();
-  await expect(search).toContainText("Tiny CLIP · on this server");
+  await expect(vision).toContainText("Tiny CLIP · on this server");
   // It can't find faces.
-  await page.getByRole("combobox", { name: "Faces" }).click();
-  await expect(page.getByRole("option", { name: "Off" })).toBeVisible();
-  await expect(page.getByRole("option", { name: /Tiny CLIP/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(aiUse(page, "Faces").row).not.toContainText("Tiny CLIP");
 
   await page.goto("/admin");
   await page.getByRole("tab", { name: "Models" }).click();
@@ -161,17 +158,17 @@ test("the admin downloads a model, a household uses it, and deleting it goes bac
   await expect(row.getByRole("button", { name: "Download" })).toBeVisible();
 
   await page.goto("/household/ai");
-  await expect(page.getByRole("combobox", { name: "Photo search" })).toContainText("Simple");
+  await expect(vision).toContainText("Tiny tags · on this server · recommended");
 
   // Picking a model that isn't on the server downloads it, here with the keyboard.
-  await search.focus();
+  await vision.focus();
   await page.keyboard.press("Enter");
   const option = page.getByRole("option", { name: /^Tiny CLIP · .* to download$/ });
   await expect(option).toBeVisible();
   for (let i = 0; i < 5 && !(await option.evaluate((el) => el === document.activeElement)); i++)
     await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(search).toContainText("Tiny CLIP · on this server");
+  await expect(vision).toContainText("Tiny CLIP · on this server");
   await api("DELETE", "/api/instance/models/tiny-clip", adminToken);
 });
 

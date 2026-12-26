@@ -1,4 +1,4 @@
-import { fakeOllama, household, signedIn, useOllama } from "./helpers";
+import { aiUse, fakeOllama, household, signedIn, useOllama } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** Ask Homy from the floating bar and the ⌘K palette (desktop). */
@@ -26,22 +26,18 @@ test("without an AI provider the assistant says so and leads to Household settin
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/\/household\/ai$/);
 
-  // Household settings → AI: the assistant uses the server default (off here); the owner can add
-  // a provider.
+  // Household settings → AI: the assistant has no service yet; the owner can add one.
   await expect(
     page
       .getByRole("navigation", { name: "Household settings" })
       .getByRole("link", { name: "AI", exact: true }),
   ).toHaveAttribute("data-status", "active");
-  await expect(page.getByText("Server default: Off")).toBeVisible();
-  const chat = page.getByRole("combobox", { name: "Assistant and reading" });
-  await expect(chat).toBeEnabled();
-  await chat.click();
-  await expect(page.getByRole("option", { name: "Server default · Off" })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Off", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Add a provider", exact: true }).click();
+  const chat = aiUse(page, "Assistant");
+  await expect(chat.place("Off")).toBeChecked();
+  await expect(chat.row).toContainText("Recommended online: Claude (Anthropic)");
+  await chat.place("Online").click();
   const dialog = page.getByRole("dialog", { name: "Add a provider", exact: true });
+  await expect(dialog.getByRole("combobox", { name: "Service" })).toContainText("Claude");
   await dialog.getByRole("combobox", { name: "Service" }).click();
   for (const name of [
     "Claude (Anthropic)",

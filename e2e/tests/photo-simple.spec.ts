@@ -1,4 +1,4 @@
-import { api, household, type Member, pngOf, signedIn, upload } from "./helpers";
+import { aiUse, api, household, type Member, pngOf, signedIn, upload } from "./helpers";
 import { addPhoto, analysed, BLUE, openPhotos } from "./photo-helpers";
 import { expect, type Locator, type Page, test } from "./test";
 
@@ -78,49 +78,47 @@ test("without AI, photos that look like documents wait for the member's choice",
   await expect(page.getByRole("tab", { name: /Documents/ })).toHaveCount(0);
 });
 
-test("photo uses start with the local model made for them, else simple; the owner turns them off", async ({
+test("photos start with the local model made for them; the owner turns them off", async ({
   browser,
 }) => {
   const { owner } = await household();
   await addPhoto(owner, "lake.png", BLUE);
   const page = await signedIn(browser, owner);
+  // Other tests download the models for faces on the same server: here none has been.
+  await page.route("**/api/ai/settings", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const m of json.local_models) if (m.capabilities.includes("faces")) m.status = "available";
+    await route.fulfill({ response, json });
+  });
   await page.goto("/household/ai");
-  const use = (name: string) => page.getByRole("combobox", { name, exact: true });
-  for (const name of ["Photo search", "Photo descriptions", "Documents among photos"])
-    await expect(use(name)).toContainText("Simple");
-  // The server downloaded the default model for tags by itself when it started.
-  await expect(use("Things and animals in photos")).toContainText("Tiny tags · on this server");
+  const vision = aiUse(page, "Visual analysis");
+  // The server downloaded the default model by itself when it started.
+  await expect(vision.place("On this server")).toBeChecked();
+  await expect(vision.model).toContainText("Tiny tags · on this server · recommended");
   // No default for faces here: the owner can't download one, the installation admin can.
-  await expect(use("Faces")).toContainText("Off");
-  await use("Faces").click();
-  const tiny = page.getByRole("option", { name: /^Tiny faces/ });
-  await expect(tiny).toContainText(/to download$/);
-  await expect(tiny).toHaveAttribute("aria-disabled", "true");
-  await page.keyboard.press("Escape");
+  const faces = aiUse(page, "Faces");
+  await expect(faces.place("Off")).toBeChecked();
+  await expect(faces.place("On this server")).toBeDisabled();
+  await expect(faces.row).toContainText("The installation admin can download one.");
 
-  // The choices, by kind; what isn't there yet says so.
-  await use("Photo descriptions").click();
-  await expect(page.getByRole("group", { name: "Without AI" })).toBeVisible();
-  await expect(
-    page.getByRole("group", { name: "Online services" }).getByRole("option"),
-  ).toHaveAttribute("aria-disabled", "true");
-  await page.keyboard.press("Escape");
-  const row = page.getByRole("listitem").filter({ has: use("Photo descriptions") });
-  await row.getByRole("button", { name: "Add a provider" }).click();
+  // Descriptions work without AI; anywhere else takes a service first.
+  const captions = aiUse(page, "Photo descriptions");
+  await expect(captions.place("Without AI")).toBeChecked();
+  await captions.place("Online").click();
   await expect(page.getByRole("dialog", { name: "Add a provider" })).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(captions.place("Without AI")).toBeChecked();
 
   // Off, with the keyboard: no search field any more.
   await openPhotos(page);
   await expect(page.getByRole("searchbox", { name: "Search photos" })).toBeVisible();
   await page.goto("/household/ai");
-  await use("Photo search").focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("option", { name: "Simple" })).toBeFocused();
+  await vision.place("On this server").focus();
   await page.keyboard.press("End");
-  await expect(page.getByRole("option", { name: "Off" })).toBeFocused();
+  await expect(vision.place("Off")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(use("Photo search")).toContainText("Off");
+  await expect(vision.place("Off")).toBeChecked();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await openPhotos(page);
   await expect(page.getByRole("tab", { name: "Photos" })).toBeVisible();

@@ -3,9 +3,9 @@
     {
       "id": "tiny-tags",
       "name": "Tiny tags",
-      "description": "The default for tags in end-to-end tests: the server downloads it when it starts.",
-      "capabilities": ["tags"],
-      "default_for": ["tags"],
+      "description": "The default for photos in end-to-end tests: the server downloads it when it starts.",
+      "capabilities": ["image_search", "tags"],
+      "default_for": ["image_search", "tags"],
       "license": "MIT",
       "license_url": "https://opensource.org/license/mit",
       "commercial_use": true,

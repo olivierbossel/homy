@@ -76,7 +76,15 @@ export function PhotoSettingsPanel() {
           checked={s.tags}
           disabled={!canEdit || off}
           onChange={(v) => set("tags", v)}
-          note={<ModelNote capability="photo_tags" />}
+          note={<ModelNote capability="photo_vision" />}
+        />
+        <Toggle
+          label={t("photoSettings.documentsFound")}
+          hint={t("photoSettings.documentsFoundHint")}
+          checked={s.documents}
+          disabled={!canEdit || off}
+          onChange={(v) => set("documents", v)}
+          note={<ModelNote capability="photo_vision" />}
         />
         <Toggle
           label={t("photoSettings.descriptions")}
@@ -92,7 +100,7 @@ export function PhotoSettingsPanel() {
           checked={s.content_search}
           disabled={!canEdit || off}
           onChange={(v) => set("content_search", v)}
-          note={<ModelNote capability="photo_search" />}
+          note={<ModelNote capability="photo_vision" />}
         />
       </Group>
 

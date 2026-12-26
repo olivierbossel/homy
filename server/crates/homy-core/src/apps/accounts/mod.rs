@@ -1309,7 +1309,9 @@ clean merchant or counterparty name without card numbers, dates or city codes.";
 /// Categorise uncategorised transactions with the household's AI provider.
 /// Returns how many were categorised; 0 when AI is not set up.
 pub async fn categorize(db: &PgPool, defaults: &AiDefaults, household_id: Uuid) -> Result<u64> {
-    let Some(provider) = ai::provider_if_ready(db, household_id, defaults).await? else {
+    let Some(provider) =
+        ai::provider_if_ready(db, household_id, defaults, ai::Capability::Sorting).await?
+    else {
         return Ok(0);
     };
     let categories: Vec<Category> = list_categories(db, household_id)

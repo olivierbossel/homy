@@ -779,7 +779,7 @@ pub async fn send(
         return Err(Error::validation("message is too long"));
     }
     let tz = calendar::parse_tz(input.tz.as_deref().unwrap_or("UTC"))?;
-    let provider = ai::provider_if_ready(db, household_id, defaults)
+    let provider = ai::provider_if_ready(db, household_id, defaults, ai::Capability::Chat)
         .await?
         .ok_or_else(|| {
             Error::Conflict(
