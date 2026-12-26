@@ -94,6 +94,8 @@ Until the household chooses, a capability SHALL use the first of these that can 
 2. the server's default local model for it, except for duplicates and blurry photos
 3. the simple way, or off for the assistant
 
+Photos, scans and voices SHALL NOT go to the operator's provider unless the household chooses it.
+
 While a local model is not downloaded, the third SHALL stand in. A capability whose provider or
 model is removed SHALL go back to its default. A household's own choice, off included, SHALL always
 win.
@@ -122,6 +124,10 @@ win.
 #### Scenario: Deleting a model
 - **WHEN** the default model photos use is deleted from the server
 - **THEN** photo search goes back to simple
+
+#### Scenario: Speaking out of the box
+- **WHEN** a household that chose nothing speaks to the assistant once the default models are here
+- **THEN** the server writes it down itself, even when the operator set up OpenAI
 
 ### Requirement: AI connectivity tests
 Admins SHALL be able to test a provider, and what a capability uses now, with a short request (or a
@@ -182,11 +188,12 @@ and the assistant. Nothing SHALL change until the admin confirms.
 ### Requirement: What each AI capability accepts
 Each AI capability SHALL accept only the sources it can use. Faces SHALL accept only simple,
 local models or off; duplicates and blurry photos only simple or local models. Search, reading,
-sorting, and duplicates and blurry photos SHALL NOT accept off, since their way without AI is always
-there; the assistant SHALL accept off but not simple. The operator's provider SHALL be
+sorting, voice, and duplicates and blurry photos SHALL NOT accept off, since their way without AI is
+always there; the assistant SHALL accept off but not simple. The operator's provider SHALL be
 accepted only when it is set up and can do it. A local model SHALL serve a capability only when it
-is able to; for `document_text`, that is an OCR model, and
-for `embeddings` a text model.
+is able to; for `document_text`, that is an OCR model, for `embeddings` a text model, and for `voice`
+a speech model. Voice SHALL accept only OpenAI and compatible servers as providers, and use their
+speech model unless another is chosen.
 
 #### Scenario: Faces stay on the server
 - **WHEN** an admin sets faces to a provider
@@ -206,4 +213,8 @@ for `embeddings` a text model.
 
 #### Scenario: No operator's provider
 - **WHEN** the server has no provider set up and an admin sets the assistant to it
+- **THEN** the request is rejected with 400
+
+#### Scenario: Voice needs a service that listens
+- **WHEN** an admin sets voice to Claude or Ollama
 - **THEN** the request is rejected with 400
