@@ -47,10 +47,11 @@ test("the owner adds a provider, uses it for the assistant, then removes it", as
     // What it does from now on: words by itself, photos only when ticked. Nothing changes before.
     const uses = page.getByRole("dialog", { name: "Use Basement GPU for…" });
     await expect(uses.getByRole("checkbox", { name: "Assistant" })).toBeChecked();
+    await expect(uses.getByRole("checkbox", { name: "Translation" })).toBeChecked();
     await expect(uses.getByRole("checkbox", { name: "Visual analysis" })).not.toBeChecked();
     await expect(uses.getByRole("checkbox", { name: "Faces" })).toHaveCount(0);
     await uses.getByRole("checkbox", { name: "Sorting transactions" }).click();
-    await uses.getByRole("button", { name: "Use it for 2 things" }).click();
+    await uses.getByRole("button", { name: "Use it for 3 things" }).click();
     await expect(uses).toBeHidden();
     await expect(page.getByText("Ollama (your own hardware) · test")).toBeVisible();
 

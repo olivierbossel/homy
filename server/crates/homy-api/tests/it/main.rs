@@ -68,6 +68,7 @@ mod storage;
 mod storage_encryption;
 mod storage_import;
 mod subscriptions;
+mod translations;
 mod updates;
 mod upgrades;
 mod videos;

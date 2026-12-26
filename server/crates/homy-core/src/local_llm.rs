@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use chrono::{Datelike, NaiveDate, TimeDelta};
 use homy_ai::{
     AiError, AiProvider, ChatMessage, ChatReply, ChatRequest, ExtractRequest, Extracted,
-    OpenAiProvider, Result,
+    OpenAiProvider, Result, Usage,
 };
 use homy_models::llm::{Llm, Priority, Session};
 use homy_models::{ModelError, ModelSpec};
@@ -153,7 +153,7 @@ impl AiProvider for LocalProvider {
         &self.spec.id
     }
 
-    async fn complete(&self, system: &str, prompt: &str) -> Result<String> {
+    async fn complete(&self, system: &str, prompt: &str) -> Result<(String, Usage)> {
         let (_session, p) = self.session().await?;
         self.answer(p.complete(system, prompt)).await
     }

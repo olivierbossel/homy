@@ -171,8 +171,8 @@ pub trait AiProvider: Send + Sync {
     /// Provider id, e.g. `claude` or `ollama`.
     fn name(&self) -> &'static str;
     fn model(&self) -> &str;
-    /// Plain text completion.
-    async fn complete(&self, system: &str, prompt: &str) -> Result<String>;
+    /// Plain text completion, and what it cost.
+    async fn complete(&self, system: &str, prompt: &str) -> Result<(String, Usage)>;
     /// Structured extraction; returns a JSON value matching `req.schema`.
     async fn extract(&self, req: &ExtractRequest) -> Result<Extracted>;
     /// One model turn of a conversation with tools; returns an `Assistant` message. When it has

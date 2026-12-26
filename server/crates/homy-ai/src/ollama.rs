@@ -106,7 +106,7 @@ impl AiProvider for OllamaProvider {
         &self.model
     }
 
-    async fn complete(&self, system: &str, prompt: &str) -> Result<String> {
+    async fn complete(&self, system: &str, prompt: &str) -> Result<(String, Usage)> {
         self.post_text(json!({
             "model": self.model,
             "stream": false,
@@ -116,7 +116,6 @@ impl AiProvider for OllamaProvider {
             ],
         }))
         .await
-        .map(|(t, _)| t)
     }
 
     async fn extract(&self, req: &ExtractRequest) -> Result<Extracted> {

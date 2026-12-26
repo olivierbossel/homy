@@ -5584,6 +5584,151 @@
         }
       }
     },
+    "/api/documents/{id}/translations": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "The languages a document was translated to, and whether the member can ask for others.",
+        "operationId": "list_translations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentTranslations"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Translate a document's text. The translation is made in the background; when there is one\nalready, it comes back as it is.",
+        "operationId": "translate_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslateDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Translation"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Translation isn't set up, the member's limit is reached, or the document has no text"
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/translations/{lang}": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "A translation, with the text translated so far.",
+        "operationId": "get_translation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Translation"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "documents"
+        ],
+        "operationId": "delete_translation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/documents/{id}/unfile": {
       "post": {
         "tags": [
@@ -16784,6 +16929,7 @@
           "document_reading",
           "embeddings",
           "sorting",
+          "translation",
           "chat",
           "voice"
         ]
@@ -18725,6 +18871,33 @@
           "added",
           "title"
         ]
+      },
+      "DocumentTranslations": {
+        "type": "object",
+        "description": "A document's translations, and whether the member can ask for others.",
+        "required": [
+          "access",
+          "languages",
+          "items"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/TranslationAccess"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranslationInfo"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Codes of the languages offered."
+          }
+        }
       },
       "Done": {
         "type": "object",
@@ -28534,6 +28707,93 @@
           "text": {
             "type": "string",
             "description": "Empty when nobody speaks in the recording."
+          }
+        }
+      },
+      "TranslateDocument": {
+        "type": "object",
+        "required": [
+          "lang"
+        ],
+        "properties": {
+          "again": {
+            "type": "boolean",
+            "description": "Make a new translation even when there is one."
+          },
+          "lang": {
+            "type": "string",
+            "description": "The language to translate to, e.g. `fr`."
+          }
+        }
+      },
+      "Translation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TranslationInfo"
+          },
+          {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "What is translated so far."
+              }
+            }
+          }
+        ]
+      },
+      "TranslationAccess": {
+        "type": "string",
+        "description": "Whether the member can ask for a translation now.",
+        "enum": [
+          "ready",
+          "not_set_up",
+          "not_allowed",
+          "limit_reached"
+        ]
+      },
+      "TranslationInfo": {
+        "type": "object",
+        "required": [
+          "lang",
+          "status",
+          "done",
+          "total",
+          "outdated",
+          "cut",
+          "updated_at"
+        ],
+        "properties": {
+          "cut": {
+            "type": "boolean",
+            "description": "The document is longer than what Homy translates."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Parts translated, of `total`."
+          },
+          "lang": {
+            "type": "string"
+          },
+          "outdated": {
+            "type": "boolean",
+            "description": "The document's text changed since."
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending`, `ready` or `failed`."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

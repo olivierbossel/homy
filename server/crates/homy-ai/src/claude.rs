@@ -105,11 +105,12 @@ impl AiProvider for ClaudeProvider {
         &self.model
     }
 
-    async fn complete(&self, system: &str, prompt: &str) -> Result<String> {
+    async fn complete(&self, system: &str, prompt: &str) -> Result<(String, Usage)> {
         let params = self
             .params(system, vec![BetaTextBlockParam::new(prompt).into()], 8000)
             .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Low));
-        Ok(self.send(params).await?.text())
+        let message = self.send(params).await?;
+        Ok((message.text(), usage_of(&message)))
     }
 
     async fn extract(&self, req: &ExtractRequest) -> Result<Extracted> {

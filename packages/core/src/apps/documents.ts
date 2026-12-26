@@ -12,6 +12,8 @@ export type DocumentPreferences = Schemas["DocumentPreferences"];
 export type DocumentSort = Schemas["DocumentSort"];
 export type DocumentEntries = Schemas["DocumentEntries"];
 export type DocumentEntry = Schemas["DocumentEntry"];
+export type DocumentTranslations = Schemas["DocumentTranslations"];
+export type DocumentTranslation = Schemas["Translation"];
 export type EntryLink = Schemas["EntryLink"];
 export type EntryTarget = Schemas["EntryTarget"];
 
@@ -61,6 +63,9 @@ const docKeys = {
   settings: (hid: string | null) => ["documents", hid, "settings"] as const,
   preferences: (hid: string | null) => ["documents", hid, "preferences"] as const,
   entries: (hid: string | null, id: string) => ["documents", hid, "entries", id] as const,
+  translations: (hid: string | null, id: string) => ["documents", hid, "translations", id] as const,
+  translation: (hid: string | null, id: string, lang: string) =>
+    ["documents", hid, "translations", id, lang] as const,
   source: (hid: string | null, target: EntryTarget, id: string) =>
     ["documents", hid, "source", target, id] as const,
 };
@@ -94,6 +99,71 @@ export function useDocument(id: string | null) {
     queryFn: async () =>
       unwrap(await api.GET("/api/documents/{id}", { params: { path: { id: id ?? "" } } })),
     refetchInterval: (q) => (q.state.data?.status === "pending" ? 3000 : false),
+  });
+}
+
+/** The languages a document was translated to, and whether the member can ask for others. */
+export function useDocumentTranslations(id: string) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: docKeys.translations(hid, id),
+    queryFn: async () =>
+      unwrap(await api.GET("/api/documents/{id}/translations", { params: { path: { id } } })),
+  });
+}
+
+/** A translation, with the parts that are ready. Polls while the rest is made. */
+export function useDocumentTranslation(id: string, lang: string, enabled: boolean) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: docKeys.translation(hid, id, lang),
+    enabled,
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/documents/{id}/translations/{lang}", {
+          params: { path: { id, lang } },
+        }),
+      ),
+    refetchInterval: (q) => (q.state.data?.status === "pending" ? 1500 : false),
+  });
+}
+
+/** Translate a document's text; `again` makes a new translation when there is one. */
+export function useTranslateDocument() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({ id, ...body }: Schemas["TranslateDocument"] & { id: string }) =>
+      unwrap(
+        await api.POST("/api/documents/{id}/translations", { params: { path: { id } }, body }),
+      ),
+    onSuccess: (data, { id, lang }) => {
+      qc.setQueryData(docKeys.translation(hid, id, lang), data);
+      return qc.invalidateQueries({ queryKey: docKeys.translations(hid, id), exact: true });
+    },
+  });
+}
+
+export function useDeleteTranslation() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async ({ id, lang }: { id: string; lang: string }) => {
+      unwrap(
+        await api.DELETE("/api/documents/{id}/translations/{lang}", {
+          params: { path: { id, lang } },
+        }),
+      );
+    },
+    onSuccess: async (_, { id, lang }) => {
+      // The list first, so nothing asks for the one that is gone.
+      await qc.invalidateQueries({ queryKey: docKeys.translations(hid, id), exact: true });
+      qc.removeQueries({ queryKey: docKeys.translation(hid, id, lang) });
+    },
   });
 }
 

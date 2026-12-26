@@ -13,7 +13,10 @@ export type LocalModel = Schemas["LocalModel"];
 /** The AI settings by what they are about, in the order Settings shows them. */
 export const AI_CATEGORIES: { id: "photos" | "documents" | "assistant"; uses: AiCapability[] }[] = [
   { id: "photos", uses: ["photo_vision", "faces", "photo_captions", "photo_quality"] },
-  { id: "documents", uses: ["document_text", "document_reading", "embeddings", "sorting"] },
+  {
+    id: "documents",
+    uses: ["document_text", "document_reading", "embeddings", "sorting", "translation"],
+  },
   { id: "assistant", uses: ["chat", "voice"] },
 ];
 /** What a language model does. */
@@ -21,6 +24,7 @@ export const LANGUAGE_USES: AiCapability[] = [
   "chat",
   "document_reading",
   "sorting",
+  "translation",
   "photo_captions",
 ];
 export const AI_CAPABILITIES: AiCapability[] = AI_CATEGORIES.flatMap((c) => c.uses);
@@ -108,6 +112,7 @@ export function useSetAiCapability() {
       void qc.invalidateQueries({ queryKey: [...keys.ai(hid), "voice"] });
       // A photo capability's new choice starts analysing the library, and changes what photos say.
       void qc.invalidateQueries({ queryKey: ["photos", hid] });
+      void qc.invalidateQueries({ queryKey: ["documents", hid, "translations"] });
       // Choosing a model that isn't on the server starts its download.
       void qc.invalidateQueries({ queryKey: keys.instance("models") });
     },
@@ -192,6 +197,7 @@ export function modelServes(
     chat: "language",
     document_reading: "language",
     sorting: "language",
+    translation: "language",
     photo_captions: "language",
   };
   const n = need[capability];
@@ -396,5 +402,8 @@ export function suggestsProvider(
   state: Schemas["CapabilityState"],
 ): boolean {
   if (state.recommended?.kind === p.kind) return true;
-  return isLocalProvider(p) && ["document_reading", "sorting", "chat"].includes(state.capability);
+  return (
+    isLocalProvider(p) &&
+    ["document_reading", "sorting", "translation", "chat"].includes(state.capability)
+  );
 }

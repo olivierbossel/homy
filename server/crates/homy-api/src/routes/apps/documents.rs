@@ -13,6 +13,7 @@ use homy_core::{
         entries::{self, DocumentEntries, Entry, Link, Target},
         scans::{self, FinishScan, PageImage, Scan, ScanPage, UpdateScanPage},
         settings::{self as doc_settings, DocumentPreferences, DocumentSettings},
+        translations::{self, DocumentTranslations, TranslateDocument, Translation},
     },
     households::Role,
 };
@@ -49,6 +50,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(dismiss_entry))
         .routes(routes!(unlink_entry))
         .routes(routes!(entry_source))
+        .routes(routes!(list_translations, translate_document))
+        .routes(routes!(get_translation, delete_translation))
 }
 
 /// Multipart upload form.
@@ -551,4 +554,57 @@ async fn entry_source(
     Ok(Json(
         entries::source(&s.db, &a.viewer(), target, entry_id).await?,
     ))
+}
+
+/// The languages a document was translated to, and whether the member can ask for others.
+#[utoipa::path(get, path = "/documents/{id}/translations", tag = "documents",
+    responses((status = 200, body = DocumentTranslations)))]
+async fn list_translations(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<DocumentTranslations>> {
+    Ok(Json(
+        translations::list(&s.db, &s.config.ai, &s.models, &a.viewer(), id).await?,
+    ))
+}
+
+/// Translate a document's text. The translation is made in the background; when there is one
+/// already, it comes back as it is.
+#[utoipa::path(post, path = "/documents/{id}/translations", tag = "documents",
+    request_body = TranslateDocument,
+    responses((status = 200, body = Translation), (status = 409, description = "Translation isn't set up, the member's limit is reached, or the document has no text")))]
+async fn translate_document(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(input): Json<TranslateDocument>,
+) -> Result<Json<Translation>> {
+    Ok(Json(
+        translations::translate(&s.db, &s.config.ai, &s.models, &a.viewer(), id, input).await?,
+    ))
+}
+
+/// A translation, with the text translated so far.
+#[utoipa::path(get, path = "/documents/{id}/translations/{lang}", tag = "documents",
+    responses((status = 200, body = Translation)))]
+async fn get_translation(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, lang)): Path<(Uuid, String)>,
+) -> Result<Json<Translation>> {
+    Ok(Json(
+        translations::get(&s.db, &a.viewer(), id, &lang).await?,
+    ))
+}
+
+#[utoipa::path(delete, path = "/documents/{id}/translations/{lang}", tag = "documents",
+    responses((status = 204)))]
+async fn delete_translation(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, lang)): Path<(Uuid, String)>,
+) -> Result<StatusCode> {
+    translations::delete(&s.db, &a.viewer(), id, &lang).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -37,13 +37,15 @@ export default defineConfig({
       grep: /@mobile/,
       testIgnore: /admin\.spec/,
     },
-    // Installation settings are global: change them only once every other test is done.
+    // Installation settings are global: change them only once every other test is done, and one file
+    // at a time (one closes registration while another registers members).
     {
       name: "admin",
       use: { ...devices["Desktop Chrome"] },
       testMatch: /admin\.spec/,
       dependencies: ["desktop", "mobile"],
       fullyParallel: false,
+      workers: 1,
     },
   ],
   webServer: [

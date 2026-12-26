@@ -50,6 +50,21 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(documents::translations::JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "translation_id")?;
+                    let result =
+                        documents::translations::run(&s.db, &s.config.ai, &s.models, id).await;
+                    if result.is_err() && job.attempts >= job.max_attempts {
+                        let _ = documents::translations::mark_failed(&s.db, id).await;
+                    }
+                    result.map_err(|e| e.to_string())
+                }
+            }
+        })
         .handler(documents::meaning::JOB, {
             let s = state.clone();
             move |job: Job| {

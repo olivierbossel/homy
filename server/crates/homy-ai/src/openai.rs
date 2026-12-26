@@ -218,8 +218,8 @@ impl AiProvider for OpenAiProvider {
         &self.model
     }
 
-    async fn complete(&self, system: &str, prompt: &str) -> Result<String> {
-        let (m, _) = self
+    async fn complete(&self, system: &str, prompt: &str) -> Result<(String, Usage)> {
+        let (m, usage) = self
             .complete_raw(json!({
                 "messages": [
                     { "role": "system", "content": system },
@@ -227,7 +227,7 @@ impl AiProvider for OpenAiProvider {
                 ],
             }))
             .await?;
-        Ok(m["content"].as_str().unwrap_or_default().to_string())
+        Ok((m["content"].as_str().unwrap_or_default().to_string(), usage))
     }
 
     async fn extract(&self, req: &ExtractRequest) -> Result<Extracted> {

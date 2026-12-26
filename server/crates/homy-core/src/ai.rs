@@ -134,6 +134,8 @@ pub enum Capability {
     Embeddings,
     /// Sorting bank transactions into categories.
     Sorting,
+    /// Translating the text of documents.
+    Translation,
     /// The assistant.
     Chat,
     /// Writing down what a member says to the assistant.
@@ -178,7 +180,7 @@ impl Source {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 10] = [
+    pub const ALL: [Capability; 11] = [
         Self::PhotoVision,
         Self::Faces,
         Self::PhotoCaptions,
@@ -187,6 +189,7 @@ impl Capability {
         Self::DocumentReading,
         Self::Embeddings,
         Self::Sorting,
+        Self::Translation,
         Self::Chat,
         Self::Voice,
     ];
@@ -201,6 +204,7 @@ impl Capability {
             Self::DocumentReading => "document_reading",
             Self::Embeddings => "embeddings",
             Self::Sorting => "sorting",
+            Self::Translation => "translation",
             Self::Chat => "chat",
             Self::Voice => "voice",
         }
@@ -221,7 +225,7 @@ impl Capability {
             Self::PhotoCaptions => &[Simple, Local, Default, Provider, Off],
             Self::Embeddings | Self::Voice => &[Simple, Local, Default, Provider],
             Self::DocumentReading | Self::Sorting => &[Simple, Local, Default, Provider],
-            Self::Chat => &[Local, Default, Provider, Off],
+            Self::Chat | Self::Translation => &[Local, Default, Provider, Off],
         }
     }
 
@@ -230,7 +234,11 @@ impl Capability {
     fn uses_server(self) -> bool {
         matches!(
             self,
-            Self::DocumentReading | Self::Embeddings | Self::Sorting | Self::Chat
+            Self::DocumentReading
+                | Self::Embeddings
+                | Self::Sorting
+                | Self::Translation
+                | Self::Chat
         )
     }
 
@@ -244,7 +252,7 @@ impl Capability {
     /// [`Setting::of`]).
     fn fallback(self) -> Source {
         match self {
-            Self::Chat => Source::Off,
+            Self::Chat | Self::Translation => Source::Off,
             _ => Source::Simple,
         }
     }
@@ -257,9 +265,11 @@ impl Capability {
             Self::DocumentText => Some(homy_models::Capability::Ocr),
             Self::Embeddings => Some(homy_models::Capability::Embeddings),
             Self::Voice => Some(homy_models::Capability::Voice),
-            Self::PhotoCaptions | Self::DocumentReading | Self::Sorting | Self::Chat => {
-                Some(homy_models::Capability::Language)
-            }
+            Self::PhotoCaptions
+            | Self::DocumentReading
+            | Self::Sorting
+            | Self::Translation
+            | Self::Chat => Some(homy_models::Capability::Language),
         }
     }
 
@@ -270,7 +280,7 @@ impl Capability {
             Self::PhotoVision | Self::PhotoCaptions => {
                 (ProviderKind::Openai, Some("gpt-6.1-terra"))
             }
-            Self::DocumentText | Self::DocumentReading => {
+            Self::DocumentText | Self::DocumentReading | Self::Translation => {
                 (ProviderKind::Claude, Some("claude-sonnet-5-6"))
             }
             Self::Sorting => (ProviderKind::Claude, Some("claude-haiku-5-5")),
@@ -1609,7 +1619,7 @@ mod tests {
         };
         for c in Capability::ALL {
             let expected = match c {
-                Capability::Chat => Source::Off,
+                Capability::Chat | Capability::Translation => Source::Off,
                 _ => Source::Simple,
             };
             // Everything a small local model can do starts with one, else goes without AI. A
@@ -1624,7 +1634,10 @@ mod tests {
             // The operator's provider comes first for words, never for photos and scans.
             let words = matches!(
                 c,
-                Capability::Chat | Capability::DocumentReading | Capability::Sorting
+                Capability::Chat
+                    | Capability::DocumentReading
+                    | Capability::Sorting
+                    | Capability::Translation
             );
             let with_key = if words { Source::Default } else { local };
             assert_eq!(source(c, &claude, &[]), with_key, "{c:?}");

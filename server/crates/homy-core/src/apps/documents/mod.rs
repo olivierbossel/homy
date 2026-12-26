@@ -8,6 +8,7 @@ pub mod scans;
 pub mod settings;
 pub mod text_layers;
 pub mod tools;
+pub mod translations;
 
 use crate::ai::{self, AiDefaults};
 use crate::error::{Error, Result};

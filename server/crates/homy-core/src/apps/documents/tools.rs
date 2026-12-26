@@ -2,6 +2,7 @@
 
 use crate::assistant::{ToolCtx, obj, parse, parse_id, spec};
 use crate::documents::entries::{self, Entry, Target};
+use crate::documents::translations::{self, TranslateDocument};
 use crate::documents::{self, UpdateDocument};
 use crate::error::{Error, Result};
 use crate::money;
@@ -14,6 +15,7 @@ use serde_json::{Value, json};
 /// Tools that create or change data (left out for read-only members).
 pub const WRITES: &[&str] = &[
     "update_document",
+    "translate_document",
     "add_document_entry",
     "dismiss_document_entry",
 ];
@@ -45,6 +47,22 @@ pub fn tools() -> Vec<ToolSpec> {
                     "offset": {"type": "integer", "minimum": 0, "description": "Character to start from"}
                 }),
                 &["id"],
+            ),
+        ),
+        spec(
+            "translate_document",
+            "Translate a document's whole text and keep the translation beside it, for the member \
+             to read there. A translation already made comes back at once, in parts when it is \
+             long (pass `offset` for the next one). A new one takes a while: say it is being \
+             made and will be in the document, don't call again to wait for it. To answer a \
+             question about a document in another language, use read_document instead.",
+            obj(
+                json!({
+                    "id": {"type": "string"},
+                    "language": {"type": "string", "enum": translations::LANGUAGES.iter().map(|(c, _)| *c).collect::<Vec<_>>()},
+                    "offset": {"type": "integer", "minimum": 0, "description": "Character to start from"}
+                }),
+                &["id", "language"],
             ),
         ),
         spec(
@@ -246,6 +264,13 @@ struct ReadInput {
 }
 
 #[derive(Deserialize)]
+struct TranslateInput {
+    id: String,
+    language: String,
+    offset: Option<usize>,
+}
+
+#[derive(Deserialize)]
 struct UpdateInput {
     id: String,
     title: Option<String>,
@@ -319,6 +344,47 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                     "tags": d.tags, "notes": d.notes, "file": d.filename, "pages": page_count,
                 },
                 "page": i.page,
+                "text": part,
+                "next_offset": more.then_some(offset + read),
+            }))
+        }
+        "translate_document" => {
+            let i: TranslateInput = parse(input)?;
+            let id = parse_id(&i.id)?;
+            let title = documents::get_document(ctx.db, &ctx.viewer, id)
+                .await?
+                .title;
+            let t = translations::translate(
+                ctx.db,
+                ctx.ai,
+                ctx.models,
+                &ctx.viewer,
+                id,
+                TranslateDocument {
+                    lang: i.language,
+                    again: false,
+                },
+            )
+            .await?;
+            let document = json!({"id": id, "title": title});
+            if t.info.status != "ready" {
+                return Ok(json!({
+                    "document": document,
+                    "language": t.info.lang,
+                    "status": "being translated: the member finds it in the document",
+                }));
+            }
+            let offset = i.offset.unwrap_or(0);
+            let rest: String = t.text.chars().skip(offset).collect();
+            let part = truncate(&rest, READ_CHARS).to_string();
+            let read = part.chars().count();
+            let more = rest.chars().count() > read;
+            Ok(json!({
+                "document": document,
+                "language": t.info.lang,
+                "status": "ready",
+                "out_of_date": t.info.outdated,
+                "beginning_only": t.info.cut,
                 "text": part,
                 "next_offset": more.then_some(offset + read),
             }))

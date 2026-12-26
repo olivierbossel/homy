@@ -2006,6 +2006,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The languages a document was translated to, and whether the member can ask for others. */
+        get: operations["list_translations"];
+        put?: never;
+        /**
+         * Translate a document's text. The translation is made in the background; when there is one
+         *     already, it comes back as it is.
+         */
+        post: operations["translate_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/translations/{lang}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A translation, with the text translated so far. */
+        get: operations["get_translation"];
+        put?: never;
+        post?: never;
+        delete: operations["delete_translation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/unfile": {
         parameters: {
             query?: never;
@@ -6379,7 +6417,7 @@ export interface components {
          * @description Something Homy does with AI. Each one is set separately.
          * @enum {string}
          */
-        Capability: "photo_vision" | "faces" | "photo_captions" | "photo_quality" | "document_text" | "document_reading" | "embeddings" | "sorting" | "chat" | "voice";
+        Capability: "photo_vision" | "faces" | "photo_captions" | "photo_quality" | "document_text" | "document_reading" | "embeddings" | "sorting" | "translation" | "chat" | "voice";
         /** @description Choose what a capability uses. */
         CapabilityInput: {
             model_id?: string | null;
@@ -7100,6 +7138,13 @@ export interface components {
          * @enum {string}
          */
         DocumentSort: "date" | "added" | "title";
+        /** @description A document's translations, and whether the member can ask for others. */
+        DocumentTranslations: {
+            access: components["schemas"]["TranslationAccess"];
+            items: components["schemas"]["TranslationInfo"][];
+            /** @description Codes of the languages offered. */
+            languages: string[];
+        };
         /** @description One thing an operation did, so the client can show it and undo it. */
         Done: {
             /** @description Where it was (`null` for something new). */
@@ -10748,6 +10793,39 @@ export interface components {
         Transcript: {
             /** @description Empty when nobody speaks in the recording. */
             text: string;
+        };
+        TranslateDocument: {
+            /** @description Make a new translation even when there is one. */
+            again?: boolean;
+            /** @description The language to translate to, e.g. `fr`. */
+            lang: string;
+        };
+        Translation: components["schemas"]["TranslationInfo"] & {
+            /** @description What is translated so far. */
+            text: string;
+        };
+        /**
+         * @description Whether the member can ask for a translation now.
+         * @enum {string}
+         */
+        TranslationAccess: "ready" | "not_set_up" | "not_allowed" | "limit_reached";
+        TranslationInfo: {
+            /** @description The document is longer than what Homy translates. */
+            cut: boolean;
+            /**
+             * Format: int32
+             * @description Parts translated, of `total`.
+             */
+            done: number;
+            lang: string;
+            /** @description The document's text changed since. */
+            outdated: boolean;
+            /** @description `pending`, `ready` or `failed`. */
+            status: string;
+            /** Format: int32 */
+            total: number;
+            /** Format: date-time */
+            updated_at: string;
         };
         TrashIds: {
             ids: string[];
@@ -15350,6 +15428,101 @@ export interface operations {
                 content: {
                     "application/octet-stream": unknown;
                 };
+            };
+        };
+    };
+    list_translations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentTranslations"];
+                };
+            };
+        };
+    };
+    translate_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslateDocument"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Translation"];
+                };
+            };
+            /** @description Translation isn't set up, the member's limit is reached, or the document has no text */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_translation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Translation"];
+                };
+            };
+        };
+    };
+    delete_translation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

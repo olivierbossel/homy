@@ -34,7 +34,8 @@ imports).
   Family budget, invoices (one overdue, one paid), subscriptions (one cancelled), goals, a shared
   expense and Fanny's pocket money.
 - **Documents**: Family folders (Logement, Assurances, Impôts/2025, École, Santé, Voiture) with
-  PDFs, and private papers. Fanny's document shared to Family waits for a parent's OK.
+  PDFs (one letter in German, to translate), and private papers. Fanny's document shared to Family
+  waits for a parent's OK.
 - **Calendar**: weekly events (piano, bins, groceries), appointments, a ski camp, past events.
   Sébastien has a private "Foot" calendar and Olivier a "Travail" one. Sunday's dinner has a guest,
   so its invitation is in the fake outbox.

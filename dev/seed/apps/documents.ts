@@ -195,6 +195,23 @@ export default async function documents(seed: Seed) {
       reference: qrRef(2026118),
     }),
   });
+  // In German, to try Translate on.
+  await put(olivier, fam, housing, {
+    title: "Heizungsablesung in Ihrer Wohnung",
+    file: "Heizungsablesung.pdf",
+    bytes: letterPdf(
+      { name: "Wärmetechnik Brunner AG", lines: ["Industriestrasse 8", "3018 Bern"] },
+      "Ablesung der Heizkostenverteiler",
+      [
+        "Sehr geehrte Damen und Herren",
+        `Unser Mitarbeiter liest die Heizkostenverteiler am ${dmy(12)} zwischen 8 und 10 Uhr ab.`,
+        "Bitte sorgen Sie dafür, dass alle Heizkörper frei zugänglich sind.",
+        "Sind Sie verhindert, rufen Sie uns bis drei Tage vorher an: 031 555 01 20.",
+        "Ein zweiter Termin kostet CHF 45.-.",
+        "Freundliche Grüsse",
+      ],
+    ),
+  });
   // Fanny is a child: what she shares with the Family waits for a parent's OK.
   await put(fanny, "mine", undefined, {
     title: "Exposé sur les abeilles",
@@ -217,6 +234,6 @@ export default async function documents(seed: Seed) {
     ]),
   }).catch((e: Error) => seed.warn(`Fanny's shared document: ${e.message}`));
   seed.log(
-    "7 Family folders, 8 Family documents, 6 private ones (Fanny's shared one awaits approval)",
+    "7 Family folders, 9 Family documents, 6 private ones (Fanny's shared one awaits approval)",
   );
 }

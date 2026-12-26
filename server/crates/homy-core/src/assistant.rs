@@ -503,9 +503,11 @@ pub fn item_links(tool: &str, content: &str) -> Vec<ItemLink> {
             })
             .unwrap_or_default(),
         "search_documents" => many("document", &v["documents"], "id", "title", None),
-        "read_document" => one("document", &v["document"], "id", "title", None)
-            .into_iter()
-            .collect(),
+        "read_document" | "translate_document" => {
+            one("document", &v["document"], "id", "title", None)
+                .into_iter()
+                .collect()
+        }
         "update_document" => one("document", &v["updated"], "id", "title", None)
             .into_iter()
             .collect(),
@@ -974,7 +976,7 @@ mod tests {
     fn tool_names_are_unique_and_schemas_are_objects() {
         let t = tools(AppSet::all(), true);
         // overview, list_spaces and share_item, then the apps'.
-        assert_eq!(t.len(), 33);
+        assert_eq!(t.len(), 34);
         let none = tools(AppSet::none(), true);
         assert_eq!(none.len(), 3);
         let read_only = tools(AppSet::all(), false);

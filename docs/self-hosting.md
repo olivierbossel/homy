@@ -99,6 +99,7 @@ household owner or an admin chooses where each is done: without AI, on this serv
 | Reading bills and documents | Swiss QR-bills, simple rules (default) | a language model | Claude |
 | Document search | words | Multilingual E5 (default) | OpenAI |
 | Sorting transactions | rules, known shops (default) | a language model | Claude |
+| Translation | – | a language model | Claude |
 | Assistant | – | a language model | Claude |
 | Voice | members write | Whisper small (default) | OpenAI |
 
@@ -117,7 +118,7 @@ household owner or an admin chooses where each is done: without AI, on this serv
   Keys are encrypted with the server key (see Storage) and never shown again.
   After you add one, Homy asks what to use it for; nothing changes until you confirm.
 - **A provider for the whole server**: what `HOMY_AI_PROVIDER` and its key set up. Reading
-  documents, document search, sorting and the assistant use it until a household chooses otherwise.
+  documents, document search, sorting, translation and the assistant use it until a household chooses otherwise.
   Photos are not sent to it unless a household chooses so.
 - **Models on this server**: open models that run on the server's CPU with ONNX Runtime, so files
   read with them never leave it. At its first start the server downloads the ones households use
@@ -145,6 +146,10 @@ household owner or an admin chooses where each is done: without AI, on this serv
   words. With an online service, that sends it the text of all your documents. The assistant reads documents through the same passages and cites
   them. Documents added before this version are cut into passages once, in the background,
   without any AI reading.
+- **Translation**: members translate the text of a document from the document or its menu, to twelve
+  languages. It is made in the background, in parts, at most 60,000 characters (about 20 pages), and
+  kept beside the original for everyone who can see the document. Each one counts as a document read
+  with AI in the member's monthly limit. Exports (`.homy`) leave translations out.
 - **Voice**: members speak to the assistant with its microphone button, or send it voice messages in
   Telegram and WhatsApp. Recordings (five minutes at most) are written down and never stored. With
   an OpenAI-compatible server, Homy asks for the model `whisper-1`. Browsers only give the microphone to
@@ -163,8 +168,8 @@ household owner or an admin chooses where each is done: without AI, on this serv
 
 ### Language models on this server
 
-The assistant, reading bills and documents, sorting transactions and photo descriptions take a
-language model. Homy runs one itself, with nothing to install: choose **On this server** for one of
+The assistant, reading bills and documents, sorting transactions, translation and photo descriptions
+take a language model. Homy runs one itself, with nothing to install: choose **On this server** for one of
 them in **Household settings → AI**. The list shows what the server has (processor, memory, graphics
 card), which model is recommended for it, and for each one its download size, the memory it takes and
 whether it will be slow. Homy then downloads the model and, the first time, the program that runs it

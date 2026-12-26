@@ -38,6 +38,7 @@ import {
   FolderOpen,
   FolderPlus,
   ImageIcon,
+  Languages,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -102,6 +103,7 @@ import { cn } from "@/lib/utils";
 import { DocumentEntries } from "./entries";
 import { Scanner } from "./scanner";
 import { DocumentSettingsButton } from "./settings";
+import { DocumentTranslation } from "./translation";
 
 /** What a dragged document carries, so folders take it and the page's file drop ignores it. */
 const DOC_DRAG = "application/x-homy-document";
@@ -133,6 +135,7 @@ export function DocumentsPage() {
   const target: Space = uploadSpace ?? defaultSpace;
   const spaceLabel = useSpaceLabel();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [translating, setTranslating] = useState(false);
   // A link (the assistant, a contact, Settings → Apps) asks for a document or the settings.
   const linked = useOpenParam("/documents");
   useEffect(() => {
@@ -470,6 +473,10 @@ export function DocumentsPage() {
                     query={search}
                     locale={i18n.language}
                     onOpen={() => setOpenId(d.id)}
+                    onTranslate={() => {
+                      setTranslating(true);
+                      setOpenId(d.id);
+                    }}
                     onMove={(folder) => moveTo(d.id, folder)}
                     onDelete={() => setDeleting(d)}
                   />
@@ -502,7 +509,14 @@ export function DocumentsPage() {
         </SheetContent>
       </Sheet>
 
-      <DocumentSheet id={openId} onClose={() => setOpenId(null)} />
+      <DocumentSheet
+        id={openId}
+        translate={translating}
+        onClose={() => {
+          setOpenId(null);
+          setTranslating(false);
+        }}
+      />
       <TagManager
         open={managingTags}
         onClose={() => setManagingTags(false)}
@@ -768,6 +782,7 @@ function DocumentRow({
   query,
   locale,
   onOpen,
+  onTranslate,
   onMove,
   onDelete,
 }: {
@@ -776,6 +791,7 @@ function DocumentRow({
   query?: string;
   locale: string;
   onOpen: () => void;
+  onTranslate: () => void;
   onMove: (folderId: string | null) => void;
   onDelete: () => void;
 }) {
@@ -793,6 +809,7 @@ function DocumentRow({
   const share = useShareAction();
   const actions: ItemActions = [
     { label: t("itemMenu.open"), icon: FileText, onSelect: onOpen },
+    { label: t("docs.translation.translate"), icon: Languages, onSelect: onTranslate },
     !doc.awaiting_approval &&
       share.action({ kind: "document", id: doc.id, name: doc.title, spaceId: doc.space_id }),
     share.space({ kind: "document", id: doc.id, name: doc.title, spaceId: doc.space_id }),
@@ -1085,7 +1102,16 @@ function Preview({ id, mime, text }: { id: string; mime: string; text: string })
   return <FilePreview blob={file.data} mime={mime} />;
 }
 
-function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+function DocumentSheet({
+  id,
+  translate,
+  onClose,
+}: {
+  id: string | null;
+  /** Translate it as soon as it is open. */
+  translate: boolean;
+  onClose: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const spaceWord = useSpaceWord();
   const ids = useId();
@@ -1142,6 +1168,7 @@ function DocumentSheet({ id, onClose }: { id: string | null; onClose: () => void
         {d && (
           <div className="grid gap-6 px-6 pb-8">
             <Preview id={d.id} mime={d.mime} text={d.content_text} />
+            <DocumentTranslation key={d.id} doc={d} start={translate} />
 
             {d.auto_filed && d.folder_id && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-secondary/60 px-4 py-3 text-sm">
