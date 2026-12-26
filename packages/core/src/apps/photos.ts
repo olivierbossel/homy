@@ -617,7 +617,7 @@ export function usePhotoAnalysis() {
     queryFn: async () => unwrap(await api.GET("/api/photos/analysis")),
     refetchInterval: (q) => {
       const d = q.state.data;
-      return d && d.on.length > 0 && d.analysed < d.total ? 4000 : false;
+      return d && d.on.length > 0 && d.analysed < d.total ? 2000 : false;
     },
   });
 }
