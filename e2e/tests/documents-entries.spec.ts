@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, signedIn, upload, useOllama } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 const open: { close: () => void }[] = [];
 test.afterEach(() => {

@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { api, household, linkTelegram, type Member, signedIn, telegramSent } from "./helpers";
+import { expect, test } from "./test";
 
 /**
  * An event at 11:00 UTC on today's date in `timeZone`: the member's digest time zone (UTC without

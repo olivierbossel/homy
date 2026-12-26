@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { household, signedIn } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /** The round tick button of an item (the row's other button opens the item). */
 const tick = (page: Page, name: string) =>

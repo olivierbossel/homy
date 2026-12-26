@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, png, signedIn, upload } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /** Entry names of a ZIP, from its central directory. */
 function zipNames(buf: Buffer): string[] {

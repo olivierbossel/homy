@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, api, household, png, signedIn } from "./helpers";
+import { expect, type Locator, type Page, test } from "./test";
 
 /** A photo of an invoice on a table, taken at an angle, with a shadow. */
 const invoicePhoto = readFileSync(

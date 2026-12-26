@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
-import { expect, test } from "@playwright/test";
 import { API_URL, api, household, type Member, signedIn, TELEGRAM_URL } from "./helpers";
+import { expect, test } from "./test";
 
 /** The household's WhatsApp number (no call to Meta is made when saving it). */
 async function connectWhatsapp(owner: Member) {

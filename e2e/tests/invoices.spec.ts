@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { api, household, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 /** A local calendar day `offset` days from today, as YYYY-MM-DD (the app compares local days). */
 function day(offset = 0) {

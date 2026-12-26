@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { api, focusSpace, household, signedIn, upload } from "./helpers";
+import { expect, test } from "./test";
 
 const text = (name: string, body: string) => ({ name, type: "text/plain", bytes: body });
 

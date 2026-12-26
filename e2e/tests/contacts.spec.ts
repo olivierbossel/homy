@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { api, household, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 test("add a contact, find it, open it, edit it and delete it", async ({ browser }) => {
   const { owner } = await household();

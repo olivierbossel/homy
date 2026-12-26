@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { ADMIN_EMAIL, API_URL, admin, api, household, PASSWORD, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 // Runs in its own project, after every other test: these settings are global.
 test.describe.configure({ mode: "serial" });

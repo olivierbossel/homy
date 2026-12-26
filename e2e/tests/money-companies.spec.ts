@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { api, household, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 async function spend(token: string, account: string, day: string, amount: number, text: string) {
   const r = await api("POST", "/api/transactions", token, {

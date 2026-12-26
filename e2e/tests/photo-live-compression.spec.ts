@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
 import { api, household, png, signedIn, upload } from "./helpers";
+import { expect, test } from "./test";
 
 /** A lossless 2-second clip: compressing it saves a lot. `null` without ffmpeg. */
 function losslessMov(): Buffer | null {

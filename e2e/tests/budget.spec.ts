@@ -1,5 +1,5 @@
-import { expect, type Locator, test } from "@playwright/test";
 import { api, household, type Member, signedIn } from "./helpers";
+import { expect, type Locator, test } from "./test";
 
 function today() {
   const d = new Date();

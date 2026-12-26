@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
 import { api, household, signedIn, upload } from "./helpers";
+import { expect, test } from "./test";
 
 test("Léa exports her data and brings it into the household she starts", async ({ browser }) => {
   const { members } = await household([{ name: "Marc Keller" }, { name: "Léa Keller" }]);

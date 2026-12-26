@@ -1,4 +1,3 @@
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, type Member, signedIn } from "./helpers";
 import {
   addPhoto,
@@ -11,6 +10,7 @@ import {
   photoSettingsSection,
   useFaces,
 } from "./photo-helpers";
+import { expect, type Page, test } from "./test";
 
 const openSettings = (page: Page) => openPhotoSettings(page, "Household");
 

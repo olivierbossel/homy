@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, type Member, pngOf, signedIn, upload } from "./helpers";
 import { openPhotoSettings, openPhotos, photoSettingsSection } from "./photo-helpers";
+import { expect, type Page, test } from "./test";
 
 /** A smooth gradient: large as a PNG, small as a JPEG, so compressing it saves space. */
 async function addGradient(member: Member, name: string) {

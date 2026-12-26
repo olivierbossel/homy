@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, signedIn } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /** The menu a right click opened. */
 const menu = (page: Page) => page.getByRole("menu");

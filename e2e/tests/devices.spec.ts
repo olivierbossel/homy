@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { expect, test } from "@playwright/test";
 import { API_URL, api, household, png, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 /** Back up one photo the way the phone does: a resumable upload, then the asset. */
 async function backUp(token: string, device: string, localId: string, bytes: Uint8Array) {

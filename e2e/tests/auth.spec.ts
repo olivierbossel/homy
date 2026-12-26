@@ -1,5 +1,5 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
 import { API_URL, api, household } from "./helpers";
+import { type Browser, expect, type Page, test } from "./test";
 
 const PASSWORD = "correct horse battery";
 const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;

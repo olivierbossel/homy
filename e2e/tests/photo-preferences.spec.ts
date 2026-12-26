@@ -1,4 +1,3 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
 import { api, household, png, signedIn } from "./helpers";
 import {
   addPhoto,
@@ -9,6 +8,7 @@ import {
   openPhotos,
   useFaces,
 } from "./photo-helpers";
+import { expect, type Locator, type Page, test } from "./test";
 
 const photoInput = 'input[type=file][accept*="image/jpeg"]';
 

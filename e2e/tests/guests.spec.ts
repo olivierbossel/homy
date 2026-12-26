@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, PASSWORD, signedIn, upload } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Modules" });
 const text = (name: string, body: string) => ({ name, type: "text/plain", bytes: body });

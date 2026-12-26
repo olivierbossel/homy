@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { API_URL, household, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 test("connect a computer: an app password mounts Files over WebDAV", async ({ browser }) => {
   const { owner } = await household([]);

@@ -1,4 +1,3 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
 import {
   api,
   fakeOllama,
@@ -9,6 +8,7 @@ import {
   TELEGRAM_URL,
   useOllama,
 } from "./helpers";
+import { type Browser, expect, type Page, test } from "./test";
 
 /** `member`'s app with the Dev button, which other tests don't see. */
 async function withTools(browser: Browser, member: Member) {

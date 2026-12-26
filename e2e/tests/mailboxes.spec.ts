@@ -1,5 +1,5 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
 import { api, deliverMail, household, IMAP_PORT, mailWithPdf, signedIn } from "./helpers";
+import { expect, type Locator, type Page, test } from "./test";
 
 const address = () =>
   `me-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}@mail.test`;

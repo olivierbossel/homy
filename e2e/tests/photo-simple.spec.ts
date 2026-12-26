@@ -1,6 +1,6 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
 import { api, household, type Member, pngOf, signedIn, upload } from "./helpers";
 import { addPhoto, analysed, BLUE, openPhotos } from "./photo-helpers";
+import { expect, type Locator, type Page, test } from "./test";
 
 /** A printed page on a dark table. */
 async function addPaper(member: Member, name: string) {

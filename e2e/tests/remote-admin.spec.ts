@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { ADMIN_EMAIL, admin, api, household, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 // Installation-wide settings: runs in the admin project (file name matches /admin\.spec/), one
 // test at a time, and puts them back.

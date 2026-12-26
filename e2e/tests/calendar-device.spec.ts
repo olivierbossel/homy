@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { API_URL, household, signedIn } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 type Kind = "apple" | "android";
 

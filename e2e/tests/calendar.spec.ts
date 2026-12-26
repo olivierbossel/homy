@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { household, signedIn } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /** The 15th of the current month, as `YYYY-MM-DD` and as the month grid labels its cell. */
 function midMonth() {

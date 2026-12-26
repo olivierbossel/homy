@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
 import { admin, api, household, png, signedIn, toggleSpace, upload } from "./helpers";
+import { expect, test } from "./test";
 
 /** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
 const ROOTS = fileURLToPath(new URL("../.data/storages", import.meta.url));

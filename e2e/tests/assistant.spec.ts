@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { fakeOllama, household, signedIn, useOllama } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /** Ask Homy from the floating bar and the ⌘K palette (desktop). */
 async function ask(page: Page, question: string) {

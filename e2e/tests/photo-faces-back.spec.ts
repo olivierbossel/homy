@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
 import { api, household, signedIn } from "./helpers";
 import { addPhoto, analysed, BLUE, ORANGE, openPhotos, useFaces } from "./photo-helpers";
+import { expect, test } from "./test";
 
 /** The member's person in People, as the owner sees it. */
 async function photosOf(token: string, person: string) {

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
 import {
   api,
   household,
@@ -12,6 +11,7 @@ import {
   telegramFile,
   telegramSent,
 } from "./helpers";
+import { expect, test } from "./test";
 
 const page = readFileSync(
   join(

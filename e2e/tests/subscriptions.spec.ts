@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, signedIn } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 async function addSubscription(page: Page, name: string, amount: string, interval?: string) {
   await page.getByRole("button", { name: "Add subscription" }).click();

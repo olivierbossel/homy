@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, type Locator, type Page, test } from "@playwright/test";
 import { admin, api, household, pngOf, signedIn, upload } from "./helpers";
 import { addPhoto, analysed, BLUE, ORANGE, openPhotos, useFaces } from "./photo-helpers";
+import { expect, type Locator, type Page, test } from "./test";
 
 /** The menu a right click or a long press opened. */
 const menu = (page: Page) => page.getByRole("menu");

@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { API_URL, api, household, signedIn, upload } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /** The household switcher at the top of the nav (or in the mobile "More" sheet). */
 const switcher = (page: Page, name: string) =>

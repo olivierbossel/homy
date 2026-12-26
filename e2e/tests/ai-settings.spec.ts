@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test } from "@playwright/test";
 import { household, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 /** A fake Ollama that answers every chat with "OK"; closed after the test. */
 async function fakeOllama() {

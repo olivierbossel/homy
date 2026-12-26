@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { api, household, signedIn, upload } from "./helpers";
+import { expect, test } from "./test";
 
 /** A small valid one-page PDF with a line of text. */
 function pdf(text = "Lease agreement") {

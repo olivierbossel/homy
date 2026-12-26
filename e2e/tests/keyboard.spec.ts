@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { household, signedIn } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /** What has focus: its accessible text, whether focus shows, and whether it can be seen. */
 async function focused(page: Page) {

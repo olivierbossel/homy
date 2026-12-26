@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, PASSWORD, signedIn } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 const mine = (page: Page) => page.getByRole("navigation", { name: "Settings", exact: true });
 const ours = (page: Page) => page.getByRole("navigation", { name: "Household settings" });

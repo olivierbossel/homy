@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
 import { api, household, png, signedIn } from "./helpers";
 import { fakePhone, phoneState } from "./phone";
+import { expect, type Request, test } from "./test";
 
 const fixture = (path: string) => readFileSync(new URL(path, import.meta.url));
 
@@ -125,6 +125,57 @@ test("back up this phone into albums, then free up space @mobile", async ({ brow
   expect((await phoneState(page)).deleted.sort()).toEqual(["A1", "A2", "L1"]);
   const photos = await api("GET", "/api/photos", owner.token);
   expect(photos.json.total).toBe(3);
+});
+
+test("album changes made quickly are saved in order, before a backup starts", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  const trips = await api("POST", "/api/albums", owner.token, { name: "Trips", space: "family" });
+  const page = await signedIn(browser, owner);
+  await fakePhone(page, PHONE);
+  await page.goto("/settings/devices");
+  await page.getByRole("button", { name: "Allow access" }).click();
+  await page.getByRole("button", { name: "Turn on Phone backup" }).click();
+  await expect(page.getByText(/^Up to date · Last backup/)).toBeVisible({ timeout: 15_000 });
+  const lisbon = page
+    .getByRole("list", { name: "Albums on this phone" })
+    .getByRole("listitem")
+    .filter({ hasText: "Lisbon" });
+  const isSave = (r: Request) => r.method() === "PUT" && r.url().endsWith("/folders");
+  const turnedOn = page.waitForResponse((r) => isSave(r.request()));
+  await lisbon.getByRole("switch", { name: /Lisbon/ }).click();
+  await turnedOn;
+
+  // The next change is slow to reach the server; the one after it isn't.
+  let slow = true;
+  let arrived = () => {};
+  const slowSaved = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  await page.route("**/api/devices/*/folders", async (route) => {
+    if (!isSave(route.request()) || !slow) return route.continue();
+    slow = false;
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.fulfill({ response: await route.fetch() });
+    arrived();
+  });
+  await lisbon.getByLabel("Homy album").click();
+  await page.getByRole("option", { name: "Trips", exact: true }).click();
+  await lisbon.getByRole("button", { name: "Family" }).click();
+  await page.getByRole("button", { name: "Back up now" }).click();
+  await slowSaved;
+
+  // The last change is the one kept, and the backup followed it.
+  const [device] = (await api("GET", "/api/devices", owner.token)).json;
+  await expect(async () => {
+    const rules = (await api("GET", `/api/devices/${device.id}/folders`, owner.token)).json;
+    const rule = rules.find((f: { name: string }) => f.name === "Lisbon");
+    expect(rule).toMatchObject({ enabled: true, album_id: trips.json.id, space: "family" });
+    const albums = await api("GET", "/api/albums", owner.token);
+    const album = albums.json.find((a: { id: string }) => a.id === trips.json.id);
+    expect(album.photo_count).toBe(1);
+  }).toPass({ timeout: 10_000 });
 });
 
 test("turning backup off keeps the photos; signing out stops it", async ({ browser }) => {

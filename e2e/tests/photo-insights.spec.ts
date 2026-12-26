@@ -1,4 +1,3 @@
-import { expect, test } from "@playwright/test";
 import { api, household, pngOf, signedIn, upload } from "./helpers";
 import {
   addPhoto,
@@ -9,6 +8,7 @@ import {
   openPhotos,
   useFaces,
 } from "./photo-helpers";
+import { expect, test } from "./test";
 
 test("a member names the people Homy recognised, finds their photos and merges two", async ({
   browser,

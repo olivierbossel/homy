@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { api, household, signedIn, upload } from "./helpers";
+import { expect, test } from "./test";
 
 /** A long lease: `résiliation` only appears in its last paragraph. */
 const lease = `${"Le présent contrat règle la location de l'appartement et de ses annexes. ".repeat(

@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
 import { api, household, sentMail, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 /** Tomorrow as YYYY-MM-DD in the browser's zone (late enough that invitations stay upcoming). */
 function tomorrow(): string {

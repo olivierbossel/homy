@@ -29,6 +29,8 @@ E2E_WORKERS=4 pnpm e2e    # more workers (default 2: one API serves them all)
 - Each test makes its own household with `household()` in `tests/helpers.ts`, so tests never share
   data and can run in parallel. Seed with the API helpers, then act in the UI as a member with
   `signedIn()`.
+- Import `test` and `expect` from `./test`, not `@playwright/test`: it closes the browser contexts a
+  test opened, which otherwise fill the memory of a CI machine.
 - Cover the member side too: private versus Family, a child profile, an app turned off.
 - Tests tagged `@mobile` also run on a phone viewport.
 - `tests/admin.spec.ts` changes installation-wide settings, so it runs in its own `admin` project

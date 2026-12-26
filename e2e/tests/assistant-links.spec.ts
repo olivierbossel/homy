@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, signedIn, useOllama } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /**
  * A fake Ollama that first calls `tool` with `args`, then answers `reply` once the tool result is

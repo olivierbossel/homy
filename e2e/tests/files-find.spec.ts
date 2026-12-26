@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, signedIn, upload } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 async function put(token: string, folder: string, name: string, bytes = "hello") {
   const r = await upload(

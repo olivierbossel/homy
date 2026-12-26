@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { api, household, signedIn } from "./helpers";
+import { expect, test } from "./test";
 
 test("a parent sets a chore, the child ticks it, the parent approves and the reward is paid", async ({
   browser,

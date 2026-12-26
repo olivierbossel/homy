@@ -1,5 +1,5 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
 import { api, household, signedIn, upload } from "./helpers";
+import { expect, type Locator, type Page, test } from "./test";
 
 /** Put a file in a Files folder through the API. */
 async function put(token: string, folder: string, name: string, bytes = "hello") {

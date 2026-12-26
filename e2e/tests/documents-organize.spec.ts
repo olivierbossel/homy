@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
 import { api, household, signedIn, upload } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 const letter =
   "Madame, Monsieur, veuillez trouver ci-joint votre décompte annuel et les informations utiles.";
@@ -130,8 +130,12 @@ test("the household's filing settings are for admins; each member keeps their ow
   await anaSettings.getByRole("switch", { name: "Show the folder tree" }).click();
   await expect(anaPage.getByText("Preferences saved")).toBeVisible();
   await anaSettings.getByRole("combobox", { name: "Documents I send to the assistant" }).click();
+  // The first change's "Preferences saved" may still show: wait for this one's answer.
+  const saved = anaPage.waitForResponse(
+    (r) => r.request().method() === "PUT" && r.url().endsWith("/api/documents/preferences"),
+  );
   await anaPage.getByRole("option", { name: "Always wait in my Inbox" }).click();
-  await expect(anaPage.getByText("Preferences saved").first()).toBeVisible();
+  expect((await saved).status()).toBe(200);
   await anaPage.goto("/documents");
   await expect(tree(anaPage)).toHaveCount(0);
   await expect(anaPage.getByRole("button", { name: "Folders" })).toBeVisible();
