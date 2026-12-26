@@ -5,7 +5,12 @@ use common::*;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-pub(crate) async fn join(app: &Router, owner: &str, email: &str, invite: Value) -> (String, String) {
+pub(crate) async fn join(
+    app: &Router,
+    owner: &str,
+    email: &str,
+    invite: Value,
+) -> (String, String) {
     let inv = send(
         app,
         "POST",

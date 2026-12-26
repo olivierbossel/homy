@@ -37,7 +37,11 @@ async fn defaults_without_server_key(db: PgPool) {
     assert_eq!(r.json["server_default"]["provider"], "claude");
     assert_eq!(r.json["server_default"]["model"], "claude-opus-5-5");
     assert_eq!(r.json["server_default"]["ready"], false);
-    assert_eq!(r.json["server_default"]["embed_model"], Value::Null, "Claude has no search model");
+    assert_eq!(
+        r.json["server_default"]["embed_model"],
+        Value::Null,
+        "Claude has no search model"
+    );
     assert_eq!(cap(&r.json, "chat")["source"], "default");
     assert_eq!(cap(&r.json, "chat")["ready"], false);
     // Photo analysis waits for the owner; faces only take local models.

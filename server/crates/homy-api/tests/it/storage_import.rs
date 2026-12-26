@@ -348,7 +348,13 @@ fn names(listing: &Value) -> Vec<&str> {
 async fn the_owner_browses_a_storage_one_level_at_a_time(db: PgPool) {
     let dir = temp_root();
     let roots = dir.display().to_string();
-    let (app, _) = test_app_with_state(db.clone(), &[("HOMY_STORAGE_ROOTS", &roots), ("HOMY_ALLOW_SIGNUP", "true")]);
+    let (app, _) = test_app_with_state(
+        db.clone(),
+        &[
+            ("HOMY_STORAGE_ROOTS", &roots),
+            ("HOMY_ALLOW_SIGNUP", "true"),
+        ],
+    );
     let t = owner(&app).await;
     let inv = send(
         &app,
@@ -408,6 +414,6 @@ async fn the_owner_browses_a_storage_one_level_at_a_time(db: PgPool) {
     assert_eq!(status(&t, "nowhere").await, 404);
     assert_eq!(status(&ana, "photo").await, 403);
     let token = stranger.json["token"].as_str().unwrap();
-        assert_eq!(status(token, "photo").await, 404);
+    assert_eq!(status(token, "photo").await, 404);
     let _ = std::fs::remove_dir_all(dir);
 }

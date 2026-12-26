@@ -538,7 +538,13 @@ async fn an_admin_browses_the_servers_folders(db: PgPool) {
     std::fs::create_dir_all(dir.join("nas/films")).unwrap();
     std::os::unix::fs::symlink(&secret, dir.join("way-out")).unwrap();
     let roots = dir.display().to_string();
-    let (app, _) = test_app_with_state(db, &[("HOMY_STORAGE_ROOTS", &roots), ("HOMY_ALLOW_SIGNUP", "true")]);
+    let (app, _) = test_app_with_state(
+        db,
+        &[
+            ("HOMY_STORAGE_ROOTS", &roots),
+            ("HOMY_ALLOW_SIGNUP", "true"),
+        ],
+    );
     let t = owner(&app).await;
     let uri = "/api/storage/server-folders";
 
@@ -572,7 +578,7 @@ async fn an_admin_browses_the_servers_folders(db: PgPool) {
     // An owner who isn't an installation admin.
     let other = register(&app, "other@example.com", None).await;
     let token = other.json["token"].as_str().unwrap();
-        assert_eq!(send(&app, "GET", uri, Some(token), None).await.status, 403);
+    assert_eq!(send(&app, "GET", uri, Some(token), None).await.status, 403);
     let _ = std::fs::remove_dir_all(dir);
     let _ = std::fs::remove_dir_all(secret);
 }
