@@ -34,6 +34,8 @@ const inbox = async (token: string): Promise<Item[]> =>
 test("photos of pages sent together on Telegram become one scanned document", async ({
   browser,
 }) => {
+  // Two albums, each up to 30 s: the server looks for new Telegram bots every 10 s.
+  test.slow();
   const { owner } = await household();
   const chat = await linkTelegram(owner, owner);
   await telegramFile("lease-1", page);
