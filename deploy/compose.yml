@@ -1,5 +1,5 @@
 # Homy for self-hosting:  cp .env.example .env  (set POSTGRES_PASSWORD), then  docker compose up -d --build
-# Optional:  --profile ollama  (local AI)   --profile https  (Caddy with automatic certificates)
+# Optional:  --profile ollama  (your own Ollama)   --profile https  (Caddy with automatic certificates)
 #            --profile whatsapp  (WhatsApp with a spare phone; set HOMY_WA_BRIDGE_SECRET in .env)
 name: homy-selfhost
 
@@ -23,6 +23,9 @@ services:
       - "${HOMY_PORT:-8787}:8787"
     volumes:
       - homy-data:/data
+    # Language models on the host's graphics card (docs/self-hosting.md#language-models-on-this-server):
+    # devices: ["/dev/dri:/dev/dri"]
+    # group_add: ["992"]   # stat -c %g /dev/dri/renderD128
 
   db:
     image: pgvector/pgvector:pg17

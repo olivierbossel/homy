@@ -9,7 +9,8 @@ container ([Install with Docker](#install-with-docker)).
 
 - Linux (x86-64 or arm64, glibc 2.35 or newer: Debian 12, Ubuntu 22.04, Fedora, RHEL 9,
   Raspberry Pi OS 12) or macOS on Apple silicon. Docker: `linux/amd64` or `linux/arm64`.
-- About 1 GB of RAM. Add 8 GB or more if you run AI locally with Ollama.
+- About 1 GB of RAM, with online AI or without. To run a language model on the server itself, 16 GB or
+  more ([Language models on this server](#language-models-on-this-server)).
 - Disk space for your documents and photos, plus room for a database backup before each update.
 - Optional, for some media: `heif-convert` (iPhone HEIC photos), `ffmpeg` (videos), `pdftoppm`
   (PDF previews).
@@ -93,18 +94,19 @@ household owner or an admin chooses where each is done: without AI, on this serv
 |---|---|---|---|
 | Visual analysis of photos | names, places, dates | TinyCLIP (default) | OpenAI |
 | Faces | – | InsightFace (default) | never online |
-| Photo descriptions | place, date, people (default) | Ollama | OpenAI |
+| Photo descriptions | place, date, people (default) | a language model | OpenAI |
 | Text in scans | text already in PDFs | PaddleOCR (default) | Claude |
-| Reading bills and documents | Swiss QR-bills, simple rules (default) | Ollama | Claude |
+| Reading bills and documents | Swiss QR-bills, simple rules (default) | a language model | Claude |
 | Document search | words | Multilingual E5 (default) | OpenAI |
-| Sorting transactions | rules, known shops (default) | Ollama | Claude |
-| Assistant | – | Ollama | Claude |
+| Sorting transactions | rules, known shops (default) | a language model | Claude |
+| Assistant | – | a language model | Claude |
 | Voice | members write | Whisper small (default) | OpenAI |
 
 - **Providers**: add as many as you like.
   - **Claude (Anthropic)**: the best quality. Create an API key in the Anthropic Console.
   - **OpenAI**: an API key from platform.openai.com. The address can point to Azure or a proxy.
-  - **Ollama (local)**: everything stays at home. Start it with
+  - **Ollama (local)**: not needed to run AI at home, since Homy runs language models itself (below);
+    for those who have it already, or want one of its models. Start it with
     `docker compose --profile ollama up -d`, pull the models with
     `docker compose exec ollama ollama pull llama3.2-vision` and
     `docker compose exec ollama ollama pull nomic-embed-text`, then add it with the address
@@ -159,9 +161,41 @@ household owner or an admin chooses where each is done: without AI, on this serv
   CC BY 4.0, see `server/crates/homy-core/data/README.md`). No position is sent anywhere.
 - **No AI at all**: choose "Without AI" or "Off" everywhere. You then fill in scanned items yourself.
 
+### Language models on this server
+
+The assistant, reading bills and documents, sorting transactions and photo descriptions take a
+language model. Homy runs one itself, with nothing to install: choose **On this server** for one of
+them in **Household settings → AI**. The list shows what the server has (processor, memory, graphics
+card), which model is recommended for it, and for each one its download size, the memory it takes and
+whether it will be slow. Homy then downloads the model and, the first time, the program that runs it
+([llama.cpp](https://github.com/ggml-org/llama.cpp), about 30 MB). Starting a download takes an
+installation admin; other households choose among the models already there.
+
+- **Memory**: a model is in memory only while it works, and for five minutes after. One runs at a time:
+  use the same for everything, or they take turns, and each turn starts with loading one. Homy keeps
+  4 GB for the system, the database and itself, and doesn't offer what doesn't fit in the rest.
+- **Speed**: once the model is there, Homy times it on a sample bill and shows the result. Apple silicon
+  and graphics cards are much faster than an ordinary processor.
+- **Graphics cards**: on Linux, Homy uses one through Vulkan when it may open `/dev/dri`. In Docker, add
+  this to the `homy` service in `deploy/compose.yml`, with the group that owns `/dev/dri/renderD128`
+  on the host (`stat -c %g /dev/dri/renderD128`):
+
+  ```yaml
+      devices: ["/dev/dri:/dev/dri"]
+      group_add: ["992"]
+  ```
+
+  For CUDA or ROCm, build llama.cpp and give the path of its `llama-server` in `HOMY_LLAMA_SERVER`.
+- **Docker on a Mac** can't use the Mac's graphics processor. Run the single binary there instead.
+- **Older systems**: the program needs glibc 2.38 on arm64 (Debian 13, Ubuntu 24.04) and 2.34 on x86-64.
+  The Docker image has what it needs. Elsewhere, `HOMY_LLAMA_SERVER` works too.
+- **Quality**: these models are smaller than the online ones. They read and sort well, but the assistant
+  makes more mistakes: check what it says it did.
+
 On a server without internet access, put the model files somewhere the server can read and point
 `HOMY_MODEL_CATALOG` to a catalog listing them (same format as
-`server/crates/homy-models/src/catalog.json`; file sources may be paths relative to the catalog).
+`server/crates/homy-models/src/catalog.json`; file sources may be paths relative to the catalog). Its `runner` section lists the
+llama.cpp archives; without internet, give copies of them there, or set `HOMY_LLAMA_SERVER`.
 
 ## HTTPS and remote access
 
@@ -532,6 +566,7 @@ Each release is tested against databases made by every earlier release.
 | `HOMY_OLLAMA_URL` | `http://localhost:11434` | Ollama address. |
 | `HOMY_EMBED_MODEL` | `nomic-embed-text` | Embeddings model (Ollama). |
 | `HOMY_MODEL_CATALOG` | built in | A JSON catalog of models to download in Installation → Models, replacing the built-in one. |
+| `HOMY_LLAMA_SERVER` | downloaded | Path of your own llama.cpp `llama-server` to run language models with, for example one built for CUDA. |
 | `HOMY_MODEL_AUTO_DOWNLOAD` | `on` | Download the models households use by default when the server starts. `off`: only what an admin downloads. |
 | `HOMY_GOOGLE_CLIENT_ID`, `HOMY_GOOGLE_CLIENT_SECRET` | | OAuth app for Google Calendar accounts (see [Calendar accounts](#calendar-accounts)). |
 | `HOMY_MICROSOFT_CLIENT_ID`, `HOMY_MICROSOFT_CLIENT_SECRET` | | OAuth app for Microsoft 365 / Outlook calendars. |

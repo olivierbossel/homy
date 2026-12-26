@@ -6,7 +6,7 @@ import {
   useLocalModels,
   useTestModel,
 } from "@homy/core";
-import { Download, Loader2, PlugZap, RotateCcw, Trash2 } from "lucide-react";
+import { Download, Loader2, PlugZap, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -95,6 +95,7 @@ export function ModelsPanel() {
 function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => void }) {
   const { t, i18n } = useTranslation();
   const download = useDownloadModel();
+  const cancel = useDeleteModel();
   const test = useTestModel();
   const bytes = (n: number) => formatBytes(n, i18n.language);
   const pct = m.size ? Math.round((m.bytes_done / m.size) * 100) : 0;
@@ -139,11 +140,23 @@ function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => v
                 <Trash2 />
               </Button>
             </>
-          ) : m.status === "downloading" ? null : (
+          ) : m.status === "downloading" ? (
+            <Button
+              variant="ghost"
+              className="rounded-full"
+              disabled={cancel.isPending}
+              onClick={() =>
+                cancel.mutate(m.id, { onError: (e) => toast.error(errorMessage(e, t)) })
+              }
+            >
+              <X />
+              {t("ai.language.cancel")}
+            </Button>
+          ) : (
             <Button
               variant="outline"
               className="rounded-full"
-              disabled={download.isPending}
+              disabled={download.isPending || m.language?.fit === "too_big"}
               onClick={start}
             >
               {download.isPending ? (
@@ -164,6 +177,11 @@ function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => v
             {t(`models.capabilities.${c}`)}
           </Badge>
         ))}
+        {m.language && (
+          <Badge variant="outline" className="rounded-full">
+            {t(`ai.language.fit.${m.language.fit}`, { size: bytes(m.language.needs) })}
+          </Badge>
+        )}
         {!m.commercial_use && (
           <Badge variant="outline" className="rounded-full">
             {t("models.nonCommercial")}
@@ -172,6 +190,7 @@ function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => v
         <span className="tabular-nums">
           {m.status === "ready" ? t("models.ready") : t("models.size", { size: bytes(m.size) })}
         </span>
+        {m.language && <span>· {t("ai.language.uses", { size: bytes(m.language.memory) })}</span>}
         {m.households > 0 && <span>· {t("models.usedBy", { count: m.households })}</span>}
         <a
           href={m.license_url || m.source}

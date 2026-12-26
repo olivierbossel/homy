@@ -37,6 +37,9 @@ pub struct Config {
     pub channels: homy_core::channels::Apis,
     /// `HOMY_MODEL_CATALOG`: a JSON catalog of local models replacing the built-in one.
     pub model_catalog: Option<PathBuf>,
+    /// `HOMY_LLAMA_SERVER`: the operator's own `llama-server` to run language models with, instead
+    /// of the one Homy downloads.
+    pub llama_server: Option<PathBuf>,
     /// `HOMY_MODEL_AUTO_DOWNLOAD` (default on): download the models households use by default,
     /// so what they do works out of the box.
     pub model_auto_download: bool,
@@ -222,6 +225,7 @@ impl Config {
                 },
             },
             model_catalog: non_empty("HOMY_MODEL_CATALOG").map(PathBuf::from),
+            llama_server: non_empty("HOMY_LLAMA_SERVER").map(PathBuf::from),
             model_auto_download: !matches!(
                 non_empty("HOMY_MODEL_AUTO_DOWNLOAD").as_deref(),
                 Some("off" | "false" | "0" | "no")

@@ -46,6 +46,7 @@ mod households_multi;
 mod inbox;
 mod instance;
 mod invoices;
+mod local_language;
 mod mailboxes;
 mod members;
 mod merchants;

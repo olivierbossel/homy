@@ -8269,7 +8269,7 @@
         "tags": [
           "instance"
         ],
-        "summary": "Delete a model from this server. Households that used it fall back to off.",
+        "summary": "Delete a model from this server, or cancel its download. What used it goes back to its default.",
         "operationId": "delete_model",
         "parameters": [
           {
@@ -8283,9 +8283,6 @@
         ],
         "responses": {
           "204": {
-            "description": ""
-          },
-          "409": {
             "description": ""
           }
         }
@@ -15625,7 +15622,8 @@
           "providers",
           "capabilities",
           "server_default",
-          "local_models"
+          "local_models",
+          "hardware"
         ],
         "properties": {
           "capabilities": {
@@ -15633,6 +15631,10 @@
             "items": {
               "$ref": "#/components/schemas/CapabilityState"
             }
+          },
+          "hardware": {
+            "$ref": "#/components/schemas/Hardware",
+            "description": "What this server has to run language models with."
           },
           "local_models": {
             "type": "array",
@@ -19842,6 +19844,16 @@
           }
         }
       },
+      "Fit": {
+        "type": "string",
+        "description": "How well a language model suits this server.",
+        "enum": [
+          "recommended",
+          "good",
+          "slow",
+          "too_big"
+        ]
+      },
       "Folder": {
         "type": "object",
         "required": [
@@ -20185,6 +20197,26 @@
           }
         }
       },
+      "Gpu": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "memory": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its own memory. `None`: it uses the server's (Apple silicon).",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "GridSize": {
         "type": "string",
         "enum": [
@@ -20237,6 +20269,53 @@
         "properties": {
           "answer": {
             "type": "string"
+          }
+        }
+      },
+      "Hardware": {
+        "type": "object",
+        "required": [
+          "cpu",
+          "cores",
+          "memory",
+          "mac_container"
+        ],
+        "properties": {
+          "cores": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cpu": {
+            "type": "string",
+            "description": "The processor, e.g. \"Apple M3 Pro\"."
+          },
+          "gpu": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Gpu",
+                "description": "The graphics card models run on. Those built into ordinary processors are not faster than\nthe processor and don't count."
+              }
+            ]
+          },
+          "mac_container": {
+            "type": "boolean",
+            "description": "Runs in a container on a Mac, which can't use the Mac's graphics processor."
+          },
+          "memory": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memory in bytes, or what the container may use of it.",
+            "minimum": 0
+          },
+          "unsupported": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why language models can't run here at all."
           }
         }
       },
@@ -21206,6 +21285,45 @@
           }
         }
       },
+      "LanguageModel": {
+        "type": "object",
+        "description": "What an owner needs to know to choose a language model.",
+        "required": [
+          "fit",
+          "memory",
+          "needs",
+          "pictures"
+        ],
+        "properties": {
+          "fit": {
+            "$ref": "#/components/schemas/Fit"
+          },
+          "memory": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Memory it takes while it works.",
+            "minimum": 0
+          },
+          "needs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The memory a server needs for it.",
+            "minimum": 0
+          },
+          "pictures": {
+            "type": "boolean",
+            "description": "It understands pictures."
+          },
+          "read_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long this server takes to read a bill with it, once measured."
+          }
+        }
+      },
       "LinkCode": {
         "type": "object",
         "required": [
@@ -21419,6 +21537,17 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LanguageModel",
+                "description": "Language models: what it needs and how well it suits this server."
+              }
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -21496,6 +21625,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "language": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LanguageModel",
+                "description": "Language models: what it needs and how well it suits this server."
+              }
+            ]
           },
           "license": {
             "type": "string"
@@ -22752,7 +22892,8 @@
           "documents",
           "ocr",
           "embeddings",
-          "voice"
+          "voice",
+          "language"
         ]
       },
       "ModelStatus": {
@@ -22768,7 +22909,8 @@
         "type": "object",
         "required": [
           "models",
-          "disk_bytes"
+          "disk_bytes",
+          "hardware"
         ],
         "properties": {
           "disk_bytes": {
@@ -22776,6 +22918,10 @@
             "format": "int64",
             "description": "Space all models take.",
             "minimum": 0
+          },
+          "hardware": {
+            "$ref": "#/components/schemas/Hardware",
+            "description": "What this server has to run language models with."
           },
           "models": {
             "type": "array",

@@ -223,3 +223,244 @@ async fn fake_face_models_find_one_person_per_colour() {
     assert!(sim(&a1.embedding, &b.embedding) < 0.5);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[tokio::test]
+async fn a_download_goes_on_from_where_it_stopped() {
+    use axum::http::{HeaderMap, StatusCode, header::RANGE};
+    use std::sync::{Arc, Mutex};
+    let bytes = std::fs::read(fixture()).unwrap();
+    let asked: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+    let (b, seen) = (bytes.clone(), asked.clone());
+    let app = axum::Router::new().route(
+        "/tiny.onnx",
+        axum::routing::get(move |h: HeaderMap| {
+            let range = h.get(RANGE).map(|v| v.to_str().unwrap().to_string());
+            seen.lock().unwrap().push(range.clone());
+            let from = range
+                .and_then(|r| r[6..r.len() - 1].parse::<usize>().ok())
+                .unwrap_or(0);
+            let status = if from > 0 {
+                StatusCode::PARTIAL_CONTENT
+            } else {
+                StatusCode::OK
+            };
+            let body = b[from..].to_vec();
+            async move { (status, body) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/tiny.onnx", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let dir = tmp("resume");
+    let store = Store::new(dir.join("models"));
+    let client = reqwest::Client::new();
+    let c = catalog(&dir, &url, TINY_SHA);
+    let spec = c.get("tiny").unwrap();
+    let part = store.dir("tiny").join("tiny.onnx.part");
+    std::fs::create_dir_all(store.dir("tiny")).unwrap();
+
+    std::fs::write(&part, &bytes[..40]).unwrap();
+    assert_eq!(
+        homy_models::missing_bytes(&store, spec).await,
+        spec.size() - 40
+    );
+    download(&client, &store, spec, |_| {}).await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), [Some("bytes=40-".to_string())]);
+    assert!(store.installed(spec) && !part.exists());
+
+    // A partial file with something else in it is thrown away, and the whole file comes.
+    store.remove("tiny").unwrap();
+    std::fs::create_dir_all(store.dir("tiny")).unwrap();
+    std::fs::write(&part, [7u8; 40]).unwrap();
+    asked.lock().unwrap().clear();
+    download(&client, &store, spec, |_| {}).await.unwrap();
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [Some("bytes=40-".to_string()), None]
+    );
+    assert_eq!(
+        std::fs::read(store.path("tiny", "tiny.onnx")).unwrap(),
+        bytes
+    );
+}
+
+mod llm {
+    use super::*;
+    use homy_models::llm::{Llm, Priority, Session};
+    use homy_models::{LlmSpec, ModelSpec};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    fn spec(store: &Store, id: &str) -> ModelSpec {
+        let mut s = Catalog::builtin().models.remove(0);
+        s.id = id.into();
+        s.files.truncate(1);
+        s.files[0].name = homy_models::llm::WEIGHTS.into();
+        s.files[0].size = 4;
+        s.llm = Some(LlmSpec {
+            memory: 1,
+            active: 1,
+            context: 4096,
+            quality: 1,
+        });
+        std::fs::create_dir_all(store.dir(id)).unwrap();
+        std::fs::write(store.path(id, homy_models::llm::WEIGHTS), "gguf").unwrap();
+        s
+    }
+
+    fn runner(store: &Store, idle: Duration) -> Arc<Llm> {
+        let fake = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../scripts/fakes/llama-server.mjs")
+            .canonicalize()
+            .unwrap();
+        Arc::new(Llm::new(store.clone(), Default::default(), Some(fake)).with_idle(idle))
+    }
+
+    async fn ask(s: &Session, text: &str) -> Result<String, reqwest::Error> {
+        let v: serde_json::Value = reqwest::Client::new()
+            .post(format!("{}/chat/completions", s.access.url))
+            .bearer_auth(&s.access.key)
+            .json(&serde_json::json!({ "messages": [{ "role": "user", "content": text }] }))
+            .send()
+            .await?
+            .json()
+            .await?;
+        Ok(v["choices"][0]["message"]["content"]
+            .as_str()
+            .unwrap()
+            .to_string())
+    }
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    #[tokio::test]
+    async fn starts_swaps_and_recovers() {
+        let store = Store::new(tmp("llm").join("models"));
+        let (a, b) = (spec(&store, "model-a"), spec(&store, "model-b"));
+        let llm = runner(&store, LONG);
+        assert_eq!(llm.loaded().await, None);
+
+        let s = llm.session(&a, Priority::Work).await.unwrap();
+        assert_eq!(ask(&s, "hello").await.unwrap(), "Answered by model-a");
+        let first = s.access.url.clone();
+        drop(s);
+        // The same model stays loaded; another takes its place.
+        let s = llm.session(&a, Priority::Work).await.unwrap();
+        assert_eq!(s.access.url, first);
+        drop(s);
+        let s = llm.session(&b, Priority::Work).await.unwrap();
+        assert_eq!(ask(&s, "hello").await.unwrap(), "Answered by model-b");
+        assert_eq!(llm.loaded().await.as_deref(), Some("model-b"));
+
+        // A crash is one failed request, with the reason; the next one starts it again.
+        assert!(ask(&s, "CRASH").await.is_err());
+        let why = llm.crashed().await.unwrap();
+        assert!(why.contains("the test asked for a crash"), "{why}");
+        drop(s);
+        let s = llm.session(&b, Priority::Work).await.unwrap();
+        assert_eq!(ask(&s, "SAY:back").await.unwrap(), "back");
+        let url = s.access.url.clone();
+        drop(s);
+
+        llm.stop().await;
+        assert_eq!(llm.loaded().await, None);
+        assert!(reqwest::get(url.replace("/v1", "/health")).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn frees_the_memory_when_idle() {
+        let store = Store::new(tmp("llm-idle").join("models"));
+        let a = spec(&store, "model-a");
+        let llm = runner(&store, Duration::from_millis(400));
+        let s = llm.session(&a, Priority::Work).await.unwrap();
+        // Not while something uses it, however long that takes.
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        assert_eq!(llm.loaded().await.as_deref(), Some("model-a"));
+        assert!(ask(&s, "hello").await.is_ok());
+        drop(s);
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if llm.loaded().await.is_none() {
+                return;
+            }
+        }
+        panic!("the model is still in memory");
+    }
+
+    #[tokio::test]
+    async fn people_go_first() {
+        let store = Store::new(tmp("llm-queue").join("models"));
+        let a = spec(&store, "model-a");
+        let llm = runner(&store, LONG);
+        let first = llm.session(&a, Priority::Work).await.unwrap();
+        let order: Arc<Mutex<Vec<&str>>> = Arc::default();
+        let mut tasks = Vec::new();
+        for (name, p) in [
+            ("photo", Priority::Background),
+            ("bill", Priority::Work),
+            ("bill 2", Priority::Work),
+            ("chat", Priority::Person),
+        ] {
+            let (llm, a, order) = (llm.clone(), a.clone(), order.clone());
+            tasks.push(tokio::spawn(async move {
+                let _s = llm.session(&a, p).await.unwrap();
+                order.lock().unwrap().push(name);
+            }));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        // Someone who stops waiting doesn't block the others.
+        tasks.remove(1).abort();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        drop(first);
+        for t in tasks {
+            t.await.unwrap();
+        }
+        assert_eq!(*order.lock().unwrap(), ["chat", "bill 2", "photo"]);
+        llm.stop().await;
+    }
+
+    #[tokio::test]
+    async fn stops_what_a_killed_server_left() {
+        let store = Store::new(tmp("llm-left").join("models"));
+        let a = spec(&store, "model-a");
+        let llm = runner(&store, LONG);
+        let s = llm.session(&a, Priority::Work).await.unwrap();
+        let health = s.access.url.replace("/v1", "/health");
+        // Killed: nothing is dropped.
+        std::mem::forget(s);
+        std::mem::forget(llm);
+        assert!(reqwest::get(&health).await.is_ok());
+        let _next = Llm::new(store.clone(), Default::default(), None);
+        for _ in 0..50 {
+            if reqwest::get(&health).await.is_err() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("it is still running");
+    }
+
+    /// Downloads llama.cpp for this machine and runs a model with it. Needs `HOMY_TEST_LLM`, a
+    /// folder with a `model.gguf`.
+    /// `cargo test -p homy-models -- --ignored real_llama`
+    #[tokio::test]
+    #[ignore]
+    async fn real_llama_server_answers() {
+        let from = std::env::var("HOMY_TEST_LLM").expect("set HOMY_TEST_LLM");
+        let store = Store::new(tmp("llm-real").join("models"));
+        let mut a = spec(&store, "model-a");
+        let to = store.path("model-a", homy_models::llm::WEIGHTS);
+        std::fs::remove_file(&to).unwrap();
+        std::fs::hard_link(Path::new(&from).join("model.gguf"), &to).unwrap();
+        a.files[0].size = std::fs::metadata(&to).unwrap().len();
+        let llm = Arc::new(Llm::new(store, Catalog::builtin().runner, None));
+        assert!(llm.missing_bytes() > 0);
+        let s = llm.session(&a, Priority::Person).await.unwrap();
+        assert_eq!(llm.missing_bytes(), 0);
+        let answer = ask(&s, "What is the capital of France? One word.")
+            .await
+            .unwrap();
+        assert!(answer.contains("Paris"), "{answer}");
+        llm.stop().await;
+    }
+}

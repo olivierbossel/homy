@@ -3,11 +3,14 @@
 
 use crate::ai::{self, AiDefaults, AiTestResult, Capability};
 use crate::error::{Error, Result};
-use homy_models::{Catalog, ModelError, ModelSpec, Runtime, Store};
+use crate::local_llm::LocalProvider;
+use homy_models::llm::Priority;
+use homy_models::{Catalog, Fit, Hardware, Llm, ModelError, ModelSpec, Runtime, Store};
 use serde::Serialize;
 use sqlx::PgPool;
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use utoipa::ToSchema;
 
@@ -15,8 +18,16 @@ pub struct Models {
     pub catalog: Catalog,
     pub store: Store,
     pub runtime: Runtime,
+    /// Runs the language models.
+    pub llm: Arc<Llm>,
+    pub hardware: Hardware,
     http: reqwest::Client,
+    /// The downloads under way, to cancel them.
+    downloads: Mutex<HashMap<String, tokio::task::JoinHandle<()>>>,
 }
+
+/// Disk space a download leaves free.
+const DISK_KEPT: u64 = 2_000_000_000;
 
 impl std::fmt::Debug for Models {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -27,19 +38,35 @@ impl std::fmt::Debug for Models {
 }
 
 impl Models {
-    /// Models live in `<data_dir>/models`. `catalog` replaces the built-in one.
-    pub fn new(data_dir: &Path, catalog: Option<&Path>) -> std::result::Result<Self, String> {
+    /// Models live in `<data_dir>/models`. `catalog` replaces the built-in one, and `llama_server`
+    /// the program Homy downloads to run language models.
+    pub fn new(
+        data_dir: &Path,
+        catalog: Option<&Path>,
+        llama_server: Option<&Path>,
+    ) -> std::result::Result<Self, String> {
         let catalog = match catalog {
             Some(p) => Catalog::from_file(p).map_err(|e| e.to_string())?,
             None => Catalog::builtin(),
         };
         let store = Store::new(data_dir.join("models"));
         let cpus = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let mut hardware = Hardware::detect();
+        if llama_server.is_some() {
+            hardware.unsupported = None;
+        }
         Ok(Self {
-            catalog,
             runtime: Runtime::new(store.clone(), 2, (cpus / 2).max(1)),
+            llm: Arc::new(Llm::new(
+                store.clone(),
+                catalog.runner.clone(),
+                llama_server.map(Path::to_path_buf),
+            )),
+            hardware,
+            catalog,
             store,
             http: reqwest::Client::new(),
+            downloads: Mutex::default(),
         })
     }
 
@@ -58,6 +85,7 @@ impl Models {
 pub fn model_error(e: ModelError) -> Error {
     match e {
         ModelError::Unknown(_) => Error::not_found("model"),
+        ModelError::Unsupported(_) => Error::Validation(e.to_string()),
         ModelError::NotInstalled(m) => {
             Error::Validation(format!("the model {m} is not downloaded"))
         }
@@ -98,6 +126,22 @@ pub struct LocalModel {
     pub disk_bytes: u64,
     /// Households that use it.
     pub households: i64,
+    /// Language models: what it needs and how well it suits this server.
+    pub language: Option<LanguageModel>,
+}
+
+/// What an owner needs to know to choose a language model.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LanguageModel {
+    pub fit: Fit,
+    /// Memory it takes while it works.
+    pub memory: u64,
+    /// The memory a server needs for it.
+    pub needs: u64,
+    /// It understands pictures.
+    pub pictures: bool,
+    /// How long this server takes to read a bill with it, once measured.
+    pub read_ms: Option<i32>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -105,6 +149,8 @@ pub struct ModelsOverview {
     pub models: Vec<LocalModel>,
     /// Space all models take.
     pub disk_bytes: u64,
+    /// What this server has to run language models with.
+    pub hardware: Hardware,
 }
 
 #[derive(sqlx::FromRow)]
@@ -112,14 +158,16 @@ struct Row {
     status: String,
     bytes_done: i64,
     error: Option<String>,
+    read_ms: Option<i32>,
 }
 
 async fn view(db: &PgPool, m: &Models, spec: &ModelSpec) -> Result<LocalModel> {
-    let row =
-        sqlx::query_as::<_, Row>("SELECT status, bytes_done, error FROM ai_models WHERE id = $1")
-            .bind(&spec.id)
-            .fetch_optional(db)
-            .await?;
+    let row = sqlx::query_as::<_, Row>(
+        "SELECT status, bytes_done, error, read_ms FROM ai_models WHERE id = $1",
+    )
+    .bind(&spec.id)
+    .fetch_optional(db)
+    .await?;
     // Households that chose it, and those that leave to it what it is the default for.
     let default_for: Vec<&str> = match &row {
         Some(r) if r.status == "removed" => Vec::new(),
@@ -185,6 +233,17 @@ fn to_view(m: &Models, spec: &ModelSpec, row: Option<&Row>, households: i64) -> 
         error,
         disk_bytes: m.store.disk_usage(&spec.id),
         households,
+        language: spec
+            .llm
+            .as_ref()
+            .zip(m.hardware.fit(&m.catalog, spec))
+            .map(|(llm, fit)| LanguageModel {
+                fit,
+                memory: llm.memory,
+                needs: Hardware::needed(llm.memory),
+                pictures: spec.file(homy_models::llm::PICTURES).is_some(),
+                read_ms: row.and_then(|r| r.read_ms),
+            }),
     }
 }
 
@@ -197,7 +256,43 @@ pub async fn list(db: &PgPool, m: &Models) -> Result<ModelsOverview> {
     Ok(ModelsOverview {
         disk_bytes: models.iter().map(|m| m.disk_bytes).sum(),
         models,
+        hardware: m.hardware.clone(),
     })
+}
+
+fn gigabytes(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / homy_models::hardware::GB as f64)
+}
+
+/// Refuse what can't work before anything is downloaded: a language model this server can't run,
+/// or a disk without room for it.
+pub async fn check_download(m: &Models, spec: &ModelSpec) -> Result<()> {
+    if let Some(llm) = &spec.llm {
+        if let Some(why) = &m.hardware.unsupported {
+            return Err(model_error(ModelError::Unsupported(why.clone())));
+        }
+        if m.hardware.fit(&m.catalog, spec) == Some(Fit::TooBig) {
+            return Err(Error::validation(format!(
+                "{} needs a server with {} of memory",
+                spec.name,
+                gigabytes(Hardware::needed(llm.memory))
+            )));
+        }
+    }
+    let mut missing = homy_models::missing_bytes(&m.store, spec).await;
+    if spec.llm.is_some() {
+        missing += m.llm.missing_bytes();
+    }
+    let free = homy_models::hardware::free_space(m.store.root());
+    if free.is_some_and(|free| free < missing + DISK_KEPT) {
+        return Err(Error::validation(format!(
+            "not enough disk space: {} needs {} more, and {} is free",
+            spec.name,
+            gigabytes(missing),
+            gigabytes(free.unwrap_or(0))
+        )));
+    }
+    Ok(())
 }
 
 /// Start downloading a model in the background. Ready models are left alone.
@@ -206,6 +301,7 @@ pub async fn download(db: &PgPool, m: Arc<Models>, d: &AiDefaults, id: &str) -> 
     if m.store.installed(&spec) {
         return view(db, &m, &spec).await;
     }
+    check_download(&m, &spec).await?;
     let claimed = sqlx::query(
         "INSERT INTO ai_models (id, status, bytes_done, bytes_total, error)
          VALUES ($1, 'downloading', 0, $2, NULL)
@@ -222,11 +318,19 @@ pub async fn download(db: &PgPool, m: Arc<Models>, d: &AiDefaults, id: &str) -> 
         return Err(Error::Conflict("this model is already downloading".into()));
     }
     let (db2, m2, d2, spec2) = (db.clone(), m.clone(), d.clone(), spec.clone());
-    tokio::spawn(async move { run_download(db2, m2, d2, spec2).await });
+    {
+        // Held until the task is listed, so that it can't finish before.
+        let mut downloads = m.downloads.lock().unwrap();
+        let task = tokio::spawn(async move {
+            run_download(db2, m2.clone(), d2, &spec2).await;
+            m2.downloads.lock().unwrap().remove(&spec2.id);
+        });
+        downloads.insert(spec.id.clone(), task);
+    }
     view(db, &m, &spec).await
 }
 
-async fn run_download(db: PgPool, m: Arc<Models>, d: AiDefaults, spec: ModelSpec) {
+async fn run_download(db: PgPool, m: Arc<Models>, d: AiDefaults, spec: &ModelSpec) {
     let (tx, mut rx) = tokio::sync::watch::channel(0u64);
     let progress_db = db.clone();
     let id = spec.id.clone();
@@ -249,9 +353,16 @@ async fn run_download(db: PgPool, m: Arc<Models>, d: AiDefaults, spec: ModelSpec
             last = Instant::now();
         }
     });
-    let result = homy_models::download(&m.http, &m.store, &spec, |n| {
-        let _ = tx.send(n);
-    })
+    let result = async {
+        // A language model is no use without the program that runs it.
+        if spec.llm.is_some() {
+            m.llm.program().await?;
+        }
+        homy_models::download(&m.http, &m.store, spec, |n| {
+            let _ = tx.send(n);
+        })
+        .await
+    }
     .await;
     drop(tx);
     let _ = reporter.await;
@@ -272,7 +383,13 @@ async fn run_download(db: PgPool, m: Arc<Models>, d: AiDefaults, spec: ModelSpec
     .await;
     if result.is_ok() {
         tracing::info!(model = %spec.id, "model downloaded");
-        if let Err(e) = catch_up(&db, &m, &d, &spec).await {
+        if spec.llm.is_some() {
+            let t = test(&db, &m, &spec.id).await;
+            if let Some(e) = t.error {
+                tracing::warn!(model = %spec.id, "the model does not work: {e}");
+            }
+        }
+        if let Err(e) = catch_up(&db, &m, &d, spec).await {
             tracing::warn!(model = %spec.id, "cannot queue what waited for the model: {e}");
         }
     }
@@ -344,30 +461,34 @@ pub fn keep_defaults(db: PgPool, m: Arc<Models>, d: AiDefaults) -> tokio::task::
     })
 }
 
-/// Downloads cut short by a restart are marked failed, to be started again.
-pub async fn recover(db: &PgPool) -> Result<()> {
-    sqlx::query(
+/// Downloads cut short by a restart, now marked failed: to be started again with [`resume`].
+pub async fn recover(db: &PgPool) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
         "UPDATE ai_models SET status = 'failed', error = 'Interrupted by a restart',
             updated_at = now()
-         WHERE status = 'downloading'",
+         WHERE status = 'downloading' RETURNING id",
     )
-    .execute(db)
-    .await?;
-    Ok(())
+    .fetch_all(db)
+    .await?)
 }
 
-/// Delete a model from this server. What used it goes without: the simple way, a provider or off.
+/// Go on with the downloads a restart cut short.
+pub async fn resume(db: &PgPool, m: &Arc<Models>, d: &AiDefaults, interrupted: &[String]) {
+    for id in interrupted {
+        if let Err(e) = download(db, m.clone(), d, id).await {
+            tracing::warn!(model = %id, "cannot go on with the download: {e}");
+        }
+    }
+}
+
+/// Delete a model from this server, or cancel its download. What used it goes without: the simple way, a provider or off.
 /// A default model is not downloaded again until the admin asks.
 pub async fn remove(db: &PgPool, m: &Models, id: &str) -> Result<()> {
     let spec = m.spec(id)?;
-    let downloading: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM ai_models WHERE id = $1 AND status = 'downloading')",
-    )
-    .bind(&spec.id)
-    .fetch_one(db)
-    .await?;
-    if downloading {
-        return Err(Error::Conflict("wait for the download to finish".into()));
+    let download = m.downloads.lock().unwrap().remove(&spec.id);
+    if let Some(task) = download {
+        task.abort();
+        let _ = task.await;
     }
     sqlx::query("DELETE FROM ai_capabilities WHERE model_id = $1")
         .bind(&spec.id)
@@ -376,17 +497,19 @@ pub async fn remove(db: &PgPool, m: &Models, id: &str) -> Result<()> {
     sqlx::query(
         "INSERT INTO ai_models (id, status) VALUES ($1, 'removed')
          ON CONFLICT (id) DO UPDATE SET status = 'removed', bytes_done = 0, error = NULL,
-            updated_at = now()",
+            read_ms = NULL, updated_at = now()",
     )
     .bind(&spec.id)
     .execute(db)
     .await?;
     m.runtime.unload(&spec.id);
+    m.llm.unload(&spec.id).await;
     m.store.remove(&spec.id).map_err(model_error)
 }
 
-/// Load the model and run it once.
-pub async fn test(m: &Models, id: &str) -> AiTestResult {
+/// Load the model and run it once. A language model reads a bill, and how long that takes on this
+/// server is kept.
+pub async fn test(db: &PgPool, m: &Models, id: &str) -> AiTestResult {
     let mut result = AiTestResult {
         ok: false,
         target: m
@@ -398,6 +521,24 @@ pub async fn test(m: &Models, id: &str) -> AiTestResult {
     };
     match m.ready(id) {
         None => result.error = Some("the model is not downloaded".into()),
+        Some(spec) if spec.llm.is_some() => {
+            let p = LocalProvider::new(m.llm.clone(), spec.clone(), Priority::Person);
+            match crate::reader::time_reading(&p).await {
+                Ok(took) => {
+                    result.ok = true;
+                    result.latency_ms = took.as_millis() as u64;
+                    let kept = sqlx::query("UPDATE ai_models SET read_ms = $2 WHERE id = $1")
+                        .bind(id)
+                        .bind(result.latency_ms.min(i32::MAX as u64) as i32)
+                        .execute(db)
+                        .await;
+                    if let Err(e) = kept {
+                        tracing::warn!(model = %id, "cannot keep how fast it is: {e}");
+                    }
+                }
+                Err(e) => result.error = Some(e.to_string()),
+            }
+        }
         Some(spec) => match m.runtime.self_test(spec).await {
             Ok(ms) => {
                 result.ok = true;

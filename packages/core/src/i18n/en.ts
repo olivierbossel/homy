@@ -612,6 +612,59 @@ export const en = {
     aiDocuments: "Phone photos of documents go to the Inbox by themselves.",
     noLocalModel: "No model on this server can do this yet.",
     noLocalModelMember: "The installation admin can download one.",
+    language: {
+      title: "Model · {{use}}",
+      hint: "It downloads once, runs only on this server, and leaves the memory again when nothing needs it.",
+      gb: "{{n}} GB",
+      unknownCpu: "This server",
+      memory: "{{size}} of memory",
+      noGpu: "no graphics card for models",
+      ownGpu: "graphics processor used",
+      gpu: "{{name}} with {{size}}",
+      unsupported:
+        "Language models can't run on this server: {{why}}. Use an online service, or a provider at home.",
+      nothingFits:
+        "This server has too little memory for a language model. Use an online service, or a provider at home.",
+      macContainer:
+        "In Docker on a Mac, models can't use the Mac's graphics processor. Homy's Mac program can, and is much faster.",
+      fit: {
+        recommended: "Recommended for this server",
+        good: "Runs well",
+        slow: "Will be slow",
+        too_big: "Needs a server with {{size}}",
+      },
+      here: "On this server",
+      onItsWay: "Downloading",
+      uses: "{{size}} of memory while it works",
+      pictures: "sees pictures",
+      noPictures: "text only",
+      speed_one: "reads a bill in about a second here",
+      speed_other: "reads a bill in about {{count}} seconds here",
+      speedLine_one: "Reads a bill in about a second on this server.",
+      speedLine_other: "Reads a bill in about {{count}} seconds on this server.",
+      ownService: "a provider at home",
+      addOwn: "Use my own Ollama or another server instead",
+      others: "Use it for the rest too",
+      othersHint:
+        "{{uses}}. With one model for everything, less memory is used and nothing waits while models swap.",
+      use: "Use it",
+      download: "Download {{size}} and use it",
+      change: "Choose a model",
+      swaps: "Another use has another model: each time they take turns, one has to load first.",
+      lighter: "If that is too slow, {{name}} is lighter.",
+      cancel: "Cancel the download",
+      cancelled: "Download cancelled",
+      about: {
+        "qwen3-5-4b":
+          "The light choice: reads bills, sorts transactions and answers well, with the least memory.",
+        "gemma-4-e4b":
+          "The best in Homy's tests on bills, sorting and the assistant, and quick even without a graphics card.",
+        "gemma-4-12b":
+          "Knows more about the world, but did no better than Gemma 4 E4B on Homy's tasks, and is slower.",
+        "qwen3-6-35b-a3b":
+          "The largest, and fast for its size. No better than Gemma 4 E4B on Homy's tasks, for much more memory.",
+      },
+    },
     useFor: {
       title: "Use {{name}} for…",
       hint: "Choose what it does from now on. You can change each one later.",
@@ -657,6 +710,7 @@ export const en = {
       documents: "Documents",
       ocr: "Text in scans",
       embeddings: "Document search",
+      language: "Words, documents and the assistant",
     },
   },
   admin: {

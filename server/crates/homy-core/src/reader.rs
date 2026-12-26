@@ -555,6 +555,31 @@ async fn readable(f: FileContent) -> FileContent {
     }
 }
 
+/// A bill to try a model with.
+const SAMPLE: &str = "Services industriels de Lausanne\nPlace Chauderon 27, 1003 Lausanne\n\n\
+    Famille Martin\nRue du Lac 4\n1006 Lausanne\n\nFacture 2026-04417\nDate de facture: 03.11.2026\n\
+    Échéance: 03.12.2026\n\nÉlectricité 412 kWh            CHF 118.65\nEau 38 m3                      CHF 74.10\n\
+    Total à payer: CHF 192.75\nCompte: CH93 0076 2011 6238 5295 7";
+
+/// How long `provider` takes to read a bill once it is loaded, and that it reads it at all.
+pub async fn time_reading(
+    provider: &dyn homy_ai::AiProvider,
+) -> std::result::Result<std::time::Duration, homy_ai::AiError> {
+    provider
+        .complete("Reply with the single word OK.", "ping")
+        .await?;
+    let start = std::time::Instant::now();
+    provider
+        .extract(&ExtractRequest {
+            system: SYSTEM.into(),
+            instructions: format!("Leave `text` empty. The file's text follows.\n\n{SAMPLE}"),
+            schema: extraction_schema(&Hints::default()),
+            attachments: vec![],
+        })
+        .await?;
+    Ok(start.elapsed())
+}
+
 impl Reader<'_> {
     /// Read a file. `Err` only for provider failures worth a retry.
     pub async fn read(&self, f: FileContent, opts: Options) -> Result<Reading> {
@@ -592,6 +617,7 @@ impl Reader<'_> {
                 self.db,
                 self.household_id,
                 self.defaults,
+                Some(self.models),
                 Capability::DocumentReading,
             )
             .await?;

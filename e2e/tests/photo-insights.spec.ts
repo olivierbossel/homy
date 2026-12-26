@@ -88,6 +88,9 @@ test("a provider describes photos; search finds them by what they show, in Frenc
     await page.getByRole("option", { name: /Ollama/ }).click();
     await expect(vision.model).toContainText("Ollama");
     await aiUse(page, "Photo descriptions").place("On this server").click();
+    const picker = page.getByRole("dialog", { name: "Model · Photo descriptions" });
+    await picker.getByRole("radio", { name: "Ollama" }).click();
+    await picker.getByRole("button", { name: "Use it" }).click();
     const analysis = page.locator("section", {
       has: page.getByRole("heading", { name: "Photo analysis" }),
     });

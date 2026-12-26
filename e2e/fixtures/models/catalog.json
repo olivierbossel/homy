@@ -144,6 +144,102 @@
           "size": 208
         }
       ]
+    },
+    {
+      "id": "tiny-writer",
+      "name": "Tiny writer",
+      "description": "A stand-in for a small language model: `scripts/fakes/llama-server.mjs` answers for it.",
+      "capabilities": ["language"],
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "commercial_use": true,
+      "source": "https://example.com/tiny-writer",
+      "llm": {
+        "memory": 1000,
+        "active": 1000,
+        "context": 4096,
+        "quality": 1
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "url": "language.gguf",
+          "sha256": "d47f9e198e81303969bd933f3e8ded6629ab755dd207412a726d30b5d7595280",
+          "size": 17
+        }
+      ]
+    },
+    {
+      "id": "good-writer",
+      "name": "Good writer",
+      "description": "A stand-in for the language model that suits the server.",
+      "capabilities": ["language"],
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "commercial_use": true,
+      "source": "https://example.com/good-writer",
+      "llm": {
+        "memory": 2000,
+        "active": 1000,
+        "context": 4096,
+        "quality": 2
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "url": "language.gguf",
+          "sha256": "d47f9e198e81303969bd933f3e8ded6629ab755dd207412a726d30b5d7595280",
+          "size": 17
+        }
+      ]
+    },
+    {
+      "id": "slow-writer",
+      "name": "Slow writer",
+      "description": "Its download takes a while: `/e2e/slow-file` of `scripts/fakes/http.mjs`.",
+      "capabilities": ["language"],
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "commercial_use": true,
+      "source": "https://example.com/slow-writer",
+      "llm": {
+        "memory": 1500,
+        "active": 1000,
+        "context": 4096,
+        "quality": 0
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "url": "http://127.0.0.1:8791/e2e/slow-file",
+          "sha256": "ef7704458c6a1713e7a7b6c4d782ef106dc19dfa7a85735bbaacf7b191ca07a5",
+          "size": 120
+        }
+      ]
+    },
+    {
+      "id": "huge-writer",
+      "name": "Huge writer",
+      "description": "No server has the memory for it.",
+      "capabilities": ["language"],
+      "license": "MIT",
+      "license_url": "https://opensource.org/license/mit",
+      "commercial_use": true,
+      "source": "https://example.com/huge-writer",
+      "llm": {
+        "memory": 9000000000000000,
+        "active": 1000,
+        "context": 4096,
+        "quality": 9
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "url": "language.gguf",
+          "sha256": "d47f9e198e81303969bd933f3e8ded6629ab755dd207412a726d30b5d7595280",
+          "size": 17
+        }
+      ]
     }
   ]
 }

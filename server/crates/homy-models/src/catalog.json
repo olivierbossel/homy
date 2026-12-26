@@ -198,6 +198,158 @@
           "size": 3893
         }
       ]
+    },
+    {
+      "id": "qwen3-5-4b",
+      "name": "Qwen3.5 4B",
+      "description": "Reads bills, sorts transactions, describes photos and answers in the assistant. The lightest that does all of it well.",
+      "capabilities": ["language"],
+      "license": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "commercial_use": true,
+      "source": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+      "llm": {
+        "memory": 6000000000,
+        "active": 2700000000,
+        "context": 32768,
+        "quality": 1
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+          "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+          "size": 2740937888
+        },
+        {
+          "name": "mmproj.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf",
+          "sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
+          "size": 672423616
+        }
+      ]
+    },
+    {
+      "id": "gemma-4-e4b",
+      "name": "Gemma 4 E4B",
+      "description": "Reads bills, sorts transactions, describes photos and answers in the assistant. The most reliable in Homy's tests, and quick without a graphics card.",
+      "capabilities": ["language"],
+      "license": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "commercial_use": true,
+      "source": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF",
+      "llm": {
+        "memory": 9700000000,
+        "active": 1800000000,
+        "context": 32768,
+        "quality": 4
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-Q4_K_M.gguf",
+          "sha256": "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
+          "size": 4977171584
+        },
+        {
+          "name": "mmproj.gguf",
+          "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/mmproj-F16.gguf",
+          "sha256": "ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51",
+          "size": 990372672
+        }
+      ]
+    },
+    {
+      "id": "gemma-4-12b",
+      "name": "Gemma 4 12B",
+      "description": "A larger model with more general knowledge. No better than Gemma 4 E4B in Homy's tests, and slower.",
+      "capabilities": ["language"],
+      "license": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "commercial_use": true,
+      "source": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF",
+      "llm": {
+        "memory": 12500000000,
+        "active": 7100000000,
+        "context": 32768,
+        "quality": 2
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "url": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-Q4_K_M.gguf",
+          "sha256": "0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
+          "size": 7121861440
+        },
+        {
+          "name": "mmproj.gguf",
+          "url": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/mmproj-F16.gguf",
+          "sha256": "91f086971e56d7a7d8d39e271873fccdb49541bd259d6e02c401a4f1cb7a219e",
+          "size": 175115840
+        }
+      ]
+    },
+    {
+      "id": "qwen3-6-35b-a3b",
+      "name": "Qwen3.6 35B A3B",
+      "description": "The largest: more general knowledge, and fast for its size. No better than Gemma 4 E4B in Homy's tests, and it takes a lot of memory.",
+      "capabilities": ["language"],
+      "license": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "commercial_use": true,
+      "source": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF",
+      "llm": {
+        "memory": 24500000000,
+        "active": 2400000000,
+        "context": 32768,
+        "quality": 3
+      },
+      "files": [
+        {
+          "name": "model.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q4_K_S.gguf",
+          "sha256": "a8138f183e3993f12cdc23afd2babb8cdb084e64088ce4a256d49101d47b949c",
+          "size": 20893015008
+        },
+        {
+          "name": "mmproj.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/mmproj-F16.gguf",
+          "sha256": "8971ee4f331ff0a4c609374f32984b3d4e6dc086c0aa35f1d637fad1829e887f",
+          "size": 899283680
+        }
+      ]
     }
-  ]
+  ],
+  "runner": {
+    "macos-aarch64": {
+      "name": "llama-b13368-bin-macos-arm64.tar.gz",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-macos-arm64.tar.gz",
+      "sha256": "615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c",
+      "size": 17629551
+    },
+    "linux-x86_64": {
+      "name": "llama-b13368-bin-ubuntu-x64.tar.gz",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-x64.tar.gz",
+      "sha256": "20bc773e5520fd593df1cd7f51d9845f4b7e565296fbda940db739727358ba83",
+      "size": 24501903
+    },
+    "linux-aarch64": {
+      "name": "llama-b13368-bin-ubuntu-arm64.tar.gz",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-arm64.tar.gz",
+      "sha256": "d8d87879ea308f4f3e6bfcd2ed2b913e39da20d1da890958607be6aa51494580",
+      "size": 19904357
+    },
+    "linux-x86_64-vulkan": {
+      "name": "llama-b13368-bin-ubuntu-vulkan-x64.tar.gz",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-vulkan-x64.tar.gz",
+      "sha256": "cf3808175fe69d93f2b5283a9585638603cb61a7b4e6bb7e03fc2f8994ebddd5",
+      "size": 29003767
+    },
+    "linux-aarch64-vulkan": {
+      "name": "llama-b13368-bin-ubuntu-vulkan-arm64.tar.gz",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-vulkan-arm64.tar.gz",
+      "sha256": "fc115b1915440b027e787cbeb323afca71c79f461ac3e264f0df744b0c4f31be",
+      "size": 24392530
+    }
+  }
 }

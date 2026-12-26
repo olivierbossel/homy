@@ -9,6 +9,7 @@
 //   GET  /e2e/mail?to=                     what the fake SMTP server received
 //   POST /e2e/bridge/link {household}      "scan" the WhatsApp QR code
 //   GET  /e2e/bridge/sent                  what the bridge sent
+//   GET  /e2e/slow-file                    120 bytes, over half a minute (a model's download)
 // - the API of the app's Dev button under `/dev/`, when given one (dev.mjs);
 // - GET /mail: the SMTP outbox as a page, newest first.
 import { createServer } from "node:http";
@@ -115,6 +116,15 @@ export function startHttp({
       if (!bytes) return reply(404, { ok: false, description: "Not Found" });
       res.writeHead(200, { "content-type": sent?.type || "image/jpeg" });
       return res.end(bytes);
+    }
+    if (path === "/e2e/slow-file") {
+      res.writeHead(200, { "content-length": "120" });
+      let left = 120;
+      const drip = setInterval(() => {
+        res.write(".");
+        if (--left === 0) res.end();
+      }, 250);
+      return res.on("close", () => clearInterval(drip));
     }
     if (path === "/e2e/updates") {
       const { token, update } = await readJson(req);

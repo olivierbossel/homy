@@ -12,6 +12,7 @@ bundled-onnx = ["ort/load-dynamic"]
 [dependencies]
 ort = "=2.0.0-rc.15"
 futures-util = "0.3"
+flate2 = "1"
 hex = "0.4"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 instant-clip-tokenizer = "0.1"
@@ -22,6 +23,9 @@ rustfft = "6.4"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
+rand = "0.8"
+sysinfo = { version = "0.40", default-features = false, features = ["disk", "system"] }
+tar = "0.4"
 thiserror.workspace = true
 tokenizers = { version = "1.0.1", default-features = false, features = ["convert", "normalizers", "parallelism", "regex", "unigram"] }
 tokio.workspace = true
@@ -29,5 +33,9 @@ tracing.workspace = true
 utoipa.workspace = true
 imageproc = { version = "0.25", default-features = false }
 
+[target.'cfg(target_env = "gnu")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
+reqwest = { version = "0.13", features = ["json"] }
 axum.workspace = true

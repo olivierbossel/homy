@@ -3089,7 +3089,7 @@ export interface paths {
         /** Start downloading a model (checked against its SHA-256). Poll the list for progress. */
         put: operations["download_model"];
         post?: never;
-        /** Delete a model from this server. Households that used it fall back to off. */
+        /** Delete a model from this server, or cancel its download. What used it goes back to its default. */
         delete: operations["delete_model"];
         options?: never;
         head?: never;
@@ -5856,6 +5856,8 @@ export interface components {
         };
         AiSettings: {
             capabilities: components["schemas"]["CapabilityState"][];
+            /** @description What this server has to run language models with. */
+            hardware: components["schemas"]["Hardware"];
             local_models: components["schemas"]["LocalChoice"][];
             providers: components["schemas"]["AiProviderInfo"][];
             server_default: components["schemas"]["ServerDefault"];
@@ -7516,6 +7518,11 @@ export interface components {
             tags?: string[];
             title?: string | null;
         };
+        /**
+         * @description How well a language model suits this server.
+         * @enum {string}
+         */
+        Fit: "recommended" | "good" | "slow" | "too_big";
         Folder: {
             /**
              * Format: int64
@@ -7660,6 +7667,14 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        Gpu: {
+            /**
+             * Format: int64
+             * @description Its own memory. `None`: it uses the server's (Apple silicon).
+             */
+            memory?: number | null;
+            name: string;
+        };
         /** @enum {string} */
         GridSize: "small" | "medium" | "large";
         /**
@@ -7680,6 +7695,21 @@ export interface components {
         };
         GuestAnswer: {
             answer: string;
+        };
+        Hardware: {
+            cores: number;
+            /** @description The processor, e.g. "Apple M3 Pro". */
+            cpu: string;
+            gpu?: null | components["schemas"]["Gpu"];
+            /** @description Runs in a container on a Mac, which can't use the Mac's graphics processor. */
+            mac_container: boolean;
+            /**
+             * Format: int64
+             * @description Memory in bytes, or what the container may use of it.
+             */
+            memory: number;
+            /** @description Why language models can't run here at all. */
+            unsupported?: string | null;
         };
         Health: {
             database: string;
@@ -8042,6 +8072,27 @@ export interface components {
             label?: string;
             value: string;
         };
+        /** @description What an owner needs to know to choose a language model. */
+        LanguageModel: {
+            fit: components["schemas"]["Fit"];
+            /**
+             * Format: int64
+             * @description Memory it takes while it works.
+             */
+            memory: number;
+            /**
+             * Format: int64
+             * @description The memory a server needs for it.
+             */
+            needs: number;
+            /** @description It understands pictures. */
+            pictures: boolean;
+            /**
+             * Format: int32
+             * @description How long this server takes to read a bill with it, once measured.
+             */
+            read_ms?: number | null;
+        };
         LinkCode: {
             channel: string;
             code: string;
@@ -8113,6 +8164,7 @@ export interface components {
             /** @description What it is the default for. */
             default_for: components["schemas"]["ModelCapability"][];
             id: string;
+            language?: null | components["schemas"]["LanguageModel"];
             name: string;
             /**
              * Format: int64
@@ -8144,6 +8196,7 @@ export interface components {
              */
             households: number;
             id: string;
+            language?: null | components["schemas"]["LanguageModel"];
             license: string;
             license_url: string;
             name: string;
@@ -8570,7 +8623,7 @@ export interface components {
          * @description What a local model can be used for.
          * @enum {string}
          */
-        ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr" | "embeddings" | "voice";
+        ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr" | "embeddings" | "voice" | "language";
         /** @enum {string} */
         ModelStatus: "available" | "downloading" | "ready" | "failed";
         ModelsOverview: {
@@ -8579,6 +8632,8 @@ export interface components {
              * @description Space all models take.
              */
             disk_bytes: number;
+            /** @description What this server has to run language models with. */
+            hardware: components["schemas"]["Hardware"];
             models: components["schemas"]["LocalModel"][];
         };
         Money: {
@@ -17509,12 +17564,6 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -8,10 +8,14 @@ import {
   aiChoices,
   formatBytes,
   isLocalProvider,
+  LANGUAGE_USES,
+  lighterModel,
   modelProgress,
+  modelUsable,
   type PhotoSettings,
   providerChoice,
   providerServes,
+  readingSeconds,
   type Schemas,
   suggestsProvider,
   useAiSettings,
@@ -19,6 +23,7 @@ import {
   useAppEnabled,
   useDeleteAiProvider,
   useDeleteFaces,
+  useDeleteModel,
   useMe,
   usePhotoAnalysis,
   usePhotoSettings,
@@ -28,7 +33,7 @@ import {
   useTestAiProvider,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
-import { Loader2, Pencil, PlugZap, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { ChevronDown, Loader2, Pencil, PlugZap, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -54,6 +59,7 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { errorMessage } from "@/lib/errors";
+import { ModelPicker } from "./settings-ai-models";
 import { Section } from "./settings-ui";
 
 type Provider = Schemas["AiProviderInfo"];
@@ -303,6 +309,8 @@ function CapabilityRow({
   const showTest = useTestToast();
   const label = useOptionLabel();
   const photos = usePhotoSettings().data;
+  const cancel = useDeleteModel();
+  const [picking, setPicking] = useState(false);
   const state = data.capabilities.find((c) => c.capability === capability);
   if (!state) return null;
   const { places, place, current, local, online } = aiChoices(data, state);
@@ -310,8 +318,8 @@ function CapabilityRow({
   const offInPhotos = photos && photoSwitchOff(photos, capability);
 
   // A model that isn't here yet downloads when the installation admin picks it.
-  const usable = (o: AiOption) =>
-    isAdmin || o.key === current || !o.model || ["ready", "downloading"].includes(o.model.status);
+  const usable = (o: AiOption) => modelUsable(o, current, isAdmin);
+  const byLanguage = LANGUAGE_USES.includes(capability);
   const options = place === "local" ? local : place === "online" ? online : [];
   const option = options.find((o) => o.key === current);
   const model = option?.model;
@@ -323,7 +331,15 @@ function CapabilityRow({
             : t("ai.modelMissing", { name: model.name })
         } ${state.sources.includes("simple") ? t("ai.simpleMeanwhile") : ""}`
       : null;
-  const needsAdmin = local.length > 0 && !local.some(usable);
+  const needsAdmin = !byLanguage && local.length > 0 && !local.some(usable);
+  const seconds = model?.status === "ready" && model.language && readingSeconds(model.language);
+  const lighter = model && lighterModel(data, model.id);
+  const swaps =
+    model?.language &&
+    data.capabilities.some(
+      (c) =>
+        LANGUAGE_USES.includes(c.capability) && c.source === "local" && c.model_id !== model.id,
+    );
   const serviceName =
     option?.service?.name ?? (option?.service && kindLabel(t, option.service.kind));
   const placeHint =
@@ -345,6 +361,8 @@ function CapabilityRow({
     );
   const goTo = (to: AiPlace) => {
     if (to === "simple" || to === "off") return choose({ source: to });
+    // Which language model is worth a thought: it is large, and depends on the server.
+    if (to === "local" && byLanguage && local.length > 0) return setPicking(true);
     const best = (to === "local" ? local : online).find(usable);
     if (best) return choose(best.choice);
     // Ollama answers, but doesn't listen.
@@ -387,7 +405,20 @@ function CapabilityRow({
       </ToggleGroup>
       {option && (
         <div className="flex max-w-md items-center gap-2">
-          {options.length > 1 ? (
+          {place === "local" && byLanguage ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 min-w-0 flex-1 justify-start gap-2 rounded-xl px-3 font-normal border bg-transparent"
+              aria-label={`${t("ai.modelFor", { use })}: ${label(option)}`}
+              disabled={!canEdit || set.isPending}
+              onClick={() => setPicking(true)}
+            >
+              <StatusDot ready={state.ready} />
+              <span className="min-w-0 flex-1 truncate text-left">{label(option)}</span>
+              <ChevronDown className="size-4 text-muted-foreground" />
+            </Button>
+          ) : options.length > 1 ? (
             <Select
               value={option.key}
               onValueChange={(key) => {
@@ -447,6 +478,30 @@ function CapabilityRow({
             {waiting}
           </p>
         )}
+        {isAdmin && model?.language && model.status === "downloading" && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="-ml-4 justify-self-start rounded-full"
+            disabled={cancel.isPending}
+            onClick={() =>
+              cancel.mutate(model.id, {
+                onSuccess: () => toast.success(t("ai.language.cancelled")),
+                onError: (e) => toast.error(errorMessage(e, t)),
+              })
+            }
+          >
+            <X />
+            {t("ai.language.cancel")}
+          </Button>
+        )}
+        {seconds && (
+          <p>
+            {t("ai.language.speedLine", { count: seconds })}
+            {lighter && ` ${t("ai.language.lighter", { name: lighter.name })}`}
+          </p>
+        )}
+        {swaps && <p>{t("ai.language.swaps")}</p>}
         {placeHint && <p>{placeHint}</p>}
         {capability === "photo_vision" && option && <p>{t("ai.aiDocuments")}</p>}
         {capability === "photo_quality" && option && <p>{t("ai.alikeShots")}</p>}
@@ -468,6 +523,18 @@ function CapabilityRow({
           </Link>
         )}
       </div>
+      {picking && (
+        <ModelPicker
+          capability={capability}
+          data={data}
+          isAdmin={isAdmin}
+          onAddProvider={() => {
+            setPicking(false);
+            onAddProvider("ollama");
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </li>
   );
 }

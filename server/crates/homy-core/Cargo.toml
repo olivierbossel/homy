@@ -8,6 +8,7 @@ license.workspace = true
 bundled-onnx = ["homy-models/bundled-onnx"]
 
 [dependencies]
+async-trait = "0.1"
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true

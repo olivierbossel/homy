@@ -30,14 +30,16 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
  && cp target/release/homy-server /homy-server
 
 # ---- runtime ---------------------------------------------------------------
-FROM debian:bookworm-slim
+# Debian 13: llama.cpp's arm64 build, which Homy downloads for language models, needs glibc 2.38.
+FROM debian:trixie-slim
 # libheif-examples: heif-convert, to show iPhone (HEIC) photos. ffmpeg: video posters, and
 # H.264 copies of HEVC videos and Live Photos for browsers that can't play HEVC. poppler-utils:
 # pdftoppm, to read scanned PDFs with a local OCR model. postgresql-client-17: pg_dump, for the
-# database backup Homy makes before an update changes the database.
+# database backup Homy makes before an update changes the database. libgomp1, and libvulkan1 with
+# mesa-vulkan-drivers for graphics cards: llama.cpp, which runs language models.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tzdata libheif-examples ffmpeg \
-    poppler-utils postgresql-common \
+    poppler-utils postgresql-common libgomp1 libvulkan1 mesa-vulkan-drivers \
  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
  && apt-get install -y --no-install-recommends postgresql-client-17 \
  && rm -rf /var/lib/apt/lists/* \

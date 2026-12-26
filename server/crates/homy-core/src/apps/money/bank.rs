@@ -490,6 +490,7 @@ pub async fn read_pdf(
         db,
         ctx.household_id,
         ai_defaults,
+        models,
         ai::Capability::DocumentReading,
     )
     .await?;

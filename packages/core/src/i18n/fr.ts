@@ -631,6 +631,60 @@ export const fr: Messages = {
       "Les photos de documents prises au téléphone vont d’elles-mêmes dans la boîte de réception.",
     noLocalModel: "Aucun modèle de ce serveur ne sait encore le faire.",
     noLocalModelMember: "L'administrateur de l'installation peut en télécharger un.",
+    language: {
+      title: "Modèle · {{use}}",
+      hint: "Il se télécharge une fois, ne tourne que sur ce serveur, et libère la mémoire quand rien n’en a besoin.",
+      gb: "{{n}} Go",
+      unknownCpu: "Ce serveur",
+      memory: "{{size}} de mémoire",
+      noGpu: "pas de carte graphique pour les modèles",
+      ownGpu: "processeur graphique utilisé",
+      gpu: "{{name}} avec {{size}}",
+      unsupported:
+        "Les modèles de langage ne peuvent pas tourner sur ce serveur : {{why}}. Utilisez un service en ligne, ou un fournisseur chez vous.",
+      nothingFits:
+        "Ce serveur a trop peu de mémoire pour un modèle de langage. Utilisez un service en ligne, ou un fournisseur chez vous.",
+      macContainer:
+        "Dans Docker sur un Mac, les modèles n’ont pas accès au processeur graphique. Le programme Homy pour Mac l’utilise, et va bien plus vite.",
+      fit: {
+        recommended: "Recommandé pour ce serveur",
+        good: "Tourne bien",
+        slow: "Sera lent",
+        too_big: "Demande un serveur de {{size}}",
+      },
+      here: "Sur ce serveur",
+      onItsWay: "En téléchargement",
+      uses: "{{size}} de mémoire quand il travaille",
+      pictures: "voit les images",
+      noPictures: "texte seulement",
+      speed_one: "lit une facture en une seconde environ ici",
+      speed_other: "lit une facture en {{count}} secondes environ ici",
+      speedLine_one: "Lit une facture en une seconde environ sur ce serveur.",
+      speedLine_other: "Lit une facture en {{count}} secondes environ sur ce serveur.",
+      ownService: "un fournisseur chez vous",
+      addOwn: "Utiliser plutôt mon Ollama ou un autre serveur",
+      others: "L’utiliser aussi pour le reste",
+      othersHint:
+        "{{uses}}. Avec un seul modèle pour tout, il faut moins de mémoire et rien n’attend que les modèles se remplacent.",
+      use: "L’utiliser",
+      download: "Télécharger {{size}} et l’utiliser",
+      change: "Choisir un modèle",
+      swaps:
+        "Un autre usage a un autre modèle : chaque fois qu’ils se relaient, l’un doit d’abord se charger.",
+      lighter: "Si c’est trop lent, {{name}} est plus léger.",
+      cancel: "Annuler le téléchargement",
+      cancelled: "Téléchargement annulé",
+      about: {
+        "qwen3-5-4b":
+          "Le choix léger : lit les factures, trie les transactions et répond bien, avec le moins de mémoire.",
+        "gemma-4-e4b":
+          "Le meilleur aux tests de Homy pour les factures, le tri et l’assistant, et rapide même sans carte graphique.",
+        "gemma-4-12b":
+          "En sait plus sur le monde, mais ne fait pas mieux que Gemma 4 E4B aux tâches de Homy, et il est plus lent.",
+        "qwen3-6-35b-a3b":
+          "Le plus grand, et rapide pour sa taille. Pas mieux que Gemma 4 E4B aux tâches de Homy, pour bien plus de mémoire.",
+      },
+    },
     useFor: {
       title: "Utiliser {{name}} pour…",
       hint: "Choisissez ce qu’il fait désormais. Vous pourrez changer chaque choix plus tard.",
@@ -676,6 +730,7 @@ export const fr: Messages = {
       documents: "Documents",
       ocr: "Texte des scans",
       embeddings: "Recherche de documents",
+      language: "Textes, documents et assistant",
     },
   },
   admin: {

@@ -162,9 +162,9 @@ async fn download_model(
     Ok((StatusCode::ACCEPTED, Json(m)))
 }
 
-/// Delete a model from this server. Households that used it fall back to off.
+/// Delete a model from this server, or cancel its download. What used it goes back to its default.
 #[utoipa::path(delete, path = "/instance/models/{id}", tag = "instance",
-    responses((status = 204), (status = 409)))]
+    responses((status = 204)))]
 async fn delete_model(
     State(s): State<AppState>,
     _a: AdminAuth,
@@ -182,5 +182,5 @@ async fn test_model(
     _a: AdminAuth,
     Path(id): Path<String>,
 ) -> Result<Json<AiTestResult>> {
-    Ok(Json(models::test(&s.models, &id).await))
+    Ok(Json(models::test(&s.db, &s.models, &id).await))
 }

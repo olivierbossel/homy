@@ -82,7 +82,7 @@ pub fn worker(state: &AppState) -> Worker {
                 let s = s.clone();
                 async move {
                     let hid = job.household_id.ok_or("job has no household")?;
-                    accounts::categorize(&s.db, &s.config.ai, hid)
+                    accounts::categorize(&s.db, &s.config.ai, &s.models, hid)
                         .await
                         .map(|n| tracing::info!(household = %hid, categorized = n, "transactions categorized"))
                         .map_err(|e| e.to_string())

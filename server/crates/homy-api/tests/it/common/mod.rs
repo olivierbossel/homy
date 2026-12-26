@@ -59,8 +59,12 @@ pub async fn send_raw(app: &Router, req: Request<Body>) -> (u16, String, Vec<u8>
 pub fn state(db: PgPool, mut config: Config) -> AppState {
     let key = homy_core::secret::ServerKey::from_bytes([42; 32]);
     config.ai.key = Some(key.clone());
-    let models =
-        homy_core::models::Models::new(&config.data_dir, config.model_catalog.as_deref()).unwrap();
+    let models = homy_core::models::Models::new(
+        &config.data_dir,
+        config.model_catalog.as_deref(),
+        config.llama_server.as_deref(),
+    )
+    .unwrap();
     let storage = homy_core::Stores::new(
         homy_storage::Storage::memory(),
         key,

@@ -4,7 +4,11 @@ import {
   type AiSettings,
   aiChoices,
   isLocalProvider,
+  lighterModel,
+  modelsRefresh,
+  modelUsable,
   providerChoice,
+  readingSeconds,
   suggestsProvider,
 } from "./ai";
 
@@ -76,7 +80,18 @@ const settings = (over: Partial<AiSettings>): AiSettings => ({
     embed_model: null,
   },
   local_models: [model("big"), model("tiny")],
+  hardware: { cpu: "Test", cores: 4, memory: 16e9, mac_container: false },
   ...over,
+});
+const language = (
+  id: string,
+  over: Partial<Schemas["LanguageModel"]> = {},
+  status: Schemas["LocalChoice"]["status"] = "available",
+): Schemas["LocalChoice"] => ({
+  ...model(id),
+  capabilities: ["language"],
+  status,
+  language: { fit: "good", memory: 1, needs: 2, pictures: true, ...over },
 });
 
 describe("aiChoices", () => {
@@ -153,6 +168,26 @@ describe("aiChoices", () => {
     expect(c.local.map((o) => [o.key, o.service?.model])).toEqual([["provider:home", "whisper-1"]]);
   });
 
+  it("puts the language model that suits the server first, and what it can't run last", () => {
+    const c = aiChoices(
+      settings({
+        local_models: [
+          language("huge", { fit: "too_big" }),
+          language("small"),
+          language("best", { fit: "recommended" }),
+          model("tiny"),
+        ],
+      }),
+      state({ capability: "chat", source: "off", model_id: null, default_model: null }),
+    );
+    expect(c.local.map((o) => o.key)).toEqual(["local:best", "local:small", "local:huge"]);
+    const usable = (isAdmin: boolean) =>
+      c.local.filter((o) => modelUsable(o, null, isAdmin)).map((o) => o.model?.id);
+    expect(usable(true)).toEqual(["best", "small"]);
+    // Only an installation admin starts a download.
+    expect(usable(false)).toEqual([]);
+  });
+
   it("gives faces and photos to sort out no online place", () => {
     const faces = state({ capability: "faces", sources: ["simple", "local", "off"] });
     expect(aiChoices(settings({}), faces).places).toEqual(["simple", "local", "off"]);
@@ -170,6 +205,42 @@ describe("aiChoices", () => {
     expect(c.places).toEqual(["simple", "local"]);
     expect(c.place).toBe("simple");
     expect(c.local.length).toBeGreaterThan(0);
+  });
+});
+
+describe("modelsRefresh", () => {
+  it("goes on until a language model that arrived is timed", () => {
+    expect(modelsRefresh([language("a", {}, "downloading")], 1000)).toBe(1000);
+    expect(modelsRefresh([language("a", {}, "ready")], 1000)).toBe(5000);
+    expect(modelsRefresh([language("a", { read_ms: 9000 }, "ready")], 1000)).toBe(false);
+    // Less than a millisecond is a time too.
+    const quick = language("a", { read_ms: 0 }, "ready");
+    expect(modelsRefresh([quick], 1000)).toBe(false);
+    expect(quick.language && readingSeconds(quick.language)).toBe(1);
+    // Other models aren't timed.
+    expect(modelsRefresh([model("tiny")], 1000)).toBe(false);
+    expect(modelsRefresh(undefined, 1000)).toBe(false);
+  });
+});
+
+describe("lighterModel", () => {
+  const data = (read_ms?: number) =>
+    settings({
+      local_models: [
+        language("tiny", { memory: 1 }),
+        language("small", { memory: 2 }),
+        language("now", { memory: 3, read_ms }, "ready"),
+        language("huge", { memory: 9, fit: "too_big" }),
+      ],
+    });
+
+  it("suggests the next one down when reading a bill takes long", () => {
+    expect(lighterModel(data(60_000), "now")?.id).toBe("small");
+  });
+
+  it("suggests nothing for a quick one, or before it is measured", () => {
+    expect(lighterModel(data(9000), "now")).toBeNull();
+    expect(lighterModel(data(), "now")).toBeNull();
   });
 });
 

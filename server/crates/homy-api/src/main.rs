@@ -125,9 +125,13 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     homy_core::ai::seal_legacy_keys(&db, &key).await?;
     // Email addresses and calendar accounts made before connected accounts become ones.
     homy_core::connections::adopt(&db, &key).await?;
-    homy_core::models::recover(&db).await?;
-    let models = homy_core::models::Models::new(&config.data_dir, config.model_catalog.as_deref())
-        .map_err(|e| anyhow::anyhow!(e))?;
+    let interrupted = homy_core::models::recover(&db).await?;
+    let models = homy_core::models::Models::new(
+        &config.data_dir,
+        config.model_catalog.as_deref(),
+        config.llama_server.as_deref(),
+    )
+    .map_err(|e| anyhow::anyhow!(e))?;
     let storage = homy_core::Stores::new(
         homy_storage::Storage::open(&config.storage)?,
         key,
@@ -164,6 +168,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     if let Err(e) = homy_core::photos::analysis::backfill_all(&state.db).await {
         tracing::warn!("cannot queue photo analysis: {e}");
     }
+    homy_core::models::resume(&state.db, &state.models, &state.config.ai, &interrupted).await;
     // The models households use by default come by themselves, in the background.
     let mut background = Vec::new();
     if state.config.model_auto_download {
@@ -201,6 +206,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     for task in background {
         let _ = task.await;
     }
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), state.models.llm.stop()).await;
     opened.pool.close().await;
     drop(opened);
     served?;

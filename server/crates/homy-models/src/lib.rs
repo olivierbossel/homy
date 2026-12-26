@@ -1,6 +1,7 @@
 //! Open models that run on the Homy server itself (ONNX Runtime): the catalog the installation
 //! admin downloads from, the checked downloads into `HOMY_DATA_DIR/models`, and the runtime that
-//! loads and runs them. Nothing here leaves the server: photos analysed with a local model are never
+//! loads and runs them. Language models run in llama.cpp, a program this crate downloads, starts and
+//! stops ([`Llm`]). Nothing here leaves the server: photos analysed with a local model are never
 //! sent anywhere.
 
 pub mod audio;
@@ -9,14 +10,18 @@ pub mod clip;
 mod download;
 pub mod embed;
 pub mod faces;
+pub mod hardware;
+pub mod llm;
 pub mod ocr;
 pub mod paper;
 mod runtime;
 mod speech;
 pub mod vision;
 
-pub use catalog::{Capability, Catalog, ModelFile, ModelSpec};
-pub use download::download;
+pub use catalog::{Capability, Catalog, LlmSpec, ModelFile, ModelSpec};
+pub use download::{download, missing_bytes};
+pub use hardware::{Fit, Hardware};
+pub use llm::Llm;
 pub use runtime::{Data, Input, Output, Runtime};
 
 use std::path::{Path, PathBuf};
@@ -33,6 +38,10 @@ pub enum ModelError {
     Checksum(String),
     #[error("the model {0} is not downloaded")]
     NotInstalled(String),
+    #[error("the download was cancelled")]
+    Cancelled,
+    #[error("language models can't run on this server: {0}")]
+    Unsupported(String),
     #[error("the model failed to run: {0}")]
     Runtime(String),
     #[error(transparent)]

@@ -3,6 +3,7 @@
 //! server, or nothing), provider resolution, and AI usage per member.
 
 use crate::error::{Error, Result};
+use crate::local_llm::LocalProvider;
 use crate::models::{ModelStatus, Models};
 use crate::secret::ServerKey;
 use homy_ai::{
@@ -217,10 +218,10 @@ impl Capability {
             Self::PhotoVision | Self::DocumentText => &[Simple, Local, Default, Provider, Off],
             Self::Faces => &[Simple, Local, Off],
             Self::PhotoQuality => &[Simple, Local],
-            Self::PhotoCaptions => &[Simple, Default, Provider, Off],
+            Self::PhotoCaptions => &[Simple, Local, Default, Provider, Off],
             Self::Embeddings | Self::Voice => &[Simple, Local, Default, Provider],
-            Self::DocumentReading | Self::Sorting => &[Simple, Default, Provider],
-            Self::Chat => &[Default, Provider, Off],
+            Self::DocumentReading | Self::Sorting => &[Simple, Local, Default, Provider],
+            Self::Chat => &[Local, Default, Provider, Off],
         }
     }
 
@@ -256,7 +257,9 @@ impl Capability {
             Self::DocumentText => Some(homy_models::Capability::Ocr),
             Self::Embeddings => Some(homy_models::Capability::Embeddings),
             Self::Voice => Some(homy_models::Capability::Voice),
-            _ => None,
+            Self::PhotoCaptions | Self::DocumentReading | Self::Sorting | Self::Chat => {
+                Some(homy_models::Capability::Language)
+            }
         }
     }
 
@@ -664,8 +667,9 @@ pub enum Choice {
     Off,
     /// Without AI.
     Simple,
+    /// A service, or a language model on this server.
     Provider(Arc<dyn AiProvider>),
-    /// A downloaded model's catalog id.
+    /// The catalog id of a downloaded model that does only this.
     Local(String),
 }
 
@@ -686,9 +690,26 @@ pub async fn choice(
                 Ok(p) => Choice::Provider(p),
                 Err(_) => Choice::Off,
             },
-            Resolved::Local(id) => Choice::Local(id),
+            Resolved::Local(id) => match language_model(models, &id, cap) {
+                Some(p) => Choice::Provider(p),
+                None => Choice::Local(id),
+            },
         },
     )
+}
+
+/// The language model `id` of this server, as a provider for `cap`.
+fn language_model(models: &Models, id: &str, cap: Capability) -> Option<Arc<dyn AiProvider>> {
+    use homy_models::llm::Priority;
+    let priority = match cap {
+        Capability::Chat => Priority::Person,
+        Capability::PhotoCaptions => Priority::Background,
+        _ => Priority::Work,
+    };
+    models
+        .ready(id)
+        .filter(|m| m.can(homy_models::Capability::Language))
+        .map(|m| Arc::new(LocalProvider::new(models.llm.clone(), m.clone(), priority)) as _)
 }
 
 /// The local model the household set `cap` to, or its default one, whether or not it is ready.
@@ -706,15 +727,18 @@ pub async fn local_model(
     Ok(default_model(cap, models, &removed).map(|m| m.id.clone()))
 }
 
-/// The provider that does `cap` for the household, `None` when none does or it is incomplete.
+/// The provider that does `cap` for the household (a service or a language model on this server),
+/// `None` when none does or it is incomplete.
 pub async fn provider_if_ready(
     db: &PgPool,
     household_id: Uuid,
     d: &AiDefaults,
+    models: Option<&Models>,
     cap: Capability,
 ) -> Result<Option<Arc<dyn AiProvider>>> {
-    match resolve(db, household_id, d, None, cap).await? {
+    match resolve(db, household_id, d, models, cap).await? {
         Resolved::Provider(c) if c.ready() => c.chat().map(Some),
+        Resolved::Local(id) => Ok(models.and_then(|m| language_model(m, &id, cap))),
         _ => Ok(None),
     }
 }
@@ -903,6 +927,8 @@ pub struct LocalChoice {
     pub status: ModelStatus,
     /// Bytes downloaded so far, while downloading.
     pub bytes_done: u64,
+    /// Language models: what it needs and how well it suits this server.
+    pub language: Option<crate::models::LanguageModel>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -911,6 +937,8 @@ pub struct AiSettings {
     pub capabilities: Vec<CapabilityState>,
     pub server_default: ServerDefault,
     pub local_models: Vec<LocalChoice>,
+    /// What this server has to run language models with.
+    pub hardware: homy_models::Hardware,
 }
 
 /// Choose what a capability uses.
@@ -1018,8 +1046,10 @@ pub async fn get(
                 size: m.size,
                 status: m.status,
                 bytes_done: m.bytes_done,
+                language: m.language,
             })
             .collect(),
+        hardware: models.hardware.clone(),
     })
 }
 
@@ -1217,6 +1247,9 @@ pub async fn set_capability(
             if !cap.local().is_some_and(|c| spec.can(c)) {
                 return Err(Error::validation("that model can't do that"));
             }
+            if !models.store.installed(spec) {
+                crate::models::check_download(models, spec).await?;
+            }
             (None, Some(id))
         }
         Source::Default | Source::Simple | Source::Off => (None, None),
@@ -1361,7 +1394,7 @@ pub async fn test_capability(
             Resolved::Provider(c) if cap == Capability::Embeddings => ping_embed(&c).await,
             Resolved::Provider(c) if cap == Capability::Voice => ping_voice(&c).await,
             Resolved::Provider(c) => ping_chat(&c).await,
-            Resolved::Local(id) => crate::models::test(models, &id).await,
+            Resolved::Local(id) => crate::models::test(db, models, &id).await,
         },
     )
 }
@@ -1564,7 +1597,7 @@ mod tests {
         for c in [Capability::Faces, Capability::PhotoQuality] {
             assert!(!c.sources().contains(&Source::Provider), "{c:?} stays here");
         }
-        let models = Models::new(&std::env::temp_dir().join("homy-none"), None).unwrap();
+        let models = Models::new(&std::env::temp_dir().join("homy-none"), None, None).unwrap();
         let all: Vec<String> = models.catalog.models.iter().map(|m| m.id.clone()).collect();
         let none = server_conn(&AiDefaults::default());
         let claude = server_conn(&AiDefaults {
@@ -1579,8 +1612,10 @@ mod tests {
                 Capability::Chat => Source::Off,
                 _ => Source::Simple,
             };
-            // Everything a local model can do starts with one, else goes without AI.
+            // Everything a small local model can do starts with one, else goes without AI. A
+            // language model is large: someone chooses it.
             let local = match c.local() {
+                Some(homy_models::Capability::Language) => expected,
                 Some(_) if !c.simple_first() => Source::Local,
                 _ => expected,
             };

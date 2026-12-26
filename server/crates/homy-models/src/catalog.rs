@@ -2,6 +2,7 @@
 
 use crate::{ModelError, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 use utoipa::ToSchema;
 
@@ -24,6 +25,23 @@ pub enum Capability {
     Embeddings,
     /// Write down what is said (speech to text).
     Voice,
+    /// Understand and write text, look at pictures and use tools: the assistant, reading documents,
+    /// sorting transactions, describing photos.
+    Language,
+}
+
+/// How a language model runs.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct LlmSpec {
+    /// Memory it takes while it works, in bytes: weights, pictures and `context`.
+    pub memory: u64,
+    /// Bytes of weights read for each word written: what its speed depends on. Less than the file
+    /// for mixture-of-experts models.
+    pub active: u64,
+    /// Tokens it can keep in mind at once.
+    pub context: u32,
+    /// Its place among the language models by how well it did Homy's tasks: higher is better.
+    pub quality: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -67,6 +85,9 @@ pub struct ModelSpec {
     /// What a text model wants before a text to find.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub passage_prefix: String,
+    /// Language models only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub llm: Option<LlmSpec>,
     pub files: Vec<ModelFile>,
 }
 
@@ -94,6 +115,10 @@ impl ModelSpec {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Catalog {
     pub models: Vec<ModelSpec>,
+    /// The program that runs language models (llama.cpp), as an archive per platform (see
+    /// [`crate::llm::platform`]). A catalog without it uses the built-in one.
+    #[serde(default)]
+    pub runner: BTreeMap<String, ModelFile>,
 }
 
 fn safe_name(s: &str) -> bool {
@@ -123,12 +148,18 @@ impl Catalog {
             .unwrap_or(Path::new("."))
             .canonicalize()
             .map_err(|e| ModelError::Catalog(format!("{}: {e}", path.display())))?;
-        for m in &mut c.models {
-            for f in &mut m.files {
-                if !f.url.contains("://") {
-                    f.url = format!("file://{}", base.join(&f.url).display());
-                }
+        for f in c
+            .models
+            .iter_mut()
+            .flat_map(|m| &mut m.files)
+            .chain(c.runner.values_mut())
+        {
+            if !f.url.contains("://") {
+                f.url = format!("file://{}", base.join(&f.url).display());
             }
+        }
+        if c.runner.is_empty() {
+            c.runner = Self::builtin().runner;
         }
         c.validate()?;
         Ok(c)
@@ -159,20 +190,36 @@ impl Catalog {
             if m.default_for.iter().any(|c| !m.can(*c)) {
                 return bad("it can't be the default for what it can't do");
             }
-            for f in &m.files {
-                if !safe_name(&f.name) {
-                    return bad("a file name may only use letters, digits, ., - and _");
-                }
-                if f.sha256.len() != 64 || !f.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
-                    return bad("a file needs its SHA-256");
-                }
-                if !["https://", "http://", "file://"]
-                    .iter()
-                    .any(|s| f.url.starts_with(s))
-                {
-                    return bad("a file needs an http(s) or file URL");
-                }
+            if m.can(Capability::Language)
+                && (m.llm.is_none() || m.file(crate::llm::WEIGHTS).is_none())
+            {
+                return bad("a language model needs `llm` and a file model.gguf");
             }
+            for f in &m.files {
+                f.validate().or_else(bad)?;
+            }
+        }
+        for (platform, f) in &self.runner {
+            f.validate()
+                .map_err(|why| ModelError::Catalog(format!("runner {platform}: {why}")))?;
+        }
+        Ok(())
+    }
+}
+
+impl ModelFile {
+    fn validate(&self) -> std::result::Result<(), &'static str> {
+        if !safe_name(&self.name) {
+            return Err("a file name may only use letters, digits, ., - and _");
+        }
+        if self.sha256.len() != 64 || !self.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("a file needs its SHA-256");
+        }
+        if !["https://", "http://", "file://"]
+            .iter()
+            .any(|s| self.url.starts_with(s))
+        {
+            return Err("a file needs an http(s) or file URL");
         }
         Ok(())
     }
@@ -230,6 +277,7 @@ mod tests {
             search_min: None,
             query_prefix: String::new(),
             passage_prefix: String::new(),
+            llm: None,
             license: "MIT".into(),
             license_url: String::new(),
             commercial_use: true,
@@ -239,7 +287,8 @@ mod tests {
         let ok = "a".repeat(64);
         assert!(
             Catalog {
-                models: vec![spec("m", file("m.onnx", &ok))]
+                models: vec![spec("m", file("m.onnx", &ok))],
+                runner: BTreeMap::new(),
             }
             .validate()
             .is_ok()
@@ -249,10 +298,24 @@ mod tests {
             spec("m", file("../m.onnx", &ok)),
             spec("m", file("m.onnx", "abc")),
         ] {
-            assert!(Catalog { models: vec![c] }.validate().is_err());
+            assert!(
+                Catalog {
+                    models: vec![c],
+                    runner: BTreeMap::new()
+                }
+                .validate()
+                .is_err()
+            );
         }
         let mut c = spec("m", file("m.onnx", &ok));
         c.default_for = vec![Capability::Faces];
-        assert!(Catalog { models: vec![c] }.validate().is_err());
+        assert!(
+            Catalog {
+                models: vec![c],
+                runner: BTreeMap::new()
+            }
+            .validate()
+            .is_err()
+        );
     }
 }

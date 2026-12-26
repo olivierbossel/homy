@@ -16,7 +16,27 @@ export const AI_CATEGORIES: { id: "photos" | "documents" | "assistant"; uses: Ai
   { id: "documents", uses: ["document_text", "document_reading", "embeddings", "sorting"] },
   { id: "assistant", uses: ["chat", "voice"] },
 ];
+/** What a language model does. */
+export const LANGUAGE_USES: AiCapability[] = [
+  "chat",
+  "document_reading",
+  "sorting",
+  "photo_captions",
+];
 export const AI_CAPABILITIES: AiCapability[] = AI_CATEGORIES.flatMap((c) => c.uses);
+
+/** How soon to ask for the models again: `busy` ms while one downloads, then until the server has
+ * timed a language model that just arrived. */
+export function modelsRefresh(
+  models: Pick<Schemas["LocalChoice"], "status" | "language">[] | undefined,
+  busy: number,
+): number | false {
+  if (models?.some((m) => m.status === "downloading")) return busy;
+  const untimed = models?.some(
+    (m) => m.status === "ready" && m.language && m.language.read_ms == null,
+  );
+  return untimed ? 5000 : false;
+}
 
 /** The household's providers, what each capability uses, and the models on this server. */
 export function useAiSettings() {
@@ -25,8 +45,7 @@ export function useAiSettings() {
   return useQuery({
     queryKey: keys.ai(hid),
     queryFn: async () => unwrap(await api.GET("/api/ai/settings")),
-    refetchInterval: (q) =>
-      q.state.data?.local_models.some((m) => m.status === "downloading") ? 2000 : false,
+    refetchInterval: (q) => modelsRefresh(q.state.data?.local_models, 2000),
   });
 }
 
@@ -117,8 +136,7 @@ export function useLocalModels() {
   return useQuery({
     queryKey: keys.instance("models"),
     queryFn: async () => unwrap(await api.GET("/api/instance/models")),
-    refetchInterval: (q) =>
-      q.state.data?.models.some((m) => m.status === "downloading") ? 1000 : false,
+    refetchInterval: (q) => modelsRefresh(q.state.data?.models, 1000),
   });
 }
 
@@ -171,6 +189,10 @@ export function modelServes(
     document_text: "ocr",
     embeddings: "embeddings",
     voice: "voice",
+    chat: "language",
+    document_reading: "language",
+    sorting: "language",
+    photo_captions: "language",
   };
   const n = need[capability];
   return n !== undefined && capabilities.includes(n);
@@ -280,7 +302,7 @@ export function aiChoices(data: AiSettings, state: Schemas["CapabilityState"]): 
       if (modelServes(model.capabilities, capability))
         add(local, {
           choice: { source: "local", model_id: model.id },
-          recommended: model.id === state.default_model,
+          recommended: model.id === state.default_model || model.language?.fit === "recommended",
           model,
         });
 
@@ -313,8 +335,9 @@ export function aiChoices(data: AiSettings, state: Schemas["CapabilityState"]): 
       if (state.provider_id === p.id) option(state.provider_model ?? null, false);
     }
 
-  for (const list of [local, online])
-    list.sort((a, b) => Number(b.recommended) - Number(a.recommended));
+  // What this server can't run comes last.
+  const rank = (o: AiOption) => (o.recommended ? 0 : o.model?.language?.fit === "too_big" ? 2 : 1);
+  for (const list of [local, online]) list.sort((a, b) => rank(a) - rank(b));
 
   const current = optionKey({
     source: state.source,
@@ -342,8 +365,32 @@ export function aiChoices(data: AiSettings, state: Schemas["CapabilityState"]): 
   };
 }
 
+/** Whether an option can be chosen: a model that isn't on the server takes an installation admin,
+ * and one it has no memory for can't be chosen at all. */
+export const modelUsable = (o: AiOption, current: string | null, isAdmin: boolean): boolean =>
+  !o.model ||
+  o.key === current ||
+  ["ready", "downloading"].includes(o.model.status) ||
+  (isAdmin && o.model.language?.fit !== "too_big");
+
+/** How long this server takes to read a bill with a language model, in seconds, once measured. */
+export const readingSeconds = (l: Schemas["LanguageModel"]): number | null =>
+  l.read_ms == null ? null : Math.max(1, Math.round(l.read_ms / 1000));
+
+/** A lighter model to suggest when this one makes people wait. */
+export function lighterModel(data: AiSettings, id: string): Schemas["LocalChoice"] | null {
+  const now = data.local_models.find((m) => m.id === id);
+  if (!now?.language || (readingSeconds(now.language) ?? 0) < 40) return null;
+  const { memory } = now.language;
+  const lighter = data.local_models.filter(
+    (m) => m.language && m.language.fit !== "too_big" && m.language.memory < memory,
+  );
+  lighter.sort((a, b) => (b.language?.memory ?? 0) - (a.language?.memory ?? 0));
+  return lighter[0] ?? null;
+}
+
 /** Whether to suggest a provider just added for a capability: the recommended service for it, or
- * one at home for words, which nothing on this server does yet. */
+ * one at home for what takes a language model. */
 export function suggestsProvider(
   p: Schemas["AiProviderInfo"],
   state: Schemas["CapabilityState"],

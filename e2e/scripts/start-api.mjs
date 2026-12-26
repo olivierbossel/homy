@@ -1,7 +1,7 @@
 // Starts a Homy API for end-to-end tests on its own database (`homy_e2e`), created if missing.
 // Reads DATABASE_URL from the repository's .env, like `pnpm server`.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDev, emptyState } from "../../scripts/fakes/dev.mjs";
@@ -95,6 +95,17 @@ const dataDir = process.env.E2E_DATA_DIR ?? join(root, "e2e", ".data");
 const storageRoot = join(dataDir, "storages");
 mkdirSync(storageRoot, { recursive: true });
 
+// Tiny models served from files, so Installation → Models downloads without the network. The one
+// that takes a while comes from the fakes, on this run's port.
+const fixtures = join(root, "e2e", "fixtures", "models");
+const catalog = JSON.parse(readFileSync(join(fixtures, "catalog.json"), "utf8"));
+for (const f of catalog.models.flatMap((m) => m.files))
+  f.url = f.url.includes("://")
+    ? f.url.replace("127.0.0.1:8791", `127.0.0.1:${telegramPort}`)
+    : `file://${join(fixtures, f.url)}`;
+const catalogFile = join(dataDir, "catalog.json");
+writeFileSync(catalogFile, JSON.stringify(catalog));
+
 const child = spawn(
   "cargo",
   ["run", "-q", "--manifest-path", join(root, "server", "Cargo.toml"), "-p", "homy-api"],
@@ -114,8 +125,8 @@ const child = spawn(
       // Admins may connect folders under it as storages (storage.spec.ts).
       HOMY_STORAGE_ROOTS: storageRoot,
       HOMY_AI_PROVIDER: "off",
-      // Tiny models served from files, so Installation → Models downloads without the network.
-      HOMY_MODEL_CATALOG: join(root, "e2e", "fixtures", "models", "catalog.json"),
+      HOMY_MODEL_CATALOG: catalogFile,
+      HOMY_LLAMA_SERVER: join(root, "scripts", "fakes", "llama-server.mjs"),
       HOMY_TELEGRAM_API: `http://127.0.0.1:${telegramPort}`,
       HOMY_WA_BRIDGE_URL: `http://127.0.0.1:${telegramPort}/bridge`,
       HOMY_WA_BRIDGE_SECRET: BRIDGE_SECRET,
