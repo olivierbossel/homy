@@ -49,8 +49,8 @@ subscription renewals only when Subscriptions is on, and birthdays only when Con
 - **THEN** no bill due dates are shown
 
 ### Requirement: Private events and per-member feeds
-Events SHALL be created in the default Family calendar unless the member picks a calendar or their
-own space. Each member SHALL have their own private calendar feed, containing the events of the
+Events SHALL be created in the calendar or the space the member picks, else in the default calendar of
+the space their new items go to (their own unless they chose Family). Each member SHALL have their own private calendar feed, containing the events of the
 calendars they can see and Family events for the apps they have on.
 
 #### Scenario: Feeds differ per member

@@ -37,7 +37,8 @@ Suggestions SHALL list the most often bought items that are not on the list.
 - **THEN** suggestions start with "Pain", then "Beurre"
 
 ### Requirement: Private shopping lists
-A shopping list SHALL be created in the Family space unless the member picks their own space. A
+A shopping list SHALL be created in the space the member picks, else in the space
+their new items go to (their own unless they chose Family). A
 private list and its items SHALL be visible only to its owner and, for a child, their guardians;
 adding to a list that is not visible SHALL answer 404.
 
