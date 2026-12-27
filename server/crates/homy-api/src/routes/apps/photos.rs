@@ -13,7 +13,7 @@ use homy_core::{
     files::FileContent,
     photos::{
         self, Album, AlbumPhotos, FilePhotos, Filed, MonthCount, NewAlbum, NewPhoto, Photo,
-        PhotoPage, PhotoQuery, UpdateAlbum, UpdatePhoto,
+        PhotoPage, PhotoQuery, PhotoSection, SectionGroup, UpdateAlbum, UpdatePhoto,
     },
     spaces::SpaceFilter,
 };
@@ -33,6 +33,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(super::photo_insights::router())
         .routes(routes!(list_photos))
         .routes(routes!(photo_months))
+        .routes(routes!(photo_sections))
         .routes(routes!(get_photo, update_photo, delete_photo))
         .routes(routes!(photo_file))
         .routes(routes!(photo_thumbnail))
@@ -269,6 +270,31 @@ async fn photo_months(
     Query(q): Query<MonthsQuery>,
 ) -> Result<Json<Vec<MonthCount>>> {
     Ok(Json(photos::months(&s.db, &a.viewer(), q.space).await?))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct SectionsQuery {
+    #[param(inline)]
+    group: Option<SectionGroup>,
+    /// The time zone of the days, such as `Europe/Zurich` (default: UTC).
+    tz: Option<String>,
+}
+
+/// The sections of the timeline (days, months or years) with their sizes, in the same order and
+/// with the same filters as the photos.
+#[utoipa::path(get, path = "/photos/sections", tag = "photos", params(PhotoQuery, SectionsQuery),
+    responses((status = 200, body = Vec<PhotoSection>)))]
+async fn photo_sections(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(q): Query<PhotoQuery>,
+    Query(by): Query<SectionsQuery>,
+) -> Result<Json<Vec<PhotoSection>>> {
+    let group = by.group.unwrap_or_default();
+    Ok(Json(
+        photos::sections(&s.db, &a.viewer(), &q, group, by.tz.as_deref()).await?,
+    ))
 }
 
 #[utoipa::path(get, path = "/photos/{id}", tag = "photos",

@@ -11675,6 +11675,127 @@
         }
       }
     },
+    "/api/photos/sections": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "The sections of the timeline (days, months or years) with their sizes, in the same order and\nwith the same filters as the photos.",
+        "operationId": "photo_sections",
+        "parameters": [
+          {
+            "name": "space",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`all`, `mine`, `family`, or a space id"
+            }
+          },
+          {
+            "name": "album_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "nested",
+            "in": "query",
+            "description": "With `album_id`, the photos of its sub-albums too.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`: only photos of that month.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "oldest_first",
+            "in": "query",
+            "description": "Oldest first (else newest first).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hide_documents",
+            "in": "query",
+            "description": "Leave out screenshots and photos of documents.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How the timeline is cut into sections.",
+              "enum": [
+                "day",
+                "month",
+                "year"
+              ]
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "description": "The time zone of the days, such as `Europe/Zurich` (default: UTC).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PhotoSection"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/photos/settings": {
       "get": {
         "tags": [
@@ -26803,6 +26924,30 @@
             "type": "boolean",
             "description": "Videos start with sound (else muted).",
             "default": false
+          }
+        }
+      },
+      "PhotoSection": {
+        "type": "object",
+        "description": "A section of the timeline: a day, a month or a year.",
+        "required": [
+          "key",
+          "count",
+          "videos"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "key": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`, `YYYY-MM` or `YYYY`."
+          },
+          "videos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of them are videos."
           }
         }
       },

@@ -146,6 +146,26 @@ pub struct MonthCount {
     pub count: i64,
 }
 
+/// How the timeline is cut into sections.
+#[derive(Debug, Clone, Copy, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SectionGroup {
+    Day,
+    #[default]
+    Month,
+    Year,
+}
+
+/// A section of the timeline: a day, a month or a year.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+pub struct PhotoSection {
+    /// `YYYY-MM-DD`, `YYYY-MM` or `YYYY`.
+    pub key: String,
+    pub count: i64,
+    /// How many of them are videos.
+    pub videos: i64,
+}
+
 pub struct NewPhoto {
     pub filename: String,
     pub mime: Option<String>,
@@ -242,16 +262,10 @@ pub async fn get(db: &PgPool, v: &Viewer, id: Uuid) -> Result<Photo> {
     .ok_or_else(|| Error::not_found("photo"))
 }
 
-/// The timeline, newest first.
-pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
-    if let Some(album) = q.album_id {
-        spaces::visible_space(db, v, "albums", album).await?;
-    }
-    if let Some(m) = &q.month {
-        check_month(m)?;
-    }
-    let Scope { family, owners } = v.scope(q.space);
-    let filters = format!(
+/// What a [`PhotoQuery`] keeps, as SQL over `photos p`. Binds, in order: household, family, owners,
+/// album, month, nested.
+fn timeline_filters(q: &PhotoQuery) -> String {
+    format!(
         "p.household_id = $1 AND {}
            AND ($4::uuid IS NULL OR EXISTS (
                 SELECT 1 FROM album_photos ap WHERE ap.photo_id = p.id
@@ -266,12 +280,31 @@ pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
         } else {
             ""
         }
-    );
-    let order = if q.oldest_first.unwrap_or(false) {
+    )
+}
+
+/// The member may see the album asked for, and the month is one.
+async fn check_query(db: &PgPool, v: &Viewer, q: &PhotoQuery) -> Result<()> {
+    if let Some(album) = q.album_id {
+        spaces::visible_space(db, v, "albums", album).await?;
+    }
+    q.month.as_deref().map_or(Ok(()), check_month)
+}
+
+fn order(q: &PhotoQuery) -> &'static str {
+    if q.oldest_first.unwrap_or(false) {
         "ASC"
     } else {
         "DESC"
-    };
+    }
+}
+
+/// The timeline, newest first.
+pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
+    check_query(db, v, &q).await?;
+    let Scope { family, owners } = v.scope(q.space);
+    let filters = timeline_filters(&q);
+    let order = order(&q);
     let nested = q.nested.unwrap_or(false);
     let items = sqlx::query_as::<_, Photo>(&format!(
         "{SELECT} WHERE {filters}
@@ -297,6 +330,40 @@ pub async fn list(db: &PgPool, v: &Viewer, q: PhotoQuery) -> Result<PhotoPage> {
         .fetch_one(db)
         .await?;
     Ok(PhotoPage { items, total })
+}
+
+/// The sections of the timeline `q` lists, in its order: with their sizes, an app lays out the
+/// whole timeline and loads only the photos on screen. Days are those of the time zone `tz`.
+pub async fn sections(
+    db: &PgPool,
+    v: &Viewer,
+    q: &PhotoQuery,
+    group: SectionGroup,
+    tz: Option<&str>,
+) -> Result<Vec<PhotoSection>> {
+    check_query(db, v, q).await?;
+    let Scope { family, owners } = v.scope(q.space);
+    let format = match group {
+        SectionGroup::Day => "YYYY-MM-DD",
+        SectionGroup::Month => "YYYY-MM",
+        SectionGroup::Year => "YYYY",
+    };
+    Ok(sqlx::query_as(&format!(
+        "SELECT to_char(coalesce(p.taken_at, p.created_at) AT TIME ZONE $7, '{format}') AS key,
+                count(*) AS count, count(*) FILTER (WHERE p.kind = 'video') AS videos
+         FROM photos p WHERE {} GROUP BY 1 ORDER BY 1 {}",
+        timeline_filters(q),
+        order(q)
+    ))
+    .bind(v.household_id)
+    .bind(family)
+    .bind(&owners)
+    .bind(q.album_id)
+    .bind(&q.month)
+    .bind(q.nested.unwrap_or(false))
+    .bind(tz.filter(|t| t.parse::<Tz>().is_ok()).unwrap_or("UTC"))
+    .fetch_all(db)
+    .await?)
 }
 
 /// How many photos each month has, newest month first.

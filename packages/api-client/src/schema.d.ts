@@ -4404,6 +4404,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sections of the timeline (days, months or years) with their sizes, in the same order and
+         *     with the same filters as the photos.
+         */
+        get: operations["photo_sections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/settings": {
         parameters: {
             query?: never;
@@ -10005,6 +10025,18 @@ export interface components {
              * @default false
              */
             video_sound: boolean;
+        };
+        /** @description A section of the timeline: a day, a month or a year. */
+        PhotoSection: {
+            /** Format: int64 */
+            count: number;
+            /** @description `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. */
+            key: string;
+            /**
+             * Format: int64
+             * @description How many of them are videos.
+             */
+            videos: number;
         };
         PhotoSettings: {
             /**
@@ -20244,6 +20276,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhotoPage"];
+                };
+            };
+        };
+    };
+    photo_sections: {
+        parameters: {
+            query?: {
+                space?: string;
+                album_id?: string;
+                /** @description With `album_id`, the photos of its sub-albums too. */
+                nested?: boolean;
+                /** @description `YYYY-MM`: only photos of that month. */
+                month?: string;
+                /** @description Oldest first (else newest first). */
+                oldest_first?: boolean;
+                /** @description Leave out screenshots and photos of documents. */
+                hide_documents?: boolean;
+                limit?: number;
+                offset?: number;
+                group?: "day" | "month" | "year";
+                /** @description The time zone of the days, such as `Europe/Zurich` (default: UTC). */
+                tz?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoSection"][];
                 };
             };
         };

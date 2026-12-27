@@ -3413,6 +3413,8 @@ export const en = {
     into: "They also go into “{{name}}”.",
   },
   photos: {
+    goToDate: "Go to date",
+    goToDateHint: "Pick a month to see its photos.",
     uploadShort: "Add",
     searchPlaceholder: "Search: a dog on the beach, Lisbon, a name…",
     searchPlaceholderSimple: "Search: Lisbon, a name, a file…",

@@ -91,7 +91,7 @@ export interface PhotoFilters {
   limit?: number;
 }
 
-const photoKeys = {
+export const photoKeys = {
   all: (hid: string | null) => ["photos", hid] as const,
   list: (hid: string | null, f: PhotoFilters) => ["photos", hid, "list", f] as const,
   image: (hid: string | null, id: string, thumb: boolean) =>
@@ -113,7 +113,7 @@ export function useOnThisDay() {
   });
 }
 
-/** The timeline, newest first. Refreshes while thumbnails are being made. */
+/** The first photos of the timeline (`usePhotoTimeline` has all of it). Refreshes while thumbnails are being made. */
 export function usePhotos(filters: PhotoFilters = {}) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
@@ -142,13 +142,17 @@ export function usePhotoImage(id: string | null, thumb: boolean, version = "") {
     queryKey: [...photoKeys.image(hid, id ?? "", thumb), version],
     enabled: !!id,
     staleTime: Number.POSITIVE_INFINITY,
-    queryFn: async () => {
+    // A long timeline shows thousands of thumbnails: keep only those just scrolled past.
+    gcTime: thumb ? 60_000 : undefined,
+    queryFn: async ({ signal }) => {
       const r = thumb
         ? await api.GET("/api/photos/{id}/thumbnail", {
+            signal,
             params: { path: { id: id ?? "" } },
             parseAs: "blob",
           })
         : await api.GET("/api/photos/{id}/file", {
+            signal,
             params: { path: { id: id ?? "" } },
             parseAs: "blob",
           });

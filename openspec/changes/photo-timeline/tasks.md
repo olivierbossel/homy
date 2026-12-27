@@ -1,0 +1,4 @@
+- [x] 1. `GET /api/photos/sections`, with its integration test
+- [x] 2. `usePhotoTimeline` and the layout, with unit tests
+- [x] 3. Timeline, date list, viewer, slideshow and links over the whole timeline
+- [x] 4. Strings in English and French, e2e tests

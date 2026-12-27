@@ -3489,6 +3489,8 @@ export const fr: Messages = {
     into: "Ils vont aussi dans « {{name}} ».",
   },
   photos: {
+    goToDate: "Aller à une date",
+    goToDateHint: "Choisissez un mois pour voir ses photos.",
     uploadShort: "Ajouter",
     searchPlaceholder: "Rechercher : un chien sur la plage, Lisbonne, un prénom…",
     search: "Rechercher des photos",

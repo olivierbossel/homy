@@ -534,3 +534,137 @@ async fn on_this_day_shows_earlier_years(db: PgPool) {
     .await;
     assert_eq!(names(&r.json), ["other-day.jpg", "last-year.jpg"]);
 }
+
+/// The sections of the timeline are exactly what the list returns, cut by day, month or year.
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn sections_match_the_timeline(db: PgPool) {
+    let (app, _) = test_app_with_state(db.clone(), &[]);
+    let t = owner(&app).await;
+    let ana = member(&app, &t, "ana@example.com").await;
+    let mut ids = Vec::new();
+    for (name, space, taken) in [
+        // Midnight on 1 June in Zurich is still May in UTC.
+        ("june.jpg", "family", "2024-05-31T22:30:00Z"),
+        ("may.jpg", "family", "2024-05-31T21:30:00Z"),
+        ("mine.jpg", "mine", "2024-05-02T10:00:00Z"),
+        ("old.jpg", "family", "2019-12-31T12:00:00Z"),
+    ] {
+        let (s, p) = multipart(
+            &app,
+            &t,
+            "/api/photos",
+            name,
+            "image/jpeg",
+            &jpeg(30, 40 + ids.len() as u32, None),
+            &[("space", space)],
+        )
+        .await;
+        assert_eq!(s, 201, "{p:?}");
+        let id = p["id"].as_str().unwrap().to_string();
+        sqlx::query("UPDATE photos SET taken_at = $2::timestamptz WHERE id = $1::uuid")
+            .bind(&id)
+            .bind(taken)
+            .execute(&db)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    sqlx::query("UPDATE photos SET kind = 'video' WHERE id = $1::uuid")
+        .bind(&ids[3])
+        .execute(&db)
+        .await
+        .unwrap();
+    let get = async |who: &str, query: &str| {
+        let uri = format!("/api/photos/sections?{query}");
+        let r = send(&app, "GET", &uri, Some(who), None).await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+        r.json
+    };
+
+    assert_eq!(
+        get(&t, "tz=Europe/Zurich").await,
+        json!([
+            {"key": "2024-06", "count": 1, "videos": 0},
+            {"key": "2024-05", "count": 2, "videos": 0},
+            {"key": "2019-12", "count": 1, "videos": 1},
+        ])
+    );
+    // Without a time zone (or with an unknown one), the days are UTC's.
+    for query in ["", "tz=Mars/Base"] {
+        assert_eq!(
+            get(&t, query).await[0],
+            json!({"key": "2024-05", "count": 3, "videos": 0})
+        );
+    }
+    assert_eq!(
+        get(&t, "group=year&oldest_first=true").await,
+        json!([
+            {"key": "2019", "count": 1, "videos": 1},
+            {"key": "2024", "count": 3, "videos": 0},
+        ])
+    );
+    assert_eq!(
+        get(&t, "group=day&tz=Europe/Zurich").await[0]["key"],
+        "2024-06-01"
+    );
+
+    // Another member's own photos never count, nor another household's.
+    let total = |s: &Value| -> i64 {
+        s.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["count"].as_i64().unwrap())
+            .sum()
+    };
+    assert_eq!(total(&get(&ana, "").await), 3);
+    let other = register(&app, "other@example.com", None).await;
+    assert_eq!(other.status, 201, "{:?}", other.json);
+    let other = other.json["token"].as_str().unwrap().to_string();
+    assert_eq!(get(&other, "").await, json!([]));
+
+    // The same filters as the list.
+    let r = send(
+        &app,
+        "POST",
+        "/api/albums",
+        Some(&t),
+        Some(json!({"name": "Summer", "space": "family"})),
+    )
+    .await;
+    let album = r.json["id"].as_str().unwrap().to_string();
+    let uri = format!("/api/albums/{album}/photos");
+    let r = send(
+        &app,
+        "POST",
+        &uri,
+        Some(&t),
+        Some(json!({"photo_ids": [ids[0], ids[3]]})),
+    )
+    .await;
+    assert!(r.status < 300, "{:?}", r.json);
+    for query in [
+        format!("album_id={album}"),
+        "space=mine".into(),
+        "space=family".into(),
+        "month=2024-05".into(),
+        "hide_documents=true".into(),
+    ] {
+        let list = send(&app, "GET", &format!("/api/photos?{query}"), Some(&t), None).await;
+        assert_eq!(
+            total(&get(&t, &query).await),
+            list.json["total"].as_i64().unwrap(),
+            "{query}"
+        );
+    }
+    let uri = format!("/api/photos/sections?album_id={}", uuid::Uuid::nil());
+    assert_eq!(send(&app, "GET", &uri, Some(&t), None).await.status, 404);
+    let r = send(
+        &app,
+        "GET",
+        "/api/photos/sections?month=May",
+        Some(&t),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 400);
+}

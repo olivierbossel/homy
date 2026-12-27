@@ -1,4 +1,4 @@
-import { type Photo, usePhotoImage, useVideoUrl } from "@homy/core";
+import { type Photo, type PhotoList, usePhotoImage, useVideoUrl } from "@homy/core";
 import { ChevronLeft, ChevronRight, Loader2, Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,27 +15,40 @@ export function Slideshow({
   sound,
   onClose,
 }: {
-  photos: Photo[];
+  photos: PhotoList;
   seconds: number;
   videos: boolean;
   sound: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const list = videos ? photos : photos.filter((p) => p.kind !== "video");
-  const [i, setI] = useState(0);
+  const { total, ensure } = photos;
+  const count = videos ? total : total - photos.videos;
+  // Where we are in the timeline, which way we go, and how many photos that is.
+  const [{ i, d: way, at }, setPlace] = useState({ i: 0, d: 1, at: 0 });
   const [paused, setPaused] = useState(false);
-  const photo = list[i];
+  const loaded = photos.photoAt(i);
+  const skip = !videos && loaded?.kind === "video" && count > 0;
+  const photo = videos || loaded?.kind !== "video" ? loaded : undefined;
   const isVideo = photo?.kind === "video";
-  const go = (d: number) => setI((n) => (list.length ? (n + d + list.length) % list.length : 0));
+  const go = (d: number) =>
+    setPlace((p) =>
+      count ? { i: (p.i + d + total) % total, d, at: (p.at + d + count) % count } : p,
+    );
+  useEffect(() => ensure(i - 3, i + 3, "viewer"), [i, ensure]);
+  // Videos are left out: on to the next photo the same way.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `i`, for several videos in a row
+  useEffect(() => {
+    if (skip) setPlace((p) => ({ ...p, i: (p.i + way + total) % total }));
+  }, [skip, i, way, total]);
 
   // A photo stays `seconds`; a video moves on when it ends.
   // biome-ignore lint/correctness/useExhaustiveDependencies: restart the timer on each photo
   useEffect(() => {
-    if (paused || isVideo || list.length < 2) return;
+    if (paused || !photo || isVideo || count < 2) return;
     const id = setTimeout(() => go(1), seconds * 1000);
     return () => clearTimeout(id);
-  }, [i, paused, isVideo, seconds, list.length]);
+  }, [photo?.id, paused, isVideo, seconds, count]);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -93,7 +106,7 @@ export function Slideshow({
             <ChevronRight />
           </Button>
           <span className="ml-2 text-sm text-white/60 tabular-nums" aria-live="polite">
-            {t("slideshow.position", { index: i + 1, count: list.length })}
+            {t("slideshow.position", { index: at + 1, count })}
           </span>
         </div>
       </DialogContent>

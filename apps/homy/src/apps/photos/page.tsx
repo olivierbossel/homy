@@ -7,10 +7,12 @@ import {
   formatDuration,
   isPhotoFile,
   isSearch,
+  loadedPhotos,
   type Person,
   PHOTO_ACCEPT,
   type Photo,
   type PhotoEvent,
+  type PhotoList,
   type PhotoPreferences,
   type PhotoSearch,
   pairLivePhotos,
@@ -42,7 +44,7 @@ import {
   usePhotoSearch,
   usePhotoSettings,
   usePhotoSupport,
-  usePhotos,
+  usePhotoTimeline,
   useRemoveFromAlbum,
   useSpaceOf,
   useUploadPhoto,
@@ -50,6 +52,7 @@ import {
 } from "@homy/core";
 import { cn } from "cn";
 import {
+  CalendarSearch,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -84,7 +87,7 @@ import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
-import { PageHeader } from "@/components/page-bar";
+import { PageHeader, PlaceButton } from "@/components/page-bar";
 import { SpaceGlyph } from "@/components/space-look";
 import {
   HiddenSpacesNote,
@@ -134,13 +137,7 @@ import {
   personName,
 } from "./insights";
 import { Slideshow } from "./slideshow";
-
-/** Thumbnail columns for each size. */
-const GRID: Record<PhotoPreferences["grid"], string> = {
-  small: "grid-cols-4 gap-1 sm:grid-cols-6 lg:grid-cols-8",
-  medium: "grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6",
-  large: "grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4",
-};
+import { DateDialog, Timeline, type TimelineHandle, useGrid } from "./timeline";
 
 const VIEWS = [
   "photos",
@@ -199,12 +196,19 @@ export function PhotosPage() {
   // Where new photos and albums start: the member's choice for photos.
   const target: Space = mine?.upload_space ?? defaultSpace;
   const [slideshow, setSlideshow] = useState(false);
-  const photos = usePhotos({
-    album_id: albumId,
-    limit: 500,
-    oldest_first: prefs?.oldest_first || undefined,
-    hide_documents: prefs?.hide_documents || undefined,
-  });
+  const grouping = prefs?.grouping ?? "month";
+  const timeline = usePhotoTimeline(
+    {
+      album_id: albumId,
+      oldest_first: prefs?.oldest_first || undefined,
+      hide_documents: prefs?.hide_documents || undefined,
+    },
+    grouping,
+  );
+  const timelineRef = useRef<TimelineHandle>(null);
+  // The section at the top of the window, for the bar.
+  const [placeKey, setPlaceKey] = useState("");
+  const [pickingDate, setPickingDate] = useState(false);
   const query = {
     q: q || undefined,
     person_id: person?.id,
@@ -214,7 +218,23 @@ export function PhotosPage() {
   };
   const searching = isSearch({ ...query, album_id: undefined });
   const search = usePhotoSearch(searching ? query : null);
-  const shown = searching ? search : photos;
+  const results = search.data?.items;
+  // Words rank by relevance; filters alone keep the timeline's sections.
+  const found = useMemo(() => {
+    const list = results ?? [];
+    if (q) return loadedPhotos(list, [{ key: "", count: list.length }]);
+    const counts = new Map<string, number>();
+    for (const p of list) {
+      const k = photoSection(p, grouping);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return loadedPhotos(
+      list,
+      [...counts].map(([key, count]) => ({ key, count })),
+    );
+  }, [results, q, grouping]);
+  const shown: PhotoList = searching ? found : timeline;
+  const loading = searching ? search.isLoading : !timeline.ready;
   const people = usePeople(true).data ?? [];
   const createAlbum = useCreateAlbum();
   const albumFrom = useAlbumFromSearch();
@@ -243,7 +263,6 @@ export function PhotosPage() {
       toast.error(errorMessage(e, t));
     }
   };
-  const items = shown.data?.items ?? [];
   // A link asks for a photo: open it in the lightbox once the timeline has it.
   const linked = useOpenParam("/photos", "photos");
   const photoSettings = usePhotoSettings().data;
@@ -254,31 +273,33 @@ export function PhotosPage() {
   const searchSource = useAiSettings().data?.capabilities.find(
     (c) => c.capability === "photo_vision",
   )?.source;
-  const [linkDone, setLinkDone] = useState<string | null>(null);
+  // The linked photo, when the timeline leaves it out: shown on its own.
+  const [alone, setAlone] = useState<Photo | null>(null);
+  const linkDone = useRef<string | null>(null);
+  const { ready, find } = timeline;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each link, when the dates are known
   useEffect(() => {
-    if (!linked || linkDone === linked.id || !shown.data) return;
-    const i = shown.data.items.findIndex((p) => p.id === linked.id);
-    if (i >= 0) setOpenIndex(i);
-    setLinkDone(linked.id);
-  }, [linked, linkDone, shown.data]);
+    if (!linked || !ready || linkDone.current === linked.id) return;
+    linkDone.current = linked.id;
+    find(linked.id)
+      .then(({ photo, index }) => {
+        if (index == null) setAlone(photo);
+        else setOpenIndex(index);
+      })
+      .catch((e) => toast.error(errorMessage(e, t)));
+  }, [linked, ready]);
+  // The photos around the open one.
+  const { ensure } = shown;
+  useEffect(() => {
+    if (openIndex != null) ensure(openIndex - 3, openIndex + 3, "viewer");
+  }, [openIndex, ensure]);
   const album = albums.find((a) => a.id === albumId);
   // Added in an album (or my default album): filed there.
   const into = album ?? albums.find((a) => a.id === prefs?.default_album);
   const trail = albumTrail(albums, albumId);
   const children = albumId ? subAlbums(albums, albumId) : [];
 
-  // Words rank by relevance; filters alone keep the timeline's sections.
-  const grouping = prefs?.grouping ?? "month";
-  const sections = useMemo(() => {
-    if (q) return [["", items] as [string, Photo[]]];
-    const map = new Map<string, Photo[]>();
-    for (const p of items) {
-      const k = photoSection(p, grouping);
-      map.set(k, [...(map.get(k) ?? []), p]);
-    }
-    return [...map.entries()];
-  }, [items, q, grouping]);
-  const grid = GRID[prefs?.grid ?? "medium"];
+  const grid = useGrid(prefs?.grid);
 
   // Leaving selection mode, or changing what is shown, clears the selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
@@ -326,7 +347,7 @@ export function PhotosPage() {
       {
         onSuccess: (a) =>
           addToAlbum.mutate(
-            { id: a.id, photo_ids: items.map((p) => p.id) },
+            { id: a.id, photo_ids: (results ?? []).map((p) => p.id) },
             {
               onSuccess: () => {
                 toast.success(t("photos.albumMade", { name }));
@@ -513,7 +534,6 @@ export function PhotosPage() {
     },
   ];
 
-  let index = 0;
   const filtered = !!albumId;
 
   return (
@@ -551,16 +571,32 @@ export function PhotosPage() {
         subtitle={
           <>
             {view === "photos" &&
-              shown.data &&
-              (shown.data.total > 0 || children.length === 0 || searching) && (
+              !loading &&
+              (shown.total > 0 || children.length === 0 || searching) && (
                 <p className="mt-1 text-sm text-muted-foreground tabular-nums">
                   {searching
-                    ? t("photos.results", { count: shown.data.total })
-                    : t("photos.count", { count: shown.data.total })}
+                    ? t("photos.results", { count: shown.total })
+                    : t("photos.count", { count: shown.total })}
                 </p>
               )}
             <HiddenSpacesNote className="mt-1" />
           </>
+        }
+        place={
+          view === "photos" && placeKey && !q && shown.total > 0 ? (
+            <PlaceButton
+              label={[title !== t("nav.photos") && title, sectionLabel(placeKey, i18n.language)]
+                .filter(Boolean)
+                .join(" · ")}
+              aria-label={`${t("photos.goToDate")}: ${sectionLabel(placeKey, i18n.language)}`}
+              aria-haspopup="dialog"
+              onClick={() => setPickingDate(true)}
+            />
+          ) : view === "photos" ? (
+            title
+          ) : (
+            t(VIEW_KEYS[view])
+          )
         }
         main={{
           label: t("photos.upload"),
@@ -571,7 +607,7 @@ export function PhotosPage() {
         }}
         extra={
           view === "photos" &&
-          items.length > 0 &&
+          shown.total > 0 &&
           !selecting && {
             label: t("photos.select"),
             icon: ListChecks,
@@ -582,7 +618,14 @@ export function PhotosPage() {
         selecting={selecting && { label: t("photos.cancel"), onCancel: () => setSelecting(false) }}
         actions={[
           view === "photos" &&
-            items.length > 0 && {
+            shown.total > 0 &&
+            !q && {
+              label: t("photos.goToDate"),
+              icon: CalendarSearch,
+              onSelect: () => setPickingDate(true),
+            },
+          view === "photos" &&
+            shown.total > 0 && {
               label: t("slideshow.play"),
               icon: Play,
               onSelect: () => setSlideshow(true),
@@ -687,7 +730,7 @@ export function PhotosPage() {
               </form>
             </search>
           )}
-          {view === "photos" && items.length > 0 && (
+          {view === "photos" && shown.total > 0 && (
             <div
               className={cn(
                 "flex shrink-0 gap-1 max-sm:order-3",
@@ -730,7 +773,7 @@ export function PhotosPage() {
               <Button
                 variant="outline"
                 className="h-(--control-sm) rounded-full px-4"
-                disabled={createAlbum.isPending || addToAlbum.isPending || items.length === 0}
+                disabled={createAlbum.isPending || addToAlbum.isPending || shown.total === 0}
                 onClick={makeAlbum}
               >
                 <FolderPlus />
@@ -795,7 +838,7 @@ export function PhotosPage() {
 
       <AnalysisNote />
 
-      {support?.video === false && items.some((p) => p.kind === "video") && (
+      {support?.video === false && shown.videos > 0 && (
         <p className="panel flex items-start gap-3 p-(--panel-pad) text-sm text-muted-foreground">
           <Film className="mt-0.5 size-4 shrink-0" aria-hidden />
           {t("photos.noFfmpeg")}
@@ -837,14 +880,20 @@ export function PhotosPage() {
             </section>
           )}
 
-          {shown.isLoading ? (
-            <div className={cn("grid", grid)}>
+          {loading ? (
+            <div
+              className="grid"
+              style={{
+                gap: grid.gap,
+                gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`,
+              }}
+            >
               {Array.from({ length: 12 }, (_, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
                 <Skeleton key={i} className="aspect-square rounded-xl" />
               ))}
             </div>
-          ) : items.length === 0 ? (
+          ) : shown.total === 0 ? (
             children.length > 0 ? null : (
               <section className="panel">
                 {searching ? (
@@ -879,37 +928,28 @@ export function PhotosPage() {
               </section>
             )
           ) : (
-            <div className="grid gap-6 pb-24" data-arrow-nav>
-              {sections.map(([key, list]) => (
-                <section
-                  key={key || "results"}
-                  aria-label={key ? sectionLabel(key, i18n.language) : t("photos.search")}
-                >
-                  {key && (
-                    <h2 className="mb-2 px-2 text-sm font-medium text-muted-foreground first-letter:uppercase">
-                      {sectionLabel(key, i18n.language)}
-                    </h2>
-                  )}
-                  <ul className={cn("grid", grid)}>
-                    {list.map((p) => {
-                      const i = index++;
-                      return (
-                        <ItemMenu key={p.id} actions={photoActions(p, i)} disabled={selecting}>
-                          <li>
-                            <Thumb
-                              photo={p}
-                              selecting={selecting}
-                              selected={selected.has(p.id)}
-                              onClick={() => (selecting ? toggle(p.id) : setOpenIndex(i))}
-                            />
-                          </li>
-                        </ItemMenu>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
-            </div>
+            <Timeline
+              // Another album or search is another timeline.
+              key={JSON.stringify([query, grouping])}
+              ref={timelineRef}
+              photos={shown}
+              size={prefs?.grid}
+              label={t("photos.search")}
+              onPlace={setPlaceKey}
+            >
+              {(p, i) => (
+                <ItemMenu key={p.id} actions={photoActions(p, i)} disabled={selecting}>
+                  <li data-index={i}>
+                    <Thumb
+                      photo={p}
+                      selecting={selecting}
+                      selected={selected.has(p.id)}
+                      onClick={() => (selecting ? toggle(p.id) : setOpenIndex(i))}
+                    />
+                  </li>
+                </ItemMenu>
+              )}
+            </Timeline>
           )}
         </>
       )}
@@ -973,24 +1013,34 @@ export function PhotosPage() {
 
       {adding.element}
 
+      <DateDialog
+        photos={shown}
+        open={pickingDate}
+        onOpenChange={setPickingDate}
+        onPick={(i) => timelineRef.current?.goTo(i)}
+      />
       <Lightbox
-        photos={items}
-        index={openIndex}
+        photos={alone ? loadedPhotos([alone], []) : shown}
+        index={alone ? 0 : openIndex}
         album={album}
         albums={albums}
         prefs={prefs}
         onIndex={setOpenIndex}
-        onClose={() => setOpenIndex(null)}
+        onClose={() => {
+          setOpenIndex(null);
+          setAlone(null);
+        }}
         onPerson={(id) => {
           const p = people.find((x) => x.id === id);
           if (!p) return;
           setOpenIndex(null);
+          setAlone(null);
           open({ person: p });
         }}
       />
       {slideshow && (
         <Slideshow
-          photos={items}
+          photos={shown}
           seconds={prefs?.slideshow_seconds ?? 5}
           videos={prefs?.slideshow_videos ?? true}
           sound={prefs?.video_sound ?? false}
@@ -1196,7 +1246,7 @@ function Lightbox({
   onClose,
   onPerson,
 }: {
-  photos: Photo[];
+  photos: PhotoList;
   index: number | null;
   album?: Album;
   albums: Album[];
@@ -1206,7 +1256,7 @@ function Lightbox({
   onPerson: (personId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const photo = index != null ? photos[index] : undefined;
+  const photo = index != null ? photos.photoAt(index) : undefined;
   const full = usePhotoImage(photo?.id ?? null, false, photo?.status);
   const thumb = usePhotoImage(photo?.id ?? null, true, photo?.status);
   const url = useObjectUrl(full.data ?? thumb.data);
@@ -1218,7 +1268,7 @@ function Lightbox({
   const go = (d: number) => {
     if (index == null) return;
     const next = index + d;
-    if (next >= 0 && next < photos.length) onIndex(next);
+    if (next >= 0 && next < photos.total) onIndex(next);
   };
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const when = photo
@@ -1246,7 +1296,7 @@ function Lightbox({
   };
 
   return (
-    <Dialog open={!!photo} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={index != null && index < photos.total} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         className="grid h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] grid-rows-[minmax(0,1fr)_auto] gap-3 bg-neutral-950 p-3 text-white ring-white/10 sm:max-w-[calc(100%-4rem)] lg:max-w-6xl [&_[data-slot=dialog-close]]:text-white [&_[data-slot=dialog-close]]:hover:bg-white/10"
         onKeyDown={(e) => {
@@ -1301,7 +1351,7 @@ function Lightbox({
               <ChevronLeft />
             </Button>
           )}
-          {index != null && index < photos.length - 1 && (
+          {index != null && index < photos.total - 1 && (
             <Button
               variant="ghost"
               size="icon"
