@@ -326,7 +326,7 @@
   }
 }
 
-/* The one authored motion: the soft fill of the active nav item glides to the selected module. */
+/* With the page bar that slides in (page-bar.tsx), the one authored motion: the soft fill of the active nav item glides to the selected module. */
 @media (prefers-reduced-motion: no-preference) {
   .nav-pill {
     transition:

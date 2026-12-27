@@ -1,0 +1,3 @@
+- [x] 1. The bar slides in and out, not with reduced motion
+- [x] 2. DESIGN.md
+- [x] 3. End-to-end tests

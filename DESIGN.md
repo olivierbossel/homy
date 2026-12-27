@@ -195,7 +195,8 @@ measures the sizes on every page; a new page joins the list in `comfortable-ui.s
 
 1. The top of the page is a `PageHeader` (`components/page-bar.tsx`). Once it has scrolled out of
    view, a slim frosted bar takes over: back to top, where you are, search (if the page has it), the
-   main action and "…" with everything else. A page with a header of its own markup has no bar.
+   main action and "…" with everything else. It slides down from above the window and back up when
+   the header returns (no movement with reduced motion). A page with a header of its own markup has no bar.
 2. **One row, never two.** Tabs, chips and filters stay at the top of the page; the bar only names
    the place and the active filters. When a page has sections or lists, the place opens a menu of
    them (`PlaceMenu`).
@@ -392,7 +393,7 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - **Do** use shadcn/ui components, themed through the tokens in `src/index.css`; buttons are pills already.
 - **Do** keep the Ask bar and dock on every authenticated screen, with 128px bottom clearance in the main column.
 - **Do** make everything work with the keyboard, with the Ember focus outline on what has focus (see Keyboard).
-- **Do** honour `prefers-reduced-transparency` (solid floating bars) and `prefers-reduced-motion` (no nav glide).
+- **Do** honour `prefers-reduced-transparency` (solid floating bars) and `prefers-reduced-motion` (no nav glide, no sliding bar).
 
 ### Don't:
 - **Don't** make Homy look like banking software: no dense tables of grey rows, no navy-and-gold, no bold red/green ledgers.

@@ -201,3 +201,54 @@ test("a child's Chores has no New chore in the bar", async ({ browser }) => {
   await expect(bar(page)).toBeVisible();
   await expect(bar(page).getByRole("button", { name: "New chore" })).toHaveCount(0);
 });
+
+test("the bar slides down and back up, out of use while it leaves @mobile", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await openLong(page, "/contacts", "Contacts");
+  // Each slide of the bar: from and to how far above its place, and whether it can be used.
+  await page.evaluate(() => {
+    const slides: { from: number; to: number; inert: boolean }[] = [];
+    Object.assign(window, { slides });
+    document.addEventListener("transitionrun", (e) => {
+      const el = e.target as HTMLElement;
+      if (e.propertyName !== "translate" || el.dataset.testid !== "page-bar") return;
+      const run = el
+        .getAnimations()
+        .find((a) => (a as CSSTransition).transitionProperty === "translate");
+      const at = (progress: number) => {
+        const time = run?.effect?.getComputedTiming().endTime as number;
+        if (run) run.currentTime = time * progress;
+        return Math.round(el.getBoundingClientRect().bottom);
+      };
+      const to = at(0.999);
+      slides.push({ from: at(0), to, inert: el.inert });
+    });
+  });
+  const slides = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { slides: { from: number; to: number; inert: boolean }[] }).slides,
+    );
+
+  await scrollTo(page, 900);
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  await expect.poll(async () => (await slides()).length).toBe(1);
+  await scrollTo(page, 0);
+  await expect(bar(page)).toHaveCount(0);
+  const [down, up] = await slides();
+  expect(down?.from, "comes from above the window").toBeLessThanOrEqual(0);
+  expect(down?.to).toBeGreaterThan(40);
+  expect(down?.inert).toBe(false);
+  expect(up?.from).toBeGreaterThan(40);
+  expect(up?.to, "leaves above the window").toBeLessThanOrEqual(0);
+  expect(up?.inert).toBe(true);
+
+  // Reduced motion: there and gone, without a slide.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await scrollTo(page, 900);
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  await scrollTo(page, 0);
+  await expect(bar(page)).toHaveCount(0);
+  expect(await slides()).toHaveLength(2);
+});
