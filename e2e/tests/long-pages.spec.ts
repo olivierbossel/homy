@@ -34,8 +34,15 @@ async function openLong(page: Page, path: string, title: string) {
   await page.waitForLoadState("networkidle");
 }
 
+/** Scroll, and let the bar finish its slide: Playwright scrolls the page to reach a moving button. */
 const scrollTo = (page: Page, y: number) =>
-  page.evaluate((to) => window.scrollTo({ top: to, behavior: "instant" }), y);
+  page.evaluate(async (to) => {
+    window.scrollTo({ top: to, behavior: "instant" });
+    // The bar comes or goes a frame or two after the scroll.
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+    const slides = document.querySelector("[data-testid=page-bar]")?.getAnimations() ?? [];
+    await Promise.allSettled(slides.map((a) => a.finished));
+  }, y);
 
 /** Contacts from A to Z, enough to fill several screens. */
 async function manyContacts(owner: Member) {
