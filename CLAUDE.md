@@ -113,7 +113,8 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 - All data is household-scoped: always filter by `household_id` from the auth context.
 - Mine is the normal space; Family and other spaces are the exception. New items start in Mine
   unless the member picks another space; never default to Family. Lists mark the
-  items of other spaces with the space's icon (`SpaceMark`) and leave Mine bare; spaces have no color.
+  items of other spaces with the space's icon (`SpaceMark`) while several spaces are selected, and
+  leave Mine bare; with one space selected nothing is marked. Spaces have no color.
   Pickers list Mine first.
 - Money is `amount_minor: i64` + `currency: String`.
 - UI: shadcn/ui components only, themed via tokens in `apps/homy/src/index.css`; follow `PRODUCT.md` /

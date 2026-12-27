@@ -392,6 +392,24 @@ export function useSelectedSpaceIds(): Set<string> {
   return new Set(useSelectedSpaces().map((s) => s.id));
 }
 
+/**
+ * Whether an app marks what is in a space: only when several spaces are selected, so there is one to
+ * tell from another, and never the member's own.
+ */
+export function useIsMarked(): (spaceId: string | null | undefined) => boolean {
+  const of = useSpaceOf();
+  // Until the selection is known, nothing is marked: a mark mustn't show, then go.
+  const known = !useSpaceView().isPending;
+  const several = useSelectedSpaces().length > 1;
+  return useCallback(
+    (spaceId) => {
+      const { space, ownership } = of(spaceId);
+      return known && several && !!space && ownership !== "mine";
+    },
+    [of, known, several],
+  );
+}
+
 /** Whether the member may change things in `space` (`edit` role; their own and Family always). */
 export function useCanEditSpace(space: Space): boolean {
   const spaces = useSpaces().data;

@@ -5,6 +5,7 @@ import {
   type SpaceIconName,
   type SpaceInfo,
   useCreateSpace,
+  useIsMarked,
   useMe,
   useMembers,
   useShareItem,
@@ -149,13 +150,14 @@ export function BySpace<T extends { space_id: string }>({
   const id = useId();
   const groups = useBySpace()(items);
   const name = useSpaceName();
+  const isMarked = useIsMarked();
   return groups.map(({ space, list }) => (
     <div key={space.id} data-space-group className="grid gap-1">
       <p
         id={`${id}-${space.id}`}
         className="flex min-w-0 items-center gap-2 px-3 text-sm text-muted-foreground"
       >
-        <SpaceIcon space={space} />
+        {isMarked(space.id) && <SpaceIcon space={space} />}
         <span className="truncate">{name(space)}</span>
       </p>
       <ul aria-labelledby={`${id}-${space.id}`} className="grid gap-0.5">
@@ -523,7 +525,8 @@ function SpaceCard({
 
 /**
  * The space an item is in, right after its title: the space's icon, and its name with `name` (an
- * item's own view). The member's own items have nothing to see, only the space for screen readers.
+ * item's own view). The member's own items have nothing to see, only the space for screen readers,
+ * and so does every item while a single space is selected (`useIsMarked`).
  * The accessible name always gives the space and who sees it.
  *
  * Inside a button or a link it is a picture (`still`), and the item's menu opens the card (see
@@ -543,7 +546,8 @@ export function SpaceMark({
   item?: Omit<ShareItem, "spaceId">;
   className?: string;
 }) {
-  const { space, ownership } = useSpaceOf()(spaceId);
+  const { space } = useSpaceOf()(spaceId);
+  const marked = useIsMarked()(spaceId);
   const nameOf = useSpaceName();
   const audience = useAudience();
   const [open, setOpen] = useState(false);
@@ -563,8 +567,7 @@ export function SpaceMark({
     named ? "shrink" : "shrink-0",
     className,
   );
-  if (ownership === "mine")
-    return <span role="img" aria-label={label} data-space-mark className="sr-only" />;
+  if (!marked) return <span role="img" aria-label={label} data-space-mark className="sr-only" />;
   if (still)
     return (
       <Tooltip>
@@ -624,16 +627,17 @@ export function useSpaceCard(): {
 } {
   const { t } = useTranslation();
   const of = useSpaceOf();
+  const isMarked = useIsMarked();
   const name = useSpaceName();
   const audience = useAudience();
   const [open, setOpen] = useState<{ space: SpaceInfo; onShare?: () => void } | null>(null);
   return {
     action: (spaceId, onShare) => {
-      const { space, ownership } = of(spaceId);
+      const { space } = of(spaceId);
       if (!space) return undefined;
       return {
         label: t("spaces.spaceIs", { name: name(space) }),
-        icon: ownership === "mine" ? Layers : SPACE_GLYPHS[iconOf(space)],
+        icon: isMarked(spaceId) ? SPACE_GLYPHS[iconOf(space)] : Layers,
         onSelect: () => setOpen({ space, onShare: onShare || undefined }),
       };
     },

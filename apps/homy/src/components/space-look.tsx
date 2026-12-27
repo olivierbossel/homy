@@ -40,7 +40,8 @@ export const SPACE_GLYPHS: Record<SpaceIconName, LucideIcon> = {
 };
 
 /**
- * A space's icon: the one sign, in every app, that an item is not the member's own. Gray by default,
+ * A space's icon: in every app, the sign that an item is not the member's own, drawn while several
+ * spaces are selected (ask `useIsMarked`, or use `SpaceMark`, which does). Gray by default,
  * it takes `className`'s color elsewhere (a selected tab, a photo). The member's own space has none:
  * nothing is drawn, or with `slot` an empty place that keeps the names of a list in line.
  * It says nothing to screen readers: put the space's name beside it, or use `SpaceMark`.

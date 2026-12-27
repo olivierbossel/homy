@@ -1,4 +1,4 @@
-import { api, household, signedIn, toggleSpace } from "./helpers";
+import { api, household, signedIn, switchSpace } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const row = (page: Page, name: string) =>
@@ -181,6 +181,10 @@ test("events wear their calendar's color, and the panel groups calendars by spac
   await expect(pressed).toHaveAttribute("aria-label", "Teal");
   await page.keyboard.press("Escape");
 
-  await toggleSpace(page, /^Family/);
+  // Family alone: its color stays, and no icon is left, in the month, the day or the panel.
+  await switchSpace(page, /^Family/);
   await expect(groups).toHaveCount(1);
+  await main.getByRole("button", { name: "Family: Hidden from your calendar" }).click();
+  await expect(dinner.locator("[data-color-square]")).toBeVisible();
+  await expect(main.locator("[data-space-icon]")).toHaveCount(0);
 });

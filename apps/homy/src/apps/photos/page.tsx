@@ -36,6 +36,7 @@ import {
   useDocumentSuggestions,
   useDownloadPhoto,
   useFilePhotos,
+  useIsMarked,
   useMovePhoto,
   useOwnership,
   usePeople,
@@ -1143,8 +1144,8 @@ function Thumb({
     month: "long",
     year: "numeric",
   });
-  const { space, ownership } = useSpaceOf()(photo.space_id);
-  const marked = !!space && ownership !== "mine";
+  const { space } = useSpaceOf()(photo.space_id);
+  const marked = useIsMarked()(photo.space_id);
   const nameOf = useSpaceName();
   const audience = useAudience();
   const label = [
@@ -1203,7 +1204,7 @@ function Thumb({
             <Clock className="size-3.5" aria-hidden />
           </span>
         )}
-        {marked && (
+        {marked && space && (
           <span
             className={cn(
               "flex h-5 min-w-0 items-center gap-1 rounded-full px-1 transition group-hover:bg-black/60 group-hover:px-1.5 group-focus-visible:bg-black/60 group-focus-visible:px-1.5",

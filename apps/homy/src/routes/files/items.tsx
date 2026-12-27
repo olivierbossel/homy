@@ -1,4 +1,4 @@
-import { type FilesItem, filesType, useFilesThumb, useSpaceOf } from "@homy/core";
+import { type FilesItem, filesType, useFilesThumb, useIsMarked, useSpaceOf } from "@homy/core";
 import {
   Archive,
   CalendarDays,
@@ -100,15 +100,15 @@ export function ItemVisual({
   const thumb = useFilesThumb(wants && seen && item.type === "file" ? item.id : null);
   const url = useObjectUrl(thumb.data);
   const Icon = itemIcon(item);
-  // A space's folder wears the icon of the space; the member's own is a plain folder.
-  const { space, ownership } = useSpaceOf()(
-    item.type === "folder" && item.kind === "space" ? item.space_id : null,
-  );
+  // Among several spaces, a space's folder wears its icon; the member's own is a plain folder.
+  const spaceId = item.type === "folder" && item.kind === "space" ? item.space_id : null;
+  const { space } = useSpaceOf()(spaceId);
+  const marked = useIsMarked()(spaceId);
   return (
     <span ref={ref} className={cn("grid place-items-center overflow-hidden", className)}>
       {url ? (
         <img src={url} alt="" draggable={false} className="size-full object-cover" />
-      ) : space && ownership !== "mine" ? (
+      ) : marked ? (
         <SpaceIcon space={space} className={cn("size-4.5 text-primary/80", iconClassName)} />
       ) : (
         <Icon

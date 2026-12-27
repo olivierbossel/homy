@@ -83,10 +83,11 @@ test("the selector names the selected spaces, and works with the keyboard alone"
   await expect(main.getByText(/No shopping list in the spaces you show/)).toBeVisible();
   await toggleSpace(page, "Parents");
 
-  // With one space left its items stay marked, and that space can't be taken out.
+  // With one space left there is nothing to tell apart, and that space can't be taken out.
   await toggleSpace(page, "Mine");
   await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Parents");
-  await expect(wine.locator("[data-space-icon]")).toBeVisible();
+  await expect(wine.getByRole("img", { name: /^Parents/ })).toBeAttached();
+  await expect(main.locator("[data-space-icon]")).toHaveCount(0);
   await spaceSelector(page).click();
   await option(/^Parents/).click({ modifiers: ["ControlOrMeta"] });
   await expect(option(/^Parents/)).toHaveAttribute("aria-checked", "true");

@@ -6,6 +6,7 @@ import {
   png,
   signedIn,
   spaceSelector,
+  switchSpace,
   toggleSpace,
   upload,
 } from "./helpers";
@@ -124,6 +125,13 @@ test("a photo wears the icon of its space, unless it is mine", async ({ browser 
   await expect(tile(/Family · Everyone in the household/)).toBeVisible();
   await expect(tile(/Mine · Only you/)).toBeVisible();
   const shared = tile(/Parents · Shared with/);
+  // One space at a time, a photo has no icon.
+  await switchSpace(page, "Parents");
+  await expect(tile(/Mine · Only you/)).toHaveCount(0);
+  await expect(shared).toBeVisible();
+  await expect(shared.locator("[data-space-icon]")).toHaveCount(0);
+  await toggleSpace(page, "Mine");
+  await toggleSpace(page, "Family");
   await expect(shared.locator(mark("home"))).toBeVisible();
   await expect(tile(/^.*Family · Everyone/).locator(mark("users"))).toBeVisible();
   // The space's name comes with hover or focus; mine has nothing.
@@ -232,7 +240,7 @@ test("every app marks its items with their space", async ({ browser }) => {
 
   const page = await signedIn(browser, mom);
   const main = page.getByRole("main");
-  for (const [path, theirs, mine] of [
+  const apps = [
     ["/shopping", "Wine", "Tools"],
     ["/invoices", "Notary", "Dentist"],
     ["/subscriptions", "Magazine", "Gym"],
@@ -240,7 +248,8 @@ test("every app marks its items with their space", async ({ browser }) => {
     ["/money/goals", "Sailing", "Bike"],
     ["/documents", "Will", "Diploma"],
     ["/contacts", "Zoé Martin", "Paul Favre"],
-  ] as const) {
+  ] as const;
+  for (const [path, theirs, mine] of apps) {
     await page.goto(path);
     // The mark is beside the title, in the same element (a tab holds both itself).
     const beside = (title: string) =>
@@ -260,6 +269,18 @@ test("every app marks its items with their space", async ({ browser }) => {
   await page.goto("/files");
   await expect(main.locator(mark("users")).first()).toBeVisible();
   await expect(main.locator(mark("home")).first()).toBeAttached();
+
+  // Parents alone: no app has an icon left, and a screen reader still hears the space.
+  await switchSpace(page, "Parents");
+  await expect(main.getByText("Parents", { exact: true }).first()).toBeVisible();
+  await expect(main.locator("[data-space-icon]")).toHaveCount(0);
+  for (const [path, theirs, mine] of apps) {
+    await page.goto(path);
+    await expect(main.getByText(theirs, { exact: true }).last(), path).toBeVisible();
+    await expect(main.getByText(mine, { exact: true }), path).toHaveCount(0);
+    await expect(main.getByLabel(/^Parents · Shared with/).first(), path).toBeAttached();
+    await expect(main.locator("[data-space-icon]"), path).toHaveCount(0);
+  }
 });
 
 test("the mark's card shows one space only, in every app @mobile", async ({
@@ -278,8 +299,11 @@ test("the mark's card shows one space only, in every app @mobile", async ({
   await expect(page.getByText("Groceries")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Wine" })).toBeVisible();
   await expect(spaceSelector(page)).toHaveCount(isMobile ? 0 : 1);
-  // And back to Mine and Family.
-  await page.getByRole("button", { name: /^Parents · Shared with/ }).click();
-  await page.getByRole("button", { name: "Show Mine and Family" }).click();
+  // Alone it has no mark; another space is picked in the selector.
+  await expect(page.getByRole("button", { name: /^Parents · Shared with/ })).toHaveCount(0);
+  await expect(page.getByRole("main").locator("[data-space-icon]")).toHaveCount(0);
+  if (isMobile) await page.getByRole("button", { name: "More" }).click();
+  await switchSpace(page, "Family");
+  if (isMobile) await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
 });

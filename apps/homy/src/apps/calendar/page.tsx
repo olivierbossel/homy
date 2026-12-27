@@ -18,6 +18,7 @@ import {
   useDeleteEvent,
   useEvent,
   useImportIcs,
+  useIsMarked,
   useMe,
   useOwnership,
   useSkipOccurrence,
@@ -360,14 +361,14 @@ function kindIcon(kind: string) {
   return null;
 }
 
-/** An item's calendar and space; no space for the member's own items. */
+/** An item's calendar and its space, when that is marked. */
 function useWhere() {
   const calendars = useCalendars().data;
   const of = useSpaceOf();
+  const isMarked = useIsMarked();
   const nameOf = useSpaceName();
   return (o: Occurrence) => {
-    const { space, ownership } = of(o.space_id);
-    const marked = ownership === "mine" ? undefined : space;
+    const marked = isMarked(o.space_id) ? of(o.space_id).space : undefined;
     return {
       calendar: calendars?.find((c) => c.id === o.calendar_id)?.name,
       space: marked,
