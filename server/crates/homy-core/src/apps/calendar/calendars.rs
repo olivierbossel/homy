@@ -100,7 +100,7 @@ pub struct NewCalendar {
     pub name: String,
     /// Defaults to `violet`.
     pub color: Option<String>,
-    /// Defaults to the Family space.
+    /// Defaults to where the member's new items go: their own space unless they chose Family.
     pub space: Option<Space>,
     /// Defaults to `read`.
     pub agent_access: Option<AgentAccess>,
@@ -222,9 +222,10 @@ pub async fn for_event(
     let id = match calendar_id {
         Some(id) => id,
         None => {
-            let space = match (space.unwrap_or_default(), current) {
-                (Space::Mine, Some(c)) if !v.is_family(c) && v.personal() != Some(c) => c,
-                (s, _) => v.resolve(db, s).await?,
+            let space = match (space, current) {
+                (Some(Space::Mine), Some(c)) if !v.is_family(c) && v.personal() != Some(c) => c,
+                (None, Some(c)) => c,
+                (s, _) => v.resolve_new(db, s).await?,
             };
             ensure_default(db, v.household_id, space).await?
         }
@@ -298,7 +299,7 @@ pub async fn create_with_id(
 ) -> Result<Calendar> {
     let name = clean_name(&input.name)?;
     let color = check_color(input.color.as_deref().unwrap_or("violet"))?;
-    let owner = v.resolve(db, input.space.unwrap_or_default()).await?;
+    let owner = v.resolve_new(db, input.space).await?;
     if v.is_family(owner) {
         require_manager(manager)?;
     }

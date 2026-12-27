@@ -72,6 +72,8 @@ No real customer content, testimonials or metrics exist. Demo data must be label
 3. The household owns its data: self-hosted, exportable, no lock-in.
 4. AI proposes, people decide: suggestions are visible, explained and easy to correct.
 5. Calm by default: surface what needs attention today; keep everything else quiet.
+6. Mine first: what a member adds is theirs until they choose to share it. Mine is the normal
+   space; Family and every other space are the exception, picked on purpose and shown as such.
 
 ## Accessibility & Inclusion
 

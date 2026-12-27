@@ -50,6 +50,7 @@ mod local_language;
 mod mailboxes;
 mod members;
 mod merchants;
+mod mine_first;
 mod money_insights;
 mod money_planning;
 mod openapi;

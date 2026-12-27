@@ -302,7 +302,7 @@ async fn caldav_discovery_objects_and_sync(db: PgPool) {
         "/api/events",
         Some(&t),
         Some(json!({
-            "title": "Dentist", "starts_at": "2026-12-12T09:00:00Z"
+            "title": "Dentist", "starts_at": "2026-12-12T09:00:00Z", "space": "family"
         })),
     )
     .await;

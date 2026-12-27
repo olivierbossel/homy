@@ -11,6 +11,7 @@ import {
   useAccounts,
   useCreateGoal,
   useCurrentHousehold,
+  useDefaultSpace,
   useDeleteGoal,
   useGoals,
   useNetWorth,
@@ -209,7 +210,8 @@ function GoalDialog({ goal, onClose }: { goal: Goal | null; onClose: () => void 
   const accounts = (useAccounts().data ?? []).filter((a: Account) => !a.archived);
   const create = useCreateGoal();
   const update = useUpdateGoal();
-  const [space, setSpace] = useState<Space>(goal?.space ?? "family");
+  const defaultSpace = useDefaultSpace();
+  const [space, setSpace] = useState<Space>(goal?.space ?? defaultSpace);
   const [account, setAccount] = useState<string>(goal?.account_id ?? NONE);
   const linked = accounts.find((a) => a.id === account);
   const currency = goal?.currency ?? linked?.currency ?? household?.currency ?? "CHF";

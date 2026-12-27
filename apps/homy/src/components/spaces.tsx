@@ -345,7 +345,7 @@ export function SpacePicker({
     <fieldset className={cn("grid gap-2", className)}>
       <legend className="mb-2 text-sm font-medium">{t("spaces.saveTo")}</legend>
       <div className="grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
-        {(["family", "mine"] as const).map((s) => (
+        {(["mine", "family"] as const).map((s) => (
           <button
             key={s}
             type="button"
@@ -578,6 +578,9 @@ export function SpaceMark({
     written ? "shrink" : "shrink-0",
     className,
   );
+  // Mine is the normal space: rows say it to screen readers only and mark the exceptions.
+  if (still && ownership === "mine")
+    return <span role="img" aria-label={label} data-space-mark className="sr-only" />;
   if (still)
     return (
       <Tooltip>

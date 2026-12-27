@@ -66,15 +66,11 @@ test("a slideshow goes through the photos, and pauses", async ({ browser }) => {
   await expect(show).toBeHidden();
 });
 
-test("my photos go to my own space when I say so", async ({ browser }) => {
+test("my photos are mine unless I say otherwise", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const [ana] = members;
   const page = await signedIn(browser, ana);
   await openPhotos(page);
-  const sheet = await openPhotoSettings(page);
-  await choose(page, sheet, "Save my photos to", "My photos");
-  await openPhotos(page);
-
   await page.locator(photoInput).setInputFiles({
     name: "mine.png",
     mimeType: "image/png",
@@ -85,6 +81,28 @@ test("my photos go to my own space when I say so", async ({ browser }) => {
   expect(r.json.items.map((p: { filename: string }) => p.filename)).not.toContain("mine.png");
   const mine = await api("GET", "/api/photos", ana.token);
   expect(mine.json.items[0].filename).toBe("mine.png");
+
+  const sheet = await openPhotoSettings(page);
+  await expect(sheet.getByRole("combobox", { name: "Save my photos to" })).toHaveText(
+    "Household default (My photos)",
+  );
+  await choose(page, sheet, "Save my photos to", "Family photos");
+  await openPhotos(page);
+  await page.locator(photoInput).setInputFiles({
+    name: "ours.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png(320, 240, BLUE)),
+  });
+  await expect(page.getByText("1 photo added")).toBeVisible();
+  const seen = await api("GET", "/api/photos", owner.token);
+  expect(seen.json.items.map((p: { filename: string }) => p.filename)).toEqual(["ours.png"]);
+
+  // The household's own default says the same.
+  const ownerPage = await signedIn(browser, owner);
+  const shared = await openPhotoSettings(ownerPage, "Household");
+  await expect(shared.getByRole("combobox", { name: "New photos go to" })).toHaveText(
+    "The member's own space",
+  );
 });
 
 test("a member says who they are, then keeps out of face recognition", async ({ browser }) => {

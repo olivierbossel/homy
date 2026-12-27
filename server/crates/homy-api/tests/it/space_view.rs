@@ -342,7 +342,7 @@ async fn hiding_family_hides_its_calendars_bills_and_contacts(db: PgPool) {
         "POST",
         "/api/contacts",
         Some(&mom),
-        Some(json!({"name": "Plumber Rossi"})),
+        Some(json!({"name": "Plumber Rossi", "space": "family"})),
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);

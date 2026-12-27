@@ -247,7 +247,7 @@ async fn carddav_discovery_cards_and_sync(db: PgPool) {
         "/api/contacts",
         Some(&t),
         Some(
-            json!({"name": "Léo Martin", "emails": [{"label": "home", "value": "leo@martin.ch"}]}),
+            json!({"name": "Léo Martin", "space": "family", "emails": [{"label": "home", "value": "leo@martin.ch"}]}),
         ),
     )
     .await;

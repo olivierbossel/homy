@@ -7,6 +7,7 @@ import {
   useAddressBooks,
   useCanManageFamilyBooks,
   useCreateAddressBook,
+  useDefaultSpace,
   useDeleteAddressBook,
   useOwnership,
   useShownSpaceIds,
@@ -113,8 +114,8 @@ export function BookList(actions: BookActions) {
         <Skeleton className="h-24 rounded-2xl" />
       ) : (
         [
-          { key: "family", icon: Users, list: family },
           { key: "mine", icon: Lock, list: mine },
+          { key: "family", icon: Users, list: family },
         ].map(
           (g) =>
             g.list.length > 0 && (
@@ -308,16 +309,18 @@ function NewBookDialog({ open, onClose }: { open: boolean; onClose: () => void }
   const create = useCreateAddressBook();
   const [name, setName] = useState("");
   const [color, setColor] = useState<Color>("blue");
-  const [space, setSpace] = useState<Space>(manager ? "family" : "mine");
+  const preferred = useDefaultSpace();
+  const initial = preferred === "family" && !manager ? "mine" : preferred;
+  const [space, setSpace] = useState<Space>(initial);
   const [access, setAccess] = useState<AgentAccess>("read");
 
   useEffect(() => {
     if (!open) return;
     setName("");
     setColor("blue");
-    setSpace(manager ? "family" : "mine");
+    setSpace(initial);
     setAccess("read");
-  }, [open, manager]);
+  }, [open, initial]);
 
   const submit = () => {
     if (!name.trim()) {
@@ -519,8 +522,8 @@ export function BookPicker({
   const books = useWritableBooks().filter((b) => b.id !== exclude);
   const own = useOwnership();
   const groups = [
-    { key: "family", list: books.filter((b) => own(b.space_id) === "family") },
     { key: "mine", list: books.filter((b) => own(b.space_id) !== "family") },
+    { key: "family", list: books.filter((b) => own(b.space_id) === "family") },
   ];
   return (
     <div className="grid content-start gap-2">

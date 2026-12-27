@@ -212,7 +212,7 @@ async fn private_contacts_hidden_books_and_birthdays(db: PgPool) {
     let fam = contact(
         &app,
         &t,
-        json!({"name": "Dr Anne Favre", "birthday": "1980-03-14",
+        json!({"name": "Dr Anne Favre", "space": "family", "birthday": "1980-03-14",
                "phones": [{"label": "work", "value": "+41 21 555 00 00"}]}),
     )
     .await;
@@ -534,23 +534,23 @@ async fn duplicates_merge_copy_move_and_member_link(db: PgPool) {
     let a = contact(
         &app,
         &t,
-        json!({"name": "Anne Favre", "emails": ["anne@favre.ch"], "phones": ["+41 79 123 45 67"]}),
+        json!({"name": "Anne Favre", "space": "family", "emails": ["anne@favre.ch"], "phones": ["+41 79 123 45 67"]}),
     )
     .await;
     let b = contact(
         &app,
         &t,
-        json!({"name": "A. Favre", "emails": ["ANNE@favre.ch"], "phones": ["021 555 00 00"],
+        json!({"name": "A. Favre", "space": "family", "emails": ["ANNE@favre.ch"], "phones": ["021 555 00 00"],
                "job_title": "Dentiste", "tags": ["santé"]}),
     )
     .await;
     let c = contact(
         &app,
         &t,
-        json!({"name": "Paul Muster", "phones": ["079 123 45 67"]}),
+        json!({"name": "Paul Muster", "space": "family", "phones": ["079 123 45 67"]}),
     )
     .await;
-    contact(&app, &t, json!({"name": "Someone Else"})).await;
+    contact(&app, &t, json!({"name": "Someone Else", "space": "family"})).await;
     upload(
         &app,
         &t,
@@ -661,7 +661,7 @@ async fn duplicates_merge_copy_move_and_member_link(db: PgPool) {
         "POST",
         "/api/contacts",
         Some(&t),
-        Some(json!({"name": "Ana bis", "user_id": ana_id})),
+        Some(json!({"name": "Ana bis", "space": "family", "user_id": ana_id})),
     )
     .await;
     assert_eq!(r.status, 400);

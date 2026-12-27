@@ -86,7 +86,7 @@ test("add a contact, find it, open it, edit it and delete it", async ({ browser 
   await expect(page.getByRole("button", { name: /^Garage Moser/ })).toBeVisible();
 });
 
-test("a contact one member adds is in the household's book", async ({ browser }) => {
+test("a contact one member adds to the Family book is everyone's", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const anaPage = await signedIn(browser, members[0]);
   await anaPage.goto("/contacts");
@@ -94,6 +94,8 @@ test("a contact one member adds is in the household's book", async ({ browser })
   await anaPage.getByRole("dialog").getByLabel("Type").click();
   await anaPage.getByRole("option", { name: "Organisation" }).click();
   await anaPage.getByRole("dialog").getByLabel("Name", { exact: true }).fill("École du Parc");
+  await anaPage.getByRole("dialog").getByRole("combobox", { name: "Address book" }).click();
+  await anaPage.getByRole("option", { name: "Family" }).click();
   await anaPage.getByRole("dialog").getByRole("button", { name: "Add contact" }).click();
   await expect(anaPage.getByRole("heading", { name: "École du Parc" })).toBeVisible();
 

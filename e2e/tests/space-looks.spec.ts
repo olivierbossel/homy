@@ -148,7 +148,7 @@ test("an upload says where it goes, and goes where it says", async ({ browser })
   const parents = await space(mom, "Parents", [{ user_id: members[0].id }]);
   const page = await signedIn(browser, mom);
   const pick = async (page: Page) => {
-    await page.getByRole("button", { name: /^Adding to Family/ }).focus();
+    await page.getByRole("button", { name: /^Adding to Mine/ }).focus();
     await page.keyboard.press("Enter");
     await page.getByRole("menuitemradio", { name: /Parents/ }).click();
     await expect(page.getByRole("button", { name: /^Adding to Parents/ })).toContainText(
@@ -208,7 +208,7 @@ test("every app marks its items with their space", async ({ browser }) => {
     space: parents.id,
   });
   await post("/api/accounts", { name: "Joint", kind: "checking", space: parents.id });
-  await post("/api/contacts", { name: "Zoé Martin" });
+  await post("/api/contacts", { name: "Zoé Martin", space: "family" });
   await post("/api/money/goals", { name: "Sailing", target_minor: 100000, space: parents.id });
   await upload(
     "/api/documents",

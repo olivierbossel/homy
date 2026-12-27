@@ -784,7 +784,8 @@ pub async fn create(db: &PgPool, v: &Viewer, document_id: Uuid, entry: Entry) ->
                     location: e.location,
                     notes: String::new(),
                     rrule: None,
-                    space: None,
+                    // The event goes where the document is, like its bill.
+                    space: Some(crate::spaces::Space::Id(doc.space_id)),
                     ..Default::default()
                 },
             )

@@ -20,6 +20,7 @@ import {
   useCreateAccount,
   useCreateTransaction,
   useCurrentHousehold,
+  useDefaultSpace,
   useDeleteAccount,
   useDeleteBalance,
   useDeleteTransaction,
@@ -836,6 +837,7 @@ function AccountSheet({
   const create = useCreateAccount();
   const update = useUpdateAccount();
   const del = useDeleteAccount();
+  const defaultSpace = useDefaultSpace();
   const [confirm, setConfirm] = useState(false);
   const [f, setF] = useState({
     name: "",
@@ -844,7 +846,7 @@ function AccountSheet({
     iban: "",
     currency,
     balance: "",
-    space: "family" as Space,
+    space: "mine" as Space,
   });
   useEffect(() => {
     if (!open) return;
@@ -855,9 +857,9 @@ function AccountSheet({
       iban: account?.iban ?? "",
       currency: account?.currency ?? currency,
       balance: "",
-      space: account ? spaceWord(account.space_id) : "family",
+      space: account ? spaceWord(account.space_id) : defaultSpace,
     });
-  }, [account, open, currency, spaceWord]);
+  }, [account, open, currency, spaceWord, defaultSpace]);
 
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const submit = () => {

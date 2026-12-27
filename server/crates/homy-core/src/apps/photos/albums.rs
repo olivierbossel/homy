@@ -42,7 +42,7 @@ pub struct NewAlbum {
     pub name: String,
     /// The album to create it in; at the top when unset.
     pub parent_id: Option<Uuid>,
-    /// Defaults to the parent album's space, or the Family's at the top.
+    /// Defaults to the parent album's space; at the top, to where the member's new items go.
     pub space: Option<Space>,
 }
 
@@ -195,7 +195,7 @@ pub async fn create_album(db: &PgPool, v: &Viewer, input: NewAlbum) -> Result<Al
     let owner = match (input.space, input.parent_id) {
         (Some(space), _) => v.resolve(db, space).await?,
         (None, Some(parent)) => spaces::visible_space(db, v, "albums", parent).await?,
-        (None, None) => v.family(db).await?,
+        (None, None) => v.resolve_new(db, None).await?,
     };
     v.require_edit(owner)?;
     if let Some(parent) = input.parent_id {

@@ -759,7 +759,7 @@ async fn household_photo_settings_shape_analysis_and_views(db: PgPool) {
     settings["duplicates"] = json!(false);
     settings["events"] = json!({"on": true, "min_photos": 2, "max_gap_hours": 8});
     settings["people_managers"] = json!("admins");
-    settings["default_space"] = json!("mine");
+    settings["default_space"] = json!("family");
     let r = send(
         &app,
         "PUT",
@@ -770,13 +770,13 @@ async fn household_photo_settings_shape_analysis_and_views(db: PgPool) {
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
 
-    // Without a space, the owner's photos go to their own space; no description, no town.
+    // Without a space, photos go where the household says; no description, no town.
     let a = upload(&app, &owner, &jpeg(ORANGE, Some(geneva())), "a.jpg", "").await;
     let _b = upload(&app, &owner, &jpeg(ORANGE, Some(geneva())), "b.jpg", "").await;
     drain(&state, 50).await;
     let photo = send(&app, "GET", &format!("/api/photos/{a}"), Some(&owner), None).await;
     assert!(
-        owner_of(&app, &owner, &photo.json).await.is_string(),
+        owner_of(&app, &owner, &photo.json).await.is_null(),
         "{:?}",
         photo.json
     );
@@ -839,7 +839,8 @@ async fn member_photo_preferences(db: PgPool) {
     let r = send(&app, "GET", "/api/photos/preferences", Some(&ana), None).await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     assert_eq!(r.json["preferences"]["grid"], "medium");
-    assert_eq!(r.json["upload_space"], "family");
+    // Photos are private until their member shares them.
+    assert_eq!(r.json["upload_space"], "mine");
     assert_eq!(r.json["me"], Value::Null);
     let mut prefs = r.json["preferences"].clone();
     prefs["slideshow_seconds"] = json!(1);
@@ -853,9 +854,9 @@ async fn member_photo_preferences(db: PgPool) {
     .await;
     assert_eq!(r.status, 400, "{:?}", r.json);
 
-    // My default space wins over the household's: Ana's upload without a space is hers.
+    // My choice wins over the household's default; without a space, the upload follows it.
     prefs["slideshow_seconds"] = json!(5);
-    prefs["default_space"] = json!("mine");
+    prefs["default_space"] = json!("family");
     let r = send(
         &app,
         "PUT",
@@ -865,6 +866,24 @@ async fn member_photo_preferences(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(r.json["upload_space"], "family");
+    let shared = upload(&app, &ana, &jpeg([10, 10, 200], None), "ours.jpg", "").await;
+    let uri = format!("/api/photos/{shared}");
+    assert_eq!(
+        send(&app, "GET", &uri, Some(&owner), None).await.status,
+        200
+    );
+    let r = send(&app, "DELETE", &uri, Some(&ana), None).await;
+    assert!(r.status < 300, "{:?}", r.json);
+    prefs["default_space"] = Value::Null;
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/preferences",
+        Some(&ana),
+        Some(prefs.clone()),
+    )
+    .await;
     assert_eq!(r.json["upload_space"], "mine");
     let private = upload(&app, &ana, &jpeg([10, 200, 10], None), "mine.jpg", "").await;
 

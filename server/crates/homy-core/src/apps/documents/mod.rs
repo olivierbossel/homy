@@ -180,7 +180,7 @@ pub struct Folder {
 pub struct NewFolder {
     pub name: String,
     pub parent_id: Option<Uuid>,
-    /// Defaults to the Family space.
+    /// Defaults to the parent folder's space; at the top, to where the member's new items go.
     pub space: Option<Space>,
 }
 
@@ -250,6 +250,22 @@ async fn check_folder(db: &PgPool, v: &Viewer, folder_id: Option<Uuid>) -> Resul
     Ok(())
 }
 
+/// Where a new document goes when no space is named: with the folder it is added to, when the
+/// member can add there, else where their new items go.
+pub(crate) async fn folder_space(
+    db: &PgPool,
+    v: &Viewer,
+    folder_id: Option<Uuid>,
+) -> Result<Space> {
+    if let Some(id) = folder_id {
+        let space = spaces::visible_space(db, v, "folders", id).await?;
+        if v.can_edit(space) {
+            return Ok(Space::Id(space));
+        }
+    }
+    v.new_item_space(db).await
+}
+
 /// Store a file and create its document; enqueues indexing.
 pub async fn upload(
     db: &PgPool,
@@ -264,7 +280,7 @@ pub async fn upload(
     check_folder(db, v, input.folder_id).await?;
     let space = match input.space {
         Some(s) => s,
-        None => v.new_item_space(db).await?,
+        None => folder_space(db, v, input.folder_id).await?,
     };
     let (owner, awaiting) = spaces::place(db, v, space).await?;
     let file_id = files::store(
@@ -674,6 +690,11 @@ pub async fn create_folder(db: &PgPool, v: &Viewer, input: NewFolder) -> Result<
     if let Some(p) = input.parent_id {
         get_folder(db, v, p).await?;
     }
+    // A folder in another one is in its space.
+    let space = match input.space {
+        Some(s) => s,
+        None => folder_space(db, v, input.parent_id).await?,
+    };
     let id = new_id();
     sqlx::query(
         "INSERT INTO folders (id, household_id, parent_id, name, space_id, created_by)
@@ -683,7 +704,7 @@ pub async fn create_folder(db: &PgPool, v: &Viewer, input: NewFolder) -> Result<
     .bind(v.household_id)
     .bind(input.parent_id)
     .bind(name)
-    .bind(v.resolve(db, input.space.unwrap_or_default()).await?)
+    .bind(v.resolve(db, space).await?)
     .bind(v.user_id)
     .execute(db)
     .await?;

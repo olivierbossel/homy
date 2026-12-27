@@ -1,6 +1,9 @@
 //! Assistant tools of the Calendar app.
 
-use crate::assistant::{ToolCtx, amount, date_schema, obj, parse, parse_id, parse_time, spec};
+use crate::assistant::{
+    ToolCtx, amount, date_schema, new_item_space, new_item_space_schema, obj, parse, parse_id,
+    parse_time, spec,
+};
 use crate::calendar::{
     self,
     calendars::{self, AgentAccess, Calendar},
@@ -36,7 +39,7 @@ fn time_props() -> Value {
 pub fn tools() -> Vec<ToolSpec> {
     let mut add = time_props();
     add["title"] = json!({"type": "string"});
-    add["private"] = json!({"type": "boolean", "description": "Without `calendar`: the member's own default calendar instead of the family's (default false)"});
+    add["space"] = new_item_space_schema();
     let mut upd = time_props();
     upd["id"] = json!({"type": "string", "description": "The event's ref_id from `calendar`"});
     upd["title"] = json!({"type": "string"});
@@ -58,8 +61,8 @@ pub fn tools() -> Vec<ToolSpec> {
         ),
         spec(
             "add_event",
-            "Add an event to a calendar with write access (default: the family's default \
-             calendar). Without start_time it is an all-day event.",
+            "Add an event to a calendar with write access (default: the default calendar \
+             of `space`). Without start_time it is an all-day event.",
             obj(add, &["title", "date"]),
         ),
         spec(
@@ -86,9 +89,18 @@ async fn agent_calendars(ctx: &ToolCtx<'_>) -> Result<Vec<Calendar>> {
 }
 
 /// A calendar agents may write to, by name or id; else the default of the space.
-async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Result<Calendar> {
+async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, space: Option<&str>) -> Result<Calendar> {
+    let name = name.map(str::trim).filter(|n| !n.is_empty());
+    // Its default calendar exists before the list is read.
+    let default = match name {
+        Some(_) => None,
+        None => {
+            let space = new_item_space(ctx, space).await?;
+            Some(calendars::ensure_default(ctx.db, ctx.household_id, space).await?)
+        }
+    };
     let cals = agent_calendars(ctx).await?;
-    let cal = match name.map(str::trim).filter(|n| !n.is_empty()) {
+    let cal = match name {
         Some(n) => cals
             .iter()
             .find(|c| c.id.to_string() == n)
@@ -96,20 +108,11 @@ async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Resul
             .ok_or_else(|| {
                 Error::validation(format!("no calendar named {n} is open to the assistant"))
             })?,
-        None => {
-            let space = if private {
-                ctx.viewer.personal()
-            } else {
-                Some(ctx.viewer.family(ctx.db).await?)
-            };
-            cals.iter()
-                .find(|c| c.is_default && Some(c.space_id) == space)
-                .ok_or_else(|| {
-                    Error::Forbidden(
-                        "the default calendar is closed to the assistant; name a calendar".into(),
-                    )
-                })?
-        }
+        None => cals.iter().find(|c| Some(c.id) == default).ok_or_else(|| {
+            Error::Forbidden(
+                "the default calendar is closed to the assistant; name a calendar".into(),
+            )
+        })?,
     };
     if cal.access() != AgentAccess::Write || cal.read_only() {
         return Err(Error::Forbidden(format!(
@@ -195,6 +198,8 @@ struct EventInput {
     notes: String,
     repeat: Option<String>,
     calendar: Option<String>,
+    space: Option<String>,
+    /// What agents sent before `space`: kept, so nothing meant to be private is shared.
     #[serde(default)]
     private: bool,
     #[serde(default)]
@@ -319,7 +324,7 @@ async fn writable_event(ctx: &ToolCtx<'_>, id: &str) -> Result<(calendar::Event,
         .into_iter()
         .find(|c| c.id == ev.calendar_id)
         .ok_or_else(|| Error::not_found("event"))?;
-    let cal = writable(ctx, Some(&cal.id.to_string()), false).await?;
+    let cal = writable(ctx, Some(&cal.id.to_string()), None).await?;
     Ok((ev, cal))
 }
 
@@ -348,7 +353,12 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
                 .times
                 .date
                 .ok_or_else(|| Error::validation("date is required"))?;
-            let cal = writable(ctx, i.calendar.as_deref(), i.private).await?;
+            let cal = writable(
+                ctx,
+                i.calendar.as_deref(),
+                i.space.as_deref().or(i.private.then_some("mine")),
+            )
+            .await?;
             let (all_day, starts_at, ends_at) = times(&i.times, date, ctx.tz)?;
             let meeting_url = match i.meeting {
                 true => Some(meetings::jitsi_link(ctx.db, ctx.household_id).await?),
@@ -389,7 +399,7 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
             let i: UpdateInput = parse(input)?;
             let (ev, mut cal) = writable_event(ctx, &i.id).await?;
             if i.calendar.is_some() {
-                cal = writable(ctx, i.calendar.as_deref(), false).await?;
+                cal = writable(ctx, i.calendar.as_deref(), None).await?;
             }
             let timed = i.times.date.is_some()
                 || trimmed(&i.times.start_time).is_some()

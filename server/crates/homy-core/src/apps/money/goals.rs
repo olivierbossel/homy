@@ -67,7 +67,7 @@ pub struct NewGoal {
     pub account_id: Option<Uuid>,
     /// Saved so far, for a goal without an account.
     pub saved_minor: Option<i64>,
-    /// Defaults to Family.
+    /// Defaults to where the member's new items go: their own space unless they chose Family.
     pub space: Option<Space>,
 }
 
@@ -207,7 +207,7 @@ pub async fn create(db: &PgPool, v: &Viewer, input: NewGoal, today: NaiveDate) -
     check_target(input.target_minor)?;
     let saved = input.saved_minor.unwrap_or(0);
     check_saved(saved)?;
-    let owner = v.resolve(db, input.space.unwrap_or_default()).await?;
+    let owner = v.resolve_new(db, input.space).await?;
     let account = match input.account_id {
         Some(id) => Some(check_account(db, v, id, owner).await?),
         None => None,

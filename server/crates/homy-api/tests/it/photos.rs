@@ -197,7 +197,7 @@ async fn timeline_thumbnails_and_albums(db: PgPool) {
         "POST",
         "/api/albums",
         Some(&t),
-        Some(json!({"name": "Summer"})),
+        Some(json!({"name": "Summer", "space": "family"})),
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);

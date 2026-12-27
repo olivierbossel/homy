@@ -55,7 +55,7 @@ pub struct NewInvoice {
     #[serde(default)]
     pub notes: String,
     pub document_id: Option<Uuid>,
-    /// Where it goes: Family when unset.
+    /// Defaults to where the member's new items go: their own space unless they chose Family.
     #[serde(default)]
     pub space: Option<Space>,
 }
@@ -199,7 +199,7 @@ pub async fn insert<'e, E: PgExecutor<'e>>(
 pub async fn create(db: &PgPool, v: &Viewer, input: NewInvoice) -> Result<Invoice> {
     let household_id = v.household_id;
     check_amount(input.amount_minor)?;
-    let space = v.resolve(db, input.space.unwrap_or_default()).await?;
+    let space = v.resolve_new(db, input.space).await?;
     let currency = match &input.currency {
         Some(c) => money::currency(c)?,
         None => household_currency(db, household_id).await?,

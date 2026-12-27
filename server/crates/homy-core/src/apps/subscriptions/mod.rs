@@ -242,7 +242,7 @@ pub struct NewSubscription {
     pub url: String,
     #[serde(default)]
     pub notes: String,
-    /// Where it goes: Family when unset.
+    /// Defaults to where the member's new items go: their own space unless they chose Family.
     #[serde(default)]
     pub space: Option<Space>,
 }
@@ -388,7 +388,7 @@ pub async fn create(
     today: NaiveDate,
 ) -> Result<Subscription> {
     let household_id = v.household_id;
-    let space = v.resolve(db, input.space.unwrap_or_default()).await?;
+    let space = v.resolve_new(db, input.space).await?;
     let name = clean_name(&input.name)?;
     check_amount(input.amount_minor)?;
     let interval = input.interval.unwrap_or_else(|| "month".into());

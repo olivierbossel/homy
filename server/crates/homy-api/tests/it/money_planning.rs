@@ -88,7 +88,12 @@ async fn goals_follow_their_account_and_stay_private(db: PgPool) {
     let app = test_app(db);
     let t = owner(&app).await;
     let (ana, _) = join(&app, &t, "ana@example.com", "member").await;
-    let savings = account(&app, &t, json!({"name": "Épargne", "kind": "savings"})).await;
+    let savings = account(
+        &app,
+        &t,
+        json!({"name": "Épargne", "kind": "savings", "space": "family"}),
+    )
+    .await;
     balance(&app, &t, &savings, 150_000, "2026-12-01").await;
 
     let r = send(
@@ -97,7 +102,7 @@ async fn goals_follow_their_account_and_stay_private(db: PgPool) {
         "/api/money/goals?today=2026-12-15",
         Some(&t),
         Some(
-            json!({"name": "Holidays", "target_minor": 600_000, "target_date": "2027-05-31",
+            json!({"name": "Holidays", "space": "family", "target_minor": 600_000, "target_date": "2027-05-31",
                     "account_id": savings}),
         ),
     )
@@ -145,7 +150,7 @@ async fn goals_follow_their_account_and_stay_private(db: PgPool) {
         "POST",
         "/api/money/goals",
         Some(&ana),
-        Some(json!({"name": "Shared bike", "target_minor": 1000, "account_id": mine})),
+        Some(json!({"name": "Shared bike", "space": "family", "target_minor": 1000, "account_id": mine})),
     )
     .await;
     assert_eq!(r.status, 400, "{:?}", r.json);
@@ -320,8 +325,13 @@ async fn net_worth_comes_from_stated_balances(db: PgPool) {
     let app = test_app(db);
     let t = owner(&app).await;
     let (ana, _) = join(&app, &t, "ana@example.com", "member").await;
-    let checking = account(&app, &t, json!({"name": "Compte"})).await;
-    let loan = account(&app, &t, json!({"name": "Hypothèque", "kind": "loan"})).await;
+    let checking = account(&app, &t, json!({"name": "Compte", "space": "family"})).await;
+    let loan = account(
+        &app,
+        &t,
+        json!({"name": "Hypothèque", "kind": "loan", "space": "family"}),
+    )
+    .await;
     let mine = account(&app, &ana, json!({"name": "Ana", "space": "mine"})).await;
     balance(&app, &t, &checking, 500_000, "2026-10-31").await;
     balance(&app, &t, &checking, 450_000, "2026-11-30").await;

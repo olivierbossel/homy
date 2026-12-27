@@ -12,6 +12,7 @@ import {
   useAddressBooks,
   useContacts,
   useCreateContact,
+  useDefaultSpace,
   useDeleteContact,
   useDeleteContactPhoto,
   useMembers,
@@ -152,17 +153,18 @@ export function ContactForm({
     [preview],
   );
   const fileRef = useRef<HTMLInputElement>(null);
+  const space = useDefaultSpace();
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
 
-  // New contacts go to the book shown alone, else the Family default.
+  // New contacts go to the book shown alone, else the default book of the space new items go to.
   useEffect(() => {
     if (contact || book || !writable.length) return;
     const pick =
       writable.find((b) => b.id === bookId) ??
-      writable.find((b) => b.is_default && own(b.space_id) === "family") ??
+      writable.find((b) => b.is_default && (b.space_id === space || own(b.space_id) === space)) ??
       writable[0];
     if (pick) setBook(pick.id);
-  }, [contact, book, bookId, writable, own]);
+  }, [contact, book, bookId, writable, own, space]);
   const bookOf = books?.find((b) => b.id === (contact?.address_book_id ?? book));
   // Members already linked to another contact of this book.
   const taken = new Set(

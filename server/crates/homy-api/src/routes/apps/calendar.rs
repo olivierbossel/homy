@@ -22,7 +22,6 @@ use homy_core::{
         scheduling::{self, Answer},
     },
     households::Role,
-    spaces::Space,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -214,7 +213,8 @@ struct IcsForm {
     file: Vec<u8>,
     /// IANA time zone for floating times (default UTC).
     tz: Option<String>,
-    /// The calendar to import into (default: the Family's default calendar).
+    /// The calendar to import into (default: the default calendar of the space
+    /// the member's new items go to).
     calendar_id: Option<Uuid>,
 }
 
@@ -236,15 +236,7 @@ async fn import_events(
         .transpose()
         .map_err(|_| homy_core::Error::validation("invalid calendar id"))?;
     Ok(Json(
-        calendar::import_ics(
-            &s.db,
-            &a.viewer(),
-            &up.bytes,
-            &tz,
-            calendar_id,
-            Space::Family,
-        )
-        .await?,
+        calendar::import_ics(&s.db, &a.viewer(), &up.bytes, &tz, calendar_id, None).await?,
     ))
 }
 

@@ -67,7 +67,10 @@ test("a Family event is in every member's calendar", async ({ browser }) => {
   const sheet = page.getByRole("dialog");
   await sheet.getByLabel("Title").fill("Grandma's birthday dinner");
   await sheet.locator('input[type="date"]').first().fill(day.iso);
-  // New events go to the Family's default calendar.
+  // New events start in my own calendar; sharing one is a choice.
+  await expect(sheet.getByRole("combobox", { name: "Calendar" })).toHaveText(/Personal/);
+  await sheet.getByRole("combobox", { name: "Calendar" }).click();
+  await page.getByRole("option", { name: "Family" }).click();
   await expect(sheet.getByRole("combobox", { name: "Calendar" })).toHaveText(/Family/);
   await expect(sheet.getByText("Everyone in the household can see it.")).toBeVisible();
   await sheet.getByRole("button", { name: "Add event" }).click();

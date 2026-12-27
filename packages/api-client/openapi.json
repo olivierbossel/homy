@@ -4110,7 +4110,7 @@
           {
             "name": "address_book_id",
             "in": "query",
-            "description": "The address book; defaults to the Family default book (import) or every book the member\nsees and doesn't hide (export).",
+            "description": "The address book; defaults to the default book of the space the member's new items go to\n(import) or every book the member sees and doesn't hide (export).",
             "required": false,
             "schema": {
               "type": "string",
@@ -4143,7 +4143,7 @@
           {
             "name": "address_book_id",
             "in": "query",
-            "description": "The address book; defaults to the Family default book (import) or every book the member\nsees and doesn't hide (export).",
+            "description": "The address book; defaults to the default book of the space the member's new items go to\n(import) or every book the member sees and doesn't hide (export).",
             "required": false,
             "schema": {
               "type": "string",
@@ -20660,7 +20660,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The calendar to import into (default: the Family's default calendar)."
+            "description": "The calendar to import into (default: the default calendar of the space\nthe member's new items go to)."
           },
           "file": {
             "type": "string",
@@ -23562,7 +23562,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the Family space."
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
               }
             ]
           }
@@ -23592,7 +23592,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the parent album's space, or the Family's at the top."
+                "description": "Defaults to the parent album's space; at the top, to where the member's new items go."
               }
             ]
           }
@@ -23757,7 +23757,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the Family space."
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
               }
             ]
           }
@@ -23969,7 +23969,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the Family space."
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
               }
             ]
           },
@@ -24160,7 +24160,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the Family space."
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
               }
             ]
           },
@@ -24231,7 +24231,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the Family space."
+                "description": "Defaults to the parent folder's space; at the top, to where the member's new items go."
               }
             ]
           }
@@ -24276,7 +24276,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to Family."
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
               }
             ]
           },
@@ -24425,7 +24425,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Where it goes: Family when unset."
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
               }
             ]
           }
@@ -24473,7 +24473,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Defaults to the Family."
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
               }
             ]
           }
@@ -24818,7 +24818,7 @@
               },
               {
                 "$ref": "#/components/schemas/Space",
-                "description": "Where it goes: Family when unset."
+                "description": "Defaults to where the member's new items go: their own space unless they chose Family."
               }
             ]
           },
@@ -25770,7 +25770,7 @@
                 "$ref": "#/components/schemas/PhotoSpace"
               }
             ],
-            "default": "family"
+            "default": "mine"
           },
           "descriptions": {
             "type": "boolean",

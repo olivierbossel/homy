@@ -10,6 +10,7 @@ import {
   useCalendars,
   useCanManageFamilyCalendars,
   useCreateCalendar,
+  useDefaultSpace,
   useDeleteCalendar,
   useOwnership,
   useShownSpaceIds,
@@ -140,8 +141,8 @@ export function CalendarList({ onSettings, onImport }: Actions) {
         <Skeleton className="h-24 rounded-2xl" />
       ) : (
         [
-          { key: "family", icon: Users, list: family },
           { key: "mine", icon: Lock, list: mine },
+          { key: "family", icon: Users, list: family },
         ].map(
           (g) =>
             g.list.length > 0 && (
@@ -363,7 +364,9 @@ function NewCalendarDialog({
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [color, setColor] = useState<Color>("blue");
-  const [space, setSpace] = useState<Space>(manager ? "family" : "mine");
+  const preferred = useDefaultSpace();
+  const initial = preferred === "family" && !manager ? "mine" : preferred;
+  const [space, setSpace] = useState<Space>(initial);
   const [access, setAccess] = useState<AgentAccess>("read");
 
   useEffect(() => {
@@ -373,9 +376,9 @@ function NewCalendarDialog({
     setName("");
     setUrl("");
     setColor("blue");
-    setSpace(manager ? "family" : "mine");
+    setSpace(initial);
     setAccess("read");
-  }, [open, manager]);
+  }, [open, initial]);
   // Back from sign-in: show that account's calendars once the accounts load.
   useEffect(() => {
     if (!open || !accountId) return;
@@ -634,8 +637,8 @@ export function CalendarPicker({
   const cals = (useCalendars().data ?? []).filter((c) => !c.read_only);
   const own = useOwnership();
   const groups = [
-    { key: "family", list: cals.filter((c) => own(c.space_id) === "family") },
     { key: "mine", list: cals.filter((c) => own(c.space_id) !== "family") },
+    { key: "family", list: cals.filter((c) => own(c.space_id) === "family") },
   ];
   return (
     <div className={cn("grid content-start gap-2", className)}>

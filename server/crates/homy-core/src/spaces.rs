@@ -437,16 +437,24 @@ impl utoipa::PartialSchema for SpaceFilter {
 }
 impl ToSchema for SpaceFilter {}
 
-/// The member's default space for new items, from their preferences (Family when unset).
-pub async fn default_space(db: &PgPool, user_id: Option<Uuid>) -> Result<Space> {
-    let Some(user_id) = user_id else {
-        return Ok(Space::Family);
-    };
+/// The space the member chose for new items in their preferences, if they did.
+async fn chosen_space(db: &PgPool, user_id: Uuid) -> Result<Option<Space>> {
     let p = crate::members::preferences(db, user_id).await?;
     Ok(match p.default_space.as_deref() {
-        Some("mine") => Space::Mine,
-        _ => Space::Family,
+        Some("mine") => Some(Space::Mine),
+        Some("family") => Some(Space::Family),
+        _ => None,
     })
+}
+
+/// Where a member's new items go when they name no space: their own space, unless they chose
+/// Family in their preferences. Sharing is always a choice. An item nobody added (a job, mail
+/// from an unknown sender) has no "mine" and goes to Family.
+pub async fn default_space(db: &PgPool, user_id: Option<Uuid>) -> Result<Space> {
+    match user_id {
+        Some(user) => Ok(chosen_space(db, user).await?.unwrap_or(Space::Mine)),
+        None => Ok(Space::Family),
+    }
 }
 
 /// Where an item `viewer` puts in `space` goes: `(space, waiting for)`. A member whose uploads
@@ -1278,12 +1286,16 @@ pub async fn purge(
 
 impl Viewer {
     /// The one space a scoped view (a budget, the Money overview) reads: `space`, else the lens's
-    /// focus space, else the member's default space. 404 when the member doesn't see it.
+    /// focus space, else the space the member chose for new items, else Family: what a household
+    /// looks at together, unlike where new items go. 404 when the member doesn't see it.
     pub async fn view_space(&self, db: &PgPool, space: Option<Space>) -> Result<Uuid> {
         let space = match (space, self.focus()) {
             (Some(s), _) => s,
             (None, Some(focus)) => Space::Id(focus),
-            (None, None) => default_space(db, self.user_id).await?,
+            (None, None) => match self.user_id {
+                Some(user) => chosen_space(db, user).await?.unwrap_or(Space::Family),
+                None => Space::Family,
+            },
         };
         let id = match space {
             Space::Family => self.family(db).await?,
@@ -1318,6 +1330,16 @@ impl Viewer {
             Some(focus) if self.can_edit(focus) => Ok(self.space_of(focus)),
             _ => default_space(db, self.user_id).await,
         }
+    }
+
+    /// The space a new item goes to: `space` when the caller names one, else
+    /// [`Viewer::new_item_space`].
+    pub async fn resolve_new(&self, db: &PgPool, space: Option<Space>) -> Result<Uuid> {
+        let space = match space {
+            Some(s) => s,
+            None => self.new_item_space(db).await?,
+        };
+        self.resolve(db, space).await
     }
 }
 

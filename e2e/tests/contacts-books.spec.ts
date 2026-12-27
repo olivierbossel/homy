@@ -124,8 +124,10 @@ test("a contact with a photo and labeled details", async ({ browser }) => {
 
 test("the context menu moves, shares and merges contacts", async ({ browser }) => {
   const { owner } = await household();
-  // A new book is Family unless it says otherwise.
-  const books = await api("POST", "/api/contact-books", owner.token, { name: "Club" });
+  const books = await api("POST", "/api/contact-books", owner.token, {
+    name: "Club",
+    space: "family",
+  });
   expect(books.status).toBe(201);
   for (const body of [
     { name: "Marc Dubois", emails: ["marc@example.org"] },

@@ -22,6 +22,7 @@ test("a shared list: add items, tick them off together, clear the basket", async
   await page.getByRole("button", { name: "New list" }).click();
   const dialog = page.getByRole("dialog", { name: "New list" });
   await dialog.getByLabel("List name").fill("Weekend market");
+  await dialog.getByRole("button", { name: "Family", exact: true }).click();
   await expect(dialog.getByText("Everyone in the household can see it.")).toBeVisible();
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("heading", { name: "Weekend market" })).toBeVisible();

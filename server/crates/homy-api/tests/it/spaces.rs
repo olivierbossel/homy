@@ -175,7 +175,8 @@ async fn private_items_are_visible_to_their_owner_and_guardians(db: PgPool) {
     assert_eq!(r.status, 201, "{:?}", r.json);
     let private_event = r.json["id"].as_str().unwrap().to_string();
     send(&app, "POST", "/api/events", Some(&t), Some(json!({
-        "title": "Dinner", "starts_at": "2026-12-28T18:00:00Z", "ends_at": "2026-12-28T20:00:00Z"
+        "title": "Dinner", "starts_at": "2026-12-28T18:00:00Z", "ends_at": "2026-12-28T20:00:00Z",
+        "space": "family"
     }))).await;
     let range = "/api/events?from=2026-12-28&to=2026-12-28&tz=UTC";
     let r = send(&app, "GET", range, Some(&adult), None).await;
@@ -228,7 +229,7 @@ async fn private_items_are_visible_to_their_owner_and_guardians(db: PgPool) {
         "POST",
         "/api/shopping/lists",
         Some(&t),
-        Some(json!({"name": "Groceries"})),
+        Some(json!({"name": "Groceries", "space": "family"})),
     )
     .await;
     assert_eq!(r.status, 201);

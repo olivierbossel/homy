@@ -7818,7 +7818,8 @@ export interface components {
         IcsForm: {
             /**
              * Format: uuid
-             * @description The calendar to import into (default: the Family's default calendar).
+             * @description The calendar to import into (default: the default calendar of the space
+             *     the member's new items go to).
              */
             calendar_id?: string | null;
             /**
@@ -9684,7 +9685,7 @@ export interface components {
              * @default true
              */
             content_search: boolean;
-            /** @default family */
+            /** @default mine */
             default_space: components["schemas"]["PhotoSpace"];
             /**
              * @description Describe each photo in a sentence.
@@ -14462,8 +14463,8 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description The address book; defaults to the Family default book (import) or every book the member
-                 *     sees and doesn't hide (export).
+                 * @description The address book; defaults to the default book of the space the member's new items go to
+                 *     (import) or every book the member sees and doesn't hide (export).
                  */
                 address_book_id?: string;
             };
@@ -14487,8 +14488,8 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description The address book; defaults to the Family default book (import) or every book the member
-                 *     sees and doesn't hide (export).
+                 * @description The address book; defaults to the default book of the space the member's new items go to
+                 *     (import) or every book the member sees and doesn't hide (export).
                  */
                 address_book_id?: string;
             };

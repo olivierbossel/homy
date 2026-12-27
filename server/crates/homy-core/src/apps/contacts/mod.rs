@@ -95,7 +95,7 @@ pub struct Contact {
 pub struct NewContact {
     /// The book; defaults to the default book of `space`.
     pub address_book_id: Option<Uuid>,
-    /// Defaults to the Family space.
+    /// Defaults to where the member's new items go: their own space unless they chose Family.
     pub space: Option<Space>,
     /// Built from the other names when empty.
     #[serde(default)]

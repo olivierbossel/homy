@@ -36,7 +36,7 @@ async fn month_view_suggestions_history(db: PgPool) {
                 "POST",
                 "/api/accounts",
                 Some(&t),
-                Some(json!({"name": name})),
+                Some(json!({"name": name, "space": "family"})),
             )
             .await
             .json["id"]

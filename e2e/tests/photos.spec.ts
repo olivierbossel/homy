@@ -43,6 +43,14 @@ const photoInput = 'input[type=file][accept*="image/jpeg"]';
 
 test("add a photo, make it private and put it in an album", async ({ browser }) => {
   const { owner } = await household();
+  // This household's photos start in the Family space.
+  const settings = (await api("GET", "/api/photos/settings", owner.token)).json;
+  expect(settings.default_space).toBe("mine");
+  const saved = await api("PUT", "/api/photos/settings", owner.token, {
+    ...settings,
+    default_space: "family",
+  });
+  expect(saved.status, JSON.stringify(saved.json)).toBe(200);
   const page = await signedIn(browser, owner);
   await page.goto("/photos");
   await expect(page.getByText("No photos yet")).toBeVisible();
@@ -304,6 +312,7 @@ test("nest albums and file photos into them by date", async ({ browser }) => {
   // Trips, then Lisbon inside it.
   await page.getByRole("button", { name: "New album" }).click();
   await page.getByLabel("Album name").fill("Trips");
+  await page.getByRole("button", { name: "Family", exact: true }).click();
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
   await page.getByRole("button", { name: "Trips", exact: true }).last().click();
@@ -397,9 +406,9 @@ test("add a video and a Live Photo", async ({ browser }) => {
     { name: "IMG_0042.MOV", mimeType: "video/quicktime", buffer: motion },
   ]);
   await expect(page.getByText("2 photos added")).toBeVisible();
-  const walk = page.getByRole("button", { name: /video, 0:02, Family/ });
+  const walk = page.getByRole("button", { name: /video, 0:02, Mine/ });
   await expect(walk.locator("img")).toBeVisible({ timeout: 20_000 });
-  const live = page.getByRole("button", { name: /Live Photo, Family/ });
+  const live = page.getByRole("button", { name: /Live Photo, Mine/ });
   await expect(live).toBeVisible();
 
   // The lightbox plays the video from a signed link that answers byte ranges.

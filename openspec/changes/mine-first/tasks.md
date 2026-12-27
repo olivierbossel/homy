@@ -1,0 +1,5 @@
+- [x] 1. Server: new items without a space go to the member's own space
+- [x] 2. Assistant tools take `space`; OpenClaw skill
+- [x] 3. Client: defaults, picker order, no mark for Mine in lists
+- [x] 4. Guideline in CLAUDE.md, PRODUCT.md and DESIGN.md
+- [x] 5. Server and e2e tests

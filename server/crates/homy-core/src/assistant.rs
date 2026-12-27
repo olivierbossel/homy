@@ -41,9 +41,9 @@ Spaces (who sees what):
 - Every item lives in one space: the member's own (\"mine\", only them), the Family's (everyone \
 in the household), or a shared space with some members only (for example two parents, or a \
 mother and a daughter keeping a gift list from the father). list_spaces shows the member's spaces.
-- When adding something, pass space when the member says who it is for (\"just for me\", \
-\"with Léa\"); without it, it goes where the app puts it by default. If it matters and is \
-unclear, ask.
+- When adding something, pass space when the member says who it is for (\"for the family\", \
+\"with Léa\"); without it, it goes to the member's own space unless they chose otherwise. Never \
+share on your own initiative: if they seem to want others to see it, ask.
 - share_item moves an item to another space. Never repeat what is in one space to members \
 outside it.
 
@@ -222,6 +222,22 @@ pub async fn tools_for(ctx: &ToolCtx<'_>) -> Result<Vec<ToolSpec>> {
 pub(crate) fn space_schema() -> Value {
     json!({"type": "string", "description": "mine, family, or a shared space's name or id from \
         list_spaces"})
+}
+
+/// The `space` input of a tool that adds an item.
+pub(crate) fn new_item_space_schema() -> Value {
+    json!({"type": "string", "description": "Who the new item is for: mine, family, or a shared \
+        space's name or id from list_spaces. Leave it out unless the member says it is for others: \
+        new items are the member's own by default"})
+}
+
+/// The space a tool adds an item to: the one named, else where the member's new items go.
+pub(crate) async fn new_item_space(ctx: &ToolCtx<'_>, word: Option<&str>) -> Result<Uuid> {
+    let space = match word.map(str::trim).filter(|w| !w.is_empty()) {
+        Some(w) => Some(tool_space(ctx, w).await?),
+        None => None,
+    };
+    ctx.viewer.resolve_new(ctx.db, space).await
 }
 
 /// A space named by the member: `mine`, `family`, a shared space's id, or its name.

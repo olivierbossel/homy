@@ -45,17 +45,19 @@ test("connect a folder, send photos there and still see them", async ({ browser 
   });
   await expect(page.getByText("1 photo added")).toBeVisible();
 
-  // It lands in a readable folder: shared/Photos/<year>/<month>/garden.png.
+  // It is hers, so it lands in her own readable folder: <name>/Photos/<year>/<month>/garden.png.
   const now = new Date();
   const month = join(
     dir,
-    "Homy/shared/Photos",
+    "Homy",
+    owner.name,
+    "Photos",
     String(now.getUTCFullYear()),
     String(now.getUTCMonth() + 1).padStart(2, "0"),
   );
   await expect.poll(() => existsSync(join(month, "garden.png")), { timeout: 30_000 }).toBe(true);
   // Thumbnails stay on the Homy server.
-  expect(readdirSync(join(dir, "Homy"))).toEqual(["shared"]);
+  expect(readdirSync(join(dir, "Homy"))).toEqual([owner.name]);
 
   // The app still shows it, from the NAS.
   await page.reload();
@@ -141,7 +143,9 @@ test("an encrypted storage keeps only .age files, and the key can be exported", 
   const now = new Date();
   const file = join(
     dir,
-    "Homy/shared/Photos",
+    "Homy",
+    owner.name,
+    "Photos",
     String(now.getUTCFullYear()),
     String(now.getUTCMonth() + 1).padStart(2, "0"),
     "secret.png.age",

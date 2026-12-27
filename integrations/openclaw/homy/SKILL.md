@@ -37,6 +37,9 @@ environment and acts as the member who owns the token.
 
 - Pass arguments as one JSON object in single quotes; dates are `YYYY-MM-DD`, amounts in major
   units (`84.50`). Run `tools` once to see every tool and its arguments.
+- New bills, events and contacts are the member's own, and nobody else sees them. When the member
+  says something is for the family ("add the school party to the family calendar"), pass
+  `"space":"family"`; for a shared space, pass its name (see `list_spaces`).
 - For "what's up", "what do I have to pay", or a morning summary, start with `overview`.
 - Look things up before answering; never invent amounts or dates. To mark a bill paid, get its id
   from `list_bills` first.

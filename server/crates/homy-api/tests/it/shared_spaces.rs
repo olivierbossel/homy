@@ -209,7 +209,7 @@ async fn a_gift_list_for_two_of_three(db: PgPool) {
         "POST",
         "/api/invoices",
         Some(&mom),
-        Some(json!({"payee": "Electricity", "amount_minor": 9000})),
+        Some(json!({"payee": "Electricity", "amount_minor": 9000, "space": "family"})),
     )
     .await;
     let shared = r.json["id"].as_str().unwrap().to_string();

@@ -72,7 +72,7 @@ async fn owner_chooses_apps_and_disabled_apps_are_hidden_but_kept(db: PgPool) {
         "POST",
         "/api/shopping/lists",
         Some(&t),
-        Some(json!({ "name": "Hardware" })),
+        Some(json!({ "name": "Hardware", "space": "family" })),
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);

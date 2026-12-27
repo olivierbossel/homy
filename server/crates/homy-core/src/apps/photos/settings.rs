@@ -22,8 +22,8 @@ pub enum PeopleManagers {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PhotoSpace {
-    #[default]
     Family,
+    #[default]
     Mine,
 }
 
@@ -94,7 +94,7 @@ impl Default for PhotoSettings {
             duplicates: true,
             documents_to_inbox: true,
             people_managers: PeopleManagers::Members,
-            default_space: PhotoSpace::Family,
+            default_space: PhotoSpace::Mine,
             album_nesting: None,
             video_conversion: true,
             compression: crate::compress::Compression::default(),

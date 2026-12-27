@@ -445,7 +445,7 @@ async fn alerts_and_the_review_go_to_the_chat_once(db: PgPool) {
     .execute(&db)
     .await
     .unwrap();
-    let acc = account(&app, &t, json!({"name": "Compte"})).await;
+    let acc = account(&app, &t, json!({"name": "Compte", "space": "family"})).await;
     let groceries = cat(&app, &t, "groceries").await;
     tx(
         &app,

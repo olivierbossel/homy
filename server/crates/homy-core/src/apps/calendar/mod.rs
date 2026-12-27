@@ -90,7 +90,7 @@ pub struct NewEvent {
     pub reminders: Option<Vec<i32>>,
     /// The calendar it goes to. Without one, the default calendar of `space`.
     pub calendar_id: Option<Uuid>,
-    /// Defaults to the Family space.
+    /// Defaults to where the member's new items go: their own space unless they chose Family.
     pub space: Option<Space>,
     /// Guests: household members or anyone by email.
     #[serde(default)]
@@ -1004,10 +1004,10 @@ pub async fn import_ics(
     bytes: &[u8],
     tz: &str,
     calendar_id: Option<Uuid>,
-    space: Space,
+    space: Option<Space>,
 ) -> Result<IcsImportResult> {
     let (household_id, user_id) = (v.household_id, v.user_id);
-    let cal = calendars::for_event(db, v, calendar_id, Some(space), None).await?;
+    let cal = calendars::for_event(db, v, calendar_id, space, None).await?;
     let tz = parse_tz(tz)?;
     let text = String::from_utf8_lossy(bytes);
     let events = ics::parse(&text, tz).map_err(Error::validation)?;

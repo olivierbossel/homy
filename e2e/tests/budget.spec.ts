@@ -12,6 +12,7 @@ async function seed(owner: Member, key: string) {
   const account = await api("POST", "/api/accounts", owner.token, {
     name: "Everyday",
     balance_minor: 300_000,
+    space: "family",
   });
   expect(account.status, JSON.stringify(account.json)).toBe(201);
   const categories = (await api("GET", "/api/categories", owner.token)).json;
@@ -181,7 +182,10 @@ test("sort uncategorised spending from the budget, private accounts stay private
 }) => {
   const { owner, members } = await household([{ name: "Leo Keller" }]);
   const [leo] = members;
-  const account = await api("POST", "/api/accounts", owner.token, { name: "Everyday" });
+  const account = await api("POST", "/api/accounts", owner.token, {
+    name: "Everyday",
+    space: "family",
+  });
   const mine = await api("POST", "/api/accounts", leo.token, { name: "Leo", space: "mine" });
   expect(mine.status, JSON.stringify(mine.json)).toBe(201);
   for (const [token, account_id, payee] of [

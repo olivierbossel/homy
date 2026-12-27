@@ -88,7 +88,7 @@ export function PreferencesSettings() {
               save({ language: v });
             }}
           >
-            <SelectTrigger className="h-11 rounded-xl">
+            <SelectTrigger aria-label={t("settings.language")} className="h-11 rounded-xl">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -108,7 +108,7 @@ export function PreferencesSettings() {
               save({ theme: v });
             }}
           >
-            <SelectTrigger className="h-11 rounded-xl">
+            <SelectTrigger aria-label={t("settings.theme")} className="h-11 rounded-xl">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -120,7 +120,7 @@ export function PreferencesSettings() {
         </Field>
         <Field label={t("account.timeZone")}>
           <Select value={tz} onValueChange={(v) => save({ time_zone: v })}>
-            <SelectTrigger className="h-11 rounded-xl">
+            <SelectTrigger aria-label={t("account.timeZone")} className="h-11 rounded-xl">
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-h-72">
@@ -134,15 +134,15 @@ export function PreferencesSettings() {
         </Field>
         <Field label={t("account.defaultSpace")}>
           <Select
-            value={prefs?.default_space === "mine" ? "mine" : "family"}
+            value={prefs?.default_space === "family" ? "family" : "mine"}
             onValueChange={(v) => save({ default_space: v })}
           >
-            <SelectTrigger className="h-11 rounded-xl">
+            <SelectTrigger aria-label={t("account.defaultSpace")} className="h-11 rounded-xl">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="family">{t("spaces.family")}</SelectItem>
               <SelectItem value="mine">{t("spaces.mine")}</SelectItem>
+              <SelectItem value="family">{t("spaces.family")}</SelectItem>
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">{t("account.defaultSpaceHint")}</p>

@@ -12,6 +12,7 @@ test("a savings goal follows its account, and net worth adds up the balances", a
   const ana = members[0];
   const savings = await api("POST", "/api/accounts", owner.token, {
     name: "Épargne",
+    space: "family",
     kind: "savings",
     balance_minor: 250_000,
     balance_as_of: today(),
@@ -19,6 +20,7 @@ test("a savings goal follows its account, and net worth adds up the balances", a
   expect(savings.status, JSON.stringify(savings.json)).toBe(201);
   const loan = await api("POST", "/api/accounts", owner.token, {
     name: "Car loan",
+    space: "family",
     kind: "loan",
     balance_minor: 50_000,
     balance_as_of: today(),

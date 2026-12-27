@@ -57,17 +57,19 @@ export function useCanStyleSpace(): (space: SpaceInfo) => boolean {
   };
 }
 
-/** The member's default space from their preferences (Family when unset). */
-function usePreferredSpace(): Space {
-  return usePreferences()?.default_space === "mine" ? "mine" : "family";
+/** The space the member chose for new items in their preferences, if they did. */
+function useChosenSpace(): Space | null {
+  const chosen = usePreferences()?.default_space;
+  return chosen === "mine" || chosen === "family" ? chosen : null;
 }
 
 /**
  * The space new items go to unless the member picks another: the lens's focus space when they
- * can add to it, else their default space.
+ * can add to it, else the space they chose in their preferences, else their own. Sharing is always
+ * a choice: nothing defaults to Family.
  */
 export function useDefaultSpace(): Space {
-  const preferred = usePreferredSpace();
+  const preferred = useChosenSpace() ?? "mine";
   const focus = useFocusSpace();
   const canEdit = useCanEditSpace(focus ?? preferred);
   return focus && canEdit ? focus : preferred;
@@ -368,11 +370,12 @@ export function useFocusSpace(): Space | null {
 
 /**
  * The one space a scoped view shows (a budget, net worth, the month review): the lens's focus
- * space, else the member's default space. Every scoped view reads it, and setting it changes
+ * space, else the space the member chose for new items, else Family (what a household looks at
+ * together, unlike where new items go). Every scoped view reads it, and setting it changes
  * the focus of the lens.
  */
 export function useViewSpace(): [Space, (space: Space) => void] {
-  const preferred = usePreferredSpace();
+  const preferred = useChosenSpace() ?? "family";
   const focus = useFocusSpace();
   const { spaces, setFocus } = useSpaceLens();
   const me = useMe().data?.user.id;

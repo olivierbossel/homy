@@ -178,7 +178,10 @@ test("hiding Family hides its calendars, events, address books and contacts", as
     });
     expect(r.status, JSON.stringify(r.json)).toBe(201);
   }
-  const contact = await api("POST", "/api/contacts", mom.token, { name: "Plumber Rossi" });
+  const contact = await api("POST", "/api/contacts", mom.token, {
+    name: "Plumber Rossi",
+    space: "family",
+  });
   expect(contact.status, JSON.stringify(contact.json)).toBe(201);
   const calendarRow = (page: Page, name: string) =>
     page.getByTestId("calendar-row").filter({ hasText: new RegExp(`^${name}`) });

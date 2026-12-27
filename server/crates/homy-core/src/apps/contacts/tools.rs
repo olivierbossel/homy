@@ -2,10 +2,11 @@
 //! only write to books with write access.
 
 use super::books::{self, AddressBook, AgentAccess};
-use crate::assistant::{ToolCtx, amount, obj, parse, parse_id, spec};
+use crate::assistant::{
+    ToolCtx, amount, new_item_space, new_item_space_schema, obj, parse, parse_id, spec,
+};
 use crate::contacts::{self, Contact, Labeled, NewContact, PostalAddress, UpdateContact};
 use crate::error::{Error, Result};
-use crate::spaces::Space;
 use crate::vcard::NO_YEAR;
 use chrono::{Datelike, NaiveDate};
 use homy_ai::ToolSpec;
@@ -35,9 +36,8 @@ fn contact_fields() -> Value {
 pub fn tools() -> Vec<ToolSpec> {
     let mut add = contact_fields();
     add["address_book"] = json!({"type": "string",
-        "description": "Name or id of the address book; defaults to the Family one, or the member's own when private."});
-    add["private"] = json!({"type": "boolean",
-        "description": "Put it in the member's own address book instead of the Family's."});
+        "description": "Name or id of the address book; without it, the default one of `space`."});
+    add["space"] = new_item_space_schema();
     let mut update = contact_fields();
     update["id"] = json!({"type": "string"});
     vec![
@@ -102,6 +102,8 @@ struct AddInput {
     #[serde(flatten)]
     fields: Fields,
     address_book: Option<String>,
+    space: Option<String>,
+    /// What agents sent before `space`: kept, so nothing meant to be private is shared.
     #[serde(default)]
     private: bool,
 }
@@ -147,9 +149,22 @@ async fn agent_books(ctx: &ToolCtx<'_>) -> Result<Vec<AddressBook>> {
 }
 
 /// A book agents may write to, by name or id; else the default of the space.
-async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Result<AddressBook> {
+async fn writable(
+    ctx: &ToolCtx<'_>,
+    name: Option<&str>,
+    space: Option<&str>,
+) -> Result<AddressBook> {
+    let name = name.map(str::trim).filter(|n| !n.is_empty());
+    // Its default book exists before the list is read.
+    let default = match name {
+        Some(_) => None,
+        None => {
+            let space = new_item_space(ctx, space).await?;
+            Some(books::ensure_default(ctx.db, ctx.household_id, space).await?)
+        }
+    };
     let all = agent_books(ctx).await?;
-    let book = match name.map(str::trim).filter(|n| !n.is_empty()) {
+    let book = match name {
         Some(n) => all
             .iter()
             .find(|b| b.id.to_string() == n)
@@ -159,19 +174,11 @@ async fn writable(ctx: &ToolCtx<'_>, name: Option<&str>, private: bool) -> Resul
                     "no address book named {n} is open to the assistant"
                 ))
             })?,
-        None => {
-            let space = ctx
-                .viewer
-                .resolve(ctx.db, if private { Space::Mine } else { Space::Family })
-                .await?;
-            all.iter()
-                .find(|b| b.is_default && b.space_id == space)
-                .ok_or_else(|| {
-                    Error::Forbidden(
-                        "the default address book is closed to the assistant; name a book".into(),
-                    )
-                })?
-        }
+        None => all.iter().find(|b| Some(b.id) == default).ok_or_else(|| {
+            Error::Forbidden(
+                "the default address book is closed to the assistant; name a book".into(),
+            )
+        })?,
     };
     if book.access() != AgentAccess::Write || book.read_only {
         return Err(Error::Forbidden(format!(
@@ -270,7 +277,12 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
         }
         "add_contact" => {
             let i: AddInput = parse(input)?;
-            let book = writable(ctx, i.address_book.as_deref(), i.private).await?;
+            let book = writable(
+                ctx,
+                i.address_book.as_deref(),
+                i.space.as_deref().or(i.private.then_some("mine")),
+            )
+            .await?;
             let f = i.fields;
             let c = contacts::create(
                 ctx.db,

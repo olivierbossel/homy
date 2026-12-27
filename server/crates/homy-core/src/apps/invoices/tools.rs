@@ -1,8 +1,8 @@
 //! Assistant tools of the Invoices app.
 
 use crate::assistant::{
-    ToolCtx, amount, date_schema, household_currency, obj, parse, parse_id, space_schema, spec,
-    tool_space,
+    ToolCtx, amount, date_schema, household_currency, new_item_space_schema, obj, parse, parse_id,
+    spec, tool_space,
 };
 use crate::error::{Error, Result};
 use crate::{invoices, money};
@@ -39,7 +39,7 @@ pub fn tools() -> Vec<ToolSpec> {
                     "due_date": date_schema(),
                     "reference": {"type": "string"},
                     "notes": {"type": "string"},
-                    "space": space_schema()
+                    "space": new_item_space_schema()
                 }),
                 &["payee", "amount"],
             ),

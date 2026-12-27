@@ -113,7 +113,12 @@ async fn documents_are_found_by_meaning_on_this_server(db: PgPool) {
         }
     };
     // Before the model is here, words only.
-    doc("Skoda Octavia", "Première mise en circulation 2019.", &[]).await;
+    doc(
+        "Skoda Octavia",
+        "Première mise en circulation 2019.",
+        &[("space", "family")],
+    )
+    .await;
     doc("Contrat", "Le loyer se paie le premier du mois.", &[]).await;
     drain(&state, 50).await;
     assert_eq!(titles(&app, &t, "car").await, Vec::<String>::new());

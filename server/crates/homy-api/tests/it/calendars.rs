@@ -114,7 +114,7 @@ async fn calendars_per_space_and_who_manages_them(db: PgPool) {
         "POST",
         "/api/calendars",
         Some(&t),
-        Some(json!({"name": "School", "color": "amber"})),
+        Some(json!({"name": "School", "color": "amber", "space": "family"})),
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);

@@ -158,7 +158,7 @@ export function CalendarPage() {
   const [feedOpen, setFeedOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const importIcs = useImportIcs();
-  // The calendar the next .ics import goes to (the Family default when none).
+  // The calendar the next .ics import goes to (when none, the default one of the space new items go to).
   const importInto = useRef<string | undefined>(undefined);
   const [settingsOf, setSettingsOf] = useState<Calendar | null>(null);
   const calendars = useCalendars();

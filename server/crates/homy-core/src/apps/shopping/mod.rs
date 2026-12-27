@@ -430,7 +430,7 @@ pub struct ShoppingItem {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct NewList {
     pub name: String,
-    /// Defaults to the Family.
+    /// Defaults to where the member's new items go: their own space unless they chose Family.
     pub space: Option<Space>,
 }
 
@@ -759,7 +759,7 @@ pub async fn create_list(db: &PgPool, v: &Viewer, input: NewList) -> Result<Shop
     .bind(id)
     .bind(v.household_id)
     .bind(clean_list_name(&input.name)?)
-    .bind(v.resolve(db, input.space.unwrap_or_default()).await?)
+    .bind(v.resolve_new(db, input.space).await?)
     .bind(v.user_id)
     .execute(db)
     .await?;

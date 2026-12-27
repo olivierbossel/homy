@@ -338,8 +338,8 @@ async fn delete_contact_photo(
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct BookParam {
-    /// The address book; defaults to the Family default book (import) or every book the member
-    /// sees and doesn't hide (export).
+    /// The address book; defaults to the default book of the space the member's new items go to
+    /// (import) or every book the member sees and doesn't hide (export).
     address_book_id: Option<Uuid>,
 }
 

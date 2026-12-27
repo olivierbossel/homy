@@ -62,7 +62,7 @@ pub struct NewAddressBook {
     pub name: String,
     /// Defaults to `blue`.
     pub color: Option<String>,
-    /// Defaults to the Family space.
+    /// Defaults to where the member's new items go: their own space unless they chose Family.
     pub space: Option<Space>,
     /// Defaults to `read`.
     pub agent_access: Option<AgentAccess>,
@@ -180,7 +180,7 @@ pub async fn for_contact(
     let id = match book_id {
         Some(id) => id,
         None => {
-            let owner = v.resolve(db, space.unwrap_or_default()).await?;
+            let owner = v.resolve_new(db, space).await?;
             ensure_default(db, v.household_id, owner).await?
         }
     };
@@ -218,7 +218,7 @@ pub async fn create_with_id(
 ) -> Result<AddressBook> {
     let name = clean_name(&input.name)?;
     let color = check_color(input.color.as_deref().unwrap_or("blue"))?;
-    let owner = v.resolve(db, input.space.unwrap_or_default()).await?;
+    let owner = v.resolve_new(db, input.space).await?;
     if v.is_family(owner) {
         require_manager(manager)?;
     }

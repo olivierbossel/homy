@@ -73,10 +73,12 @@ test("the forecast shows bills coming and warns below a balance", async ({ brows
   const acc = await api("POST", "/api/accounts", owner.token, {
     name: "Compte courant",
     balance_minor: 100_000,
+    space: "family",
   });
   expect(acc.status, JSON.stringify(acc.json)).toBe(201);
   const bill = await api("POST", "/api/invoices", owner.token, {
     payee: "Assura",
+    space: "family",
     amount_minor: 80_000,
     due_date: daysFromNow(2),
   });

@@ -492,14 +492,16 @@ pub async fn file(db: &PgPool, v: &Viewer, id: Uuid, req: FileRequest) -> Result
         .unwrap_or_else(|| documents::title_from_filename(&filename));
     let tags = normalize_tags(req.tags.clone().unwrap_or_else(|| x.tags.clone()));
     let date = req.doc_date.or_else(|| x.date());
-    // Bills go to Family unless asked; a document goes where asked, else where the sender
-    // prefers. A bill never waits for approval.
+    // Where asked, else where the sender's new items go. A bill never waits for approval.
     let space = match req.space {
         Some(s) => s,
-        None if as_invoice => Space::Family,
         None => spaces::default_space(db, sender.or(user_id)).await?,
     };
     let (owner, awaiting) = if as_invoice {
+        let v = match (req.space, sender) {
+            (None, Some(_)) => &Viewer::member(db, household_id, sender).await?,
+            _ => v,
+        };
         (v.resolve(db, space).await?, None)
     } else {
         spaces::place_as(db, household_id, sender.or(user_id), space).await?

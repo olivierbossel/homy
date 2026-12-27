@@ -1129,7 +1129,7 @@ function DocumentSheet({
     folder_id: "",
     tags: "",
     notes: "",
-    space: "family" as Space,
+    space: "mine" as Space,
   });
 
   const d = doc.data;
