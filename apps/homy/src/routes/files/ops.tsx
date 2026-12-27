@@ -3,6 +3,7 @@ import {
   type FilesConflict,
   type FilesDone,
   type FilesOutcome,
+  filesSpaceFolder,
   parentFilesPath,
   splitFilesPath,
   useFilesOps,
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/errors";
+import { useFilesNames } from "./names";
 
 /** A file to upload and where it goes under the target folder (`a/b/name.txt`). */
 export interface UploadFile {
@@ -33,15 +35,9 @@ export interface Clipboard {
   paths: string[];
 }
 
-/** The `<space>` of a path: `shared`, `Ana` or `spaces/Grandparents`. */
-export function spaceOf(path: string): string {
-  const parts = splitFilesPath(path);
-  return parts.slice(0, parts[0] === "spaces" ? 2 : 1).join("/");
-}
-
 /** Whether a folder is in the Files area (`<space>/Files/…`). */
 export function inFilesArea(path: string): boolean {
-  const space = spaceOf(path);
+  const space = filesSpaceFolder(path);
   return !!space && (path === `${space}/Files` || path.startsWith(`${space}/Files/`));
 }
 
@@ -73,6 +69,7 @@ export function useFileActions(onDone?: (paths: string[]) => void) {
   const [nameAsk, setNameAsk] = useState<NameAsk | null>(null);
   const [conflictAsk, setConflictAsk] = useState<ConflictAsk | null>(null);
   const [busy, setBusy] = useState(false);
+  const names = useFilesNames();
   const lastUndo = useRef<(() => Promise<unknown>) | null>(null);
 
   const fail = (e: unknown) => toast.error(errorMessage(e, t));
@@ -205,7 +202,9 @@ export function useFileActions(onDone?: (paths: string[]) => void) {
     const first = paths[0];
     if (!first) return;
     const suggested =
-      paths.length === 1 ? base(first).replace(/\.[^.]+$/, "") : base(parentFilesPath(first));
+      paths.length === 1
+        ? names.last(first).replace(/\.[^.]+$/, "")
+        : names.last(parentFilesPath(first));
     const name = await askName({
       title: t("files.compressTitle"),
       label: t("files.zipName"),

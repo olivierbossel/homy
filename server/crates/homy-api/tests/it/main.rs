@@ -39,6 +39,7 @@ mod documents_search;
 mod file_shares;
 mod files_find;
 mod files_ops;
+mod files_spaces;
 mod files_view;
 mod foundation;
 mod guests;

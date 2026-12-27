@@ -2,9 +2,9 @@ import {
   type FilesFile,
   type FilesItem,
   fileExtension,
+  filesSpaceFolder,
   formatBytes,
   parentFilesPath,
-  splitFilesPath,
   useAppEnabled,
   useCurrentHousehold,
   useFilesDownload,
@@ -71,8 +71,9 @@ import { FoundView } from "./found";
 import { InfoPanel } from "./info";
 import { ItemVisual } from "./items";
 import { MountDialog } from "./mount";
+import { useFilesNames } from "./names";
 import { NavTree } from "./nav-tree";
-import { DRAG_TYPE, droppedFiles, inFilesArea, pickedFiles, spaceOf, useFileActions } from "./ops";
+import { DRAG_TYPE, droppedFiles, inFilesArea, pickedFiles, useFileActions } from "./ops";
 import { type PaneKey, PaneView } from "./pane";
 import { QuickLook } from "./quick-look";
 import { saveBlob } from "./save";
@@ -164,6 +165,8 @@ const deletable = (i: FilesItem) =>
   (i.type === "folder" ? ["folder", "album", "date"].includes(i.kind) : i.kind !== "inbox");
 const movable = (i: FilesItem) =>
   i.can_edit && (i.type === "file" || i.kind === "folder" || i.kind === "album");
+/** The place a path of the URL opens. `spaces` only holds the shared spaces on a storage. */
+const place = (path: string | undefined) => (path === "spaces" ? "" : (path ?? ""));
 /** Files and the folders members make (Files and Documents folders, albums) can be shared by
  * link; spaces, apps and months can't. */
 const shareable = (i: FilesItem) => i.type === "file" || i.kind === "folder" || i.kind === "album";
@@ -180,6 +183,7 @@ export function FilesPage() {
   const search = useSearch({ strict: false }) as FilesSearch;
   const navigate = useNavigate();
   const desktop = useIsDesktop();
+  const names = useFilesNames();
   const split = desktop ? search.split : undefined;
   const setSearch = useCallback(
     (patch: Partial<FilesSearch>) =>
@@ -200,14 +204,14 @@ export function FilesPage() {
 
   const p1 = usePane(
     "1",
-    search.path ?? "",
+    place(search.path),
     useCallback((p: string) => setSearch({ path: p }), [setSearch]),
     search.view,
     (v) => setSearch({ view: v }),
   );
   const p2 = usePane(
     "2",
-    search.path2 ?? "",
+    place(search.path2),
     useCallback((p: string) => setSearch({ path2: p }), [setSearch]),
     search.view2,
     (v) => setSearch({ view2: v }),
@@ -403,7 +407,7 @@ export function FilesPage() {
     const [only] = items;
     if (items.length === 1 && only?.type === "file") return void saveFile(only);
     if (items.length === 1 && only) {
-      return void zipOf(() => download.zip(only.path), only.name);
+      return void zipOf(() => download.zip(only.path), names.of(only));
     }
     void zipOf(() => download.zipSelection(items.map((i) => i.path)), folderName);
   };
@@ -466,7 +470,7 @@ export function FilesPage() {
       pane.tree.data?.can_edit && inFilesArea(pane.path)
         ? pane.path
         : first
-          ? `${spaceOf(first.path)}/Files`
+          ? `${filesSpaceFolder(first.path)}/Files`
           : "";
     return [
       items.every(movable) && {
@@ -532,8 +536,7 @@ export function FilesPage() {
             label: t("files.downloadSelection", { count: pane.selection.length }),
             icon: Download,
             disabled: zipping,
-            onSelect: () =>
-              downloadItems(pane.selection, splitFilesPath(pane.path).at(-1) ?? "Homy"),
+            onSelect: () => downloadItems(pane.selection, names.last(pane.path) || "Homy"),
           },
           ...editActions(id, pane.selection),
           { label: t("files.getInfo"), icon: Info, onSelect: showInfo, separated: true },
@@ -551,7 +554,7 @@ export function FilesPage() {
             label: t("files.downloadFolder"),
             icon: Download,
             disabled: zipping,
-            onSelect: () => void zipOf(() => download.zip(item.path), item.name),
+            onSelect: () => void zipOf(() => download.zip(item.path), names.of(item)),
           },
           favoriteAction(item.path),
           shareAction(item),
@@ -605,7 +608,7 @@ export function FilesPage() {
     const [first] = pane.selection;
     if (pane.selection.length === 1 && first) return actionsFor(id)(first);
     if (pane.selection.length > 1 && first) return actionsFor(id)(first);
-    return folderActions(id)(pane.path, splitFilesPath(pane.path).at(-1) ?? t("nav.files"));
+    return folderActions(id)(pane.path, names.last(pane.path) || t("nav.files"));
   };
 
   /** A search result or a recent file: open it, show it in its folder, and what files do. */
@@ -626,7 +629,7 @@ export function FilesPage() {
           label: t("files.downloadFolder"),
           icon: Download,
           disabled: zipping,
-          onSelect: () => void zipOf(() => download.zip(item.path), item.name),
+          onSelect: () => void zipOf(() => download.zip(item.path), names.of(item)),
         },
     favoriteAction(item.path),
     shareAction(item),
@@ -651,7 +654,7 @@ export function FilesPage() {
           {(search.within || focusedPane.path) && (
             <SelectItem value={search.within || focusedPane.path}>
               {t("files.searchFolder", {
-                name: splitFilesPath(search.within || focusedPane.path).at(-1),
+                name: names.last(search.within || focusedPane.path),
               })}
             </SelectItem>
           )}
@@ -677,7 +680,7 @@ export function FilesPage() {
   );
 
   const lookFiles = look ? lookable(look.pane) : [];
-  const folderName = (p: Pane) => splitFilesPath(p.path).at(-1) ?? t("nav.files");
+  const folderName = (p: Pane) => names.last(p.path) || t("nav.files");
   const info = (
     <InfoPanel
       selection={focusedPane.selection}
@@ -1065,6 +1068,7 @@ function ColumnPreview({
   size: (n: number) => string;
   date: (iso: string) => string;
 }) {
+  const names = useFilesNames();
   return (
     <div className="grid gap-2 text-sm">
       <ItemVisual
@@ -1072,7 +1076,7 @@ function ColumnPreview({
         className="aspect-square w-full rounded-xl bg-secondary/60"
         iconClassName="size-16"
       />
-      <p className="font-medium break-words">{item.name}</p>
+      <p className="font-medium break-words">{names.of(item)}</p>
       <p className="text-muted-foreground tabular-nums">
         {item.type === "file" ? size(item.size) : null}
         {item.modified_at ? ` · ${date(item.modified_at)}` : null}

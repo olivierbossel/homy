@@ -2029,6 +2029,7 @@ export const fr: Messages = {
     infoWhere: "Stocké sur",
     infoPath: "Chemin",
     infoAccess: "Accès",
+    infoSeenBy: "Qui le voit",
     infoTags: "Étiquettes",
     infoDate: "Date",
     canEdit: "Vous pouvez le modifier",

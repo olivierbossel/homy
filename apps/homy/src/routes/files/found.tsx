@@ -3,10 +3,12 @@ import { Clock, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tileStyle } from "@/lib/modules";
 import { ItemVisual, useKindLabel } from "./items";
+import { useFilesNames } from "./names";
 
 /**
  * A flat list of files and folders from anywhere: search results or Recents. Each row says
@@ -42,6 +44,7 @@ export function FoundView({
 }) {
   const { t } = useTranslation();
   const kindLabel = useKindLabel();
+  const names = useFilesNames();
   const Icon = kind === "search" ? Search : Clock;
   return (
     <section aria-label={title} className="panel flex min-w-0 flex-1 flex-col">
@@ -88,10 +91,11 @@ export function FoundView({
                         <span className="grid min-w-0 flex-1">
                           <span className="truncate">{item.name}</span>
                           <span className="truncate text-xs text-muted-foreground">
-                            {where.replaceAll("/", " › ") || t("nav.files")}
+                            {names.label(where, " › ") || t("nav.files")}
                             {byContent.includes(item.path) && ` · ${t("files.foundInText")}`}
                           </span>
                         </span>
+                        <SpaceMark still spaceId={names.space(item.path)?.id} />
                         <span className="hidden w-32 truncate text-muted-foreground md:block">
                           {kindLabel(item)}
                         </span>

@@ -15,9 +15,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
+import { useAudience } from "@/components/spaces";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { ItemVisual, itemDomId, useItemPointer, useKindLabel } from "./items";
+import { useFilesNames } from "./names";
 import { DRAG_TYPE } from "./ops";
 import { ICON_PX, type IconSize, type Pane } from "./state";
 
@@ -172,6 +174,8 @@ export function ListView(props: ViewProps) {
   const { t } = useTranslation();
   const { pane, size, date } = props;
   const kindOf = useKindLabel();
+  const names = useFilesNames();
+  const audience = useAudience();
   return (
     <div className="grid">
       <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-border/60 bg-panel px-4 pb-1 text-xs font-medium text-muted-foreground backdrop-blur">
@@ -219,7 +223,14 @@ export function ListView(props: ViewProps) {
               className="size-6 shrink-0"
               iconClassName="size-6"
             />
-            <span className="truncate">{item.name}</span>
+            <span className="grid min-w-0">
+              <span className="truncate">{names.of(item)}</span>
+              {item.type === "folder" && item.kind === "space" && (
+                <span className="truncate text-xs text-muted-foreground">
+                  {audience(names.space(item.path))}
+                </span>
+              )}
+            </span>
           </span>
           <span className="hidden w-32 truncate text-muted-foreground @2xl:block">
             {kindOf(item)}
@@ -242,6 +253,7 @@ export function ListView(props: ViewProps) {
 /** A grid of thumbnails; drag on the background to select with a rectangle. */
 export function IconsView(props: ViewProps) {
   const { pane, iconSize } = props;
+  const names = useFilesNames();
   const px = ICON_PX[iconSize];
   const ref = useRef<HTMLDivElement>(null);
   const [band, setBand] = useState<{ x: number; y: number; x2: number; y2: number } | null>(null);
@@ -307,7 +319,7 @@ export function IconsView(props: ViewProps) {
               iconSize === "small" ? "size-9" : iconSize === "medium" ? "size-12" : "size-16"
             }
           />
-          <span className="line-clamp-2 w-full text-sm break-words">{item.name}</span>
+          <span className="line-clamp-2 w-full text-sm break-words">{names.of(item)}</span>
         </Option>
       ))}
       {band && (
@@ -332,6 +344,7 @@ export function IconsView(props: ViewProps) {
  */
 export function ColumnsView(props: ViewProps & { preview: React.ReactNode }) {
   const { pane, preview } = props;
+  const names = useFilesNames();
   const chain = filesPathChain(pane.path);
   const scroller = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the folder or preview changes
@@ -359,7 +372,7 @@ export function ColumnsView(props: ViewProps & { preview: React.ReactNode }) {
               className="size-6 shrink-0"
               iconClassName="size-6"
             />
-            <span className="min-w-0 flex-1 truncate">{item.name}</span>
+            <span className="min-w-0 flex-1 truncate">{names.of(item)}</span>
             {item.type === "folder" && (
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             )}
@@ -375,6 +388,7 @@ export function ColumnsView(props: ViewProps & { preview: React.ReactNode }) {
  * folder goes there; on a file, goes to its folder and selects it. */
 function ParentColumn({ path, next, props }: { path: string; next: string; props: ViewProps }) {
   const { pane, actionsFor, onOpen } = props;
+  const names = useFilesNames();
   const tree = useFilesTree(path);
   const items = filesItems(tree.data, pane.sort);
   return (
@@ -397,7 +411,7 @@ function ParentColumn({ path, next, props }: { path: string; next: string; props
               className="size-6 shrink-0"
               iconClassName="size-6"
             />
-            <span className="min-w-0 flex-1 truncate">{item.name}</span>
+            <span className="min-w-0 flex-1 truncate">{names.of(item)}</span>
             {item.type === "folder" && (
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             )}

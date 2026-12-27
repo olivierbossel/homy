@@ -3,9 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { FileText, Image as ImageIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useAudience } from "@/components/spaces";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ItemVisual, itemIcon, useKindLabel } from "./items";
+import { useFilesNames } from "./names";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -34,6 +36,7 @@ export function InfoPanel({
   date: (iso: string) => string;
 }) {
   const { t } = useTranslation();
+  const names = useFilesNames();
   if (selection.length > 1) {
     const bytes = selection.reduce((n, i) => n + (i.type === "folder" ? i.bytes : i.size), 0);
     const files = selection.reduce((n, i) => n + (i.type === "folder" ? i.files : 1), 0);
@@ -59,7 +62,7 @@ export function InfoPanel({
           <Row label={t("files.infoContains")}>
             {t("files.summary", { count: folder.total_files, size: size(folder.total_bytes) })}
           </Row>
-          <Row label={t("files.infoPath")}>{folder.path || "/"}</Row>
+          <Row label={t("files.infoPath")}>{names.label(folder.path) || "/"}</Row>
         </dl>
       </div>
     );
@@ -78,6 +81,10 @@ function ItemInfo({
 }) {
   const { t } = useTranslation();
   const kindOf = useKindLabel();
+  const names = useFilesNames();
+  const audience = useAudience();
+  // Nothing goes in a space itself, only in its folders: say who sees it, not "read only".
+  const isSpace = item.type === "folder" && item.kind === "space";
   const navigate = useNavigate();
   const photosOn = useAppEnabled("photos");
   const docsOn = useAppEnabled("documents");
@@ -102,7 +109,7 @@ function ItemInfo({
           <Icon className="size-12 text-muted-foreground" strokeWidth={1.5} aria-hidden />
         </div>
       )}
-      <h2 className="text-base font-medium break-words">{item.name}</h2>
+      <h2 className="text-base font-medium break-words">{names.of(item)}</h2>
       <dl>
         <Row label={t("files.infoKind")}>
           {item.type === "file"
@@ -123,8 +130,12 @@ function ItemInfo({
             {item.encrypted ? t("files.encryptedAtRest") : t("files.notEncrypted")}
           </span>
         </Row>
-        <Row label={t("files.infoAccess")}>
-          {item.can_edit ? t("files.canEdit") : t("files.readOnly")}
+        <Row label={t(isSpace ? "files.infoSeenBy" : "files.infoAccess")}>
+          {isSpace
+            ? audience(names.space(item.path))
+            : item.can_edit
+              ? t("files.canEdit")
+              : t("files.readOnly")}
         </Row>
         {doc.data && doc.data.tags.length > 0 && (
           <Row label={t("files.infoTags")}>
@@ -139,7 +150,7 @@ function ItemInfo({
         )}
         {doc.data?.doc_date && <Row label={t("files.infoDate")}>{date(doc.data.doc_date)}</Row>}
         <Row label={t("files.infoPath")}>
-          <span className="text-muted-foreground">{item.path}</span>
+          <span className="text-muted-foreground">{names.label(item.path)}</span>
         </Row>
       </dl>
       {item.type === "file" && item.kind === "photo" && photosOn && (

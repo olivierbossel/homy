@@ -1,4 +1,4 @@
-import { type FilesItem, splitFilesPath } from "@homy/core";
+import type { FilesItem } from "@homy/core";
 import {
   ArrowLeft,
   ArrowRight,
@@ -38,6 +38,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { itemDomId } from "./items";
+import { type PathSegment, useFilesNames } from "./names";
 import { DRAG_TYPE } from "./ops";
 import type { FilesView, IconSize, Pane } from "./state";
 import { ColumnsView, IconsView, ListView, type ViewProps } from "./views";
@@ -74,7 +75,8 @@ export function PaneView(props: PaneProps) {
   const [dropping, setDropping] = useState(false);
   const writable = !!pane.tree.data?.can_edit;
   const body = useRef<HTMLDivElement>(null);
-  const segments = splitFilesPath(pane.path);
+  const segments = useFilesNames().segments(pane.path);
+  const here = segments.at(-1)?.name ?? t("nav.files");
   const cursorIndex = pane.items.findIndex((i) => i.path === pane.cursor);
   const missing = pane.tree.isError && pane.path !== "";
 
@@ -193,12 +195,12 @@ export function PaneView(props: PaneProps) {
       )}
     >
       <PaneBar {...props} segments={segments} />
-      <ItemMenu actions={props.folderActions(pane.path, segments.at(-1) ?? t("nav.files"))}>
+      <ItemMenu actions={props.folderActions(pane.path, here)}>
         <div
           ref={body}
           role="listbox"
           tabIndex={0}
-          aria-label={segments.at(-1) ?? t("nav.files")}
+          aria-label={here}
           aria-multiselectable
           aria-activedescendant={cursorIndex >= 0 ? itemDomId(paneId, cursorIndex) : undefined}
           data-testid={`files-pane-${paneId}`}
@@ -274,8 +276,9 @@ function PaneBar({
   folderActions,
   selectionActions,
   segments,
-}: PaneProps & { segments: string[] }) {
+}: PaneProps & { segments: PathSegment[] }) {
   const { t } = useTranslation();
+  const names = useFilesNames();
   const [editing, setEditing] = useState(false);
   const crumbs = useRef<HTMLElement>(null);
   // A long path shows its end: where the member is.
@@ -285,7 +288,7 @@ function PaneBar({
   }, [pane.path, editing]);
   const [typed, setTyped] = useState("");
   const startEditing = () => {
-    setTyped(pane.path);
+    setTyped(names.toType(pane.path));
     setEditing(true);
   };
 
@@ -311,7 +314,7 @@ function PaneBar({
           onSubmit={(e) => {
             e.preventDefault();
             setEditing(false);
-            pane.go(splitFilesPath(typed).join("/"));
+            pane.go(names.fromTyped(typed));
           }}
         >
           <Input
@@ -344,13 +347,12 @@ function PaneBar({
           </ItemMenu>
           {/* The space all of this path is in. */}
           <SpaceMark spaceId={pane.tree.data?.space_id} className="mx-0.5" />
-          {segments.map((s, i) => {
-            const to = segments.slice(0, i + 1).join("/");
+          {segments.map(({ name, path: to }, i) => {
             const last = i === segments.length - 1;
             return (
               <span key={to} className="flex shrink-0 items-center">
                 <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
-                <ItemMenu actions={folderActions(to, s)}>
+                <ItemMenu actions={folderActions(to, name)}>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -358,7 +360,7 @@ function PaneBar({
                     aria-current={last ? "page" : undefined}
                     className={last ? "font-medium" : "text-muted-foreground"}
                   >
-                    {s}
+                    {name}
                   </Button>
                 </ItemMenu>
               </span>

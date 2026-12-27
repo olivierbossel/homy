@@ -4,6 +4,7 @@ import {
   filesItems,
   filesPathChain,
   filesSelect,
+  filesSpaceFolder,
   filesType,
   parentFilesPath,
 } from "./hooks/files";
@@ -51,6 +52,20 @@ describe("files paths", () => {
     expect(parentFilesPath("a")).toBe("");
     expect(filesPathChain("a/b")).toEqual(["", "a", "a/b"]);
     expect(filesPathChain("")).toEqual([""]);
+  });
+
+  it("takes a shared space as one step", () => {
+    expect(filesSpaceFolder("spaces/Parents/Files/a.txt")).toBe("spaces/Parents");
+    expect(filesSpaceFolder("shared/Files")).toBe("shared");
+    expect(filesSpaceFolder("spaces")).toBe("");
+    expect(parentFilesPath("spaces/Parents")).toBe("");
+    expect(parentFilesPath("spaces/Parents/Files")).toBe("spaces/Parents");
+    expect(filesPathChain("spaces/Parents/Files")).toEqual([
+      "",
+      "spaces/Parents",
+      "spaces/Parents/Files",
+    ]);
+    expect(filesPathChain("spaces")).toEqual([""]);
   });
 });
 

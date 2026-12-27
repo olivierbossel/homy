@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -19,10 +20,11 @@ import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { ItemVisual } from "./items";
+import { useFilesNames } from "./names";
 
 /**
  * The Trash: what was deleted from Files (and the photos and documents deleted there), in the
- * spaces the member edits. Restore puts things back; they go for good after 30 days.
+ * selected spaces the member edits. Restore puts things back; they go for good after 30 days.
  */
 export function TrashView({
   size,
@@ -34,6 +36,7 @@ export function TrashView({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const names = useFilesNames();
   const trash = useFilesTrash();
   const ops = useFilesOps();
   const [selected, setSelected] = useState<string[]>([]);
@@ -46,7 +49,7 @@ export function TrashView({
       setSelected([]);
       toast.success(t("files.restored", { count: ids.length }), {
         description: out.done
-          .map((d) => d.to)
+          .map((d) => names.label(d.to ?? ""))
           .filter(Boolean)
           .join(", "),
       });
@@ -171,10 +174,11 @@ export function TrashView({
                         <span className="truncate">{i.name}</span>
                         <span className="truncate text-xs text-muted-foreground">
                           {i.from
-                            ? t("files.trashFrom", { path: i.from })
+                            ? t("files.trashFrom", { path: names.label(i.from) })
                             : t(`files.was_${i.was}`, { defaultValue: "" })}
                         </span>
                       </span>
+                      <SpaceMark still spaceId={i.space_id} />
                       <span className="hidden w-24 text-right text-muted-foreground tabular-nums sm:block">
                         {size(i.size)}
                       </span>

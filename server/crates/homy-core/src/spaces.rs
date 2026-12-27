@@ -153,6 +153,13 @@ impl Viewer {
         self.access.as_ref().map(Access::shown)
     }
 
+    /// Whether lists show `space`: the member selected it (the system sees everything).
+    pub fn shows(&self, space: Uuid) -> bool {
+        self.access
+            .as_ref()
+            .is_none_or(|a| a.shown().contains(&space))
+    }
+
     /// How many spaces the member sees but didn't select.
     pub fn unselected(&self) -> usize {
         self.access.as_ref().map_or(0, Access::unselected)
@@ -697,6 +704,9 @@ pub struct SpaceInfo {
     pub role: String,
     /// Items in it, all apps together.
     pub items: i64,
+    /// Its folder in Files paths, on connected storages and on a mounted drive: `shared`, `Ana`
+    /// or `spaces/Grandparents`. The app shows the space's name instead.
+    pub folder: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -751,6 +761,7 @@ pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
     .bind(viewer.bind())
     .fetch_all(db)
     .await?;
+    let folders = crate::files_view::space_folders(db, viewer).await?;
     let mut out = Vec::with_capacity(rows.len());
     for (id, kind, name, color, icon, owner_user_id) in rows {
         let members: Vec<(Uuid, String, String)> = sqlx::query_as(
@@ -777,6 +788,7 @@ pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
                 .collect(),
             role: if viewer.can_edit(id) { "edit" } else { "read" }.into(),
             items: item_count(db, id).await?,
+            folder: folders.get(&id).cloned().unwrap_or_default(),
         });
     }
     Ok(out)

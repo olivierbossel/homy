@@ -141,7 +141,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     // The owner sees Family, not Ana's private space.
     let root = send(&app, "GET", "/api/files/tree", Some(&t), None).await;
     assert_eq!(root.status, 200, "{:?}", root.json);
-    assert_eq!(names(&root.json, "folders"), vec!["shared", "owner"]);
+    assert_eq!(names(&root.json, "folders"), vec!["owner", "shared"]);
     let shared = send(&app, "GET", "/api/files/tree?path=shared", Some(&t), None).await;
     // Every space shows its apps, even empty, and its Files area.
     assert_eq!(
@@ -178,7 +178,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
 
     // Ana sees Family and her own space.
     let root = send(&app, "GET", "/api/files/tree", Some(&ana), None).await;
-    assert_eq!(names(&root.json, "folders"), vec!["shared", "ana"]);
+    assert_eq!(names(&root.json, "folders"), vec!["ana", "shared"]);
     let r = send(
         &app,
         "GET",
@@ -264,7 +264,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
     let root = send(&app, "GET", "/api/files/tree", Some(&t), None).await;
-    assert_eq!(names(&root.json, "folders"), vec!["shared", "owner"]);
+    assert_eq!(names(&root.json, "folders"), vec!["owner", "shared"]);
     let shared = send(&app, "GET", "/api/files/tree?path=shared", Some(&t), None).await;
     assert_eq!(names(&shared.json, "folders"), vec!["Files"]);
 }
@@ -375,17 +375,6 @@ async fn folders_say_what_they_are_and_who_may_change_them(db: PgPool) {
     )
     .await;
     upload(&app, &mom, "/api/documents", "plan.png", &png(), "mine").await;
-
-    let r = send(&app, "GET", "/api/files/tree", Some(&dad), None).await;
-    assert_eq!(r.status, 200, "{:?}", r.json);
-    let spaces = r.json["folders"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["name"] == "spaces")
-        .expect("the shared spaces");
-    assert_eq!(spaces["kind"], "spaces");
-    assert_eq!(spaces["can_edit"], false);
 
     // A shared space opens (its folder is two segments: spaces/Parents).
     let r = send(&app, "GET", "/api/files/tree?path=spaces", Some(&dad), None).await;

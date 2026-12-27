@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { cn } from "@/lib/utils";
 import { ItemVisual } from "./items";
+import { useFilesNames } from "./names";
 import { dragsFiles } from "./pane";
 
 type DropInto = (path: string) => (e: DragEvent) => void;
@@ -54,6 +55,7 @@ export function NavTree({
   const { t } = useTranslation();
   const root = useFilesTree("");
   const favorites = useFilesFavorites();
+  const names = useFilesNames();
   const openFavorite = (f: FilesFavorite) => (f.folder ? onGo(f.path) : onReveal(f.path));
   const [open, setOpen] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -131,7 +133,7 @@ export function NavTree({
                         type="button"
                         onClick={() => openFavorite(f)}
                         aria-current={here ? "page" : undefined}
-                        title={f.path}
+                        title={names.label(f.path)}
                         className="flex min-w-0 flex-1 items-center min-h-(--control-sm) gap-3 px-3 py-2 text-left"
                       >
                         {f.folder ? (
@@ -139,11 +141,11 @@ export function NavTree({
                         ) : (
                           <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                         )}
-                        <span className="truncate">{f.name}</span>
+                        <span className="truncate">{names.last(f.path)}</span>
                       </button>
                       <ItemMenuButton
                         actions={actions}
-                        label={t("files.actionsFor", { name: f.name })}
+                        label={t("files.actionsFor", { name: names.last(f.path) })}
                         className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
                       />
                     </div>
@@ -208,6 +210,7 @@ function Node({
   dropInto?: DropInto;
 }) {
   const { t } = useTranslation();
+  const name = useFilesNames().of({ type: "folder", ...folder });
   const [over, setOver] = useState(false);
   const takes =
     !!dropInto &&
@@ -247,7 +250,7 @@ function Node({
           type="button"
           onClick={() => toggle(folder.path)}
           aria-expanded={expanded}
-          aria-label={t("files.foldersOf", { name: folder.name })}
+          aria-label={t("files.foldersOf", { name })}
           data-compact
           className={cn(
             "grid h-(--control-sm) w-(--control-xs) shrink-0 place-items-center rounded",
@@ -274,7 +277,7 @@ function Node({
             className="size-5 shrink-0"
             iconClassName="size-4"
           />
-          <span className="truncate">{folder.name}</span>
+          <span className="truncate">{name}</span>
         </button>
       </div>
       {expanded && sub.length > 0 && (

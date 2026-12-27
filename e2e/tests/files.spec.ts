@@ -80,9 +80,10 @@ test("browse the household's files in every view, preview them and download a se
   const pane = page.getByTestId("files-pane-1");
   const info = page.getByTestId("files-info");
   // Spaces first (the owner doesn't see Ana's private one), then apps.
-  await expect(pane.getByRole("option", { name: /^shared/ })).toBeVisible();
-  await expect(pane.getByRole("option", { name: /^Ana/ })).toHaveCount(0);
-  await pane.getByRole("option", { name: /^shared/ }).click();
+  await expect(pane.getByRole("option", { name: /^Family/ })).toBeVisible();
+  await expect(pane.getByRole("option", { name: /^Mine/ })).toBeVisible();
+  await expect(pane.getByRole("option", { name: /Ana/ })).toHaveCount(0);
+  await pane.getByRole("option", { name: /^Family/ }).click();
   await expect(pane.getByRole("option", { name: /^Documents/ })).toBeVisible();
 
   // Down to the month the photos were added; the URL follows.
@@ -161,7 +162,8 @@ test("browse the household's files in every view, preview them and download a se
   await page
     .getByRole("navigation", { name: "Folder", exact: true })
     .first()
-    .getByRole("button", { name: "shared" })
+    .getByRole("button", { name: "Family", exact: true })
+    .last()
     .click();
   await pane.getByRole("option", { name: /^Documents/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open in the other pane" }).click();
@@ -178,8 +180,8 @@ test("browse the household's files in every view, preview them and download a se
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/files");
   const anaPane = anaPage.getByTestId("files-pane-1");
-  await expect(anaPane.getByRole("option", { name: /^shared/ })).toBeVisible();
-  await anaPane.getByRole("option", { name: /^Ana/ }).click();
+  await expect(anaPane.getByRole("option", { name: /^Family/ })).toBeVisible();
+  await anaPane.getByRole("option", { name: /^Mine/ }).click();
   await anaPane.getByRole("option", { name: /^Documents/ }).click();
   await expect(anaPane.getByRole("option", { name: /^diary\.txt/ })).toBeVisible();
   await anaPage.goto("/files");

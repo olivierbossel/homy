@@ -1979,6 +1979,7 @@ export const en = {
     infoWhere: "Stored on",
     infoPath: "Path",
     infoAccess: "Access",
+    infoSeenBy: "Who sees it",
     infoTags: "Tags",
     infoDate: "Date",
     canEdit: "You can change it",

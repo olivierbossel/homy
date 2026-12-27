@@ -69,7 +69,8 @@ struct PathParams {
     path: Option<String>,
 }
 
-/// A folder of the Files view: its sub-folders and files.
+/// A folder of the Files view: its sub-folders and files. The top lists the spaces the member
+/// selected; any other folder they can see opens by its path.
 #[utoipa::path(get, path = "/files/tree", tag = "files", params(PathParams),
     responses((status = 200, body = Tree), (status = 404)))]
 async fn files_tree(
@@ -79,7 +80,11 @@ async fn files_tree(
 ) -> Result<Json<Tree>> {
     let path = files_view::split_path(p.path.as_deref().unwrap_or(""))?;
     let index = files_view::index(&s.db, &a.viewer(), a.apps).await?;
-    Ok(Json(index.tree(&path)?))
+    Ok(Json(if path.is_empty() {
+        index.home(&a.viewer())
+    } else {
+        index.tree(&path)?
+    }))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -167,7 +172,8 @@ pub(crate) async fn thumbnail_of(
         .into_response())
 }
 
-/// A folder and everything in it as a ZIP, streamed. Encrypted files are decrypted. A file that
+/// A folder and everything in it as a ZIP, streamed; without a path, the spaces the member
+/// selected. Encrypted files are decrypted. A file that
 /// can't be read (its storage is down) is left out and named in `Missing files.txt`.
 #[utoipa::path(get, path = "/files/zip", tag = "files", params(PathParams),
     responses((status = 200, description = "ZIP archive", content_type = "application/zip"),
@@ -179,8 +185,10 @@ async fn files_zip(
 ) -> Result<Response> {
     let path = files_view::split_path(p.path.as_deref().unwrap_or(""))?;
     let all = files_view::entries(&s.db, &a.viewer(), a.apps).await?;
+    let viewer = a.viewer();
     let inside: Vec<(Uuid, String)> = files_view::under(&all, &path)
         .into_iter()
+        .filter(|e| !path.is_empty() || viewer.shows(e.space_id))
         .map(|e| {
             // Names inside the archive start at the folder itself: `2026/12/IMG_1.jpg`.
             let from = path.len().saturating_sub(1);
@@ -443,7 +451,7 @@ async fn files_delete(
     ))
 }
 
-/// What is in the Trash, in the spaces the member edits. Items go for good after 30 days.
+/// What is in the Trash, in the spaces the member selected and may edit. Items go for good after 30 days.
 #[utoipa::path(get, path = "/files/trash", tag = "files",
     responses((status = 200, body = Vec<TrashItem>)))]
 async fn files_trash(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<TrashItem>>> {
@@ -451,7 +459,7 @@ async fn files_trash(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Tras
     Ok(Json(files_ops::trash(&ctx(&s, &a, &v)).await?))
 }
 
-/// Empty the Trash (what the member may delete in it).
+/// Empty the Trash: what the member's Trash lists.
 #[utoipa::path(delete, path = "/files/trash", tag = "files",
     responses((status = 204)))]
 async fn files_empty_trash(State(s): State<AppState>, a: Auth) -> Result<StatusCode> {

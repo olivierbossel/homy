@@ -2543,11 +2543,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What is in the Trash, in the spaces the member edits. Items go for good after 30 days. */
+        /** What is in the Trash, in the spaces the member selected and may edit. Items go for good after 30 days. */
         get: operations["files_trash"];
         put?: never;
         post?: never;
-        /** Empty the Trash (what the member may delete in it). */
+        /** Empty the Trash: what the member's Trash lists. */
         delete: operations["files_empty_trash"];
         options?: never;
         head?: never;
@@ -2595,7 +2595,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A folder of the Files view: its sub-folders and files. */
+        /**
+         * A folder of the Files view: its sub-folders and files. The top lists the spaces the member
+         *     selected; any other folder they can see opens by its path.
+         */
         get: operations["files_tree"];
         put?: never;
         post?: never;
@@ -2634,7 +2637,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A folder and everything in it as a ZIP, streamed. Encrypted files are decrypted. A file that
+         * A folder and everything in it as a ZIP, streamed; without a path, the spaces the member
+         *     selected. Encrypted files are decrypted. A file that
          *     can't be read (its storage is down) is left out and named in `Missing files.txt`.
          */
         get: operations["files_zip"];
@@ -11217,6 +11221,11 @@ export interface components {
         SpaceInfo: {
             /** @description Its color, the same for everyone: a name of the shared palette (`blue`, `violet`…). */
             color: string;
+            /**
+             * @description Its folder in Files paths, on connected storages and on a mounted drive: `shared`, `Ana`
+             *     or `spaces/Grandparents`. The app shows the space's name instead.
+             */
+            folder: string;
             /** @description Its icon, the same for everyone: `users`, `group`, `lock`, `home`… */
             icon: string;
             /** Format: uuid */

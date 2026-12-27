@@ -11,7 +11,8 @@
 //! - `<space>/Inbox/<file name>` (items not filed yet)
 //!
 //! `<space>` is `shared` for the Family space, the member's name for a personal space, and
-//! `spaces/<name>` for a shared space. Every folder knows what it stands for ([`Place`]), so the
+//! `spaces/<name>` for a shared space. Those are folder names, for storages and mounted drives: the
+//! app shows the spaces under their own names, and only the selected ones ([`Index::home`]). Every folder knows what it stands for ([`Place`]), so the
 //! operations of [`crate::files_ops`] can act on a path.
 
 use crate::apps::{AppId, AppSet};
@@ -610,6 +611,11 @@ async fn load_spaces(db: &PgPool, viewer: &Viewer) -> Result<Spaces> {
     Ok(Spaces { names, family })
 }
 
+/// The folder of each space the viewer reaches, as in Files paths.
+pub async fn space_folders(db: &PgPool, viewer: &Viewer) -> Result<HashMap<Uuid, String>> {
+    Ok(load_spaces(db, viewer).await?.names)
+}
+
 async fn folder_names(
     db: &PgPool,
     household: Uuid,
@@ -851,6 +857,43 @@ impl Index {
             .values()
             .filter(|f| f.path.len() == path.len() + 1 && f.path[..path.len()] == *path)
             .collect()
+    }
+
+    /// The top of Files in the app: one folder per space the member selected, the shared ones
+    /// too, without the `spaces` folder that holds them on a storage. Their own first, then
+    /// Family, the shared spaces, and children's.
+    pub fn home(&self, viewer: &Viewer) -> Tree {
+        let mut spaces: Vec<(Uuid, &Folder)> = self
+            .folders
+            .values()
+            .filter_map(|f| match f.place {
+                Place::Space(id) if viewer.shows(id) => Some((id, f)),
+                _ => None,
+            })
+            .collect();
+        spaces.sort_by_key(|(id, f)| {
+            let rank = if viewer.personal() == Some(*id) {
+                0
+            } else if f.name() == SHARED && f.path.len() == 1 {
+                1
+            } else if f.path.len() > 1 {
+                2
+            } else {
+                3
+            };
+            (rank, f.name().to_lowercase())
+        });
+        let folders: Vec<TreeFolder> = spaces.iter().map(|(_, f)| self.tree_folder(f)).collect();
+        Tree {
+            path: String::new(),
+            kind: None,
+            space_id: None,
+            can_edit: false,
+            total_files: folders.iter().map(|f| f.files).sum(),
+            total_bytes: folders.iter().map(|f| f.bytes).sum(),
+            folders,
+            files: vec![],
+        }
     }
 
     /// The folder at `path`: its sub-folders and its files. 404 when there is no such folder

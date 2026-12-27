@@ -1463,7 +1463,7 @@ struct TrashRow {
     deleted_by: Option<String>,
 }
 
-/// What the member may restore or purge: items in the Trash in spaces they edit.
+/// The member's Trash: items in the spaces they selected and may edit.
 pub async fn trash(c: &Ctx<'_>) -> Result<Vec<TrashItem>> {
     let rows: Vec<TrashRow> = sqlx::query_as(&format!(
         "SELECT d.id, d.name, 'file' AS kind, f.size_bytes AS size, f.mime, d.space_id,
@@ -1485,7 +1485,7 @@ pub async fn trash(c: &Ctx<'_>) -> Result<Vec<TrashItem>> {
         vis = Viewer::sql("d.space_id", 2)
     ))
     .bind(c.viewer.household_id)
-    .bind(c.viewer.bind())
+    .bind(c.viewer.bind_list())
     .fetch_all(c.db)
     .await?;
     let idx = index(c).await?;
@@ -1866,7 +1866,8 @@ pub async fn purge(c: &Ctx<'_>, ids: &[Uuid]) -> Result<u64> {
     Ok(n)
 }
 
-/// Empty the member's Trash: everything in it in the spaces they edit.
+/// Empty the member's Trash: exactly what [`trash`] lists, so nothing of a space they didn't
+/// select goes for good unseen.
 pub async fn empty_trash(c: &Ctx<'_>) -> Result<u64> {
     let items = trash(c).await?;
     let mut n = 0;

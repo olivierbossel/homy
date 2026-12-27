@@ -48,7 +48,7 @@ test("search finds files by name and by text, only where the member can look", a
   await expect(results.getByText("garden-budget.txt")).toBeVisible();
   await expect(results.getByText("garden secret.txt")).toBeVisible();
   // Where each one is.
-  await expect(results.getByText("shared › Files › Garden plans")).toBeVisible();
+  await expect(results.getByText("Family › Files › Garden plans")).toBeVisible();
 
   // Only folders.
   await page.getByRole("combobox", { name: "Kind" }).click();
@@ -112,7 +112,7 @@ test("favorites pin folders and files, and recents remember what was opened", as
   await nav(page).getByRole("button", { name: "Recents" }).click();
   const recents = page.getByTestId("files-recent");
   await expect(recents.getByText("return-2026.txt")).toBeVisible();
-  await expect(recents.getByText("shared › Files › Taxes")).toBeVisible();
+  await expect(recents.getByText("Family › Files › Taxes")).toBeVisible();
 
   // Pinned from Recents, then unpinned from Favorites.
   await recents.getByText("return-2026.txt").click({ button: "right" });

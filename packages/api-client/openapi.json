@@ -7050,7 +7050,7 @@
         "tags": [
           "files"
         ],
-        "summary": "What is in the Trash, in the spaces the member edits. Items go for good after 30 days.",
+        "summary": "What is in the Trash, in the spaces the member selected and may edit. Items go for good after 30 days.",
         "operationId": "files_trash",
         "responses": {
           "200": {
@@ -7072,7 +7072,7 @@
         "tags": [
           "files"
         ],
-        "summary": "Empty the Trash (what the member may delete in it).",
+        "summary": "Empty the Trash: what the member's Trash lists.",
         "operationId": "files_empty_trash",
         "responses": {
           "204": {
@@ -7147,7 +7147,7 @@
         "tags": [
           "files"
         ],
-        "summary": "A folder of the Files view: its sub-folders and files.",
+        "summary": "A folder of the Files view: its sub-folders and files. The top lists the spaces the member\nselected; any other folder they can see opens by its path.",
         "operationId": "files_tree",
         "parameters": [
           {
@@ -7232,7 +7232,7 @@
         "tags": [
           "files"
         ],
-        "summary": "A folder and everything in it as a ZIP, streamed. Encrypted files are decrypted. A file that\ncan't be read (its storage is down) is left out and named in `Missing files.txt`.",
+        "summary": "A folder and everything in it as a ZIP, streamed; without a path, the spaces the member\nselected. Encrypted files are decrypted. A file that\ncan't be read (its storage is down) is left out and named in `Missing files.txt`.",
         "operationId": "files_zip",
         "parameters": [
           {
@@ -30263,12 +30263,17 @@
           "icon",
           "members",
           "role",
-          "items"
+          "items",
+          "folder"
         ],
         "properties": {
           "color": {
             "type": "string",
             "description": "Its color, the same for everyone: a name of the shared palette (`blue`, `violet`…)."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Its folder in Files paths, on connected storages and on a mounted drive: `shared`, `Ana`\nor `spaces/Grandparents`. The app shows the space's name instead."
           },
           "icon": {
             "type": "string",

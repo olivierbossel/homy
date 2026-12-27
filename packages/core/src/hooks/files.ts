@@ -123,15 +123,27 @@ export function splitFilesPath(path: string): string[] {
   return path.split("/").filter(Boolean);
 }
 
-/** The folder a path is in: `"a/b/c"` → `"a/b"`, `"a"` → `""`. */
+/** The folder of the space a path is in: `shared`, `Ana` or `spaces/Parents`. `spaces` alone only
+ * holds the shared spaces on a storage: it is no place in the app. */
+export function filesSpaceFolder(path: string): string {
+  const parts = splitFilesPath(path);
+  if (parts[0] === "spaces") return parts.length > 1 ? parts.slice(0, 2).join("/") : "";
+  return parts[0] ?? "";
+}
+
+/** The folder a path is in: `"a/b/c"` → `"a/b"`, `"a"` → `""`; a space is at the top, so
+ * `"spaces/Parents"` → `""`. */
 export function parentFilesPath(path: string): string {
+  if (path === filesSpaceFolder(path)) return "";
   return splitFilesPath(path).slice(0, -1).join("/");
 }
 
-/** The paths from the top down to `path`: `"a/b"` → `["", "a", "a/b"]`. */
+/** The paths from the top down to `path`: `"a/b"` → `["", "a", "a/b"]`; a space is one step. */
 export function filesPathChain(path: string): string[] {
-  const parts = splitFilesPath(path);
-  return ["", ...parts.map((_, i) => parts.slice(0, i + 1).join("/"))];
+  const space = filesSpaceFolder(path);
+  if (!space) return [""];
+  const rest = splitFilesPath(path.slice(space.length));
+  return ["", space, ...rest.map((_, i) => [space, ...rest.slice(0, i + 1)].join("/"))];
 }
 
 export type FilesSortKey = "name" | "size" | "modified" | "kind";
@@ -221,7 +233,11 @@ export function filesItems(tree: FilesTree | undefined, sort: FilesSort): FilesI
     }
   };
   const ordered = (list: FilesItem[], keepServer: boolean) => {
-    if (keepServer && sort.key === "name" && !sort.desc) return list;
+    if (keepServer && sort.key === "name") {
+      if (!sort.desc) return list;
+      // Spaces are not sorted by the names of their folders, which nobody sees.
+      if (list.every((i) => i.type === "folder" && i.kind === "space")) return [...list].reverse();
+    }
     const out = [...list].sort(by);
     return sort.desc ? out.reverse() : out;
   };

@@ -98,7 +98,9 @@ pub fn type_group(mime: &str, name: &str) -> &'static str {
     }
 }
 
-/// Files and folders whose name holds every word of `q`, and documents whose text matches it.
+/// Files and folders whose name holds every word of `q`, and documents whose text matches it, in
+/// the spaces the member selected, or in the folder `within` whatever its space. Spaces
+/// themselves are not results: their folder names are not the names members read.
 /// Best first: names that start with the words, then the newest.
 pub async fn search(
     c: &Ctx<'_>,
@@ -115,7 +117,11 @@ pub async fn search(
     if !within.is_empty() && idx.folder(&within).is_none() {
         return Err(Error::not_found("folder"));
     }
-    let inside = |p: &[String]| p.len() > within.len() && p[..within.len()] == within[..];
+    let inside = |p: &[String], space: Uuid| {
+        p.len() > within.len()
+            && p[..within.len()] == within[..]
+            && (!within.is_empty() || c.viewer.shows(space))
+    };
     let kind = q.r#type.as_deref().filter(|t| !t.is_empty());
     let first = &words[0];
     let starts = |name: &str| fold(name).starts_with(first.as_str());
@@ -123,7 +129,10 @@ pub async fn search(
     let mut folders: Vec<_> = if kind.is_none_or(|k| k == "folder") {
         idx.folders
             .values()
-            .filter(|f| inside(&f.path) && matches(f.name(), &words))
+            .filter(|f| match f.place {
+                Place::Spaces | Place::Space(_) => false,
+                p => p.space().is_some_and(|s| inside(&f.path, s)) && matches(f.name(), &words),
+            })
             .collect()
     } else {
         vec![]
@@ -131,7 +140,9 @@ pub async fn search(
     folders.sort_by_key(|f| (!starts(f.name()), f.path.len(), fold(f.name())));
 
     let wanted = |e: &Entry| {
-        !e.companion && inside(&e.path) && kind.is_none_or(|k| type_group(&e.mime, e.name()) == k)
+        !e.companion
+            && inside(&e.path, e.space_id)
+            && kind.is_none_or(|k| type_group(&e.mime, e.name()) == k)
     };
     let mut files: Vec<&Entry> = if kind != Some("folder") {
         idx.entries
@@ -252,7 +263,7 @@ fn reference(idx: &Index, path: &str) -> Result<(Option<String>, Option<Uuid>, S
     Ok((kind.map(String::from), id, f.path_string()))
 }
 
-/// The member's favorites that are still there and that they can see.
+/// The member's favorites that are still there, in the spaces they selected.
 pub async fn favorites(c: &Ctx<'_>) -> Result<Vec<Favorite>> {
     let user = member(c)?;
     let rows: Vec<(Uuid, Option<String>, Option<Uuid>, String)> = sqlx::query_as(
@@ -272,6 +283,9 @@ pub async fn favorites(c: &Ctx<'_>) -> Result<Vec<Favorite>> {
                 _ => None,
             };
             if let Some(e) = file {
+                if !c.viewer.shows(e.space_id) {
+                    return None;
+                }
                 return Some(Favorite {
                     id,
                     name: e.name().into(),
@@ -286,6 +300,9 @@ pub async fn favorites(c: &Ctx<'_>) -> Result<Vec<Favorite>> {
                     .ok()
                     .and_then(|p| idx.folder(&p)),
             }?;
+            if folder.place.space().is_some_and(|s| !c.viewer.shows(s)) {
+                return None;
+            }
             Some(Favorite {
                 id,
                 name: folder.name().into(),
@@ -370,7 +387,8 @@ pub async fn touch_item(c: &Ctx<'_>, kind: FileKind, item: Uuid) -> Result<()> {
     Ok(())
 }
 
-/// The files the member opened or added lately, newest first, where they are now.
+/// The files the member opened or added lately in the spaces they selected, newest first, where
+/// they are now.
 pub async fn recents(c: &Ctx<'_>) -> Result<Vec<TreeFile>> {
     let user = member(c)?;
     let rows: Vec<(String, Uuid)> = sqlx::query_as(
@@ -386,6 +404,7 @@ pub async fn recents(c: &Ctx<'_>) -> Result<Vec<TreeFile>> {
     Ok(rows
         .into_iter()
         .filter_map(|(k, id)| idx.path_of_item(kind_of(&k)?, id))
+        .filter(|e| c.viewer.shows(e.space_id))
         .map(Entry::tree_file)
         .collect())
 }

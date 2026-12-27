@@ -415,3 +415,27 @@ async fn webdav_keeps_each_members_access(db: PgPool) {
         assert_eq!(r.status, 403);
     }
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn a_mounted_drive_lists_every_space(db: PgPool) {
+    let app = test_app(db);
+    let mom = owner(&app).await;
+    let auth = basic(&app, &mom, "owner@example.com").await;
+    // The top is laid out as on a storage, whatever spaces the member selected in the app.
+    let (_, ana) = join(&app, &mom, "ana@example.com", json!({"role": "member"})).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/spaces",
+        Some(&mom),
+        Some(json!({"name": "Parents", "members": [{"user_id": ana}]})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let only = json!({"selected": [r.json["id"]]});
+    let r = send(&app, "PUT", "/api/spaces/view", Some(&mom), Some(only)).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let top = [("depth", "1")];
+    let (_, xml) = dav(&app, &auth, "PROPFIND", "/dav/files/", &top, b"").await;
+    assert_eq!(listed(&xml), vec!["Homy", "shared", "owner", "spaces"]);
+}

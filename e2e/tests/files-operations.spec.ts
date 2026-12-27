@@ -74,7 +74,7 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+c");
   await expect(page.getByText("1 item to copy")).toBeVisible();
-  await crumb(page, "shared");
+  await crumb(page, "Family");
   await option(page, "1", "Documents").click();
   await expect(pane.getByText("This folder is empty.")).toBeVisible();
   await pane.focus();
@@ -86,7 +86,7 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   // Cut from the context menu, pasted in Files: it is a plain file again.
   await option(page, "1", "draft\\.txt").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Cut" }).click();
-  await crumb(page, "shared");
+  await crumb(page, "Family");
   await option(page, "1", "Files").click();
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+v");
@@ -116,7 +116,7 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
     .click();
   const trash = page.getByTestId("files-trash");
   await expect(trash.getByText("draft.txt")).toBeVisible();
-  await expect(trash.getByText("From shared/Files")).toBeVisible();
+  await expect(trash.getByText("From Family/Files")).toBeVisible();
   await trash.getByText("draft.txt").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Restore" }).click();
   await expect(trash.getByText("The Trash is empty.")).toBeVisible();
@@ -171,7 +171,7 @@ test("a member who only reads a space can copy from it, not change it", async ({
   await page.getByRole("menuitem", { name: "Copy" }).click();
   // Pasted in her own Files.
   await crumb(page, "Files");
-  await option(page, "1", ana.name).click();
+  await option(page, "1", "Mine").click();
   await option(page, "1", "Files").click();
   await expect(page.getByTestId("files-pane-1").getByText("This folder is empty.")).toBeVisible();
   await page.getByTestId("files-pane-1").focus();
