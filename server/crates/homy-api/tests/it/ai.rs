@@ -136,6 +136,88 @@ async fn a_use_can_take_another_model_of_the_service(db: PgPool) {
 }
 
 /// Settings from before the categories keep doing what they did.
+/// A new default face model never changes the model under a household's faces.
+#[sqlx::test(migrations = false)]
+async fn households_with_faces_keep_their_model(db: PgPool) {
+    for m in homy_db::MIGRATOR.iter().filter(|m| m.version < 161) {
+        sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
+    }
+    // Faces without their photos are enough here.
+    sqlx::raw_sql("ALTER TABLE photo_faces DROP CONSTRAINT photo_faces_photo_id_fkey")
+        .execute(&db)
+        .await
+        .unwrap();
+    let run = async || {
+        let migration = homy_db::MIGRATOR.iter().find(|m| m.version == 161);
+        sqlx::raw_sql(&migration.unwrap().sql)
+            .execute(&db)
+            .await
+            .unwrap();
+    };
+    let household = async |sql: &str| {
+        let h = uuid::Uuid::new_v4();
+        sqlx::query("INSERT INTO households (id, name) VALUES ($1, 'h')")
+            .bind(h)
+            .execute(&db)
+            .await
+            .unwrap();
+        if !sql.is_empty() {
+            sqlx::query(sql).bind(h).execute(&db).await.unwrap();
+        }
+        h
+    };
+    let choice = async |h: uuid::Uuid| -> Option<(String, Option<String>)> {
+        sqlx::query_as(
+            "SELECT source, model_id FROM ai_capabilities
+             WHERE household_id = $1 AND capability = 'faces'",
+        )
+        .bind(h)
+        .fetch_optional(&db)
+        .await
+        .unwrap()
+    };
+    let face = "INSERT INTO photo_faces (id, household_id, photo_id, model, box, score, embedding)
+                VALUES (gen_random_uuid(), $1, gen_random_uuid(), 'faces-buffalo-s',
+                        '{0,0,1,1}', 1, '[1,0]')";
+    let small = Some(("local".to_string(), Some("faces-buffalo-s".to_string())));
+
+    // The admin deleted the default: no face model comes back, and nobody is tied to it.
+    sqlx::raw_sql("INSERT INTO ai_models (id, status) VALUES ('faces-buffalo-s', 'removed')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let faces = household(face).await;
+    run().await;
+    assert_eq!(choice(faces).await, None);
+    let removed = homy_core::models::removed(&db).await.unwrap();
+    assert!(
+        removed.contains(&"faces-buffalo-l".to_string()),
+        "{removed:?}"
+    );
+
+    sqlx::raw_sql("DELETE FROM ai_models")
+        .execute(&db)
+        .await
+        .unwrap();
+    let new = household("").await;
+    let opted_out = household(
+        "INSERT INTO people (id, household_id, opted_out, signature, signature_model)
+         VALUES (gen_random_uuid(), $1, true, '[1,0]', 'faces-buffalo-s')",
+    )
+    .await;
+    let off = household(
+        "INSERT INTO ai_capabilities (household_id, capability, source) VALUES ($1, 'faces', 'off')",
+    )
+    .await;
+    sqlx::query(face).bind(off).execute(&db).await.unwrap();
+    run().await;
+    assert_eq!(choice(new).await, None, "the default, whatever it is");
+    assert_eq!(choice(faces).await, small);
+    assert_eq!(choice(opted_out).await, small);
+    assert_eq!(choice(off).await, Some(("off".into(), None)));
+    assert!(homy_core::models::removed(&db).await.unwrap().is_empty());
+}
+
 #[sqlx::test(migrations = false)]
 async fn settings_by_category_migrate(db: PgPool) {
     let mut before = homy_db::MIGRATOR.iter().filter(|m| m.version < 151);

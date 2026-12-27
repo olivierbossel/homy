@@ -841,9 +841,9 @@ export const fr: Messages = {
       "clip-vit-b-32":
         "Utile seulement pour mieux nommer les animaux. Il est 25 fois plus gros, et prend souvent des photos ordinaires pour des documents.",
       "faces-buffalo-s":
-        "Petit, rapide, et suffisant pour la plupart des albums. Devant deux photos d'une même personne, il manque le lien environ 15 fois sur 100, et vous pouvez fusionner les personnes vous-même.",
+        "Le choix léger : petit téléchargement et analyse rapide. Devant deux photos d'une même personne, il manque le lien environ 15 fois sur 100.",
       "faces-buffalo-l":
-        "Utile si vous triez beaucoup de photos par personne : il manque presque trois fois moins de liens. Un téléchargement plus gros et une analyse plus lente.",
+        "Le bon choix dans la plupart des cas : il manque presque trois fois moins de liens que le petit. Un téléchargement plus gros et une analyse plus lente.",
       "paddleocr-latin":
         "Le seul pour cette tâche. Français, allemand, italien, anglais et autres langues en écriture latine.",
       "multilingual-e5-small":

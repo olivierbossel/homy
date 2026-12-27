@@ -1,0 +1,2 @@
+- [x] 1.1 Catalog, migration and its test
+- [x] 1.2 Advice in EN and FR, self-hosting guide

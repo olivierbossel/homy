@@ -292,13 +292,13 @@ mod tests {
         assert!(clip.can(Capability::ImageSearch));
         assert!(clip.size() > 500_000_000);
         assert!(c.models.iter().any(|m| m.can(Capability::Faces)));
-        // What runs out of the box stays a small download, half of it to understand speech.
+        // What runs out of the box stays a small download, most of it for speech and faces.
         let defaults: Vec<_> = c
             .models
             .iter()
             .filter(|m| !m.default_for.is_empty())
             .collect();
-        assert!(defaults.iter().map(|m| m.size()).sum::<u64>() < 550_000_000);
+        assert!(defaults.iter().map(|m| m.size()).sum::<u64>() < 720_000_000);
         for cap in [
             Capability::ImageSearch,
             Capability::Tags,

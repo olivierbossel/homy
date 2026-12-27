@@ -122,12 +122,12 @@ household owner or an admin chooses where each is done: without AI, on this serv
   Photos are not sent to it unless a household chooses so.
 - **Models on this server**: open models that run on the server's CPU with ONNX Runtime, so files
   read with them never leave it. At its first start the server downloads the ones households use
-  by default, about 520 MB in `$HOMY_DATA_DIR/models`: TinyCLIP for photo search, tags and
-  documents among photos (24 MB), InsightFace buffalo_s for faces (16 MB), PaddleOCR to read
+  by default, about 700 MB in `$HOMY_DATA_DIR/models`: TinyCLIP for photo search, tags and
+  documents among photos (24 MB), InsightFace buffalo_l for faces (191 MB), PaddleOCR to read
   scans (96 MB, Latin script: French, German, Italian, English…), Multilingual E5 small to search
   documents by meaning (135 MB) and Whisper small to understand speech (252 MB). Until they are there, these features work the simple way, and the server keeps trying if it has no internet. Set
   `HOMY_MODEL_AUTO_DOWNLOAD=off` to download nothing by itself. An installation admin downloads
-  larger ones (CLIP, 606 MB; InsightFace buffalo_l, 191 MB) and deletes any of them in
+  others (CLIP, 606 MB; InsightFace buffalo_s, a lighter one for faces, 16 MB) and deletes any of them in
   **Installation → Models**; a deleted default stays deleted. The InsightFace models are licensed
   for non-commercial use only: delete them if Homy serves a business.
 - **Text in scans**: with PaddleOCR (the default), scans, photos of
@@ -170,13 +170,15 @@ household owner or an admin chooses where each is done: without AI, on this serv
 
 **Installation → Models** starts with what the server has and the one language model worth downloading for
 it, then lists every model by what it is for. The small ones Homy uses by default come by themselves. You only
-need more in two cases:
+need another in two cases:
 
 - **A language model**, for the assistant, reading bills, sorting transactions, translation and photo
   descriptions without an online service. Take the one marked *Recommended for this server*: Gemma 4 E4B
   from about 16 GB of memory, Qwen3.5 4B from about 12 GB. The larger ones did no better on Homy's tasks.
-- **InsightFace buffalo_l**, if you sort many photos by person. Of 600 pairs of photos of one person it
-  recognised 565, and the default 507. Neither took two people for one in 600 other pairs.
+- **InsightFace buffalo_s**, if the server is slow or short of space. Of 600 pairs of photos of one person
+  it recognised 507, and the default 565. Neither took two people for one in 600 other pairs. Households
+  that had faces before buffalo_l became the default keep buffalo_s. Changing the model reads all photos again,
+  and people have to be named again.
 
 CLIP ViT-B/32 names animals a little better than the default, but took 33 of 58 ordinary pictures for
 documents. **Compare** shows all results, how they were measured, and what they don't tell.

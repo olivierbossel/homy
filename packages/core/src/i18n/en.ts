@@ -820,9 +820,9 @@ export const en = {
       "clip-vit-b-32":
         "Only worth it to name animals better. It is 25 times larger, and often takes ordinary photos for documents.",
       "faces-buffalo-s":
-        "Small, fast, and enough for most albums. Shown two photos of one person, it misses the match about 15 times in 100, and you can merge people yourself.",
+        "The light choice: a small download and fast analysis. Shown two photos of one person, it misses the match about 15 times in 100.",
       "faces-buffalo-l":
-        "Worth it if you sort many photos by person: it misses almost three times fewer matches. A larger download and slower analysis.",
+        "The right choice for most: it misses almost three times fewer matches than the small one. A larger download, and slower analysis.",
       "paddleocr-latin":
         "The only one for this job. French, German, Italian, English and other languages in Latin script.",
       "multilingual-e5-small":
