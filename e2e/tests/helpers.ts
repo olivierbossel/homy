@@ -116,9 +116,17 @@ export async function household(
 export async function signedIn(
   browser: Browser,
   member: Member,
-  opts: { language?: "en" | "fr"; viewport?: { width: number; height: number } } = {},
+  opts: {
+    language?: "en" | "fr";
+    viewport?: { width: number; height: number };
+    /** A phone: the main pointer is a finger. */
+    touch?: boolean;
+  } = {},
 ): Promise<Page> {
-  const ctx = await browser.newContext(opts.viewport ? { viewport: opts.viewport } : {});
+  const ctx = await browser.newContext({
+    ...(opts.viewport && { viewport: opts.viewport }),
+    ...(opts.touch && { hasTouch: true, isMobile: true }),
+  });
   await ctx.addInitScript(
     ([serverUrl, token, language]) => {
       localStorage.setItem("homy.session", JSON.stringify({ serverUrl, token, householdId: null }));
@@ -439,11 +447,18 @@ export async function sentMail(to: string): Promise<{ to: string[]; data: string
 /** The space selector at the top of the sidebar (or of the phone's More sheet). */
 export const spaceSelector = (page: Page) => page.getByRole("button", { name: /^Spaces shown:/ });
 
-/** Select a space in the selector, or take it out, then close it. */
+/** Add a space to the selected ones, or take it out (⌘ or Ctrl + click), then close the selector. */
 export async function toggleSpace(page: Page, name: string | RegExp) {
   await spaceSelector(page).click();
-  await page.getByRole("menuitemcheckbox", { name }).click();
+  await page.getByRole("menuitemcheckbox", { name }).click({ modifiers: ["ControlOrMeta"] });
   await page.keyboard.press("Escape");
+}
+
+/** Switch to a space in the selector: it is then the only one selected. */
+export async function switchSpace(page: Page, name: string | RegExp) {
+  await spaceSelector(page).click();
+  await page.getByRole("menuitemcheckbox", { name }).click();
+  await expect(page.getByRole("menuitemcheckbox")).toHaveCount(0);
 }
 
 type PickedFile = { name: string; mimeType: string; buffer: Buffer };

@@ -368,8 +368,12 @@ export function useSpaceSelection(onError?: (error: unknown) => void) {
       if (next.length > 0) write(next);
     },
     selectAll: () => write(spaces),
-    /** Show one space only, in every app. */
-    showOnly: (id: string) => write(spaces.filter((s) => s.id === id)),
+    /** Switch to one space, in every app. */
+    showOnly: (id: string) => {
+      const next = spaces.filter((s) => s.id === id);
+      // Already the only one: nothing to save, and no list to load again.
+      if (next.length > 0 && (selected.length > 1 || selected[0]?.id !== id)) write(next);
+    },
     /** Back to Mine and Family. */
     reset: () => write(selectionOf(spaces, undefined, me)),
   };

@@ -5,6 +5,7 @@ import {
   type Member,
   signedIn,
   spaceSelector,
+  switchSpace,
   toggleSpace,
 } from "./helpers";
 import { expect, type Page, test } from "./test";
@@ -67,7 +68,7 @@ test("the selector names the selected spaces, and works with the keyboard alone"
   await expect(option(/^Family/)).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(option(/^Parents/)).toBeFocused();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect(option(/^Parents/)).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await expect(spaceSelector(page)).toBeFocused();
@@ -87,10 +88,94 @@ test("the selector names the selected spaces, and works with the keyboard alone"
   await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Parents");
   await expect(wine.locator("[data-space-icon]")).toBeVisible();
   await spaceSelector(page).click();
-  await expect(option(/^Parents/)).toBeDisabled();
+  await option(/^Parents/).click({ modifiers: ["ControlOrMeta"] });
+  await expect(option(/^Parents/)).toHaveAttribute("aria-checked", "true");
   await page.getByRole("menuitem", { name: "Select all" }).click();
   await expect(option(/^Mine/)).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("menuitem", { name: "Select all" })).toHaveCount(0);
+});
+
+test("a click switches space, and ⌘ or Ctrl adds or removes one", async ({ browser }) => {
+  const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
+  await api("POST", "/api/spaces", mom.token, {
+    name: "Parents",
+    members: [{ user_id: members[0].id }],
+  });
+  const page = await signedIn(browser, mom);
+  await page.goto("/shopping");
+  const menu = page.getByRole("menu");
+  const option = (name: RegExp) => page.getByRole("menuitemcheckbox", { name });
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine, Family, Parents");
+
+  // The menu says how it works; a click leaves only that space, and closes it.
+  await spaceSelector(page).click();
+  await expect(menu).toHaveAccessibleDescription(
+    /^Click a space to switch to it\. (⌘|Ctrl)\+click to add or remove one\.$/,
+  );
+  await option(/^Family/).click();
+  await expect(menu).toHaveCount(0);
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Family");
+  await switchSpace(page, /^Mine/);
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine");
+  // Picking the space already shown changes nothing.
+  await switchSpace(page, /^Mine/);
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine");
+
+  // With the key held the menu stays open, to add and remove several.
+  await spaceSelector(page).click();
+  await option(/^Family/).click({ modifiers: ["ControlOrMeta"] });
+  await option(/^Parents/).click({ modifiers: ["ControlOrMeta"] });
+  await option(/^Mine/).click({ modifiers: ["ControlOrMeta"] });
+  await expect(menu).toBeVisible();
+  await expect(option(/^Mine/)).toHaveAttribute("aria-checked", "false");
+  await expect(option(/^Family/)).toHaveAttribute("aria-checked", "true");
+  await expect(option(/^Parents/)).toHaveAttribute("aria-checked", "true");
+
+  // Enter switches, like a click.
+  await option(/^Parents/).focus();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(spaceSelector(page)).toBeFocused();
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Parents");
+});
+
+test("on a touch screen a tap switches space, and a long press adds or removes one @mobile", async ({
+  browser,
+}) => {
+  const { owner: mom } = await household([{ name: "Marc Keller" }]);
+  const page = await signedIn(browser, mom, {
+    viewport: { width: 390, height: 844 },
+    touch: true,
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "More" }).tap();
+  const menu = page.getByRole("menu");
+  const option = (name: RegExp) => page.getByRole("menuitemcheckbox", { name });
+
+  await spaceSelector(page).tap();
+  await expect(menu).toHaveAccessibleDescription(
+    "Tap a space to switch to it. Press and hold to add or remove one.",
+  );
+  await option(/^Family/).tap();
+  await expect(menu).toHaveCount(0);
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Family");
+
+  // A real finger, held down: the menu stays open and lifting it doesn't switch.
+  await spaceSelector(page).tap();
+  const box = await option(/^Mine/).boundingBox();
+  if (!box) throw new Error("Mine isn't in the menu");
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+  await expect(option(/^Mine/)).toHaveAttribute("aria-checked", "true");
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(option(/^Family/)).toHaveAttribute("aria-checked", "true");
+  await expect(menu).toBeVisible();
+
+  // The next tap switches again.
+  await option(/^Mine/).tap();
+  await expect(menu).toHaveCount(0);
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine");
 });
 
 test("the budget adds up the selected spaces, and changes one at a time", async ({ browser }) => {

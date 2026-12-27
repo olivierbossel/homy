@@ -26,7 +26,7 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
@@ -69,6 +69,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/errors";
+import { MOD, TOUCH } from "@/lib/keys";
 
 /** The shared spaces the member is in. */
 function useSharedSpaces(): SpaceInfo[] {
@@ -169,8 +170,9 @@ const NAMES_SHOWN = 4;
 
 /**
  * The space selector, at the top of the sidebar: which spaces every app shows. Closed, it names the
- * selected ones, each with the icon its items wear (none for Mine); open, it has a checkbox per space. Hidden when
- * the member sees only one space.
+ * selected ones, each with the icon its items wear (none for Mine). Open, picking a space switches to
+ * it; ⌘ or Ctrl with the click or Enter, or a long press, adds it or takes it out. Hidden when the
+ * member sees only one space.
  */
 export function SpaceSelector() {
   const { t } = useTranslation();
@@ -179,6 +181,7 @@ export function SpaceSelector() {
   const name = useSpaceName();
   const audience = useAudience();
   const [creating, setCreating] = useState(false);
+  const hint = useId();
   if (spaces.length < 2) return null;
   const more = selected.length - NAMES_SHOWN;
   return (
@@ -206,34 +209,34 @@ export function SpaceSelector() {
           </span>
           <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+        <DropdownMenuContent
+          align="start"
+          className="w-80 max-w-[calc(100vw-2rem)]"
+          aria-describedby={hint}
+        >
           <DropdownMenuLabel className="grid gap-0.5">
             <span>{t("spaces.showFrom")}</span>
-            {off && (
-              <span className="text-xs font-normal text-muted-foreground">
-                {t("spaces.selectionUnavailable")}
-              </span>
-            )}
+            <span id={hint} className="text-xs font-normal text-muted-foreground">
+              {off
+                ? t("spaces.selectionUnavailable")
+                : t(TOUCH ? "spaces.switchHintTouch" : "spaces.switchHint", { key: MOD })}
+            </span>
           </DropdownMenuLabel>
-          {spaces.map((s) => {
-            const checked = selected.some((x) => x.id === s.id);
-            return (
-              <DropdownMenuCheckboxItem
-                key={s.id}
-                checked={checked}
-                disabled={off || (checked && selected.length === 1)}
-                // Keep the menu open to pick several.
-                onSelect={(e) => e.preventDefault()}
-                onCheckedChange={() => selection.toggle(s.id)}
-              >
-                <SpaceIcon space={s} slot />
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate">{name(s)}</span>
-                  <span className="truncate text-xs text-muted-foreground">{audience(s)}</span>
-                </span>
-              </DropdownMenuCheckboxItem>
-            );
-          })}
+          {spaces.map((s) => (
+            <SpaceOption
+              key={s.id}
+              checked={selected.some((x) => x.id === s.id)}
+              disabled={off}
+              onSwitch={() => selection.showOnly(s.id)}
+              onToggle={() => selection.toggle(s.id)}
+            >
+              <SpaceIcon space={s} slot />
+              <span className="grid min-w-0 flex-1">
+                <span className="truncate">{name(s)}</span>
+                <span className="truncate text-xs text-muted-foreground">{audience(s)}</span>
+              </span>
+            </SpaceOption>
+          ))}
           <DropdownMenuSeparator />
           {selected.length < spaces.length && (
             <DropdownMenuItem
@@ -253,6 +256,79 @@ export function SpaceSelector() {
       </DropdownMenu>
       {creating && <CreateSpaceDialog onClose={() => setCreating(false)} />}
     </>
+  );
+}
+
+const LONG_PRESS_MS = 500;
+/** How far a finger may slide before a press is a scroll. */
+const PRESS_SLOP = 10;
+
+/**
+ * A space in the selector. Picking it switches to it and closes the menu; with ⌘ or Ctrl, or a long
+ * press, it is added or taken out and the menu stays open to pick more.
+ */
+function SpaceOption({
+  checked,
+  disabled,
+  onSwitch,
+  onToggle,
+  children,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  onSwitch: () => void;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  // The click that ends a long press isn't a pick.
+  const held = useRef(false);
+  const release = () => {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  useEffect(() => () => window.clearTimeout(press.current?.timer), []);
+  return (
+    <DropdownMenuCheckboxItem
+      checked={checked}
+      disabled={disabled}
+      className="[-webkit-touch-callout:none]"
+      onSelect={onSwitch}
+      onClick={(e) => {
+        const wasHeld = held.current;
+        held.current = false;
+        if (!wasHeld && !e.metaKey && !e.ctrlKey) return;
+        // Prevented, the menu doesn't take it as a pick: it stays open.
+        e.preventDefault();
+        if (!wasHeld) onToggle();
+      }}
+      onKeyDown={(e) => {
+        held.current = false;
+        if (!(e.metaKey || e.ctrlKey) || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        if (!e.repeat) onToggle();
+      }}
+      onPointerDown={(e) => {
+        release();
+        held.current = false;
+        if (e.pointerType === "mouse") return;
+        const timer = window.setTimeout(() => {
+          press.current = null;
+          held.current = true;
+          onToggle();
+        }, LONG_PRESS_MS);
+        press.current = { timer, x: e.clientX, y: e.clientY };
+      }}
+      onPointerMove={(e) => {
+        const p = press.current;
+        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > PRESS_SLOP) release();
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {children}
+    </DropdownMenuCheckboxItem>
   );
 }
 

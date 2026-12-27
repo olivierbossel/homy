@@ -1474,6 +1474,8 @@ export const en = {
     save: "Save",
     shown: "Spaces shown",
     showFrom: "Show items from",
+    switchHint: "Click a space to switch to it. {{key}}+click to add or remove one.",
+    switchHintTouch: "Tap a space to switch to it. Press and hold to add or remove one.",
     more: "+{{count}}",
     selectAll: "Select all",
     showDefault: "Show Mine and Family",

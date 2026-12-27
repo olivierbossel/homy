@@ -1516,6 +1516,10 @@ export const fr: Messages = {
     save: "Enregistrer",
     shown: "Espaces affichés",
     showFrom: "Afficher les éléments de",
+    switchHint:
+      "Cliquez sur un espace pour y passer. {{key}}+clic pour en ajouter ou en retirer un.",
+    switchHintTouch:
+      "Touchez un espace pour y passer. Appui long pour en ajouter ou en retirer un.",
     more: "+{{count}}",
     selectAll: "Tout sélectionner",
     showDefault: "Afficher Moi et Famille",
