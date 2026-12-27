@@ -47,6 +47,7 @@ The Jobs page SHALL show:
 - the models the server is downloading, with speed and time left; the server's admin can cancel one;
 - for the owner and admins, failures not dismissed, and each kind of work with its controls;
 - the jobs finished, stopped or failed in the last 7 days, newest first, with how long they took.
+  Mail, calendar and address book checks that went well are counted with their kind of work instead.
 
 A time SHALL be given only when enough was done to measure it.
 
@@ -76,7 +77,7 @@ The owner and admins SHALL be able to:
 - pause and resume everything, a kind of work, or one job. A running job that does a single thing
   finishes instead;
 - stop a job after confirming, except work that would leave things half done: filing to storage never,
-  an import or invitations only while they wait;
+  an import, invitations or a calendar or address book sync only while they wait;
 - turn off kinds of work Homy can do without, which stops their jobs, and turn them on again.
 
 #### Scenario: Pause, upload, resume

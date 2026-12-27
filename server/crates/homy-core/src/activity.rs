@@ -9,7 +9,7 @@ use crate::apps::{
 use crate::models::{ModelDownload, Models};
 use crate::storage::{Stores, import, place};
 use crate::{Error, Result};
-use crate::{accounts, calendar, documents, inbox, mailboxes, portable};
+use crate::{accounts, calendar, contacts, documents, inbox, mailboxes, portable};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -154,6 +154,18 @@ pub const GROUPS: &[Group] = &[
         ],
     },
     Group {
+        id: "calendar_sync",
+        app: Some(AppId::Calendar),
+        can_disable: true,
+        kinds: &[single(calendar::providers::SYNC_JOB, Stop::Waiting)],
+    },
+    Group {
+        id: "contacts_sync",
+        app: Some(AppId::Contacts),
+        can_disable: true,
+        kinds: &[single(contacts::remote::SYNC_JOB, Stop::Waiting)],
+    },
+    Group {
         id: "storage",
         app: None,
         can_disable: false,
@@ -177,6 +189,14 @@ pub const GROUPS: &[Group] = &[
             single(portable::IMPORT_JOB, Stop::Waiting),
         ],
     },
+];
+
+/// Checks that run every few minutes. Those that went well are counted, not listed in the history,
+/// where they would hide everything else.
+const ROUTINE: &[&str] = &[
+    mailboxes::POLL_JOB,
+    calendar::providers::SYNC_JOB,
+    contacts::remote::SYNC_JOB,
 ];
 
 /// How long finished jobs stay in the history.
@@ -518,7 +538,8 @@ pub struct JobItem {
 const LABEL: &str = "
     CASE WHEN coalesce(j.payload->>'photo_id', j.payload->>'item_id', j.payload->>'document_id',
                        j.payload->>'file_id', j.payload->>'import_id',
-                       j.payload->>'translation_id', j.payload->>'mailbox_id', '')
+                       j.payload->>'translation_id', j.payload->>'mailbox_id',
+                       j.payload->>'calendar_id', j.payload->>'address_book_id', '')
               !~ '^[0-9a-fA-F-]{36}$' THEN NULL
     WHEN j.kind IN ('photo.thumbnail', 'photo.analyze', 'photo.compress') THEN (
         SELECT f.filename FROM photos p JOIN files f ON f.id = p.file_id
@@ -535,6 +556,12 @@ const LABEL: &str = "
     WHEN j.kind = 'mailbox.poll' THEN (
         SELECT m.address FROM mailboxes m
         WHERE m.id = (j.payload->>'mailbox_id')::uuid AND m.user_id = $2)
+    WHEN j.kind = 'calendar.sync' THEN (
+        SELECT c.name FROM calendars c
+        WHERE c.id = (j.payload->>'calendar_id')::uuid AND space_visible_to(c.space_id, $2))
+    WHEN j.kind = 'contacts.sync' THEN (
+        SELECT b.name FROM address_books b
+        WHERE b.id = (j.payload->>'address_book_id')::uuid AND space_visible_to(b.space_id, $2))
     WHEN j.kind = 'storage.place' THEN (
         SELECT f.filename FROM files f
         WHERE f.id = (j.payload->>'file_id')::uuid AND space_visible_to(f.space_id, $2))
@@ -552,6 +579,8 @@ const NAMED: &[&str] = &[
     "document.index",
     "document.translate",
     "mailbox.poll",
+    "calendar.sync",
+    "contacts.sync",
     "storage.place",
     "storage.import_scan",
 ];
@@ -584,7 +613,8 @@ pub async fn list(
         JobList::History => (
             "j.status IN ('done', 'failed', 'cancelled')
              AND j.updated_at > now() - make_interval(secs => $6)
-             AND ($5::timestamptz IS NULL OR j.updated_at < $5) AND ($8 OR j.status <> 'failed')",
+             AND ($5::timestamptz IS NULL OR j.updated_at < $5) AND ($8 OR j.status <> 'failed')
+             AND NOT (j.status = 'done' AND j.kind = ANY($10))",
             "j.updated_at DESC, j.id",
         ),
     };
@@ -618,6 +648,7 @@ pub async fn list(
         .bind(q.limit.unwrap_or(50).clamp(1, 200))
         .bind(manager)
         .bind(NAMED)
+        .bind(ROUTINE)
         .fetch_all(db)
         .await?;
     let usual = usual(db, household_id).await?;
@@ -961,12 +992,19 @@ pub async fn set_group(
     .await?;
     if input.enabled == Some(false) {
         cancel_waiting(s.db, s.storage, household_id, None, &kinds).await?;
+        // The rest finishes: stopped halfway, it would leave things half done.
+        let stoppable: Vec<&str> = g
+            .kinds
+            .iter()
+            .filter(|k| k.stop == Stop::Any)
+            .map(|k| k.kind)
+            .collect();
         sqlx::query(
             "UPDATE jobs SET stop_requested = 'cancel'
              WHERE household_id = $1 AND kind = ANY($2) AND status = 'running'",
         )
         .bind(household_id)
-        .bind(&kinds)
+        .bind(&stoppable)
         .execute(s.db)
         .await?;
     }
@@ -979,8 +1017,8 @@ pub async fn set_group(
     Ok(())
 }
 
-/// Queue what was skipped while a kind of work was off. The rest (mail, folders of a storage) is
-/// looked at again on its own schedule.
+/// Queue what was skipped while a kind of work was off. The rest (mail, calendars, contacts, folders
+/// of a storage) is looked at again on its own schedule.
 async fn catch_up(s: &Services<'_>, household_id: Uuid, group: &str) -> Result<()> {
     match group {
         "photo_analysis" => {
@@ -1025,9 +1063,9 @@ mod tests {
         kinds.sort();
         kinds.dedup();
         assert_eq!(kinds.len(), n);
-        // Turning a kind of work off stops it, so every job of it must be stoppable.
+        // Turning a kind of work off stops its waiting jobs, so every one of them must allow it.
         for g in GROUPS.iter().filter(|g| g.can_disable) {
-            assert!(g.kinds.iter().all(|k| k.stop == Stop::Any), "{}", g.id);
+            assert!(g.kinds.iter().all(|k| k.stop != Stop::Never), "{}", g.id);
         }
         for named in NAMED {
             assert!(find(named).is_some(), "{named}");

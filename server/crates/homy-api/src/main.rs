@@ -150,6 +150,12 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         models: Arc::new(models),
         remote,
     };
+    // Before anything queues work: what was running when the server stopped goes on.
+    match homy_jobs::recover(&state.db).await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(jobs = n, "interrupted jobs go on"),
+        Err(e) => tracing::warn!("cannot take up interrupted jobs: {e}"),
+    }
     // Scans stored before they carried text get it, in the background.
     if let Err(e) =
         homy_core::documents::text_layers::backfill_all(&state.db, &state.config.ai, &state.models)

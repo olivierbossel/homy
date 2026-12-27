@@ -326,5 +326,31 @@ pub fn worker(state: &AppState) -> Worker {
                 }
             }
         })
+        .handler(homy_core::calendar::providers::SYNC_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "calendar_id")?;
+                    let p = &s.config.calendar_providers;
+                    homy_core::calendar::providers::run_sync(&s.db, p, s.storage.key(), id)
+                        .await
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
+        .handler(homy_core::contacts::remote::SYNC_JOB, {
+            let s = state.clone();
+            move |job: Job| {
+                let s = s.clone();
+                async move {
+                    let id = id_from(&job, "address_book_id")?;
+                    let p = &s.config.calendar_providers;
+                    homy_core::contacts::remote::run_sync(&s.db, p, s.storage.key(), id)
+                        .await
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
         .build()
 }

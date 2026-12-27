@@ -197,12 +197,28 @@ test("a kind of work is paused, turned off and catches up, with the keyboard", a
     (await api("GET", "/api/activity/jobs?list=history", owner.token)).json.map(
       (j: { kind: string }) => j.kind,
     );
-  expect(await kinds()).toEqual(["photo.thumbnail"]);
+  // It may still run: it is in the history once done, and no analysis follows it.
+  await expect.poll(kinds, { timeout: 25_000 }).toEqual(["photo.thumbnail"]);
 
   await analysis.focus();
   await page.keyboard.press("Space");
   await expect(page.getByText("“Photo analysis and faces” is on and catches up")).toBeVisible();
   await expect.poll(kinds, { timeout: 30_000 }).toContain("photos.analyze");
+});
+
+test("calendar and address book syncs can be turned off", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await openJobs(page);
+  const work = list(page, "Kinds of work");
+  for (const name of ["External calendars", "External address books"]) {
+    const on = work.getByRole("switch", { name });
+    await expect(on).toBeChecked();
+    await on.click();
+    await expect(page.getByText(`“${name}” is off`)).toBeVisible();
+    await page.reload();
+    await expect(on).not.toBeChecked();
+  }
 });
 
 test("members follow the jobs and control nothing", async ({ browser }) => {

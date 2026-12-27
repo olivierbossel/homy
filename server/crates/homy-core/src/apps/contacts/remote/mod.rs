@@ -9,8 +9,12 @@
 pub mod carddav;
 pub mod graph;
 
+/// Syncs one external address book.
+pub const SYNC_JOB: &str = "contacts.sync";
+
 use std::collections::{HashMap, HashSet};
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -325,25 +329,60 @@ pub(crate) async fn unlink(db: &PgPool, connection_id: Uuid) -> Result<()> {
     Ok(())
 }
 
-/// External books to sync now: with changes to send, or not synced for 15 minutes.
-pub async fn run_due(db: &PgPool, p: &Providers, key: &ServerKey) -> Result<usize> {
-    let ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT b.id FROM address_books b JOIN connections c ON c.id = b.account_id
-         WHERE c.status <> 'reauth' AND 'contacts' = ANY(c.services) AND (
+/// Queue a sync of each external book that is due: with changes to send, or not synced for 15
+/// minutes. Syncs don't pile up while they are paused or behind one another.
+pub async fn queue_due(db: &PgPool) -> Result<usize> {
+    let due: Vec<(Uuid, Uuid)> = sqlx::query_as(&format!(
+        "SELECT b.id, b.household_id FROM address_books b
+         JOIN connections c ON c.id = b.account_id
+         JOIN households o ON o.id = b.household_id
+         WHERE c.status <> 'reauth' AND 'contacts' = ANY(c.services)
+           AND NOT ('contacts' = ANY(o.disabled_apps)) AND {} AND (
              b.synced_at IS NULL OR b.synced_at < now() - interval '15 minutes'
              OR EXISTS (SELECT 1 FROM contacts x WHERE x.address_book_id = b.id AND x.remote_dirty)
              OR EXISTS (SELECT 1 FROM contact_remote_deletes d WHERE d.address_book_id = b.id))
          ORDER BY b.synced_at NULLS FIRST LIMIT 50",
-    )
+        homy_jobs::may_queue(SYNC_JOB, "b.household_id", "address_book_id", "b.id")
+    ))
     .fetch_all(db)
     .await?;
-    let n = ids.len();
-    for id in ids {
-        if let Err(e) = sync_book(db, p, key, id).await {
+    for (id, household_id) in &due {
+        let job = homy_jobs::NewJob::new(SYNC_JOB, serde_json::json!({ "address_book_id": id }));
+        homy_jobs::enqueue(db, job.household(*household_id)).await?;
+    }
+    Ok(due.len())
+}
+
+/// The scheduled sync of one book. A problem with the account is saved on the book, which shows
+/// it, and tried again in 15 minutes: it isn't a failure of the job.
+pub async fn run_sync(db: &PgPool, p: &Providers, key: &ServerKey, id: Uuid) -> Result<()> {
+    let synced_at = "SELECT synced_at FROM address_books WHERE id = $1";
+    let before: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(synced_at)
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+    // Removed while the job waited.
+    let Some(before) = before else {
+        return Ok(());
+    };
+    match sync_book(db, p, key, id).await {
+        Ok(()) => Ok(()),
+        Err(e @ Error::Internal(_)) => Err(e),
+        Err(e) => {
             tracing::debug!(address_book = %id, error = %e, "address book sync failed");
+            // It failed before it reached the account.
+            sqlx::query(
+                "UPDATE address_books SET synced_at = now(), sync_error = $2
+                 WHERE id = $1 AND synced_at IS NOT DISTINCT FROM $3",
+            )
+            .bind(id)
+            .bind(e.to_string())
+            .bind(before)
+            .execute(db)
+            .await?;
+            Ok(())
         }
     }
-    Ok(n)
 }
 
 // ---------------------------------------------------------------- sync

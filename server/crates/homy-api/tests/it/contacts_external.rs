@@ -139,7 +139,7 @@ async fn check(app: &Router, token: &str, connection: &str) {
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
 async fn carddav_address_books_sync_both_ways(db: PgPool) {
-    let (app, _) = test_app_with_state(db, &[("HOMY_ALLOW_SIGNUP", "true")]);
+    let (app, state) = test_app_with_state(db, &[("HOMY_ALLOW_SIGNUP", "true")]);
     let base = serve(app.clone()).await;
     let t = owner(&app).await;
     let (bea, secret, bea_book) = remote_household(&app).await;
@@ -304,8 +304,44 @@ async fn carddav_address_books_sync_both_ways(db: PgPool) {
         books.json
     );
 
-    // Turning contacts off removes the book from Homy, and nothing from Bea's.
+    // On its own, the book syncs as a job: once when it is due, and not while syncs are off.
+    use homy_core::contacts::remote::queue_due;
+    let later = async || {
+        sqlx::query("DELETE FROM jobs")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE address_books SET synced_at = now() - interval '1 hour' WHERE account_id IS NOT NULL")
+            .execute(&state.db)
+            .await
+            .unwrap();
+    };
+    later().await;
+    assert_eq!(queue_due(&state.db).await.unwrap(), 1);
+    assert_eq!(queue_due(&state.db).await.unwrap(), 0);
+    let uri = "/api/activity/jobs?list=waiting";
+    let r = send(&app, "GET", uri, Some(&t), None).await;
+    assert_eq!(r.json[0]["kind"], "contacts.sync");
+    assert_eq!(r.json[0]["label"], "Bea's contacts");
+    let r = send(&app, "GET", uri, Some(&cleo), None).await;
+    assert_eq!(r.json[0]["private"], true, "{:?}", r.json);
     add_contact(&app, &bea, &bea_book, "Mia").await;
+    drain(&state, 5).await;
+    assert_eq!(names(&app, &t, &book).await, ["Mia"]);
+    later().await;
+    let off = Some(json!({"enabled": false}));
+    let r = send(
+        &app,
+        "PUT",
+        "/api/activity/groups/contacts_sync",
+        Some(&t),
+        off,
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    assert_eq!(queue_due(&state.db).await.unwrap(), 0);
+
+    // Turning contacts off removes the book from Homy, and nothing from Bea's.
     let r = send(
         &app,
         "DELETE",

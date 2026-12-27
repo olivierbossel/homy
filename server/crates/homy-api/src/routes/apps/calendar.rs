@@ -558,15 +558,14 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Sync external calendars that are due, every minute.
+/// Queue the sync of external calendars that are due, every minute.
 pub fn schedule_external_sync(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            let p = &state.config.calendar_providers;
-            if let Err(e) = providers::run_due(&state.db, p, state.storage.key()).await {
+            if let Err(e) = providers::queue_due(&state.db).await {
                 tracing::warn!("external calendar sync: {e}");
             }
         }

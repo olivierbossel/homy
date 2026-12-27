@@ -9,7 +9,7 @@
   aborted, and programs it runs (ffmpeg) are killed. A model computation already under way finishes on
   its thread and its result is dropped.
 - **What can't be stopped safely isn't.** Filing and deleting on a storage can only be paused; an
-  import, or invitations being sent, can be stopped only while they wait.
+  import, invitations being sent, or a calendar or address book sync can be stopped only while they wait.
 - **Off means skipped.** `enqueue` queues nothing for a kind that is off, unless a member asked for
   exactly that. Turning it on runs the same backfills as a model change does.
 - **Estimates are measured.** A library job goes by its own pace, from 3 items and 5 seconds of work; a

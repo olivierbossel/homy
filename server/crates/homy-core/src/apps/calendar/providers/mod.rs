@@ -13,6 +13,9 @@ pub mod google;
 pub mod microsoft;
 pub mod xml;
 
+/// Syncs one external calendar.
+pub const SYNC_JOB: &str = "calendar.sync";
+
 pub use crate::connections::oauth::{self, Endpoints, Providers, RemoteError};
 pub mod zoom;
 
@@ -551,35 +554,70 @@ pub async fn sync_account(
     Ok(())
 }
 
-/// External calendars to sync now: with changes to send, or not synced for 15 minutes.
-pub async fn run_due(db: &PgPool, p: &Providers, key: &ServerKey) -> Result<usize> {
-    let ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT c.id FROM calendars c JOIN calendar_accounts a ON a.id = c.account_id
-         WHERE a.status <> 'reauth' AND (
+/// Queue a sync of each external calendar that is due: with changes to send, or not synced for 15
+/// minutes. Syncs don't pile up while they are paused or behind one another.
+pub async fn queue_due(db: &PgPool) -> Result<usize> {
+    let due: Vec<(Uuid, Uuid)> = sqlx::query_as(&format!(
+        "SELECT c.id, c.household_id FROM calendars c
+         JOIN calendar_accounts a ON a.id = c.account_id
+         JOIN households o ON o.id = c.household_id
+         WHERE a.status <> 'reauth' AND NOT ('calendar' = ANY(o.disabled_apps)) AND {} AND (
              c.synced_at IS NULL OR c.synced_at < now() - interval '15 minutes'
              OR EXISTS (SELECT 1 FROM events e WHERE e.calendar_id = c.id AND e.remote_dirty)
              OR EXISTS (SELECT 1 FROM calendar_remote_deletes d WHERE d.calendar_id = c.id))
          ORDER BY c.synced_at NULLS FIRST LIMIT 50",
-    )
+        homy_jobs::may_queue(SYNC_JOB, "c.household_id", "calendar_id", "c.id")
+    ))
     .fetch_all(db)
     .await?;
-    let n = ids.len();
-    for id in ids {
-        if let Err(e) = sync_calendar(db, p, key, id).await {
+    for (id, household_id) in &due {
+        let job = homy_jobs::NewJob::new(SYNC_JOB, serde_json::json!({ "calendar_id": id }));
+        homy_jobs::enqueue(db, job.household(*household_id)).await?;
+    }
+    Ok(due.len())
+}
+
+/// The scheduled sync of one calendar. A problem with the account is saved on the calendar, which
+/// shows it, and tried again in 15 minutes: it isn't a failure of the job.
+pub async fn run_sync(db: &PgPool, p: &Providers, key: &ServerKey, id: Uuid) -> Result<()> {
+    let synced_at = "SELECT synced_at FROM calendars WHERE id = $1";
+    let before: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(synced_at)
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+    // Removed while the job waited.
+    let Some(before) = before else {
+        return Ok(());
+    };
+    match sync_calendar(db, p, key, id).await {
+        Ok(()) => Ok(()),
+        Err(e @ Error::Internal(_)) => Err(e),
+        Err(e) => {
             tracing::debug!(calendar = %id, error = %e, "calendar sync failed");
+            // It failed before it reached the account.
+            sqlx::query(
+                "UPDATE calendars SET synced_at = now(), sync_error = $2
+                 WHERE id = $1 AND synced_at IS NOT DISTINCT FROM $3",
+            )
+            .bind(id)
+            .bind(e.to_string())
+            .bind(before)
+            .execute(db)
+            .await?;
+            Ok(())
         }
     }
-    Ok(n)
 }
 
 /// Sync the household's external calendars the member sees that are over a few minutes old;
-/// called when someone opens the calendar.
+/// called when someone opens the calendar. Not while syncs are paused or turned off.
 pub async fn refresh_stale(db: &PgPool, p: &Providers, key: &ServerKey, v: &Viewer) -> Result<()> {
     let ids: Vec<Uuid> = sqlx::query_scalar(&format!(
         "SELECT c.id FROM calendars c JOIN calendar_accounts a ON a.id = c.account_id
-         WHERE c.household_id = $1 AND {} AND a.status <> 'reauth'
+         WHERE c.household_id = $1 AND {} AND a.status <> 'reauth' AND {}
            AND (c.synced_at IS NULL OR c.synced_at < now() - interval '3 minutes')",
-        Viewer::sql("c.space_id", 2)
+        Viewer::sql("c.space_id", 2),
+        homy_jobs::may_queue(SYNC_JOB, "c.household_id", "calendar_id", "c.id")
     ))
     .bind(v.household_id)
     .bind(v.bind())

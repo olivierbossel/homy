@@ -1,5 +1,5 @@
 use homy_jobs::{
-    Job, NewJob, OnStopped, Outcome, Worker, blocking, claim, current, enqueue, killed,
+    Job, NewJob, OnStopped, Outcome, Worker, blocking, claim, current, enqueue, killed, recover,
 };
 use serde_json::json;
 use sqlx::PgPool;
@@ -418,4 +418,49 @@ async fn a_job_that_crashes_fails(db: PgPool) {
     let (s, _, err) = status(&db, id).await;
     assert_eq!(s, "failed");
     assert!(err.unwrap().contains("crashed"));
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn interrupted_jobs_go_on_when_the_server_starts(db: PgPool) {
+    let lease = Duration::from_secs(60);
+    let mut ids = Vec::new();
+    // Interrupted, asked to pause, asked to stop, on its last attempt.
+    for (ask, max) in [
+        (None, 5),
+        (Some("pause"), 5),
+        (Some("cancel"), 5),
+        (None, 1),
+    ] {
+        let id = add(&db, NewJob::new("long", json!({})).max_attempts(max)).await;
+        assert_eq!(claim(&db, lease).await.unwrap().unwrap().id, id);
+        sqlx::query("UPDATE jobs SET stop_requested = $2, progress_done = 7 WHERE id = $1")
+            .bind(id)
+            .bind(ask)
+            .execute(&db)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    assert_eq!(recover(&db).await.unwrap(), 2);
+    let mut seen = Vec::new();
+    for id in ids {
+        let row: (String, bool, i64) = sqlx::query_as(
+            "SELECT status, paused_at IS NOT NULL, progress_done FROM jobs WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        seen.push(row);
+    }
+    let row = |status: &str, paused| (status.to_string(), paused, 7);
+    assert_eq!(
+        seen,
+        [
+            row("queued", false),
+            row("queued", true),
+            row("running", false),
+            row("running", false)
+        ]
+    );
 }

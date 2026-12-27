@@ -33,6 +33,10 @@ days.
 - **WHEN** a running job's lock hasn't been renewed for the lease (a minute)
 - **THEN** another worker can claim it again
 
+#### Scenario: Server restarted
+- **WHEN** the server stops or crashes during a library analysis and starts again
+- **THEN** the same job goes on at once, and no second one is queued
+
 #### Scenario: Paused household
 - **WHEN** a household's work is paused and one of its jobs is due
 - **THEN** no worker claims it until the work is resumed
@@ -76,3 +80,21 @@ asks for by name. Turning it on SHALL queue what was skipped.
 #### Scenario: Photos added while analysis is off
 - **WHEN** photos are added while photo analysis is off, and it is turned on again
 - **THEN** the photos are analysed then
+
+### Requirement: External syncs are jobs
+Every external calendar and address book that is due SHALL be synced by a job of its own, one at a time
+for each. A problem with the account SHALL show on the calendar or address book and not count as a failed
+job. While these syncs are paused or off, nothing SHALL sync on its own, and a member can still ask for a
+sync.
+
+#### Scenario: Calendar due
+- **WHEN** an external calendar was last synced 15 minutes ago
+- **THEN** a job syncs it, and no second one is queued while it waits or runs
+
+#### Scenario: Server down
+- **WHEN** the calendar's server doesn't answer
+- **THEN** the calendar shows the error, no failure is counted, and it is tried again 15 minutes later
+
+#### Scenario: Syncs turned off
+- **WHEN** the owner turned external calendars off and a member presses "Sync now"
+- **THEN** that calendar is synced

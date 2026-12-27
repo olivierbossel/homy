@@ -3,7 +3,7 @@
 - [x] 1.2 Long jobs work in turns, with progress; ffmpeg ends with its job
 - [x] 1.3 Kinds of work, controls, catch-up and estimates in `activity.rs`; download speed
 - [x] 1.4 Routes; `pnpm gen:api`
-- [ ] 1.5 Calendar and address book syncs are jobs
+- [x] 1.5 Calendar and address book syncs are jobs
 
 ## 2. App
 - [x] 2.1 Hooks, time spans, strings (EN and FR)

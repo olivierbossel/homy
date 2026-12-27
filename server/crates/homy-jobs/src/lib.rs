@@ -114,6 +114,38 @@ where
     Ok(id.map(|(id, _)| id))
 }
 
+/// SQL that is true while repeated work may be queued for one thing: its kind isn't paused or off,
+/// nor the household paused, and no job for it waits or runs already. `household` and `id` are SQL
+/// expressions, `field` the thing's id in the payload.
+pub fn may_queue(kind: &str, household: &str, field: &str, id: &str) -> String {
+    format!(
+        "(NOT EXISTS (SELECT 1 FROM households h
+                      WHERE h.id = {household} AND h.jobs_paused_at IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM job_kind_settings k
+                          WHERE k.household_id = {household} AND k.kind = '{kind}'
+                            AND (k.paused_at IS NOT NULL OR k.disabled_at IS NOT NULL))
+          AND NOT EXISTS (SELECT 1 FROM jobs j
+                          WHERE j.household_id = {household} AND j.kind = '{kind}'
+                            AND j.status IN ('queued', 'running')
+                            AND j.payload->>'{field}' = {id}::text))"
+    )
+}
+
+/// Put the jobs a stopped or crashed server left running back in the queue, before this one's workers
+/// start: they go on at once, and count as queued for whoever would queue them again. Jobs on their
+/// last attempt, or asked to stop, are left to [`claim`], which gives up on them.
+pub async fn recover(db: &PgPool) -> sqlx::Result<u64> {
+    let r = sqlx::query(
+        "UPDATE jobs SET status = 'queued', locked_at = NULL, claim_id = NULL, run_at = now(),
+                paused_at = CASE WHEN stop_requested = 'pause' THEN now() END, stop_requested = NULL
+         WHERE status = 'running' AND attempts < max_attempts
+           AND stop_requested IS DISTINCT FROM 'cancel'",
+    )
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected())
+}
+
 /// Wake the workers: something that waited may run now.
 pub async fn wake(db: &PgPool) -> sqlx::Result<()> {
     sqlx::query("SELECT pg_notify($1, '')")

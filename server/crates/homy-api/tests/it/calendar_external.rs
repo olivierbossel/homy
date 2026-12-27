@@ -189,6 +189,120 @@ async fn ics_links_are_read_only_calendars_that_follow_the_feed(db: PgPool) {
     );
 }
 
+/// The external calendars synced last an hour ago.
+async fn an_hour_later(db: &PgPool) {
+    sqlx::query(
+        "UPDATE calendars SET synced_at = now() - interval '1 hour' WHERE account_id IS NOT NULL",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn scheduled_syncs_are_jobs(db: PgPool) {
+    use homy_core::calendar::providers::queue_due;
+    // `None`: the server is down.
+    let feed = Arc::new(Mutex::new(Some(vcal(&vevent(
+        "a",
+        "Trip",
+        "20261214T080000Z",
+        "",
+    )))));
+    let f = feed.clone();
+    let base = serve(Router::new().route(
+        "/school.ics",
+        get(move || {
+            let f = f.clone();
+            async move {
+                match f.lock().unwrap().clone() {
+                    Some(text) => ([("content-type", "text/calendar")], text).into_response(),
+                    None => StatusCode::BAD_GATEWAY.into_response(),
+                }
+            }
+        }),
+    ))
+    .await;
+    let (app, state) = test_app_with_state(db.clone(), &[]);
+    let t = owner(&app).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/calendar/accounts/ics",
+        Some(&t),
+        Some(json!({"url": format!("{base}/school.ics"), "name": "School"})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let cal = r.json["id"].as_str().unwrap().to_string();
+    let get = async |uri: &str| send(&app, "GET", uri, Some(&t), None).await.json;
+    let set = async |body: Value| {
+        let uri = "/api/activity/groups/calendar_sync";
+        let r = send(&app, "PUT", uri, Some(&t), Some(body)).await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    };
+    let group = async || {
+        let all = get("/api/activity").await;
+        let groups = all["groups"].as_array().unwrap().clone();
+        groups
+            .into_iter()
+            .find(|g| g["id"] == "calendar_sync")
+            .unwrap()
+    };
+
+    // Just synced: nothing is due. Later it is, once.
+    assert_eq!(queue_due(&db).await.unwrap(), 0);
+    an_hour_later(&db).await;
+    assert_eq!(queue_due(&db).await.unwrap(), 1);
+    assert_eq!(queue_due(&db).await.unwrap(), 0, "one waits already");
+    let waiting = get("/api/activity/jobs?list=waiting").await;
+    assert_eq!(waiting[0]["kind"], "calendar.sync");
+    assert_eq!(waiting[0]["label"], "School");
+
+    *feed.lock().unwrap() = Some(vcal(&vevent("a", "Trip (moved)", "20261215T080000Z", "")));
+    assert_eq!(drain(&state, 5).await, 1);
+    assert_eq!(titles(&app, &t, &cal).await, ["Trip (moved)"]);
+    // Counted, and left out of the history.
+    assert_eq!(group().await["done_today"], 1);
+    assert_eq!(get("/api/activity/jobs?list=history").await, json!([]));
+
+    // The server is down: the calendar says so, no job fails, and it waits for its next turn.
+    *feed.lock().unwrap() = None;
+    an_hour_later(&db).await;
+    assert_eq!(queue_due(&db).await.unwrap(), 1);
+    assert_eq!(drain(&state, 5).await, 1);
+    assert_eq!(group().await["failed"], 0);
+    let error: Option<String> =
+        sqlx::query_scalar("SELECT sync_error FROM calendars WHERE account_id IS NOT NULL")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(error.is_some());
+    assert_eq!(queue_due(&db).await.unwrap(), 0);
+
+    // Paused or off, nothing is queued; a member can still ask for a sync.
+    *feed.lock().unwrap() = Some(vcal(&vevent("a", "Trip (last)", "20261215T080000Z", "")));
+    an_hour_later(&db).await;
+    set(json!({"paused": true})).await;
+    assert_eq!(queue_due(&db).await.unwrap(), 0);
+    set(json!({"paused": false, "enabled": false})).await;
+    assert_eq!(queue_due(&db).await.unwrap(), 0);
+    let accounts = get("/api/calendar/accounts").await;
+    sync(&app, &t, accounts[0]["id"].as_str().unwrap()).await;
+    assert_eq!(titles(&app, &t, &cal).await, ["Trip (last)"]);
+    an_hour_later(&db).await;
+    set(json!({"enabled": true})).await;
+    assert_eq!(queue_due(&db).await.unwrap(), 1);
+
+    // The app turned off: its calendars aren't synced.
+    sqlx::query("DELETE FROM jobs").execute(&db).await.unwrap();
+    sqlx::query("UPDATE households SET disabled_apps = '{calendar}'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(queue_due(&db).await.unwrap(), 0);
+}
+
 // ---------------------------------------------------------------- CalDAV
 
 /// A second household on the same server, with an app password: the "remote" CalDAV account.
