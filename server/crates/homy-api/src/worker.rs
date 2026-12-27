@@ -2,7 +2,7 @@
 
 use crate::state::AppState;
 use homy_core::{accounts, documents, inbox, mailboxes, photos, storage::place};
-use homy_jobs::{Job, Worker};
+use homy_jobs::{Job, OnStopped, Worker};
 use uuid::Uuid;
 
 fn id_from(job: &Job, field: &str) -> Result<Uuid, String> {
@@ -12,11 +12,25 @@ fn id_from(job: &Job, field: &str) -> Result<Uuid, String> {
         .ok_or_else(|| format!("job payload is missing {field}"))
 }
 
+/// Puts what a stopped job worked on in a state members can act on.
+struct Stopped(AppState);
+
+#[async_trait::async_trait]
+impl OnStopped for Stopped {
+    async fn stopped(&self, job: &Job) {
+        let AppState { db, storage, .. } = &self.0;
+        if let Err(e) = homy_core::activity::stopped(db, storage, &job.kind, &job.payload).await {
+            tracing::warn!(job = %job.id, kind = %job.kind, "stopped job: {e}");
+        }
+    }
+}
+
 /// The worker with every module's handlers registered.
 pub fn worker(state: &AppState) -> Worker {
     let s = state.clone();
     Worker::builder(state.db.clone())
         .retry(state.config.job_retry)
+        .on_stopped(Stopped(state.clone()))
         .handler(documents::INDEX_JOB, move |job: Job| {
             let s = s.clone();
             async move {
@@ -45,7 +59,6 @@ pub fn worker(state: &AppState) -> Worker {
                         hid,
                     )
                     .await
-                    .map(|_| ())
                     .map_err(|e| e.to_string())
                 }
             }
@@ -73,7 +86,6 @@ pub fn worker(state: &AppState) -> Worker {
                     let hid = job.household_id.ok_or("job has no household")?;
                     documents::meaning::run_batch(&s.db, &s.config.ai, &s.models, hid)
                         .await
-                        .map(|_| ())
                         .map_err(|e| e.to_string())
                 }
             }
@@ -171,7 +183,6 @@ pub fn worker(state: &AppState) -> Worker {
                     let hid = job.household_id.ok_or("job has no household")?;
                     photos::analysis::backfill_batch(&s.db, &s.storage, &s.config.ai, &s.models, hid)
                         .await
-                        .map(|n| tracing::info!(household = %hid, analysed = n, "photos analysed"))
                         .map_err(|e| e.to_string())
                 }
             }
@@ -185,7 +196,6 @@ pub fn worker(state: &AppState) -> Worker {
                     let after = job.payload["after"].as_str().and_then(|a| a.parse().ok());
                     photos::analysis::faces_back_batch(&s.db, &s.storage, &s.models, person, after)
                         .await
-                        .map(|n| tracing::info!(%person, read = n, "faces found again"))
                         .map_err(|e| e.to_string())
                 }
             }
@@ -212,7 +222,6 @@ pub fn worker(state: &AppState) -> Worker {
                     let hid = job.household_id.ok_or("job has no household")?;
                     photos::compression::library_batch(&s.db, &s.storage, hid)
                         .await
-                        .map(|n| tracing::info!(household = %hid, compressed = n, "photos compressed"))
                         .map_err(|e| e.to_string())
                 }
             }

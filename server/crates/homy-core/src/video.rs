@@ -6,9 +6,11 @@
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 /// Video media types Photos takes.
 pub const TYPES: &[&str] = &[
@@ -97,16 +99,48 @@ pub fn parse_iso6709(s: &str) -> Option<(f64, f64)> {
     ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some((lat, lon))
 }
 
-fn run(cmd: &mut Command) -> Result<Vec<u8>, String> {
-    let out = cmd
+/// Run ffmpeg or ffprobe to its end and give what it prints; when the job it works for is
+/// stopped, so is the program.
+pub(crate) fn run(cmd: &mut Command) -> Result<Vec<u8>, String> {
+    let failed = |e: std::io::Error| format!("can't run ffmpeg: {e}");
+    let mut child = cmd
         .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("can't run ffmpeg: {e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    // Read as it prints, so that it never waits for room to.
+    let out = drain(child.stdout.take());
+    let err = drain(child.stderr.take());
+    let mut wait = Duration::from_millis(2);
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(failed)? {
+            break s;
+        }
+        if homy_jobs::killed() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("stopped".into());
+        }
+        std::thread::sleep(wait);
+        wait = (wait * 2).min(Duration::from_millis(100));
+    };
+    if !status.success() {
+        let err = err.join().unwrap_or_default();
+        let err = String::from_utf8_lossy(&err);
         return Err(err.lines().last().unwrap_or("ffmpeg failed").to_string());
     }
-    Ok(out.stdout)
+    Ok(out.join().unwrap_or_default())
+}
+
+fn drain(from: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut all = Vec::new();
+        if let Some(mut f) = from {
+            let _ = f.read_to_end(&mut all);
+        }
+        all
+    })
 }
 
 pub fn probe(path: &Path) -> Result<Probe, String> {
@@ -368,5 +402,13 @@ mod tests {
         assert_eq!(probe(&again.0).unwrap().codec, "h264");
         // With conversion off, the HEVC original is all there is.
         assert!(process(&bytes, "mov", false).unwrap().playable.is_none());
+    }
+
+    #[test]
+    fn a_program_prints_more_than_a_pipe_holds() {
+        let out = run(Command::new("sh").args(["-c", "head -c 300000 /dev/zero; echo x >&2"]));
+        assert_eq!(out.unwrap().len(), 300_000);
+        let err = run(Command::new("sh").args(["-c", "echo first >&2; echo last >&2; exit 3"]));
+        assert_eq!(err.unwrap_err(), "last");
     }
 }

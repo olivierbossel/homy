@@ -485,22 +485,32 @@ pub async fn messages(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<Vec<Ma
     .await?)
 }
 
+/// Check an address now: a member asked, or just added it.
 pub(crate) async fn queue(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
     homy_jobs::enqueue(
         db,
-        homy_jobs::NewJob::new(POLL_JOB, json!({ "mailbox_id": id })).household(household_id),
+        homy_jobs::NewJob::new(POLL_JOB, json!({ "mailbox_id": id }))
+            .household(household_id)
+            .requested(),
     )
     .await?;
     Ok(())
 }
 
-/// Queue a check for each address that is due, and move its next check ahead.
+/// Queue a check for each address that is due, and move its next check ahead. Checks don't pile up
+/// while they are paused, or behind one that still waits.
 pub async fn queue_due(db: &PgPool) -> Result<usize> {
     let due: Vec<(Uuid, Uuid)> = sqlx::query_as(&format!(
         "UPDATE mailboxes m SET next_check_at = now() + interval '{EVERY_MINUTES} minutes'
          FROM households h
          WHERE h.id = m.household_id AND h.jobs_paused_at IS NULL
            AND NOT m.paused AND m.next_check_at <= now()
+           AND NOT EXISTS (SELECT 1 FROM job_kind_settings k
+                           WHERE k.household_id = m.household_id AND k.kind = '{POLL_JOB}'
+                             AND (k.paused_at IS NOT NULL OR k.disabled_at IS NOT NULL))
+           AND NOT EXISTS (SELECT 1 FROM jobs j
+                           WHERE j.household_id = m.household_id AND j.kind = '{POLL_JOB}'
+                             AND j.status = 'queued' AND j.payload->>'mailbox_id' = m.id::text)
          RETURNING m.id, m.household_id"
     ))
     .fetch_all(db)

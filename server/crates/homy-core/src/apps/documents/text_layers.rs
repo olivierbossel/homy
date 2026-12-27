@@ -9,6 +9,7 @@ use crate::error::Result;
 use crate::models::Models;
 use crate::reader::{Options, Reader};
 use crate::storage::Stores;
+use homy_jobs::Outcome;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -66,23 +67,33 @@ pub async fn backfill_all(db: &PgPool, d: &AiDefaults, m: &Models) -> Result<()>
     Ok(())
 }
 
-/// Check the household's next unchecked PDF documents; queue the rest. Nothing is checked while
-/// Documents is off or the local OCR isn't chosen, so they wait for it. Returns how many were
-/// checked.
+/// Check the household's next unchecked PDF documents; the job goes on with the rest at its next
+/// turn. Nothing is checked while Documents is off or the local OCR isn't chosen, so they wait
+/// for it.
 pub async fn run_batch(
     db: &PgPool,
     storage: &Stores,
     d: &AiDefaults,
     m: &Models,
     household_id: Uuid,
-) -> Result<usize> {
+) -> Result<Outcome> {
     if !apps::enabled(db, household_id)
         .await?
         .contains(AppId::Documents)
         || !local_ocr(db, household_id, d, m).await?
     {
-        return Ok(0);
+        return Ok(Outcome::Done);
     }
+    let job = homy_jobs::current();
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM documents d JOIN files f ON f.id = d.file_id
+         WHERE d.household_id = $1 AND NOT d.text_layer_checked
+           AND f.mime = 'application/pdf' AND f.import_id IS NULL",
+    )
+    .bind(household_id)
+    .fetch_one(db)
+    .await?;
+    job.left(left);
     let docs: Vec<(Uuid, Uuid, String, Option<Uuid>)> = sqlx::query_as(
         "SELECT d.id, d.file_id, f.filename, d.created_by
          FROM documents d JOIN files f ON f.id = d.file_id
@@ -95,6 +106,9 @@ pub async fn run_batch(
     .fetch_all(db)
     .await?;
     for (id, file_id, filename, created_by) in &docs {
+        if job.should_stop() {
+            return Ok(Outcome::Again(json!({})));
+        }
         if let Err(e) = check(
             db,
             storage,
@@ -114,15 +128,13 @@ pub async fn run_batch(
             .bind(id)
             .execute(db)
             .await?;
+        job.step(1);
     }
-    if docs.len() as i64 == BATCH {
-        homy_jobs::enqueue(
-            db,
-            homy_jobs::NewJob::new(JOB, json!({})).household(household_id),
-        )
-        .await?;
-    }
-    Ok(docs.len())
+    Ok(if docs.len() as i64 == BATCH {
+        Outcome::Again(json!({}))
+    } else {
+        Outcome::Done
+    })
 }
 
 /// Give one document its text layer, when it is a scan Homy made without one.

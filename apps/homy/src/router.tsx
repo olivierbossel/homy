@@ -25,6 +25,7 @@ import { AdminPage, adminSearch } from "@/routes/admin";
 import { ConnectPage } from "@/routes/connect";
 import { FilesPage, filesSearch } from "@/routes/files";
 import { InboxPage } from "@/routes/inbox";
+import { JobsPage } from "@/routes/jobs";
 import { LoginPage } from "@/routes/login";
 import { NoHouseholdPage } from "@/routes/no-household";
 import { RegisterPage } from "@/routes/register";
@@ -92,6 +93,11 @@ function FilesRoute() {
   return useIsGuest() ? <Navigate to="/" /> : <FilesPage />;
 }
 
+/** Nor the household's background work. */
+function JobsRoute() {
+  return useIsGuest() ? <Navigate to="/" /> : <JobsPage />;
+}
+
 /** Auth pages: bounce to the app when already signed in. */
 function Public() {
   const hydrated = useSession((s) => s.hydrated);
@@ -155,6 +161,15 @@ const routeTree = root.addChildren([
       validateSearch: adminSearch,
     }),
     createRoute({ getParentRoute: () => app, path: "/inbox", component: InboxRoute }),
+    createRoute({ getParentRoute: () => app, path: "/jobs", component: JobsRoute }),
+    // Where the page was before it was everyone's.
+    createRoute({
+      getParentRoute: () => app,
+      path: "/household/activity",
+      beforeLoad: () => {
+        throw redirect({ to: "/jobs" });
+      },
+    }),
     createRoute({
       getParentRoute: () => app,
       path: "/files",

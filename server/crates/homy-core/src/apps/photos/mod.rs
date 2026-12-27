@@ -783,7 +783,7 @@ async fn make_video(
     let f = files::content(db, storage, household_id, file_id).await?;
     let ext = video_ext(&f.filename);
     let convert = settings::get(db, household_id).await?.video_conversion;
-    let processed = tokio::task::spawn_blocking(move || {
+    let processed = homy_jobs::blocking(move || {
         let v = crate::video::process(&f.bytes, &ext, convert)?;
         let still = process_image(&v.poster, "image/jpeg", chrono_tz::UTC)?;
         Ok::<_, String>((v, still))
@@ -870,7 +870,7 @@ async fn make_motion(
     let f = files::content(db, storage, household_id, motion).await?;
     let ext = video_ext(&f.filename);
     let convert = settings::get(db, household_id).await?.video_conversion;
-    let processed = tokio::task::spawn_blocking(move || {
+    let processed = homy_jobs::blocking(move || {
         let input = crate::video::Temp::with(&f.bytes, &ext)?;
         let probe = crate::video::probe(&input.0)?;
         let playable = crate::video::playable(&input.0, &probe, convert)?;

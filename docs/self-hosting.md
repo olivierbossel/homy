@@ -338,7 +338,7 @@ choices your ffmpeg can't make are shown as "not on this server" (`ffmpeg -hide_
 lists what it has). WebP and AVIF photos keep no EXIF details.
 
 Photos already in the library are compressed only when the owner asks: the Storage settings show
-how much space it would save, and the work runs in the background (Settings → Activity).
+how much space it would save, and the work runs in the background (the Jobs page).
 
 ## Connected storage
 
@@ -592,7 +592,7 @@ Each release is tested against databases made by every earlier release.
 | `HOMY_MICROSOFT_CLIENT_ID`, `HOMY_MICROSOFT_CLIENT_SECRET` | | OAuth app for Microsoft 365 / Outlook calendars. |
 | `HOMY_SMTP_URL`, `HOMY_SMTP_FROM` | | Mail server and sender for calendar invitations (see [Invitations and meeting links](#invitations-and-meeting-links)). |
 | `HOMY_ZOOM_CLIENT_ID`, `HOMY_ZOOM_CLIENT_SECRET` | | OAuth app for Zoom meeting links. |
-| `HOMY_JOB_RETRY_SECS` | `30` | How long a failed background job waits before its first retry; each next retry waits twice as long, up to an hour. Failures, pauses and retries are in Settings → Activity. |
+| `HOMY_JOB_RETRY_SECS` | `30` | How long a failed background job waits before its first retry; each next retry waits twice as long, up to an hour. Failures, pauses and retries are on the Jobs page. |
 | `HOMY_MIN_PASSWORD_LENGTH` | `10` | Shortest password an account may register with (at least 4). Leave it: only the development data (`pnpm dev:seed`) lowers it. |
 | `HOMY_S3_BUCKET`, `HOMY_S3_REGION`, `HOMY_S3_ENDPOINT`, `HOMY_S3_ACCESS_KEY_ID`, `HOMY_S3_SECRET_ACCESS_KEY` | | Store files in S3-compatible storage. |
 | `HOMY_SECRET_KEY` | generated into `$HOMY_DATA_DIR/secret.key` | 32 bytes, base64 or hex. Encrypts the credentials of connected storages and AI provider keys. |

@@ -6,6 +6,7 @@
 use crate::ai::{self, AiDefaults, TextEmbedder};
 use crate::error::Result;
 use crate::models::Models;
+use homy_jobs::Outcome;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -82,17 +83,24 @@ pub async fn backfill_all(db: &PgPool, d: &AiDefaults, m: &Models) -> Result<()>
     Ok(())
 }
 
-/// Embed the household's next passages, the newest documents first, and queue the rest. Returns
-/// how many were done. An error is the model's: the job is tried again later.
+/// Embed the household's next passages, the newest documents first; the job goes on with the rest
+/// at its next turn. An error is the model's: the job is tried again later.
 pub async fn run_batch(
     db: &PgPool,
     d: &AiDefaults,
     m: &Models,
     household_id: Uuid,
-) -> Result<usize> {
+) -> Result<Outcome> {
     let Some(embedder) = ai::embedder(db, household_id, d, m).await? else {
-        return Ok(0);
+        return Ok(Outcome::Done);
     };
+    let job = homy_jobs::current();
+    let left: i64 = sqlx::query_scalar(&format!("SELECT count(*) {WAITING}"))
+        .bind(household_id)
+        .bind(embedder.model())
+        .fetch_one(db)
+        .await?;
+    job.left(left);
     let waiting: Vec<(Uuid, String, String)> = sqlx::query_as(&format!(
         "SELECT c.id, d.title, c.text {WAITING}
          ORDER BY d.created_at DESC, d.id, c.ord LIMIT $3"
@@ -103,6 +111,9 @@ pub async fn run_batch(
     .fetch_all(db)
     .await?;
     for batch in waiting.chunks(BATCH) {
+        if job.should_stop() {
+            return Ok(Outcome::Again(json!({})));
+        }
         let texts: Vec<String> = batch.iter().map(|(_, t, p)| input(t, p)).collect();
         let vectors = passages(&embedder, &texts)
             .await
@@ -117,11 +128,13 @@ pub async fn run_batch(
         .bind(embedder.model())
         .execute(db)
         .await?;
+        job.step(batch.len() as i64);
     }
-    if waiting.len() as i64 == PER_JOB {
-        enqueue(db, household_id).await?;
-    }
-    Ok(waiting.len())
+    Ok(if waiting.len() as i64 == PER_JOB {
+        Outcome::Again(json!({}))
+    } else {
+        Outcome::Done
+    })
 }
 
 /// What is embedded for a passage: its document's title says what it is part of.

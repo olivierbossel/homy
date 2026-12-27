@@ -312,7 +312,7 @@ pub async fn download(db: &PgPool, m: Arc<Models>, d: &AiDefaults, id: &str) -> 
         "INSERT INTO ai_models (id, status, bytes_done, bytes_total, error)
          VALUES ($1, 'downloading', 0, $2, NULL)
          ON CONFLICT (id) DO UPDATE SET status = 'downloading', bytes_done = 0,
-            bytes_total = EXCLUDED.bytes_total, error = NULL, updated_at = now()
+            bytes_total = EXCLUDED.bytes_total, bytes_per_second = NULL, error = NULL, updated_at = now()
          WHERE ai_models.status <> 'downloading'",
     )
     .bind(&spec.id)
@@ -336,6 +336,41 @@ pub async fn download(db: &PgPool, m: Arc<Models>, d: &AiDefaults, id: &str) -> 
     view(db, &m, &spec).await
 }
 
+/// A model this server is downloading.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ModelDownload {
+    pub id: String,
+    pub name: String,
+    pub bytes_done: i64,
+    pub bytes_total: i64,
+    pub bytes_per_second: Option<i64>,
+    /// Seconds left, about; none when unknown.
+    pub eta_seconds: Option<i64>,
+}
+
+/// The downloads under way.
+pub async fn downloads(db: &PgPool, m: &Models) -> Result<Vec<ModelDownload>> {
+    let rows: Vec<(String, i64, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT id, bytes_done, bytes_total, bytes_per_second FROM ai_models
+         WHERE status = 'downloading' ORDER BY id",
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, done, total, speed)| ModelDownload {
+            name: m.spec(&id).map_or_else(|_| id.clone(), |s| s.name.clone()),
+            eta_seconds: speed
+                .filter(|s| *s > 0 && total > done)
+                .map(|s| (total - done + s - 1) / s),
+            id,
+            bytes_done: done,
+            bytes_total: total,
+            bytes_per_second: speed,
+        })
+        .collect())
+}
+
 async fn run_download(db: PgPool, m: Arc<Models>, d: AiDefaults, spec: &ModelSpec) {
     let (tx, mut rx) = tokio::sync::watch::channel(0u64);
     let progress_db = db.clone();
@@ -343,17 +378,27 @@ async fn run_download(db: PgPool, m: Arc<Models>, d: AiDefaults, spec: &ModelSpe
     // Progress goes to the database at most once a second.
     let reporter = tokio::spawn(async move {
         let mut last = Instant::now() - Duration::from_secs(1);
+        // Bytes per second, smoothed, from the second report on: the first one counts what an
+        // earlier download left on the disk.
+        let mut before: Option<(Instant, i64)> = None;
+        let mut speed: Option<f64> = None;
         while rx.changed().await.is_ok() {
             if last.elapsed() < Duration::from_secs(1) {
                 tokio::time::sleep(Duration::from_secs(1) - last.elapsed()).await;
             }
             let done = *rx.borrow_and_update() as i64;
+            if let Some((at, bytes)) = before {
+                let now = (done - bytes) as f64 / at.elapsed().as_secs_f64().max(0.001);
+                speed = Some(speed.map_or(now, |s| s * 0.8 + now * 0.2));
+            }
+            before = Some((Instant::now(), done));
             let _ = sqlx::query(
-                "UPDATE ai_models SET bytes_done = $2, updated_at = now()
+                "UPDATE ai_models SET bytes_done = $2, bytes_per_second = $3, updated_at = now()
                  WHERE id = $1 AND status = 'downloading'",
             )
             .bind(&id)
             .bind(done)
+            .bind(speed.map(|s| s as i64))
             .execute(&progress_db)
             .await;
             last = Instant::now();

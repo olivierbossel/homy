@@ -12,6 +12,7 @@ use crate::new_id;
 use crate::spaces::Viewer;
 use crate::storage::Stores;
 use homy_ai::{Attachment, ExtractRequest};
+use homy_jobs::Outcome;
 use homy_models::{ModelSpec, paper, vision};
 use image::DynamicImage;
 use pgvector::Vector;
@@ -281,16 +282,26 @@ pub async fn backfill_all(db: &PgPool) -> Result<()> {
     Ok(())
 }
 
-/// Analyse the next photos of a household that its current choices haven't analysed; queue the
-/// rest. Returns how many were analysed.
+/// Analyse the next photos of a household that its current choices haven't analysed; the job goes
+/// on with the rest at its next turn.
 pub async fn backfill_batch(
     db: &PgPool,
     storage: &Stores,
     d: &AiDefaults,
     m: &Models,
     household_id: Uuid,
-) -> Result<usize> {
+) -> Result<Outcome> {
     let plan = Plan::of(db, household_id, d, m).await?;
+    let job = homy_jobs::current();
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM photos
+         WHERE household_id = $1 AND status = 'ready' AND NOT analysis @> $2",
+    )
+    .bind(household_id)
+    .bind(Value::Object(plan.signatures()))
+    .fetch_one(db)
+    .await?;
+    job.left(left);
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM photos
          WHERE household_id = $1 AND status = 'ready'
@@ -303,16 +314,17 @@ pub async fn backfill_batch(
     .fetch_all(db)
     .await?;
     for &id in &ids {
+        if job.should_stop() {
+            return Ok(Outcome::Again(json!({})));
+        }
         analyze_with(db, storage, m, &plan, id).await?;
+        job.step(1);
     }
-    if ids.len() as i64 == BATCH {
-        homy_jobs::enqueue(
-            db,
-            homy_jobs::NewJob::new(BACKFILL_JOB, json!({})).household(household_id),
-        )
-        .await?;
-    }
-    Ok(ids.len())
+    Ok(if ids.len() as i64 == BATCH {
+        Outcome::Again(json!({}))
+    } else {
+        Outcome::Done
+    })
 }
 
 /// Analyse one photo with the household's current choices.
@@ -683,6 +695,31 @@ async fn image(db: &PgPool, storage: &Stores, row: &Row) -> Result<Option<Dynami
     .ok())
 }
 
+/// Queue [`FACES_BACK_JOB`] for every member of the household whose faces are still to be found
+/// again: their signature is kept until they are.
+pub async fn faces_back_all(db: &PgPool, household_id: Uuid) -> Result<()> {
+    let people: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT p.id FROM people p
+         WHERE p.household_id = $1 AND NOT p.opted_out AND p.signature IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.household_id = $1 AND j.kind = $2
+                             AND j.status IN ('queued', 'running')
+                             AND j.payload->>'person_id' = p.id::text)",
+    )
+    .bind(household_id)
+    .bind(FACES_BACK_JOB)
+    .fetch_all(db)
+    .await?;
+    for person in people {
+        homy_jobs::enqueue(
+            db,
+            homy_jobs::NewJob::new(FACES_BACK_JOB, json!({ "person_id": person }))
+                .household(household_id),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// Find a member's faces again once they let face recognition back in: the faces that matched
 /// their signature were dropped while they kept out, so the photos analysed with that model are
 /// read again, a batch at a time, and the faces like the signature are added to their person.
@@ -693,7 +730,7 @@ pub async fn faces_back_batch(
     m: &Models,
     person: Uuid,
     after: Option<Uuid>,
-) -> Result<usize> {
+) -> Result<Outcome> {
     let me: Option<(Uuid, bool, Option<Vector>, Option<String>)> = sqlx::query_as(
         "SELECT household_id, opted_out, signature, signature_model FROM people WHERE id = $1",
     )
@@ -702,13 +739,25 @@ pub async fn faces_back_batch(
     .await?;
     // Gone, out again, or nothing to look for.
     let Some((household_id, false, Some(signature), Some(model))) = me else {
-        return Ok(0);
+        return Ok(Outcome::Done);
     };
     let Some(spec) = m.ready(&model) else {
         // The model is gone: no photo can be read with it again.
-        return clear_signature(db, person).await.map(|()| 0);
+        return clear_signature(db, person).await.map(Outcome::from);
     };
     let signature = signature.to_vec();
+    let job = homy_jobs::current();
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM photos
+         WHERE household_id = $1 AND status = 'ready' AND analysis->>'faces' = $2
+           AND ($3::uuid IS NULL OR id > $3)",
+    )
+    .bind(household_id)
+    .bind(format!("local:{model}"))
+    .bind(after)
+    .fetch_one(db)
+    .await?;
+    job.left(left);
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM photos
          WHERE household_id = $1 AND status = 'ready' AND analysis->>'faces' = $2
@@ -721,7 +770,16 @@ pub async fn faces_back_batch(
     .bind(BATCH)
     .fetch_all(db)
     .await?;
+    let mut last = after;
     for &id in &ids {
+        if job.should_stop() {
+            return Ok(Outcome::Again(
+                json!({ "person_id": person, "after": last }),
+            ));
+        }
+        // Counted first: a photo that can't be read is skipped, and done with too.
+        last = Some(id);
+        job.step(1);
         let row: Option<Row> = sqlx::query_as(
             "SELECT household_id, status, kind, file_id, preview_file_id, analysis, created_by
              FROM photos WHERE id = $1",
@@ -778,21 +836,12 @@ pub async fn faces_back_batch(
         }
         tx.commit().await?;
     }
-    match ids.last() {
-        Some(&last) if ids.len() as i64 == BATCH => {
-            homy_jobs::enqueue(
-                db,
-                homy_jobs::NewJob::new(
-                    FACES_BACK_JOB,
-                    json!({ "person_id": person, "after": last }),
-                )
-                .household(household_id),
-            )
-            .await?;
-        }
-        _ => clear_signature(db, person).await?,
+    if ids.len() as i64 == BATCH {
+        return Ok(Outcome::Again(
+            json!({ "person_id": person, "after": last }),
+        ));
     }
-    Ok(ids.len())
+    clear_signature(db, person).await.map(Outcome::from)
 }
 
 /// Forget the signature of a member who let face recognition back in (not one out again).

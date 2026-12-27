@@ -106,7 +106,8 @@ pub async fn request(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
     homy_jobs::enqueue(
         db,
         homy_jobs::NewJob::new(COMPRESS_JOB, json!({ "photo_id": id, "force": true }))
-            .household(household_id),
+            .household(household_id)
+            .requested(),
     )
     .await?;
     Ok(())
@@ -199,7 +200,7 @@ async fn compress_motion(db: &PgPool, storage: &Stores, id: Uuid) -> Result<i64>
     let h264 = c.video_codec == compress::VideoCodec::H264;
     let new_copy = if !h264 && s.video_conversion {
         let bytes = e.bytes.clone();
-        let mp4 = tokio::task::spawn_blocking(move || -> std::result::Result<_, String> {
+        let mp4 = homy_jobs::blocking(move || -> std::result::Result<_, String> {
             let t = video::Temp::with(&bytes, "mp4")?;
             let probe = video::probe(&t.0)?;
             video::playable(&t.0, &probe, true)
@@ -323,7 +324,7 @@ async fn compress_still(db: &PgPool, storage: &Stores, id: Uuid, force: bool) ->
         && settings::get(db, row.household_id).await?.video_conversion
     {
         let bytes = e.bytes.clone();
-        let mp4 = tokio::task::spawn_blocking(move || -> std::result::Result<_, String> {
+        let mp4 = homy_jobs::blocking(move || -> std::result::Result<_, String> {
             let t = video::Temp::with(&bytes, "mp4")?;
             let probe = video::probe(&t.0)?;
             video::playable(&t.0, &probe, true)
@@ -417,7 +418,7 @@ async fn encode(
         .map(|(_, e)| e.to_ascii_lowercase())
         .unwrap_or_else(|| "mp4".into());
     let c = c.clone();
-    tokio::task::spawn_blocking(move || {
+    homy_jobs::blocking(move || {
         if kind == "video" {
             compress::video(&bytes, &ext, &c)
         } else {
@@ -455,19 +456,35 @@ pub async fn start_library(db: &PgPool, household_id: Uuid) -> Result<()> {
     if !queued {
         homy_jobs::enqueue(
             db,
-            homy_jobs::NewJob::new(LIBRARY_JOB, json!({})).household(household_id),
+            homy_jobs::NewJob::new(LIBRARY_JOB, json!({}))
+                .household(household_id)
+                .requested(),
         )
         .await?;
     }
     Ok(())
 }
 
-/// Compress the next photos of the library; queue the rest. Returns how many were done. A photo
-/// that fails is marked and skipped, so the library always moves on.
-pub async fn library_batch(db: &PgPool, storage: &Stores, household_id: Uuid) -> Result<usize> {
+/// Compress the next photos of the library; the job goes on with the rest at its next turn. A
+/// photo that fails is marked and skipped, so the library always moves on.
+pub async fn library_batch(
+    db: &PgPool,
+    storage: &Stores,
+    household_id: Uuid,
+) -> Result<homy_jobs::Outcome> {
     if settings::get(db, household_id).await?.compression.mode != StorageMode::Compressed {
-        return Ok(0);
+        return Ok(homy_jobs::Outcome::Done);
     }
+    let job = homy_jobs::current();
+    let left: i64 = sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM photos p WHERE p.household_id = $1 AND {}",
+        waiting_sql()
+    ))
+    .bind(household_id)
+    .bind(video::available())
+    .fetch_one(db)
+    .await?;
+    job.left(left);
     let ids: Vec<Uuid> = sqlx::query_scalar(&format!(
         "SELECT p.id FROM photos p WHERE p.household_id = $1 AND {}
          ORDER BY p.created_at LIMIT $3",
@@ -479,18 +496,19 @@ pub async fn library_batch(db: &PgPool, storage: &Stores, household_id: Uuid) ->
     .fetch_all(db)
     .await?;
     for &id in &ids {
+        if job.should_stop() {
+            return Ok(homy_jobs::Outcome::Again(json!({})));
+        }
         if let Err(e) = compress(db, storage, id).await {
             tracing::warn!(photo = %id, "compression failed: {e}");
         }
+        job.step(1);
     }
-    if ids.len() as i64 == BATCH {
-        homy_jobs::enqueue(
-            db,
-            homy_jobs::NewJob::new(LIBRARY_JOB, json!({})).household(household_id),
-        )
-        .await?;
-    }
-    Ok(ids.len())
+    Ok(if ids.len() as i64 == BATCH {
+        homy_jobs::Outcome::Again(json!({}))
+    } else {
+        homy_jobs::Outcome::Done
+    })
 }
 
 /// Where compression stands in the household.

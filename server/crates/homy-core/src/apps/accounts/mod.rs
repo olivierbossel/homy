@@ -1348,6 +1348,15 @@ pub async fn categorize(
         names("income")
     );
 
+    let job = homy_jobs::current();
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM transactions
+         WHERE household_id = $1 AND category_id IS NULL AND transfer_id IS NULL",
+    )
+    .bind(household_id)
+    .fetch_one(db)
+    .await?;
+    let left = left.min(AI_MAX_BATCHES as i64 * AI_BATCH);
     let mut attempted: Vec<Uuid> = Vec::new();
     let mut done = 0;
     for _ in 0..AI_MAX_BATCHES {
@@ -1362,6 +1371,7 @@ pub async fn categorize(
         .bind(AI_BATCH)
         .fetch_all(db)
         .await?;
+        job.set(attempted.len() as i64, left);
         if rows.is_empty() {
             break;
         }

@@ -1,18 +1,26 @@
 //! Durable background jobs on Postgres (`FOR UPDATE SKIP LOCKED`).
 
+mod ctx;
+
+pub use ctx::{JobCtx, blocking, current, killed};
+
 use async_trait::async_trait;
+use ctx::CURRENT;
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 /// Postgres channel used to wake workers when a job is enqueued.
 pub const CHANNEL: &str = "homy_jobs";
-/// How long a running job may stay locked before another worker can reclaim it.
-pub const DEFAULT_LEASE: Duration = Duration::from_secs(600);
+/// How long a running job may go without a heartbeat before another worker takes it over.
+pub const DEFAULT_LEASE: Duration = Duration::from_secs(60);
+/// How often a running job renews its lock, saves its progress and learns it must stop.
+pub const HEARTBEAT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, FromRow)]
 pub struct Job {
@@ -23,7 +31,14 @@ pub struct Job {
     /// Attempts so far, including the current one.
     pub attempts: i32,
     pub max_attempts: i32,
+    /// This run of the job: only its holder can finish it.
+    pub claim_id: Option<Uuid>,
+    /// Items done in earlier turns of a job that runs in batches.
+    pub progress_done: i64,
+    pub progress_total: Option<i64>,
 }
+
+const JOB: &str = "id, household_id, kind, payload, attempts, max_attempts, claim_id, progress_done, progress_total";
 
 #[derive(Debug, Clone)]
 pub struct NewJob {
@@ -32,6 +47,7 @@ pub struct NewJob {
     pub payload: Value,
     pub max_attempts: i32,
     pub delay: Duration,
+    pub requested: bool,
 }
 
 impl NewJob {
@@ -42,6 +58,7 @@ impl NewJob {
             payload,
             max_attempts: 5,
             delay: Duration::ZERO,
+            requested: false,
         }
     }
 
@@ -59,98 +76,230 @@ impl NewJob {
         self.delay = d;
         self
     }
+
+    /// A member asked for exactly this: it runs even when the household turned its kind off.
+    pub fn requested(mut self) -> Self {
+        self.requested = true;
+        self
+    }
 }
 
-/// Insert a job and wake the workers. Works inside a transaction too.
-pub async fn enqueue<'e, E>(db: E, job: NewJob) -> sqlx::Result<Uuid>
+/// Insert a job and wake the workers. Works inside a transaction too. `None` when the household
+/// turned this kind of job off: nothing is queued.
+pub async fn enqueue<'e, E>(db: E, job: NewJob) -> sqlx::Result<Option<Uuid>>
 where
     E: sqlx::PgExecutor<'e>,
 {
-    let id = Uuid::now_v7();
-    sqlx::query(
+    let id: Option<(Uuid, String)> = sqlx::query_as(
         "WITH j AS (
             INSERT INTO jobs (id, household_id, kind, payload, max_attempts, run_at)
-            VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))
+            SELECT $1, $2, $3, $4, $5, now() + make_interval(secs => $6)
+            WHERE $8 OR NOT EXISTS (
+                SELECT 1 FROM job_kind_settings k
+                WHERE k.household_id = $2 AND k.kind = $3 AND k.disabled_at IS NOT NULL)
             RETURNING id
          )
-         SELECT pg_notify($7, id::text) FROM j",
+         SELECT id, pg_notify($7, id::text)::text FROM j",
     )
-    .bind(id)
+    .bind(Uuid::now_v7())
     .bind(job.household_id)
     .bind(&job.kind)
     .bind(&job.payload)
     .bind(job.max_attempts)
     .bind(job.delay.as_secs_f64())
     .bind(CHANNEL)
-    .execute(db)
+    .bind(job.requested)
+    .fetch_optional(db)
     .await?;
-    Ok(id)
+    Ok(id.map(|(id, _)| id))
 }
 
-/// Claim the next due job (or one whose lease expired). Jobs of a paused household wait.
+/// Wake the workers: something that waited may run now.
+pub async fn wake(db: &PgPool) -> sqlx::Result<()> {
+    sqlx::query("SELECT pg_notify($1, '')")
+        .bind(CHANNEL)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Whether the household `j` belongs to paused everything, or this kind of job.
+const HELD: &str = "(EXISTS (SELECT 1 FROM households h
+                            WHERE h.id = j.household_id AND h.jobs_paused_at IS NOT NULL)
+                  OR EXISTS (SELECT 1 FROM job_kind_settings k
+                            WHERE k.household_id = j.household_id AND k.kind = j.kind
+                              AND k.paused_at IS NOT NULL))";
+
+/// Claim the next due job (or one whose worker is gone). Paused jobs, and jobs of a kind or a
+/// household that is paused, wait.
 pub async fn claim(db: &PgPool, lease: Duration) -> sqlx::Result<Option<Job>> {
     // Running jobs that crashed on their last attempt are given up on.
     sqlx::query(
-        "UPDATE jobs SET status = 'failed', locked_at = NULL,
+        "UPDATE jobs SET status = 'failed', locked_at = NULL, finished_at = now(),
                 last_error = coalesce(last_error, 'lease expired')
          WHERE status = 'running' AND attempts >= max_attempts
+           AND stop_requested IS DISTINCT FROM 'cancel'
            AND locked_at < now() - make_interval(secs => $1)",
     )
     .bind(lease.as_secs_f64())
     .execute(db)
     .await?;
-    sqlx::query_as::<_, Job>(
-        "UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1
+    sqlx::query_as::<_, Job>(&format!(
+        "UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1,
+                claim_id = gen_random_uuid(), started_at = coalesce(started_at, now())
          WHERE id = (
-            SELECT id FROM jobs
+            SELECT id FROM jobs j
             WHERE ((status = 'queued' AND run_at <= now())
-                   OR (status = 'running' AND locked_at < now() - make_interval(secs => $1)))
-              AND (household_id IS NULL OR household_id NOT IN (
-                    SELECT id FROM households WHERE jobs_paused_at IS NOT NULL))
+                   OR (status = 'running' AND locked_at < now() - make_interval(secs => $1)
+                       AND stop_requested IS DISTINCT FROM 'cancel'))
+              AND paused_at IS NULL AND NOT {HELD}
             ORDER BY run_at
             LIMIT 1
             FOR UPDATE SKIP LOCKED
          )
-         RETURNING id, household_id, kind, payload, attempts, max_attempts",
-    )
+         RETURNING {JOB}"
+    ))
     .bind(lease.as_secs_f64())
     .fetch_optional(db)
     .await
 }
 
-pub async fn complete(db: &PgPool, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query(
-        "UPDATE jobs SET status = 'done', locked_at = NULL, last_error = NULL WHERE id = $1",
-    )
-    .bind(id)
-    .execute(db)
-    .await?;
-    Ok(())
+/// Running jobs asked to stop whose worker is gone: stopped now, and returned.
+async fn cancel_stale(db: &PgPool, lease: Duration) -> sqlx::Result<Vec<Job>> {
+    sqlx::query_as(&format!(
+        "UPDATE jobs SET status = 'cancelled', locked_at = NULL, finished_at = now(),
+                stop_requested = NULL, last_error = NULL
+         WHERE status = 'running' AND stop_requested = 'cancel'
+           AND locked_at < now() - make_interval(secs => $1)
+         RETURNING {JOB}"
+    ))
+    .bind(lease.as_secs_f64())
+    .fetch_all(db)
+    .await
 }
 
-/// Queue a failed job again, from its first attempt. Returns whether it was failed.
+/// What a running job learns from its heartbeat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Beat {
+    GoOn,
+    /// Stop after the item at hand and wait.
+    Pause,
+    /// Stop now, for good.
+    Cancel,
+    /// Another worker has it, or it is gone.
+    Lost,
+}
+
+async fn beat(db: &PgPool, job: &Job, ctx: &JobCtx, worked: Duration) -> sqlx::Result<Beat> {
+    let (done, total) = ctx.progress();
+    let row: Option<(Option<String>, bool)> = sqlx::query_as(&format!(
+        "UPDATE jobs j SET locked_at = now(), progress_done = $3, progress_total = $4,
+                active_ms = active_ms + $5
+         WHERE id = $1 AND claim_id = $2 AND status = 'running'
+         RETURNING stop_requested, {HELD}"
+    ))
+    .bind(job.id)
+    .bind(job.claim_id)
+    .bind(done)
+    .bind(total)
+    .bind(worked.as_millis() as i64)
+    .fetch_optional(db)
+    .await?;
+    Ok(match row {
+        None => Beat::Lost,
+        Some((Some(s), _)) if s == "cancel" => Beat::Cancel,
+        Some((Some(_), _)) | Some((None, true)) => Beat::Pause,
+        Some((None, false)) => Beat::GoOn,
+    })
+}
+
+/// How a run of a job ended.
+enum End<'a> {
+    Done,
+    Cancelled,
+    /// Back in the queue with this payload, its progress kept.
+    Again(&'a Value),
+    Failed(&'a str, Duration),
+}
+
+/// Record how a run ended, unless the job was taken over. Returns the job's new status.
+async fn finish(
+    db: &PgPool,
+    job: &Job,
+    ctx: &JobCtx,
+    worked: Duration,
+    end: End<'_>,
+) -> sqlx::Result<Option<String>> {
+    let (done, total) = ctx.progress();
+    let (status, error, payload, wait) = match end {
+        End::Done => ("done", None, None, Duration::ZERO),
+        End::Cancelled => ("cancelled", None, None, Duration::ZERO),
+        End::Again(p) => ("again", None, Some(p), Duration::ZERO),
+        End::Failed(e, _) if job.attempts >= job.max_attempts => {
+            ("failed", Some(e), None, Duration::ZERO)
+        }
+        End::Failed(e, first) => ("retry", Some(e), None, backoff_from(first, job.attempts)),
+    };
+    // A job asked to stop doesn't go back in the queue, and one that goes on isn't doubled when
+    // the same work was queued meanwhile.
+    sqlx::query_scalar(
+        "WITH n AS (
+            SELECT CASE
+                WHEN $3 IN ('again', 'retry', 'failed') AND j.stop_requested = 'cancel'
+                    THEN 'cancelled'
+                WHEN $3 = 'again' AND EXISTS (
+                    SELECT 1 FROM jobs o WHERE o.kind = j.kind AND o.status = 'queued'
+                      AND o.household_id IS NOT DISTINCT FROM j.household_id AND o.payload = $5)
+                    THEN 'done'
+                WHEN $3 IN ('again', 'retry') THEN 'queued'
+                ELSE $3 END AS status
+            FROM jobs j WHERE id = $1 FOR UPDATE)
+         UPDATE jobs j SET status = n.status, locked_at = NULL, last_error = $4,
+                payload = coalesce($5, j.payload),
+                attempts = CASE WHEN $3 = 'again' THEN 0 ELSE j.attempts END,
+                run_at = CASE WHEN n.status = 'queued'
+                              THEN now() + make_interval(secs => $6) ELSE j.run_at END,
+                paused_at = CASE WHEN n.status = 'queued' AND j.stop_requested = 'pause'
+                                 THEN now() END,
+                stop_requested = NULL,
+                finished_at = CASE WHEN n.status <> 'queued' THEN now() END,
+                progress_done = $7, progress_total = $8, active_ms = active_ms + $9
+         FROM n WHERE j.id = $1 AND j.claim_id = $2 AND j.status = 'running'
+         RETURNING j.status",
+    )
+    .bind(job.id)
+    .bind(job.claim_id)
+    .bind(status)
+    .bind(error)
+    .bind(payload)
+    .bind(wait.as_secs_f64())
+    .bind(done)
+    .bind(total)
+    .bind(worked.as_millis() as i64)
+    .fetch_optional(db)
+    .await
+}
+
+/// Queue a failed or stopped job again, from its first attempt. Returns whether it was one.
 pub async fn retry(db: &PgPool, household_id: Uuid, id: Uuid) -> sqlx::Result<bool> {
     let r = sqlx::query(
         "UPDATE jobs SET status = 'queued', attempts = 0, run_at = now(), locked_at = NULL,
-                dismissed_at = NULL
-         WHERE id = $1 AND household_id = $2 AND status = 'failed'",
+                dismissed_at = NULL, started_at = NULL, finished_at = NULL, active_ms = 0,
+                progress_done = 0, progress_total = NULL, last_error = NULL
+         WHERE id = $1 AND household_id = $2 AND status IN ('failed', 'cancelled')",
     )
     .bind(id)
     .bind(household_id)
     .execute(db)
     .await?;
     if r.rows_affected() > 0 {
-        sqlx::query("SELECT pg_notify($1, $2)")
-            .bind(CHANNEL)
-            .bind(id.to_string())
-            .execute(db)
-            .await?;
+        wake(db).await?;
     }
     Ok(r.rows_affected() > 0)
 }
 
-/// Forget finished jobs after `done_after` and dismissed failures after `dismissed_after`.
-/// Returns how many were deleted.
+/// Forget finished and stopped jobs after `done_after` and dismissed failures after
+/// `dismissed_after`. Returns how many were deleted.
 pub async fn cleanup(
     db: &PgPool,
     done_after: Duration,
@@ -158,7 +307,8 @@ pub async fn cleanup(
 ) -> sqlx::Result<u64> {
     let r = sqlx::query(
         "DELETE FROM jobs
-         WHERE (status = 'done' AND updated_at < now() - make_interval(secs => $1))
+         WHERE (status IN ('done', 'cancelled')
+                AND updated_at < now() - make_interval(secs => $1))
             OR (status = 'failed' AND dismissed_at < now() - make_interval(secs => $2))",
     )
     .bind(done_after.as_secs_f64())
@@ -182,49 +332,50 @@ pub fn backoff_from(first: Duration, attempts: i32) -> Duration {
     Duration::from_secs((first.as_secs().max(1) << exp).min(3600))
 }
 
-/// Record a failure: re-queue with backoff, or mark failed when attempts are exhausted.
-pub async fn fail(db: &PgPool, job: &Job, error: &str) -> sqlx::Result<()> {
-    fail_with(db, job, error, DEFAULT_RETRY).await
+/// What a handler gives back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    Done,
+    /// This turn is over and work is left: the same job goes to the back of the queue with this
+    /// payload, so that others get their turn and members see one job for all of it.
+    Again(Value),
 }
 
-/// [`fail`], with `first` as the wait before the first retry.
-pub async fn fail_with(db: &PgPool, job: &Job, error: &str, first: Duration) -> sqlx::Result<()> {
-    if job.attempts >= job.max_attempts {
-        sqlx::query(
-            "UPDATE jobs SET status = 'failed', locked_at = NULL, last_error = $2 WHERE id = $1",
-        )
-        .bind(job.id)
-        .bind(error)
-        .execute(db)
-        .await?;
-    } else {
-        sqlx::query(
-            "UPDATE jobs SET status = 'queued', locked_at = NULL, last_error = $2,
-                    run_at = now() + make_interval(secs => $3)
-             WHERE id = $1",
-        )
-        .bind(job.id)
-        .bind(error)
-        .bind(backoff_from(first, job.attempts).as_secs_f64())
-        .execute(db)
-        .await?;
+impl From<()> for Outcome {
+    fn from((): ()) -> Self {
+        Outcome::Done
     }
-    Ok(())
 }
 
 #[async_trait]
 pub trait Handler: Send + Sync {
-    async fn run(&self, job: &Job) -> Result<(), String>;
+    async fn run(&self, job: &Job) -> Result<Outcome, String>;
 }
 
 #[async_trait]
-impl<F, Fut> Handler for F
+impl<F, Fut, O> Handler for F
 where
     F: Fn(Job) -> Fut + Send + Sync,
-    Fut: std::future::Future<Output = Result<(), String>> + Send,
+    Fut: std::future::Future<Output = Result<O, String>> + Send,
+    O: Into<Outcome>,
 {
-    async fn run(&self, job: &Job) -> Result<(), String> {
-        (self)(job.clone()).await
+    async fn run(&self, job: &Job) -> Result<Outcome, String> {
+        (self)(job.clone()).await.map(Into::into)
+    }
+}
+
+/// Told of each job stopped while it ran, to put what it worked on in a state that isn't
+/// "being processed".
+#[async_trait]
+pub trait OnStopped: Send + Sync {
+    async fn stopped(&self, job: &Job);
+}
+
+struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -233,14 +384,18 @@ where
 pub struct Worker {
     db: PgPool,
     handlers: Arc<HashMap<String, Arc<dyn Handler>>>,
+    stopped: Option<Arc<dyn OnStopped>>,
     lease: Duration,
+    heartbeat: Duration,
     retry: Duration,
 }
 
 pub struct WorkerBuilder {
     db: PgPool,
     handlers: HashMap<String, Arc<dyn Handler>>,
+    stopped: Option<Arc<dyn OnStopped>>,
     lease: Duration,
+    heartbeat: Duration,
     retry: Duration,
 }
 
@@ -249,32 +404,103 @@ impl Worker {
         WorkerBuilder {
             db,
             handlers: HashMap::new(),
+            stopped: None,
             lease: DEFAULT_LEASE,
+            heartbeat: HEARTBEAT,
             retry: DEFAULT_RETRY,
         }
     }
 
+    /// The kinds this worker runs.
+    pub fn kinds(&self) -> impl Iterator<Item = &str> {
+        self.handlers.keys().map(String::as_str)
+    }
+
     /// Claim and run one job. Returns `false` when nothing was due.
     pub async fn run_once(&self) -> sqlx::Result<bool> {
-        let Some(job) = claim(&self.db, self.lease).await? else {
+        let Some(job) = self.next().await? else {
             return Ok(false);
         };
         self.execute(job).await?;
         Ok(true)
     }
 
+    async fn next(&self) -> sqlx::Result<Option<Job>> {
+        for job in cancel_stale(&self.db, self.lease).await? {
+            self.tell_stopped(&job).await;
+        }
+        claim(&self.db, self.lease).await
+    }
+
+    async fn tell_stopped(&self, job: &Job) {
+        tracing::info!(job = %job.id, kind = %job.kind, "job stopped");
+        if let Some(hook) = &self.stopped {
+            hook.stopped(job).await;
+        }
+    }
+
     async fn execute(&self, job: Job) -> sqlx::Result<()> {
-        let result = match self.handlers.get(&job.kind) {
-            Some(h) => h.run(&job).await,
+        let ctx = JobCtx::of(&job);
+        let mut worked = Instant::now();
+        let result = match self.handlers.get(&job.kind).cloned() {
             None => Err(format!("no handler for job kind {}", job.kind)),
+            Some(handler) => {
+                let (j, c) = (job.clone(), ctx.clone());
+                // Its own task, so that a job that keeps a thread busy still gets its heartbeats.
+                let mut task = AbortOnDrop(tokio::spawn(
+                    CURRENT.scope(c, async move { handler.run(&j).await }),
+                ));
+                let mut tick = tokio::time::interval(self.heartbeat);
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                tick.tick().await;
+                loop {
+                    tokio::select! {
+                        r = &mut task.0 => break match r {
+                            Ok(r) => r,
+                            Err(e) if e.is_cancelled() => {
+                                let end = End::Cancelled;
+                                if finish(&self.db, &job, &ctx, worked.elapsed(), end).await?.is_some() {
+                                    self.tell_stopped(&job).await;
+                                }
+                                return Ok(());
+                            }
+                            Err(e) => Err(format!("the job crashed: {e}")),
+                        },
+                        _ = tick.tick() => {
+                            match beat(&self.db, &job, &ctx, worked.elapsed()).await {
+                                Ok(b) => {
+                                    worked = Instant::now();
+                                    match b {
+                                        Beat::GoOn => ctx.0.pause.store(false, Ordering::Relaxed),
+                                        Beat::Pause => ctx.0.pause.store(true, Ordering::Relaxed),
+                                        // First the task, so that it doesn't see its programs
+                                        // being killed as a failure to record.
+                                        Beat::Cancel | Beat::Lost => {
+                                            task.0.abort();
+                                            ctx.0.kill.store(true, Ordering::Relaxed);
+                                        }
+                                    }
+                                }
+                                Err(e) => tracing::warn!(job = %job.id, "job heartbeat: {e}"),
+                            }
+                        }
+                    }
+                }
+            }
         };
-        match result {
-            Ok(()) => complete(&self.db, job.id).await,
+        let end = match &result {
+            Ok(Outcome::Done) => End::Done,
+            Ok(Outcome::Again(payload)) => End::Again(payload),
             Err(e) => {
                 tracing::warn!(job = %job.id, kind = %job.kind, attempt = job.attempts, "job failed: {e}");
-                fail_with(&self.db, &job, &e, self.retry).await
+                End::Failed(e, self.retry)
             }
+        };
+        let status = finish(&self.db, &job, &ctx, worked.elapsed(), end).await?;
+        if status.as_deref() == Some("cancelled") {
+            self.tell_stopped(&job).await;
         }
+        Ok(())
     }
 
     /// Run forever: poll every `poll`, wake on `pg_notify`, at most `concurrency` jobs at once.
@@ -304,7 +530,7 @@ impl Worker {
                     let Ok(permit) = permits.clone().try_acquire_owned() else {
                         break;
                     };
-                    match claim(&self.db, self.lease).await {
+                    match self.next().await {
                         Ok(Some(job)) => {
                             let w = self.clone();
                             tokio::spawn(async move {
@@ -342,6 +568,18 @@ impl WorkerBuilder {
         self
     }
 
+    /// Told of each job that was stopped while it ran.
+    pub fn on_stopped(mut self, hook: impl OnStopped + 'static) -> Self {
+        self.stopped = Some(Arc::new(hook));
+        self
+    }
+
+    /// How often running jobs renew their lock; well under the lease.
+    pub fn heartbeat(mut self, every: Duration) -> Self {
+        self.heartbeat = every;
+        self
+    }
+
     pub fn lease(mut self, lease: Duration) -> Self {
         self.lease = lease;
         self
@@ -357,7 +595,9 @@ impl WorkerBuilder {
         Worker {
             db: self.db,
             handlers: Arc::new(self.handlers),
+            stopped: self.stopped,
             lease: self.lease,
+            heartbeat: self.heartbeat,
             retry: self.retry,
         }
     }

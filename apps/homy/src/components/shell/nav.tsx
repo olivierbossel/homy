@@ -1,14 +1,6 @@
-import {
-  useActivityBadge,
-  useCurrentHousehold,
-  useIsGuest,
-  useLogout,
-  useMe,
-  useSwitchHousehold,
-} from "@homy/core";
+import { useCurrentHousehold, useIsGuest, useLogout, useMe, useSwitchHousehold } from "@homy/core";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
-  AlertCircle,
   Camera,
   Check,
   ChevronsUpDown,
@@ -40,6 +32,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { type ModuleDef, tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
 import { useSendFiles } from "@/lib/send-files";
+import { JobsLink, useJobsState } from "./jobs-indicator";
 
 export function initials(name: string) {
   return name
@@ -55,32 +48,6 @@ const ITEM_GAP = 2;
 
 const itemClass =
   "relative z-10 flex h-10 shrink-0 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] text-muted-foreground transition-colors duration-200 hover:text-foreground";
-
-/** Failed background jobs, for the owner and admins; 0 for everyone else. */
-function useFailedJobs() {
-  const role = useCurrentHousehold()?.role;
-  const manager = role === "owner" || role === "admin";
-  const failed = useActivityBadge(manager).data ?? 0;
-  return manager ? failed : 0;
-}
-
-/** A link to Settings → Activity while background jobs have failed. */
-function ActivityAlert({ onClick }: { onClick?: () => void }) {
-  const { t } = useTranslation();
-  const failed = useFailedJobs();
-  if (failed === 0) return null;
-  return (
-    <Link
-      to="/household/$section"
-      params={{ section: "activity" }}
-      onClick={onClick}
-      className="mb-2 flex h-10 items-center gap-2.5 rounded-full bg-destructive/10 px-3.5 text-sm text-destructive transition-colors hover:bg-destructive/15"
-    >
-      <AlertCircle className="size-4 shrink-0" />
-      <span className="truncate">{t("activity.alert", { count: failed })}</span>
-    </Link>
-  );
-}
 
 /** Index in `modules` of the module matching the current path, or -1. */
 function useActiveModule(modules: ModuleDef[]) {
@@ -132,7 +99,7 @@ export function NavPanel() {
           </Link>
         ))}
       </nav>
-      <ActivityAlert />
+      <JobsLink />
       <HouseholdSettingsLink />
       <UserMenu />
     </aside>
@@ -297,7 +264,7 @@ export function Dock() {
   const { t } = useTranslation();
   const ask = useAssistant((s) => s.ask);
   const [more, setMore] = useState(false);
-  const failedJobs = useFailedJobs();
+  const failedJobs = useJobsState()?.failed ?? 0;
   const modules = useModules();
   const apps = useApps();
   const core = useCoreModules();
@@ -347,7 +314,7 @@ export function Dock() {
           className={`${dockItem} ${active >= 0 && !activeInDock ? "bg-primary text-primary-foreground" : ""}`}
           aria-label={
             failedJobs > 0
-              ? `${t("nav.more")} · ${t("activity.alert", { count: failedJobs })}`
+              ? `${t("nav.more")} · ${t("jobs.failed", { count: failedJobs })}`
               : t("nav.more")
           }
         >
@@ -387,7 +354,7 @@ export function Dock() {
                 </Link>
               ))}
             </div>
-            <ActivityAlert onClick={() => setMore(false)} />
+            <JobsLink onClick={() => setMore(false)} />
             <div className="grid grid-cols-2 gap-3">
               <Link
                 to="/household"

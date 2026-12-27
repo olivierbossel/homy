@@ -274,7 +274,7 @@ fn with_ffmpeg(img: &DynamicImage, c: &Compression, ext: &str) -> Result<Vec<u8>
         cmd.args(["-pix_fmt", "yuv420p", "-frames:v", "1"]);
     }
     cmd.arg(&out.0);
-    run(&mut cmd)?;
+    crate::video::run(&mut cmd)?;
     std::fs::read(&out.0).map_err(|e| e.to_string())
 }
 
@@ -325,7 +325,7 @@ pub fn video(bytes: &[u8], ext: &str, c: &Compression) -> Result<Option<Encoded>
     cmd.args(["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", &audio])
         .args(["-movflags", "+faststart+use_metadata_tags", "-f", "mp4"])
         .arg(&out.0);
-    run(&mut cmd)?;
+    crate::video::run(&mut cmd)?;
     let encoded = std::fs::read(&out.0).map_err(|e| e.to_string())?;
     if encoded.len() >= bytes.len() {
         return Ok(None);
@@ -338,18 +338,6 @@ pub fn video(bytes: &[u8], ext: &str, c: &Compression) -> Result<Option<Encoded>
         width: probe.width,
         height: probe.height,
     }))
-}
-
-fn run(cmd: &mut Command) -> Result<(), String> {
-    let out = cmd
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("can't run ffmpeg: {e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(err.lines().last().unwrap_or("ffmpeg failed").to_string());
-    }
-    Ok(())
 }
 
 #[cfg(test)]

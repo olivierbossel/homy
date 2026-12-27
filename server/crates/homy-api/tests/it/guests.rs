@@ -123,6 +123,8 @@ async fn guests_get_calendar_and_lists_until_their_last_day(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 200);
+    let r = send(&app, "GET", "/api/activity/badge", Some(&guest), None).await;
+    assert_eq!(r.status, 403, "guests don't follow background work");
     let r = send(&app, "GET", "/api/invoices", Some(&guest), None).await;
     assert_eq!(r.status, 404);
 

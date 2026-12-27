@@ -8,6 +8,7 @@ use crate::new_id;
 use crate::spaces::{self, Viewer};
 use chrono::{DateTime, Utc};
 use homy_ai::AiProvider;
+use homy_jobs::Outcome;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{FromRow, PgPool};
@@ -318,16 +319,19 @@ struct Next {
     household_id: Uuid,
     lang: String,
     done: i32,
+    total: i32,
     part: Option<String>,
     requested_by: Option<Uuid>,
 }
 
-/// Translate the parts that are left, for a while; then queue the rest. `Err` is worth a retry.
-pub async fn run(db: &PgPool, defaults: &AiDefaults, models: &Models, id: Uuid) -> Result<()> {
+/// Translate the parts that are left, for a while; the job goes on with the rest at its next
+/// turn. `Err` is worth a retry.
+pub async fn run(db: &PgPool, defaults: &AiDefaults, models: &Models, id: Uuid) -> Result<Outcome> {
     let start = Instant::now();
+    let job = homy_jobs::current();
     loop {
         let row: Option<Next> = sqlx::query_as(
-            "SELECT household_id, lang, cardinality(done) AS done,
+            "SELECT household_id, lang, cardinality(done) AS done, cardinality(parts) AS total,
                     parts[cardinality(done) + 1] AS part, requested_by
              FROM document_translations WHERE id = $1 AND status = 'pending'",
         )
@@ -339,12 +343,14 @@ pub async fn run(db: &PgPool, defaults: &AiDefaults, models: &Models, id: Uuid) 
             household_id,
             lang,
             done,
+            total,
             part,
             requested_by,
         }) = row
         else {
-            return Ok(());
+            return Ok(Outcome::Done);
         };
+        job.set(done.into(), total.into());
         let Some(part) = part else {
             sqlx::query(
                 "UPDATE document_translations SET status = 'ready', updated_at = now()
@@ -353,15 +359,15 @@ pub async fn run(db: &PgPool, defaults: &AiDefaults, models: &Models, id: Uuid) 
             .bind(id)
             .execute(db)
             .await?;
-            return Ok(());
+            return Ok(Outcome::Done);
         };
-        if start.elapsed() > TURN {
-            return enqueue(db, household_id, id).await;
+        if start.elapsed() > TURN || job.should_stop() {
+            return Ok(Outcome::Again(json!({ "translation_id": id })));
         }
         let text = if part.chars().any(char::is_alphabetic) {
             // Turned off since: trying again would change nothing.
             let Some(p) = translator(db, defaults, models, household_id).await? else {
-                return mark_failed(db, id).await;
+                return mark_failed(db, id).await.map(Outcome::from);
             };
             let (_, name) = language(&lang)?;
             let (text, usage) = translate_part(p.as_ref(), name, &part).await?;

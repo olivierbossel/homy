@@ -63,6 +63,21 @@ pub async fn run(db: &PgPool, storage: &Stores, id: Uuid) -> Result<()> {
     Ok(())
 }
 
+/// The job was stopped: what it had written goes.
+pub(crate) async fn stopped(db: &PgPool, storage: &Stores, id: Uuid) -> Result<()> {
+    let path = export_path(storage, id);
+    super::remove(path.with_extension("part")).await?;
+    super::remove(path).await?;
+    sqlx::query(
+        "UPDATE data_exports SET status = 'failed', error = 'Stopped', finished_at = now()
+         WHERE id = $1 AND status IN ('queued', 'running')",
+    )
+    .bind(id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 async fn build(
     db: &PgPool,
     storage: &Stores,
@@ -141,7 +156,10 @@ async fn build(
     let mut files_bytes = 0i64;
     let mut written: HashSet<String> = HashSet::new();
     let mut kept = Vec::with_capacity(files.len());
-    for f in files {
+    let job = homy_jobs::current();
+    let total = files.len() as i64;
+    for (i, f) in files.into_iter().enumerate() {
+        job.set(i as i64, total);
         let (Some(id), Some(sha)) = (uuid_of(&f, "id"), f["sha256"].as_str()) else {
             continue;
         };

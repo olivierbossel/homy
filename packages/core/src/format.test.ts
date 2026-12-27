@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysUntil, formatMoney, isoDay, parseMoney, toDate } from "./format";
+import { daysUntil, formatMoney, formatTimeSpan, isoDay, parseMoney, toDate } from "./format";
 
 describe("money", () => {
   it("formats minor units", () => {
@@ -28,5 +28,17 @@ describe("calendar days", () => {
     const d = toDate("2026-12-31");
     expect([d.getFullYear(), d.getMonth(), d.getDate()]).toEqual([2026, 11, 31]);
     expect(isoDay(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("formatTimeSpan", () => {
+  it("keeps the two largest units", () => {
+    expect(formatTimeSpan(0.4, "en")).toBe("0 sec");
+    expect(formatTimeSpan(45, "en")).toBe("45 sec");
+    expect(formatTimeSpan(59.6, "en")).toBe("1 min");
+    expect(formatTimeSpan(720, "en")).toBe("12 min");
+    expect(formatTimeSpan(3599, "en")).toBe("1 hr");
+    expect(formatTimeSpan(4800, "en")).toBe("1 hr 20 min");
+    expect(formatTimeSpan(90_000, "en")).toBe("1 day 1 hr");
   });
 });

@@ -26,7 +26,6 @@ describe("settingsSections", () => {
       "ai",
       "categories",
       "storage",
-      "activity",
       "documents",
       "calendar",
       "photos",

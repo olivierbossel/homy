@@ -8,7 +8,6 @@ import {
   usePhoneBackupAvailable,
 } from "@homy/core";
 import {
-  Activity,
   AppWindow,
   ArchiveRestore,
   BarChart3,
@@ -30,7 +29,6 @@ import {
 import { type ComponentType, useMemo } from "react";
 import { allApps, appManifests } from "@/apps";
 import { DigestSettings, PreferencesSettings, UsageSettings } from "./settings-account";
-import { ActivitySettings } from "./settings-activity";
 import { AiSettingsPanel } from "./settings-ai";
 import { AppSettings } from "./settings-apps";
 import { CategorySettings } from "./settings-categories";
@@ -76,7 +74,6 @@ export const HOUSEHOLD: Record<string, CoreSection> = {
   ai: { label: "settings.ai", icon: Bot, Component: AiSettingsPanel },
   categories: { label: "settings.categories", icon: Tags, Component: CategorySettings },
   storage: { label: "settings.storageTab", icon: HardDrive, Component: StorageSettings },
-  activity: { label: "settings.activity", icon: Activity, Component: ActivitySettings },
 };
 
 export const CORE: Record<SettingsGroup, Record<string, CoreSection>> = {

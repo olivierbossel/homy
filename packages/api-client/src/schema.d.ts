@@ -98,7 +98,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the household's background jobs are doing (owner and admins). */
+        /** What the household's background jobs are doing. */
         get: operations["get_activity"];
         put?: never;
         post?: never;
@@ -115,8 +115,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** What the sidebar shows: what runs now, and failures for the owner and admins. */
         get: operations["activity_badge"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pause a kind of work, or turn it off (owner and admins). */
+        put: operations["update_job_group"];
         post?: never;
         delete?: never;
         options?: never;
@@ -131,7 +149,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Jobs running and waiting, failures, or the last 7 days (owner and admins). */
+        /** Jobs running and waiting, failures (owner and admins), or the last 7 days. */
         get: operations["list_activity_jobs"];
         put?: never;
         post?: never;
@@ -158,6 +176,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activity/jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a job for good (owner and admins); a running one stops within seconds. Jobs that would
+         *     leave things half done answer 409.
+         */
+        post: operations["cancel_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/activity/jobs/{id}/dismiss": {
         parameters: {
             query?: never;
@@ -175,6 +213,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activity/jobs/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hold a job (owner and admins). A running one that works through many items stops after the one
+         *     at hand; another running one answers 409.
+         */
+        post: operations["pause_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activity/jobs/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Let a paused job go on where it was (owner and admins). */
+        post: operations["resume_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/activity/jobs/{id}/retry": {
         parameters: {
             query?: never;
@@ -184,7 +259,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run a failed job again from its first attempt. */
+        /** Run a failed or stopped job again from its first attempt (owner and admins). */
         post: operations["retry_job"];
         delete?: never;
         options?: never;
@@ -200,7 +275,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Pause or resume the household's background work. A job already running finishes. */
+        /** Pause or resume all of the household's background work (owner and admins). */
         put: operations["pause_jobs"];
         post?: never;
         delete?: never;
@@ -5788,21 +5863,35 @@ export interface components {
         };
         /** @description The household's background work. */
         Activity: {
-            /** @description Kinds with something to show, in the registry's order. */
-            kinds: components["schemas"]["KindSummary"][];
+            /** @description Models this server is downloading, for every household. */
+            downloads: components["schemas"]["ModelDownload"][];
+            /** @description Every kind of work of the household's apps. */
+            groups: components["schemas"]["JobGroup"][];
             /**
              * Format: date-time
-             * @description When the owner paused the household's jobs; none while they run.
+             * @description When a manager paused all of the household's jobs; none while they run.
              */
             paused_at?: string | null;
         };
-        /** @description Failures to show on the Settings badge. */
+        /** @description What the sidebar shows of the household's background work. */
         ActivityBadge: {
+            /**
+             * Format: int64
+             * @description Models this server is downloading.
+             */
+            downloads: number;
             /**
              * Format: int64
              * @description Undismissed failures; always 0 for members who don't manage the household.
              */
             failed: number;
+            job?: null | components["schemas"]["MainJob"];
+            /** @description All of the household's jobs are paused. */
+            paused: boolean;
+            /** Format: int64 */
+            running: number;
+            /** Format: int64 */
+            waiting: number;
         };
         AddItems: {
             /** @description Free text: items separated by commas, semicolons or new lines, e.g. `lait, 2 kg pommes`. */
@@ -8064,24 +8153,100 @@ export interface components {
             kind: string;
             label: string;
         };
+        /** @description What a kind of work is doing. */
+        JobGroup: {
+            app?: null | components["schemas"]["AppId"];
+            /** @description Whether it can be turned off, or only paused. */
+            can_disable: boolean;
+            /** Format: date-time */
+            disabled_at?: string | null;
+            /**
+             * Format: int64
+             * @description Finished in the last 24 hours.
+             */
+            done_today: number;
+            /**
+             * Format: int64
+             * @description Seconds until the waiting jobs are done, about; none when unknown or paused.
+             */
+            eta_seconds?: number | null;
+            /**
+             * Format: int64
+             * @description Failures not dismissed; 0 for members who don't manage the household.
+             */
+            failed: number;
+            id: string;
+            /** Format: date-time */
+            paused_at?: string | null;
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            running: number;
+        };
+        /** @description Changes to a kind of work; what is left out stays. */
+        JobGroupInput: {
+            /** @description Turned off, nothing new is queued and its jobs stop; turned on, it catches up. */
+            enabled?: boolean | null;
+            /** @description Its jobs wait while paused. */
+            paused?: boolean | null;
+        };
         /** @description A background job. */
         JobItem: {
+            /**
+             * Format: int64
+             * @description Time worked on it, in milliseconds, without the waits.
+             */
+            active_ms: number;
             /** Format: int32 */
             attempts: number;
+            /** @description Whether a manager can pause it now. */
+            can_pause: boolean;
+            /** @description Whether a manager can run it again. */
+            can_retry: boolean;
+            /** @description Whether a manager can stop it now. */
+            can_stop: boolean;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: int64
+             * @description Seconds left, about; none when unknown.
+             */
+            eta_seconds?: number | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** @description The kind of work it is part of. */
+            group: string;
             /** Format: uuid */
             id: string;
             kind: string;
             /** @description What it works on (a file name, a document's title…), when the viewer may see it. */
             label?: string | null;
+            /** @description Why it failed (owner and admins). */
             last_error?: string | null;
             /** Format: int32 */
             max_attempts: number;
+            /**
+             * Format: date-time
+             * @description Held by a manager.
+             */
+            paused_at?: string | null;
+            /** @description It works on something the viewer may not see. */
+            private: boolean;
+            /**
+             * Format: int64
+             * @description Items done, of `progress_total`.
+             */
+            progress_done: number;
+            /** Format: int64 */
+            progress_total?: number | null;
             /** Format: date-time */
             run_at: string;
-            /** @description `queued`, `running`, `done` or `failed`. */
+            /** Format: date-time */
+            started_at?: string | null;
+            /** @description `queued`, `running`, `done`, `failed` or `cancelled` (stopped by a manager). */
             status: string;
+            /** @description Asked to stop (`cancel`) or to pause (`pause`); it does within seconds. */
+            stop_requested?: string | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -8090,26 +8255,6 @@ export interface components {
          * @enum {string}
          */
         KeepExif: "all" | "no_location" | "none";
-        /** @description One kind of job in the summary. */
-        KindSummary: {
-            app?: null | components["schemas"]["AppId"];
-            /**
-             * Format: int64
-             * @description Finished in the last 24 hours.
-             */
-            done_today: number;
-            /**
-             * Format: int64
-             * @description Failures not dismissed.
-             */
-            failed: number;
-            kind: string;
-            progress?: null | components["schemas"]["Progress"];
-            /** Format: int64 */
-            queued: number;
-            /** Format: int64 */
-            running: number;
-        };
         /**
          * @description A phone number, email address or website, with its label. Clients may also send a plain
          *     string, which has no label.
@@ -8416,6 +8561,17 @@ export interface components {
             kinds: string[];
             mailboxes: components["schemas"]["Mailbox"][];
         };
+        /** @description The job the sidebar talks about. */
+        MainJob: {
+            /** Format: int64 */
+            eta_seconds?: number | null;
+            kind: string;
+            /**
+             * Format: int64
+             * @description How far it has come, when it says.
+             */
+            percent?: number | null;
+        };
         /** @description A bank transaction a receipt matches. */
         MatchedTransaction: {
             account: string;
@@ -8672,6 +8828,22 @@ export interface components {
          * @enum {string}
          */
         ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr" | "embeddings" | "voice" | "language";
+        /** @description A model this server is downloading. */
+        ModelDownload: {
+            /** Format: int64 */
+            bytes_done: number;
+            /** Format: int64 */
+            bytes_per_second?: number | null;
+            /** Format: int64 */
+            bytes_total: number;
+            /**
+             * Format: int64
+             * @description Seconds left, about; none when unknown.
+             */
+            eta_seconds?: number | null;
+            id: string;
+            name: string;
+        };
         ModelScore: {
             /**
              * Format: int32
@@ -9864,13 +10036,6 @@ export interface components {
          * @enum {string}
          */
         Profile: "adult" | "child" | "guest";
-        /** @description How far a long piece of work has come. */
-        Progress: {
-            /** Format: int64 */
-            done: number;
-            /** Format: int64 */
-            total: number;
-        };
         /** @enum {string} */
         ProviderKind: "claude" | "openai" | "ollama" | "compatible" | "off";
         ProviderSetting: {
@@ -11710,12 +11875,49 @@ export interface operations {
             };
         };
     };
+    update_job_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobGroupInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_activity_jobs: {
         parameters: {
             query?: {
-                list?: "now" | "failed" | "history";
-                /** @description Only this kind. */
-                kind?: string;
+                list?: "now" | "running" | "waiting" | "failed" | "history";
+                /** @description Only this kind of work (a group's id). */
+                group?: string;
                 /** @description History: only jobs that changed before this (the last one of the previous page). */
                 before?: string;
                 /** @description At most this many (default 50, at most 200). */
@@ -11756,6 +11958,31 @@ export interface operations {
             };
         };
     };
+    cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     dismiss_job: {
         parameters: {
             query?: never;
@@ -11774,6 +12001,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Dismissed"];
                 };
+            };
+        };
+    };
+    pause_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resume_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -198,7 +198,7 @@ pub async fn create(
     if inserted.rows_affected() == 0 {
         return Err(Error::Conflict("this folder is imported already".into()));
     }
-    queue_scan(db, ctx.household_id, id).await?;
+    queue_scan(db, ctx.household_id, id, true).await?;
     get(db, ctx.household_id, id).await
 }
 
@@ -224,7 +224,7 @@ pub async fn update(
 pub async fn rescan(db: &PgPool, ctx: &AuthContext, id: Uuid) -> Result<Import> {
     ctx.require(Role::Owner)?;
     get(db, ctx.household_id, id).await?;
-    queue_scan(db, ctx.household_id, id).await?;
+    queue_scan(db, ctx.household_id, id, true).await?;
     get(db, ctx.household_id, id).await
 }
 
@@ -300,7 +300,8 @@ async fn remove_items(db: &PgPool, stores: &Stores, file: Uuid) -> Result<()> {
     Ok(())
 }
 
-async fn queue_scan(db: &PgPool, household: Uuid, id: Uuid) -> Result<()> {
+/// `requested`: a member asked for it now, even when scans are turned off.
+async fn queue_scan(db: &PgPool, household: Uuid, id: Uuid, requested: bool) -> Result<()> {
     let queued: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = $1 AND status = 'queued'
                           AND payload->>'import_id' = $2::text)",
@@ -310,13 +311,13 @@ async fn queue_scan(db: &PgPool, household: Uuid, id: Uuid) -> Result<()> {
     .fetch_one(db)
     .await?;
     if !queued {
-        homy_jobs::enqueue(
-            db,
-            homy_jobs::NewJob::new(SCAN_JOB, json!({ "import_id": id }))
-                .household(household)
-                .max_attempts(3),
-        )
-        .await?;
+        let mut job = homy_jobs::NewJob::new(SCAN_JOB, json!({ "import_id": id }))
+            .household(household)
+            .max_attempts(3);
+        job.requested = requested;
+        if homy_jobs::enqueue(db, job).await?.is_none() {
+            return Ok(()); // turned off
+        }
     }
     sqlx::query(
         "UPDATE storage_imports SET status = 'queued' WHERE id = $1 AND status <> 'scanning'",
@@ -325,6 +326,13 @@ async fn queue_scan(db: &PgPool, household: Uuid, id: Uuid) -> Result<()> {
     .execute(db)
     .await?;
     Ok(())
+}
+
+/// The scan was stopped: what it found so far stays, the next one finds the rest.
+pub(crate) async fn stopped(db: &PgPool, id: Uuid) -> Result<()> {
+    finish(db, id, "ok", Some("the last scan was stopped"))
+        .await
+        .map(|_| ())
 }
 
 /// Queue a scan of every import not scanned for an hour.
@@ -338,7 +346,7 @@ pub async fn rescan_due(db: &PgPool) -> Result<()> {
     .fetch_all(db)
     .await?;
     for (id, household) in due {
-        queue_scan(db, household, id).await?;
+        queue_scan(db, household, id, false).await?;
     }
     Ok(())
 }
@@ -466,7 +474,9 @@ pub async fn scan(db: &PgPool, stores: &Stores, id: Uuid) -> Result<ScanResult> 
     let mut result = ScanResult::default();
     let mut folders = FolderCache::default();
     let mut seen: HashSet<&str> = HashSet::new();
-    for (key, entry, mime) in &found {
+    let job = homy_jobs::current();
+    for (i, (key, entry, mime)) in found.iter().enumerate() {
+        job.set(i as i64, found.len() as i64);
         seen.insert(key.as_str());
         let size = entry.meta.size as i64;
         match by_key.get(key.as_str()) {

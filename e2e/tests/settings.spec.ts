@@ -60,7 +60,7 @@ test("a plain member sees a minimal household page", async ({ browser }) => {
   await expect(page.getByRole("button", { name: "Leave household" })).toBeVisible();
 
   // Pages they may not see send them back to General.
-  for (const s of ["apps", "ai", "storage", "activity", "channels", "photos"]) {
+  for (const s of ["apps", "ai", "storage", "channels", "photos"]) {
     await page.goto(`/household/${s}`);
     await expect(page).toHaveURL(/\/household\/general$/);
   }
@@ -116,7 +116,7 @@ test("an admin manages the household but not its storage", async ({ browser }) =
   expect(r.status).toBe(204);
   const page = await signedIn(browser, ana);
   await page.goto("/household/general");
-  for (const s of ["Apps", "Channels", "AI", "Activity"])
+  for (const s of ["Apps", "Channels", "AI"])
     await expect(ours(page).getByRole("link", { name: s, exact: true })).toBeVisible();
   await expect(ours(page).getByRole("link", { name: "Storage" })).toHaveCount(0);
 });

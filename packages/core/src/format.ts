@@ -91,3 +91,21 @@ export function formatBytes(bytes: number, locale = "en-CH"): string {
   const digits = i === 0 || v >= 10 ? 0 : 1;
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(v)} ${units[i]}`;
 }
+
+/**
+ * A length of time in its one or two largest units: "45 sec", "12 min", "1 hr 20 min", "2 days"
+ * ("45 s", "12 min", "1 h 20 min", "2 j" in French).
+ */
+export function formatTimeSpan(seconds: number, locale = "en-CH"): string {
+  const unit = (n: number, unit: "second" | "minute" | "hour" | "day") =>
+    new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short" }).format(n);
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return unit(s, "second");
+  const min = Math.round(s / 60);
+  if (min < 60) return unit(min, "minute");
+  const [hours, rest] = [Math.floor(min / 60), min % 60];
+  if (hours < 24)
+    return rest ? `${unit(hours, "hour")} ${unit(rest, "minute")}` : unit(hours, "hour");
+  const [days, left] = [Math.floor(hours / 24), hours % 24];
+  return left ? `${unit(days, "day")} ${unit(left, "hour")}` : unit(days, "day");
+}

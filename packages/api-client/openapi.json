@@ -309,7 +309,7 @@
         "tags": [
           "activity"
         ],
-        "summary": "What the household's background jobs are doing (owner and admins).",
+        "summary": "What the household's background jobs are doing.",
         "operationId": "get_activity",
         "responses": {
           "200": {
@@ -330,6 +330,7 @@
         "tags": [
           "activity"
         ],
+        "summary": "What the sidebar shows: what runs now, and failures for the owner and admins.",
         "operationId": "activity_badge",
         "responses": {
           "200": {
@@ -345,12 +346,59 @@
         }
       }
     },
+    "/api/activity/groups/{group}": {
+      "put": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Pause a kind of work, or turn it off (owner and admins).",
+        "operationId": "update_job_group",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobGroupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/activity/jobs": {
       "get": {
         "tags": [
           "activity"
         ],
-        "summary": "Jobs running and waiting, failures, or the last 7 days (owner and admins).",
+        "summary": "Jobs running and waiting, failures (owner and admins), or the last 7 days.",
         "operationId": "list_activity_jobs",
         "parameters": [
           {
@@ -362,15 +410,17 @@
               "description": "Which jobs to list.",
               "enum": [
                 "now",
+                "running",
+                "waiting",
                 "failed",
                 "history"
               ]
             }
           },
           {
-            "name": "kind",
+            "name": "group",
             "in": "query",
-            "description": "Only this kind.",
+            "description": "Only this kind of work (a group's id).",
             "required": false,
             "schema": {
               "type": "string"
@@ -435,6 +485,34 @@
         }
       }
     },
+    "/api/activity/jobs/{id}/cancel": {
+      "post": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Stop a job for good (owner and admins); a running one stops within seconds. Jobs that would\nleave things half done answer 409.",
+        "operationId": "cancel_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/activity/jobs/{id}/dismiss": {
       "post": {
         "tags": [
@@ -467,12 +545,68 @@
         }
       }
     },
+    "/api/activity/jobs/{id}/pause": {
+      "post": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Hold a job (owner and admins). A running one that works through many items stops after the one\nat hand; another running one answers 409.",
+        "operationId": "pause_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/activity/jobs/{id}/resume": {
+      "post": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Let a paused job go on where it was (owner and admins).",
+        "operationId": "resume_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/activity/jobs/{id}/retry": {
       "post": {
         "tags": [
           "activity"
         ],
-        "summary": "Run a failed job again from its first attempt.",
+        "summary": "Run a failed or stopped job again from its first attempt (owner and admins).",
         "operationId": "retry_job",
         "parameters": [
           {
@@ -497,7 +631,7 @@
         "tags": [
           "activity"
         ],
-        "summary": "Pause or resume the household's background work. A job already running finishes.",
+        "summary": "Pause or resume all of the household's background work (owner and admins).",
         "operationId": "pause_jobs",
         "requestBody": {
           "content": {
@@ -15443,15 +15577,23 @@
         "type": "object",
         "description": "The household's background work.",
         "required": [
-          "kinds"
+          "groups",
+          "downloads"
         ],
         "properties": {
-          "kinds": {
+          "downloads": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/KindSummary"
+              "$ref": "#/components/schemas/ModelDownload"
             },
-            "description": "Kinds with something to show, in the registry's order."
+            "description": "Models this server is downloading, for every household."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobGroup"
+            },
+            "description": "Every kind of work of the household's apps."
           },
           "paused_at": {
             "type": [
@@ -15459,21 +15601,53 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the owner paused the household's jobs; none while they run."
+            "description": "When a manager paused all of the household's jobs; none while they run."
           }
         }
       },
       "ActivityBadge": {
         "type": "object",
-        "description": "Failures to show on the Settings badge.",
+        "description": "What the sidebar shows of the household's background work.",
         "required": [
-          "failed"
+          "failed",
+          "running",
+          "waiting",
+          "paused",
+          "downloads"
         ],
         "properties": {
+          "downloads": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Models this server is downloading."
+          },
           "failed": {
             "type": "integer",
             "format": "int64",
             "description": "Undismissed failures; always 0 for members who don't manage the household."
+          },
+          "job": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MainJob",
+                "description": "The longest work under way."
+              }
+            ]
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "All of the household's jobs are paused."
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -21318,27 +21492,162 @@
           }
         }
       },
+      "JobGroup": {
+        "type": "object",
+        "description": "What a kind of work is doing.",
+        "required": [
+          "id",
+          "can_disable",
+          "queued",
+          "running",
+          "failed",
+          "done_today"
+        ],
+        "properties": {
+          "app": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AppId",
+                "description": "The app it belongs to; none for the core."
+              }
+            ]
+          },
+          "can_disable": {
+            "type": "boolean",
+            "description": "Whether it can be turned off, or only paused."
+          },
+          "disabled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "done_today": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Finished in the last 24 hours."
+          },
+          "eta_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds until the waiting jobs are done, about; none when unknown or paused."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failures not dismissed; 0 for members who don't manage the household."
+          },
+          "id": {
+            "type": "string"
+          },
+          "paused_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "JobGroupInput": {
+        "type": "object",
+        "description": "Changes to a kind of work; what is left out stays.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Turned off, nothing new is queued and its jobs stop; turned on, it catches up."
+          },
+          "paused": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Its jobs wait while paused."
+          }
+        }
+      },
       "JobItem": {
         "type": "object",
         "description": "A background job.",
         "required": [
           "id",
           "kind",
+          "group",
           "status",
           "attempts",
           "max_attempts",
+          "private",
+          "progress_done",
+          "active_ms",
+          "can_pause",
+          "can_stop",
+          "can_retry",
           "run_at",
           "created_at",
           "updated_at"
         ],
         "properties": {
+          "active_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Time worked on it, in milliseconds, without the waits."
+          },
           "attempts": {
             "type": "integer",
             "format": "int32"
           },
+          "can_pause": {
+            "type": "boolean",
+            "description": "Whether a manager can pause it now."
+          },
+          "can_retry": {
+            "type": "boolean",
+            "description": "Whether a manager can run it again."
+          },
+          "can_stop": {
+            "type": "boolean",
+            "description": "Whether a manager can stop it now."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "eta_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds left, about; none when unknown."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "group": {
+            "type": "string",
+            "description": "The kind of work it is part of."
           },
           "id": {
             "type": "string",
@@ -21358,19 +21667,58 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Why it failed (owner and admins)."
           },
           "max_attempts": {
             "type": "integer",
             "format": "int32"
           },
+          "paused_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Held by a manager."
+          },
+          "private": {
+            "type": "boolean",
+            "description": "It works on something the viewer may not see."
+          },
+          "progress_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items done, of `progress_total`."
+          },
+          "progress_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
           "run_at": {
             "type": "string",
             "format": "date-time"
           },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "status": {
             "type": "string",
-            "description": "`queued`, `running`, `done` or `failed`."
+            "description": "`queued`, `running`, `done`, `failed` or `cancelled` (stopped by a manager)."
+          },
+          "stop_requested": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Asked to stop (`cancel`) or to pause (`pause`); it does within seconds."
           },
           "updated_at": {
             "type": "string",
@@ -21386,62 +21734,6 @@
           "no_location",
           "none"
         ]
-      },
-      "KindSummary": {
-        "type": "object",
-        "description": "One kind of job in the summary.",
-        "required": [
-          "kind",
-          "queued",
-          "running",
-          "failed",
-          "done_today"
-        ],
-        "properties": {
-          "app": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/AppId",
-                "description": "The app it belongs to; none for the core."
-              }
-            ]
-          },
-          "done_today": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Finished in the last 24 hours."
-          },
-          "failed": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Failures not dismissed."
-          },
-          "kind": {
-            "type": "string"
-          },
-          "progress": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Progress",
-                "description": "For photo analysis: photos analysed of the library."
-              }
-            ]
-          },
-          "queued": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "running": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
       },
       "Labeled": {
         "type": "object",
@@ -22401,6 +22693,33 @@
           }
         }
       },
+      "MainJob": {
+        "type": "object",
+        "description": "The job the sidebar talks about.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "eta_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How far it has come, when it says."
+          }
+        }
+      },
       "MatchedTransaction": {
         "type": "object",
         "description": "A bank transaction a receipt matches.",
@@ -23090,6 +23409,47 @@
           "voice",
           "language"
         ]
+      },
+      "ModelDownload": {
+        "type": "object",
+        "description": "A model this server is downloading.",
+        "required": [
+          "id",
+          "name",
+          "bytes_done",
+          "bytes_total"
+        ],
+        "properties": {
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes_per_second": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "bytes_total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "eta_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds left, about; none when unknown."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "ModelScore": {
         "type": "object",
@@ -26171,24 +26531,6 @@
           "child",
           "guest"
         ]
-      },
-      "Progress": {
-        "type": "object",
-        "description": "How far a long piece of work has come.",
-        "required": [
-          "done",
-          "total"
-        ],
-        "properties": {
-          "done": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "total": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
       },
       "ProviderKind": {
         "type": "string",

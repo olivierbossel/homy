@@ -1,11 +1,14 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { useApi, useSession } from "../provider";
 
 export type Activity = Schemas["Activity"];
-export type ActivityKind = Schemas["KindSummary"];
+export type JobGroup = Schemas["JobGroup"];
+export type ActivityBadge = Schemas["ActivityBadge"];
+export type ModelDownload = Schemas["ModelDownload"];
 export type JobItem = Schemas["JobItem"];
-export type JobListName = "now" | "failed" | "history";
+export type JobListName = "running" | "waiting" | "failed" | "history";
 
 const HISTORY_PAGE = 50;
 
@@ -13,31 +16,38 @@ function activityKey(hid: string | null, ...rest: string[]) {
   return ["households", hid, "activity", ...rest] as const;
 }
 
-function busy(a: Activity | undefined) {
-  return !!a?.kinds.some((k) => k.queued + k.running > 0);
+/** Something runs, or waits and may run any moment. */
+export function activityBusy(a: Activity | undefined) {
+  return (
+    !!a &&
+    (a.downloads.length > 0 ||
+      a.groups.some((g) => g.running > 0 || (g.queued > 0 && !a.paused_at && !g.paused_at)))
+  );
 }
 
-/** The household's background work, refreshed every 3 s while something runs or waits. */
-export function useActivity(enabled = true) {
+/** The household's background work, refreshed every 2 s while something runs. */
+export function useActivity() {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   return useQuery({
     queryKey: activityKey(hid),
     queryFn: async () => unwrap(await api.GET("/api/activity")),
-    enabled,
-    refetchInterval: (q) => (busy(q.state.data) ? 3_000 : 10_000),
+    refetchInterval: (q) => (activityBusy(q.state.data) ? 2_000 : 10_000),
   });
 }
 
-/** Jobs running and waiting (`now`) or failures not dismissed (`failed`). */
-export function useActivityJobs(list: Exclude<JobListName, "history">, poll: boolean) {
+/** Jobs running, waiting (of one kind of work), or failed and not dismissed. */
+export function useActivityJobs(
+  list: Exclude<JobListName, "history">,
+  { poll, group }: { poll: boolean; group?: string },
+) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   return useQuery({
-    queryKey: activityKey(hid, "jobs", list),
+    queryKey: activityKey(hid, "jobs", list, group ?? ""),
     queryFn: async () =>
-      unwrap(await api.GET("/api/activity/jobs", { params: { query: { list } } })),
-    refetchInterval: poll ? 3_000 : 10_000,
+      unwrap(await api.GET("/api/activity/jobs", { params: { query: { list, group } } })),
+    refetchInterval: poll ? 2_000 : 10_000,
   });
 }
 
@@ -59,15 +69,36 @@ export function useActivityHistory() {
   });
 }
 
-/** Undismissed failures for the Settings badge; 0 for members who don't manage the household. */
+/** Loads failures and the last 7 days again when a job starts or ends: neither list polls quickly. */
+export function useRefreshFinishedJobs(activity: Activity | undefined) {
+  const qc = useQueryClient();
+  const hid = useSession((s) => s.householdId);
+  const now = activity?.groups
+    .map((g) => [g.running, g.queued, g.failed, g.done_today].join())
+    .join(";");
+  const seen = useRef(now);
+  useEffect(() => {
+    if (now === undefined || seen.current === now) return;
+    const first = seen.current === undefined;
+    seen.current = now;
+    if (first) return;
+    for (const list of ["failed", "history"])
+      void qc.invalidateQueries({ queryKey: activityKey(hid, "jobs", list) });
+  }, [now, qc, hid]);
+}
+
+/** What the sidebar shows of the background work: what runs, and failures for managers. */
 export function useActivityBadge(enabled = true) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   return useQuery({
     queryKey: activityKey(hid, "badge"),
-    queryFn: async () => unwrap(await api.GET("/api/activity/badge")).failed,
+    queryFn: async () => unwrap(await api.GET("/api/activity/badge")),
     enabled: enabled && !!hid,
-    refetchInterval: 60_000,
+    refetchInterval: (q) => {
+      const b = q.state.data;
+      return b && (b.running > 0 || b.downloads > 0 || b.job) ? 5_000 : 20_000;
+    },
   });
 }
 
@@ -101,6 +132,40 @@ export function useDismissJobs() {
   });
 }
 
+/** Pause, resume or stop one job. */
+export function useControlJob() {
+  const api = useApi();
+  const invalidate = useInvalidateActivity();
+  return useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: "pause" | "resume" | "cancel" }) => {
+      const params = { params: { path: { id } } };
+      unwrap(
+        action === "pause"
+          ? await api.POST("/api/activity/jobs/{id}/pause", params)
+          : action === "resume"
+            ? await api.POST("/api/activity/jobs/{id}/resume", params)
+            : await api.POST("/api/activity/jobs/{id}/cancel", params),
+      );
+    },
+    // Even refused: the job may be over, so show what it is now.
+    onSettled: () => invalidate(),
+  });
+}
+
+/** Pause a kind of work, or turn it off or on. */
+export function useUpdateJobGroup() {
+  const api = useApi();
+  const invalidate = useInvalidateActivity();
+  return useMutation({
+    mutationFn: async ({ id, ...body }: { id: string; paused?: boolean; enabled?: boolean }) =>
+      unwrap(
+        await api.PUT("/api/activity/groups/{group}", { params: { path: { group: id } }, body }),
+      ),
+    onSuccess: () => invalidate(),
+  });
+}
+
+/** Pause or resume all of the household's work. */
 export function usePauseJobs() {
   const api = useApi();
   const invalidate = useInvalidateActivity();

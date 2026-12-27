@@ -27,7 +27,6 @@ export const HOUSEHOLD_SECTIONS = [
   "ai",
   "categories",
   "storage",
-  "activity",
 ] as const;
 
 export type YouSection = (typeof YOU_SECTIONS)[number];

@@ -12,6 +12,7 @@ name = "homy-server"
 path = "src/main.rs"
 
 [dependencies]
+async-trait = "0.1"
 homy-core.workspace = true
 homy-db.workspace = true
 homy-jobs.workspace = true

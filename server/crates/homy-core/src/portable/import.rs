@@ -76,6 +76,19 @@ pub async fn run(db: &PgPool, storage: &Stores, id: Uuid) -> Result<()> {
     Ok(())
 }
 
+/// The job was stopped before it ran: nothing was imported, and the archive goes.
+pub(crate) async fn stopped(db: &PgPool, storage: &Stores, id: Uuid) -> Result<()> {
+    super::remove(import_path(storage, id)).await?;
+    sqlx::query(
+        "UPDATE data_imports SET status = 'failed', error = 'Stopped', finished_at = now()
+         WHERE id = $1 AND status = 'queued'",
+    )
+    .bind(id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 fn bad_archive<E: std::fmt::Display>(e: E) -> Error {
     Error::validation(format!("this isn't a Homy archive that can be read ({e})"))
 }
@@ -262,7 +275,9 @@ async fn apply(
     let mut stored = Vec::new();
     let outcome = async {
         // Files first: they live outside the rows' transaction.
-        for f in &files {
+        let job = homy_jobs::current();
+        for (i, f) in files.iter().enumerate() {
+            job.set(i as i64, files.len() as i64);
             let (Some(old), Some(sha)) = (
                 f.get("id").and_then(|v| v.as_str()?.parse::<Uuid>().ok()),
                 f.get("sha256").and_then(Value::as_str),

@@ -187,7 +187,7 @@ function LibraryCard({ compression }: { compression: Compression }) {
       {on && status.running && (
         <p>
           {t("compression.running")}{" "}
-          <Link to="/household/$section" params={{ section: "activity" }} className="underline">
+          <Link to="/jobs" className="underline">
             {t("compression.followActivity")}
           </Link>
         </p>

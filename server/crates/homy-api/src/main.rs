@@ -179,7 +179,10 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         ));
     }
     background.extend([
-        homy_api::worker::worker(&state).spawn(4, std::time::Duration::from_secs(2)),
+        homy_api::worker::worker(&state).spawn(
+            homy_core::activity::WORKERS,
+            std::time::Duration::from_secs(2),
+        ),
         homy_api::routes::channels::supervise(state.clone()),
         homy_api::routes::digests::schedule(state.clone()),
         homy_api::routes::apps::calendar::schedule_reminders(state.clone()),

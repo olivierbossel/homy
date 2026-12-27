@@ -1,5 +1,6 @@
+import { useIsGuest } from "@homy/core";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useModules } from "@/apps";
 import {
@@ -16,6 +17,7 @@ import { MOD } from "@/lib/keys";
 const SEQUENCE_MS = 1500;
 
 /** Settings pages, after `g`. Module letters come from their `key`. */
+const JOBS = { key: "j", to: "/jobs", label: "jobs.title" };
 const SETTINGS: { key: string; to: string; label: string }[] = [
   { key: ",", to: "/settings", label: "nav.settings" },
   { key: "h", to: "/household", label: "nav.householdSettings" },
@@ -216,6 +218,8 @@ function pick(items: HTMLElement[], i: number, key: string): HTMLElement | undef
 export function KeyboardShortcuts() {
   const { t } = useTranslation();
   const modules = useModules();
+  const guest = useIsGuest();
+  const others = useMemo(() => (guest ? SETTINGS : [JOBS, ...SETTINGS]), [guest]);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const pending = useRef(0);
@@ -232,7 +236,7 @@ export function KeyboardShortcuts() {
       if (pending.current && Date.now() - pending.current < SEQUENCE_MS) {
         pending.current = 0;
         const to =
-          modules.find((m) => m.key === key)?.path ?? SETTINGS.find((s) => s.key === key)?.to;
+          modules.find((m) => m.key === key)?.path ?? others.find((s) => s.key === key)?.to;
         if (to) {
           e.preventDefault();
           void navigate({ to });
@@ -249,7 +253,7 @@ export function KeyboardShortcuts() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [modules, navigate]);
+  }, [modules, others, navigate]);
 
   const general: [string[][], string][] = [
     [[["Tab"], ["⇧", "Tab"]], "keyboard.tab"],
@@ -261,7 +265,7 @@ export function KeyboardShortcuts() {
   ];
   const go: [string, string][] = [
     ...modules.map((m) => [m.key, `nav.${m.id}`] as [string, string]),
-    ...SETTINGS.map((s) => [s.key, s.label] as [string, string]),
+    ...others.map((s) => [s.key, s.label] as [string, string]),
   ];
 
   return (
