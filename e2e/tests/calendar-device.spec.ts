@@ -1,4 +1,4 @@
-import { API_URL, household, signedIn } from "./helpers";
+import { API_URL, household, pageOption, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 type Kind = "apple" | "android";
@@ -81,7 +81,7 @@ test("an iPhone gets a profile with its own app password", async ({ browser }) =
   // The app password is named after the device; the offer doesn't come back.
   await page.reload();
   await expect(page.getByTestId("device-offer")).toHaveCount(0);
-  await page.getByRole("button", { name: "Sync" }).click();
+  await pageOption(page, "Sync");
   const dialog = page.getByRole("dialog", { name: "Sync with your devices" });
   await expect(dialog.getByTestId("app-password")).toHaveText(/iPhone/);
   await expect(dialog.getByRole("button", { name: "Add to this iPhone" })).toBeVisible();
@@ -100,7 +100,7 @@ test("an Android phone adds the Homy account, and signing out removes it", async
   await expect(page.getByRole("heading", { name: "Calendars" })).toBeVisible();
   await expect(page.getByTestId("device-offer")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Sync" }).click();
+  await pageOption(page, "Sync");
   const dialog = page.getByRole("dialog", { name: "Sync with your devices" });
   const here = dialog.getByTestId("this-device");
   await here.getByRole("button", { name: "Add to this Pixel 8" }).click();

@@ -13,7 +13,6 @@ export const manifest: AppManifest = {
   sections: MONEY_SECTIONS,
   icon: Wallet,
   Page: MoneyPage,
-  dock: true,
   today: { title: "today.toPay", Widget: MoneyToday, primary: true },
   preferences: MoneyPreferencesPanel,
 };

@@ -1,4 +1,4 @@
-import { api, household, PASSWORD, signedIn } from "./helpers";
+import { api, household, PASSWORD, pageOption, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const mine = (page: Page) => page.getByRole("navigation", { name: "Settings", exact: true });
@@ -146,13 +146,13 @@ test("old tab links land on the new pages", async ({ browser }) => {
 const drawer = (page: Page, section: string) =>
   page.getByRole("dialog", { name: `Settings · ${section}` });
 
-test("an app's gear opens my preferences beside the app, linked to the household's", async ({
+test("an app's Options menu opens my preferences beside the app, linked to the household's", async ({
   browser,
 }) => {
   const { owner } = await household([], ["photos"]);
   const page = await signedIn(browser, owner);
   await page.goto("/photos");
-  await page.getByRole("link", { name: "Photos settings" }).click();
+  await pageOption(page, "Photos settings");
   await expect(drawer(page, "Photos")).toBeVisible();
   // The address is the section's own page; Back closes the drawer, on the app.
   await expect(page).toHaveURL(/\/settings\/photos$/);
@@ -162,7 +162,7 @@ test("an app's gear opens my preferences beside the app, linked to the household
   await expect(page.getByRole("heading", { level: 1, name: "Photos" })).toBeVisible();
 
   // The household's settings are a page, and so are mine from there.
-  await page.getByRole("link", { name: "Photos settings" }).click();
+  await pageOption(page, "Photos settings");
   await page.getByRole("link", { name: "Photos settings for the whole household" }).click();
   await expect(page).toHaveURL(/\/household\/photos$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -188,9 +188,16 @@ test("with the keyboard, a setting changes the app behind the drawer", async ({ 
   const tree = page.locator('nav[aria-label="Folders"]');
   await expect(tree).toBeVisible();
 
-  const gear = page.getByRole("link", { name: "Documents settings" });
-  await gear.focus();
-  await page.keyboard.press("Enter");
+  const options = page.getByRole("button", { name: "Options", exact: true });
+  const openSettings = async () => {
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(page.getByRole("menuitem", { name: "Documents settings" })).toBeFocused();
+    await page.keyboard.press("Enter");
+  };
+  await options.focus();
+  await openSettings();
   const settings = drawer(page, "Documents");
   await expect(settings).toBeVisible();
   await expect(tree).toBeVisible();
@@ -204,8 +211,8 @@ test("with the keyboard, a setting changes the app behind the drawer", async ({ 
   // Reloading keeps the drawer over the app; closing gives focus back to the page.
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
-  await expect(gear).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(options).toBeFocused();
+  await openSettings();
   await expect(settings).toBeVisible();
   await page.reload();
   await expect(settings).toBeVisible();
@@ -214,11 +221,13 @@ test("with the keyboard, a setting changes the app behind the drawer", async ({ 
   await expect(page).toHaveURL(/\/documents$/);
 });
 
-test("on a phone, an app's gear opens my preferences over it @mobile", async ({ browser }) => {
+test("on a phone, an app's Options menu opens my preferences over it @mobile", async ({
+  browser,
+}) => {
   const { owner } = await household([], ["calendar"]);
   const page = await signedIn(browser, owner, { viewport: { width: 412, height: 839 } });
   await page.goto("/calendar");
-  await page.getByRole("link", { name: "Calendar settings" }).click();
+  await pageOption(page, "Calendar settings");
   await expect(drawer(page, "Calendar")).toBeVisible();
   await page.goBack();
   await expect(drawer(page, "Calendar")).toBeHidden();

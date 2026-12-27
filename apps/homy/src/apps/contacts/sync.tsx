@@ -141,7 +141,7 @@ function DevicesSection() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9 rounded-full text-destructive hover:text-destructive"
+                className="size-(--control-sm) rounded-full text-destructive hover:text-destructive"
                 aria-label={t("calendar.sync.revokeLabel", { name: p.name })}
                 disabled={revoke.isPending}
                 onClick={() =>
@@ -276,11 +276,11 @@ export function DeviceOffer() {
     setDismissed(true);
   };
   return (
-    <section className="panel relative grid gap-3 p-5" data-testid="device-offer">
+    <section className="panel relative grid gap-3 p-(--panel-pad)" data-testid="device-offer">
       <Button
         variant="ghost"
         size="icon"
-        className="absolute top-3 right-3 size-9 rounded-full"
+        className="absolute top-3 right-3 size-(--control-sm) rounded-full"
         aria-label={t("contacts.device.dismiss")}
         onClick={dismiss}
       >

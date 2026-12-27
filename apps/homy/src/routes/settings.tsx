@@ -70,7 +70,7 @@ export function SettingsLayout({ group }: { group: SettingsGroup }) {
       ? t("settings.youHint")
       : t("settings.householdHint", { name: household?.name ?? "" });
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <header className={cn("px-2 pt-4 pb-2 lg:block lg:pt-10", !atIndex && "hidden")}>
         {group === "household" && household && (
           <p className="text-sm font-medium text-muted-foreground">{household.name}</p>
@@ -78,14 +78,14 @@ export function SettingsLayout({ group }: { group: SettingsGroup }) {
         <h1 className="text-4xl font-light tracking-tight">{title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{hint}</p>
       </header>
-      <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-        <aside className={cn("lg:sticky lg:top-4 lg:block", !atIndex && "hidden")}>
+      <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <aside className={cn("lg:sticky lg:top-(--gutter) lg:block", !atIndex && "hidden")}>
           <SettingsNav group={group} label={title} />
         </aside>
         <div className={cn("min-w-0", atIndex && "hidden lg:block")}>
           <Link
             to={SETTINGS_ROOT[group]}
-            className="mb-4 flex h-10 w-fit items-center gap-1 rounded-full pr-3 pl-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden"
+            className="mb-4 flex h-(--control-sm) w-fit items-center gap-1 rounded-full pr-3 pl-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden"
           >
             <ChevronLeft className="size-4" /> {title}
           </Link>
@@ -130,14 +130,14 @@ function SettingsNav({ group, label }: { group: SettingsGroup; label: string }) 
           if (!def) return null;
           return (
             <NavItem key={s} group={group} section={s} label={t(def.label)}>
-              <def.icon className="size-4 text-muted-foreground" strokeWidth={1.75} />
+              <def.icon className="size-5 text-muted-foreground" strokeWidth={1.75} />
             </NavItem>
           );
         })}
       </ul>
       {apps.length > 0 && (
         <>
-          <p className="px-3 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">
+          <p className="px-4 pt-5 pb-2 text-xs font-medium text-muted-foreground">
             {t("settings.inApps")}
           </p>
           <ul className="grid gap-0.5">
@@ -146,8 +146,8 @@ function SettingsNav({ group, label }: { group: SettingsGroup; label: string }) 
               if (!app) return null;
               return (
                 <NavItem key={s} group={group} section={s} label={t(`nav.${s}`)}>
-                  <span className="tile size-5 rounded-md" style={tileStyle(s)}>
-                    <app.icon className="size-3" strokeWidth={2} />
+                  <span className="tile size-6 rounded-md" style={tileStyle(s)}>
+                    <app.icon className="size-3.5" strokeWidth={2} />
                   </span>
                 </NavItem>
               );
@@ -175,7 +175,7 @@ function NavItem({
       <SettingsLink
         group={group}
         section={section}
-        className="flex h-10 items-center gap-3 rounded-full px-3 text-sm transition-colors hover:bg-accent data-[status=active]:bg-primary data-[status=active]:text-primary-foreground data-[status=active]:[&_svg]:text-primary-foreground"
+        className="flex h-(--control-sm) items-center gap-3 rounded-full px-4 text-sm transition-colors hover:bg-accent data-[status=active]:bg-primary data-[status=active]:text-primary-foreground data-[status=active]:[&_svg]:text-primary-foreground"
       >
         {children}
         <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -231,7 +231,7 @@ function AppSection({
         <SettingsLink
           group={group === "you" ? "household" : "you"}
           section={app.id}
-          className="mt-8 inline-block text-sm text-primary underline-offset-4 hover:underline"
+          className="mt-6 inline-flex min-h-(--control) items-center text-sm text-primary underline-offset-4 hover:underline"
         >
           {group === "you"
             ? t("settings.appHouseholdLink", { app: name })

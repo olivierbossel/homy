@@ -64,13 +64,13 @@ export function AdminPage() {
   const { tab }: { tab?: Tab } = useSearch({ strict: false });
   if (me.data && !me.data.is_admin) return <Navigate to="/" />;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <div className="px-2 pt-4 pb-2 lg:pt-10">
         <h1 className="text-4xl font-light tracking-tight">{t("admin.title")}</h1>
         <p className="mt-2 max-w-prose text-sm text-muted-foreground">{t("admin.hint")}</p>
       </div>
       <Tabs key={tab} defaultValue={tab ?? "households"} className="min-w-0 gap-4">
-        <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
+        <TabsList className="w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
           {TABS.map((k) => (
             <TabsTrigger key={k} value={k} className="shrink-0">
               {t(`admin.${k}`)}
@@ -89,7 +89,7 @@ export function AdminPage() {
         <TabsContent value="remote">
           <RemoteAccessPanel />
         </TabsContent>
-        <TabsContent value="settings" className="grid gap-4">
+        <TabsContent value="settings" className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
           <AboutPanel />
           <InstanceSettingsPanel />
           <ConnectedServicesPanel />
@@ -100,11 +100,13 @@ export function AdminPage() {
 }
 
 function Panel({ children }: { children: ReactNode }) {
-  return <section className="panel max-w-5xl overflow-x-auto p-2 sm:p-4">{children}</section>;
+  return (
+    <section className="panel relative max-w-5xl overflow-x-auto p-3 sm:p-5">{children}</section>
+  );
 }
 
 const th = "px-3 py-2 text-left text-xs font-medium text-muted-foreground whitespace-nowrap";
-const td = "px-3 py-3 align-middle";
+const td = "px-3 py-4 align-middle";
 
 function Loading() {
   return (
@@ -313,12 +315,12 @@ function InstanceSettingsPanel() {
     });
   if (!settings)
     return (
-      <section className="panel max-w-3xl p-6 sm:p-8">
+      <section className="panel max-w-3xl p-(--panel-pad)">
         <Loading />
       </section>
     );
   return (
-    <section className="panel grid max-w-3xl gap-6 p-6 sm:grid-cols-2 sm:p-8">
+    <section className="panel grid max-w-3xl gap-6 p-(--panel-pad) sm:grid-cols-2">
       <div className="grid gap-2">
         <Label htmlFor="signup">{t("admin.signup")}</Label>
         <Select
@@ -386,14 +388,14 @@ function AboutPanel() {
   const about = useInstanceAbout().data;
   if (!about)
     return (
-      <section className="panel max-w-3xl p-6 sm:p-8">
+      <section className="panel max-w-3xl p-(--panel-pad)">
         <Loading />
       </section>
     );
   const backup = about.last_update_backup;
   const behind = about.schema_version < about.latest_schema_version;
   return (
-    <section className="panel grid max-w-3xl gap-6 p-6 sm:p-8" data-testid="instance-about">
+    <section className="panel grid max-w-3xl gap-6 p-(--panel-pad)" data-testid="instance-about">
       <div className="grid gap-1">
         <h2 className="text-lg font-medium">{t("admin.about.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("admin.about.hint")}</p>
@@ -446,7 +448,7 @@ function ConnectedServicesPanel() {
   const { t } = useTranslation();
   const data = useConnectionSettings().data;
   return (
-    <section className="panel grid max-w-3xl gap-6 p-6 sm:p-8">
+    <section className="panel grid max-w-3xl gap-6 p-(--panel-pad)">
       <div className="grid gap-1">
         <h2 className="text-lg font-medium">{t("connections.admin.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("connections.admin.hint")}</p>
@@ -592,7 +594,7 @@ function OAuthClientForm({ provider: p }: { provider: ProviderSetting }) {
       <div className="flex gap-2">
         <Button
           type="submit"
-          className="h-10 rounded-full px-5"
+          className="h-(--control-sm) rounded-full px-5"
           disabled={set.isPending || !form.client_id.trim() || !form.client_secret.trim()}
         >
           {set.isPending && <Loader2 className="animate-spin" />}
@@ -602,7 +604,7 @@ function OAuthClientForm({ provider: p }: { provider: ProviderSetting }) {
           <Button
             type="button"
             variant="ghost"
-            className="h-10 rounded-full text-destructive hover:text-destructive"
+            className="h-(--control-sm) rounded-full text-destructive hover:text-destructive"
             disabled={remove.isPending}
             onClick={() => remove.mutate(p.id)}
           >

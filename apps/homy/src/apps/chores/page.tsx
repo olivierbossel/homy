@@ -62,19 +62,19 @@ export function ChoresPage() {
   const [editing, setEditing] = useState<Chore | "new" | null>(null);
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <h1 className="min-w-0 text-4xl leading-11 font-light tracking-tight">
           {t("chores.title")}
         </h1>
         {parent && tab === "chores" && (
           <Button
-            className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+            className="h-11 shrink-0 rounded-full px-5"
             onClick={() => setEditing("new")}
             aria-label={t("chores.new")}
           >
             <Plus />
-            <span className="max-sm:sr-only">{t("chores.new")}</span>
+            {t("chores.new")}
           </Button>
         )}
       </header>
@@ -114,7 +114,7 @@ function ChoreBoard({
 
   if (board.isPending) {
     return (
-      <div className="panel grid gap-3 p-5">
+      <div className="panel grid gap-3 p-(--panel-pad)">
         <Skeleton className="h-10 rounded-xl" />
         <Skeleton className="h-10 rounded-xl" />
       </div>
@@ -139,7 +139,7 @@ function ChoreBoard({
   return (
     <>
       {pending.length > 0 && (
-        <section className="panel p-5 sm:p-6" aria-labelledby="chores-approve">
+        <section className="panel p-(--panel-pad)" aria-labelledby="chores-approve">
           <h2 id="chores-approve" className="mb-3 text-sm font-medium text-muted-foreground">
             {t("chores.toApprove")}
           </h2>
@@ -263,7 +263,7 @@ function ChoreRow({
 
   return (
     <ItemMenu actions={actions}>
-      <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
+      <li className="flex items-center gap-3 px-5 py-3.5 sm:px-7">
         <button
           type="button"
           aria-pressed={status === "approved" ? true : status === "pending" ? "mixed" : false}
@@ -271,7 +271,7 @@ function ChoreRow({
           disabled={!canTick || tick.isPending}
           onClick={toggle}
           className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-full ring-1 ring-border transition",
+            "flex size-(--control-sm) shrink-0 items-center justify-center rounded-full ring-1 ring-border transition",
             status === "approved" && "bg-primary text-primary-foreground ring-primary",
             status === "pending" && "bg-accent text-foreground",
             status === "rejected" && "text-muted-foreground",
@@ -465,7 +465,7 @@ function PocketMoney({ parent }: { parent: boolean }) {
     );
   }
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-(--gutter) lg:grid-cols-2">
       {list.map((p) => (
         <PocketCard key={p.user_id} pocket={p} parent={parent} />
       ))}
@@ -493,7 +493,7 @@ function PocketCard({ pocket, parent }: { pocket: Pocket; parent: boolean }) {
     );
 
   return (
-    <section className="panel grid gap-5 p-6" aria-label={pocket.name}>
+    <section className="panel grid gap-5 p-(--panel-pad)" aria-label={pocket.name}>
       <div className="flex items-center gap-4">
         <span className="tile size-12 [&_svg]:size-5" style={tileStyle("chores")}>
           <PiggyBank strokeWidth={1.75} />

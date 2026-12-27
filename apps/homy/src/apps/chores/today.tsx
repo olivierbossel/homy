@@ -17,7 +17,7 @@ export function ChoresPill() {
   return (
     <Link
       to="/chores"
-      className="inline-flex h-9 items-center gap-2 rounded-full bg-card px-3.5 text-sm ring-1 ring-border transition hover:bg-accent"
+      className="inline-flex h-(--control-sm) items-center gap-2 rounded-full bg-card px-4 text-sm ring-1 ring-border transition hover:bg-accent"
     >
       <ListChecks className="size-4 text-muted-foreground" />
       {board.pending.length > 0 && left === 0

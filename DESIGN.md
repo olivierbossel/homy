@@ -37,28 +37,28 @@ typography:
     letterSpacing: "-0.025em"
   title:
     fontFamily: "Geist Variable, sans-serif"
-    fontSize: "1.25rem"
+    fontSize: "1.375rem"
     fontWeight: 500
     lineHeight: 1.4
   title-sm:
     fontFamily: "Geist Variable, sans-serif"
-    fontSize: "1rem"
+    fontSize: "1.125rem"
     fontWeight: 500
     lineHeight: 1.5
   nav:
     fontFamily: "Geist Variable, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.5
   body:
     fontFamily: "Geist Variable, sans-serif"
-    fontSize: "0.875rem"
+    fontSize: "1rem"
     fontWeight: 400
-    lineHeight: 1.43
+    lineHeight: 1.5
     fontFeature: "\"tnum\" 1, \"cv11\" 1"
   label:
     fontFamily: "Geist Variable, sans-serif"
-    fontSize: "0.75rem"
+    fontSize: "0.875rem"
     fontWeight: 500
     lineHeight: 1.33
   numeral:
@@ -76,21 +76,25 @@ rounded:
   pill: "9999px"
 spacing:
   gutter: "16px"
-  panel-pad: "24px"
-  panel-pad-lead: "32px"
+  gutter-wide: "24px"
+  panel-pad: "28px"
+  panel-pad-phone: "20px"
   stack: "16px"
-  nav-item: "40px"
+  nav-item: "44px"
   control: "44px"
-  dock-target: "48px"
+  control-sm: "40px"
+  control-xs: "32px"
+  control-sm-touch: "44px"
+  control-xs-touch: "40px"
 components:
   panel:
     backgroundColor: "{colors.card}"
     rounded: "{rounded.panel}"
-    padding: "24px"
+    padding: "28px"
   panel-lead:
     backgroundColor: "{colors.card}"
     rounded: "{rounded.panel}"
-    padding: "32px"
+    padding: "28px"
   button-ink-pill:
     backgroundColor: "{colors.ink-pill}"
     textColor: "{colors.paper}"
@@ -101,7 +105,7 @@ components:
   button-ghost-icon:
     textColor: "{colors.ink-soft}"
     rounded: "{rounded.pill}"
-    size: "36px"
+    size: "40px"
   button-ghost-icon-hover:
     backgroundColor: "{colors.hush}"
     textColor: "{colors.ink}"
@@ -110,7 +114,7 @@ components:
     typography: "{typography.nav}"
     rounded: "{rounded.nav}"
     padding: "0 14px"
-    height: "40px"
+    height: "44px"
   nav-item-active:
     backgroundColor: "{colors.nav-fill}"
     textColor: "{colors.ink}"
@@ -141,7 +145,7 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.nav}"
     padding: "0 14px 0 9px"
-    height: "48px"
+    height: "56px"
 ---
 
 # Design System: Homy
@@ -164,6 +168,26 @@ Every module (Inbox, Invoices, Subscriptions, Budget, Accounts, Documents, Calen
 - Each module owns one painted two-tone wash, shown only in its small tile.
 - Big type is light (300), never bold; money and dates use tabular figures.
 - Calm density: few panels per view, wide gaps, short sentences.
+
+## Simple first
+
+Homy is used by children from about 8 years old, by adults who aren't at ease with technology, and
+by the person who runs the household, on the same screens. There is no simple mode. These rules hold
+on every surface: pages, menus, windows, sheets, settings, sign-in and shared links.
+
+1. **Easy to hit.** Every control is at least 40px with a mouse and 44px on touch. A control inside
+   a chip or a field is at least 32px, 40px on touch; mark it `data-compact`. The hit area counts, so
+   a small checkbox with a wide `::after` is fine. Use the tokens (`h-(--control)`,
+   `size-(--control-sm)`, `size-(--control-xs)`), never a fixed `h-8`.
+2. **One main action.** A page's header shows its main action, in words, as the ink pill, and at most
+   one other frequent action. The rest goes in the page's "…" menu (`PageMenu`, named Options).
+3. **Words, not riddles.** A main action has a visible word. An icon alone is only for signs everyone
+   knows: close, back, next, search, "…".
+4. **Power one step away.** Rarer actions stay in "…", in context menus and on the keyboard. Nothing
+   is reachable only by right click, long press, double click or a shortcut. One click opens.
+
+In a menu, everyday actions come first, then settings, and deleting last. `e2e/tests/comfort.ts`
+measures the sizes on every page; a new page joins the list in `comfortable-ui.spec.ts`.
 
 ## Colors
 
@@ -215,24 +239,28 @@ Large type is light and slightly tight; small type is regular or medium. Nothing
 ### Hierarchy
 - **Display** (300, 3rem / 2.25rem under 640px, line-height 1, -0.025em, `text-balance`): the Today greeting ("Good afternoon, Claire"). One per screen.
 - **Headline** (300, 2.25rem, -0.025em): module page titles.
-- **Title** (500, 1.25rem): the lead panel's heading on a screen.
-- **Title Small** (500, 1rem): other panel headings.
-- **Nav** (400, 0.9375rem): side-nav labels.
-- **Body** (400, 0.875rem, max-width 65ch): panel copy, empty states, menu items.
-- **Label** (500, 0.75rem): roles, emails under names, badges, kbd hints.
+- **Title** (500, 1.375rem, `text-xl`): the lead panel's heading on a screen.
+- **Title Small** (500, 1.125rem, `text-base`): other panel headings.
+- **Nav** (400, 1rem): side-nav labels.
+- **Body** (400, 1rem, `text-sm`, max-width 65ch): panel copy, empty states, menu items.
+- **Label** (500, 0.875rem, `text-xs`): hints, roles, emails under names, badges, kbd hints.
 - **Numeral** (300, -0.03em, tabular): any large amount, count or day number, via the `.numeral` class at the size of the role it sits in.
+
+The scale is set once in `@theme`: `text-sm` is 16px and `text-xs` 14px, a step above Tailwind's.
+Only text in a very small place (a calendar cell, a badge on a picture, a word in the dock) has an
+explicit smaller size.
 
 **The Light Numbers Rule.** A big number is light (300) and tight, never bold and never ember-coloured by default; attention is carried by the ember marker beside it, not by the number's weight.
 
 ## Layout
 
-- **Shell:** max width 1600px, centred, 16px outer padding and 16px gap. Desktop (≥1024px): a 256px sidebar, bare on the ground, sticky, full height minus 32px; the main column fills the rest. Below 1024px the sidebar is replaced by a compact header (logo + avatar) and a floating bottom dock.
-- **Main column:** 112px bottom padding so the Ask bar and dock never cover content.
-- **Today grid:** a greeting block (16px top on mobile, 40px on desktop, 24px below), then panels in a 16px-gap grid; at ≥1280px two columns at 1.4fr / 1fr, the lead panel spanning two rows on the left.
-- **Panel padding:** 20px on mobile, 24px from 640px; the lead panel 32px.
-- **Toolbars:** above a grid of pictures (Photos), the filters are a slim toolbar on the page itself, not a panel: views, search and icon buttons (36px, named by a tooltip) on one row, albums on a second row that scrolls sideways. The content starts as high as it can.
+- **Shell:** max width 1600px, centred, `--gutter` around and between (16px, 24px from 1024px). Desktop (≥1024px): a 272px sidebar, bare on the ground, sticky, full height; the main column fills the rest. Below 1024px the sidebar is replaced by a compact header (logo + avatar) and a floating bottom dock.
+- **Main column:** 128px bottom padding so the Ask bar and dock never cover content.
+- **Today grid:** a greeting block (16px top on mobile, 40px on desktop, 24px below), then panels in a `--gutter` grid; at ≥1280px two columns at 1.4fr / 1fr, the lead panel spanning two rows on the left.
+- **Panel padding:** `--panel-pad`: 20px on phones, 28px from 640px. List rows line up with it.
+- **Toolbars:** above a grid of pictures (Photos), the filters are a slim toolbar on the page itself, not a panel: views, search and Select on one row, albums on a second row that scrolls sideways. The content starts as high as it can.
 - **Adding files:** in Photos and Documents, always from the add window (`useAddFiles`): choose, drop or paste, then pick the space and confirm. Never send a file before its space is shown.
-- **Rhythm:** 4px base. Nav items 40px tall with 2px gaps; controls 44px; dock targets 48px.
+- **Rhythm:** 4px base. Nav items and controls 44px tall; see Simple first for the smaller ones.
 - **Breakpoints:** Tailwind defaults (sm 640, lg 1024, xl 1280). The shell switches at lg.
 
 ## Elevation & Depth
@@ -260,25 +288,29 @@ Three levels: the ground (with the navigation on it), solid cards for the conten
 
 ## Components
 
-**Panel** — the card every module puts its content on. Card fill, Card Edge 1px, Card lift shadow, 24px radius, 24px padding (32px for the lead). Header row: module tile, title, and a ghost round "open" link (ArrowUpRight) at the far end.
+**Panel** — the card every module puts its content on. Card fill, Card Edge 1px, Card lift shadow, 24px radius, `--panel-pad` inside. Header row: module tile, title, and a ghost round "open" link (ArrowUpRight) at the far end.
 
 **Module tile** — a painted chip that tells you which module you are in. `--tile-<id>` wash, Tile Ink icon (lucide, 1.75 stroke), Tile lift shadow, 14px radius.
 
-**Primary button (ink pill)** — the one action per panel. Ink Pill fill, Paper text, 44px tall (40px inside panels), 20px horizontal padding, body size at 500, optional 16px leading icon. Hover: 90% opacity (or primary/80 on the shadcn Button). Focus: the Focus outline (below). Disabled: 50% opacity. Use shadcn `Button` with `rounded-full h-11`.
+**Primary button (ink pill)** — the one action per panel. Ink Pill fill, Paper text, 44px tall (`size="sm"`, 40px, inside panels), 20px horizontal padding, body size at 500, optional 16px leading icon. Hover: 90% opacity (or primary/80 on the shadcn Button). Focus: the Focus outline (below). Disabled: 50% opacity. Use shadcn `Button` as is: it is a pill by default.
 
-**Ghost icon button** — round, 36px, Ink Soft icon; hover fills Hush and darkens to Ink.
+**Ghost icon button** — round, 40px (44px on touch), Ink Soft icon; hover fills Hush and darkens to Ink.
 
 **Destructive button** — round ghost with Brick text; hover keeps Brick text on a Brick wash.
 
-**Side navigation** — bare on the ground: logo, household switcher, space lens, module list, household settings, user menu. One plain list, without headings. Rows are 40px with 12px corners, an 18px icon (1.75 stroke) and Nav text in Ink Soft; hover darkens to Ink on a faint Nav Fill. The active item sits on a single Nav Fill that glides between rows (320ms, cubic-bezier(0.16, 1, 0.3, 1)); its label turns Ink at 500. Every row takes `navRow` (`components/shell/nav-row.ts`), so icons and labels keep to two vertical lines.
+**Side navigation** — bare on the ground: logo, household switcher, space lens, module list, household settings, user menu. One plain list, without headings. Rows are 44px (56px with a mark: household, account) with 12px corners, a 20px icon (1.75 stroke) and Nav text in Ink Soft; hover darkens to Ink on a faint Nav Fill. The active item sits on a single Nav Fill that glides between rows (320ms, cubic-bezier(0.16, 1, 0.3, 1)); its label turns Ink at 500. Every row takes `navRow` (`components/shell/nav-row.ts`), so icons and labels keep to two vertical lines.
 
-**Mobile dock** — a frosted pill fixed 12px from the bottom with 48px round targets: Today, Inbox, Invoices, Calendar, Ask (ember spark), More. The active target is a round Nav Fill with an Ink icon. More opens a bottom sheet with the household switcher and a 3-column grid of painted module tiles.
+**Mobile dock** — a frosted pill fixed 12px from the bottom: Today, Inbox, the camera, one app (Calendar), Ask (ember spark), More, each with a short word under its icon. The active target has a Nav Fill with an Ink icon. More opens a bottom sheet with the household switcher and a 3-column grid of painted module tiles.
 
 **Ask bar** — the always-present way to talk to Homy. A 48px frosted pill, bottom-centre over the main column, max 32rem wide: ember spark, "Ask Homy anything…", and a ⌘K kbd hint on a Hush chip. Opens the shadcn Command palette; ⌘K/Ctrl+K toggles it anywhere.
 
 **Tabs** — shadcn Tabs on a 44px pill track (Soft Fill, Hairline ring, 4px padding); the active trigger is the ink pill.
 
-**Household switcher** — a bare 48px sidebar row: 28px monogram on Nav Fill, household name and role, chevrons; opens a dropdown of households.
+**Household switcher** — a bare 56px sidebar row: 36px monogram on Nav Fill, household name and role, chevrons; opens a dropdown of households.
+
+**Profile menu** — opens on the avatar, name and email of who is signed in, then Settings, Installation (its administrators) and, after a line, Sign out.
+
+**Options menu** — `PageMenu`, an outlined round "…" beside the main action. It takes the same action list as item menus.
 
 **Import and export icons** — the arrow says which way the data goes, as seen from Homy. Import (data comes in) uses the down arrow: `Download`, or `FileDown` when picking a file. Export (data goes out) uses the up arrow: `Upload`, or `FileUp`. Plain file transfers keep their meaning: uploading files to Documents or Photos uses `Upload`, and saving a file (including a finished export) uses `Download`.
 
@@ -337,8 +369,8 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - **Do** give each new module one `--tile-<id>` radial wash and register it in `src/lib/modules.ts`; show it only in that module's tiles.
 - **Do** set large amounts, counts and dates with `.numeral` (300 weight, -0.03em, tabular figures).
 - **Do** use Geist Variable only, with light (300) for Display and Headline and medium (500) for panel titles.
-- **Do** use shadcn/ui components, themed through the tokens in `src/index.css`; add pill shapes at the call site (`rounded-full`).
-- **Do** keep the Ask bar and dock on every authenticated screen, with 112px bottom clearance in the main column.
+- **Do** use shadcn/ui components, themed through the tokens in `src/index.css`; buttons are pills already.
+- **Do** keep the Ask bar and dock on every authenticated screen, with 128px bottom clearance in the main column.
 - **Do** make everything work with the keyboard, with the Ember focus outline on what has focus (see Keyboard).
 - **Do** honour `prefers-reduced-transparency` (solid floating bars) and `prefers-reduced-motion` (no nav glide).
 
@@ -347,6 +379,7 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - **Don't** make it look like a toy: no mascots, no saturated full-panel gradients, no bouncy motion.
 - **Don't** build a generic SaaS dashboard: no grids of identical KPI cards, no chart-first home screen.
 - **Don't** pack it dense: never more than a few panels per view and never under a 16px gap.
+- **Don't** make a control smaller than Simple first allows, or fill a header with icon buttons.
 - **Don't** use Ember for decoration, headings or selection. (It is `--chart-1`, so in charts it marks the series that needs attention, not just the first one.)
 - **Don't** paint a module wash on a panel, header or chart; it lives in the tile.
 - **Don't** nest a panel inside a panel.

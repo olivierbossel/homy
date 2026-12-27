@@ -1,4 +1,4 @@
-import { API_URL, api, household, png, signedIn } from "./helpers";
+import { API_URL, api, household, pageOption, png, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const row = (page: Page, name: string) =>
@@ -166,7 +166,7 @@ test("the context menu moves, shares and merges contacts", async ({ browser }) =
 
   // Merge the two Marcs.
   await expect(contact(page, "Marc Dubois")).toHaveCount(2);
-  await page.getByRole("button", { name: "Duplicates" }).click();
+  await pageOption(page, "Duplicates");
   const dups = page.getByRole("dialog", { name: "Duplicates" });
   await dups.getByRole("button", { name: "Merge 2 contacts" }).click();
   await expect(page.getByText("Merged into Marc Dubois")).toBeVisible();

@@ -90,19 +90,15 @@ export function SubscriptionsPage() {
   const items = list.data ?? [];
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader>
-        <Button
-          className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
-          onClick={() => setOpen({})}
-          aria-label={t("subs.new")}
-        >
+        <Button className="shrink-0" onClick={() => setOpen({})} aria-label={t("subs.new")}>
           <Plus />
-          <span className="max-sm:sr-only">{t("subs.new")}</span>
+          {t("subs.new")}
         </Button>
       </MoneyHeader>
 
-      <section className="panel flex flex-wrap items-end justify-between gap-6 p-6 sm:p-8">
+      <section className="panel flex flex-wrap items-end justify-between gap-6 p-(--panel-pad)">
         <div className="flex items-center gap-4">
           <span className="tile size-12 [&_svg]:size-5" style={tileStyle("subscriptions")}>
             <Repeat strokeWidth={1.75} />
@@ -143,7 +139,7 @@ export function SubscriptionsPage() {
       </section>
 
       <Tabs value={status} onValueChange={(v) => setStatus(v as SubscriptionStatus)}>
-        <TabsList className="h-11 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
+        <TabsList className="w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
           <TabsTrigger value="current">{t("subs.current")}</TabsTrigger>
           <TabsTrigger value="cancelled">{t("subs.cancelledTab")}</TabsTrigger>
           <TabsTrigger value="all">{t("subs.all")}</TabsTrigger>
@@ -217,7 +213,7 @@ function SubscriptionRow({ sub, onOpen }: { sub: Subscription; onOpen: () => voi
     <button
       type="button"
       onClick={onOpen}
-      className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 sm:px-5"
+      className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-accent/50 sm:px-7"
     >
       <span className="min-w-0 flex-1">
         <span
@@ -272,7 +268,7 @@ function Suggestions({
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <section className="panel p-5 sm:p-6">
+    <section className="panel p-(--panel-pad)">
       <header className="mb-3 flex items-center gap-2">
         <Sparkles className="size-4 text-primary" />
         <h2 className="font-medium">{t("subs.suggestions")}</h2>
@@ -298,7 +294,7 @@ function Suggestions({
             </span>
             <Button
               variant="outline"
-              className="h-10 shrink-0 rounded-full px-4"
+              className="h-(--control-sm) shrink-0 rounded-full px-4"
               onClick={() =>
                 onAdd({
                   name: s.name,
@@ -425,8 +421,8 @@ function SubscriptionSheet({
   return (
     <Sheet open={!!draft} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="pr-8 text-xl font-medium">
+        <SheetHeader className="pb-4">
+          <SheetTitle className="pr-10 text-xl font-medium">
             {existing ? existing.name : t("subs.new")}
           </SheetTitle>
           {existing && (

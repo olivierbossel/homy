@@ -82,7 +82,7 @@ export function TrashView({
 
   return (
     <section aria-label={t("files.trash")} className="panel flex min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-2.5">
         <h2 className="mr-auto text-base font-medium">{t("files.trash")}</h2>
         {selected.length > 0 && (
           <>

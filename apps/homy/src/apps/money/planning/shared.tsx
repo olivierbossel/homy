@@ -55,13 +55,13 @@ export function SharedPage() {
   const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader>
         <Button className="rounded-full px-5" onClick={() => setAdding(true)}>
           <Plus /> {t("planning.shared.add")}
         </Button>
       </MoneyHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-2">
         <BalancesCard />
         <ExpensesCard />
       </div>
@@ -81,10 +81,13 @@ function BalancesCard() {
     p.from === me || p.to === me || role === "owner" || role === "admin";
   const s = shared.data;
   return (
-    <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-shared-balances">
+    <section
+      className="panel flex flex-col p-(--panel-pad)"
+      aria-labelledby="money-shared-balances"
+    >
       <header className="mb-4 flex items-center gap-3">
         <span
-          className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+          className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
           style={tileStyle("budget")}
         >
           <HandCoins />
@@ -112,7 +115,7 @@ function BalancesCard() {
                   {canSettle(p) && (
                     <Button
                       variant="secondary"
-                      className="h-9 rounded-full px-4"
+                      className="h-(--control-sm) rounded-full px-4"
                       aria-label={`${t("planning.shared.settle")}: ${text}`}
                       onClick={() => setSettling(p)}
                     >
@@ -156,10 +159,13 @@ function ExpensesCard() {
   const shared = useSharedExpenses();
   const list = shared.data?.expenses ?? [];
   return (
-    <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-shared-expenses">
+    <section
+      className="panel flex flex-col p-(--panel-pad)"
+      aria-labelledby="money-shared-expenses"
+    >
       <header className="mb-3 flex items-center gap-3">
         <span
-          className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+          className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
           style={tileStyle("accounts")}
         >
           <Users />
@@ -222,7 +228,7 @@ function ExpenseRow({ expense: e }: { expense: SharedExpense }) {
         <ItemMenuButton
           actions={actions}
           label={t("planning.shared.actions", { name: title })}
-          className="size-9"
+          className="size-(--control-sm)"
         />
       </li>
     </ItemMenu>

@@ -35,9 +35,9 @@ export function ModelsPanel() {
   const remove = useDeleteModel();
   const data = models.data;
   return (
-    <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       {data && <ServerPanel data={data} />}
-      <section className="panel p-6 sm:p-8">
+      <section className="panel p-(--panel-pad)">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-medium">{t("models.title")}</h2>
           {data && (
@@ -146,7 +146,7 @@ function ServerPanel({ data }: { data: Schemas["ModelsOverview"] }) {
     </>
   );
   return (
-    <section className="panel grid gap-5 p-6 sm:p-8" aria-label={t("models.advice.title")}>
+    <section className="panel grid gap-5 p-(--panel-pad)" aria-label={t("models.advice.title")}>
       <h2 className="text-lg font-medium">{t("models.advice.title")}</h2>
       <HardwareNote
         hardware={data.hardware}
@@ -315,7 +315,7 @@ function ModelRow({ model: m, onDelete }: { model: LocalModel; onDelete: () => v
           href={m.license_url || m.source}
           target="_blank"
           rel="noreferrer"
-          className="underline-offset-2 hover:underline"
+          className="relative underline-offset-2 after:absolute after:-inset-3 hover:underline"
         >
           · {t("models.license", { license: m.license })}
         </a>

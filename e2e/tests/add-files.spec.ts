@@ -174,7 +174,9 @@ test("@mobile photos fit a phone: no sideways scroll, the window too", async ({ 
   expect(await fits()).toBe(true);
   await addFiles(page, image("a-photo-with-a-very-long-name-straight-from-the-camera-roll.png"));
   await expect(page.getByText("1 photo added")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Slideshow" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Select" })).toBeVisible();
+  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Slideshow" })).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(await fits()).toBe(true);
 });

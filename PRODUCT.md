@@ -19,7 +19,10 @@ TanStack Router/Query, shadcn/ui as the component library (themed via tokens). S
 A family household. One or two adults usually run the household admin (bills, insurance letters,
 taxes, subscriptions, the budget), while partners and older kids share the calendar, contacts and
 shopping lists. They use Homy in short bursts: at the kitchen table with a pile of mail, on the
-phone at the supermarket, at a laptop at month end paying bills. The job is "keep our household
+phone at the supermarket, at a laptop at month end paying bills. Homy is for all of them:
+children from about 8 years old and adults who aren't at ease with technology use the same screens
+as the person who runs the household. The main things are plain to see; the powerful ones are one
+step away in menus. The job is "keep our household
 admin under control without it taking over our evenings".
 
 ## Product Purpose

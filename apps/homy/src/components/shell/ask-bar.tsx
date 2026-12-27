@@ -50,9 +50,9 @@ export function AskBar() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="panel-floating fixed bottom-6 left-1/2 z-30 hidden h-12 w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-full px-5 text-left text-sm text-muted-foreground transition hover:text-foreground lg:left-[calc(50%+8.5rem)] lg:flex"
+        className="panel-floating fixed bottom-6 left-1/2 z-30 hidden h-13 w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-full px-6 text-left text-sm text-muted-foreground transition hover:text-foreground lg:left-[calc(50%+9.25rem)] lg:flex"
       >
-        <Sparkles className="size-4 text-brand" />
+        <Sparkles className="size-5 text-brand" />
         <span className="flex-1">{t("ask.placeholder")}</span>
         <kbd className="hidden rounded-md bg-accent px-1.5 py-0.5 font-sans text-xs sm:inline">
           {t("ask.shortcut")}

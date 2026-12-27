@@ -174,7 +174,7 @@ export function ListView(props: ViewProps) {
   const kindOf = useKindLabel();
   return (
     <div className="grid">
-      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-border/60 bg-background/80 px-3 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur">
+      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-border/60 bg-panel px-4 pb-1 text-xs font-medium text-muted-foreground backdrop-blur">
         {COLUMNS.map((c) => {
           if (c.key === "where") {
             return (
@@ -192,7 +192,7 @@ export function ListView(props: ViewProps) {
               type="button"
               onClick={() => pane.setSort({ key, desc: active ? !pane.sort.desc : false })}
               className={cn(
-                "flex items-center gap-1 rounded hover:text-foreground",
+                "flex h-(--control-sm) items-center gap-1 rounded hover:text-foreground",
                 c.key === "size" && "justify-end",
                 c.className,
                 active && "text-foreground",
@@ -210,14 +210,14 @@ export function ListView(props: ViewProps) {
           props={props}
           item={item}
           index={i}
-          className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm"
+          className="flex items-center min-h-12 gap-4 rounded-lg px-4 py-2 text-sm"
         >
           <span className="flex min-w-0 flex-1 items-center gap-2.5">
             <ItemVisual
               item={item}
               thumbs={false}
-              className="size-5 shrink-0"
-              iconClassName="size-5"
+              className="size-6 shrink-0"
+              iconClassName="size-6"
             />
             <span className="truncate">{item.name}</span>
           </span>
@@ -289,7 +289,7 @@ export function IconsView(props: ViewProps) {
       onPointerMove={onPointerMove}
       onPointerUp={end}
       onPointerCancel={end}
-      className="grid min-h-full content-start gap-2 p-1"
+      className="grid min-h-full content-start gap-3 p-1"
       style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${px}px, 1fr))` }}
     >
       {pane.items.map((item, i) => (
@@ -298,7 +298,7 @@ export function IconsView(props: ViewProps) {
           props={props}
           item={item}
           index={i}
-          className="relative grid content-start justify-items-center gap-1.5 rounded-xl p-2 text-center"
+          className="relative grid content-start justify-items-center gap-2.5 rounded-xl p-3 text-center"
         >
           <ItemVisual
             item={item}
@@ -307,7 +307,7 @@ export function IconsView(props: ViewProps) {
               iconSize === "small" ? "size-9" : iconSize === "medium" ? "size-12" : "size-16"
             }
           />
-          <span className="line-clamp-2 w-full text-xs break-words">{item.name}</span>
+          <span className="line-clamp-2 w-full text-sm break-words">{item.name}</span>
         </Option>
       ))}
       {band && (
@@ -344,20 +344,20 @@ export function ColumnsView(props: ViewProps & { preview: React.ReactNode }) {
       {chain.slice(0, -1).map((p, i) => (
         <ParentColumn key={p} path={p} next={chain[i + 1] ?? ""} props={props} />
       ))}
-      <div className="w-64 shrink-0 overflow-y-auto border-r border-border/60 p-1">
+      <div className="w-72 shrink-0 overflow-y-auto border-r border-border/60 p-2.5">
         {pane.items.map((item, i) => (
           <Option
             key={item.path}
             props={props}
             item={item}
             index={i}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm"
+            className="flex items-center min-h-(--control) gap-3 rounded-lg px-3 py-2 text-sm"
           >
             <ItemVisual
               item={item}
               thumbs={false}
-              className="size-5 shrink-0"
-              iconClassName="size-4.5"
+              className="size-6 shrink-0"
+              iconClassName="size-6"
             />
             <span className="min-w-0 flex-1 truncate">{item.name}</span>
             {item.type === "folder" && (
@@ -366,7 +366,7 @@ export function ColumnsView(props: ViewProps & { preview: React.ReactNode }) {
           </Option>
         ))}
       </div>
-      {preview && <div className="w-72 shrink-0 overflow-y-auto p-3">{preview}</div>}
+      {preview && <div className="w-72 shrink-0 overflow-y-auto p-5">{preview}</div>}
     </div>
   );
 }
@@ -379,7 +379,7 @@ function ParentColumn({ path, next, props }: { path: string; next: string; props
   const items = filesItems(tree.data, pane.sort);
   return (
     // A column of buttons: keyboard users move with the arrows in the current column.
-    <div className="w-56 shrink-0 overflow-y-auto border-r border-border/60 p-1">
+    <div className="w-64 shrink-0 overflow-y-auto border-r border-border/60 p-2.5">
       {items.map((item) => (
         <ItemMenu key={item.path} actions={actionsFor(item)}>
           <button
@@ -387,15 +387,15 @@ function ParentColumn({ path, next, props }: { path: string; next: string; props
             tabIndex={-1}
             onClick={() => (item.type === "folder" ? pane.go(item.path) : onOpen(item))}
             className={cn(
-              "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm",
+              "flex w-full items-center min-h-(--control) gap-3 rounded-lg px-3 py-2 text-left text-sm",
               item.path === next ? "bg-secondary font-medium" : "hover:bg-accent/70",
             )}
           >
             <ItemVisual
               item={item}
               thumbs={false}
-              className="size-5 shrink-0"
-              iconClassName="size-4.5"
+              className="size-6 shrink-0"
+              iconClassName="size-6"
             />
             <span className="min-w-0 flex-1 truncate">{item.name}</span>
             {item.type === "folder" && (

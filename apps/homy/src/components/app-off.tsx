@@ -30,7 +30,7 @@ function AppOff({ id }: { id: AppId }) {
         <Link
           to="/household/$section"
           params={{ section: "apps" }}
-          className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+          className="inline-flex h-(--control-sm) items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
         >
           {t("apps.off.openSettings")}
         </Link>

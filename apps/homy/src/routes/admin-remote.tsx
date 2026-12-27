@@ -55,7 +55,7 @@ export function RemoteAccessPanel() {
   }, [data]);
   if (!data)
     return (
-      <section className="panel max-w-3xl p-6 sm:p-8">
+      <section className="panel max-w-3xl p-(--panel-pad)">
         <div className="grid gap-2">
           <Skeleton className="h-10" />
           <Skeleton className="h-10" />
@@ -64,7 +64,7 @@ export function RemoteAccessPanel() {
     );
   return (
     <div className="grid gap-4" data-testid="remote-access">
-      <section className="panel grid max-w-3xl gap-4 p-6 sm:p-8">
+      <section className="panel grid max-w-3xl gap-4 p-(--panel-pad)">
         <div className="grid gap-1">
           <h2 className="text-lg font-medium">{t("remote.title")}</h2>
           <p className="text-sm text-muted-foreground">{t("remote.hint")}</p>
@@ -228,7 +228,7 @@ function TunnelPanel({ data }: { data: Overview }) {
           };
 
   return (
-    <section className="panel grid max-w-3xl gap-6 p-6 sm:p-8" data-testid="tunnel-panel">
+    <section className="panel grid max-w-3xl gap-6 p-(--panel-pad)" data-testid="tunnel-panel">
       <div className="flex items-start justify-between gap-4">
         <div className="grid gap-1">
           <h2 className="text-lg font-medium">{t("remote.tunnel.title")}</h2>
@@ -380,7 +380,7 @@ function DomainPanel({ data }: { data: Overview }) {
   const host = hostOf(example);
 
   return (
-    <section className="panel grid max-w-3xl gap-6 p-6 sm:p-8" data-testid="domain-panel">
+    <section className="panel grid max-w-3xl gap-6 p-(--panel-pad)" data-testid="domain-panel">
       <div className="grid gap-1">
         <h2 className="text-lg font-medium">{t("remote.domain.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("remote.domain.hint")}</p>
@@ -431,7 +431,7 @@ function DomainPanel({ data }: { data: Overview }) {
             <Button
               type="button"
               variant="secondary"
-              className="h-10 rounded-full px-5"
+              className="h-(--control-sm) rounded-full px-5"
               disabled={check.isPending}
               onClick={() => check.mutate()}
             >
@@ -477,7 +477,7 @@ function DomainPanel({ data }: { data: Overview }) {
       <div className="grid gap-3">
         <h3 className="font-medium">{t("remote.guide.title")}</h3>
         <Tabs defaultValue="nginx" className="min-w-0 gap-4">
-          <TabsList className="h-10 w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
+          <TabsList className="w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
             <TabsTrigger value="nginx" className="shrink-0">
               nginx
             </TabsTrigger>
@@ -509,7 +509,7 @@ function DomainPanel({ data }: { data: Overview }) {
                 spellCheck={false}
                 value={upstream}
                 onChange={(e) => setUpstream(e.target.value)}
-                className="h-10 rounded-xl font-mono text-sm"
+                className="h-(--control-sm) rounded-xl font-mono text-sm"
               />
               <p className="text-sm text-muted-foreground">{t("remote.guide.upstreamHint")}</p>
             </div>

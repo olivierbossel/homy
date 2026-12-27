@@ -1,4 +1,4 @@
-import { API_URL, household, signedIn } from "./helpers";
+import { API_URL, household, pageOption, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 type Kind = "apple" | "android";
@@ -98,7 +98,7 @@ test("an iPhone gets one profile with contacts and calendars", async ({ browser 
 
   // The Sync dialog lists the device's app password and can add it again.
   await page.goto("/contacts");
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await pageOption(page, "Sync");
   const dialog = page.getByRole("dialog", { name: "Sync with your devices" });
   await expect(dialog.getByText("Contacts apps (CardDAV)")).toBeVisible();
   await expect(dialog.getByTestId("app-password")).toHaveText(/iPhone/);
@@ -115,10 +115,10 @@ test("an Android phone syncs contacts and calendars apart on one account", async
   await page.getByTestId("device-offer").getByRole("button", { name: "Not now" }).last().click();
   await expect(page.getByTestId("device-offer")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Sync", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New contact" })).toBeVisible();
   await expect(page.getByTestId("device-offer")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await pageOption(page, "Sync");
   const dialog = page.getByRole("dialog", { name: "Sync with your devices" });
   const here = dialog.getByTestId("this-device");
   await here.getByRole("button", { name: "Add to this Pixel 8" }).click();
@@ -136,7 +136,7 @@ test("an Android phone syncs contacts and calendars apart on one account", async
   await page.goto("/calendar");
   const offer = page.getByTestId("device-offer");
   await expect(offer).toContainText("Pixel 8");
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await pageOption(page, "Sync");
   const calHere = page.getByRole("dialog").getByTestId("this-device");
   await calHere.getByRole("button", { name: "Add to this Pixel 8" }).click();
   await expect(calHere).toContainText("On this phone");
@@ -145,7 +145,7 @@ test("an Android phone syncs contacts and calendars apart on one account", async
 
   // Stopping contacts keeps calendars.
   await page.goto("/contacts");
-  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await pageOption(page, "Sync");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Stop syncing contacts here" })

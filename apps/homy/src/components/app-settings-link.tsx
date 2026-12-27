@@ -1,8 +1,5 @@
-import type { AppId } from "@homy/core";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Settings2 } from "lucide-react";
 import type { ComponentProps } from "react";
-import { Button } from "@/components/ui/button";
 import { useUserSettings } from "@/lib/user-settings";
 
 /**
@@ -32,16 +29,5 @@ export function UserSettingsLink({
         open(section);
       }}
     />
-  );
-}
-
-/** The gear in an app's header: my own preferences for the app. */
-export function AppSettingsLink({ app, label }: { app: AppId; label: string }) {
-  return (
-    <Button asChild variant="outline" className="size-11 shrink-0 rounded-full">
-      <UserSettingsLink section={app} aria-label={label}>
-        <Settings2 />
-      </UserSettingsLink>
-    </Button>
   );
 }

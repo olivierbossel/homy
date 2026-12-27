@@ -107,7 +107,7 @@ test("an adult member cannot manage other members", async ({ browser }) => {
   await expect(page.getByText("Tom Keller")).toBeVisible();
   await expect(page.getByText("Nora Keller")).toBeVisible();
   await expect(page.getByRole("button", { name: "Manage" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Actions for/ })).toHaveCount(0);
 
   // The API refuses too.
   const path = `/api/households/current/members/${tom.id}/policy`;

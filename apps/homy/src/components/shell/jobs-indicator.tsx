@@ -105,7 +105,7 @@ export function JobsLink({ onClick }: { onClick?: () => void }) {
           : "data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-foreground",
       )}
     >
-      <StateIcon state={state} percent={percent} className="size-[1.125rem]" />
+      <StateIcon state={state} percent={percent} className="size-5" />
       <span className="truncate tabular-nums">{text}</span>
       {failed > 0 && state !== "failed" && (
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-destructive tabular-nums">

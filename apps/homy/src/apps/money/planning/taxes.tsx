@@ -79,7 +79,7 @@ export function TaxesPage() {
     );
   const r = report.data;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader>
         {settings?.country && (
           <div className="flex gap-2">
@@ -103,7 +103,7 @@ export function TaxesPage() {
         )}
       </MoneyHeader>
       <TaxNotice text={r?.notice} />
-      <section className="panel grid gap-4 p-5 sm:p-6" aria-labelledby="money-tax">
+      <section className="panel grid gap-4 p-(--panel-pad)" aria-labelledby="money-tax">
         <h2 id="money-tax" className="font-medium">
           {t("planning.tax.title")}
         </h2>
@@ -183,18 +183,18 @@ export function TaxesPage() {
         r &&
         r.groups.length > 0 && (
           <>
-            <section className="panel p-5 sm:p-6" aria-label={t("planning.tax.title")}>
+            <section className="panel p-(--panel-pad)" aria-label={t("planning.tax.title")}>
               <ul className="grid divide-y divide-border/60">
                 {r.groups.map((g) => (
                   <GroupRow key={g.key} group={g} />
                 ))}
               </ul>
             </section>
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
-              <section className="panel p-5 sm:p-6" aria-labelledby="money-tax-year-end">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-2">
+              <section className="panel p-(--panel-pad)" aria-labelledby="money-tax-year-end">
                 <header className="mb-3 flex items-center gap-3">
                   <span
-                    className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+                    className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
                     style={tileStyle("accounts")}
                   >
                     <Landmark />
@@ -225,10 +225,10 @@ export function TaxesPage() {
                 </ul>
               </section>
               {r.documents.length > 0 && (
-                <section className="panel p-5 sm:p-6" aria-labelledby="money-tax-documents">
+                <section className="panel p-(--panel-pad)" aria-labelledby="money-tax-documents">
                   <header className="mb-3 flex items-center gap-3">
                     <span
-                      className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+                      className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
                       style={tileStyle("documents")}
                     >
                       <FileText />

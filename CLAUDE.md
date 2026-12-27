@@ -101,6 +101,10 @@ toolchains (Rust stable, Node, pnpm) and the Postgres/pgvector image.
 - UI: shadcn/ui components only, themed via tokens in `apps/homy/src/index.css`; follow `PRODUCT.md` /
   `DESIGN.md` (impeccable). Surfaces use `.panel`, module icons use `.tile` + `tileStyle(id)`.
   Add shadcn components with `pnpm dlx shadcn@latest add <name>` from `apps/homy`.
+- Simple first (DESIGN.md): controls are at least 40px (44px on touch) through the size tokens
+  (`--control`, `--control-sm`, `--control-xs`), a page header shows one main action in words and
+  puts the rest in its Options menu (`PageMenu`), and one click opens. A new page joins the list in
+  `e2e/tests/comfortable-ui.spec.ts`, which measures every control.
 - Strings: add to both `packages/core/src/i18n/en.ts` and `fr.ts`.
 - Development tools (`apps/homy/src/dev`, `scripts/fakes/dev.mjs`) never ship: only reach them
   behind `import.meta.env.DEV` (the build fails otherwise). They are the exception to two rules:

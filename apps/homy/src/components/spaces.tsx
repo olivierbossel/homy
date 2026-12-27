@@ -166,7 +166,7 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
     <>
       <DropdownMenu>
         {trigger}
-        <DropdownMenuContent align={align} className="w-64">
+        <DropdownMenuContent align={align} className="w-80 max-w-[calc(100vw-2rem)]">
           <DropdownMenuLabel className="grid gap-0.5">
             <span>{t("spaces.lens")}</span>
             <span className="text-xs font-normal text-muted-foreground">
@@ -183,7 +183,6 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
                 // Keep the menu open to pick several.
                 onSelect={(e) => e.preventDefault()}
                 onCheckedChange={() => lens.toggle(s.id)}
-                className="gap-2"
               >
                 <SpaceBadge space={s} />
                 <span className="min-w-0 flex-1 truncate">{name(s)}</span>
@@ -195,7 +194,7 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
           })}
           <DropdownMenuSeparator />
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger className="gap-2" disabled={off}>
+            <DropdownMenuSubTrigger disabled={off}>
               <Star className="size-4 text-muted-foreground" aria-hidden />
               <span className="grid min-w-0 flex-1">
                 <span>{t("spaces.focus")}</span>
@@ -204,10 +203,10 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
                 </span>
               </span>
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-56">
+            <DropdownMenuSubContent className="min-w-56">
               <DropdownMenuRadioGroup value={focusId} onValueChange={(id) => lens.setFocus(id)}>
                 {lens.spaces.map((s) => (
-                  <DropdownMenuRadioItem key={s.id} value={s.id} className="gap-2">
+                  <DropdownMenuRadioItem key={s.id} value={s.id}>
                     <SpaceBadge space={s} />
                     <span className="truncate">{name(s)}</span>
                   </DropdownMenuRadioItem>
@@ -247,9 +246,9 @@ export function SpaceLens() {
           className={cn(navRow, "mt-1 w-full")}
         >
           {shown.length === 1 ? (
-            <SpaceBadge space={shown[0]} className="size-[1.125rem]" />
+            <SpaceBadge space={shown[0]} className="size-5" />
           ) : (
-            <Layers className="size-[1.125rem] shrink-0" strokeWidth={1.75} aria-hidden />
+            <Layers className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
           )}
           <span className="min-w-0 flex-1 truncate">{summary}</span>
           <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
@@ -353,7 +352,7 @@ export function SpacePicker({
             aria-pressed={value === s}
             onClick={() => onChange(s)}
             className={cn(
-              "flex h-9 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
+              "flex h-(--control-sm) items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
               value === s
                 ? "bg-foreground text-background"
                 : "text-muted-foreground hover:text-foreground",
@@ -373,7 +372,7 @@ export function SpacePicker({
               aria-pressed={value === sp.id}
               onClick={() => onChange(sp.id)}
               className={cn(
-                "flex h-8 max-w-full items-center gap-1.5 rounded-full pr-3 pl-1.5 text-xs font-medium ring-1 ring-border transition-colors",
+                "flex h-(--control-sm) max-w-full items-center gap-1.5 rounded-full pr-4 pl-2.5 text-xs font-medium ring-1 ring-border transition-colors",
                 value === sp.id
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",
@@ -491,7 +490,7 @@ function SpaceCard({
       {lens.spaces.length > 1 && !lens.unavailable && (
         <Button
           variant="ghost"
-          className="h-10 justify-start"
+          className="h-(--control-sm) justify-start"
           onClick={() => {
             if (only) lens.showAll();
             else lens.showOnly(space.id);
@@ -505,7 +504,7 @@ function SpaceCard({
       {onShare && space.role === "edit" && (
         <Button
           variant="ghost"
-          className="h-10 justify-start"
+          className="h-(--control-sm) justify-start"
           onClick={() => {
             onDone();
             onShare();
@@ -593,7 +592,10 @@ export function SpaceMark({
         <PopoverTrigger
           aria-label={label}
           data-space-mark
-          className={cn(look, "-m-1.5 rounded-full p-1.5 transition-colors hover:bg-accent")}
+          className={cn(
+            look,
+            "relative -m-1.5 rounded-full p-1.5 transition-colors after:absolute after:-inset-2 hover:bg-accent",
+          )}
         >
           {body}
         </PopoverTrigger>
@@ -981,7 +983,7 @@ export function CreateSpaceDialog({
                     >
                       <SelectTrigger
                         aria-label={t("spaces.roleOf", { name: m.name })}
-                        className="h-9 w-auto rounded-full text-xs"
+                        className="h-(--control-sm) w-auto rounded-full text-xs"
                       >
                         <SelectValue />
                       </SelectTrigger>

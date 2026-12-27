@@ -269,7 +269,7 @@ export function ContactForm({
           <Button
             type="button"
             variant="outline"
-            className="h-10 rounded-full px-4"
+            className="h-(--control-sm) rounded-full px-4"
             onClick={() => fileRef.current?.click()}
           >
             <Camera />
@@ -279,7 +279,7 @@ export function ContactForm({
             <Button
               type="button"
               variant="ghost"
-              className="h-10 rounded-full px-4"
+              className="h-(--control-sm) rounded-full px-4"
               onClick={() => {
                 setPhotoFile(null);
                 setDropPhoto(true);
@@ -331,7 +331,7 @@ export function ContactForm({
             {more && text("phonetic_family", t("contacts.fields.phoneticFamily"))}
             <button
               type="button"
-              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground sm:col-span-2"
+              className="flex min-h-(--control-sm) items-center gap-1 text-sm text-muted-foreground hover:text-foreground sm:col-span-2"
               aria-expanded={more}
               onClick={() => setMore(!more)}
             >
@@ -501,7 +501,7 @@ function Rows({
       <Button
         type="button"
         variant="ghost"
-        className="h-9 w-fit rounded-full px-3 text-muted-foreground"
+        className="h-(--control-sm) w-fit rounded-full px-4 text-muted-foreground"
         onClick={onAdd}
       >
         <Plus />

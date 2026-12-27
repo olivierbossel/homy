@@ -1,4 +1,4 @@
-import { addFiles, api, household, png, signedIn } from "./helpers";
+import { addFiles, api, household, pageOption, png, signedIn } from "./helpers";
 import {
   addPhoto,
   analysed,
@@ -50,7 +50,7 @@ test("a slideshow goes through the photos, and pauses", async ({ browser }) => {
   await expect(page.getByText("Your Photos preferences are saved")).toBeVisible();
   await openPhotos(page);
 
-  await page.getByRole("button", { name: "Slideshow" }).click();
+  await pageOption(page, "Slideshow");
   const show = page.getByRole("dialog", { name: "Slideshow" });
   await expect(show.getByText("1 of 2")).toBeVisible();
   // It moves on by itself after two seconds.

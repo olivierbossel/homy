@@ -130,7 +130,7 @@ export function NumberField({
         max={max}
         value={text}
         disabled={disabled}
-        className="h-9 w-20 tabular-nums"
+        className="h-(--control-sm) w-20 tabular-nums"
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && commit()}

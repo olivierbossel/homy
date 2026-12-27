@@ -3,7 +3,17 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { addFiles, admin, api, household, png, signedIn, toggleSpace, upload } from "./helpers";
+import {
+  addFiles,
+  admin,
+  api,
+  household,
+  pageOption,
+  png,
+  signedIn,
+  toggleSpace,
+  upload,
+} from "./helpers";
 import { expect, test } from "./test";
 
 /** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
@@ -85,7 +95,7 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   await toggleSpace(page, "Mine");
 
   // A new album, then the photo added to it from the selection.
-  await page.getByRole("button", { name: "New album" }).click();
+  await pageOption(page, "New album");
   await page.getByLabel("Album name").fill("Summer");
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("heading", { name: "Summer" })).toBeVisible();
@@ -308,7 +318,7 @@ test("nest albums and file photos into them by date", async ({ browser }) => {
   await expect(page.getByRole("button", { name: /Ana's secret/ })).toHaveCount(0);
 
   // Trips, then Lisbon inside it.
-  await page.getByRole("button", { name: "New album" }).click();
+  await pageOption(page, "New album");
   await page.getByLabel("Album name").fill("Trips");
   await page.getByRole("button", { name: "Family", exact: true }).click();
   await page.getByRole("button", { name: "Create" }).click();

@@ -44,6 +44,7 @@ import {
   Pencil,
   ScanLine,
   Search,
+  Settings2,
   Tags,
   Trash2,
   Upload,
@@ -53,7 +54,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { canPreview, FilePreview } from "@/components/file-preview";
-import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { type ItemActions, ItemMenu, ItemMenuButton, PageMenu } from "@/components/item-menu";
 import {
   AwaitingMark,
   HiddenSpacesNote,
@@ -99,10 +100,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
+import { useUserSettings } from "@/lib/user-settings";
 import { cn } from "@/lib/utils";
 import { DocumentEntries } from "./entries";
 import { Scanner } from "./scanner";
-import { DocumentSettingsButton } from "./settings";
 import { DocumentTranslation } from "./translation";
 
 /** What a dragged document carries, so folders take it and the page's file drop ignores it. */
@@ -124,6 +125,7 @@ function fileIcon(mime: string) {
 }
 
 export function DocumentsPage() {
+  const userSettings = useUserSettings();
   const { t, i18n } = useTranslation();
   const [q, setQ] = useState("");
   const [folderId, setFolderId] = useState<string | undefined>();
@@ -249,8 +251,8 @@ export function DocumentsPage() {
   const filtered = !!(search || folderId || tag);
 
   return (
-    <div className="relative grid gap-4" {...adding.dropProps}>
-      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+    <div className="relative grid gap-(--gutter)" {...adding.dropProps}>
+      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <div>
           <h1 className="text-4xl font-light tracking-tight">{t("nav.documents")}</h1>
           {docs.data && (
@@ -260,24 +262,33 @@ export function DocumentsPage() {
           )}
         </div>
         <div className="flex gap-2">
-          <DocumentSettingsButton />
-          {/* Icons only on a phone, where the title takes the width. */}
-          <Button
-            variant="secondary"
-            className="size-11 rounded-full sm:w-auto sm:px-5"
-            aria-label={t("docs.scan.open")}
-            onClick={() => setScanning(true)}
-          >
+          <PageMenu
+            actions={[
+              {
+                label: t("docs.newFolder"),
+                icon: FolderPlus,
+                onSelect: () => setFolderDialog({ name: "", parentId: folderId }),
+              },
+              tags.length > 0 && {
+                label: t("docs.manageTags"),
+                icon: Tags,
+                onSelect: () => setManagingTags(true),
+              },
+              {
+                label: t("docs.settings"),
+                icon: Settings2,
+                separated: true,
+                onSelect: () => userSettings.open("documents"),
+              },
+            ]}
+          />
+          <Button variant="secondary" onClick={() => setScanning(true)}>
             <ScanLine />
-            <span className="hidden sm:inline">{t("docs.scan.open")}</span>
+            {t("docs.scan.open")}
           </Button>
-          <Button
-            className="size-11 rounded-full sm:w-auto sm:px-5"
-            aria-label={t("docs.upload")}
-            onClick={adding.open}
-          >
+          <Button onClick={adding.open}>
             {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
-            <span className="hidden sm:inline">{t("docs.upload")}</span>
+            {t("docs.upload")}
           </Button>
         </div>
         <Scanner
@@ -293,14 +304,14 @@ export function DocumentsPage() {
         {showTree && (
           <nav
             aria-label={t("docs.folders")}
-            className="panel sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto p-3 lg:block"
+            className="panel sticky top-(--gutter) hidden max-h-[calc(100dvh-2*var(--gutter))] overflow-y-auto p-3 lg:block"
           >
             {tree()}
           </nav>
         )}
 
         <div className="grid min-w-0 gap-4">
-          <div className="panel grid gap-4 p-4 sm:p-5">
+          <div className="panel grid gap-4 p-(--panel-pad)">
             <HiddenSpacesNote />
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative min-w-56 flex-1">
@@ -319,7 +330,7 @@ export function DocumentsPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
-                className={cn("h-9 rounded-full px-3.5", showTree && "lg:hidden")}
+                className={cn("h-(--control-sm) rounded-full px-4", showTree && "lg:hidden")}
                 onClick={() => setFoldersOpen(true)}
               >
                 <FolderOpen />
@@ -339,7 +350,7 @@ export function DocumentsPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-9 rounded-full"
+                      className="size-(--control-sm) rounded-full"
                       aria-label={currentFolder.name}
                     >
                       <MoreHorizontal />
@@ -362,18 +373,10 @@ export function DocumentsPage() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              <Button
-                variant="ghost"
-                className="h-9 rounded-full px-3 text-muted-foreground"
-                onClick={() => setFolderDialog({ name: "", parentId: folderId })}
-              >
-                <FolderPlus />
-                {t("docs.newFolder")}
-              </Button>
             </div>
 
             {tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {tags.slice(0, 12).map((tc) => (
                   <button
                     key={tc.tag}
@@ -381,7 +384,7 @@ export function DocumentsPage() {
                     onClick={() => setTag(tag === tc.tag ? undefined : tc.tag)}
                     aria-pressed={tag === tc.tag}
                     className={cn(
-                      "rounded-full px-2.5 py-1 text-xs transition-colors",
+                      "h-(--control-sm) rounded-full px-4 text-xs transition-colors",
                       tag === tc.tag
                         ? "bg-primary text-primary-foreground"
                         : "bg-secondary text-secondary-foreground hover:bg-accent",
@@ -390,14 +393,6 @@ export function DocumentsPage() {
                     #{tc.tag}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => setManagingTags(true)}
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                >
-                  <Tags className="size-3.5" />
-                  {t("docs.manageTags")}
-                </button>
               </div>
             )}
           </div>
@@ -632,7 +627,7 @@ function FolderTree({
       <ul>{(children.get(null) ?? []).map((f) => node(f, 0))}</ul>
       <Button
         variant="ghost"
-        className="mt-1 h-9 justify-start rounded-xl px-3 text-muted-foreground"
+        className="mt-1 h-(--control-sm) justify-start rounded-xl px-3 text-muted-foreground"
         onClick={() => onNew(current)}
       >
         <FolderPlus />
@@ -689,14 +684,15 @@ function TreeRow({
       }}
     >
       {expanded === undefined ? (
-        <span className="size-7 shrink-0" aria-hidden />
+        <span className="size-(--control-xs) shrink-0" aria-hidden />
       ) : (
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={expanded}
           aria-label={t(expanded ? "docs.collapse" : "docs.expand", { name: label })}
-          className="grid size-7 shrink-0 place-items-center rounded-lg opacity-70 hover:opacity-100"
+          data-compact
+          className="grid size-(--control-xs) shrink-0 place-items-center rounded-lg opacity-70 hover:opacity-100"
         >
           <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} />
         </button>
@@ -705,7 +701,7 @@ function TreeRow({
         type="button"
         onClick={onSelect}
         aria-current={active ? "true" : undefined}
-        className="flex h-9 min-w-0 flex-1 items-center gap-2 text-left text-sm"
+        className="flex h-(--control-sm) min-w-0 flex-1 items-center gap-2 text-left text-sm"
       >
         <FolderIcon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
         <span className="truncate">{label}</span>
@@ -732,7 +728,7 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm transition-colors",
+        "inline-flex h-(--control-sm) items-center gap-2 rounded-full px-4 text-sm transition-colors",
         active ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
       )}
     >
@@ -860,7 +856,7 @@ function DocumentRow({
           <ItemMenuButton
             actions={actions}
             label={t("itemMenu.actions", { name: doc.title })}
-            className="size-9 text-muted-foreground"
+            className="size-(--control-sm) text-muted-foreground"
           />
         </li>
       </ItemMenu>
@@ -956,7 +952,7 @@ function TagManager({
                       aria-label={t("docs.tagName")}
                       value={editing.name}
                       onChange={(e) => setEditing({ tag: tc.tag, name: e.target.value })}
-                      className="h-10 rounded-xl bg-background"
+                      className="h-(--control-sm) rounded-xl bg-background"
                     />
                     {merges && (
                       <p className="px-1 text-sm text-muted-foreground">
@@ -1036,7 +1032,7 @@ function TagManager({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8 rounded-full text-muted-foreground"
+                    className="size-(--control-sm) rounded-full text-muted-foreground"
                     aria-label={t("docs.removeTagNamed", { tag: tc.tag })}
                     onClick={() => setDeleting(tc.tag)}
                   >
@@ -1124,8 +1120,8 @@ function DocumentSheet({
   return (
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
-        <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="pr-8 text-xl font-medium">{d?.title ?? "…"}</SheetTitle>
+        <SheetHeader className="pb-4">
+          <SheetTitle className="pr-10 text-xl font-medium">{d?.title ?? "…"}</SheetTitle>
           <SheetDescription>
             {d ? `${d.filename} · ${formatBytes(d.size_bytes, i18n.language)}` : ""}
           </SheetDescription>

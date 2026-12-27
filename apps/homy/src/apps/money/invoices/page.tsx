@@ -123,7 +123,7 @@ export function InvoicesPage() {
   const items = list.data?.items ?? [];
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader>
         <Button className="h-11 rounded-full px-5" onClick={() => setOpen("new")}>
           <Plus />
@@ -131,7 +131,7 @@ export function InvoicesPage() {
         </Button>
       </MoneyHeader>
 
-      <section className="panel flex flex-wrap items-end justify-between gap-6 p-6 sm:p-8">
+      <section className="panel flex flex-wrap items-end justify-between gap-6 p-(--panel-pad)">
         <div className="flex items-center gap-4">
           <span className="tile size-12 [&_svg]:size-5" style={tileStyle("invoices")}>
             <Receipt strokeWidth={1.75} />
@@ -175,7 +175,7 @@ export function InvoicesPage() {
 
       <div className="flex flex-wrap items-center gap-3">
         <Tabs value={status} onValueChange={(v) => setStatus(v as InvoiceStatus)}>
-          <TabsList className="h-11 rounded-full bg-secondary p-1 ring-1 ring-border">
+          <TabsList className="rounded-full bg-secondary p-1 ring-1 ring-border">
             {(["open", "paid", "all"] as const).map((s) => (
               <TabsTrigger key={s} value={s}>
                 {t(`invoices.${s}`)}
@@ -238,7 +238,7 @@ export function InvoicesPage() {
                     <button
                       type="button"
                       onClick={() => setOpen(inv)}
-                      className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-accent/50 sm:px-5"
+                      className="flex min-w-0 flex-1 items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-accent/50 sm:px-7"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
@@ -264,7 +264,7 @@ export function InvoicesPage() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                        className="size-(--control-sm) shrink-0 rounded-full text-muted-foreground hover:text-foreground"
                         aria-label={`${t("invoices.markPaid")}: ${inv.payee}`}
                         onClick={() =>
                           pay.mutate(
@@ -429,8 +429,8 @@ function InvoiceSheet({
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="pr-8 text-xl font-medium">
+        <SheetHeader className="pb-4">
+          <SheetTitle className="pr-10 text-xl font-medium">
             {current ? current.payee : t("invoices.new")}
           </SheetTitle>
           {current && (

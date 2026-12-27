@@ -62,7 +62,7 @@ function PendingMailCard({ m }: { m: PendingMail }) {
       <section
         data-testid="pending-mail"
         aria-label={`${t("assistant.mail.title")}: ${subject}`}
-        className="panel grid gap-3 p-4 text-sm"
+        className="panel grid gap-3 p-(--panel-pad) text-sm"
       >
         <header className="flex items-start gap-3">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">

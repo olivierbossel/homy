@@ -10,19 +10,12 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { AppSettingsLink } from "@/components/app-settings-link";
 import { Choice, Group, NumberField, Toggle } from "@/components/settings-fields";
 import { errorMessage } from "@/lib/errors";
 import { PATTERN_KEYS } from "./albums";
 import { StorageGroup } from "./compression";
 
 const NONE = "none";
-
-/** The gear in the Photos header: my Photos preferences, in a drawer. */
-export function PhotoSettingsButton() {
-  const { t } = useTranslation();
-  return <AppSettingsLink app="photos" label={t("photoSettings.open")} />;
-}
 
 /** The household's Photos settings: the owner and admins change them, others read them. */
 export function PhotoSettingsPanel() {

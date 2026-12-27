@@ -69,6 +69,7 @@ import {
   Play,
   Radio,
   Search,
+  Settings2,
   Share2,
   Shrink,
   Trash2,
@@ -82,7 +83,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { useObjectUrl } from "@/components/file-preview";
-import { type ItemActions, ItemMenu } from "@/components/item-menu";
+import { type ItemActions, ItemMenu, PageMenu } from "@/components/item-menu";
 import { SpaceGlyph } from "@/components/space-look";
 import {
   HiddenSpacesNote,
@@ -111,10 +112,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
+import { useUserSettings } from "@/lib/user-settings";
 import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./albums";
 import { CompressDialog } from "./compression";
 import {
@@ -131,7 +132,6 @@ import {
   PlacesView,
   personName,
 } from "./insights";
-import { PhotoSettingsButton } from "./settings";
 import { Slideshow } from "./slideshow";
 
 /** Thumbnail columns for each size. */
@@ -172,6 +172,7 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 export function PhotosPage() {
+  const userSettings = useUserSettings();
   const { t, i18n } = useTranslation();
   const [albumId, setAlbumId] = useState<string | undefined>();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -510,8 +511,8 @@ export function PhotosPage() {
   const filtered = !!albumId;
 
   return (
-    <div className="relative grid gap-4" {...adding.dropProps}>
-      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+    <div className="relative grid gap-(--gutter)" {...adding.dropProps}>
+      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <div className="min-w-0">
           {trail.length > 1 && (
             <nav
@@ -552,14 +553,30 @@ export function PhotosPage() {
           <HiddenSpacesNote className="mt-1" />
         </div>
         <div className="flex shrink-0 gap-2">
-          <PhotoSettingsButton />
-          <Button
-            className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
-            onClick={adding.open}
-            aria-label={t("photos.upload")}
-          >
+          <PageMenu
+            actions={[
+              view === "photos" &&
+                items.length > 0 && {
+                  label: t("slideshow.play"),
+                  icon: Play,
+                  onSelect: () => setSlideshow(true),
+                },
+              {
+                label: t("photos.newAlbum"),
+                icon: FolderPlus,
+                onSelect: () => setAlbumDialog({ mode: "new", parentId: null }),
+              },
+              {
+                label: t("photoSettings.open"),
+                icon: Settings2,
+                separated: true,
+                onSelect: () => userSettings.open("photos"),
+              },
+            ]}
+          />
+          <Button onClick={adding.open}>
             {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
-            <span className="max-sm:sr-only">{t("photos.upload")}</span>
+            {t("photos.upload")}
           </Button>
         </div>
       </header>
@@ -626,14 +643,15 @@ export function PhotosPage() {
                       : "photos.searchPlaceholderSimple",
                   )}
                   aria-label={t("photos.search")}
-                  className="h-9 rounded-full pr-10 pl-10 [&::-webkit-search-cancel-button]:hidden"
+                  className="rounded-full pr-12 pl-11 [&::-webkit-search-cancel-button]:hidden"
                 />
                 {text && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="absolute top-1/2 right-1 size-7 -translate-y-1/2 rounded-full"
+                    data-compact
+                    className="absolute top-1/2 right-1 size-(--control-xs) -translate-y-1/2 rounded-full"
                     onClick={() => setText("")}
                     aria-label={t("photos.clearSearch")}
                   >
@@ -651,18 +669,14 @@ export function PhotosPage() {
                 searchSource === "off" && "ml-auto",
               )}
             >
-              {!selecting && (
-                <ToolButton label={t("slideshow.play")} onClick={() => setSlideshow(true)}>
-                  <Play />
-                </ToolButton>
-              )}
-              <ToolButton
-                label={selecting ? t("photos.cancel") : t("photos.select")}
-                pressed={selecting}
+              <Button
+                variant={selecting ? "secondary" : "ghost"}
+                aria-pressed={selecting}
                 onClick={() => setSelecting(!selecting)}
               >
                 {selecting ? <X /> : <ListChecks />}
-              </ToolButton>
+                {selecting ? t("photos.cancel") : t("photos.select")}
+              </Button>
             </div>
           )}
         </div>
@@ -671,12 +685,13 @@ export function PhotosPage() {
             {filters.map((f) => (
               <span
                 key={f.key}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-primary pr-1 pl-3.5 text-sm text-primary-foreground"
+                className="inline-flex h-(--control-sm) items-center gap-1 rounded-full bg-primary pr-1 pl-3.5 text-sm text-primary-foreground"
               >
                 <span className="first-letter:uppercase">{f.label}</span>
                 <button
                   type="button"
-                  className="grid size-6 place-items-center rounded-full hover:bg-white/15"
+                  data-compact
+                  className="grid size-(--control-xs) place-items-center rounded-full hover:bg-white/15"
                   onClick={f.clear}
                   aria-label={t("photos.removeFilter", { name: f.label })}
                 >
@@ -688,7 +703,7 @@ export function PhotosPage() {
             {event && (
               <Button
                 variant="outline"
-                className="h-9 rounded-full px-4"
+                className="h-(--control-sm) rounded-full px-4"
                 disabled={createAlbum.isPending || addToAlbum.isPending || items.length === 0}
                 onClick={makeAlbum}
               >
@@ -726,7 +741,7 @@ export function PhotosPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-9 shrink-0 rounded-full"
+                    className="size-(--control-sm) shrink-0 rounded-full"
                     aria-label={album.name}
                   >
                     <MoreHorizontal />
@@ -748,14 +763,6 @@ export function PhotosPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            <Button
-              variant="ghost"
-              className="h-9 shrink-0 rounded-full px-3 text-muted-foreground"
-              onClick={() => setAlbumDialog({ mode: "new", parentId: null })}
-            >
-              <FolderPlus />
-              {t("photos.newAlbum")}
-            </Button>
           </nav>
         )}
       </div>
@@ -763,7 +770,7 @@ export function PhotosPage() {
       <AnalysisNote />
 
       {support?.video === false && items.some((p) => p.kind === "video") && (
-        <p className="panel flex items-start gap-3 p-4 text-sm text-muted-foreground">
+        <p className="panel flex items-start gap-3 p-(--panel-pad) text-sm text-muted-foreground">
           <Film className="mt-0.5 size-4 shrink-0" aria-hidden />
           {t("photos.noFfmpeg")}
         </p>
@@ -890,7 +897,7 @@ export function PhotosPage() {
             {albums.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="h-9 rounded-full px-3">
+                  <Button variant="ghost" className="h-(--control-sm) rounded-full px-4">
                     <FolderPlus />
                     {t("photos.addToAlbum")}
                   </Button>
@@ -920,7 +927,7 @@ export function PhotosPage() {
             )}
             <Button
               variant="ghost"
-              className="h-9 rounded-full px-3"
+              className="h-(--control-sm) rounded-full px-4"
               onClick={() => setFiling([...selected])}
             >
               <FolderInput />
@@ -928,7 +935,7 @@ export function PhotosPage() {
             </Button>
             <Button
               variant="ghost"
-              className="h-9 rounded-full px-3 text-destructive"
+              className="h-(--control-sm) rounded-full px-4 text-destructive"
               onClick={() => setDeleting([...selected])}
             >
               <Trash2 />
@@ -1021,43 +1028,12 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm whitespace-nowrap transition-colors",
+        "inline-flex h-(--control-sm) shrink-0 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors",
         active ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
       )}
     >
       {children}
     </button>
-  );
-}
-
-/** An icon button of the toolbar, named by a tooltip. */
-function ToolButton({
-  label,
-  pressed,
-  onClick,
-  children,
-}: {
-  label: string;
-  pressed?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant={pressed ? "secondary" : "ghost"}
-          size="icon"
-          className="size-9 rounded-full"
-          aria-label={label}
-          aria-pressed={pressed}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   );
 }
 
@@ -1347,7 +1323,7 @@ function Lightbox({
               {!photo.awaiting_approval && (
                 <Button
                   variant="ghost"
-                  className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
+                  className="h-(--control-sm) rounded-full px-4 text-white hover:bg-white/10 hover:text-white"
                   onClick={() => setSharing(photo)}
                 >
                   <Share2 />
@@ -1357,7 +1333,7 @@ function Lightbox({
               {album && (
                 <Button
                   variant="ghost"
-                  className="h-9 rounded-full px-3 text-white hover:bg-white/10 hover:text-white"
+                  className="h-(--control-sm) rounded-full px-4 text-white hover:bg-white/10 hover:text-white"
                   onClick={() =>
                     remove.mutate(
                       { id: album.id, photo_id: photo.id },
@@ -1371,7 +1347,7 @@ function Lightbox({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9 rounded-full text-white hover:bg-white/10 hover:text-white aria-pressed:bg-white/15"
+                className="size-(--control-sm) rounded-full text-white hover:bg-white/10 hover:text-white aria-pressed:bg-white/15"
                 onClick={() => setDetails((d) => !d)}
                 aria-pressed={details}
                 aria-label={t("photoPrefs.detailsButton")}
@@ -1381,7 +1357,7 @@ function Lightbox({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9 rounded-full text-white hover:bg-white/10 hover:text-white"
+                className="size-(--control-sm) rounded-full text-white hover:bg-white/10 hover:text-white"
                 onClick={download}
                 disabled={!full.data && !full.isError}
                 aria-label={t("photos.download")}
@@ -1391,7 +1367,7 @@ function Lightbox({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9 rounded-full text-red-300 hover:bg-white/10 hover:text-red-200"
+                className="size-(--control-sm) rounded-full text-red-300 hover:bg-white/10 hover:text-red-200"
                 onClick={() => del.mutate(photo.id, { onSuccess: onClose, onError })}
                 aria-label={t("photos.delete")}
               >

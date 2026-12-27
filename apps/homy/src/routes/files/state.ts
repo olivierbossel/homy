@@ -13,7 +13,7 @@ export type FilesView = "list" | "icons" | "columns";
 export type IconSize = "small" | "medium" | "large";
 export type SplitMode = "side" | "stack";
 
-export const ICON_PX: Record<IconSize, number> = { small: 96, medium: 136, large: 196 };
+export const ICON_PX: Record<IconSize, number> = { small: 116, medium: 156, large: 216 };
 
 /** A preference kept on this device (localStorage, which the Tauri app keeps too). */
 export function useLocalPref<T extends string>(key: string, fallback: T, allowed: readonly T[]) {

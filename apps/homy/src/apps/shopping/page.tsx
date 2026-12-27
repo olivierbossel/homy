@@ -98,8 +98,8 @@ export function ShoppingPage() {
   }, [open]);
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-4">
-      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+    <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <div className="min-w-0">
           <h1 className="text-4xl font-light tracking-tight">{t("nav.shopping")}</h1>
           {current && (
@@ -114,12 +114,12 @@ export function ShoppingPage() {
         </div>
         <Button
           variant="outline"
-          className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+          className="h-11 shrink-0 rounded-full px-5"
           onClick={() => setListDialog({ mode: "new" })}
           aria-label={t("shopping.newList")}
         >
           <Plus />
-          <span className="max-sm:sr-only">{t("shopping.newList")}</span>
+          {t("shopping.newList")}
         </Button>
       </header>
 
@@ -173,7 +173,7 @@ export function ShoppingPage() {
                 onClick={() => setListId(l.id)}
                 aria-current={l.id === current?.id}
                 className={cn(
-                  "flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm ring-1 ring-border transition",
+                  "flex h-(--control-sm) shrink-0 items-center gap-2 rounded-full px-4 text-sm ring-1 ring-border transition",
                   l.id === current?.id
                     ? "bg-primary text-primary-foreground ring-primary"
                     : "bg-card hover:bg-accent",
@@ -194,9 +194,9 @@ export function ShoppingPage() {
         <Skeleton className="h-64 rounded-3xl" />
       ) : (
         <>
-          <section className="panel grid gap-4 p-4 sm:p-6">
+          <section className="panel grid gap-4 p-(--panel-pad)">
             <div className="flex items-center gap-3">
-              <span className="tile size-9 [&_svg]:size-4" style={tileStyle("shopping")}>
+              <span className="tile size-10 [&_svg]:size-4" style={tileStyle("shopping")}>
                 <ShoppingBasket strokeWidth={1.75} />
               </span>
               <h2 className="min-w-0 truncate text-lg font-medium">{current.name}</h2>
@@ -211,7 +211,7 @@ export function ShoppingPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-9 rounded-full"
+                    className="size-(--control-sm) rounded-full"
                     aria-label={t("shopping.rename")}
                   >
                     <MoreHorizontal />
@@ -370,12 +370,12 @@ function QuickAdd({ listId }: { listId: string }) {
       />
       <Button
         type="submit"
-        className="h-12 shrink-0 rounded-full max-sm:w-12 max-sm:px-0 sm:px-6"
+        className="h-12 shrink-0 sm:px-6"
         disabled={add.isPending || !text.trim()}
         aria-label={t("shopping.add")}
       >
         {add.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
-        <span className="max-sm:sr-only">{t("shopping.add")}</span>
+        {t("shopping.add")}
       </Button>
     </form>
   );
@@ -396,7 +396,7 @@ function Staples({ listId }: { listId: string }) {
             type="button"
             disabled={add.isPending}
             onClick={() => add.mutate({ listId, text: s.name })}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary px-3.5 text-sm transition hover:bg-accent"
+            className="inline-flex h-(--control-sm) items-center gap-1.5 rounded-full bg-secondary px-4 text-sm transition hover:bg-accent"
           >
             <Plus className="size-3.5 text-muted-foreground" />
             {s.name}
@@ -485,7 +485,7 @@ function ItemRow({ item, onEdit }: { item: ShoppingItem; onEdit: () => void }) {
         <ItemMenuButton
           actions={actions}
           label={t("itemMenu.actions", { name: item.name })}
-          className="size-9 text-muted-foreground"
+          className="size-(--control-sm) text-muted-foreground"
         />
       </div>
     </ItemMenu>
@@ -511,7 +511,7 @@ function Basket({
         </h3>
         <Button
           variant="ghost"
-          className="h-9 rounded-full px-3"
+          className="h-(--control-sm) rounded-full px-4"
           disabled={clear.isPending}
           // Awaited, not `mutate` callbacks: the basket unmounts once the list refetches empty,
           // which would drop an `onSuccess` passed to `mutate`.

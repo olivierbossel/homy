@@ -106,7 +106,7 @@ export function ContactCard({
 
   return (
     <>
-      <SheetHeader className="px-6 pt-6">
+      <SheetHeader className="pb-4">
         <div className="flex items-center gap-4 pr-8">
           <Avatar c={c} size="lg" />
           <div className="grid min-w-0">

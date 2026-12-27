@@ -15,7 +15,7 @@ import {
   type LucideIcon,
   Users,
 } from "lucide-react";
-import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "@/components/file-preview";
 import { SpaceBadge } from "@/components/space-look";
@@ -127,8 +127,8 @@ export function ItemVisual({
 }
 
 /**
- * Click handling shared by the views: on a mouse, a click selects (Shift: range, Cmd/Ctrl: add)
- * and a double click opens; a tap opens, or ticks the item in Select mode.
+ * Click handling shared by the views: a click or a tap opens, or ticks the item in Select mode;
+ * Shift + click selects a range and Cmd/Ctrl + click adds to the selection.
  */
 export function useItemPointer({
   selecting,
@@ -139,21 +139,13 @@ export function useItemPointer({
   onSelect: (path: string, mode: "only" | "toggle" | "range") => void;
   onOpen: (item: FilesItem) => void;
 }) {
-  const pointer = useRef("mouse");
   return (item: FilesItem) => ({
-    onPointerDown: (e: PointerEvent) => {
-      pointer.current = e.pointerType;
-    },
     onClick: (e: MouseEvent) => {
       if (selecting) return onSelect(item.path, "toggle");
-      if (pointer.current === "touch" || pointer.current === "pen") {
-        onSelect(item.path, "only");
-        return onOpen(item);
-      }
-      onSelect(item.path, e.shiftKey ? "range" : e.metaKey || e.ctrlKey ? "toggle" : "only");
-    },
-    onDoubleClick: () => {
-      if (!selecting) onOpen(item);
+      if (e.shiftKey) return onSelect(item.path, "range");
+      if (e.metaKey || e.ctrlKey) return onSelect(item.path, "toggle");
+      onSelect(item.path, "only");
+      onOpen(item);
     },
   });
 }

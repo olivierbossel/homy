@@ -248,7 +248,7 @@ export function PhotoPreferencesPanel() {
               <li key={x.id}>
                 <Button
                   variant="secondary"
-                  className="h-8 rounded-full pr-2 pl-3"
+                  className="h-(--control-sm) rounded-full pr-2 pl-3"
                   aria-label={t("photoPrefs.unhide", { name: personName(t, x) })}
                   onClick={() =>
                     set(
@@ -266,7 +266,7 @@ export function PhotoPreferencesPanel() {
               <li>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" className="h-8 rounded-full px-3">
+                    <Button variant="outline" className="h-(--control-sm) rounded-full px-4">
                       <Plus aria-hidden />
                       {t("photoPrefs.hide")}
                     </Button>

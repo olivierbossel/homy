@@ -45,7 +45,7 @@ export function ColorPicker({
             aria-label={t(`colors.${k}`)}
             onClick={() => onChange(k)}
             className={cn(
-              "size-9 rounded-full bg-(--cal-ink) ring-offset-2 ring-offset-background transition",
+              "size-(--control-sm) rounded-full bg-(--cal-ink) ring-offset-2 ring-offset-background transition",
               value === k && "ring-2 ring-foreground",
             )}
           />

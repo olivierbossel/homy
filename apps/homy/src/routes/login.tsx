@@ -66,16 +66,16 @@ export function LoginPage() {
           {login.isPending && <Loader2 className="animate-spin" />}
           {t("auth.signIn")}
         </Button>
-        <div className="flex justify-between text-sm">
+        <div className="flex flex-wrap justify-between gap-x-4 text-sm">
           <Link
             to="/register"
-            className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            className="flex min-h-(--control-sm) items-center text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             {t("auth.noAccount")}
           </Link>
           <Link
             to="/connect"
-            className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            className="flex min-h-(--control-sm) items-center text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             {t("auth.changeServer")}
           </Link>

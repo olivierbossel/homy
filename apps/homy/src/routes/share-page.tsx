@@ -177,7 +177,7 @@ function SharedFileView({
   const previewable = canPreview(file.mime, file.name) && file.size <= PREVIEW_MAX;
   const blob = useSharedContent(token, previewable ? file.path : null, grant);
   return (
-    <section className="panel grid gap-4 p-4 sm:p-6" aria-label={file.name}>
+    <section className="panel grid gap-4 p-(--panel-pad)" aria-label={file.name}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-light tracking-tight">{file.name}</h1>
@@ -234,7 +234,7 @@ function SharedFolderView({
     );
   }
   return (
-    <section className="panel grid gap-3 p-4 sm:p-6" aria-label={name}>
+    <section className="panel grid gap-3 p-(--panel-pad)" aria-label={name}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label={t("share.where")} className="flex min-w-0 flex-wrap items-center gap-1">
           {[name, ...parts].map((p, i) => (
@@ -244,7 +244,7 @@ function SharedFolderView({
                 type="button"
                 onClick={() => setPath(parts.slice(0, i).join("/"))}
                 className={cn(
-                  "rounded-md px-1.5 py-0.5 hover:bg-accent/70",
+                  "min-h-(--control-sm) rounded-md px-1.5 py-0.5 hover:bg-accent/70",
                   i === parts.length ? "text-2xl font-light tracking-tight" : "text-sm",
                 )}
               >

@@ -118,27 +118,27 @@ export function AccountsPage() {
   );
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex flex-wrap gap-2">
           {all.length > 0 && (
             <Button
               variant="outline"
-              className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+              className="shrink-0"
               aria-label={t("accounts.import")}
               onClick={() => setImporting(true)}
             >
               <FileDown />
-              <span className="max-sm:sr-only">{t("accounts.import")}</span>
+              {t("accounts.import")}
             </Button>
           )}
           <Button
-            className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
+            className="shrink-0"
             aria-label={t("accounts.new")}
             onClick={() => setEditing("new")}
           >
             <Plus />
-            <span className="max-sm:sr-only">{t("accounts.new")}</span>
+            {t("accounts.new")}
           </Button>
         </div>
       </MoneyHeader>
@@ -258,7 +258,7 @@ function AccountCard({
     <ItemMenu actions={actions}>
       <div
         className={cn(
-          "panel relative min-w-60 shrink-0 snap-start p-5 transition-shadow",
+          "panel relative min-w-60 shrink-0 snap-start p-(--panel-pad) transition-shadow",
           active ? "ring-2 ring-foreground" : "hover:ring-1 hover:ring-border",
           muted && "opacity-60",
         )}
@@ -290,7 +290,7 @@ function AccountCard({
           <Button
             variant="ghost"
             size="icon"
-            className="absolute top-3 right-3 size-9 rounded-full text-muted-foreground"
+            className="absolute top-3 right-3 size-(--control-sm) rounded-full text-muted-foreground"
             aria-label={`${t("accounts.save")}: ${title}`}
             onClick={onEdit}
           >
@@ -352,7 +352,7 @@ function Transactions({ accountId, accounts }: { accountId: string | null; accou
         {pending > 0 && (
           <Button
             variant={onlyUncategorized ? "default" : "outline"}
-            className="h-10 rounded-full px-4"
+            className="h-(--control-sm) rounded-full px-4"
             aria-pressed={onlyUncategorized}
             onClick={() => setOnlyUncategorized((v) => !v)}
           >
@@ -362,7 +362,7 @@ function Transactions({ accountId, accounts }: { accountId: string | null; accou
         {pending > 0 && (
           <Button
             variant="outline"
-            className="h-10 rounded-full px-4"
+            className="h-(--control-sm) rounded-full px-4"
             disabled={sorting || categorize.isPending}
             onClick={() =>
               categorize.mutate(undefined, {
@@ -378,7 +378,11 @@ function Transactions({ accountId, accounts }: { accountId: string | null; accou
             {t("accounts.sortWithAi")}
           </Button>
         )}
-        <Button className="h-10 rounded-full px-4" variant="outline" onClick={() => setOpen("new")}>
+        <Button
+          className="h-(--control-sm) rounded-full px-4"
+          variant="outline"
+          onClick={() => setOpen("new")}
+        >
           <Plus />
           <span className="max-sm:sr-only">{t("accounts.addTransaction")}</span>
         </Button>
@@ -409,7 +413,7 @@ function Transactions({ accountId, accounts }: { accountId: string | null; accou
         <div>
           {groups.map((g) => (
             <div key={g.day}>
-              <p className="px-4 pt-4 pb-1.5 text-xs font-medium text-muted-foreground sm:px-5">
+              <p className="px-5 pt-4 pb-1.5 text-xs font-medium text-muted-foreground sm:px-7">
                 {formatDate(g.day, i18n.language)}
               </p>
               <ul>
@@ -479,7 +483,7 @@ export function CategorySelect({
         id={id}
         className={cn(
           compact &&
-            "h-8 max-w-44 rounded-full border-transparent bg-secondary px-3 text-xs shadow-none data-[placeholder]:text-muted-foreground",
+            "h-(--control-sm) max-w-44 rounded-full border-transparent bg-secondary px-4 text-xs shadow-none data-[placeholder]:text-muted-foreground",
           compact && !value && "bg-warning/15 text-warning-foreground",
           className,
         )}
@@ -532,7 +536,7 @@ function TransactionRow({
   ];
   return (
     <ItemMenu actions={actions}>
-      <li className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-accent/40 sm:px-5">
+      <li className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-accent/40 sm:px-7">
         <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
           <span className="flex items-center gap-1.5 truncate font-medium">
             {tx.transfer_id && (
@@ -571,7 +575,7 @@ function TransactionRow({
         <ItemMenuButton
           actions={actions}
           label={t("accounts.transactionActions", { name })}
-          className="size-9"
+          className="size-(--control-sm)"
         />
         {sharing && <SharedExpenseDialog tx={tx} onClose={() => setSharing(false)} />}
       </li>
@@ -671,8 +675,8 @@ function TransactionSheet({
   return (
     <Sheet open={!!tx || isNew} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
-        <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="pr-8 text-xl font-medium">
+        <SheetHeader className="pb-4">
+          <SheetTitle className="pr-10 text-xl font-medium">
             {tx ? tx.payee || tx.description : t("accounts.addTransaction")}
           </SheetTitle>
           {tx && (
@@ -897,8 +901,8 @@ function AccountSheet({
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
-        <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="pr-8 text-xl font-medium">
+        <SheetHeader className="pb-4">
+          <SheetTitle className="pr-10 text-xl font-medium">
             {account ? account.name : t("accounts.new")}
           </SheetTitle>
           <SheetDescription className="sr-only">{t("accounts.new")}</SheetDescription>
@@ -1115,7 +1119,7 @@ function Balances({ account }: { account: Account }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-9 rounded-full text-muted-foreground"
+                className="size-(--control-sm) rounded-full text-muted-foreground"
                 aria-label={t("accounts.deleteBalance")}
                 onClick={() => del.mutate({ accountId: account.id, id: b.id }, { onError })}
               >

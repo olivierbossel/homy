@@ -73,7 +73,7 @@ export function RemindersField({
               <li
                 key={m}
                 data-testid="reminder"
-                className="flex h-9 items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-sm"
+                className="flex h-(--control-sm) items-center gap-1.5 rounded-full bg-muted pr-1 pl-3 text-sm"
               >
                 <Bell className="size-3.5 text-muted-foreground" aria-hidden />
                 {text}
@@ -81,7 +81,8 @@ export function RemindersField({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-7 rounded-full"
+                  data-compact
+                  className="size-(--control-xs) rounded-full"
                   disabled={disabled}
                   aria-label={t("calendar.reminders.remove", { label: text })}
                   onClick={() => onChange(list.filter((x) => x !== m))}

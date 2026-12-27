@@ -1,0 +1,8 @@
+- [x] 1. Size tokens, type scale and shared components
+- [x] 2. Sidebar, profile menu, dock with words
+- [x] 3. Pages, dialogs, sheets and settings on the tokens
+- [x] 4. Headers: main action in words, the rest in Options
+- [x] 5. Files: one click opens, larger rows, details on demand
+- [x] 6. Strings in English and French
+- [x] 7. PRODUCT.md, DESIGN.md, CLAUDE.md
+- [x] 8. e2e tests: sizes, small phones, Options, one click

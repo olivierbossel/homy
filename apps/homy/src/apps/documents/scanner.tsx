@@ -213,7 +213,7 @@ export function Scanner({
           </div>
           {!page && (
             <Button
-              className="h-10 rounded-full px-4 bg-brand text-brand-foreground hover:bg-brand/90"
+              className="h-(--control-sm) rounded-full px-4 bg-brand text-brand-foreground hover:bg-brand/90"
               disabled={!pages.length || adding > 0 || finish.isPending}
               onClick={() => void save()}
             >
@@ -304,7 +304,7 @@ export function Scanner({
                       id="scan-title"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="h-10 rounded-full border-white/15 bg-white/5 text-neutral-50"
+                      className="h-(--control-sm) rounded-full border-white/15 bg-white/5 text-neutral-50"
                     />
                   </div>
                   <div className="grid min-w-0 content-start gap-1.5">
@@ -640,7 +640,7 @@ function PageEditor({
           )}
           <Select value={page.mode} onValueChange={(v) => change({ mode: v as ScanMode })}>
             <SelectTrigger
-              className="h-10 w-40 rounded-full border-white/15 bg-white/5"
+              className="h-(--control-sm) w-40 rounded-full border-white/15 bg-white/5"
               aria-label={t("docs.scan.mode")}
             >
               <SelectValue />
@@ -720,7 +720,7 @@ function EditorButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="size-10 rounded-full text-neutral-50 hover:bg-white/10 hover:text-neutral-50"
+      className="size-(--control-sm) rounded-full text-neutral-50 hover:bg-white/10 hover:text-neutral-50"
     >
       {children}
     </Button>

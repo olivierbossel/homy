@@ -9,7 +9,7 @@ import { SettingsDrawer } from "./settings-drawer";
 export function AppShell() {
   useFocusOnNavigate();
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[1600px] gap-4 p-4 pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]">
+    <div className="mx-auto flex min-h-dvh max-w-[1600px] gap-(--gutter) p-(--gutter) pt-[max(var(--gutter),env(safe-area-inset-top))] pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))]">
       <SkipLink />
       <NavPanel />
       <div className="min-w-0 flex-1">
@@ -20,7 +20,7 @@ export function AppShell() {
             <UserMenu compact />
           </div>
         </header>
-        <main id={MAIN_ID} tabIndex={-1} className="pb-28">
+        <main id={MAIN_ID} tabIndex={-1} className="pb-32">
           <Outlet />
         </main>
       </div>

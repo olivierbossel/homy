@@ -3,6 +3,9 @@ import type { Messages } from "./en";
 export const fr: Messages = {
   app: { name: "Homy" },
   nav: {
+    options: "Options",
+    inboxShort: "Courrier",
+    ask: "Demander",
     today: "Aujourd'hui",
     inbox: "Boîte de réception",
     files: "Fichiers",
@@ -1800,6 +1803,7 @@ export const fr: Messages = {
     files_other: "{{count}} fichiers",
   },
   files: {
+    add: "Ajouter",
     summary_one: "{{count}} fichier · {{size}}",
     summary_other: "{{count}} fichiers · {{size}}",
     downloadFolder: "Télécharger le dossier",
@@ -1844,7 +1848,7 @@ export const fr: Messages = {
     firstPane: "Premier volet",
     secondPane: "Second volet",
     info: "Infos",
-    toggleInfo: "Afficher ou masquer les infos",
+    toggleInfo: "Détails",
     getInfo: "Lire les informations",
     colName: "Nom",
     colKind: "Type",

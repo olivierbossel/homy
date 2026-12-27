@@ -106,7 +106,7 @@ test("favorites pin folders and files, and recents remember what was opened", as
   await expect(option(page, "return-2026\\.txt")).toBeVisible();
 
   // Opening a file adds it to Recents.
-  await option(page, "return-2026\\.txt").dblclick();
+  await option(page, "return-2026\\.txt").click();
   await expect(page.getByRole("dialog").getByText("tax return")).toBeVisible();
   await page.keyboard.press("Escape");
   await nav(page).getByRole("button", { name: "Recents" }).click();

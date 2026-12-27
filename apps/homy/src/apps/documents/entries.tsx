@@ -78,7 +78,7 @@ export function DocumentEntries({ documentId }: { documentId: string }) {
                   to={go.to}
                   search={go.search}
                   aria-label={t("docs.entries.open", { title: l.title })}
-                  className="inline-flex h-9 items-center gap-2 rounded-full pr-1 pl-3.5 hover:underline"
+                  className="inline-flex h-(--control-sm) items-center gap-2 rounded-full pr-1 pl-3.5 hover:underline"
                 >
                   <Icon className="size-4 text-muted-foreground" />
                   <span className="max-w-48 truncate">{l.title}</span>
@@ -96,7 +96,7 @@ export function DocumentEntries({ documentId }: { documentId: string }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8 rounded-full text-muted-foreground"
+                  className="size-(--control-sm) rounded-full text-muted-foreground"
                   aria-label={t("docs.entries.unlink", { title: l.title })}
                   disabled={unlink.isPending}
                   onClick={() =>
@@ -301,7 +301,7 @@ function Fields({ e, setE }: { e: DocumentEntry; setE: (e: DocumentEntry) => voi
                 type="time"
                 value={e.time ?? ""}
                 onChange={(ev) => setE({ ...e, time: ev.target.value || null })}
-                className="h-10 rounded-xl bg-background"
+                className="h-(--control-sm) rounded-xl bg-background"
               />
             )}
           </Field>
@@ -407,7 +407,7 @@ function Text({
           id={id}
           value={value}
           onChange={(ev) => onChange(ev.target.value)}
-          className="h-10 rounded-xl bg-background"
+          className="h-(--control-sm) rounded-xl bg-background"
         />
       )}
     </Field>
@@ -431,7 +431,7 @@ function Day({
           type="date"
           value={value}
           onChange={(ev) => onChange(ev.target.value)}
-          className="h-10 rounded-xl bg-background"
+          className="h-(--control-sm) rounded-xl bg-background"
         />
       )}
     </Field>
@@ -472,7 +472,7 @@ function Amount({
             if (n === null || n <= 0) setText(majorText(value, currency, locale));
             else onChange(n);
           }}
-          className="h-10 rounded-xl bg-background tabular-nums"
+          className="h-(--control-sm) rounded-xl bg-background tabular-nums"
         />
       )}
     </Field>
@@ -494,7 +494,7 @@ function Pick({
     <Field label={label}>
       {(id) => (
         <Select value={value} onValueChange={onChange}>
-          <SelectTrigger id={id} className="h-10 w-full rounded-xl bg-background">
+          <SelectTrigger id={id} className="h-(--control-sm) w-full rounded-xl bg-background">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

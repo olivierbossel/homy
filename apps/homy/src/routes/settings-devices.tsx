@@ -30,7 +30,7 @@ import { Section } from "./settings-ui";
 export function DeviceSettings() {
   const phone = usePhoneAdapter();
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       {phone && <ThisPhone />}
       <DeviceList />
     </div>

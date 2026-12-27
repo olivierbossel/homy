@@ -1,4 +1,4 @@
-import { api, household, signedIn, upload } from "./helpers";
+import { api, household, pageOption, signedIn, upload } from "./helpers";
 import { expect, test } from "./test";
 
 /** A long lease: `résiliation` only appears in its last paragraph. */
@@ -75,7 +75,7 @@ test("rename, merge and remove tags across documents", async ({ browser }) => {
 
   const page = await signedIn(browser, owner);
   await page.goto("/documents");
-  await page.getByRole("button", { name: "Manage tags" }).click();
+  await pageOption(page, "Manage tags");
   const dialog = page.getByRole("dialog", { name: "Manage tags" });
   const impots = dialog.getByRole("listitem").filter({ hasText: "#impots" });
   await expect(impots).toContainText("2 documents");

@@ -22,7 +22,7 @@ import { ChevronRight, Copy, Loader2, LogOut, Settings2, Trash2, UserPlus } from
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ItemMenu } from "@/components/item-menu";
+import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { initials } from "@/components/shell/nav";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +52,7 @@ import { CopyField, ReadOnlyNote, Section } from "./settings-ui";
 /** Household settings → General: name and currency, then leaving or deleting. */
 export function HouseholdGeneral() {
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <HouseholdSettings />
       <DangerZone />
     </div>
@@ -145,7 +145,7 @@ function DangerZone() {
   const lastOwner = owner && (members ?? []).filter((m) => m.role === "owner").length <= 1;
   return (
     <section
-      className="panel max-w-3xl p-6 ring-1 ring-destructive/25 sm:p-8"
+      className="panel max-w-3xl p-(--panel-pad) ring-1 ring-destructive/25 sm:p-8"
       aria-labelledby="danger-zone"
     >
       <h2 id="danger-zone" className="text-lg font-medium">
@@ -161,7 +161,7 @@ function DangerZone() {
           </div>
           <Button
             variant="outline"
-            className="h-10 shrink-0 rounded-full px-5"
+            className="h-(--control-sm) shrink-0 rounded-full px-5"
             disabled={lastOwner || !members}
             onClick={() => setDialog("leave")}
           >
@@ -178,7 +178,7 @@ function DangerZone() {
             </div>
             <Button
               variant="destructive"
-              className="h-10 shrink-0 rounded-full px-5"
+              className="h-(--control-sm) shrink-0 rounded-full px-5"
               onClick={() => setDialog("delete")}
             >
               <Trash2 /> {t("households.deleteAction")}
@@ -297,83 +297,69 @@ export function MembersSettings() {
   const isOwner = me?.role === "owner";
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <Section title={t("settings.members")}>
         <ul className="divide-y divide-border">
           {members.data?.map((m) => {
             const manageable = isOwner && m.role !== "owner";
             const removable = canManage && m.user_id !== me?.user.id;
+            const actions = [
+              manageable && {
+                label: t("members.manage"),
+                icon: Settings2,
+                onSelect: () => setOpen(m),
+              },
+              removable && {
+                label: t("settings.remove"),
+                icon: Trash2,
+                destructive: true,
+                separated: true,
+                onSelect: () =>
+                  remove.mutate(m.user_id, { onError: (e) => toast.error(errorMessage(e, t)) }),
+              },
+            ];
             return (
-              <ItemMenu
-                key={m.user_id}
-                disabled={!manageable && !removable}
-                actions={[
-                  manageable && {
-                    label: t("members.manage"),
-                    icon: Settings2,
-                    onSelect: () => setOpen(m),
-                  },
-                  removable && {
-                    label: t("settings.remove"),
-                    icon: Trash2,
-                    destructive: true,
-                    separated: true,
-                    onSelect: () =>
-                      remove.mutate(m.user_id, { onError: (e) => toast.error(errorMessage(e, t)) }),
-                  },
-                ]}
-              >
-                <li className="flex items-center gap-3 py-3">
-                  <Avatar className="size-9">
+              <ItemMenu key={m.user_id} disabled={!manageable && !removable} actions={actions}>
+                <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
+                  <Avatar className="size-11">
                     <AvatarFallback>{initials(m.name)}</AvatarFallback>
                   </Avatar>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-40">
                     <p className="truncate font-medium">{m.name}</p>
                     <p className="truncate text-sm text-muted-foreground">{m.email}</p>
                   </div>
-                  {m.profile === "child" && (
-                    <Badge variant="outline" className="rounded-full">
-                      {t("members.child")}
-                    </Badge>
-                  )}
-                  {m.profile === "guest" && (
-                    <Badge variant="outline" className="rounded-full">
-                      {!m.access_until
-                        ? t("members.guest")
-                        : m.access_until < isoDay()
-                          ? t("members.guestEnded")
-                          : t("members.guestUntil", {
-                              date: formatDate(m.access_until, i18n.language),
-                            })}
-                    </Badge>
-                  )}
-                  <Badge variant="secondary" className="rounded-full">
-                    {t(`roles.${m.role}`)}
-                  </Badge>
-                  {manageable && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="ml-2 rounded-full"
-                      onClick={() => setOpen(m)}
-                    >
-                      {t("members.manage")} <ChevronRight />
-                    </Button>
-                  )}
-                  {removable && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="rounded-full text-destructive hover:text-destructive"
-                      onClick={() =>
-                        remove.mutate(m.user_id, {
-                          onError: (e) => toast.error(errorMessage(e, t)),
-                        })
-                      }
-                    >
-                      {t("settings.remove")}
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
+                    {m.profile === "child" && <Badge variant="outline">{t("members.child")}</Badge>}
+                    {m.profile === "guest" && (
+                      <Badge variant="outline">
+                        {!m.access_until
+                          ? t("members.guest")
+                          : m.access_until < isoDay()
+                            ? t("members.guestEnded")
+                            : t("members.guestUntil", {
+                                date: formatDate(m.access_until, i18n.language),
+                              })}
+                      </Badge>
+                    )}
+                    <Badge variant="secondary">{t(`roles.${m.role}`)}</Badge>
+                    {manageable && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-sm:ml-auto"
+                        onClick={() => setOpen(m)}
+                      >
+                        {t("members.manage")} <ChevronRight />
+                      </Button>
+                    )}
+                    {removable && (
+                      <ItemMenuButton
+                        actions={actions}
+                        label={t("itemMenu.actions", { name: m.name })}
+                        className={manageable ? undefined : "max-sm:ml-auto"}
+                      />
+                    )}
+                  </div>
                 </li>
               </ItemMenu>
             );

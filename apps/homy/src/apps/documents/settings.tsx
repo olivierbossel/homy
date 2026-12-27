@@ -17,7 +17,6 @@ import { FolderTree, Loader2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { AppSettingsLink } from "@/components/app-settings-link";
 import { Choice, Group, NumberField, Toggle } from "@/components/settings-fields";
 import { TokenInput } from "@/components/token-input";
 import { Button } from "@/components/ui/button";
@@ -27,12 +26,6 @@ import { errorMessage } from "@/lib/errors";
 const HOUSEHOLD = "household";
 /** What a member types to keep a kind out of folders (an empty rule on the server). */
 const NO_FOLDER = "-";
-
-/** The gear in the Documents header: my Documents preferences, in a drawer. */
-export function DocumentSettingsButton() {
-  const { t } = useTranslation();
-  return <AppSettingsLink app="documents" label={t("docs.settings")} />;
-}
 
 /** The household's Documents settings: the owner and admins change them, others read them. */
 export function DocumentSettingsPanel() {
@@ -292,7 +285,7 @@ function Rule({
         placeholder={placeholder}
         disabled={disabled}
         aria-label={t("docSettings.ruleFor", { kind: t(`kinds.${kind}`) })}
-        className="h-9 rounded-xl bg-background"
+        className="h-(--control-sm) rounded-xl bg-background"
         tokens={folderTokens.map((name) => ({ name, label: t(`docSettings.tokens.${name}`) }))}
         onValueChange={setText}
         onBlur={commit}

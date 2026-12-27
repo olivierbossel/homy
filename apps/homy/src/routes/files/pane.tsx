@@ -222,14 +222,14 @@ export function PaneView(props: PaneProps) {
           }}
           className={cn(
             "min-h-0 flex-1 outline-none lg:overflow-auto",
-            pane.view === "columns" ? "overflow-hidden" : "p-1.5",
+            pane.view === "columns" ? "overflow-hidden" : "p-2.5",
             dropping && "bg-primary/5 ring-2 ring-primary/40 ring-inset",
           )}
         >
           {pane.tree.isPending ? (
             <div className="grid gap-2 p-2">
               {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-9 rounded-lg" />
+                <Skeleton key={i} className="h-11 rounded-lg" />
               ))}
             </div>
           ) : missing ? (
@@ -293,7 +293,7 @@ function PaneBar({
     <div
       role="toolbar"
       aria-label={t("files.toolbar")}
-      className="flex items-center gap-0.5 border-b border-border/60 px-1.5 py-1.5"
+      className="flex items-center gap-1 border-b border-border/60 px-2.5 py-2.5"
     >
       <Button
         variant="ghost"
@@ -303,25 +303,6 @@ function PaneBar({
         aria-label={t("files.back")}
       >
         <ArrowLeft />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={pane.forward}
-        disabled={!pane.canForward}
-        aria-label={t("files.forward")}
-        className="hidden @lg:inline-flex"
-      >
-        <ArrowRight />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={pane.up}
-        disabled={!pane.path}
-        aria-label={t("files.up")}
-      >
-        <ArrowUpToLine />
       </Button>
 
       {editing ? (
@@ -340,7 +321,7 @@ function PaneBar({
             onBlur={() => setEditing(false)}
             onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
             aria-label={t("files.pathLabel")}
-            className="h-8"
+            className="h-(--control-sm)"
           />
         </form>
       ) : (
@@ -388,15 +369,6 @@ function PaneBar({
               </span>
             );
           })}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={startEditing}
-            aria-label={t("files.editPath")}
-            className="ml-auto size-7 shrink-0 text-muted-foreground"
-          >
-            <Pencil className="size-3.5" />
-          </Button>
         </nav>
       )}
 
@@ -406,7 +378,7 @@ function PaneBar({
         value={pane.view}
         onValueChange={(v) => v && pane.setView(v as FilesView)}
         aria-label={t("files.view")}
-        className="hidden @lg:flex"
+        className="hidden @xl:flex"
       >
         {VIEWS.map((v) => (
           <ToggleGroupItem
@@ -478,7 +450,23 @@ function PaneBar({
       </DropdownMenu>
 
       <ItemMenuButton
-        actions={selectionActions}
+        actions={[
+          ...selectionActions,
+          {
+            label: t("files.up"),
+            icon: ArrowUpToLine,
+            disabled: !pane.path,
+            separated: true,
+            onSelect: pane.up,
+          },
+          {
+            label: t("files.forward"),
+            icon: ArrowRight,
+            disabled: !pane.canForward,
+            onSelect: pane.forward,
+          },
+          { label: t("files.editPath"), icon: Pencil, onSelect: startEditing },
+        ]}
         label={
           pane.selected.length
             ? t("files.selected", { count: pane.selected.length })

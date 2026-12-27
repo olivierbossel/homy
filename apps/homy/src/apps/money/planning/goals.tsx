@@ -66,13 +66,13 @@ export function GoalsPage() {
   const { t } = useTranslation();
   const [open, setOpen] = useState<Goal | "new" | null>(null);
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader>
         <Button className="rounded-full px-5" onClick={() => setOpen("new")}>
           <Plus /> {t("planning.goals.new")}
         </Button>
       </MoneyHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-2">
         <GoalsCard onEdit={setOpen} />
         <NetWorthCard />
       </div>
@@ -86,10 +86,10 @@ function GoalsCard({ onEdit }: { onEdit: (g: Goal) => void }) {
   const goals = useGoals();
   const { shown, note } = useSpaceFilter(goals.data ?? [], "mb-4");
   return (
-    <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-goals">
+    <section className="panel flex flex-col p-(--panel-pad)" aria-labelledby="money-goals">
       <header className="mb-4 flex items-center gap-3">
         <span
-          className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+          className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
           style={tileStyle("budget")}
         >
           <Target />
@@ -157,7 +157,7 @@ function GoalRow({ goal: g, onEdit }: { goal: Goal; onEdit: () => void }) {
             <ItemMenuButton
               actions={actions}
               label={t("planning.goals.actions", { name: g.name })}
-              className="size-9"
+              className="size-(--control-sm)"
             />
           </div>
           <div
@@ -356,10 +356,10 @@ function NetWorthCard() {
   const nw = useNetWorth(12);
   const series = nw.data?.series ?? [];
   return (
-    <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-net-worth">
+    <section className="panel flex flex-col p-(--panel-pad)" aria-labelledby="money-net-worth">
       <header className="mb-4 flex items-center gap-3">
         <span
-          className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+          className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
           style={tileStyle("accounts")}
         >
           <TrendingUp />
@@ -367,7 +367,7 @@ function NetWorthCard() {
         <h2 id="money-net-worth" className="flex-1 font-medium">
           {t("planning.netWorth.title")}
         </h2>
-        <FocusChip className="h-9 min-w-0" />
+        <FocusChip className="h-(--control-sm) min-w-0" />
       </header>
       {nw.isLoading ? (
         <Skeleton className="h-40 rounded-2xl" />

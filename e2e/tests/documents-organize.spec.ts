@@ -1,4 +1,4 @@
-import { addFiles, api, household, signedIn, upload } from "./helpers";
+import { addFiles, api, household, pageOption, signedIn, upload } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const letter =
@@ -120,9 +120,9 @@ test("the household's filing settings are for admins; each member keeps their ow
   });
   expect(r.status).toBe(403);
 
-  // Her own preferences, from the gear: no folder tree, and her chat documents wait in her Inbox.
+  // Her own preferences, from the Options menu: no folder tree, and her chat documents wait in her Inbox.
   await anaPage.goto("/documents");
-  await anaPage.getByRole("link", { name: "Documents settings" }).click();
+  await pageOption(anaPage, "Documents settings");
   await expect(anaPage).toHaveURL(/\/settings\/documents$/);
   const anaSettings = anaPage.locator("section", {
     has: anaPage.getByRole("heading", { level: 2, name: "Documents" }),

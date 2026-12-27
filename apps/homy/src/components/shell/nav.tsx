@@ -45,9 +45,6 @@ export function initials(name: string) {
     .toUpperCase();
 }
 
-const ITEM_H = 40;
-const ITEM_GAP = 2;
-
 /** Index in `modules` of the module matching the current path, or -1. */
 function useActiveModule(modules: ModuleDef[]) {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -72,8 +69,8 @@ export function NavPanel() {
     return () => resized.disconnect();
   }, [active]);
   return (
-    <aside className="sticky top-4 hidden h-[calc(100dvh-2rem)] w-64 shrink-0 flex-col py-2 pr-2 lg:flex">
-      <div className="px-3 pt-1 pb-5">
+    <aside className="sticky top-(--gutter) hidden h-[calc(100dvh-2*var(--gutter))] w-68 shrink-0 flex-col lg:flex">
+      <div className="px-3 pt-2 pb-6">
         <Logo />
       </div>
       <HouseholdSwitcher />
@@ -85,9 +82,9 @@ export function NavPanel() {
       >
         <span
           aria-hidden="true"
-          className="nav-pill absolute inset-x-0 top-0 h-10 rounded-[0.75rem] bg-sidebar-accent"
+          className="nav-pill absolute inset-x-0 top-0 h-(--nav-row) rounded-[0.875rem] bg-sidebar-accent"
           style={{
-            transform: `translateY(${Math.max(active, 0) * (ITEM_H + ITEM_GAP)}px)`,
+            transform: `translateY(calc(${Math.max(active, 0)} * (var(--nav-row) + 0.125rem)))`,
             opacity: active < 0 ? 0 : 1,
           }}
         />
@@ -103,7 +100,7 @@ export function NavPanel() {
             data-active={i === active || undefined}
             aria-current={i === active ? "page" : undefined}
           >
-            <m.icon className="size-[1.125rem]" strokeWidth={1.75} />
+            <m.icon className="size-5" strokeWidth={1.75} />
             {t(`nav.${m.id}`)}
           </Link>
         ))}
@@ -126,7 +123,7 @@ function HouseholdSettingsLink() {
         "mb-1 data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-foreground",
       )}
     >
-      <House className="size-[1.125rem] shrink-0" strokeWidth={1.75} />
+      <House className="size-5 shrink-0" strokeWidth={1.75} />
       <span className="truncate">{t("nav.householdSettings")}</span>
     </Link>
   );
@@ -141,12 +138,12 @@ export function HouseholdSwitcher() {
   // A guest's role is member: say guest instead.
   const roleLabel = (h: { role: string; profile: string }) =>
     h.profile === "guest" ? t("members.guest") : t(`roles.${h.role}`);
-  if (!me || !current) return <div className="h-12" />;
+  if (!me || !current) return <div className="h-14" />;
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger className={cn(navRow, navMarkRow, "w-full")}>
-          <span className="grid size-7 place-items-center rounded-lg bg-sidebar-accent text-xs font-semibold">
+          <span className="grid size-9 place-items-center rounded-lg bg-sidebar-accent text-xs font-semibold">
             {initials(current.name)}
           </span>
           <span className="min-w-0 flex-1">
@@ -155,14 +152,14 @@ export function HouseholdSwitcher() {
           </span>
           <ChevronsUpDown className="size-4 text-muted-foreground" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
           {me.households.map((h) => (
             <DropdownMenuItem
               key={h.id}
               onSelect={() => h.id !== current.id && switchTo(h.id)}
-              className="gap-3"
+              className="py-2.5"
             >
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-secondary text-xs font-semibold ring-1 ring-border">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-xs font-semibold ring-1 ring-border">
                 {initials(h.name)}
               </span>
               <span className="min-w-0 flex-1">
@@ -197,12 +194,10 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className={
-          compact ? "rounded-full p-1.5 transition hover:bg-accent" : cn(navRow, navMarkRow)
-        }
+        className={compact ? "rounded-full p-1 transition hover:bg-accent" : cn(navRow, navMarkRow)}
         aria-label={me.user.name}
       >
-        <Avatar className={compact ? "size-8" : "size-7"}>
+        <Avatar className={"size-9"}>
           <AvatarFallback className="bg-sidebar-accent text-xs text-foreground">
             {initials(me.user.name)}
           </AvatarFallback>
@@ -214,8 +209,22 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           </span>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side={compact ? "bottom" : "top"} className="w-56">
-        <DropdownMenuLabel className="truncate">{me.user.email}</DropdownMenuLabel>
+      <DropdownMenuContent
+        align="end"
+        side={compact ? "bottom" : "top"}
+        className="w-80 max-w-[calc(100vw-2rem)]"
+      >
+        <DropdownMenuLabel className="flex items-center gap-3 py-2.5">
+          <Avatar className="size-11">
+            <AvatarFallback className="bg-secondary text-sm text-foreground">
+              {initials(me.user.name)}
+            </AvatarFallback>
+          </Avatar>
+          <span className="grid min-w-0">
+            <span className="truncate text-sm text-foreground">{me.user.name}</span>
+            <span className="truncate font-normal">{me.user.email}</span>
+          </span>
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link to="/settings">
@@ -229,6 +238,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
             </Link>
           </DropdownMenuItem>
         )}
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => logout.mutate()}>
           <LogOut /> {t("auth.signOut")}
         </DropdownMenuItem>
@@ -238,7 +248,9 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
 }
 
 const dockItem =
-  "grid size-11 shrink-0 place-items-center sm:size-12 rounded-full text-muted-foreground transition-colors";
+  "flex h-13 min-w-11 flex-auto flex-col items-center justify-center gap-0.5 rounded-full px-1 text-muted-foreground transition-colors sm:max-w-24";
+/** The word under a dock icon: small enough for six on a narrow phone, in every language. */
+const dockLabel = "whitespace-nowrap text-[0.6875rem] leading-tight font-medium tracking-tight";
 
 /** Camera (or photo/PDF picker) straight into the inbox. */
 function ScanButton() {
@@ -263,11 +275,11 @@ function ScanButton() {
       />
       <button
         type="button"
-        className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground shadow-sm transition-transform active:scale-95 sm:size-12"
+        className="grid size-13 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground shadow-sm transition-transform active:scale-95"
         aria-label={t("inbox.scan")}
         onClick={() => ref.current?.click()}
       >
-        <Camera className="size-5" strokeWidth={1.75} />
+        <Camera className="size-6" strokeWidth={1.75} />
       </button>
     </>
   );
@@ -283,10 +295,11 @@ export function Dock() {
   const apps = useApps();
   const core = useCoreModules();
   const guest = useIsGuest();
-  // Today and Inbox, then two apps (the ones marked for the dock first).
+  // Today, Inbox and one app (one marked for the dock first): few enough for a word under each
+  // icon. More has everything.
   const docked: ModuleDef[] = [
-    ...core,
-    ...[...apps.filter((a) => a.dock), ...apps.filter((a) => !a.dock)].slice(0, 2),
+    ...core.filter((m) => m.id !== "files"),
+    ...[...apps.filter((a) => a.dock), ...apps.filter((a) => !a.dock)].slice(0, 1),
   ];
   // The scan button sits in the middle of the dock, whatever the number of items.
   const scanAt = Math.floor((docked.length + 2) / 2);
@@ -310,7 +323,10 @@ export function Dock() {
             }}
             activeOptions={{ exact: m.path === "/" }}
           >
-            <m.icon className="size-5" strokeWidth={1.75} />
+            <m.icon className="size-5.5 shrink-0" strokeWidth={1.75} />
+            <span className={dockLabel}>
+              {m.id === "inbox" ? t("nav.inboxShort") : t(`nav.${m.id}`)}
+            </span>
           </Link>
         </Fragment>
       ))}
@@ -321,7 +337,8 @@ export function Dock() {
         aria-label={t("nav.assistant")}
         onClick={() => ask()}
       >
-        <Sparkles className="size-5 text-brand" strokeWidth={1.75} />
+        <Sparkles className="size-5.5 shrink-0 text-brand" strokeWidth={1.75} />
+        <span className={dockLabel}>{t("nav.ask")}</span>
       </button>
       <Sheet open={more} onOpenChange={setMore}>
         <SheetTrigger
@@ -333,20 +350,21 @@ export function Dock() {
           }
         >
           <span className="relative">
-            <Menu className="size-5" strokeWidth={1.75} />
+            <Menu className="size-5.5" strokeWidth={1.75} />
             {failedJobs > 0 && (
               <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-destructive ring-2 ring-background" />
             )}
           </span>
+          <span className={dockLabel}>{t("nav.more")}</span>
         </SheetTrigger>
         <SheetContent
           side="bottom"
           className="max-h-[85dvh] rounded-t-3xl pb-[max(1.5rem,env(safe-area-inset-bottom))]"
         >
-          <SheetHeader>
+          <SheetHeader className="pb-4">
             <SheetTitle>{t("nav.more")}</SheetTitle>
           </SheetHeader>
-          <div className="grid gap-4 overflow-y-auto px-4">
+          <div className="grid gap-5 overflow-y-auto px-6">
             <div>
               <HouseholdSwitcher />
               <SpaceLens />
@@ -368,21 +386,13 @@ export function Dock() {
                 </Link>
               ))}
             </div>
-            <JobsLink onClick={() => setMore(false)} />
-            <div className="grid grid-cols-2 gap-3">
-              <Link
-                to="/household"
-                onClick={() => setMore(false)}
-                className="flex h-11 items-center gap-3 rounded-full px-4 text-sm ring-1 ring-border hover:bg-accent"
-              >
-                <House className="size-4" /> {t("nav.householdSettings")}
+            <div className="grid gap-0.5">
+              <JobsLink onClick={() => setMore(false)} />
+              <Link to="/household" onClick={() => setMore(false)} className={navRow}>
+                <House className="size-5" strokeWidth={1.75} /> {t("nav.householdSettings")}
               </Link>
-              <Link
-                to="/settings"
-                onClick={() => setMore(false)}
-                className="flex h-11 items-center gap-3 rounded-full px-4 text-sm ring-1 ring-border hover:bg-accent"
-              >
-                <Settings className="size-4" /> {t("nav.settings")}
+              <Link to="/settings" onClick={() => setMore(false)} className={navRow}>
+                <Settings className="size-5" strokeWidth={1.75} /> {t("nav.settings")}
               </Link>
             </div>
           </div>

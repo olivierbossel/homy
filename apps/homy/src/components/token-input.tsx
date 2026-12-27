@@ -135,7 +135,8 @@ export function TokenInput({
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute inset-y-0 right-1 my-auto size-7 rounded-full text-muted-foreground"
+              data-compact
+              className="absolute inset-y-0 right-1 my-auto size-(--control-xs) rounded-full text-muted-foreground"
               aria-label={t("tokens.insert")}
               title={t("tokens.insert")}
               onMouseDown={(e) => e.preventDefault()}
@@ -157,7 +158,7 @@ export function TokenInput({
         role="presentation"
         align="start"
         collisionPadding={12}
-        className="w-(--radix-popover-trigger-width) min-w-64 gap-0 p-1"
+        className="w-(--radix-popover-trigger-width) min-w-64 gap-0 p-2"
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
         onInteractOutside={inside}
@@ -174,7 +175,7 @@ export function TokenInput({
               role="option"
               tabIndex={-1}
               aria-selected={x === current}
-              className="flex min-h-9 items-center gap-3 rounded-md px-2 py-1.5 text-sm select-none aria-selected:bg-muted pointer-coarse:min-h-11"
+              className="flex min-h-(--control-sm) items-center gap-3 rounded-md px-3 py-2 text-sm select-none aria-selected:bg-muted"
               onMouseMove={() => setActive(i)}
               onClick={() => pick(x.name)}
             >

@@ -21,12 +21,14 @@ export function TodayPanel({
   children: ReactNode;
 }) {
   return (
-    <section className={cn("panel flex flex-col p-5 sm:p-6", primary && "sm:p-8 xl:row-span-3")}>
+    <section
+      className={cn("panel flex flex-col p-(--panel-pad)", primary && "sm:p-8 xl:row-span-3")}
+    >
       <header className={cn("flex items-center gap-3", primary ? "mb-8" : "mb-3")}>
         <span
           className={cn(
             "tile [&_svg]:stroke-[1.75]",
-            primary ? "size-12 [&_svg]:size-5" : "size-9 [&_svg]:size-4",
+            primary ? "size-12 [&_svg]:size-5" : "size-10 [&_svg]:size-4",
           )}
           style={tileStyle(id)}
         >
@@ -36,7 +38,7 @@ export function TodayPanel({
         <Link
           to={to}
           aria-label={title}
-          className="grid size-9 place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground"
+          className="grid size-(--control-sm) place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground"
         >
           <ArrowUpRight className="size-4" />
         </Link>
@@ -60,7 +62,7 @@ export function TodayEmpty({
       {action && (
         <Link
           to={action.to}
-          className="inline-flex h-10 w-fit items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+          className="inline-flex h-(--control-sm) w-fit items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
         >
           <ScanLine className="size-4" /> {action.label}
         </Link>

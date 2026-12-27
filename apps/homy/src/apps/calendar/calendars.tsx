@@ -122,7 +122,7 @@ export function CalendarList({ onSettings, onImport }: Actions) {
   const mine = shown.filter((c) => own(c.space_id) !== "family");
 
   return (
-    <section className="panel grid gap-3 p-4 sm:p-6 lg:self-start" aria-labelledby="cal-list">
+    <section className="panel grid gap-3 p-(--panel-pad) lg:self-start" aria-labelledby="cal-list">
       <div className="flex items-center justify-between gap-2 px-3">
         <h2 id="cal-list" className="text-lg font-medium">
           {t("calendar.calendars.title")}
@@ -130,7 +130,7 @@ export function CalendarList({ onSettings, onImport }: Actions) {
         <Button
           variant="ghost"
           size="icon"
-          className="size-9 rounded-full"
+          className="size-(--control-sm) rounded-full"
           onClick={() => setCreating(true)}
           aria-label={t("calendar.calendars.new")}
         >
@@ -229,7 +229,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
             onClick={toggle}
             aria-pressed={!c.hidden}
             aria-label={`${c.name}: ${c.hidden ? t("calendar.calendars.hidden") : t("calendar.calendars.shown")}`}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
+            className="flex min-h-(--control-sm) min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
           >
             <span
               style={colorStyle(c.color)}
@@ -256,7 +256,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
           <ItemMenuButton
             actions={actions}
             label={`${t("calendar.calendars.more")}: ${c.name}`}
-            className="size-8 opacity-70 group-hover:opacity-100 focus-visible:opacity-100"
+            className="size-(--control-sm) opacity-70 group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100"
           />
         </div>
       </ItemMenu>
@@ -514,7 +514,7 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
   return (
     <Sheet open={!!c} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
-        <SheetHeader className="px-6 pt-6">
+        <SheetHeader className="pb-4">
           <SheetTitle className="flex items-center gap-2 pr-8 text-xl font-medium">
             {c && <ColorDot color={c.color} className="size-3" />}
             {c?.name}

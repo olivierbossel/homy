@@ -149,7 +149,7 @@ export function BudgetPage() {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader>
         <div className="flex flex-wrap items-center gap-2">
           <FocusChip />
@@ -157,7 +157,7 @@ export function BudgetPage() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 rounded-full"
+              className="size-(--control-sm) rounded-full"
               aria-label={t("budget.prev")}
               onClick={() => setMonth((m) => shiftMonth(m, -1))}
             >
@@ -169,7 +169,7 @@ export function BudgetPage() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 rounded-full"
+              className="size-(--control-sm) rounded-full"
               aria-label={t("budget.next")}
               onClick={() => setMonth((m) => shiftMonth(m, 1))}
             >
@@ -186,7 +186,10 @@ export function BudgetPage() {
             <PiggyBank strokeWidth={1.75} />
           </span>
           <p className="max-w-md text-muted-foreground">{t("budget.noAccounts")}</p>
-          <Link to="/money/accounts" className="text-sm font-medium underline underline-offset-4">
+          <Link
+            to="/money/accounts"
+            className="relative text-sm font-medium underline after:absolute after:-inset-2.5 underline-offset-4"
+          >
             {t("nav.accounts")}
           </Link>
         </section>
@@ -194,7 +197,7 @@ export function BudgetPage() {
         <Skeleton className="h-48 rounded-3xl" />
       ) : (
         <>
-          <section className="panel grid gap-6 p-6 sm:p-8 lg:grid-cols-[1.2fr_1fr]">
+          <section className="panel grid gap-6 p-(--panel-pad) lg:grid-cols-[1.2fr_1fr]">
             <div className="grid content-start gap-4">
               <div className="flex items-center gap-4">
                 <span className="tile size-12 [&_svg]:size-5" style={tileStyle("budget")}>
@@ -239,7 +242,7 @@ export function BudgetPage() {
           </section>
 
           {planned.length === 0 && (
-            <section className="panel grid gap-3 p-6 sm:p-8">
+            <section className="panel grid gap-3 p-(--panel-pad)">
               <h2 className="text-lg font-medium">{t("budget.emptyTitle")}</h2>
               <p className="max-w-prose text-sm text-muted-foreground">{t("budget.empty")}</p>
             </section>
@@ -252,7 +255,7 @@ export function BudgetPage() {
                 {missing.length > 0 && (
                   <Button
                     variant="outline"
-                    className="h-10 rounded-full px-4"
+                    className="h-(--control-sm) rounded-full px-4"
                     disabled={setBudget.isPending}
                     onClick={fill}
                   >
@@ -291,12 +294,15 @@ export function BudgetPage() {
                   const c = byId.get(l.category_id);
                   return (
                     c && (
-                      <li key={l.category_id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                      <li
+                        key={l.category_id}
+                        className="flex items-center gap-3 px-5 py-3.5 sm:px-7"
+                      >
                         <span className="min-w-0 flex-1 truncate">{categoryName(c, t)}</span>
                         <span className="numeral tabular-nums">{money(l.spent_minor)}</span>
                         <Button
                           variant="ghost"
-                          className="h-9 rounded-full px-3 text-sm"
+                          className="h-(--control-sm) rounded-full px-4 text-sm"
                           onClick={() => setEditing(c)}
                         >
                           <Plus />
@@ -386,7 +392,7 @@ function PlannedRow({
       <button
         type="button"
         onClick={onEdit}
-        className="grid w-full gap-2 px-4 py-3.5 text-left transition-colors hover:bg-accent/40 sm:px-5"
+        className="grid w-full gap-2 px-5 py-4 text-left transition-colors hover:bg-accent/40 sm:px-7"
       >
         <span className="flex items-baseline gap-3">
           <span className="min-w-0 flex-1 truncate font-medium">{categoryName(category, t)}</span>
@@ -442,7 +448,7 @@ function AddBudget({
         <Button
           key={c.id}
           variant="outline"
-          className="h-10 rounded-full px-4"
+          className="h-(--control-sm) rounded-full px-4"
           onClick={() => onPick(c)}
         >
           <Plus />
@@ -695,7 +701,10 @@ function Uncategorized({
       </header>
       <ul className="divide-y divide-border/60">
         {month.uncategorized.map((tx) => (
-          <li key={tx.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-5">
+          <li
+            key={tx.id}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3.5 sm:px-7"
+          >
             <span className="grid min-w-0 flex-1">
               <span className="truncate">{tx.payee}</span>
               <span className="truncate text-xs text-muted-foreground">
@@ -755,7 +764,7 @@ function PlannedCosts({
           </h2>
           <p className="text-sm text-muted-foreground">{t("budget.costs.hint")}</p>
         </div>
-        <Button variant="outline" className="h-10 rounded-full px-4" onClick={onAdd}>
+        <Button variant="outline" className="h-(--control-sm) rounded-full px-4" onClick={onAdd}>
           <Plus />
           {t("budget.costs.add")}
         </Button>
@@ -785,7 +794,7 @@ function PlannedCosts({
                   <button
                     type="button"
                     onClick={() => onEdit(i)}
-                    className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/40 sm:px-5"
+                    className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-accent/40 sm:px-7"
                   >
                     <span className="grid min-w-0 flex-1">
                       <span className="truncate font-medium">{i.name}</span>

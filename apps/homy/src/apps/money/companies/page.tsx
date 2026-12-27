@@ -57,7 +57,7 @@ export function CompaniesPage() {
   const items = list.data ?? [];
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader />
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -107,7 +107,7 @@ export function CompaniesPage() {
                         onClick={() => setOpen(m.id)}
                         className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left"
                       >
-                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-sm font-medium">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-medium">
                           {m.name.slice(0, 1).toUpperCase()}
                         </span>
                         <span className="grid min-w-0 flex-1">
@@ -132,7 +132,7 @@ export function CompaniesPage() {
                       <ItemMenuButton
                         actions={actions}
                         label={t("itemMenu.actions", { name: m.name })}
-                        className="size-9 text-muted-foreground"
+                        className="size-(--control-sm) text-muted-foreground"
                       />
                     </div>
                   </ItemMenu>
@@ -186,8 +186,8 @@ function CompanySheet({
   return (
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="pr-8 text-xl font-medium">{d?.merchant.name ?? "…"}</SheetTitle>
+        <SheetHeader className="pb-4">
+          <SheetTitle className="pr-10 text-xl font-medium">{d?.merchant.name ?? "…"}</SheetTitle>
           <SheetDescription>
             {d && d.merchant.spent_minor > 0
               ? t("companies.spentYear", {

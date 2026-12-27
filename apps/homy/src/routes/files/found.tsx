@@ -45,7 +45,7 @@ export function FoundView({
   const Icon = kind === "search" ? Search : Clock;
   return (
     <section aria-label={title} className="panel flex min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-2.5">
         <h2 className="mr-auto truncate text-base font-medium">{title}</h2>
         {filters}
         <Button variant="ghost" size="sm" onClick={onClose}>
@@ -74,7 +74,7 @@ export function FoundView({
               return (
                 <li key={`${item.type}:${item.path}`}>
                   <ItemMenu actions={actionsFor(item)}>
-                    <div className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-accent/70">
+                    <div className="flex items-center min-h-12 gap-3 rounded-lg px-3 py-2 text-sm hover:bg-accent/70">
                       <button
                         type="button"
                         onClick={() => onOpen(item)}
@@ -82,7 +82,7 @@ export function FoundView({
                       >
                         <ItemVisual
                           item={item}
-                          className="size-9 shrink-0 rounded-md bg-secondary/60"
+                          className="size-10 shrink-0 rounded-md bg-secondary/60"
                           iconClassName="size-5"
                         />
                         <span className="grid min-w-0 flex-1">

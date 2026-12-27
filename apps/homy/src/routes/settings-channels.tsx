@@ -51,7 +51,7 @@ export function ChannelSetup() {
   const tg = status.data?.telegram;
   const wa = status.data?.whatsapp;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <Section title="Telegram" hint={t("channels.telegramHint")}>
         <TelegramWizard connected={!!tg?.configured} bot={tg?.username ?? undefined} />
       </Section>
@@ -129,8 +129,8 @@ export function MessagingSettings() {
     </p>
   );
   return (
-    <div className="grid gap-4">
-      <div className="panel flex max-w-3xl gap-4 p-6 sm:p-8">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+      <div className="panel flex max-w-3xl gap-4 p-(--panel-pad)">
         <Lock className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
         <div className="grid gap-1">
           <p className="font-medium">{t("channels.privacyTitle")}</p>
@@ -273,7 +273,7 @@ function TelegramWizard({ connected, bot }: { connected: boolean; bot?: string }
           <>
             <Step n={1} title={t("channels.tg.step1Title")} active>
               <p>{t("channels.tg.step1")}</p>
-              <Button asChild variant="outline" className="h-10 w-fit rounded-full">
+              <Button asChild variant="outline" className="h-(--control-sm) w-fit rounded-full">
                 <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">
                   <ExternalLink /> {t("channels.tg.openBotFather")}
                 </a>
@@ -361,7 +361,7 @@ function WhatsappBridgeWizard() {
               <Qr value={p.qr} label={t("channels.wa.qrAlt")} size={224} />
             ) : (
               <Button
-                className="h-10 w-fit rounded-full"
+                className="h-(--control-sm) w-fit rounded-full"
                 disabled={pair.isPending}
                 onClick={() => start()}
               >
@@ -580,7 +580,7 @@ function LinkMine({
   const linkButton = (
     <Button
       variant={compact ? "default" : "outline"}
-      className="h-10 w-fit rounded-full"
+      className="h-(--control-sm) w-fit rounded-full"
       disabled={create.isPending}
       onClick={() => {
         setBefore(count);
@@ -620,7 +620,7 @@ function LinkMine({
                   : t("channels.sendWhatsapp", { command })}
             </p>
             {code.url && (
-              <Button asChild className="h-10 w-fit rounded-full">
+              <Button asChild className="h-(--control-sm) w-fit rounded-full">
                 <a href={code.url} target="_blank" rel="noreferrer">
                   <ExternalLink />{" "}
                   {channel === "telegram" ? t("channels.openTelegram") : t("channels.openWhatsapp")}

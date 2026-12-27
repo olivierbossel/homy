@@ -1,0 +1,294 @@
+import { sideways, smallControls } from "./comfort";
+import { admin, api, household, type Member, signedIn, upload } from "./helpers";
+import { expect, type Page, test } from "./test";
+
+/** Every module, settings and administration page a household owner opens. */
+const PAGES = [
+  "/",
+  "/inbox",
+  "/files",
+  "/files?path=shared/Files",
+  "/jobs",
+  "/money",
+  "/documents",
+  "/calendar",
+  "/contacts",
+  "/shopping",
+  "/photos",
+  "/chores",
+  "/money/accounts",
+  "/money/budget",
+  "/money/bills",
+  "/money/recurring",
+  "/money/goals",
+  "/money/companies",
+  "/settings/account",
+  "/settings/links",
+  "/settings/calendar",
+  "/settings/documents",
+  "/settings/photos",
+  "/household/general",
+  "/household/members",
+  "/household/apps",
+  "/household/spaces",
+  "/household/ai",
+];
+
+/** A household with something to show in its lists. */
+async function furnished() {
+  const { owner, members } = await household([
+    { name: "Ana Keller" },
+    { name: "Léo", child: true },
+  ]);
+  const put = (path: string, name: string, bytes: string, form: Record<string, string>) =>
+    upload(path, owner.token, { name, type: "text/plain", bytes }, form);
+  const made = [
+    await put("/api/documents", "lease.txt", "The lease of the flat.", { space: "family" }),
+    await put("/api/files/upload", "plan.txt", "The plan.", {
+      path: "shared/Files",
+      relative: "plan.txt",
+    }),
+    await api("POST", "/api/files/folders", owner.token, {
+      parent: "shared/Files",
+      name: "Garden",
+    }),
+    await api("POST", "/api/contacts", owner.token, { kind: "person", given_name: "Claire" }),
+  ];
+  for (const r of made) expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
+  return { owner, members };
+}
+
+/** Open a page and wait until its content is there. */
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.locator("main").getByRole("heading").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+}
+
+const nav = (page: Page) =>
+  page.getByRole("navigation", { name: "Modules" }).filter({ visible: true });
+const options = (page: Page) => page.getByRole("button", { name: "Options", exact: true });
+const file = (page: Page, name: string) =>
+  page.getByTestId("files-pane-1").getByRole("option", { name: new RegExp(`^${name}`) });
+
+/** Look at every page: controls are big enough and nothing scrolls sideways. */
+async function comfortable(page: Page, paths: string[]) {
+  const problems: string[] = [];
+  for (const path of paths) {
+    await open(page, path);
+    for (const c of await smallControls(page)) problems.push(`${path}: ${c}`);
+    const over = await sideways(page);
+    if (over > 0) problems.push(`${path}: ${over}px sideways`);
+  }
+  expect(problems).toEqual([]);
+}
+
+const third = Math.ceil(PAGES.length / 3);
+const PARTS = [0, 1, 2].map((i) => PAGES.slice(i * third, (i + 1) * third));
+for (const [i, paths] of PARTS.entries()) {
+  test(`every control is easy to click or tap, on every page (${i + 1}) @mobile`, async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const { owner } = await furnished();
+    await comfortable(await signedIn(browser, owner), paths);
+  });
+}
+
+test("menus, windows and the palette are easy to use too @mobile", async ({
+  browser,
+  isMobile,
+}) => {
+  test.setTimeout(120_000);
+  const { owner } = await furnished();
+  const page = await signedIn(browser, owner);
+  const problems: string[] = [];
+  /** Measure what `act` opened, then close it. */
+  const check = async (what: string, role: "menu" | "dialog", act: () => Promise<void>) => {
+    await act();
+    const opened = page.getByRole(role).first();
+    await expect(opened, what).toBeVisible();
+    for (const c of await smallControls(page)) problems.push(`${what}: ${c}`);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole(role), what).toHaveCount(0);
+  };
+
+  await open(page, "/");
+  await check("profile", "menu", () =>
+    page.getByRole("button", { name: owner.name }).filter({ visible: true }).first().click(),
+  );
+  await check("palette", "dialog", () => page.keyboard.press("ControlOrMeta+k"));
+  if (isMobile) {
+    await check("More", "dialog", () => nav(page).getByRole("button", { name: "More" }).click());
+  } else {
+    await check("household", "menu", () =>
+      page.getByRole("button", { name: /Keller Owner/ }).click(),
+    );
+    await check("spaces", "menu", () => page.getByRole("button", { name: /All spaces/ }).click());
+  }
+
+  for (const path of ["/files", "/documents", "/calendar", "/contacts", "/photos"]) {
+    await open(page, path);
+    await check(`${path} Options`, "menu", () => options(page).click());
+  }
+  for (const [path, name] of [
+    ["/calendar", "New event"],
+    ["/contacts", "New contact"],
+    ["/documents", "Upload"],
+    ["/photos", "Add photos"],
+  ] as const) {
+    await open(page, path);
+    await check(`${path} ${name}`, "dialog", () =>
+      page.locator("main").getByRole("button", { name }).first().click(),
+    );
+  }
+  if (!isMobile) {
+    await open(page, "/files?path=shared/Files");
+    await check("a file's menu", "menu", () => file(page, "plan").click({ button: "right" }));
+  }
+  expect(problems).toEqual([]);
+});
+
+test("administration is comfortable @mobile", async ({ browser }) => {
+  const { owner } = await household();
+  await api("PATCH", `/api/instance/users/${owner.id}`, await admin(), { is_admin: true });
+  await comfortable(
+    await signedIn(browser, owner),
+    ["households", "users", "models", "remote", "settings"].map((tab) => `/admin?tab=${tab}`),
+  );
+});
+
+test("a visitor's shared link is comfortable @mobile", async ({ browser }) => {
+  const { owner } = await furnished();
+  await upload(
+    "/api/files/upload",
+    owner.token,
+    { name: "seeds.txt", type: "text/plain", bytes: "Beans." },
+    { path: "shared/Files/Garden", relative: "seeds.txt" },
+  );
+  const share = await api("POST", "/api/files/shares", owner.token, {
+    path: "shared/Files/Garden",
+  });
+  expect(share.status, JSON.stringify(share.json)).toBeLessThan(300);
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`/s/${share.json.token}`);
+  await expect(page.getByTestId("shared-items").getByText("seeds.txt")).toBeVisible();
+  expect(await smallControls(page)).toEqual([]);
+  expect(await sideways(page)).toBe(0);
+});
+
+test("signing in is comfortable @mobile", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto("/login");
+  await expect(page.locator("form")).toBeVisible();
+  expect(await smallControls(page)).toEqual([]);
+  expect(await sideways(page)).toBe(0);
+});
+
+for (const [i, paths] of PARTS.entries()) {
+  test(`small phones fit every page, in French too (${i + 1}) @mobile`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const { owner } = await furnished();
+    const page = await signedIn(browser, owner, {
+      language: "fr",
+      viewport: { width: 360, height: 740 },
+    });
+    const wide: string[] = [];
+    for (const path of paths) {
+      await open(page, path);
+      const over = await sideways(page);
+      if (over > 0) wide.push(`${path}: ${over}px`);
+    }
+    expect(wide).toEqual([]);
+    // The dock's words are inside it, and none runs into the next.
+    const words = await nav(page).evaluate((dock) => {
+      const edge = dock.getBoundingClientRect();
+      const boxes = [...dock.querySelectorAll("a, button")].map((el) => ({
+        text: el.textContent,
+        item: el.getBoundingClientRect(),
+        word: el.querySelector("span:last-child")?.getBoundingClientRect(),
+      }));
+      return boxes
+        .filter(
+          ({ item, word }) =>
+            item.left < edge.left ||
+            item.right > edge.right ||
+            (word && (word.left < item.left - 0.5 || word.right > item.right + 0.5)),
+        )
+        .map(({ text }) => text);
+    });
+    expect(words).toEqual([]);
+  });
+}
+
+test("one click opens a folder and a file; Ctrl or Cmd selects @mobile", async ({
+  browser,
+  isMobile,
+}) => {
+  const { owner } = await furnished();
+  const page = await signedIn(browser, owner);
+  await page.goto("/files?path=shared/Files");
+  await file(page, "plan").click();
+  await expect(page.getByRole("dialog").getByText("The plan.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  if (!isMobile) {
+    await file(page, "Garden").click({ modifiers: ["ControlOrMeta"] });
+    await expect(page.getByRole("button", { name: "Download 2 items" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } else {
+    // A finger selects in Select mode; Done leaves it.
+    await options(page).click();
+    await page.getByRole("menuitem", { name: "Select" }).click();
+    await file(page, "plan").click();
+    await file(page, "Garden").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Done" }).click();
+  }
+
+  await file(page, "Garden").click();
+  await expect(page.getByTestId("files-pane-1").getByText("This folder is empty.")).toBeVisible();
+});
+
+test("a page's header shows its main action; the rest is in Options, by keyboard too", async ({
+  browser,
+}) => {
+  const { owner } = await furnished();
+  const page = await signedIn(browser, owner);
+  await open(page, "/contacts");
+  await expect(page.getByRole("button", { name: "New contact" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import", exact: true })).toHaveCount(0);
+
+  await options(page).focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await menu.getByRole("menuitem", { name: "Sync" }).press("Enter");
+  await expect(page.getByRole("dialog", { name: "Sync with your devices" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The Details panel is closed until asked for, and stays as the member left it.
+  await open(page, "/files?path=shared/Files");
+  const info = page.getByTestId("files-info");
+  await expect(info).toHaveCount(0);
+  await options(page).click();
+  await page.getByRole("menuitemcheckbox", { name: "Details" }).click();
+  await expect(info).toBeVisible();
+  await page.reload();
+  await expect(info).toBeVisible();
+});
+
+test("a child's Files offers Add only where they may add", async ({ browser }) => {
+  const { members } = await furnished();
+  const leo = members[1] as Member;
+  const page = await signedIn(browser, leo);
+  await page.goto("/files");
+  await expect(file(page, "shared")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+  await file(page, leo.name).click();
+  await file(page, "Files").click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "New folder" })).toBeVisible();
+});

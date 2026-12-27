@@ -99,7 +99,7 @@ export function RegisterPage() {
         </Button>
         <Link
           to="/login"
-          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          className="flex min-h-(--control-sm) items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           {t("auth.haveAccount")}
         </Link>

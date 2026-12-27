@@ -40,6 +40,7 @@ import {
   Receipt,
   RefreshCw,
   Repeat as RepeatIcon,
+  Settings2,
   SkipForward,
   Trash2,
 } from "lucide-react";
@@ -47,7 +48,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { colorStyle } from "@/components/color-picker";
-import { ItemMenu } from "@/components/item-menu";
+import { ItemMenu, PageMenu } from "@/components/item-menu";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { HiddenSpacesNote, SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -81,12 +82,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
+import { useUserSettings } from "@/lib/user-settings";
 import { cn } from "@/lib/utils";
 import { CalendarList, CalendarPicker, CalendarSettingsSheet } from "./calendars";
 import { RemindersField } from "./reminders";
 import {
   AnswerButtons,
-  CalendarSettingsButton,
   type GuestRow,
   GuestsField,
   InvitationsPanel,
@@ -155,6 +156,7 @@ export function CalendarPage() {
     if (linked.date) setSelected(linked.date);
     setOpen({ event: { id: linked.id } });
   }, [linked]);
+  const userSettings = useUserSettings();
   const [feedOpen, setFeedOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const importIcs = useImportIcs();
@@ -212,8 +214,8 @@ export function CalendarPage() {
     .map((d) => parseDay(d).toLocaleDateString(i18n.language, { weekday: "short" }));
 
   return (
-    <div className="grid gap-4">
-      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.calendar")}</h1>
         <div className="flex shrink-0 gap-2">
           <input
@@ -227,36 +229,33 @@ export function CalendarPage() {
               e.target.value = "";
             }}
           />
-          <Button
-            variant="outline"
-            className="h-11 rounded-full max-md:w-11 max-md:px-0 md:px-5"
-            onClick={() => {
-              importInto.current = undefined;
-              fileRef.current?.click();
-            }}
-            disabled={importIcs.isPending}
-            aria-label={t("calendar.import")}
-          >
-            {importIcs.isPending ? <Loader2 className="animate-spin" /> : <Download />}
-            <span className="max-md:sr-only">{t("calendar.import")}</span>
-          </Button>
-          <Button
-            variant="outline"
-            className="h-11 rounded-full max-md:w-11 max-md:px-0 md:px-5"
-            onClick={() => setFeedOpen(true)}
-            aria-label={t("calendar.sync.button")}
-          >
-            <RefreshCw />
-            <span className="max-md:sr-only">{t("calendar.sync.button")}</span>
-          </Button>
-          <CalendarSettingsButton />
-          <Button
-            className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
-            onClick={() => setOpen({ event: { starts_at: selected } })}
-            aria-label={t("calendar.new")}
-          >
+          <PageMenu
+            actions={[
+              {
+                label: t("calendar.import"),
+                icon: Download,
+                disabled: importIcs.isPending,
+                onSelect: () => {
+                  importInto.current = undefined;
+                  fileRef.current?.click();
+                },
+              },
+              {
+                label: t("calendar.sync.button"),
+                icon: RefreshCw,
+                onSelect: () => setFeedOpen(true),
+              },
+              {
+                label: t("calendar.settings.title"),
+                icon: Settings2,
+                separated: true,
+                onSelect: () => userSettings.open("calendar"),
+              },
+            ]}
+          />
+          <Button onClick={() => setOpen({ event: { starts_at: selected } })}>
             <Plus />
-            <span className="max-sm:sr-only">{t("calendar.new")}</span>
+            {t("calendar.new")}
           </Button>
         </div>
       </header>
@@ -280,17 +279,17 @@ export function CalendarPage() {
         )}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+      <div className="grid gap-(--gutter) lg:grid-cols-[1.7fr_1fr]">
         <section className="panel p-3 sm:p-5">
           <div className="mb-3 flex items-center gap-2 px-2">
-            <span className="tile size-9 [&_svg]:size-4" style={tileStyle("calendar")}>
+            <span className="tile size-10 [&_svg]:size-4" style={tileStyle("calendar")}>
               <CalendarDays strokeWidth={1.75} />
             </span>
             <h2 className="flex-1 text-lg font-medium first-letter:uppercase">{monthLabel}</h2>
             {month !== today.slice(0, 7) && (
               <Button
                 variant="ghost"
-                className="h-9 rounded-full px-3"
+                className="h-(--control-sm) rounded-full px-4"
                 onClick={() => setSelected(today)}
               >
                 {t("calendar.today")}
@@ -299,7 +298,7 @@ export function CalendarPage() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 rounded-full"
+              className="size-(--control-sm) rounded-full"
               onClick={() => setSelected(shiftMonthDay(selected, -1))}
               aria-label={t("calendar.prev")}
             >
@@ -308,7 +307,7 @@ export function CalendarPage() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 rounded-full"
+              className="size-(--control-sm) rounded-full"
               onClick={() => setSelected(shiftMonthDay(selected, 1))}
               aria-label={t("calendar.next")}
             >
@@ -574,7 +573,7 @@ function DayAgenda({
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <section className="panel flex flex-col p-4 sm:p-6 lg:self-start">
+    <section className="panel flex flex-col p-(--panel-pad) lg:self-start">
       <h2 className="mb-3 px-3 text-lg font-medium first-letter:uppercase">
         {parseDay(day).toLocaleDateString(i18n.language, {
           weekday: "long",
@@ -587,7 +586,11 @@ function DayAgenda({
       ) : items.length === 0 ? (
         <div className="grid gap-4 px-3 pb-2">
           <p className="text-sm text-muted-foreground">{t("calendar.empty")}</p>
-          <Button variant="outline" className="h-10 w-fit rounded-full px-4" onClick={onAdd}>
+          <Button
+            variant="outline"
+            className="h-(--control-sm) w-fit rounded-full px-4"
+            onClick={onAdd}
+          >
             <Plus />
             {t("calendar.new")}
           </Button>
@@ -818,8 +821,8 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   return (
     <Sheet open={!!open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="pr-8 text-xl font-medium">
+        <SheetHeader className="pb-4">
+          <SheetTitle className="pr-10 text-xl font-medium">
             {id ? (existing?.title ?? "…") : t("calendar.new")}
           </SheetTitle>
           {occ && (

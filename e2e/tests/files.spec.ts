@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { api, household, png, signedIn, upload } from "./helpers";
+import { api, household, pageOption, png, signedIn, upload } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** Entry names of a ZIP, from its central directory. */
@@ -19,6 +19,15 @@ function zipNames(buf: Buffer): string[] {
     at += 46 + n + extra + comment;
   }
   return names.sort();
+}
+
+/** A plain click opens; with Ctrl or Cmd it selects. */
+const TOGGLE = { modifiers: ["ControlOrMeta" as const] };
+
+/** Show or hide the details panel from the page's Options menu. */
+async function details(page: Page) {
+  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Details" }).click();
 }
 
 /** Switch the first pane's view from its View options menu (there at any width). */
@@ -73,17 +82,19 @@ test("browse the household's files in every view, preview them and download a se
   // Spaces first (the owner doesn't see Ana's private one), then apps.
   await expect(pane.getByRole("option", { name: /^shared/ })).toBeVisible();
   await expect(pane.getByRole("option", { name: /^Ana/ })).toHaveCount(0);
-  await pane.getByRole("option", { name: /^shared/ }).dblclick();
+  await pane.getByRole("option", { name: /^shared/ }).click();
   await expect(pane.getByRole("option", { name: /^Documents/ })).toBeVisible();
 
   // Down to the month the photos were added; the URL follows.
-  await pane.getByRole("option", { name: /^Photos/ }).dblclick();
-  await pane.getByRole("option", { name: new RegExp(`^${year}`) }).dblclick();
-  await pane.getByRole("option", { name: new RegExp(`^${month}`) }).dblclick();
+  await pane.getByRole("option", { name: /^Photos/ }).click();
+  await pane.getByRole("option", { name: new RegExp(`^${year}`) }).click();
+  await pane.getByRole("option", { name: new RegExp(`^${month}`) }).click();
   await expect(page).toHaveURL(/path=shared%2FPhotos|path=shared\/Photos/);
 
-  // A click selects and the info panel describes it.
-  await pane.getByRole("option", { name: /^garden\.png/ }).click();
+  // Ctrl or Cmd + click selects, and the details panel describes it once it is asked for.
+  await expect(info).toHaveCount(0);
+  await details(page);
+  await pane.getByRole("option", { name: /^garden\.png/ }).click(TOGGLE);
   await expect(info.getByRole("heading", { name: "garden.png" })).toBeVisible();
   await expect(info.getByText("Image · Photo")).toBeVisible();
   await expect(info.getByText("You can change it")).toBeVisible();
@@ -100,7 +111,12 @@ test("browse the household's files in every view, preview them and download a se
   await page.keyboard.press("Escape");
 
   // Shift-click selects both; they download as one ZIP named after their folder.
-  await pane.getByRole("option", { name: /^garden\.png/ }).click();
+  await expect(pane.getByRole("option", { name: /^pond\.png/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await pane.getByRole("option", { name: /^pond\.png/ }).click(TOGGLE);
+  await pane.getByRole("option", { name: /^garden\.png/ }).click(TOGGLE);
   await pane.getByRole("option", { name: /^pond\.png/ }).click({ modifiers: ["Shift"] });
   await expect(info.getByRole("heading", { name: "2 items" })).toBeVisible();
   const [two] = await Promise.all([
@@ -133,7 +149,7 @@ test("browse the household's files in every view, preview them and download a se
   await expect(pane.getByRole("option", { name: new RegExp(`^${year}`) })).toBeVisible();
   const [zip] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download folder" }).click(),
+    pageOption(page, "Download folder"),
   ]);
   expect(zip.suggestedFilename()).toBe("Photos.zip");
   expect(zipNames(readFileSync((await zip.path()) as string))).toEqual([
@@ -152,7 +168,7 @@ test("browse the household's files in every view, preview them and download a se
   const second = page.getByTestId("files-pane-2");
   await expect(second.getByRole("option", { name: /^lease\.txt/ })).toBeVisible();
   await expect(page).toHaveURL(/split=side/);
-  await second.getByRole("option", { name: /^lease\.txt/ }).dblclick();
+  await second.getByRole("option", { name: /^lease\.txt/ }).click();
   await expect(
     page.getByRole("dialog", { name: "lease.txt" }).getByText("the lease"),
   ).toBeVisible();
@@ -163,13 +179,13 @@ test("browse the household's files in every view, preview them and download a se
   await anaPage.goto("/files");
   const anaPane = anaPage.getByTestId("files-pane-1");
   await expect(anaPane.getByRole("option", { name: /^shared/ })).toBeVisible();
-  await anaPane.getByRole("option", { name: /^Ana/ }).dblclick();
-  await anaPane.getByRole("option", { name: /^Documents/ }).dblclick();
+  await anaPane.getByRole("option", { name: /^Ana/ }).click();
+  await anaPane.getByRole("option", { name: /^Documents/ }).click();
   await expect(anaPane.getByRole("option", { name: /^diary\.txt/ })).toBeVisible();
   await anaPage.goto("/files");
   const [all] = await Promise.all([
     anaPage.waitForEvent("download"),
-    anaPage.getByRole("button", { name: "Download everything" }).click(),
+    pageOption(anaPage, "Download everything"),
   ]);
   expect(all.suggestedFilename()).toBe("Homy.zip");
   expect(zipNames(readFileSync((await all.path()) as string))).toEqual([
@@ -199,7 +215,8 @@ test("a space a member only reads is marked read only", async ({ browser }) => {
   const page = await signedIn(browser, ana);
   await page.goto("/files?path=spaces/Parents/Documents");
   const pane = page.getByTestId("files-pane-1");
-  await pane.getByRole("option", { name: /^will\.txt/ }).click();
+  await details(page);
+  await pane.getByRole("option", { name: /^will\.txt/ }).click(TOGGLE);
   const info = page.getByTestId("files-info");
   await expect(info.getByRole("heading", { name: "will.txt" })).toBeVisible();
   await expect(info.getByText("Read only")).toBeVisible();
@@ -207,10 +224,11 @@ test("a space a member only reads is marked read only", async ({ browser }) => {
   // The owner may change it.
   const ownerPage = await signedIn(browser, owner);
   await ownerPage.goto("/files?path=spaces/Parents/Documents");
+  await details(ownerPage);
   await ownerPage
     .getByTestId("files-pane-1")
     .getByRole("option", { name: /^will\.txt/ })
-    .click();
+    .click(TOGGLE);
   await expect(ownerPage.getByTestId("files-info").getByText("You can change it")).toBeVisible();
 });
 

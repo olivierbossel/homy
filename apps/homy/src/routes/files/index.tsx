@@ -35,11 +35,10 @@ import {
   Link2,
   PanelRight,
   Pencil,
-  Rows2,
+  Plus,
   Scissors,
   Search,
   Shrink,
-  Square,
   Star,
   StarOff,
   Trash2,
@@ -50,13 +49,12 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { CompressDialog } from "@/apps/photos/compression";
 import type { ItemActions } from "@/components/item-menu";
+import { PageMenu } from "@/components/item-menu";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -124,6 +122,11 @@ const TYPES = [
   "archive",
   "other",
 ] as const;
+const SPLIT_KEYS = {
+  off: "files.splitOff",
+  side: "files.splitSide",
+  stack: "files.splitStack",
+} as const;
 const yes = (v: unknown) => v === true || v === 1 || v === "1" || v === "true";
 
 /** Read `/files` search params, dropping anything unknown. */
@@ -224,7 +227,7 @@ export function FilesPage() {
     "medium",
     "large",
   ]);
-  const [infoPref, setInfoPref] = useLocalPref("info", "on", ["on", "off"]);
+  const [infoPref, setInfoPref] = useLocalPref("info", "off", ["on", "off"]);
   const [infoSheet, setInfoSheet] = useState(false);
   const [foldersSheet, setFoldersSheet] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
@@ -303,6 +306,10 @@ export function FilesPage() {
   const toggleInfo = () => {
     if (desktop) setInfoPref(infoPref === "on" ? "off" : "on");
     else setInfoSheet((o) => !o);
+  };
+  const toggleSelecting = () => {
+    if (selecting) focusedPane.clear();
+    setSelecting(!selecting);
   };
   const showInfo = () => {
     if (desktop) setInfoPref("on");
@@ -771,7 +778,7 @@ export function FilesPage() {
   };
 
   return (
-    <div className="grid gap-4" data-page-shortcuts>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)" data-page-shortcuts>
       <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-1 lg:pt-10">
         <div className="min-w-0">
           <h1 className="text-4xl font-light tracking-tight">{t("nav.files")}</h1>
@@ -786,10 +793,10 @@ export function FilesPage() {
                 : "\u00a0"}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative w-full sm:w-64">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="relative w-full sm:w-72">
             <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden
             />
             <Input
@@ -806,130 +813,112 @@ export function FilesPage() {
               }}
               placeholder={t("files.searchPlaceholder")}
               aria-label={t("files.search")}
-              className="pl-8"
+              className="rounded-full pl-11"
             />
           </div>
           <Button variant="outline" className="lg:hidden" onClick={() => setFoldersSheet(true)}>
             <FolderTree />
             {t("files.folders")}
           </Button>
-          <Button
-            variant={selecting ? "secondary" : "outline"}
-            onClick={() => {
-              setSelecting(!selecting);
-              if (selecting) focusedPane.clear();
-            }}
-            aria-pressed={selecting}
-          >
-            {selecting ? <CheckSquare /> : <Square />}
-            {selecting ? t("files.doneSelecting") : t("files.select")}
-          </Button>
-          {!mode && summary?.can_edit && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" disabled={actions.busy}>
-                  <Upload />
-                  {t("files.upload")}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => pickUpload(focusedPane.path, false)}>
-                  <Upload />
-                  {t("files.uploadFiles")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => pickUpload(focusedPane.path, true)}>
-                  <FolderUp />
-                  {t("files.uploadFolder")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void actions.newFolder(focusedPane.path)}>
-                  <FolderPlus />
-                  {t("files.newFolder")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {!mode && summary && summary.total_files > 0 && (
+          <PageMenu
+            actions={[
+              {
+                label: selecting ? t("files.doneSelecting") : t("files.select"),
+                icon: CheckSquare,
+                onSelect: toggleSelecting,
+              },
+              !mode &&
+                !!summary?.total_files && {
+                  label: focusedPane.path ? t("files.downloadFolder") : t("files.downloadAll"),
+                  icon: Download,
+                  disabled: zipping,
+                  onSelect: () =>
+                    void zipOf(
+                      () => download.zip(focusedPane.path),
+                      focusedPane.path ? folderName(focusedPane) : "Homy",
+                    ),
+                },
+              {
+                label: t("files.toggleInfo"),
+                icon: PanelRight,
+                checked: desktop ? infoPref === "on" : infoSheet,
+                separated: true,
+                onSelect: toggleInfo,
+              },
+              desktop && {
+                label: t("files.split"),
+                icon: Columns2,
+                items: (["off", "side", "stack"] as const).map((v) => ({
+                  label: t(SPLIT_KEYS[v]),
+                  checked: (split ?? "off") === v,
+                  onSelect: () => {
+                    setSearch({ split: v === "off" ? undefined : v });
+                    if (v === "off") setFocusedId("1");
+                  },
+                })),
+              },
+              desktop && {
+                label: t("mount.title"),
+                icon: HardDrive,
+                separated: true,
+                onSelect: () => setMounting(true),
+              },
+              desktop && {
+                label: t("files.shortcuts"),
+                icon: Keyboard,
+                onSelect: () => setShortcuts(true),
+              },
+            ]}
+          />
+          {selectedCount > 0 && !mode && (
             <Button
               variant="outline"
               disabled={zipping}
-              onClick={() =>
-                selectedCount
-                  ? downloadItems(focusedPane.selection, folderName(focusedPane))
-                  : void zipOf(
-                      () => download.zip(focusedPane.path),
-                      focusedPane.path ? folderName(focusedPane) : "Homy",
-                    )
-              }
+              onClick={() => downloadItems(focusedPane.selection, folderName(focusedPane))}
             >
               <Download />
               {zipping
                 ? t("files.zipping")
-                : selectedCount
-                  ? t("files.downloadSelection", { count: selectedCount })
-                  : focusedPane.path
-                    ? t("files.downloadFolder")
-                    : t("files.downloadAll")}
+                : t("files.downloadSelection", { count: selectedCount })}
             </Button>
           )}
-          {desktop && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" aria-label={t("files.split")}>
-                  {split === "stack" ? <Rows2 /> : <Columns2 />}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuRadioGroup
-                  value={split ?? "off"}
-                  onValueChange={(v) => {
-                    setSearch({ split: v === "off" ? undefined : (v as SplitMode) });
-                    if (v === "off") setFocusedId("1");
-                  }}
-                >
-                  <DropdownMenuRadioItem value="off">{t("files.splitOff")}</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="side">{t("files.splitSide")}</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="stack">
-                    {t("files.splitStack")}
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          <Button
-            variant={desktop && infoPref === "on" ? "secondary" : "outline"}
-            size="icon"
-            onClick={toggleInfo}
-            aria-label={t("files.toggleInfo")}
-            aria-pressed={desktop ? infoPref === "on" : infoSheet}
-          >
-            <PanelRight />
-          </Button>
-          {desktop && (
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setMounting(true)}
-              aria-label={t("mount.title")}
-              title={t("mount.title")}
-            >
-              <HardDrive />
+          {selecting ? (
+            <Button onClick={toggleSelecting}>
+              <CheckSquare />
+              {t("files.doneSelecting")}
             </Button>
-          )}
-          {desktop && (
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setShortcuts(true)}
-              aria-label={t("files.shortcuts")}
-            >
-              <Keyboard />
-            </Button>
+          ) : (
+            !mode &&
+            summary?.can_edit && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button disabled={actions.busy}>
+                    <Plus />
+                    {t("files.add")}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56">
+                  <DropdownMenuItem onSelect={() => pickUpload(focusedPane.path, false)}>
+                    <Upload />
+                    {t("files.uploadFiles")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => pickUpload(focusedPane.path, true)}>
+                    <FolderUp />
+                    {t("files.uploadFolder")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void actions.newFolder(focusedPane.path)}>
+                    <FolderPlus />
+                    {t("files.newFolder")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
           )}
         </div>
       </header>
 
-      <div className="flex gap-4 lg:h-[calc(100dvh-14rem)] lg:min-h-[28rem]">
-        <aside className="panel hidden w-60 shrink-0 overflow-y-auto p-2 lg:block">
+      <div className="flex gap-(--gutter) lg:h-[calc(100dvh-17rem)] lg:min-h-[28rem]">
+        <aside className="panel hidden w-72 shrink-0 overflow-y-auto p-3 lg:block">
           <NavTree
             current={mode ? null : focusedPane.path}
             onGo={(p) => {
@@ -963,7 +952,10 @@ export function FilesPage() {
           />
         ) : (
           <div
-            className={cn("flex min-w-0 flex-1 gap-4", split === "stack" ? "flex-col" : "flex-row")}
+            className={cn(
+              "flex min-w-0 flex-1 gap-(--gutter)",
+              split === "stack" ? "flex-col" : "flex-row",
+            )}
           >
             <PaneView {...paneProps("1", p1, t("files.firstPane"))} />
             {split && <PaneView {...paneProps("2", p2, t("files.secondPane"))} />}
@@ -972,7 +964,7 @@ export function FilesPage() {
         {!mode && desktop && infoPref === "on" && (
           <aside
             aria-label={t("files.info")}
-            className="panel w-72 shrink-0 overflow-y-auto p-4"
+            className="panel w-72 shrink-0 overflow-y-auto p-(--panel-pad)"
             data-testid="files-info"
           >
             {info}
@@ -986,7 +978,7 @@ export function FilesPage() {
             <SheetTitle>{t("files.folders")}</SheetTitle>
             <SheetDescription className="sr-only">{t("files.folders")}</SheetDescription>
           </SheetHeader>
-          <div className="px-2 pb-4">
+          <div className="px-3 pb-6">
             <NavTree
               current={mode ? null : focusedPane.path}
               onGo={(p) => {
@@ -1018,7 +1010,7 @@ export function FilesPage() {
             <SheetTitle>{t("files.info")}</SheetTitle>
             <SheetDescription className="sr-only">{t("files.info")}</SheetDescription>
           </SheetHeader>
-          <div className="px-4 pb-6" data-testid="files-info">
+          <div className="px-6 pb-8" data-testid="files-info">
             {info}
           </div>
         </SheetContent>

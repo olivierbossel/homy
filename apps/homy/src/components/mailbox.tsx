@@ -340,7 +340,7 @@ export function MonitorsEditor({
                     value={m.from ?? ""}
                     placeholder={t("mailboxes.fromPlaceholder")}
                     onChange={(e) => set(kind, { from: e.target.value })}
-                    className="h-10 rounded-xl"
+                    className="h-(--control-sm) rounded-xl"
                   />
                 </div>
                 <div className="grid gap-1.5">
@@ -350,7 +350,7 @@ export function MonitorsEditor({
                     value={m.subject ?? ""}
                     placeholder={t("mailboxes.subjectPlaceholder")}
                     onChange={(e) => set(kind, { subject: e.target.value })}
-                    className="h-10 rounded-xl"
+                    className="h-(--control-sm) rounded-xl"
                   />
                 </div>
               </div>

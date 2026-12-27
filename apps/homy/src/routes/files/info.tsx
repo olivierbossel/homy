@@ -9,7 +9,7 @@ import { ItemVisual, itemIcon, useKindLabel } from "./items";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-2 py-1 text-sm">
+    <div className="grid grid-cols-[6.5rem_1fr] gap-3 py-2 text-sm">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
@@ -38,7 +38,7 @@ export function InfoPanel({
     const bytes = selection.reduce((n, i) => n + (i.type === "folder" ? i.bytes : i.size), 0);
     const files = selection.reduce((n, i) => n + (i.type === "folder" ? i.files : 1), 0);
     return (
-      <div className="grid gap-3">
+      <div className="grid gap-5">
         <h2 className="text-base font-medium">{t("files.items", { count: selection.length })}</h2>
         <dl>
           <Row label={t("files.infoContains")}>
@@ -53,7 +53,7 @@ export function InfoPanel({
   if (!item) {
     if (!folder) return null;
     return (
-      <div className="grid gap-3">
+      <div className="grid gap-5">
         <h2 className="truncate text-base font-medium">{folderName}</h2>
         <dl>
           <Row label={t("files.infoContains")}>
@@ -90,7 +90,7 @@ function ItemInfo({
       : [item.storage ?? t("files.homyServer")];
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-5">
       {item.type === "file" && item.has_thumb ? (
         <ItemVisual
           item={item}

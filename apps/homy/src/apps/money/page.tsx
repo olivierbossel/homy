@@ -65,11 +65,11 @@ export function MoneyPage() {
 function Overview() {
   const { t } = useTranslation();
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader>
         <FocusChip />
       </MoneyHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-2">
         <AlertsCard />
         <ForecastCard />
         <Card icon={<Landmark />} tile="accounts" title={t("money.balances")} to="accounts">
@@ -107,16 +107,16 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="panel flex flex-col p-5 sm:p-6">
+    <section className="panel flex flex-col p-(--panel-pad)">
       <header className="mb-4 flex items-center gap-3">
-        <span className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]" style={tileStyle(tile)}>
+        <span className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]" style={tileStyle(tile)}>
           {icon}
         </span>
         <h2 className="flex-1 font-medium">{title}</h2>
         <Link
           to={moneyPath(to)}
           aria-label={title}
-          className="grid size-9 place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground"
+          className="grid size-(--control-sm) place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground"
         >
           <ArrowUpRight className="size-4" />
         </Link>

@@ -78,7 +78,7 @@ export function PreferencesSettings() {
 
   return (
     <Section title={t("account.preferences")} hint={t("account.preferencesHint")}>
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="grid items-start gap-6 sm:grid-cols-2">
         <Field label={t("settings.language")}>
           <Select
             value={i18n.language}
@@ -340,7 +340,7 @@ export function UsageSettings() {
       : t("members.countNoLimit", { used: n(used) });
   return (
     <Section title={t("account.usage")} hint={owner ? undefined : t("account.usageHint")}>
-      <dl className="grid gap-6 sm:grid-cols-2">
+      <dl className="grid items-start gap-6 sm:grid-cols-2">
         <div>
           <dt className="text-sm font-medium">{t("account.storage")}</dt>
           <dd>

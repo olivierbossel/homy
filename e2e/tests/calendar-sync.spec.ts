@@ -1,4 +1,4 @@
-import { API_URL, api, household, signedIn } from "./helpers";
+import { API_URL, api, household, pageOption, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const row = (page: Page, name: string) =>
@@ -28,7 +28,7 @@ test("a member connects a device with an app password and revokes it", async ({ 
   const { owner } = await household();
   const page = await signedIn(browser, owner);
   await page.goto("/calendar");
-  await page.getByRole("button", { name: "Sync" }).click();
+  await pageOption(page, "Sync");
   const dialog = page.getByRole("dialog", { name: "Sync with your devices" });
 
   // The CalDAV details a device asks for.

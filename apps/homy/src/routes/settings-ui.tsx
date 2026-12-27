@@ -18,7 +18,7 @@ export function Section({
 }) {
   const inDrawer = useContext(InDrawer);
   return (
-    <section className={inDrawer ? undefined : "panel max-w-3xl p-6 sm:p-8"}>
+    <section className={inDrawer ? undefined : "panel max-w-3xl p-(--panel-pad)"}>
       <h2 className={cn("text-lg font-medium", inDrawer && "pr-8")}>{title}</h2>
       {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
       <div className="mt-6">{children}</div>

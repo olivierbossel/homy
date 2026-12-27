@@ -38,7 +38,7 @@ export function TodayPage() {
   const others = cards.filter((a) => !a.today?.primary);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <section className="px-2 pt-4 pb-6 lg:pt-10">
         <p className="text-sm text-muted-foreground first-letter:uppercase">{date}</p>
         {me.isPending ? (
@@ -60,7 +60,7 @@ export function TodayPage() {
         </div>
       </section>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-[1.4fr_1fr] xl:grid-rows-[auto_auto_auto]">
         <ApprovalsPanel />
         {primary.map((a) => (
           <AppCard key={a.id} app={a} />

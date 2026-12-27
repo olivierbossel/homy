@@ -2,7 +2,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, type Page } from "@playwright/test";
-import { admin, api, type Member, png, upload } from "./helpers";
+import { admin, api, type Member, pageOption, png, upload } from "./helpers";
 
 export const ORANGE: [number, number, number] = [220, 140, 60];
 export const BLUE: [number, number, number] = [60, 140, 220];
@@ -92,12 +92,12 @@ export const photoSettingsSection = (page: Page) =>
   page.locator("section", { has: page.getByRole("heading", { level: 2, name: "Photos" }) });
 
 /**
- * Open Photos settings: my preferences (through the gear on the Photos page) or the household's
+ * Open Photos settings: my preferences (through Options on the Photos page) or the household's
  * settings (Household settings → Photos). Back on the Photos page with `openPhotos`.
  */
 export async function openPhotoSettings(page: Page, tab: "For me" | "Household" = "For me") {
   if (tab === "For me") {
-    await page.getByRole("link", { name: "Photos settings" }).click();
+    await pageOption(page, "Photos settings");
     await expect(page).toHaveURL(/\/settings\/photos$/);
   } else {
     await page.goto("/household/photos");

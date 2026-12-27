@@ -1,11 +1,11 @@
-import { API_URL, household, signedIn } from "./helpers";
+import { API_URL, household, pageOption, signedIn } from "./helpers";
 import { expect, test } from "./test";
 
 test("connect a computer: an app password mounts Files over WebDAV", async ({ browser }) => {
   const { owner } = await household([]);
   const page = await signedIn(browser, owner);
   await page.goto("/files");
-  await page.getByRole("button", { name: "Connect a computer" }).click();
+  await pageOption(page, "Connect a computer");
   const dialog = page.getByRole("dialog", { name: "Connect a computer" });
   await expect(dialog.getByText(/\/dav\/files\/$/)).toBeVisible();
   await expect(dialog.getByText(owner.email)).toBeVisible();

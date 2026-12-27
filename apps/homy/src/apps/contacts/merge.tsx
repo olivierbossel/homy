@@ -120,7 +120,7 @@ export function MergeGroup({
         ))}
       </fieldset>
       <Button
-        className="h-10 w-fit rounded-full px-5"
+        className="h-(--control-sm) w-fit rounded-full px-5"
         disabled={merge.isPending || !keep}
         onClick={() =>
           merge.mutate(

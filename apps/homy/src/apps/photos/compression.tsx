@@ -178,7 +178,7 @@ function LibraryCard({ compression }: { compression: Compression }) {
   const on = compression.mode === "compressed";
   if (!on && status.compressed === 0) return null;
   return (
-    <div className="panel grid gap-3 p-4 text-sm" data-testid="compression-library">
+    <div className="panel grid gap-3 p-(--panel-pad) text-sm" data-testid="compression-library">
       {status.compressed > 0 && (
         <p>
           {t("compression.saved", { count: status.compressed, saved: bytes(status.saved_bytes) })}

@@ -32,7 +32,10 @@ export function SettingsDrawer() {
         overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
         className="w-full gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
         onOpenAutoFocus={() => {
-          opener.current = document.activeElement as HTMLElement | null;
+          const el = document.activeElement as HTMLElement | null;
+          // Opened from a menu, which closes: focus goes back to the button of that menu.
+          const button = el?.closest("[role=menu]")?.getAttribute("aria-labelledby");
+          opener.current = button ? document.getElementById(button) : el;
         }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();

@@ -12,7 +12,7 @@ export function ShoppingPill() {
   return (
     <Link
       to="/shopping"
-      className="inline-flex h-9 items-center gap-2 rounded-full bg-card px-3.5 text-sm ring-1 ring-border transition hover:bg-accent"
+      className="inline-flex h-(--control-sm) items-center gap-2 rounded-full bg-card px-4 text-sm ring-1 ring-border transition hover:bg-accent"
     >
       <ShoppingBasket className="size-4 text-muted-foreground" />
       {t("shopping.toBuy", { count })}

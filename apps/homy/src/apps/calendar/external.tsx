@@ -298,7 +298,7 @@ export function ExternalSection({ c }: { c: Calendar }) {
         {account.status !== "reauth" && (
           <Button
             variant="outline"
-            className="h-10 rounded-full px-4"
+            className="h-(--control-sm) rounded-full px-4"
             disabled={sync.isPending}
             onClick={() =>
               sync.mutate(account.id, {
@@ -315,7 +315,7 @@ export function ExternalSection({ c }: { c: Calendar }) {
           <Button
             asChild
             variant={account.status === "reauth" ? "default" : "ghost"}
-            className="h-10 rounded-full px-4"
+            className="h-(--control-sm) rounded-full px-4"
           >
             <UserSettingsLink section="connections">
               {account.status === "reauth" ? <LogIn /> : <Link2 />}

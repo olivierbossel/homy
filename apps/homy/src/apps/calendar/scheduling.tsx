@@ -34,7 +34,6 @@ import {
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { AppSettingsLink } from "@/components/app-settings-link";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { Group, Toggle } from "@/components/settings-fields";
 import { Badge } from "@/components/ui/badge";
@@ -169,7 +168,7 @@ export function GuestsField({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-9 shrink-0 rounded-full"
+                    className="size-(--control-sm) shrink-0 rounded-full"
                     aria-label={t("calendar.guests.removeOne", { email: g.email })}
                     onClick={() => remove(g.email)}
                   >
@@ -275,7 +274,7 @@ export function MeetingField({
           <span className="min-w-0 flex-1 truncate text-sm">{value}</span>
           <Button
             type="button"
-            className="h-9 rounded-full px-4"
+            className="h-(--control-sm) rounded-full px-4"
             onClick={() => void openLink(value)}
           >
             <ExternalLink />
@@ -285,7 +284,7 @@ export function MeetingField({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-9 rounded-full"
+            className="size-(--control-sm) rounded-full"
             aria-label={t("calendar.meeting.copy")}
             onClick={() => {
               void navigator.clipboard?.writeText(value);
@@ -298,7 +297,7 @@ export function MeetingField({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-9 rounded-full"
+            className="size-(--control-sm) rounded-full"
             aria-label={t("calendar.meeting.remove")}
             onClick={() => onChange(null)}
           >
@@ -451,7 +450,7 @@ export function AnswerButtons({
           type="button"
           variant={current === value ? "default" : "outline"}
           aria-pressed={current === value}
-          className="h-10 rounded-full px-4"
+          className="h-(--control-sm) rounded-full px-4"
           disabled={answer.isPending}
           onClick={() =>
             answer.mutate(
@@ -482,7 +481,7 @@ export function InvitationsPanel({ onOpen }: { onOpen: (ev: CalendarEvent) => vo
   const reply = (id: string, value: GuestAnswer) =>
     answer.mutate({ id, answer: value }, { onError: (e) => toast.error(errorMessage(e, t)) });
   return (
-    <section className="panel grid gap-3 p-4 sm:p-6" aria-labelledby="cal-invitations">
+    <section className="panel grid gap-3 p-(--panel-pad)" aria-labelledby="cal-invitations">
       <h2 id="cal-invitations" className="px-3 text-lg font-medium">
         {t("calendar.invitations.title")}
       </h2>
@@ -523,7 +522,7 @@ export function InvitationsPanel({ onOpen }: { onOpen: (ev: CalendarEvent) => vo
                 <Button
                   variant="outline"
                   size="icon"
-                  className="size-10 shrink-0 rounded-full"
+                  className="size-(--control-sm) shrink-0 rounded-full"
                   aria-label={t("calendar.invitations.acceptOne", { title: ev.title })}
                   disabled={answer.isPending}
                   onClick={() => reply(ev.id, "accepted")}
@@ -544,12 +543,6 @@ export function InvitationsPanel({ onOpen }: { onOpen: (ev: CalendarEvent) => vo
 }
 
 // ---------------------------------------------------------------- settings
-
-/** The gear in the Calendar header: my Calendar preferences, in a drawer. */
-export function CalendarSettingsButton() {
-  const { t } = useTranslation();
-  return <AppSettingsLink app="calendar" label={t("calendar.settings.title")} />;
-}
 
 /** Which meeting providers the household offers: the owner and admins change it. */
 export function CalendarSettingsPanel() {
@@ -681,7 +674,7 @@ export function CalendarPreferencesPanel() {
           <span className="min-w-0 truncate text-sm">{a.display}</span>
           <Button
             variant="outline"
-            className="h-10 rounded-full px-4"
+            className="h-(--control-sm) rounded-full px-4"
             disabled={del.isPending}
             onClick={() => del.mutate(a.id, { onError: (e) => toast.error(errorMessage(e, t)) })}
           >

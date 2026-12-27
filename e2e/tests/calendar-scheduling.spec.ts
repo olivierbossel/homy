@@ -1,5 +1,5 @@
 import { API_URL } from "../playwright.config";
-import { api, household, sentMail, signedIn } from "./helpers";
+import { api, household, pageOption, sentMail, signedIn } from "./helpers";
 import { expect, test } from "./test";
 
 /** Tomorrow as YYYY-MM-DD in the browser's zone (late enough that invitations stay upcoming). */
@@ -111,10 +111,10 @@ test("the owner chooses the meeting providers; members can't", async ({ browser 
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   const [ana] = members;
 
-  // Ana's gear opens her own Calendar settings; the household's providers are not hers.
+  // Ana's Options menu opens her own Calendar settings; the household's providers are not hers.
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/calendar");
-  await anaPage.getByRole("link", { name: "Calendar settings" }).click();
+  await pageOption(anaPage, "Calendar settings");
   await expect(anaPage).toHaveURL(/\/settings\/calendar$/);
   await expect(anaPage.getByText(/No Zoom account connected/)).toBeVisible();
   await expect(anaPage.getByRole("switch", { name: "Jitsi Meet" })).toHaveCount(0);

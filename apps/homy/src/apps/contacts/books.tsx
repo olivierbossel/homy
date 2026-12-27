@@ -95,7 +95,7 @@ export function BookList(actions: BookActions) {
   const mine = shown.filter((b) => own(b.space_id) !== "family");
 
   return (
-    <section className="panel grid gap-3 p-4 sm:p-6 lg:self-start" aria-labelledby="book-list">
+    <section className="panel grid gap-3 p-(--panel-pad) lg:self-start" aria-labelledby="book-list">
       <div className="flex items-center justify-between gap-2 px-3">
         <h2 id="book-list" className="text-lg font-medium">
           {t("contacts.books.title")}
@@ -103,7 +103,7 @@ export function BookList(actions: BookActions) {
         <Button
           variant="ghost"
           size="icon"
-          className="size-9 rounded-full"
+          className="size-(--control-sm) rounded-full"
           onClick={() => setCreating(true)}
           aria-label={t("contacts.books.new")}
         >
@@ -198,7 +198,7 @@ function BookRow({
             onClick={toggle}
             aria-pressed={!b.hidden}
             aria-label={`${b.name}: ${b.hidden ? t("contacts.books.hidden") : t("contacts.books.shown")}`}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
+            className="flex min-h-(--control-sm) min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
           >
             <span
               style={colorStyle(b.color)}
@@ -220,7 +220,7 @@ function BookRow({
           <ItemMenuButton
             actions={actions}
             label={`${t("contacts.books.more")}: ${b.name}`}
-            className="size-8 opacity-70 group-hover:opacity-100 focus-visible:opacity-100"
+            className="size-(--control-sm) opacity-70 group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100"
           />
         </div>
       </ItemMenu>
@@ -410,7 +410,7 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
   return (
     <Sheet open={!!b} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
-        <SheetHeader className="px-6 pt-6">
+        <SheetHeader className="pb-4">
           <SheetTitle className="flex items-center gap-2 pr-8 text-xl font-medium">
             {b && <ColorDot color={b.color} className="size-3" />}
             {b?.name}

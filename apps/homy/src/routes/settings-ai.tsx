@@ -96,7 +96,7 @@ export function AiSettingsPanel() {
   }
   const newProvider = data.providers.find((p) => p.id === added?.id);
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <LanguageAdvice
         data={data}
         canEdit={canEdit}

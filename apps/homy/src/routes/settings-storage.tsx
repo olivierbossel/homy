@@ -93,7 +93,7 @@ export function StorageSettings() {
     );
   }
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <Section title={t("storage.title")} hint={t("storage.hint")}>
         {!data ? (
           <Loader2 className="size-5 animate-spin text-muted-foreground" />

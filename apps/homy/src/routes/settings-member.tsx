@@ -115,7 +115,7 @@ function MemberControls({ userId }: { userId: string }) {
               aria-pressed={p.profile === profile}
               onClick={() => p.profile !== profile && save({ profile })}
               className={cn(
-                "h-9 rounded-full text-sm font-medium transition-colors",
+                "h-(--control-sm) rounded-full text-sm font-medium transition-colors",
                 p.profile === profile
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",
@@ -327,7 +327,7 @@ function LimitSelect({
     <div className="flex items-center justify-between gap-4">
       <span className="text-sm">{label}</span>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-10 w-auto min-w-36 rounded-xl" aria-label={label}>
+        <SelectTrigger className="h-(--control-sm) w-auto min-w-36 rounded-xl" aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="end">

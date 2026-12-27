@@ -459,3 +459,9 @@ export async function addFiles(page: Page, files: PickedFile | PickedFile[], spa
   await dialog.getByRole("button", { name: /^(Add|Upload) \d+ / }).click();
   await expect(dialog).toBeHidden();
 }
+
+/** Pick an action from the "…" menu (Options) in a page's header. */
+export async function pageOption(page: Page, name: string) {
+  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}

@@ -15,6 +15,12 @@ async function put(token: string, folder: string, name: string, bytes = "hello")
 const option = (page: Page, pane: "1" | "2", name: string) =>
   page.getByTestId(`files-pane-${pane}`).getByRole("option", { name: new RegExp(`^${name}`) });
 
+/** Select an item without opening it: a plain click opens. */
+const select = async (item: Locator) => {
+  if ((await item.getAttribute("aria-selected")) !== "true")
+    await item.click({ modifiers: ["ControlOrMeta"] });
+};
+
 /** Go up the first pane's breadcrumb (the page stays, and so does the clipboard). */
 const crumb = (page: Page, name: string) =>
   page
@@ -34,8 +40,8 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   const pane = page.getByTestId("files-pane-1");
   await expect(pane.getByText("This folder is empty.")).toBeVisible();
 
-  // A new folder, from the Upload menu.
-  await page.getByRole("button", { name: "Upload", exact: true }).click();
+  // A new folder, from the Add menu.
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("menuitem", { name: "New folder" }).click();
   const name = page.getByRole("textbox", { name: "Folder name" });
   await name.fill("Plans");
@@ -43,8 +49,8 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   await expect(option(page, "1", "Plans")).toBeVisible();
 
   // Files uploaded into it.
-  await option(page, "1", "Plans").dblclick();
-  await page.getByRole("button", { name: "Upload", exact: true }).click();
+  await option(page, "1", "Plans").click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
     page.getByRole("menuitem", { name: "Upload files…" }).click(),
@@ -55,7 +61,7 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   await expect(option(page, "1", "notes\\.txt")).toBeVisible();
 
   // F2 renames.
-  await option(page, "1", "notes\\.txt").click();
+  await select(option(page, "1", "notes\\.txt"));
   await pane.focus();
   await page.keyboard.press("F2");
   const rename = page.getByRole("textbox", { name: "New name" });
@@ -64,12 +70,12 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   await expect(option(page, "1", "draft\\.txt")).toBeVisible();
 
   // Copied into Documents, it is a document there.
-  await option(page, "1", "draft\\.txt").click();
+  await select(option(page, "1", "draft\\.txt"));
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+c");
   await expect(page.getByText("1 item to copy")).toBeVisible();
   await crumb(page, "shared");
-  await option(page, "1", "Documents").dblclick();
+  await option(page, "1", "Documents").click();
   await expect(pane.getByText("This folder is empty.")).toBeVisible();
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+v");
@@ -81,7 +87,7 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   await option(page, "1", "draft\\.txt").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Cut" }).click();
   await crumb(page, "shared");
-  await option(page, "1", "Files").dblclick();
+  await option(page, "1", "Files").click();
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+v");
   await expect(option(page, "1", "draft\\.txt")).toBeVisible();
@@ -89,7 +95,7 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   expect(docs.json.items).toEqual([]);
 
   // Delete puts it in the Trash; Undo brings it back.
-  await option(page, "1", "draft\\.txt").click();
+  await select(option(page, "1", "draft\\.txt"));
   await pane.focus();
   await page.keyboard.press("Delete");
   await expect(option(page, "1", "draft\\.txt")).toHaveCount(0);
@@ -156,7 +162,7 @@ test("a member who only reads a space can copy from it, not change it", async ({
   const page = await signedIn(browser, ana);
   await page.goto("/files?path=spaces/Parents/Files");
   await expect(option(page, "1", "will\\.txt")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
   await option(page, "1", "will\\.txt").click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Copy" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Cut" })).toHaveCount(0);
@@ -165,8 +171,8 @@ test("a member who only reads a space can copy from it, not change it", async ({
   await page.getByRole("menuitem", { name: "Copy" }).click();
   // Pasted in her own Files.
   await crumb(page, "Files");
-  await option(page, "1", ana.name).dblclick();
-  await option(page, "1", "Files").dblclick();
+  await option(page, "1", ana.name).click();
+  await option(page, "1", "Files").click();
   await expect(page.getByTestId("files-pane-1").getByText("This folder is empty.")).toBeVisible();
   await page.getByTestId("files-pane-1").focus();
   await page.keyboard.press("ControlOrMeta+v");

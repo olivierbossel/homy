@@ -16,10 +16,8 @@ import {
 import {
   Copy,
   Download,
-  Ellipsis,
   Expand,
   FolderInput,
-  Loader2,
   Mail,
   Merge,
   Pencil,
@@ -38,7 +36,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorDot } from "@/components/color-picker";
-import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { type ItemActions, ItemMenu, ItemMenuButton, PageMenu } from "@/components/item-menu";
 import { SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,12 +46,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -224,8 +216,8 @@ export function ContactsPage() {
     });
 
   return (
-    <div className="grid gap-4">
-      <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.contacts")}</h1>
         <div className="flex shrink-0 gap-2">
           <input
@@ -239,86 +231,43 @@ export function ContactsPage() {
               e.target.value = "";
             }}
           />
-          <Button
-            variant="outline"
-            className="h-11 rounded-full px-5 max-md:hidden"
-            onClick={() => pickImport(null)}
-            disabled={importVcard.isPending}
-          >
-            {importVcard.isPending ? <Loader2 className="animate-spin" /> : <Download />}
-            {t("contacts.import")}
-          </Button>
-          {items.length > 0 && (
-            <Button
-              variant="outline"
-              className="h-11 rounded-full px-5 max-md:hidden"
-              onClick={() => onExport()}
-              disabled={exportVcard.isPending}
-            >
-              <Upload />
-              {t("contacts.export")}
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            className="h-11 rounded-full max-lg:w-11 max-lg:px-0 lg:px-5"
-            onClick={() => setSyncing(true)}
-            aria-label={t("contacts.sync.button")}
-          >
-            <RefreshCw />
-            <span className="max-lg:sr-only">{t("contacts.sync.button")}</span>
-          </Button>
-          <Button
-            variant="outline"
-            className="h-11 rounded-full max-md:hidden max-lg:w-11 max-lg:px-0 lg:px-5"
-            onClick={() => setDups(true)}
-            aria-label={t("contacts.merge.find")}
-          >
-            <Merge />
-            <span className="max-lg:sr-only">{t("contacts.merge.find")}</span>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-11 rounded-full md:hidden"
-                aria-label={t("contacts.tools")}
-              >
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem disabled={importVcard.isPending} onSelect={() => pickImport(null)}>
-                <Download />
-                {t("contacts.import")}
-              </DropdownMenuItem>
-              {items.length > 0 && (
-                <DropdownMenuItem disabled={exportVcard.isPending} onSelect={() => onExport()}>
-                  <Upload />
-                  {t("contacts.export")}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={() => setDups(true)}>
-                <Merge />
-                {t("contacts.merge.find")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
-            onClick={() => setOpen({ id: null, edit: true })}
-            aria-label={t("contacts.new")}
-          >
+          <PageMenu
+            actions={[
+              {
+                label: t("contacts.import"),
+                icon: Download,
+                disabled: importVcard.isPending,
+                onSelect: () => pickImport(null),
+              },
+              items.length > 0 && {
+                label: t("contacts.export"),
+                icon: Upload,
+                disabled: exportVcard.isPending,
+                onSelect: () => onExport(),
+              },
+              {
+                label: t("contacts.sync.button"),
+                icon: RefreshCw,
+                onSelect: () => setSyncing(true),
+              },
+              {
+                label: t("contacts.merge.find"),
+                icon: Merge,
+                separated: true,
+                onSelect: () => setDups(true),
+              },
+            ]}
+          />
+          <Button onClick={() => setOpen({ id: null, edit: true })}>
             <Plus />
-            <span className="max-sm:sr-only">{t("contacts.new")}</span>
+            {t("contacts.new")}
           </Button>
         </div>
       </header>
 
       <DeviceOffer />
 
-      <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+      <div className="grid gap-(--gutter) lg:grid-cols-[1.7fr_1fr]">
         <div className="grid content-start gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-0 flex-1 basis-64">
@@ -370,7 +319,8 @@ export function ContactsPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 rounded-full"
+                  data-compact
+                  className="size-(--control-xs) rounded-full"
                   onClick={() => setOnly(null)}
                   aria-label={t("contacts.books.showAll")}
                 >
@@ -419,7 +369,7 @@ export function ContactsPage() {
                             <ItemMenuButton
                               actions={contactActions(c)}
                               label={`${t("contacts.more")}: ${c.name}`}
-                              className="size-8 opacity-70 group-hover:opacity-100 focus-visible:opacity-100"
+                              className="size-(--control-sm) opacity-70 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                             />
                           </li>
                         </ItemMenu>
@@ -537,7 +487,7 @@ function ContactSheet({
         {open?.edit ? (
           <>
             <div className="px-6 pt-6 pb-2">
-              <SheetTitle className="pr-8 text-xl font-medium">
+              <SheetTitle className="pr-10 text-xl font-medium">
                 {c ? c.name : t("contacts.new")}
               </SheetTitle>
             </div>

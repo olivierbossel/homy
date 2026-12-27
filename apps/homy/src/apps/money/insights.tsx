@@ -125,7 +125,7 @@ export function AlertsList({ limit, space = "all" }: { limit?: number; space?: S
               <ItemMenuButton
                 actions={actions}
                 label={t("insights.actions", { text: sentence })}
-                className="size-9"
+                className="size-(--control-sm)"
               />
             </li>
           </ItemMenu>
@@ -139,10 +139,10 @@ export function AlertsList({ limit, space = "all" }: { limit?: number; space?: S
 export function AlertsCard() {
   const { t } = useTranslation();
   return (
-    <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-alerts">
+    <section className="panel flex flex-col p-(--panel-pad)" aria-labelledby="money-alerts">
       <header className="mb-3 flex items-center gap-3">
         <span
-          className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+          className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
           style={tileStyle("budget")}
         >
           <BellRing />
@@ -153,7 +153,7 @@ export function AlertsCard() {
         <UserSettingsLink
           section="money"
           aria-label={t("insights.settings.title")}
-          className="grid size-9 place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground"
+          className="grid size-(--control-sm) place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground"
         >
           <Settings2 className="size-4" />
         </UserSettingsLink>
@@ -171,10 +171,10 @@ export function ForecastCard() {
   const forecast = useForecast(useViewSpace()[0]);
   const f = forecast.data;
   return (
-    <section className="panel flex flex-col p-5 sm:p-6" aria-labelledby="money-forecast">
+    <section className="panel flex flex-col p-(--panel-pad)" aria-labelledby="money-forecast">
       <header className="mb-1 flex items-center gap-3">
         <span
-          className="tile size-9 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+          className="tile size-10 [&_svg]:size-4 [&_svg]:stroke-[1.75]"
           style={tileStyle("accounts")}
         >
           <TrendingDown />
@@ -215,7 +215,7 @@ function AccountLine({ forecast: a }: { forecast: AccountForecast }) {
         <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
         <Button
           variant="ghost"
-          className="h-8 rounded-full px-3 text-xs text-muted-foreground"
+          className="h-(--control-sm) rounded-full px-4 text-xs text-muted-foreground"
           onClick={() => setWarn(true)}
         >
           {a.low_balance_minor == null
@@ -380,7 +380,7 @@ export function ReviewCard() {
   const month = new Intl.DateTimeFormat(i18n.language, { month: "long" }).format(toDate(r.month));
   const diff = r.spent_minor - r.previous_minor;
   return (
-    <section className="panel grid gap-4 p-5 sm:p-6" aria-labelledby="money-review">
+    <section className="panel grid gap-4 p-(--panel-pad)" aria-labelledby="money-review">
       <header className="grid gap-1">
         <h2 id="money-review" className="font-medium first-letter:uppercase">
           {t("insights.review.title", { month })}

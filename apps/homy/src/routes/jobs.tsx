@@ -100,7 +100,7 @@ export function JobsPage() {
   const waiting = count((g) => g.queued);
   const poll = activityBusy(activity);
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <header className="flex max-w-3xl flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <div className="min-w-0">
           <h1 className="text-4xl font-light tracking-tight">{t("jobs.title")}</h1>

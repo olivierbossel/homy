@@ -47,7 +47,7 @@ function ApprovalRow({ a }: { a: Approval }) {
       },
     );
   return (
-    <li className="flex items-center gap-3 rounded-2xl px-2 py-2">
+    <li className="flex flex-wrap items-center gap-3 rounded-2xl px-2 py-2.5">
       <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary">
         {thumb ? (
           <img src={thumb} alt="" className="size-full object-cover" />
@@ -55,30 +55,25 @@ function ApprovalRow({ a }: { a: Approval }) {
           <FileText className="size-4 text-muted-foreground" />
         )}
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-40">
         <span className="block truncate text-sm font-medium">{a.title}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {t(`approvals.${a.kind}`)} · {a.owner_name}
         </span>
       </span>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="rounded-full"
-        disabled={decide.isPending}
-        onClick={() => run(false)}
-      >
-        {t("approvals.keep")}
-      </Button>
-      <Button
-        size="sm"
-        className="rounded-full"
-        disabled={decide.isPending}
-        onClick={() => run(true)}
-        aria-label={`${t("approvals.share")}: ${a.title}`}
-      >
-        {t("approvals.share")}
-      </Button>
+      <span className="flex gap-2 max-sm:w-full max-sm:*:flex-1">
+        <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => run(false)}>
+          {t("approvals.keep")}
+        </Button>
+        <Button
+          size="sm"
+          disabled={decide.isPending}
+          onClick={() => run(true)}
+          aria-label={`${t("approvals.share")}: ${a.title}`}
+        >
+          {t("approvals.share")}
+        </Button>
+      </span>
     </li>
   );
 }

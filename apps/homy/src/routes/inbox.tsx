@@ -124,7 +124,7 @@ export function InboxPage() {
   const waiting = (inbox.data?.counts.review ?? 0) + (inbox.data?.counts.processing ?? 0);
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <div>
           <h1 className="text-4xl font-light tracking-tight">{t("nav.inbox")}</h1>
@@ -136,7 +136,7 @@ export function InboxPage() {
           {/* What is sent here waits in the member's own space until it is filed. */}
           <AddingTo space="mine" className="mt-1.5" />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input
             ref={cameraRef}
             type="file"
@@ -163,13 +163,13 @@ export function InboxPage() {
           />
           <Button
             variant="outline"
-            className="h-11 rounded-full px-5 lg:hidden"
+            className="lg:hidden"
             onClick={() => cameraRef.current?.click()}
           >
             <Camera />
             {t("inbox.scan")}
           </Button>
-          <Button className="h-11 rounded-full px-5" onClick={() => fileRef.current?.click()}>
+          <Button onClick={() => fileRef.current?.click()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
             {t("inbox.upload")}
           </Button>
@@ -177,7 +177,7 @@ export function InboxPage() {
       </header>
 
       {inbox.isLoading ? (
-        <div className="panel grid gap-3 p-5">
+        <div className="panel grid gap-3 p-(--panel-pad)">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-16 rounded-2xl" />
           ))}
@@ -193,7 +193,7 @@ export function InboxPage() {
           </div>
         </section>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(18rem,24rem)_1fr]">
+        <div className="grid gap-(--gutter) lg:grid-cols-[minmax(18rem,24rem)_1fr]">
           <ul
             className="panel focus-inset h-fit divide-y divide-border/60 overflow-hidden"
             data-arrow-nav="rows"
@@ -209,7 +209,7 @@ export function InboxPage() {
             ))}
           </ul>
           {desktop && (
-            <section className="panel p-6 xl:p-8">
+            <section className="panel p-(--panel-pad)">
               {current ? (
                 <Review item={current} onDone={() => setSelected(null)} />
               ) : (

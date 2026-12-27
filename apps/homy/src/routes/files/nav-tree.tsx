@@ -72,17 +72,17 @@ export function NavTree({
       return n;
     });
   return (
-    <nav aria-label={t("files.folders")} className="grid gap-0.5 text-sm">
+    <nav aria-label={t("files.folders")} className="grid gap-1 text-sm">
       <button
         type="button"
         onClick={() => onGo("")}
         aria-current={current === "" ? "page" : undefined}
         className={cn(
-          "flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent/70",
+          "flex min-h-(--control-sm) items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent/70",
           current === "" && "bg-secondary font-medium",
         )}
       >
-        <FolderTree className="size-4 text-muted-foreground" aria-hidden />
+        <FolderTree className="size-5 text-muted-foreground" aria-hidden />
         {t("nav.files")}
       </button>
       <button
@@ -90,16 +90,16 @@ export function NavTree({
         onClick={onRecent}
         aria-current={recentOpen ? "page" : undefined}
         className={cn(
-          "flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent/70",
+          "flex min-h-(--control-sm) items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent/70",
           recentOpen && "bg-secondary font-medium",
         )}
       >
-        <Clock className="size-4 text-muted-foreground" aria-hidden />
+        <Clock className="size-5 text-muted-foreground" aria-hidden />
         {t("files.recents")}
       </button>
       {!!favorites.data?.length && (
         <section aria-label={t("files.favorites")} className="mb-1">
-          <h3 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+          <h3 className="px-3 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">
             {t("files.favorites")}
           </h3>
           <ul data-testid="files-favorites">
@@ -132,19 +132,19 @@ export function NavTree({
                         onClick={() => openFavorite(f)}
                         aria-current={here ? "page" : undefined}
                         title={f.path}
-                        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
+                        className="flex min-w-0 flex-1 items-center min-h-(--control-sm) gap-3 px-3 py-2 text-left"
                       >
                         {f.folder ? (
-                          <Folder className="size-4 shrink-0 text-primary/80" aria-hidden />
+                          <Folder className="size-5 shrink-0 text-primary/80" aria-hidden />
                         ) : (
-                          <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                          <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                         )}
                         <span className="truncate">{f.name}</span>
                       </button>
                       <ItemMenuButton
                         actions={actions}
                         label={t("files.actionsFor", { name: f.name })}
-                        className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                        className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
                       />
                     </div>
                   </ItemMenu>
@@ -155,7 +155,7 @@ export function NavTree({
         </section>
       )}
       {!favorites.data?.length && favorites.isSuccess && (
-        <p className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+        <p className="flex items-center gap-3 px-3 py-2 text-xs text-muted-foreground">
           <Star className="size-3.5 shrink-0" aria-hidden />
           {t("files.favoritesHint")}
         </p>
@@ -179,11 +179,11 @@ export function NavTree({
         onClick={onTrash}
         aria-current={trashOpen ? "page" : undefined}
         className={cn(
-          "mt-2 flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent/70",
+          "mt-2 flex items-center min-h-(--control-sm) gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent/70",
           trashOpen && "bg-secondary font-medium",
         )}
       >
-        <Trash2 className="size-4 text-muted-foreground" aria-hidden />
+        <Trash2 className="size-5 text-muted-foreground" aria-hidden />
         {t("files.trash")}
       </button>
     </nav>
@@ -248,7 +248,11 @@ function Node({
           onClick={() => toggle(folder.path)}
           aria-expanded={expanded}
           aria-label={t("files.foldersOf", { name: folder.name })}
-          className={cn("grid size-6 shrink-0 place-items-center rounded", leaf && "invisible")}
+          data-compact
+          className={cn(
+            "grid h-(--control-sm) w-(--control-xs) shrink-0 place-items-center rounded",
+            leaf && "invisible",
+          )}
         >
           <ChevronRight
             className={cn(
@@ -262,12 +266,12 @@ function Node({
           type="button"
           onClick={() => onGo(folder.path)}
           aria-current={here ? "page" : undefined}
-          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 text-left"
+          className="flex min-w-0 flex-1 items-center min-h-(--control-sm) gap-2.5 py-2 pr-3 text-left"
         >
           <ItemVisual
             item={{ type: "folder", ...folder }}
             thumbs={false}
-            className="size-4 shrink-0"
+            className="size-5 shrink-0"
             iconClassName="size-4"
           />
           <span className="truncate">{folder.name}</span>

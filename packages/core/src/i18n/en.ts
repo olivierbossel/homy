@@ -1,6 +1,9 @@
 export const en = {
   app: { name: "Homy" },
   nav: {
+    options: "Options",
+    inboxShort: "Inbox",
+    ask: "Ask",
     today: "Today",
     inbox: "Inbox",
     files: "Files",
@@ -1755,6 +1758,7 @@ export const en = {
     files_other: "{{count}} files",
   },
   files: {
+    add: "Add",
     summary_one: "{{count}} file · {{size}}",
     summary_other: "{{count}} files · {{size}}",
     downloadFolder: "Download folder",
@@ -1798,7 +1802,7 @@ export const en = {
     firstPane: "First pane",
     secondPane: "Second pane",
     info: "Info",
-    toggleInfo: "Show or hide info",
+    toggleInfo: "Details",
     getInfo: "Get info",
     colName: "Name",
     colKind: "Kind",

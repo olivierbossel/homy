@@ -1,10 +1,12 @@
 import type { LucideIcon } from "lucide-react";
 import { MoreHorizontal } from "lucide-react";
 import { type ReactElement, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 import {
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -15,6 +17,7 @@ import {
 } from "./ui/context-menu";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -31,6 +34,8 @@ export interface ItemAction {
   onSelect?: () => void;
   /** Red, for actions that remove something. */
   destructive?: boolean;
+  /** An on/off choice: ticked when on. */
+  checked?: boolean;
   disabled?: boolean;
   /** A line above it, to set it apart (delete, usually). */
   separated?: boolean;
@@ -90,7 +95,7 @@ export function ItemMenu({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-48">
+      <ContextMenuContent>
         <ContextItems actions={list} />
       </ContextMenuContent>
     </ContextMenu>
@@ -117,6 +122,15 @@ function ContextEntry({ action: a }: { action: ItemAction }) {
             <ContextItems actions={sub} />
           </ContextMenuSubContent>
         </ContextMenuSub>
+      ) : a.checked !== undefined ? (
+        <ContextMenuCheckboxItem
+          checked={a.checked}
+          disabled={a.disabled}
+          onSelect={() => a.onSelect?.()}
+        >
+          {Icon && <Icon />}
+          {a.label}
+        </ContextMenuCheckboxItem>
       ) : (
         <ContextMenuItem
           variant={a.destructive ? "destructive" : "default"}
@@ -136,11 +150,13 @@ export function ItemMenuButton({
   actions,
   label,
   className,
+  variant = "ghost",
 }: {
   actions: ItemActions;
   /** What the button is for, e.g. "Actions for Milk". */
   label: string;
   className?: string;
+  variant?: "ghost" | "outline";
 }) {
   const list = shown(actions);
   if (list.length === 0) return null;
@@ -148,18 +164,35 @@ export function ItemMenuButton({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="ghost"
-          size="icon"
+          variant={variant}
+          size="icon-sm"
           aria-label={label}
-          className={cn("shrink-0 rounded-full", className)}
+          className={cn("shrink-0", className)}
         >
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent align="end">
         <DropdownItems actions={list} />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * What a page can do besides its main action, behind one "…" in its header. The header shows the
+ * main action in words; import, export, sync, settings and the like go here (DESIGN.md → Simple
+ * first).
+ */
+export function PageMenu({ actions }: { actions: ItemActions }) {
+  const { t } = useTranslation();
+  return (
+    <ItemMenuButton
+      actions={actions}
+      label={t("nav.options")}
+      variant="outline"
+      className="size-(--control)"
+    />
   );
 }
 
@@ -183,6 +216,15 @@ function DropdownEntry({ action: a }: { action: ItemAction }) {
             <DropdownItems actions={sub} />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+      ) : a.checked !== undefined ? (
+        <DropdownMenuCheckboxItem
+          checked={a.checked}
+          disabled={a.disabled}
+          onSelect={() => a.onSelect?.()}
+        >
+          {Icon && <Icon />}
+          {a.label}
+        </DropdownMenuCheckboxItem>
       ) : (
         <DropdownMenuItem
           variant={a.destructive ? "destructive" : "default"}

@@ -247,7 +247,7 @@ export function PeopleView({ onOpen }: { onOpen: (p: Person) => void }) {
       </ul>
       <Button
         variant="ghost"
-        className="h-9 justify-self-start rounded-full px-3 text-muted-foreground"
+        className="h-(--control-sm) justify-self-start rounded-full px-4 text-muted-foreground"
         onClick={() => setShowHidden(!showHidden)}
         aria-pressed={showHidden}
       >
@@ -398,15 +398,23 @@ export function PersonActions({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <FaceCrop photoId={person.cover_photo_id} box={person.cover_box} className="size-9" />
-      <Button variant="outline" className="h-9 rounded-full px-4" onClick={() => setNaming(true)}>
+      <Button
+        variant="outline"
+        className="h-(--control-sm) rounded-full px-4"
+        onClick={() => setNaming(true)}
+      >
         {person.name ? t("photos.renamePerson") : t("photos.namePerson")}
       </Button>
-      <Button variant="ghost" className="h-9 rounded-full px-3" onClick={() => setMerging(true)}>
+      <Button
+        variant="ghost"
+        className="h-(--control-sm) rounded-full px-4"
+        onClick={() => setMerging(true)}
+      >
         {t("photos.mergeInto")}
       </Button>
       <Button
         variant="ghost"
-        className="h-9 rounded-full px-3"
+        className="h-(--control-sm) rounded-full px-4"
         disabled={update.isPending}
         onClick={() =>
           update.mutate(
@@ -660,7 +668,7 @@ function Duplicates({ group }: { group: DuplicateGroup }) {
       </ul>
       <Button
         variant="outline"
-        className="h-9 justify-self-start rounded-full px-4"
+        className="h-(--control-sm) justify-self-start rounded-full px-4"
         disabled={busy}
         onClick={() => void keepBest()}
       >
@@ -717,7 +725,7 @@ export function BlurryView() {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
-                    className="h-9 rounded-full px-4"
+                    className="h-(--control-sm) rounded-full px-4"
                     disabled={busy}
                     onClick={() => keepIt(p)}
                   >
@@ -725,7 +733,7 @@ export function BlurryView() {
                   </Button>
                   <Button
                     variant="ghost"
-                    className="h-9 rounded-full px-4 text-destructive"
+                    className="h-(--control-sm) rounded-full px-4 text-destructive"
                     disabled={busy}
                     onClick={() => deleteIt(p)}
                   >
@@ -795,7 +803,7 @@ export function DocumentsView() {
               {!guest && (
                 <div className="flex flex-wrap gap-2">
                   <Button
-                    className="h-9 rounded-full px-4"
+                    className="h-(--control-sm) rounded-full px-4"
                     disabled={busy}
                     onClick={() => send(p.id, true)}
                   >
@@ -804,7 +812,7 @@ export function DocumentsView() {
                   </Button>
                   <Button
                     variant="outline"
-                    className="h-9 rounded-full px-4"
+                    className="h-(--control-sm) rounded-full px-4"
                     disabled={busy}
                     onClick={() => send(p.id, false)}
                   >

@@ -248,7 +248,7 @@ function AddFiles({
           ref={chooseRef}
           type="button"
           variant={files.length ? "ghost" : "outline"}
-          className={cn("rounded-full px-5", files.length ? "h-9" : "h-11")}
+          className={cn("rounded-full px-5", files.length ? "h-(--control-sm)" : "h-11")}
           onClick={() => inputRef.current?.click()}
         >
           {files.length > 0 && <Plus />}
@@ -316,7 +316,7 @@ function FileRow({ file, onRemove }: { file: File; onRemove: () => void }) {
       <Button
         variant="ghost"
         size="icon"
-        className="size-9 shrink-0 rounded-full text-muted-foreground"
+        className="size-(--control-sm) shrink-0 rounded-full text-muted-foreground"
         aria-label={t("addFiles.remove", { name: file.name })}
         onClick={onRemove}
       >

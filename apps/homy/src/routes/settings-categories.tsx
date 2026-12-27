@@ -48,7 +48,7 @@ export function CategorySettings() {
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <Section title={t("categories.title")} hint={t("categories.hint")}>
         {categories.isLoading ? (
           <Skeleton className="h-40 rounded-2xl" />
@@ -123,7 +123,7 @@ export function CategorySettings() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-9 rounded-full text-muted-foreground"
+                    className="size-(--control-sm) rounded-full text-muted-foreground"
                     aria-label={t("invoices.delete")}
                     onClick={() => deleteRule.mutate(r.id, { onError })}
                   >
@@ -167,12 +167,12 @@ function CategoryItem({ category, onDelete }: { category: Category; onDelete: ()
         onBlur={save}
         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
         aria-label={display}
-        className="h-10 flex-1 border-transparent bg-transparent shadow-none"
+        className="h-(--control-sm) flex-1 border-transparent bg-transparent shadow-none"
       />
       <Button
         variant="ghost"
         size="icon"
-        className="size-9 shrink-0 rounded-full text-muted-foreground hover:text-destructive"
+        className="size-(--control-sm) shrink-0 rounded-full text-muted-foreground hover:text-destructive"
         aria-label={`${t("invoices.delete")}: ${display}`}
         onClick={onDelete}
       >
