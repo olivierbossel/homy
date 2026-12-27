@@ -1,11 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { admin, api, household, png, signedIn } from "./helpers";
+import { admin, api, household, png, STORAGE_ROOTS, signedIn } from "./helpers";
 import { expect, test } from "./test";
-
-/** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
-const ROOTS = fileURLToPath(new URL("../.data/storages", import.meta.url));
 
 test("import a photo folder already on a storage, rescan it, then remove the import", async ({
   browser,
@@ -16,7 +12,7 @@ test("import a photo folder already on a storage, rescan it, then remove the imp
   expect(r.status, JSON.stringify(r.json)).toBe(200);
 
   // A NAS with an existing photo library, and Homy's own folder next to it.
-  const dir = join(ROOTS, `lib-${Date.now().toString(36)}`);
+  const dir = join(STORAGE_ROOTS, `lib-${Date.now().toString(36)}`);
   mkdirSync(join(dir, "photo/2019/summer"), { recursive: true });
   writeFileSync(join(dir, "photo/2019/lake.png"), png(300, 200));
   writeFileSync(join(dir, "photo/2019/summer/beach.png"), png(200, 300));
@@ -81,7 +77,7 @@ test("@mobile browse the storage to pick the folder to import", async ({ browser
   const adminToken = await admin();
   let r = await api("PATCH", `/api/instance/users/${owner.id}`, adminToken, { is_admin: true });
   expect(r.status, JSON.stringify(r.json)).toBe(200);
-  const dir = join(ROOTS, `browse-${info.project.name}-${Date.now().toString(36)}`);
+  const dir = join(STORAGE_ROOTS, `browse-${info.project.name}-${Date.now().toString(36)}`);
   mkdirSync(join(dir, "photo/2019/summer"), { recursive: true });
   mkdirSync(join(dir, "photo/2020"), { recursive: true });
   mkdirSync(join(dir, "Homy"), { recursive: true });

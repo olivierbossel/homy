@@ -1,10 +1,18 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { type Browser, expect, type Page } from "@playwright/test";
 import { API_URL, IMAP_PORT, SMTP_PORT, TELEGRAM_URL } from "../playwright.config";
 
 export { API_URL, IMAP_PORT, SMTP_PORT, TELEGRAM_URL };
+
+/** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
+export const STORAGE_ROOTS = join(
+  process.env.E2E_DATA_DIR ?? fileURLToPath(new URL("../.data", import.meta.url)),
+  "storages",
+);
 
 export const PASSWORD = "correct horse battery";
 

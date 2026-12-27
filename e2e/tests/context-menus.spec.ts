@@ -1,7 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { admin, api, household, pngOf, signedIn, upload } from "./helpers";
+import { admin, api, household, pngOf, STORAGE_ROOTS, signedIn, upload } from "./helpers";
 import { addPhoto, analysed, BLUE, ORANGE, openPhotos, useFaces } from "./photo-helpers";
 import { expect, type Locator, type Page, test } from "./test";
 
@@ -333,10 +332,7 @@ test("settings: right click a member, a phone and a storage", async ({ browser }
   await expect(page.getByText("Device forgotten")).toBeVisible();
 
   // Storage: test it, then remove it.
-  const dir = join(
-    fileURLToPath(new URL("../.data/storages", import.meta.url)),
-    `menu-${Date.now().toString(36)}`,
-  );
+  const dir = join(STORAGE_ROOTS, `menu-${Date.now().toString(36)}`);
   mkdirSync(dir, { recursive: true });
   const r = await api("POST", "/api/storage/locations", owner.token, {
     name: "Attic disk",

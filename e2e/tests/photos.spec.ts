@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   addFiles,
   admin,
@@ -10,14 +9,12 @@ import {
   household,
   pageOption,
   png,
+  STORAGE_ROOTS,
   signedIn,
   toggleSpace,
   upload,
 } from "./helpers";
 import { expect, test } from "./test";
-
-/** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
-const ROOTS = fileURLToPath(new URL("../.data/storages", import.meta.url));
 
 const fixture = (path: string) => readFileSync(new URL(path, import.meta.url));
 /** A 96×64 HEIC, as an iPhone makes them. */
@@ -290,7 +287,7 @@ test("nest albums and file photos into them by date", async ({ browser }) => {
   // Photos go to a folder storage, so the album folders can be checked.
   const adminToken = await admin();
   await api("PATCH", `/api/instance/users/${owner.id}`, adminToken, { is_admin: true });
-  const dir = join(ROOTS, `albums-${Date.now().toString(36)}`);
+  const dir = join(STORAGE_ROOTS, `albums-${Date.now().toString(36)}`);
   mkdirSync(dir, { recursive: true });
   const nas = await api("POST", "/api/storage/locations", owner.token, {
     name: "NAS",

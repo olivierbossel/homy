@@ -1,11 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { addFiles, admin, api, household, PASSWORD, png, signedIn } from "./helpers";
+import { addFiles, admin, api, household, PASSWORD, png, STORAGE_ROOTS, signedIn } from "./helpers";
 import { expect, test } from "./test";
-
-/** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
-const ROOTS = fileURLToPath(new URL("../.data/storages", import.meta.url));
 
 test("connect a folder, send photos there and still see them", async ({ browser }) => {
   const { owner } = await household();
@@ -13,7 +9,7 @@ test("connect a folder, send photos there and still see them", async ({ browser 
   const adminToken = await admin();
   const r = await api("PATCH", `/api/instance/users/${owner.id}`, adminToken, { is_admin: true });
   expect(r.status, JSON.stringify(r.json)).toBe(200);
-  const dir = join(ROOTS, `nas-${Date.now().toString(36)}`);
+  const dir = join(STORAGE_ROOTS, `nas-${Date.now().toString(36)}`);
   mkdirSync(dir, { recursive: true });
 
   const page = await signedIn(browser, owner);
@@ -115,7 +111,7 @@ test("an encrypted storage keeps only .age files, and the key can be exported", 
 }) => {
   const { owner } = await household();
   await api("PATCH", `/api/instance/users/${owner.id}`, await admin(), { is_admin: true });
-  const dir = join(ROOTS, `vault-${Date.now().toString(36)}`);
+  const dir = join(STORAGE_ROOTS, `vault-${Date.now().toString(36)}`);
   mkdirSync(dir, { recursive: true });
 
   const page = await signedIn(browser, owner);
@@ -178,7 +174,7 @@ test("pick the server folder and make Homy's folder in the explorer", async ({ b
   const r = await api("PATCH", `/api/instance/users/${owner.id}`, adminToken, { is_admin: true });
   expect(r.status, JSON.stringify(r.json)).toBe(200);
   const name = `pick-${Date.now().toString(36)}`;
-  mkdirSync(join(ROOTS, name, "Backups"), { recursive: true });
+  mkdirSync(join(STORAGE_ROOTS, name, "Backups"), { recursive: true });
 
   const page = await signedIn(browser, owner);
   await page.goto("/household/storage");
@@ -211,7 +207,7 @@ test("pick the server folder and make Homy's folder in the explorer", async ({ b
   await naming.fill("Homy files");
   await naming.press("Enter");
   await expect(picker.getByTestId("folder-choice")).toHaveText("Backups/Homy files");
-  expect(existsSync(join(ROOTS, name, "Backups/Homy files"))).toBe(true);
+  expect(existsSync(join(STORAGE_ROOTS, name, "Backups/Homy files"))).toBe(true);
   await picker.getByRole("button", { name: "Choose this folder" }).click();
   await expect(dialog.getByLabel("Folder on the storage")).toHaveValue("Backups/Homy files");
   await dialog.getByRole("button", { name: "Connect", exact: true }).click();
