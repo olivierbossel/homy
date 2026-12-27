@@ -133,6 +133,20 @@ async fn private_items_are_visible_to_their_owner_and_guardians(db: PgPool) {
     .await;
     assert_eq!(r.status, 404);
 
+    // The child's space is in the guardian's lists once they select it.
+    let r = send(&app, "GET", "/api/documents", Some(&t), None).await;
+    assert_eq!(titles(&r.json), ["wifi"]);
+    let spaces = send(&app, "GET", "/api/spaces", Some(&t), None).await;
+    let every: Vec<_> = spaces
+        .json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].clone())
+        .collect();
+    let view = json!({"selected": every});
+    let r = send(&app, "PUT", "/api/spaces/view", Some(&t), Some(view)).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
     let r = send(&app, "GET", "/api/documents", Some(&t), None).await;
     assert_eq!(titles(&r.json), ["drawing", "wifi"]);
     let r = send(

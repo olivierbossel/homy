@@ -14,17 +14,16 @@ export interface ModuleDef {
 }
 
 /**
- * How an app shows what is in several spaces (Family, Mine, shared spaces). Which spaces show is
- * the member's one space lens (`SpaceLens`, under the household switcher): apps have no space
- * selector of their own.
- * - `merged`: independent items, all in one view, each with its badge (`SpaceMark`): every
- *   space the lens shows (the server leaves hidden ones out), with `HiddenSpacesNote` above.
- * - `scoped`: totals that only make sense for one space (a budget, net worth): the lens's focus
- *   space (`useViewSpace`), named by a `FocusChip` that opens the lens.
+ * How an app shows what is in several spaces (Family, Mine, shared spaces). Which ones show is
+ * the member's selection (`SpaceSelector`, at the top of the sidebar): apps have no space selector
+ * of their own.
+ * - `merged`: independent items, all in one view, each with the dot of its space (`SpaceMark`).
+ *   The server leaves the other spaces out.
+ * - `summed`: totals (a budget, net worth) that add up the selected spaces.
  * - `none`: about people, not spaces (chores between members).
  * An app may mix them per section; its `spaces` then says how its sections do.
  */
-export type SpaceMode = "merged" | "scoped" | "none";
+export type SpaceMode = "merged" | "summed" | "none";
 
 /** What an app brings to the shell. Each app declares one in `src/apps/<id>/manifest.ts`. */
 export interface AppManifest extends ModuleDef {

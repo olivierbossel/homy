@@ -48,11 +48,11 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
     match name {
         "money_overview" => {
             let accounts = accounts::list_accounts(ctx.db, &ctx.viewer).await?;
-            let space = budget::tools::budget_space(ctx, None).await?;
+            let spaces = budget::tools::budget_spaces(ctx, None).await?;
             let month = budget::month(
                 ctx.db,
                 &ctx.viewer,
-                space,
+                &spaces,
                 budget::month_start(today),
                 today,
             )

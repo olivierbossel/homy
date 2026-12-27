@@ -2,6 +2,7 @@ import {
   type BudgetItem,
   type BudgetLine,
   type BudgetMonth,
+  type BudgetSuggestion,
   type Category,
   categoryName,
   currencyDigits,
@@ -9,6 +10,7 @@ import {
   type MonthTotals,
   monthKey,
   parseMoney,
+  type SpaceInfo,
   shiftMonth,
   toDate,
   useAccounts,
@@ -17,15 +19,16 @@ import {
   useBudgetHistory,
   useBudgetItems,
   useBudgetSuggestions,
-  useCanEditSpace,
   useCategories,
+  useDefaultSpace,
   useDeleteBudgetItem,
   useSetBudget,
   useSetBudgetMonth,
   useSetBudgetPlan,
+  useSpaceByWord,
+  useSpaceSelection,
   useUpdateBudgetItem,
   useUpdateTransaction,
-  useViewSpace,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import {
@@ -43,7 +46,8 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { FocusChip } from "@/components/spaces";
+import { SpaceDot } from "@/components/space-look";
+import { SpaceMark, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -123,8 +127,8 @@ export function BudgetPage() {
   const accounts = useAccounts().data;
   const suggestions = useBudgetSuggestions(month).data ?? [];
   const setBudget = useSetBudget();
-  const [space] = useViewSpace();
-  const canEdit = useCanEditSpace(space);
+  const editable = useBudgetSpaces();
+  const canEdit = editable.length > 0;
   const [editing, setEditing] = useState<Category | null>(null);
   const [item, setItem] = useState<BudgetItem | "new" | null>(null);
   const b = budget.data;
@@ -135,12 +139,21 @@ export function BudgetPage() {
   const byId = new Map(categories.map((c) => [c.id, c]));
   const planned = (b?.lines ?? []).filter((l) => l.planned_minor != null);
   const unplanned = (b?.lines ?? []).filter((l) => l.planned_minor == null && l.spent_minor > 0);
-  const missing = suggestions.filter((s) => !planned.some((p) => p.category_id === s.category_id));
+  // What was spent in a space the member may plan for, in a category that space doesn't plan yet.
+  const missing = suggestions.filter(
+    (s) =>
+      editable.some((e) => e.id === s.space_id) &&
+      partOf(b?.lines, s.category_id, s.space_id)?.planned_minor == null,
+  );
 
   const fill = async () => {
     try {
       for (const s of missing) {
-        await setBudget.mutateAsync({ categoryId: s.category_id, amount: s.amount_minor });
+        await setBudget.mutateAsync({
+          space: s.space_id,
+          categoryId: s.category_id,
+          amount: s.amount_minor,
+        });
       }
       toast.success(t("budget.filled", { count: missing.length }));
     } catch (e) {
@@ -176,7 +189,6 @@ export function BudgetPage() {
         }
       >
         <div className="flex flex-wrap items-center gap-2">
-          <FocusChip />
           <div className="flex items-center gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
             <Button
               variant="ghost"
@@ -322,7 +334,10 @@ export function BudgetPage() {
                         key={l.category_id}
                         className="flex items-center gap-3 px-5 py-3.5 sm:px-7"
                       >
-                        <span className="min-w-0 flex-1 truncate">{categoryName(c, t)}</span>
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="truncate">{categoryName(c, t)}</span>
+                          <PartMarks line={l} />
+                        </span>
                         <span className="numeral tabular-nums">{money(l.spent_minor)}</span>
                         <Button
                           variant="ghost"
@@ -362,7 +377,8 @@ export function BudgetPage() {
         category={editing}
         month={month}
         line={b?.lines.find((l) => l.category_id === editing?.id) ?? null}
-        suggestion={suggestions.find((s) => s.category_id === editing?.id)?.amount_minor ?? null}
+        suggestions={suggestions.filter((s) => s.category_id === editing?.id)}
+        spaces={editable}
         currency={cur}
         onClose={() => setEditing(null)}
       />
@@ -371,8 +387,68 @@ export function BudgetPage() {
         item={item}
         categories={categories}
         currency={cur}
+        spaces={editable}
         onClose={() => setItem(null)}
       />
+    </div>
+  );
+}
+
+/** The selected spaces whose budget the member may change; the one new items go to first. */
+function useBudgetSpaces(): SpaceInfo[] {
+  const { selected } = useSpaceSelection();
+  const preferred = useSpaceByWord()(useDefaultSpace())?.id;
+  return selected
+    .filter((s) => s.role === "edit")
+    .sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
+}
+
+/** What a space brings to a category of the budget. */
+const partOf = (lines: BudgetLine[] | undefined, category: string | undefined, space: string) =>
+  lines?.find((l) => l.category_id === category)?.parts.find((p) => p.space_id === space);
+
+/** The dots of the spaces a line adds up. */
+function PartMarks({ line }: { line: BudgetLine }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {line.parts.map((p) => (
+        <SpaceMark key={p.space_id} still spaceId={p.space_id} />
+      ))}
+    </span>
+  );
+}
+
+/** "Budget of ● Family": whose budget a change is for, when there is a choice. */
+function BudgetSpaceField({
+  id,
+  spaces,
+  value,
+  onChange,
+}: {
+  id: string;
+  spaces: SpaceInfo[];
+  value: string;
+  onChange: (space: string) => void;
+}) {
+  const { t } = useTranslation();
+  const name = useSpaceName();
+  if (spaces.length < 2) return null;
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>{t("spaces.budgetOf")}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="h-11 w-full rounded-xl">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {spaces.map((s) => (
+            <SelectItem key={s.id} value={s.id}>
+              <SpaceDot space={s} />
+              <span className="truncate">{name(s)}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -419,7 +495,10 @@ function PlannedRow({
         className="grid w-full gap-2 px-5 py-4 text-left transition-colors hover:bg-accent/40 sm:px-7"
       >
         <span className="flex items-baseline gap-3">
-          <span className="min-w-0 flex-1 truncate font-medium">{categoryName(category, t)}</span>
+          <span className="flex min-w-0 flex-1 items-center gap-2 self-center">
+            <span className="truncate font-medium">{categoryName(category, t)}</span>
+            <PartMarks line={line} />
+          </span>
           <span className="numeral tabular-nums">
             {money(spent)}
             <span className="text-sm text-muted-foreground"> / {money(planned)}</span>
@@ -577,14 +656,17 @@ function BudgetDialog({
   category,
   month,
   line,
-  suggestion,
+  suggestions,
+  spaces,
   currency,
   onClose,
 }: {
   category: Category | null;
   month: string;
   line: BudgetLine | null;
-  suggestion: number | null;
+  suggestions: BudgetSuggestion[];
+  /** Whose budget it may be; the first one to start with, unless another already plans it. */
+  spaces: SpaceInfo[];
   currency: string;
   onClose: () => void;
 }) {
@@ -593,10 +675,26 @@ function BudgetDialog({
   const setBudget = useSetBudget();
   const setPlan = useSetBudgetPlan();
   const setMonthAmount = useSetBudgetMonth();
-  const monthly = line?.monthly_minor ?? null;
+  const partIn = (id: string) => line?.parts.find((p) => p.space_id === id);
+  const suggestedIn = (id: string) =>
+    suggestions.find((s) => s.space_id === id)?.amount_minor ?? null;
+  const [space, setSpace] = useState(
+    () => (spaces.find((s) => partIn(s.id)?.planned_minor != null) ?? spaces[0])?.id ?? "",
+  );
+  const part = partIn(space);
+  const suggestion = suggestedIn(space);
+  const monthly = part?.monthly_minor ?? null;
   const [value, setValue] = useState(() => amountText(monthly ?? suggestion, currency));
-  const [rollover, setRollover] = useState(line?.rollover ?? false);
-  const [only, setOnly] = useState(() => amountText(line?.override_minor, currency));
+  const [rollover, setRollover] = useState(part?.rollover ?? false);
+  const [only, setOnly] = useState(() => amountText(part?.override_minor, currency));
+  // Each space has its own amounts.
+  const pickSpace = (id: string) => {
+    const p = partIn(id);
+    setSpace(id);
+    setValue(amountText(p?.monthly_minor ?? suggestedIn(id), currency));
+    setRollover(p?.rollover ?? false);
+    setOnly(amountText(p?.override_minor, currency));
+  };
   const busy = setPlan.isPending || setMonthAmount.isPending || setBudget.isPending;
   const save = async () => {
     if (!category) return;
@@ -609,11 +707,16 @@ function BudgetDialog({
       return toast.error(t("validation.required"));
     }
     try {
-      if (amount !== null && (amount !== monthly || rollover !== (line?.rollover ?? false))) {
-        await setPlan.mutateAsync({ categoryId: category.id, amount, rollover });
+      if (amount !== null && (amount !== monthly || rollover !== (part?.rollover ?? false))) {
+        await setPlan.mutateAsync({ space, categoryId: category.id, amount, rollover });
       }
-      if (override !== (line?.override_minor ?? null)) {
-        await setMonthAmount.mutateAsync({ categoryId: category.id, month, amount: override });
+      if (override !== (part?.override_minor ?? null)) {
+        await setMonthAmount.mutateAsync({
+          space,
+          categoryId: category.id,
+          month,
+          amount: override,
+        });
       }
       onClose();
     } catch (e) {
@@ -638,6 +741,12 @@ function BudgetDialog({
             void save();
           }}
         >
+          <BudgetSpaceField
+            id={`${ids}-space`}
+            spaces={spaces}
+            value={space}
+            onChange={pickSpace}
+          />
           <div className="grid gap-2">
             <Label htmlFor={`${ids}-amount`}>
               {t("budget.monthlyAmount")} ({currency})
@@ -681,7 +790,7 @@ function BudgetDialog({
               className="mr-auto rounded-full text-destructive hover:text-destructive"
               onClick={() =>
                 setBudget.mutate(
-                  { categoryId: category.id, amount: null },
+                  { space, categoryId: category.id, amount: null },
                   { onSuccess: onClose, onError: (e) => toast.error(errorMessage(e, t)) },
                 )
               }
@@ -730,7 +839,10 @@ function Uncategorized({
             className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3.5 sm:px-7"
           >
             <span className="grid min-w-0 flex-1">
-              <span className="truncate">{tx.payee}</span>
+              <span className="flex items-center gap-2">
+                <span className="truncate">{tx.payee}</span>
+                <SpaceMark still spaceId={tx.space_id} />
+              </span>
               <span className="truncate text-xs text-muted-foreground">
                 {day(tx.booked_on)} · {tx.account_name}
               </span>
@@ -821,7 +933,10 @@ function PlannedCosts({
                     className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-accent/40 sm:px-7"
                   >
                     <span className="grid min-w-0 flex-1">
-                      <span className="truncate font-medium">{i.name}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="truncate font-medium">{i.name}</span>
+                        <SpaceMark still spaceId={i.space_id} />
+                      </span>
                       <span className="truncate text-xs text-muted-foreground first-letter:uppercase">
                         {[c && categoryName(c, t), when(i)].filter(Boolean).join(" · ")}
                       </span>
@@ -846,11 +961,13 @@ function ItemDialog({
   item,
   categories,
   currency,
+  spaces,
   onClose,
 }: {
   item: BudgetItem | "new" | null;
   categories: Category[];
   currency: string;
+  spaces: SpaceInfo[];
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -858,6 +975,7 @@ function ItemDialog({
   const add = useAddBudgetItem();
   const update = useUpdateBudgetItem();
   const existing = item && item !== "new" ? item : null;
+  const [space, setSpace] = useState(spaces[0]?.id ?? "");
   const [name, setName] = useState(existing?.name ?? "");
   const [category, setCategory] = useState<string | null>(existing?.category_id ?? null);
   const [amount, setAmount] = useState(amountText(existing?.amount_minor, currency));
@@ -880,7 +998,7 @@ function ItemDialog({
     };
     const done = { onSuccess: onClose, onError: (e: unknown) => toast.error(errorMessage(e, t)) };
     if (existing) update.mutate({ id: existing.id, ...body }, done);
-    else add.mutate(body, done);
+    else add.mutate({ space, ...body }, done);
   };
   return (
     <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
@@ -896,6 +1014,14 @@ function ItemDialog({
             save();
           }}
         >
+          {!existing && (
+            <BudgetSpaceField
+              id={`${ids}-space`}
+              spaces={spaces}
+              value={space}
+              onChange={setSpace}
+            />
+          )}
           <div className="grid gap-2">
             <Label htmlFor={`${ids}-name`}>{t("budget.costs.name")}</Label>
             <Input

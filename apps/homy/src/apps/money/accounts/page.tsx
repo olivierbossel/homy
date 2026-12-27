@@ -50,7 +50,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { SpaceMark, SpacePicker, useShareAction, useSpaceFilter } from "@/components/spaces";
+import { SpaceMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -106,8 +106,7 @@ export function AccountsPage() {
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const [importing, setImporting] = useState(false);
   const main = useCurrentHousehold()?.currency ?? "CHF";
-  const all = accounts.data ?? [];
-  const { shown: list, note } = useSpaceFilter(all, "px-2");
+  const list = accounts.data ?? [];
   const active = list.filter((a) => !a.archived);
   const totals = useMemo(
     () =>
@@ -127,14 +126,13 @@ export function AccountsPage() {
           onSelect: () => setEditing("new"),
         }}
         extra={
-          all.length > 0 && {
+          list.length > 0 && {
             label: t("accounts.import"),
             icon: FileDown,
             onSelect: () => setImporting(true),
           }
         }
       />
-      {note}
 
       {accounts.isLoading ? (
         <Skeleton className="h-36 rounded-3xl" />

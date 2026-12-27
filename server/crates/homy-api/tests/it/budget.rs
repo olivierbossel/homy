@@ -219,7 +219,7 @@ async fn month_amounts_planned_costs_and_rollover(db: PgPool) {
     let r = send(
         &app,
         "PUT",
-        &format!("/api/budget/{groceries}"),
+        &format!("/api/budget/{groceries}?space=family"),
         Some(&t),
         Some(json!({"amount_minor": 50000, "rollover": true})),
     )
@@ -233,7 +233,7 @@ async fn month_amounts_planned_costs_and_rollover(db: PgPool) {
     let r = send(
         &app,
         "PUT",
-        &format!("/api/budget/{groceries}/months/{}", key(next)),
+        &format!("/api/budget/{groceries}/months/{}?space=family", key(next)),
         Some(&t),
         Some(json!({"amount_minor": 70000})),
     )
@@ -245,7 +245,7 @@ async fn month_amounts_planned_costs_and_rollover(db: PgPool) {
     let r = send(
         &app,
         "POST",
-        "/api/budget/items",
+        "/api/budget/items?space=family",
         Some(&t),
         Some(
             json!({"category_id": insurance, "name": "Car insurance", "amount_minor": 120000,
@@ -258,7 +258,7 @@ async fn month_amounts_planned_costs_and_rollover(db: PgPool) {
     let trip = send(
         &app,
         "POST",
-        "/api/budget/items",
+        "/api/budget/items?space=family",
         Some(&t),
         Some(
             json!({"category_id": leisure, "name": "Ski weekend", "amount_minor": 30000,
@@ -273,7 +273,14 @@ async fn month_amounts_planned_costs_and_rollover(db: PgPool) {
         json!({"category_id": salary, "name": "x", "amount_minor": 10, "month": due.to_string()}),
         json!({"category_id": leisure, "name": " ", "amount_minor": 10, "month": due.to_string()}),
     ] {
-        let r = send(&app, "POST", "/api/budget/items", Some(&t), Some(bad)).await;
+        let r = send(
+            &app,
+            "POST",
+            "/api/budget/items?space=family",
+            Some(&t),
+            Some(bad),
+        )
+        .await;
         assert_eq!(r.status, 400, "{:?}", r.json);
     }
     let items = send(&app, "GET", "/api/budget/items", Some(&t), None).await;
@@ -323,7 +330,7 @@ async fn month_amounts_planned_costs_and_rollover(db: PgPool) {
     let r = send(
         &app,
         "DELETE",
-        &format!("/api/budget/{groceries}/months/{}", key(next)),
+        &format!("/api/budget/{groceries}/months/{}?space=family", key(next)),
         Some(&t),
         None,
     )
@@ -368,7 +375,7 @@ async fn month_amounts_planned_costs_and_rollover(db: PgPool) {
     send(
         &app,
         "PUT",
-        &format!("/api/budget/{groceries}"),
+        &format!("/api/budget/{groceries}?space=family"),
         Some(&t),
         Some(json!({"amount_minor": 50000, "rollover": false})),
     )

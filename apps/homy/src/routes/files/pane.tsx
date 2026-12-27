@@ -343,12 +343,7 @@ function PaneBar({
             </Button>
           </ItemMenu>
           {/* The space all of this path is in. */}
-          <SpaceMark
-            name="never"
-            spaceId={pane.tree.data?.space_id}
-            className="mx-0.5"
-            badgeClassName="size-4.5"
-          />
+          <SpaceMark spaceId={pane.tree.data?.space_id} className="mx-0.5" />
           {segments.map((s, i) => {
             const to = segments.slice(0, i + 1).join("/");
             const last = i === segments.length - 1;

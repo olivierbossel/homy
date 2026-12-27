@@ -112,8 +112,8 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
   `index.ts`) and checks that `pnpm dev:seed` still runs.
 - All data is household-scoped: always filter by `household_id` from the auth context.
 - Mine is the normal space; Family and other spaces are the exception. New items start in Mine
-  unless the member picks another space; never default to Family. Lists mark only items outside
-  Mine; pickers list Mine first.
+  unless the member picks another space; never default to Family. Lists mark every
+  item with its space's dot (`SpaceMark`); pickers list Mine first.
 - Money is `amount_minor: i64` + `currency: String`.
 - UI: shadcn/ui components only, themed via tokens in `apps/homy/src/index.css`; follow `PRODUCT.md` /
   `DESIGN.md` (impeccable). Surfaces use `.panel`, module icons use `.tile` + `tileStyle(id)`.

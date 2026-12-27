@@ -123,10 +123,7 @@ test("menus, windows and the palette are easy to use too @mobile", async ({
   if (isMobile) {
     await check("More", "dialog", () => nav(page).getByRole("button", { name: "More" }).click());
   } else {
-    await check("household", "menu", () =>
-      page.getByRole("button", { name: /Keller Owner/ }).click(),
-    );
-    await check("spaces", "menu", () => page.getByRole("button", { name: /All spaces/ }).click());
+    await check("spaces", "menu", () => page.getByRole("button", { name: /^Spaces/ }).click());
   }
 
   for (const path of ["/files", "/documents", "/calendar", "/contacts", "/photos"]) {

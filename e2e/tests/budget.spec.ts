@@ -216,12 +216,9 @@ test("sort uncategorised spending from the budget, private accounts stay private
     "CHF 15.00",
   );
 
-  // Leo sees his own, in his own budget.
+  // Leo sees his own next to the Family's.
   const leoPage = await signedIn(browser, leo);
   await leoPage.goto("/budget");
-  await leoPage.getByRole("button", { name: /^Focus:/ }).click();
-  await leoPage.getByRole("menuitem", { name: /^Focus/ }).click();
-  await leoPage.getByRole("menuitemradio", { name: "Mine" }).click();
   await expect(leoPage.getByRole("region", { name: "Uncategorised spending" })).toContainText(
     "Secret Shop",
   );

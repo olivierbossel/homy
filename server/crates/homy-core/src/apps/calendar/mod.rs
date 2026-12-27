@@ -1091,7 +1091,12 @@ pub async fn export_ics(db: &PgPool, v: &Viewer, apps: AppSet, today: NaiveDate)
     let mut out: Vec<ics::OutEvent> = events.into_iter().map(out_event).collect();
     let from = today - Days::new(31);
     let to = today + Days::new(366);
-    for m in linked_items(db, v, &v.scope(None), apps, from, to, chrono_tz::UTC).await? {
+    // An export is everything the member sees, whichever spaces they selected.
+    let all = Scope {
+        family: true,
+        owners: v.bind(),
+    };
+    for m in linked_items(db, v, &all, apps, from, to, chrono_tz::UTC).await? {
         let amount = m
             .amount_minor
             .zip(m.currency.as_deref())

@@ -2,7 +2,6 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isoDay } from "../format";
 import { useApi, useSession } from "../provider";
-import { useViewSpace } from "../spaces";
 import { useAppEnabled } from "./index";
 
 export type Goal = Schemas["Goal"];
@@ -126,21 +125,17 @@ export function useDeleteSharedExpense() {
   });
 }
 
-/** Net worth at the end of each of the last `months` months. */
-/** Net worth of the space the member is viewing. */
+/** Net worth of the selected spaces at the end of each of the last `months` months. */
 export function useNetWorth(months = 12) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const on = useAppEnabled("money");
   const today = isoDay();
-  const [space] = useViewSpace();
   return useQuery({
-    queryKey: key(hid, "net-worth", months, today, space),
+    queryKey: key(hid, "net-worth", months, today),
     enabled: on,
     queryFn: async () =>
-      unwrap(
-        await api.GET("/api/money/net-worth", { params: { query: { months, today, space } } }),
-      ),
+      unwrap(await api.GET("/api/money/net-worth", { params: { query: { months, today } } })),
   });
 }
 

@@ -95,7 +95,6 @@ test("a member joins the household with an invite code", async ({ browser }) => 
   // A member does not get the app picker: straight into the owner's household.
   await expect(page.getByRole("heading", { name: greeting })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Choose your apps" })).toHaveCount(0);
-  await expect(page.getByText("Keller", { exact: true })).toBeVisible();
 
   await ownerPage.reload();
   await expect(ownerPage.getByText(email)).toBeVisible();

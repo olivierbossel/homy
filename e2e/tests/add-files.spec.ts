@@ -156,8 +156,11 @@ test("what a child adds to Family waits for a parent", async ({ browser }) => {
   await addFiles(page, image("drawing.png"), "Family");
   await expect(page.getByText("1 photo added")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Added .*Waiting for/ })).toBeVisible();
-  const seen = (await api("GET", "/api/photos", owner.token)).json.items;
-  expect(seen[0]).toMatchObject({ filename: "drawing.png", awaiting_approval: true });
+  // It stays in Léo's space, which his mother's lists leave out until she selects it: her approvals
+  // have it all the same.
+  const waiting = (await api("GET", "/api/households/current/approvals", owner.token)).json;
+  expect(waiting).toHaveLength(1);
+  expect(waiting[0]).toMatchObject({ kind: "photo", title: "drawing.png", owner_id: leo.id });
 });
 
 test("@mobile photos fit a phone: no sideways scroll, the window too", async ({ browser }) => {

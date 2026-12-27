@@ -41,7 +41,7 @@ export const SPACE_GLYPHS: Record<SpaceIconName, LucideIcon> = {
 };
 
 /**
- * A space's badge: a small disc in its color with its icon. The only place a space's color shows.
+ * A space's badge: a small disc in its color with its icon, where a space is picked or set up.
  * It says nothing to screen readers: put the space's name beside it, or use `SpaceMark`.
  */
 export function SpaceBadge({
@@ -71,18 +71,30 @@ export function SpaceBadge({
 }
 
 /**
- * A space's icon alone, in the color of the text around it: for pictures and chips, where a colored
- * disc would fight with the content. Like the badge, it says nothing to screen readers.
+ * A space's dot: its color alone, beside an item to say which space it is in. The space selector is
+ * its legend. Like the badge, it says nothing to screen readers: use `SpaceMark`.
  */
-export function SpaceGlyph({ space, className }: { space: SpaceInfo; className?: string }) {
-  const look = lookOf(space);
-  const Glyph = SPACE_GLYPHS[look.icon];
+export function SpaceDot({
+  space,
+  ring = false,
+  className,
+}: {
+  space: SpaceInfo;
+  /** A light ring, on a picture or a filled chip. */
+  ring?: boolean;
+  className?: string;
+}) {
+  const { color } = lookOf(space);
   return (
-    <Glyph
+    <span
       aria-hidden
-      data-space-badge={`${look.color} ${look.icon}`}
-      strokeWidth={2.25}
-      className={cn("size-3.5 shrink-0", className)}
+      data-space-dot={color}
+      style={colorStyle(color)}
+      className={cn(
+        "size-2.5 shrink-0 rounded-full bg-(--cal-ink)",
+        ring && "ring-[1.5px] ring-white",
+        className,
+      )}
     />
   );
 }

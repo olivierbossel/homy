@@ -167,29 +167,24 @@ impl Auth {
 }
 
 impl Auth {
-    /// The one space a scoped view (a budget, net worth) reads: `space`, else the lens's focus
-    /// space, else the member's default space. 404 when the member doesn't see it.
-    pub async fn view_space(
+    /// The spaces a total (a budget, net worth) adds up: `space` alone when named, else the ones
+    /// the member selected. 404 when the member doesn't see it.
+    pub async fn view_spaces(
         &self,
         db: &sqlx::PgPool,
         space: Option<homy_core::spaces::Space>,
-    ) -> homy_core::Result<Uuid> {
-        self.viewer().view_space(db, space).await
+    ) -> homy_core::Result<Vec<Uuid>> {
+        self.viewer().view_spaces(db, space).await
     }
 
-    /// The viewer of a merged view, narrowed to `space` when the member filters on one.
+    /// The viewer narrowed to `space`, or to the spaces the member selected.
     pub async fn viewer_in(
         &self,
         db: &sqlx::PgPool,
         space: Option<homy_core::spaces::Space>,
     ) -> homy_core::Result<homy_core::spaces::Viewer> {
         let v = self.viewer();
-        match space {
-            None => Ok(v),
-            Some(s) => {
-                let id = v.view_space(db, Some(s)).await?;
-                Ok(v.narrow(id))
-            }
-        }
+        let spaces = v.view_spaces(db, space).await?;
+        Ok(v.narrow(&spaces))
     }
 }

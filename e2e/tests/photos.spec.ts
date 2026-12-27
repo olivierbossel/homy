@@ -83,7 +83,7 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   await expect(share).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: /^Mine · Only you/ })).toBeVisible();
   await page.keyboard.press("Escape");
-  // Only Mine in the space lens: the photo is there; only Family: it isn't.
+  // Only Mine selected: the photo is there; only Family: it isn't.
   await toggleSpace(page, "Family");
   await expect(page.getByText("1 photo", { exact: true })).toBeVisible();
   await toggleSpace(page, "Family");
@@ -131,10 +131,10 @@ test("private photos stay with their owner; guardians see a child's", async ({ b
 
   const ownerPage = await signedIn(browser, owner);
   await ownerPage.goto("/photos");
-  // Family + Léo's (supervised), never Ana's.
-  await expect(ownerPage.getByText("2 photos")).toBeVisible();
-  await toggleSpace(ownerPage, /Léo/);
+  // Family, and Léo's (supervised) once selected; never Ana's.
   await expect(ownerPage.getByText("1 photo", { exact: true })).toBeVisible();
+  await toggleSpace(ownerPage, /Léo/);
+  await expect(ownerPage.getByText("2 photos")).toBeVisible();
 });
 
 test("a photo from the inbox is saved to Photos", async ({ browser }) => {

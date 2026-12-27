@@ -21,7 +21,6 @@ import {
   useMe,
   useOwnership,
   useSkipOccurrence,
-  useSpaceLens,
   useUpdateEvent,
 } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
@@ -51,7 +50,7 @@ import { colorStyle } from "@/components/color-picker";
 import { ItemMenu } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { HiddenSpacesNote, SpaceMark, useSpaceCard } from "@/components/spaces";
+import { SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -174,7 +173,6 @@ export function CalendarPage() {
   const from = grid[0] ?? today;
   const to = grid[41] ?? today;
   const range = useCalendar(from, to);
-  const shownSpaces = useSpaceLens().shown.length;
   const month = selected.slice(0, 7);
 
   const byDay = useMemo(() => {
@@ -260,25 +258,6 @@ export function CalendarPage() {
           }}
         />
       </PageHeader>
-
-      <div className="flex min-h-6 flex-wrap items-center justify-between gap-3 px-2">
-        <HiddenSpacesNote />
-        {shownSpaces > 1 && (
-          <p className="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full bg-event-ink" aria-hidden />
-              {t("spaces.legendFamily")}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                className="size-2.5 rounded-full ring-[1.5px] ring-event-ink ring-inset"
-                aria-hidden
-              />
-              {t("spaces.legendMine")}
-            </span>
-          </p>
-        )}
-      </div>
 
       <div className="grid gap-(--gutter) lg:grid-cols-[1.7fr_1fr]">
         <section className="panel p-3 sm:p-5">
@@ -394,7 +373,6 @@ function DayCell({
   onSelect: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const own = useOwnership();
   const shown = items.slice(0, 3);
   const label = parseDay(day).toLocaleDateString(i18n.language, { dateStyle: "full" });
   return (
@@ -426,13 +404,11 @@ function DayCell({
               style={colorStyle(o.color)}
               className={cn(
                 "size-1.5 rounded-full",
-                o.kind === "event" && own(o.space_id) !== "family"
-                  ? "ring-1 ring-(--cal-ink) ring-inset"
-                  : o.kind === "event"
-                    ? "bg-(--cal-ink)"
-                    : o.kind === "cancel_by"
-                      ? "bg-warning"
-                      : "bg-muted-foreground",
+                o.kind === "event"
+                  ? "bg-(--cal-ink)"
+                  : o.kind === "cancel_by"
+                    ? "bg-warning"
+                    : "bg-muted-foreground",
               )}
             />
           ))}
@@ -444,24 +420,19 @@ function DayCell({
             key={o.id}
             style={colorStyle(o.color)}
             className={cn(
-              "flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
-              o.kind !== "event"
-                ? "text-muted-foreground"
-                : own(o.space_id) !== "family"
-                  ? "text-foreground ring-1 ring-(--cal-ink)/40 ring-inset"
-                  : "bg-(--cal-bg) text-foreground",
+              "@container flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
+              o.kind === "event" ? "bg-(--cal-bg) text-foreground" : "text-muted-foreground",
             )}
           >
             {kindIcon(o.kind)}
-            {own(o.space_id) !== "family" && (
-              <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-            )}
             {o.kind === "event" && !o.all_day && (
-              <span className="shrink-0 tabular-nums text-muted-foreground">
+              // A narrow day keeps the title: the time is in the day's own list.
+              <span className="hidden shrink-0 tabular-nums text-muted-foreground @[7rem]:inline">
                 {timeOf(o.starts_at, i18n.language)}
               </span>
             )}
-            <span className="truncate">{o.title}</span>
+            <span className="min-w-0 flex-1 truncate">{o.title}</span>
+            <SpaceMark still ring={o.kind === "event"} spaceId={o.space_id} />
           </span>
         ))}
         {items.length > 3 && (

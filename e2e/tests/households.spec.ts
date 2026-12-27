@@ -5,6 +5,13 @@ import { expect, type Page, test } from "./test";
 const switcher = (page: Page, name: string) =>
   page.getByRole("button", { name: new RegExp(`${name}.*(Owner|Admin|Member)$`) });
 
+/** Which household the app shows, when there is no switcher: a member of only one has none. */
+const inHousehold = async (page: Page, name: string) => {
+  await page.goto("/household/general");
+  await expect(page.getByText(`These apply to everyone in ${name}.`)).toBeVisible();
+  await expect(switcher(page, name)).toHaveCount(0);
+};
+
 const currentHousehold = async (token: string) =>
   (await api("GET", "/api/me", token)).json.current_household_id as string;
 
@@ -16,7 +23,10 @@ test("an owner creates a second household and switches between the two", async (
 
   const page = await signedIn(browser, owner);
   await page.goto("/");
-  await switcher(page, "Keller").click();
+  // One household: nothing to switch between. A new one is made from the account's menu.
+  await expect(page.getByRole("button", { name: /^Spaces shown/ })).toBeVisible();
+  await expect(switcher(page, "Keller")).toHaveCount(0);
+  await page.getByRole("button", { name: owner.name }).click();
   await page.getByRole("menuitem", { name: "New household…" }).click();
   const dialog = page.getByRole("dialog", { name: "New household" });
   await dialog.getByLabel("Name").fill("Chalet");
@@ -56,7 +66,7 @@ test("a member joins a second household with a code, then leaves it", async ({ b
 
   const page = await signedIn(browser, sam);
   await page.goto("/");
-  await switcher(page, "Sam's flat").click();
+  await page.getByRole("button", { name: sam.name }).click();
   await page.getByRole("menuitem", { name: "Join with a code…" }).click();
   const dialog = page.getByRole("dialog", { name: "Join a household" });
   await dialog.getByLabel("Invite code").fill(invite.json.code);
@@ -78,7 +88,7 @@ test("a member joins a second household with a code, then leaves it", async ({ b
   const confirm = page.getByRole("dialog", { name: "Leave “Keller”?" });
   await confirm.getByRole("button", { name: "Leave household" }).click();
   await expect(page.getByText("You left “Keller”")).toBeVisible();
-  await expect(switcher(page, "Sam's flat")).toBeVisible();
+  await inHousehold(page, "Sam's flat");
 
   const members = await api("GET", "/api/households/current/members", owner.token);
   expect(members.json.map((m: { user_id: string }) => m.user_id)).not.toContain(sam.id);
@@ -96,8 +106,7 @@ test("the owner deletes a household; a member left with none can join another", 
   await api("POST", `/api/households/${keller}/use`, owner.token);
 
   const anaPage = await signedIn(browser, ana);
-  await anaPage.goto("/");
-  await expect(switcher(anaPage, "Keller")).toBeVisible();
+  await inHousehold(anaPage, "Keller");
 
   const page = await signedIn(browser, owner);
   await page.goto("/household/general");
@@ -112,7 +121,7 @@ test("the owner deletes a household; a member left with none can join another", 
   await dialog.getByLabel("Type “Keller” to confirm").fill("Keller");
   await submit.click();
   await expect(page.getByText("“Keller” was deleted")).toBeVisible();
-  await expect(switcher(page, "Chalet")).toBeVisible();
+  await inHousehold(page, "Chalet");
 
   // Ana was only in Keller: she's offered to create or join one.
   await anaPage.reload();
@@ -124,7 +133,8 @@ test("the owner deletes a household; a member left with none can join another", 
   const join = anaPage.getByRole("dialog", { name: "Join a household" });
   await join.getByLabel("Invite code").fill(invite.json.code);
   await join.getByRole("button", { name: "Join" }).click();
-  await expect(switcher(anaPage, "Chalet")).toBeVisible();
+  await expect(anaPage.getByRole("button", { name: /^Spaces shown/ })).toBeVisible();
+  await inHousehold(anaPage, "Chalet");
 });
 
 test("a stored household the user is no longer in falls back to another one", async ({
@@ -141,8 +151,7 @@ test("a stored household the user is no longer in falls back to another one", as
     },
     [API_URL, owner.token],
   );
-  await page.goto("/");
-  await expect(switcher(page, "Keller")).toBeVisible();
+  await inHousehold(page, "Keller");
   await expect(page.getByText("You no longer have access to this household")).toHaveCount(0);
 });
 
@@ -157,7 +166,6 @@ test("switching households on a phone", async ({ browser }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "More" }).click();
   await switcher(page, "Chalet").click();
-  await expect(page.getByRole("menuitem", { name: "New household…" })).toBeVisible();
   await page.getByRole("menuitem", { name: /Keller/ }).click();
   await expect(switcher(page, "Keller")).toBeVisible();
   await expect(page.getByRole("link", { name: "Money" })).toBeVisible();

@@ -1,6 +1,7 @@
 import { formatMoney, useCurrentHousehold, useInvoiceSummary } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { SpaceMark } from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -51,7 +52,10 @@ export function InvoicesToday() {
                 className="flex items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-accent/60"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{inv.payee}</span>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <span className="truncate">{inv.payee}</span>
+                    <SpaceMark still spaceId={inv.space_id} />
+                  </span>
                   <span
                     className={cn(
                       "block text-sm",

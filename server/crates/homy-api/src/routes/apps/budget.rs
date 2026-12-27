@@ -43,14 +43,15 @@ struct MonthParams {
     today: Option<NaiveDate>,
     /// History length in months (default 6).
     months: Option<u32>,
-    /// Whose budget: `mine`, `family` or a space id; the member's default space when absent.
+    /// Whose budget: `mine`, `family` or a space id; the spaces the member selected, added up, when absent.
     space: Option<Space>,
 }
 
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct SpaceParams {
-    /// Whose budget: `mine`, `family` or a space id; the member's default space when absent.
+    /// Whose budget: `mine`, `family` or a space id; the spaces the member selected when
+    /// absent, or the space their new items go to when changing one.
     space: Option<Space>,
 }
 
@@ -73,9 +74,9 @@ async fn get_budget(
     a: Auth,
     Query(p): Query<MonthParams>,
 ) -> Result<Json<BudgetMonth>> {
-    let space = a.view_space(&s.db, p.space).await?;
+    let spaces = a.view_spaces(&s.db, p.space).await?;
     Ok(Json(
-        budget::month(&s.db, &a.viewer(), space, p.month()?, p.today()).await?,
+        budget::month(&s.db, &a.viewer(), &spaces, p.month()?, p.today()).await?,
     ))
 }
 
@@ -87,9 +88,9 @@ async fn budget_suggestions(
     a: Auth,
     Query(p): Query<MonthParams>,
 ) -> Result<Json<Vec<BudgetSuggestion>>> {
-    let space = a.view_space(&s.db, p.space).await?;
+    let spaces = a.view_spaces(&s.db, p.space).await?;
     Ok(Json(
-        budget::suggestions(&s.db, &a.viewer(), space, p.month()?).await?,
+        budget::suggestions(&s.db, &a.viewer(), &spaces, p.month()?).await?,
     ))
 }
 
@@ -101,10 +102,10 @@ async fn budget_history(
     a: Auth,
     Query(p): Query<MonthParams>,
 ) -> Result<Json<Vec<MonthTotals>>> {
-    let space = a.view_space(&s.db, p.space).await?;
+    let spaces = a.view_spaces(&s.db, p.space).await?;
     let months = p.months.unwrap_or(6);
     Ok(Json(
-        budget::history(&s.db, &a.viewer(), space, p.month()?, months).await?,
+        budget::history(&s.db, &a.viewer(), &spaces, p.month()?, months).await?,
     ))
 }
 
@@ -119,7 +120,7 @@ async fn set_budget(
     Json(input): Json<SetBudget>,
 ) -> Result<StatusCode> {
     let today = Utc::now().date_naive();
-    let space = a.view_space(&s.db, q.space).await?;
+    let space = a.viewer().edit_space(&s.db, q.space).await?;
     budget::set(&s.db, &a.viewer(), space, category_id, input, today).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -133,7 +134,7 @@ async fn remove_budget(
     Path(category_id): Path<Uuid>,
     Query(q): Query<SpaceParams>,
 ) -> Result<StatusCode> {
-    let space = a.view_space(&s.db, q.space).await?;
+    let space = a.viewer().edit_space(&s.db, q.space).await?;
     budget::remove(&s.db, &a.viewer(), space, category_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -149,7 +150,7 @@ async fn set_budget_month(
     Json(input): Json<SetBudgetMonth>,
 ) -> Result<StatusCode> {
     let month = parse_month(&month)?;
-    let space = a.view_space(&s.db, q.space).await?;
+    let space = a.viewer().edit_space(&s.db, q.space).await?;
     budget::set_month(
         &s.db,
         &a.viewer(),
@@ -172,7 +173,7 @@ async fn clear_budget_month(
     Query(q): Query<SpaceParams>,
 ) -> Result<StatusCode> {
     let month = parse_month(&month)?;
-    let space = a.view_space(&s.db, q.space).await?;
+    let space = a.viewer().edit_space(&s.db, q.space).await?;
     budget::clear_month(&s.db, &a.viewer(), space, category_id, month).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -185,8 +186,8 @@ async fn list_budget_items(
     a: Auth,
     Query(q): Query<SpaceParams>,
 ) -> Result<Json<Vec<BudgetItem>>> {
-    let space = a.view_space(&s.db, q.space).await?;
-    Ok(Json(budget::list_items(&s.db, space).await?))
+    let spaces = a.view_spaces(&s.db, q.space).await?;
+    Ok(Json(budget::list_items(&s.db, &spaces).await?))
 }
 
 #[utoipa::path(post, path = "/budget/items", tag = "budget", request_body = NewBudgetItem,
@@ -198,7 +199,7 @@ async fn add_budget_item(
     Json(input): Json<NewBudgetItem>,
 ) -> Result<(StatusCode, Json<BudgetItem>)> {
     let today = Utc::now().date_naive();
-    let space = a.view_space(&s.db, q.space).await?;
+    let space = a.viewer().edit_space(&s.db, q.space).await?;
     let item = budget::add_item(&s.db, &a.viewer(), space, input, today).await?;
     Ok((StatusCode::CREATED, Json(item)))
 }

@@ -2,7 +2,7 @@ import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isoDay } from "../format";
 import { useApi, useSession } from "../provider";
-import { type SpaceFilter, useViewSpace } from "../spaces";
+import type { SpaceFilter } from "../spaces";
 import { useAppEnabled } from "./index";
 
 export type MoneyAlert = Schemas["Alert"];
@@ -49,17 +49,16 @@ export function useForecast(filter: SpaceFilter = "all") {
   });
 }
 
-/** A month in review (`YYYY-MM`; last month by default) of the space the member is viewing. */
+/** A month in review (`YYYY-MM`; last month by default) over the selected spaces. */
 export function useMonthReview(month?: string) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const on = useAppEnabled("money");
-  const [space] = useViewSpace();
   return useQuery({
-    queryKey: key(hid, "review", month ?? "last", space),
+    queryKey: key(hid, "review", month ?? "last"),
     enabled: on,
     queryFn: async () =>
-      unwrap(await api.GET("/api/money/review", { params: { query: { month, space } } })),
+      unwrap(await api.GET("/api/money/review", { params: { query: { month } } })),
   });
 }
 

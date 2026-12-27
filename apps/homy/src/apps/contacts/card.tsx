@@ -128,7 +128,7 @@ export function ContactCard({
                 <ColorDot color={book.color} className="size-2" />
                 {book.name}
                 {book.read_only && ` · ${t("contacts.books.readOnly")}`}
-                <SpaceMark spaceId={book.space_id} name="always" className="ml-1" />
+                <SpaceMark spaceId={book.space_id} name className="ml-1" />
               </span>
             )}
           </div>

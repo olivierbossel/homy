@@ -13,7 +13,7 @@ import {
   useDefaultSpace,
   useDeleteCalendar,
   useOwnership,
-  useShownSpaceIds,
+  useSelectedSpaceIds,
   useSpaceOf,
   useSpaceWord,
   useSyncCalendarAccount,
@@ -27,19 +27,17 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  Lock,
   Plus,
   RefreshCw,
   Settings2,
   Trash2,
-  Users,
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorDot, ColorPicker, colorStyle } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { AddingTo, SpacePicker } from "@/components/spaces";
+import { AddingTo, SpaceMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -115,11 +113,13 @@ export function CalendarList({ onSettings, onImport }: Actions) {
     void navigate({ to: "/calendar", replace: true });
   }, [search.calendarAccount, search.calendarError, search.meetingAccount, navigate, t]);
   const own = useOwnership();
-  // Calendars of spaces the lens hides stay out of the panel (settings still list them all).
-  const shownSpaces = useShownSpaceIds();
-  const shown = (cals.data ?? []).filter((c) => shownSpaces.has(c.space_id));
-  const family = shown.filter((c) => own(c.space_id) === "family");
-  const mine = shown.filter((c) => own(c.space_id) !== "family");
+  // Calendars of spaces that aren't selected stay out of the panel (settings still list them all).
+  const shownSpaces = useSelectedSpaceIds();
+  // Mine first, then Family, then the others; each row's dot says which.
+  const rank = (c: Calendar) => ({ mine: 0, family: 1, shared: 2, other: 3 })[own(c.space_id)];
+  const shown = (cals.data ?? [])
+    .filter((c) => shownSpaces.has(c.space_id))
+    .sort((a, b) => rank(a) - rank(b));
 
   return (
     <section className="panel grid gap-3 p-(--panel-pad) lg:self-start" aria-labelledby="cal-list">
@@ -140,25 +140,11 @@ export function CalendarList({ onSettings, onImport }: Actions) {
       {cals.isLoading ? (
         <Skeleton className="h-24 rounded-2xl" />
       ) : (
-        [
-          { key: "mine", icon: Lock, list: mine },
-          { key: "family", icon: Users, list: family },
-        ].map(
-          (g) =>
-            g.list.length > 0 && (
-              <div key={g.key} className="grid gap-0.5">
-                <p className="flex items-center gap-1.5 px-3 text-xs font-medium text-muted-foreground uppercase">
-                  <g.icon className="size-3" aria-hidden />
-                  {t(`calendar.calendars.${g.key}`)}
-                </p>
-                <ul className="grid gap-0.5">
-                  {g.list.map((c) => (
-                    <CalendarRow key={c.id} c={c} onSettings={onSettings} onImport={onImport} />
-                  ))}
-                </ul>
-              </div>
-            ),
-        )
+        <ul className="grid gap-0.5">
+          {shown.map((c) => (
+            <CalendarRow key={c.id} c={c} onSettings={onSettings} onImport={onImport} />
+          ))}
+        </ul>
       )}
       <NewCalendarDialog
         open={creating}
@@ -240,6 +226,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
               )}
             />
             <span className={cn("truncate", c.hidden && "text-muted-foreground")}>{c.name}</span>
+            <SpaceMark still spaceId={c.space_id} />
             {c.sync_error && (
               <AlertCircle
                 className="size-3.5 shrink-0 text-destructive"

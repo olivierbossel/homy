@@ -1,4 +1,14 @@
-import { addFiles, api, household, type Member, png, signedIn, upload } from "./helpers";
+import {
+  addFiles,
+  api,
+  household,
+  type Member,
+  png,
+  signedIn,
+  spaceSelector,
+  toggleSpace,
+  upload,
+} from "./helpers";
 import { expect, test } from "./test";
 
 /** A shared space with everyone given, made by `by`. */
@@ -14,6 +24,8 @@ async function space(by: Member, name: string, others: { user_id: string; role?:
 }
 
 const badge = (color: string, icon: string) => `[data-space-badge="${color} ${icon}"]`;
+
+const dot = (color: string) => `[data-space-dot="${color}"]`;
 
 const photo = (name: string, rgb: [number, number, number]) => ({
   name,
@@ -69,7 +81,8 @@ test("a space's color and icon are chosen by its editors and seen by everyone", 
   ).toHaveCount(0);
   await expect(leaPage.getByRole("main").locator(badge("pink", "gift"))).toBeVisible();
   await leaPage.goto("/shopping");
-  await expect(leaPage.getByRole("main").locator(badge("pink", "gift")).first()).toBeVisible();
+  await toggleSpace(leaPage, "Parents");
+  await expect(leaPage.getByRole("main").locator(dot("pink")).first()).toBeVisible();
 
   // Mom, the owner, changes Family's from its context menu.
   const momPage = await signedIn(browser, mom);
@@ -100,7 +113,7 @@ test("a new space is made with the look picked for it", async ({ browser }) => {
   await expect(page.getByRole("main").locator(badge("amber", "plane"))).toBeVisible();
 });
 
-test("a photo outside Mine wears the icon of its space", async ({ browser }) => {
+test("a photo wears the dot of its space", async ({ browser }) => {
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const parents = await space(mom, "Parents", [{ user_id: members[0].id }]);
   for (const [name, rgb, where] of [
@@ -118,16 +131,16 @@ test("a photo outside Mine wears the icon of its space", async ({ browser }) => 
   await expect(tile(/Family · Everyone in the household/)).toBeVisible();
   await expect(tile(/Mine · Only you/)).toBeVisible();
   const shared = tile(/Parents · Shared with/);
-  await expect(shared.locator(badge("green", "home"))).toBeVisible();
-  await expect(tile(/^.*Family · Everyone/).locator(badge("blue", "users"))).toBeVisible();
-  // Mine is the normal space: its icon and name only come with hover or focus.
+  await expect(shared.locator(dot("green"))).toBeVisible();
+  await expect(tile(/^.*Family · Everyone/).locator(dot("blue"))).toBeVisible();
+  // Mine too, and its name comes with hover or focus.
   const mine = tile(/Mine · Only you/);
-  await expect(mine.locator("[data-space-badge]").locator("..")).toHaveCSS("opacity", "0");
+  await expect(mine.locator("[data-space-dot]")).toBeVisible();
+  await expect(mine.getByText("Mine", { exact: true })).toBeHidden();
   await mine.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
   await expect(mine).toBeFocused();
-  await expect(mine.locator("[data-space-badge]").locator("..")).toHaveCSS("opacity", "1");
   await expect(mine.getByText("Mine", { exact: true })).toBeVisible();
 
   // The tile's menu opens the card of the space.
@@ -239,7 +252,10 @@ test("every app marks its items with their space", async ({ browser }) => {
   await expect(main.locator(badge("blue", "users")).first()).toBeVisible();
 });
 
-test("the mark's card shows one space only, in every app @mobile", async ({ browser }) => {
+test("the mark's card shows one space only, in every app @mobile", async ({
+  browser,
+  isMobile,
+}) => {
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const parents = await space(mom, "Parents", [{ user_id: members[0].id }]);
   await api("POST", "/api/shopping/lists", mom.token, { name: "Groceries", space: "family" });
@@ -251,8 +267,9 @@ test("the mark's card shows one space only, in every app @mobile", async ({ brow
   await page.getByRole("button", { name: "Show only this space" }).click();
   await expect(page.getByText("Groceries")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Wine" })).toBeVisible();
-  // And back.
+  await expect(spaceSelector(page)).toHaveCount(isMobile ? 0 : 1);
+  // And back to Mine and Family.
   await page.getByRole("button", { name: /^Parents · Shared with/ }).click();
-  await page.getByRole("button", { name: "Show all spaces" }).last().click();
-  await expect(page.getByRole("button", { name: /^Groceries/ })).toBeVisible();
+  await page.getByRole("button", { name: "Show Mine and Family" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
 });

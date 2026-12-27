@@ -1558,7 +1558,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected, added up, when absent.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -1620,7 +1620,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected, added up, when absent.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -1655,7 +1655,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected when\nabsent, or the space their new items go to when changing one.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -1687,7 +1687,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected when\nabsent, or the space their new items go to when changing one.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -1825,7 +1825,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected, added up, when absent.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -1860,7 +1860,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected when\nabsent, or the space their new items go to when changing one.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -1905,7 +1905,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected when\nabsent, or the space their new items go to when changing one.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -1942,7 +1942,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected when\nabsent, or the space their new items go to when changing one.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -1995,7 +1995,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose budget: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose budget: `mine`, `family` or a space id; the spaces the member selected when\nabsent, or the space their new items go to when changing one.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -10841,7 +10841,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Only this space (`mine`, `family` or a space id); every space the member sees when absent.",
+            "description": "Only this space (`mine`, `family` or a space id); the spaces the member selected when\nabsent.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -10910,7 +10910,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Only this space (`mine`, `family` or a space id); every space the member sees when absent.",
+            "description": "Only this space (`mine`, `family` or a space id); the spaces the member selected when\nabsent.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -11111,7 +11111,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose net worth: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose net worth: `mine`, `family` or a space id; the spaces the member selected, added up,\nwhen absent.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -11152,7 +11152,7 @@
           {
             "name": "space",
             "in": "query",
-            "description": "Whose month: `mine`, `family` or a space id; the member's default space when absent.",
+            "description": "Whose month: `mine`, `family` or a space id; the spaces the member selected, added up,\nwhen absent.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Space"
@@ -14710,7 +14710,7 @@
         "tags": [
           "spaces"
         ],
-        "summary": "The member's space lens: the spaces hidden from every list and the focus space of scoped\nviews. Nothing hidden and no focus until they change it.",
+        "summary": "The spaces the member selected, which every app shows: their own and Family until they change it.",
         "operationId": "get_space_view",
         "responses": {
           "200": {
@@ -14729,7 +14729,7 @@
         "tags": [
           "spaces"
         ],
-        "summary": "Save the member's space lens for this household. Spaces they don't see are dropped, hiding\nevery space hides none, and a hidden focus is dropped.",
+        "summary": "Save the spaces the member selected in this household. Spaces they don't see are dropped;\nselecting none goes back to their own space and Family.",
         "operationId": "set_space_view",
         "requestBody": {
           "content": {
@@ -18196,8 +18196,10 @@
       },
       "BudgetLine": {
         "type": "object",
+        "description": "A category over the spaces of the budget: each amount is the sum of theirs.",
         "required": [
           "category_id",
+          "parts",
           "items_minor",
           "rollover",
           "carried_minor",
@@ -18247,6 +18249,13 @@
             "format": "int64",
             "description": "A different amount set for this month only."
           },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetPart"
+            },
+            "description": "What each space brings, for the spaces with something planned or spent."
+          },
           "planned_minor": {
             "type": [
               "integer",
@@ -18265,7 +18274,7 @@
           },
           "rollover": {
             "type": "boolean",
-            "description": "Rollover is on for the category."
+            "description": "Rollover is on for the category, in one of the spaces at least."
           },
           "spent_minor": {
             "type": "integer",
@@ -18277,7 +18286,7 @@
       "BudgetMonth": {
         "type": "object",
         "required": [
-          "space_id",
+          "space_ids",
           "month",
           "currency",
           "lines",
@@ -18325,10 +18334,13 @@
             "format": "int64",
             "description": "What can be spent in planned categories (planned plus carried)."
           },
-          "space_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The space whose budget this is."
+          "space_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The spaces whose budgets are added up."
           },
           "spent_minor": {
             "type": "integer",
@@ -18353,9 +18365,53 @@
           }
         }
       },
+      "BudgetPart": {
+        "type": "object",
+        "description": "What one space's budget brings to a line.",
+        "required": [
+          "space_id",
+          "rollover",
+          "spent_minor"
+        ],
+        "properties": {
+          "monthly_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "override_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "planned_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "rollover": {
+            "type": "boolean"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "spent_minor": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "BudgetSuggestion": {
         "type": "object",
         "required": [
+          "space_id",
           "category_id",
           "amount_minor"
         ],
@@ -18368,6 +18424,11 @@
           "category_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The space whose accounts spent it."
           }
         }
       },
@@ -30318,19 +30379,12 @@
       },
       "SpaceView": {
         "type": "object",
-        "description": "What a member shows of their spaces: the spaces hidden from every list and the focus space\nof scoped views (`mine`, `family` or a space id; `null` for the default space).",
+        "description": "The spaces a member selected: every app shows what is in them.",
         "required": [
-          "hidden"
+          "selected"
         ],
         "properties": {
-          "focus": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "hidden": {
+          "selected": {
             "type": "array",
             "items": {
               "type": "string",
@@ -31652,7 +31706,8 @@
           "booked_on",
           "payee",
           "amount_minor",
-          "account_name"
+          "account_name",
+          "space_id"
         ],
         "properties": {
           "account_name": {
@@ -31672,6 +31727,10 @@
           },
           "payee": {
             "type": "string"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

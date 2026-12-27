@@ -4,6 +4,7 @@ use super::tables::{Fixed, Pick, TABLES, Table};
 use super::{FORMAT, Manifest, import_path};
 use crate::error::{Error, Result};
 use crate::palette::{check_color, check_space_icon};
+use crate::spaces::{Viewer, select_new};
 use crate::storage::Stores;
 use async_zip::tokio::read::fs::ZipFileReader;
 use serde_json::{Map, Value, json};
@@ -239,6 +240,7 @@ async fn apply(
             // A look this server doesn't know is dropped: the space gets a default one.
             let color = s.color.as_deref().and_then(|c| check_color(c).ok());
             let icon = s.icon.as_deref().and_then(|i| check_space_icon(i).ok());
+            let viewer = Viewer::member(db, household_id, Some(user_id)).await?;
             let mut tx = db.begin().await?;
             sqlx::query(
                 "INSERT INTO spaces (id, household_id, kind, name, created_by, color, icon)
@@ -260,6 +262,7 @@ async fn apply(
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+            select_new(&mut tx, &viewer, id).await?;
             tx.commit().await?;
             created_spaces.push(id);
             id

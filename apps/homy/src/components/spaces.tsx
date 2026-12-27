@@ -8,25 +8,23 @@ import {
   useCreateSpace,
   useMe,
   useMembers,
+  useSelectedSpaces,
   useShareItem,
   useSpaceByWord,
   useSpaceFor,
-  useSpaceLens,
   useSpaceOf,
+  useSpaceSelection,
   useSpaces,
   useSpaceWord,
-  useViewSpace,
 } from "@homy/core";
 import { cn } from "cn";
 import {
-  ChevronDown,
   ChevronsUpDown,
   Clock,
   Filter,
   Layers,
   Plus,
   Share2,
-  Star,
   UserRound,
   UsersRound,
 } from "lucide-react";
@@ -35,7 +33,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
 import { navRow } from "@/components/shell/nav-row";
-import { LookPicker, SPACE_GLYPHS, SpaceBadge, SpaceGlyph } from "@/components/space-look";
+import { LookPicker, SPACE_GLYPHS, SpaceBadge, SpaceDot } from "@/components/space-look";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -52,12 +50,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -132,91 +125,90 @@ export function useAudience(): (space: SpaceInfo | undefined) => string {
   };
 }
 
-/** What the lens shows, in a few words: all spaces, the one space, or how many. */
-function useLensSummary(): string {
-  const { t } = useTranslation();
-  const { spaces, shown } = useSpaceLens();
-  const name = useSpaceName();
-  if (shown.length === spaces.length) return t("spaces.allSpaces");
-  if (shown.length === 1 && shown[0]) return name(shown[0]);
-  return t("spaces.spacesShown", { count: shown.length });
-}
+/** Whether `space` is the only one shown: its items then need no dot. */
+export const isOnly = (selected: SpaceInfo[], space: SpaceInfo) =>
+  selected.length === 1 && selected[0]?.id === space.id;
+
+/** How many names the closed selector shows, over two lines at most when they are short. */
+const NAMES_SHOWN = 4;
 
 /**
- * The menu of the space lens: a checkbox per space (shown or hidden in every list), the focus
- * space of scoped views, "Show all" and "New space…". Opened from the sidebar and from the
- * focus chip of scoped views.
+ * The space selector, at the top of the sidebar: which spaces every app shows. Closed, it names the
+ * selected ones, each with the dot its items wear; open, it has a checkbox per space. Hidden when
+ * the member sees only one space.
  */
-function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "start" | "end" }) {
+export function SpaceSelector() {
   const { t } = useTranslation();
-  const lens = useSpaceLens((e) => toast.error(errorMessage(e, t)));
-  const off = lens.unavailable;
+  const selection = useSpaceSelection((e) => toast.error(errorMessage(e, t)));
+  const { spaces, selected, unavailable: off } = selection;
   const name = useSpaceName();
-  const [space] = useViewSpace();
-  const of = useSpaceOf();
+  const audience = useAudience();
   const [creating, setCreating] = useState(false);
-  const focusId =
-    lens.focus ??
-    lens.spaces.find((s) => {
-      const { ownership } = of(s.id);
-      return space === s.id || ownership === space;
-    })?.id ??
-    "";
+  if (spaces.length < 2) return null;
+  const more = selected.length - NAMES_SHOWN;
   return (
     <>
       <DropdownMenu>
-        {trigger}
-        <DropdownMenuContent align={align} className="w-80 max-w-[calc(100vw-2rem)]">
-          <DropdownMenuLabel className="grid gap-0.5">
-            <span>{t("spaces.lens")}</span>
-            <span className="text-xs font-normal text-muted-foreground">
-              {t(off ? "spaces.lensUnavailable" : "spaces.lensHint")}
+        <DropdownMenuTrigger
+          aria-label={`${t("spaces.shown")}: ${selected.map(name).join(", ")}`}
+          className={cn(navRow, "h-auto min-h-14 w-full py-2")}
+        >
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-xs text-muted-foreground">{t("spaces.shown")}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 font-medium text-foreground">
+              {selected.slice(0, NAMES_SHOWN).map((s) => (
+                <span key={s.id} className="flex min-w-0 items-center gap-1.5">
+                  <SpaceDot space={s} />
+                  <span className="truncate">{name(s)}</span>
+                </span>
+              ))}
+              {more > 0 && (
+                <span className="shrink-0 text-muted-foreground">
+                  {t("spaces.more", { count: more })}
+                </span>
+              )}
             </span>
+          </span>
+          <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+          <DropdownMenuLabel className="grid gap-0.5">
+            <span>{t("spaces.showFrom")}</span>
+            {off && (
+              <span className="text-xs font-normal text-muted-foreground">
+                {t("spaces.selectionUnavailable")}
+              </span>
+            )}
           </DropdownMenuLabel>
-          {lens.spaces.map((s) => {
-            const shown = lens.shown.some((x) => x.id === s.id);
+          {spaces.map((s) => {
+            const checked = selected.some((x) => x.id === s.id);
             return (
               <DropdownMenuCheckboxItem
                 key={s.id}
-                checked={shown}
-                disabled={off || (shown && lens.shown.length === 1)}
+                checked={checked}
+                disabled={off || (checked && selected.length === 1)}
                 // Keep the menu open to pick several.
                 onSelect={(e) => e.preventDefault()}
-                onCheckedChange={() => lens.toggle(s.id)}
+                onCheckedChange={() => selection.toggle(s.id)}
               >
-                <SpaceBadge space={s} />
-                <span className="min-w-0 flex-1 truncate">{name(s)}</span>
-                {s.id === focusId && (
-                  <Star className="size-3.5 fill-current text-muted-foreground" aria-hidden />
-                )}
+                <SpaceDot space={s} />
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate">{name(s)}</span>
+                  <span className="truncate text-xs text-muted-foreground">{audience(s)}</span>
+                </span>
               </DropdownMenuCheckboxItem>
             );
           })}
           <DropdownMenuSeparator />
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled={off}>
-              <Star className="size-4 text-muted-foreground" aria-hidden />
-              <span className="grid min-w-0 flex-1">
-                <span>{t("spaces.focus")}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {t("spaces.focusHint")}
-                </span>
-              </span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="min-w-56">
-              <DropdownMenuRadioGroup value={focusId} onValueChange={(id) => lens.setFocus(id)}>
-                {lens.spaces.map((s) => (
-                  <DropdownMenuRadioItem key={s.id} value={s.id}>
-                    <SpaceBadge space={s} />
-                    <span className="truncate">{name(s)}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          {lens.hidden.length > 0 && (
-            <DropdownMenuItem onSelect={() => lens.showAll()}>
-              <Layers /> {t("spaces.showAll")}
+          {selected.length < spaces.length && (
+            <DropdownMenuItem
+              disabled={off}
+              onSelect={(e) => {
+                e.preventDefault();
+                selection.selectAll();
+              }}
+            >
+              <Layers /> {t("spaces.selectAll")}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => setCreating(true)}>
@@ -227,100 +219,6 @@ function LensMenu({ trigger, align = "start" }: { trigger: ReactNode; align?: "s
       {creating && <CreateSpaceDialog onClose={() => setCreating(false)} />}
     </>
   );
-}
-
-/**
- * The space lens, under the household switcher: which spaces every app shows, and the focus
- * space of budgets and totals. Hidden when the member sees only one space.
- */
-export function SpaceLens() {
-  const { t } = useTranslation();
-  const { spaces, shown } = useSpaceLens();
-  const summary = useLensSummary();
-  if (spaces.length < 2) return null;
-  return (
-    <LensMenu
-      trigger={
-        <DropdownMenuTrigger
-          aria-label={`${t("spaces.lens")}: ${summary}`}
-          className={cn(navRow, "mt-1 w-full")}
-        >
-          {shown.length === 1 ? (
-            <SpaceBadge space={shown[0]} className="size-5" />
-          ) : (
-            <Layers className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-          )}
-          <span className="min-w-0 flex-1 truncate">{summary}</span>
-          <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
-        </DropdownMenuTrigger>
-      }
-    />
-  );
-}
-
-/**
- * The focus space a scoped view shows (a budget, net worth), as a chip in its header; it opens
- * the space lens, the one place to change it.
- */
-export function FocusChip({ className }: { className?: string }) {
-  const { t } = useTranslation();
-  const [space] = useViewSpace();
-  const { spaces } = useSpaceLens();
-  const of = useSpaceOf();
-  const name = useSpaceName();
-  const current = spaces.find((s) => s.id === space || of(s.id).ownership === space);
-  const label = current ? name(current) : t(`spaces.${space === "mine" ? "mine" : "family"}`);
-  return (
-    <LensMenu
-      align="end"
-      trigger={
-        <DropdownMenuTrigger
-          aria-label={`${t("spaces.focus")}: ${label}`}
-          title={t("spaces.viewHint")}
-          className={cn(
-            "flex h-11 max-w-60 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium ring-1 ring-border transition-colors hover:bg-accent",
-            className,
-          )}
-        >
-          <SpaceBadge space={current} />
-          <span className="truncate">{label}</span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        </DropdownMenuTrigger>
-      }
-    />
-  );
-}
-
-/** "2 spaces hidden · Show all", above a list the lens filters; nothing when none are hidden. */
-export function HiddenSpacesNote({ className }: { className?: string }) {
-  const { t } = useTranslation();
-  const { hidden, showAll } = useSpaceLens();
-  if (hidden.length === 0) return null;
-  return (
-    <p className={cn("flex items-center gap-1.5 text-xs text-muted-foreground", className)}>
-      <Layers className="size-3.5" aria-hidden />
-      {t("spaces.hiddenNote", { count: hidden.length })}
-      <span aria-hidden>·</span>
-      <button
-        type="button"
-        onClick={showAll}
-        className="rounded font-medium text-foreground underline-offset-2 hover:underline"
-      >
-        {t("spaces.showAll")}
-      </button>
-    </p>
-  );
-}
-
-/**
- * A merged list (every item the lens shows, each with its badge): the items, and the note that
- * says when the lens hides some spaces. The server already leaves hidden spaces out.
- */
-export function useSpaceFilter<T extends { space_id: string }>(
-  items: T[],
-  className?: string,
-): { shown: T[]; note: ReactNode } {
-  return { shown: items, note: <HiddenSpacesNote className={className} /> };
 }
 
 /**
@@ -483,22 +381,22 @@ function SpaceCard({
   onDone: () => void;
 }) {
   const { t } = useTranslation();
-  const lens = useSpaceLens((e) => toast.error(errorMessage(e, t)));
-  const only = lens.shown.length === 1 && lens.shown[0]?.id === space.id;
+  const selection = useSpaceSelection((e) => toast.error(errorMessage(e, t)));
+  const only = selection.selected.length === 1 && selection.selected[0]?.id === space.id;
   return (
     <div className="grid gap-1">
-      {lens.spaces.length > 1 && !lens.unavailable && (
+      {selection.spaces.length > 1 && !selection.unavailable && (
         <Button
           variant="ghost"
           className="h-(--control-sm) justify-start"
           onClick={() => {
-            if (only) lens.showAll();
-            else lens.showOnly(space.id);
+            if (only) selection.reset();
+            else selection.showOnly(space.id);
             onDone();
           }}
         >
           {only ? <Layers /> : <Filter />}
-          {t(only ? "spaces.showAll" : "spaces.onlyThis")}
+          {t(only ? "spaces.showDefault" : "spaces.onlyThis")}
         </Button>
       )}
       {onShare && space.role === "edit" && (
@@ -519,33 +417,32 @@ function SpaceCard({
 }
 
 /**
- * The space an item is in: its badge, and its name when that says more than the badge (a shared
- * space, a child's) or when asked for with `name="always"`. Its accessible name always gives the
- * space and who sees it, so color is never the only sign.
+ * The space an item is in: its dot, and its name with `name` (an item's own view). Its accessible
+ * name always gives the space and who sees it, so color is never the only sign.
  *
  * Inside a button or a link it is a picture (`still`), and the item's menu opens the card (see
  * `useSpaceCard`); elsewhere it is a button that opens the card, with "Move or share…" when it is
- * given the `item`.
+ * given the `item`. In a list (`still`) it says nothing to the eye when the item is in the only
+ * selected space.
  */
 export function SpaceMark({
   spaceId,
-  name: showName = "auto",
+  name: named = false,
   still = false,
-  quiet = false,
+  ring = false,
   item,
   className,
-  badgeClassName,
 }: {
   spaceId: string | null | undefined;
-  name?: "auto" | "always" | "never";
+  name?: boolean;
   still?: boolean;
-  /** The icon alone instead of the colored badge, inside something already colored. */
-  quiet?: boolean;
+  /** A light ring around the dot, inside something already colored. */
+  ring?: boolean;
   item?: Omit<ShareItem, "spaceId">;
   className?: string;
-  badgeClassName?: string;
 }) {
-  const { ownership, space } = useSpaceOf()(spaceId);
+  const { space } = useSpaceOf()(spaceId);
+  const selected = useSelectedSpaces();
   const nameOf = useSpaceName();
   const audience = useAudience();
   const [open, setOpen] = useState(false);
@@ -554,26 +451,18 @@ export function SpaceMark({
   if (!space) return null;
   const name = nameOf(space);
   const label = `${name} · ${audience(space)}`;
-  const written =
-    showName === "always" ||
-    (showName === "auto" && (ownership === "shared" || ownership === "other"));
   const body = (
     <>
-      {quiet ? (
-        <SpaceGlyph space={space} className={badgeClassName} />
-      ) : (
-        <SpaceBadge space={space} className={badgeClassName} />
-      )}
-      {written && <span className="truncate text-xs">{name}</span>}
+      <SpaceDot space={space} ring={ring} />
+      {named && <span className="truncate text-xs">{name}</span>}
     </>
   );
   const look = cn(
     "inline-flex min-w-0 items-center gap-1.5 text-muted-foreground",
-    written ? "shrink" : "shrink-0",
+    named ? "shrink" : "shrink-0",
     className,
   );
-  // Mine is the normal space: rows say it to screen readers only and mark the exceptions.
-  if (still && ownership === "mine")
+  if (still && isOnly(selected, space))
     return <span role="img" aria-label={label} data-space-mark className="sr-only" />;
   if (still)
     return (
@@ -594,7 +483,7 @@ export function SpaceMark({
           data-space-mark
           className={cn(
             look,
-            "relative -m-1.5 rounded-full p-1.5 transition-colors after:absolute after:-inset-2 hover:bg-accent",
+            "relative -m-1.5 rounded-full p-1.5 transition-colors after:absolute after:-inset-3 hover:bg-accent",
           )}
         >
           {body}

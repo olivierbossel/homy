@@ -1,32 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { lensOf } from "./spaces";
+import { orderSpaces, selectionOf } from "./spaces";
 
-const spaces = [{ id: "family" }, { id: "mine" }, { id: "parents" }];
+const family = { id: "family", kind: "family", owner_user_id: null };
+const mine = { id: "mine", kind: "personal", owner_user_id: "me" };
+const parents = { id: "parents", kind: "shared", owner_user_id: null };
+const child = { id: "child", kind: "personal", owner_user_id: "kid" };
+const spaces = [child, family, parents, mine];
 
-describe("lensOf", () => {
-  it("shows every space until the member hides some", () => {
-    const lens = lensOf(spaces, { hidden: [], focus: null });
-    expect(lens.shown).toEqual(spaces);
-    expect(lens.hidden).toEqual([]);
-    expect(lens.focus).toBeNull();
+describe("orderSpaces", () => {
+  it("puts Mine first, then Family, shared spaces and children's", () => {
+    expect(orderSpaces(spaces, "me").map((s) => s.id)).toEqual([
+      "mine",
+      "family",
+      "parents",
+      "child",
+    ]);
+  });
+});
+
+describe("selectionOf", () => {
+  const ids = (saved: string[] | undefined) =>
+    selectionOf(orderSpaces(spaces, "me"), saved, "me").map((s) => s.id);
+
+  it("is Mine and Family until the member chooses", () => {
+    expect(ids(undefined)).toEqual(["mine", "family"]);
   });
 
-  it("leaves hidden spaces out and keeps a shown focus", () => {
-    const lens = lensOf(spaces, { hidden: ["parents"], focus: "mine" });
-    expect(lens.shown.map((s) => s.id)).toEqual(["family", "mine"]);
-    expect(lens.hidden).toEqual(["parents"]);
-    expect(lens.focus).toBe("mine");
+  it("is what they chose, in the order of the selector", () => {
+    expect(ids(["parents", "mine"])).toEqual(["mine", "parents"]);
+    expect(ids(["child"])).toEqual(["child"]);
   });
 
-  it("drops a focus that is hidden or gone, and ids of spaces no longer seen", () => {
-    expect(lensOf(spaces, { hidden: ["parents"], focus: "parents" }).focus).toBeNull();
-    expect(lensOf(spaces, { hidden: [], focus: "left" }).focus).toBeNull();
-    expect(lensOf(spaces, { hidden: ["left"], focus: null }).hidden).toEqual([]);
-  });
-
-  it("shows everything when every space is hidden", () => {
-    const lens = lensOf(spaces, { hidden: ["family", "mine", "parents"], focus: null });
-    expect(lens.shown).toEqual(spaces);
-    expect(lens.hidden).toEqual([]);
+  it("drops spaces they no longer see, and is never empty", () => {
+    expect(ids(["left", "parents"])).toEqual(["parents"]);
+    expect(ids(["left"])).toEqual(["mine", "family"]);
+    expect(ids([])).toEqual(["mine", "family"]);
   });
 });

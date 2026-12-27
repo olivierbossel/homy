@@ -10,7 +10,7 @@ import {
   useDefaultSpace,
   useDeleteAddressBook,
   useOwnership,
-  useShownSpaceIds,
+  useSelectedSpaceIds,
   useSpaceOf,
   useSpaceWord,
   useUpdateAddressBook,
@@ -34,7 +34,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorDot, ColorPicker, colorStyle } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { AddingTo, SpacePicker } from "@/components/spaces";
+import { AddingTo, SpaceMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -88,8 +88,8 @@ export function BookList(actions: BookActions) {
   const books = useAddressBooks();
   const [creating, setCreating] = useState(false);
   const own = useOwnership();
-  // Books of spaces the lens hides stay out of the panel (settings and pickers still list them).
-  const shownSpaces = useShownSpaceIds();
+  // Books of spaces that aren't selected stay out of the panel (settings and pickers still list them).
+  const shownSpaces = useSelectedSpaceIds();
   const shown = (books.data ?? []).filter((b) => shownSpaces.has(b.space_id));
   const family = shown.filter((b) => own(b.space_id) === "family");
   const mine = shown.filter((b) => own(b.space_id) !== "family");
@@ -209,6 +209,7 @@ function BookRow({
               )}
             />
             <span className={cn("truncate", b.hidden && "text-muted-foreground")}>{b.name}</span>
+            <SpaceMark still spaceId={b.space_id} />
             <span className="text-xs text-muted-foreground tabular-nums">{b.count}</span>
             {b.agent_access !== "none" && (
               <Bot

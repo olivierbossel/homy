@@ -380,11 +380,20 @@ async fn net_worth_comes_from_stated_balances(db: PgPool) {
         .cloned()
         .unwrap();
     assert_eq!(loan_row["balance_minor"], -300_000);
-    // Net worth is per space: Ana sees the Family's as the owner does, and her own apart.
+    // Ana's adds up the Family's and her own, and each can be asked for apart.
     let r = send(
         &app,
         "GET",
         "/api/money/net-worth?months=1&today=2026-12-15",
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert_eq!(r.json["series"][0]["total_minor"], 249_900);
+    let r = send(
+        &app,
+        "GET",
+        "/api/money/net-worth?months=1&today=2026-12-15&space=family",
         Some(&ana),
         None,
     )

@@ -28,6 +28,8 @@ test("the admin sees households and users, and deletes a household", async ({ br
   await page.getByRole("button", { name: /Ida Admin/ }).click();
   await page.getByRole("menuitem", { name: "Installation" }).click();
   await expect(page.getByRole("heading", { name: "Installation" })).toBeVisible();
+  // It opens on Logs when something went wrong lately, as other tests do on purpose.
+  await page.getByRole("tab", { name: "Households" }).click();
 
   const row = page.getByRole("row").filter({ hasText: name });
   await expect(row).toContainText(owner.email);
@@ -92,7 +94,7 @@ test("the admin limits signup and household creation", async ({ browser }) => {
   // A member can only join households now.
   const member = await signedIn(browser, owner);
   await member.goto("/");
-  await member.getByRole("button", { name: /Keller.*Owner$/ }).click();
+  await member.getByRole("button", { name: owner.name }).click();
   await expect(member.getByRole("menuitem", { name: "Join with a code…" })).toBeVisible();
   await expect(member.getByRole("menuitem", { name: "New household…" })).toHaveCount(0);
 

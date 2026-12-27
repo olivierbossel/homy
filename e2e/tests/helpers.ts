@@ -436,18 +436,14 @@ export async function sentMail(to: string): Promise<{ to: string[]; data: string
   return (await fetch(`${TELEGRAM_URL}/e2e/mail?to=${encodeURIComponent(to)}`)).json();
 }
 
-/** Show or hide one space in the space lens under the household switcher, then close it. */
+/** The space selector at the top of the sidebar (or of the phone's More sheet). */
+export const spaceSelector = (page: Page) => page.getByRole("button", { name: /^Spaces shown:/ });
+
+/** Select a space in the selector, or take it out, then close it. */
 export async function toggleSpace(page: Page, name: string | RegExp) {
-  await page.getByRole("button", { name: /^Spaces:/ }).click();
+  await spaceSelector(page).click();
   await page.getByRole("menuitemcheckbox", { name }).click();
   await page.keyboard.press("Escape");
-}
-
-/** Make `name` the focus space of the lens (scoped views, new items), from the sidebar. */
-export async function focusSpace(page: Page, name: string) {
-  await page.getByRole("button", { name: /^Spaces:/ }).click();
-  await page.getByRole("menuitem", { name: /^Focus/ }).click();
-  await page.getByRole("menuitemradio", { name }).click();
 }
 
 type PickedFile = { name: string; mimeType: string; buffer: Buffer };

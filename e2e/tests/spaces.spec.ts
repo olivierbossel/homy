@@ -1,4 +1,4 @@
-import { addFiles, api, focusSpace, household, signedIn, upload } from "./helpers";
+import { addFiles, api, household, signedIn, toggleSpace, upload } from "./helpers";
 import { expect, test } from "./test";
 
 const text = (name: string, body: string) => ({ name, type: "text/plain", bytes: body });
@@ -14,10 +14,9 @@ test("private documents: mine, family, and a child's for the guardian", async ({
   });
   await upload("/api/documents", leo.token, text("Drawing.txt", "drawing"), { space: "mine" });
 
-  // Ana uploads into her own space, her focus space.
+  // Ana uploads into her own space, where new items go.
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/documents");
-  await focusSpace(anaPage, "Mine");
   await addFiles(anaPage, {
     name: "Journal.txt",
     mimeType: "text/plain",
@@ -29,6 +28,9 @@ test("private documents: mine, family, and a child's for the guardian", async ({
   const ownerPage = await signedIn(browser, owner);
   await ownerPage.goto("/documents");
   await expect(ownerPage.getByText("Wifi password")).toBeVisible();
+  // Léo's space shows once his guardian selects it.
+  await expect(ownerPage.getByText("Drawing")).toHaveCount(0);
+  await toggleSpace(ownerPage, /Léo/);
   await expect(
     ownerPage.getByRole("img", { name: "Léo’s space · Private to Léo Keller" }),
   ).toBeVisible();
@@ -43,7 +45,6 @@ test("an upload over the storage quota is refused with a clear message", async (
   });
   const page = await signedIn(browser, ana);
   await page.goto("/documents");
-  await focusSpace(page, "Mine");
   await addFiles(page, {
     name: "big.txt",
     mimeType: "text/plain",

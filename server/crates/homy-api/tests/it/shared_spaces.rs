@@ -150,7 +150,8 @@ async fn a_gift_list_for_two_of_three(db: PgPool) {
     .await;
     assert_eq!(r.status, 404, "{:?}", r.json);
 
-    // Léa sees it and adds to it.
+    // Léa sees it once she selects its space, and adds to it.
+    select(&app, &lea, &space).await;
     let r = send(&app, "GET", "/api/shopping/lists", Some(&lea), None).await;
     assert!(ids(&r.json).contains(&list), "{:?}", r.json);
     let r = send(
@@ -450,7 +451,8 @@ async fn the_assistant_keeps_to_the_members_spaces(db: PgPool) {
     .await;
     assert!(err);
 
-    // Léa's does; Mom's moves it to Family afterwards, and Dad's then sees it.
+    // Léa's does once she selects the space; Mom's moves it to Family afterwards, and Dad's then sees it.
+    select(&app, &lea, &space).await;
     let (text, _) = tool(&app, &lea, "list_bills", json!({})).await;
     assert!(text.contains("Watchmaker"), "{text}");
     let (text, err) = tool(
@@ -463,6 +465,16 @@ async fn the_assistant_keeps_to_the_members_spaces(db: PgPool) {
     assert!(!err, "{text}");
     let (text, _) = tool(&app, &dad, "list_bills", json!({})).await;
     assert!(text.contains("Watchmaker"), "{text}");
+}
+
+/// Add `space` to the spaces the member selected.
+async fn select(app: &Router, t: &str, space: &str) {
+    let mut view = send(app, "GET", "/api/spaces/view", Some(t), None)
+        .await
+        .json;
+    view["selected"].as_array_mut().unwrap().push(json!(space));
+    let r = send(app, "PUT", "/api/spaces/view", Some(t), Some(view)).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
 }
 
 async fn category(app: &Router, t: &str, key: &str) -> String {
@@ -590,7 +602,7 @@ async fn each_space_has_its_own_budget(db: PgPool) {
     for t in [&mom, &dad] {
         let b = send(&app, "GET", &url, Some(t), None).await;
         assert_eq!(b.status, 200, "{:?}", b.json);
-        assert_eq!(b.json["space_id"], parents.as_str());
+        assert_eq!(b.json["space_ids"], json!([parents]));
         assert_eq!(b.json["spent_minor"], 500);
         assert_eq!(b.json["planned_minor"], 1000);
     }
@@ -608,7 +620,14 @@ async fn each_space_has_its_own_budget(db: PgPool) {
 
     // The Family budget is the same for everyone, and has no Parents plan.
     for t in [&mom, &dad, &lea] {
-        let b = send(&app, "GET", "/api/budget?month=2026-12", Some(t), None).await;
+        let b = send(
+            &app,
+            "GET",
+            "/api/budget?month=2026-12&space=family",
+            Some(t),
+            None,
+        )
+        .await;
         assert_eq!(b.json["spent_minor"], 300, "{:?}", b.json);
         assert_eq!(b.json["planned_minor"], 0);
     }
@@ -648,7 +667,14 @@ async fn each_space_has_its_own_budget(db: PgPool) {
         send(&app, "DELETE", &path, Some(&lea), None).await.status,
         404
     );
-    let r = send(&app, "GET", "/api/budget/items", Some(&mom), None).await;
+    let r = send(
+        &app,
+        "GET",
+        "/api/budget/items?space=family",
+        Some(&mom),
+        None,
+    )
+    .await;
     assert!(items(&r.json).is_empty(), "Family has no planned costs");
 
     // Totals follow the space; lists can be filtered by one.

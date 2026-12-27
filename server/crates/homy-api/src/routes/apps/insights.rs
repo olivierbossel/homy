@@ -30,7 +30,8 @@ pub fn router() -> OpenApiRouter<AppState> {
 pub struct Today {
     /// The client's local date (defaults to today in UTC).
     pub today: Option<NaiveDate>,
-    /// Only this space (`mine`, `family` or a space id); every space the member sees when absent.
+    /// Only this space (`mine`, `family` or a space id); the spaces the member selected when
+    /// absent.
     pub space: Option<Space>,
 }
 
@@ -88,7 +89,8 @@ async fn dismiss_money_alert(
 pub struct ReviewQuery {
     /// `YYYY-MM`; defaults to last month.
     pub month: Option<String>,
-    /// Whose month: `mine`, `family` or a space id; the member's default space when absent.
+    /// Whose month: `mine`, `family` or a space id; the spaces the member selected, added up,
+    /// when absent.
     pub space: Option<Space>,
 }
 
@@ -109,9 +111,9 @@ async fn money_review(
             chrono::Datelike::with_day0(&t, 0).unwrap_or(t) - chrono::Months::new(1)
         }
     };
-    let space = a.view_space(&s.db, q.space).await?;
+    let spaces = a.view_spaces(&s.db, q.space).await?;
     Ok(Json(
-        insights::review(&s.db, &a.viewer(), space, month).await?,
+        insights::review(&s.db, &a.viewer(), &spaces, month).await?,
     ))
 }
 

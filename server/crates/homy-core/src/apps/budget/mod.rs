@@ -125,9 +125,23 @@ const ROLLOVER_MONTHS: u32 = 12;
 
 // ---------------------------------------------------------------- the month
 
+/// What one space's budget brings to a line.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct BudgetPart {
+    pub space_id: Uuid,
+    pub planned_minor: Option<i64>,
+    pub monthly_minor: Option<i64>,
+    pub override_minor: Option<i64>,
+    pub rollover: bool,
+    pub spent_minor: i64,
+}
+
+/// A category over the spaces of the budget: each amount is the sum of theirs.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BudgetLine {
     pub category_id: Uuid,
+    /// What each space brings, for the spaces with something planned or spent.
+    pub parts: Vec<BudgetPart>,
     /// Planned for the month: its monthly amount (or this month's) plus planned items. `null`
     /// when the category has spending but nothing planned.
     pub planned_minor: Option<i64>,
@@ -137,7 +151,7 @@ pub struct BudgetLine {
     pub override_minor: Option<i64>,
     /// From planned items (yearly or one-off costs) in this month.
     pub items_minor: i64,
-    /// Rollover is on for the category.
+    /// Rollover is on for the category, in one of the spaces at least.
     pub rollover: bool,
     /// Left over from the months before (negative when overspent); 0 without rollover.
     pub carried_minor: i64,
@@ -158,12 +172,13 @@ pub struct UncategorizedSpending {
     pub payee: String,
     pub amount_minor: i64,
     pub account_name: String,
+    pub space_id: Uuid,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BudgetMonth {
-    /// The space whose budget this is.
-    pub space_id: Uuid,
+    /// The spaces whose budgets are added up.
+    pub space_ids: Vec<Uuid>,
     /// First day of the month.
     pub month: NaiveDate,
     pub currency: String,
@@ -197,6 +212,8 @@ pub struct SetBudgetMonth {
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct BudgetSuggestion {
+    /// The space whose accounts spent it.
+    pub space_id: Uuid,
     pub category_id: Uuid,
     /// Average monthly spending over the last 3 full months, rounded up to a major unit.
     pub amount_minor: i64,
@@ -261,16 +278,103 @@ async fn plans(db: &PgPool, space: Uuid) -> Result<HashMap<Uuid, Plan>> {
     Ok(plans)
 }
 
-/// The month's plan of `space` and the spending on that space's accounts. The caller checked
-/// that the viewer sees `space` ([`Viewer::view_space`]).
+/// Add the values that are there; `None` when none is.
+fn add(a: Option<i64>, b: Option<i64>) -> Option<i64> {
+    match (a, b) {
+        (None, None) => None,
+        (a, b) => Some(a.unwrap_or(0) + b.unwrap_or(0)),
+    }
+}
+
+/// The month of `spaces` added up: each space's plan (with its own rollover and one-month
+/// amounts) and the spending on its accounts. The caller checked that the viewer sees them
+/// ([`Viewer::view_spaces`]).
 pub async fn month(
+    db: &PgPool,
+    v: &Viewer,
+    spaces: &[Uuid],
+    month: NaiveDate,
+    today: NaiveDate,
+) -> Result<BudgetMonth> {
+    let mut all: Option<BudgetMonth> = None;
+    for space in spaces {
+        let one = month_of(db, v, *space, month, today).await?;
+        match all.as_mut() {
+            Some(sum) => sum.add(one),
+            None => all = Some(one),
+        }
+    }
+    all.ok_or_else(|| Error::not_found("space"))
+}
+
+impl BudgetMonth {
+    /// Add another space's budget of the same month.
+    fn add(&mut self, other: BudgetMonth) {
+        self.space_ids.extend(other.space_ids);
+        for l in other.lines {
+            match self
+                .lines
+                .iter_mut()
+                .find(|s| s.category_id == l.category_id)
+            {
+                Some(s) => s.add(l),
+                None => self.lines.push(l),
+            }
+        }
+        self.uncategorized_minor += other.uncategorized_minor;
+        self.uncategorized.extend(other.uncategorized);
+        self.uncategorized
+            .sort_by_key(|t| std::cmp::Reverse(t.booked_on));
+        self.uncategorized.truncate(UNCATEGORIZED_SHOWN);
+        self.income_minor += other.income_minor;
+        self.total();
+    }
+
+    /// Order the lines and count the totals over them.
+    fn total(&mut self) {
+        self.lines
+            .sort_by_key(|l| (l.available_minor.is_none(), -l.spent_minor));
+        self.planned_minor = self.lines.iter().filter_map(|l| l.available_minor).sum();
+        self.spent_planned_minor = self
+            .lines
+            .iter()
+            .filter(|l| l.available_minor.is_some())
+            .map(|l| l.spent_minor)
+            .sum();
+        self.spent_minor =
+            self.lines.iter().map(|l| l.spent_minor).sum::<i64>() + self.uncategorized_minor;
+    }
+}
+
+impl BudgetLine {
+    /// Add another space's line of the same category.
+    fn add(&mut self, other: BudgetLine) {
+        self.parts.extend(other.parts);
+        self.planned_minor = add(self.planned_minor, other.planned_minor);
+        self.monthly_minor = add(self.monthly_minor, other.monthly_minor);
+        self.override_minor = add(self.override_minor, other.override_minor);
+        self.items_minor += other.items_minor;
+        self.rollover |= other.rollover;
+        self.carried_minor += other.carried_minor;
+        self.available_minor = add(self.available_minor, other.available_minor);
+        self.spent_minor += other.spent_minor;
+        self.last_month_minor += other.last_month_minor;
+        self.projected_minor = add(self.projected_minor, other.projected_minor);
+    }
+}
+
+/// How many uncategorised payments a month lists.
+const UNCATEGORIZED_SHOWN: usize = 50;
+
+/// The month of one space.
+async fn month_of(
     db: &PgPool,
     v: &Viewer,
     space: Uuid,
     month: NaiveDate,
     today: NaiveDate,
 ) -> Result<BudgetMonth> {
-    let v = &v.narrow(space);
+    let v = &v.narrow(&[space]);
     let household_id = v.household_id;
     accounts::ensure_categories(db, household_id).await?;
     let start = month_start(month);
@@ -315,7 +419,7 @@ pub async fn month(
             categories.push(*c);
         }
     }
-    let mut lines: Vec<BudgetLine> = categories
+    let lines: Vec<BudgetLine> = categories
         .into_iter()
         .filter_map(|c| {
             let plan = plans.get(&c).cloned().unwrap_or_default();
@@ -333,8 +437,17 @@ pub async fn month(
             } else {
                 Some(spent_now * days_in_month as i64 / days_elapsed as i64)
             };
+            let part = BudgetPart {
+                space_id: space,
+                planned_minor: planned,
+                monthly_minor: plan.base,
+                override_minor: plan.overrides.get(&start).copied(),
+                rollover: plan.rollover_since.is_some(),
+                spent_minor: spent_now,
+            };
             Some(BudgetLine {
                 category_id: c,
+                parts: vec![part],
                 planned_minor: planned,
                 monthly_minor: plan.base,
                 override_minor: plan.overrides.get(&start).copied(),
@@ -351,7 +464,6 @@ pub async fn month(
             })
         })
         .collect();
-    lines.sort_by_key(|l| (l.available_minor.is_none(), -l.spent_minor));
 
     let (uncategorized, income): (i64, i64) = sqlx::query_as(&format!(
         "SELECT coalesce(-sum(amount_minor) FILTER (WHERE amount_minor < 0 AND t.category_id IS NULL), 0)::bigint,
@@ -371,12 +483,12 @@ pub async fn month(
     .await?;
     let to_sort = sqlx::query_as::<_, UncategorizedSpending>(&format!(
         "SELECT t.id, t.booked_on, coalesce(nullif(t.payee, ''), t.description) AS payee,
-                t.amount_minor, a.name AS account_name
+                t.amount_minor, a.name AS account_name, a.space_id
          FROM transactions t JOIN accounts a ON a.id = t.account_id
          WHERE t.household_id = $1 AND t.currency = $2 AND t.transfer_id IS NULL
            AND t.category_id IS NULL AND t.amount_minor < 0
            AND t.booked_on >= $3 AND t.booked_on < $4 AND t.{}
-         ORDER BY t.booked_on DESC, t.created_at DESC LIMIT 50",
+         ORDER BY t.booked_on DESC, t.created_at DESC LIMIT {UNCATEGORIZED_SHOWN}",
         accounts::visible_accounts(5)
     ))
     .bind(household_id)
@@ -387,27 +499,22 @@ pub async fn month(
     .fetch_all(db)
     .await?;
 
-    let planned: i64 = lines.iter().filter_map(|l| l.available_minor).sum();
-    let spent_planned: i64 = lines
-        .iter()
-        .filter(|l| l.available_minor.is_some())
-        .map(|l| l.spent_minor)
-        .sum();
-    let spent: i64 = lines.iter().map(|l| l.spent_minor).sum::<i64>() + uncategorized;
-    Ok(BudgetMonth {
-        space_id: space,
+    let mut month = BudgetMonth {
+        space_ids: vec![space],
         month: start,
         currency,
         lines,
-        planned_minor: planned,
-        spent_planned_minor: spent_planned,
-        spent_minor: spent,
+        planned_minor: 0,
+        spent_planned_minor: 0,
+        spent_minor: 0,
         uncategorized_minor: uncategorized,
         uncategorized: to_sort,
         income_minor: income,
         days_in_month,
         days_elapsed,
-    })
+    };
+    month.total();
+    Ok(month)
 }
 
 async fn expense_category(db: &PgPool, household_id: Uuid, category_id: Uuid) -> Result<()> {
@@ -603,12 +710,12 @@ fn starts(month: NaiveDate, spread: bool, today: NaiveDate) -> NaiveDate {
     if spread { now.min(due) } else { due }
 }
 
-/// The planned costs of `space` (the caller checked the viewer sees it).
-pub async fn list_items(db: &PgPool, space: Uuid) -> Result<Vec<BudgetItem>> {
+/// The planned costs of `spaces` (the caller checked the viewer sees them).
+pub async fn list_items(db: &PgPool, spaces: &[Uuid]) -> Result<Vec<BudgetItem>> {
     Ok(sqlx::query_as::<_, BudgetItem>(&format!(
-        "SELECT {ITEM_COLUMNS} FROM budget_items WHERE space_id = $1 ORDER BY month, name"
+        "SELECT {ITEM_COLUMNS} FROM budget_items WHERE space_id = ANY($1) ORDER BY month, name"
     ))
-    .bind(space)
+    .bind(spaces)
     .fetch_all(db)
     .await?)
 }
@@ -715,26 +822,27 @@ pub async fn delete_item(db: &PgPool, v: &Viewer, id: Uuid) -> Result<()> {
     Ok(())
 }
 
-/// From the spending on `space`'s accounts.
+/// From the spending on the accounts of `spaces`: one per space and category.
 pub async fn suggestions(
     db: &PgPool,
     v: &Viewer,
-    space: Uuid,
+    spaces: &[Uuid],
     today: NaiveDate,
 ) -> Result<Vec<BudgetSuggestion>> {
-    let v = &v.narrow(space);
+    let v = &v.narrow(spaces);
     let household_id = v.household_id;
     let currency = currency(db, household_id).await?;
     let unit = 10_i64.pow(money::currency_digits(&currency));
     let end = month_start(today);
     let start = end - Months::new(3);
     Ok(sqlx::query_as::<_, BudgetSuggestion>(&format!(
-        "SELECT t.category_id,
+        "SELECT a.space_id, t.category_id,
                 (ceil((-sum(t.amount_minor))::numeric / 3 / $5) * $5)::bigint AS amount_minor
          FROM transactions t JOIN categories c ON c.id = t.category_id AND c.kind = 'expense'
+              JOIN accounts a ON a.id = t.account_id
          WHERE t.household_id = $1 AND t.currency = $2 AND t.transfer_id IS NULL
            AND t.booked_on >= $3 AND t.booked_on < $4 AND t.{}
-         GROUP BY t.category_id HAVING sum(t.amount_minor) < 0
+         GROUP BY a.space_id, t.category_id HAVING sum(t.amount_minor) < 0
          ORDER BY amount_minor DESC",
         accounts::visible_accounts(6)
     ))
@@ -748,15 +856,15 @@ pub async fn suggestions(
     .await?)
 }
 
-/// Spending and income on `space`'s accounts.
+/// Spending and income on the accounts of `spaces`.
 pub async fn history(
     db: &PgPool,
     v: &Viewer,
-    space: Uuid,
+    spaces: &[Uuid],
     until: NaiveDate,
     months: u32,
 ) -> Result<Vec<MonthTotals>> {
-    let v = &v.narrow(space);
+    let v = &v.narrow(spaces);
     let household_id = v.household_id;
     let currency = currency(db, household_id).await?;
     let last = month_start(until);

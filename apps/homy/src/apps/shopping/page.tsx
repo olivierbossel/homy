@@ -191,7 +191,7 @@ export function ShoppingPage() {
                 )}
               >
                 {l.name}
-                <SpaceMark still name="never" spaceId={l.space_id} />
+                <SpaceMark still ring={l.id === current?.id} spaceId={l.space_id} />
                 {l.open_count > 0 && (
                   <span className="tabular-nums opacity-70">{l.open_count}</span>
                 )}
@@ -201,7 +201,15 @@ export function ShoppingPage() {
         </nav>
       )}
 
-      {!current ? (
+      {!current && lists.data ? (
+        // Lists may be in spaces that aren't selected.
+        <section className="panel grid justify-items-center gap-4 px-6 py-14 text-center">
+          <span className="tile size-12 [&_svg]:size-5" style={tileStyle("shopping")}>
+            <ShoppingBasket strokeWidth={1.75} />
+          </span>
+          <p className="max-w-md text-muted-foreground">{t("shopping.noLists")}</p>
+        </section>
+      ) : !current ? (
         <Skeleton className="h-64 rounded-3xl" />
       ) : (
         <>
@@ -212,7 +220,7 @@ export function ShoppingPage() {
               </span>
               <h2 className="min-w-0 truncate text-lg font-medium">{current.name}</h2>
               <SpaceMark
-                name="always"
+                name
                 spaceId={current.space_id}
                 item={{ kind: "shopping_list", id: current.id, name: current.name }}
               />

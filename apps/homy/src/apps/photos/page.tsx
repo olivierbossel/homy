@@ -46,6 +46,7 @@ import {
   usePhotoSupport,
   usePhotoTimeline,
   useRemoveFromAlbum,
+  useSelectedSpaces,
   useSpaceOf,
   useUploadPhoto,
   useVideoUrl,
@@ -88,9 +89,9 @@ import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { PageHeader, PlaceButton } from "@/components/page-bar";
-import { SpaceGlyph } from "@/components/space-look";
+import { SpaceDot } from "@/components/space-look";
 import {
-  HiddenSpacesNote,
+  isOnly,
   ShareDialog,
   SpaceMark,
   useAudience,
@@ -571,18 +572,15 @@ export function PhotosPage() {
           )
         }
         subtitle={
-          <>
-            {view === "photos" &&
-              !loading &&
-              (shown.total > 0 || children.length === 0 || searching) && (
-                <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-                  {searching
-                    ? t("photos.results", { count: shown.total })
-                    : t("photos.count", { count: shown.total })}
-                </p>
-              )}
-            <HiddenSpacesNote className="mt-1" />
-          </>
+          view === "photos" &&
+          !loading &&
+          (shown.total > 0 || children.length === 0 || searching) && (
+            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              {searching
+                ? t("photos.results", { count: shown.total })
+                : t("photos.count", { count: shown.total })}
+            </p>
+          )
         }
         place={
           view === "photos" && placeKey && !q && shown.total > 0 ? (
@@ -798,7 +796,7 @@ export function PhotosPage() {
                 <span className="contents">
                   <Chip active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
                     {a.name}
-                    <SpaceMark still quiet name="never" spaceId={a.space_id} />
+                    <SpaceMark still ring spaceId={a.space_id} />
                     {(a.photo_count > 0 || a.album_count === 0) && (
                       <span className="tabular-nums opacity-60">{a.photo_count}</span>
                     )}
@@ -1125,8 +1123,7 @@ function Chip({
 }
 
 /**
- * A square thumbnail. Mine is the normal space and shows nothing; another space shows its icon, and
- * its name on hover or focus.
+ * A square thumbnail with the dot of its space, and the space's name on hover or focus.
  */
 function Thumb({
   photo,
@@ -1147,7 +1144,9 @@ function Thumb({
     month: "long",
     year: "numeric",
   });
-  const { space, ownership } = useSpaceOf()(photo.space_id);
+  const { space } = useSpaceOf()(photo.space_id);
+  const shownSpaces = useSelectedSpaces();
+  const marked = !!space && !isOnly(shownSpaces, space);
   const nameOf = useSpaceName();
   const audience = useAudience();
   const label = [
@@ -1194,7 +1193,7 @@ function Thumb({
         <Skeleton className="size-full rounded-none" />
       )}
       {/* A light shade in the corner keeps the icons readable on a bright picture. */}
-      {((space && ownership !== "mine") || photo.awaiting_approval) && (
+      {(marked || photo.awaiting_approval) && (
         <span
           className="pointer-events-none absolute bottom-0 left-0 size-14 bg-radial-[at_0%_100%] from-black/45 to-transparent to-70%"
           aria-hidden
@@ -1210,11 +1209,10 @@ function Thumb({
           <span
             className={cn(
               "flex h-5 min-w-0 items-center gap-1 rounded-full px-1 transition group-hover:bg-black/60 group-hover:px-1.5 group-focus-visible:bg-black/60 group-focus-visible:px-1.5",
-              ownership === "mine" &&
-                "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+              !marked && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
             )}
           >
-            <SpaceGlyph space={space} />
+            <SpaceDot space={space} ring />
             <span className="hidden truncate text-[11px] font-medium group-hover:inline group-focus-visible:inline">
               {nameOf(space)}
             </span>
@@ -1386,7 +1384,7 @@ function Lightbox({
                 </p>
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-white/60">
                   <SpaceMark
-                    name="always"
+                    name
                     spaceId={photo.space_id}
                     item={
                       photo.awaiting_approval

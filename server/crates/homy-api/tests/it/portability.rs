@@ -369,9 +369,9 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
     let r = send(&app, "GET", "/api/invoices", Some(&home), None).await;
     assert_eq!(items(&r.json).len(), 1, "{:?}", r.json);
 
-    // Nothing reached the first household.
+    // Nothing reached the first household: Mom has her own list, and Léa's under its space.
     let r = send(&app, "GET", "/api/shopping/lists", Some(&mom), None).await;
-    assert_eq!(items(&r.json).len(), 2, "{:?}", r.json);
+    assert_eq!(items(&r.json).len(), 1, "{:?}", r.json);
 
     // Léa deletes the export; it is gone.
     let r = send(

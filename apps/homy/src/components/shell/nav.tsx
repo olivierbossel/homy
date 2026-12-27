@@ -27,7 +27,7 @@ import { useApps, useCoreModules, useModules } from "@/apps";
 import { CreateHouseholdDialog, JoinHouseholdDialog } from "@/components/household-dialogs";
 import { Logo } from "@/components/logo";
 import { reportProblem } from "@/components/report-problem";
-import { SpaceLens } from "@/components/spaces";
+import { SpaceSelector } from "@/components/spaces";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -84,7 +84,7 @@ export function NavPanel() {
         <Logo />
       </div>
       <HouseholdSwitcher />
-      <SpaceLens />
+      <SpaceSelector />
       <nav
         ref={navRef}
         className="relative mt-4 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto scroll-pb-6 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]"
@@ -139,60 +139,47 @@ function HouseholdSettingsLink() {
   );
 }
 
+/** Which household the app shows; nothing for a member of only one. */
 export function HouseholdSwitcher() {
   const me = useMe().data;
   const current = useCurrentHousehold();
   const switchTo = useSwitchHousehold();
   const { t } = useTranslation();
-  const [dialog, setDialog] = useState<"new" | "join" | null>(null);
   // A guest's role is member: say guest instead.
   const roleLabel = (h: { role: string; profile: string }) =>
     h.profile === "guest" ? t("members.guest") : t(`roles.${h.role}`);
-  if (!me || !current) return <div className="h-14" />;
+  if (!me || !current || me.households.length < 2) return null;
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger className={cn(navRow, navMarkRow, "w-full")}>
-          <span className="grid size-9 place-items-center rounded-lg bg-sidebar-accent text-xs font-semibold">
-            {initials(current.name)}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{current.name}</span>
-            <span className="block text-xs text-muted-foreground">{roleLabel(current)}</span>
-          </span>
-          <ChevronsUpDown className="size-4 text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
-          {me.households.map((h) => (
-            <DropdownMenuItem
-              key={h.id}
-              onSelect={() => h.id !== current.id && switchTo(h.id)}
-              className="py-2.5"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-xs font-semibold ring-1 ring-border">
-                {initials(h.name)}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{h.name}</span>
-                <span className="block text-xs text-muted-foreground">{roleLabel(h)}</span>
-              </span>
-              {h.id === current.id && <Check className="size-4" />}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
-          {me.can_create_households && (
-            <DropdownMenuItem onSelect={() => setDialog("new")}>
-              <Plus /> {t("households.new")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onSelect={() => setDialog("join")}>
-            <KeyRound /> {t("households.join")}
+    <DropdownMenu>
+      <DropdownMenuTrigger className={cn(navRow, navMarkRow, "w-full")}>
+        <span className="grid size-9 place-items-center rounded-lg bg-sidebar-accent text-xs font-semibold">
+          {initials(current.name)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{current.name}</span>
+          <span className="block text-xs text-muted-foreground">{roleLabel(current)}</span>
+        </span>
+        <ChevronsUpDown className="size-4 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+        {me.households.map((h) => (
+          <DropdownMenuItem
+            key={h.id}
+            onSelect={() => h.id !== current.id && switchTo(h.id)}
+            className="py-2.5"
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-xs font-semibold ring-1 ring-border">
+              {initials(h.name)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{h.name}</span>
+              <span className="block text-xs text-muted-foreground">{roleLabel(h)}</span>
+            </span>
+            {h.id === current.id && <Check className="size-4" />}
           </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {dialog === "new" && <CreateHouseholdDialog onClose={() => setDialog(null)} />}
-      {dialog === "join" && <JoinHouseholdDialog onClose={() => setDialog(null)} />}
-    </>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -202,69 +189,86 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   const fresh = useFreshIssues(!!me?.is_admin).data;
   const logout = useLogout();
   const { t } = useTranslation();
+  const [dialog, setDialog] = useState<"new" | "join" | null>(null);
   if (!me) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className={compact ? "rounded-full p-1 transition hover:bg-accent" : cn(navRow, navMarkRow)}
-        aria-label={me.user.name}
-      >
-        <Avatar className={"size-9"}>
-          <AvatarFallback className="bg-sidebar-accent text-xs text-foreground">
-            {initials(me.user.name)}
-          </AvatarFallback>
-        </Avatar>
-        {!compact && (
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{me.user.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
-          </span>
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        side={compact ? "bottom" : "top"}
-        className="w-80 max-w-[calc(100vw-2rem)]"
-      >
-        <DropdownMenuLabel className="flex items-center gap-3 py-2.5">
-          <Avatar className="size-11">
-            <AvatarFallback className="bg-secondary text-sm text-foreground">
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className={
+            compact ? "rounded-full p-1 transition hover:bg-accent" : cn(navRow, navMarkRow)
+          }
+          aria-label={me.user.name}
+        >
+          <Avatar className={"size-9"}>
+            <AvatarFallback className="bg-sidebar-accent text-xs text-foreground">
               {initials(me.user.name)}
             </AvatarFallback>
           </Avatar>
-          <span className="grid min-w-0">
-            <span className="truncate text-sm text-foreground">{me.user.name}</span>
-            <span className="truncate font-normal">{me.user.email}</span>
-          </span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/settings">
-            <Settings /> {t("nav.settings")}
-          </Link>
-        </DropdownMenuItem>
-        {me.is_admin && (
+          {!compact && (
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{me.user.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
+            </span>
+          )}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          side={compact ? "bottom" : "top"}
+          className="w-80 max-w-[calc(100vw-2rem)]"
+        >
+          <DropdownMenuLabel className="flex items-center gap-3 py-2.5">
+            <Avatar className="size-11">
+              <AvatarFallback className="bg-secondary text-sm text-foreground">
+                {initials(me.user.name)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="grid min-w-0">
+              <span className="truncate text-sm text-foreground">{me.user.name}</span>
+              <span className="truncate font-normal">{me.user.email}</span>
+            </span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
-            <Link to="/admin" search={fresh ? { tab: "logs" } : {}}>
-              <ServerCog /> {t("admin.entry")}
-              {!!fresh && (
-                <Badge variant="destructive" className="ml-auto">
-                  <span aria-hidden>{fresh}</span>
-                  <span className="sr-only">{t("logs.issues.fresh", { count: fresh })}</span>
-                </Badge>
-              )}
+            <Link to="/settings">
+              <Settings /> {t("nav.settings")}
             </Link>
           </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={() => reportProblem()}>
-          <MessageSquareWarning /> {t("report.title")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => logout.mutate()}>
-          <LogOut /> {t("auth.signOut")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {me.is_admin && (
+            <DropdownMenuItem asChild>
+              <Link to="/admin" search={fresh ? { tab: "logs" } : {}}>
+                <ServerCog /> {t("admin.entry")}
+                {!!fresh && (
+                  <Badge variant="destructive" className="ml-auto">
+                    <span aria-hidden>{fresh}</span>
+                    <span className="sr-only">{t("logs.issues.fresh", { count: fresh })}</span>
+                  </Badge>
+                )}
+              </Link>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          {me.can_create_households && (
+            <DropdownMenuItem onSelect={() => setDialog("new")}>
+              <Plus /> {t("households.new")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => setDialog("join")}>
+            <KeyRound /> {t("households.join")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => reportProblem()}>
+            <MessageSquareWarning /> {t("report.title")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => logout.mutate()}>
+            <LogOut /> {t("auth.signOut")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialog === "new" && <CreateHouseholdDialog onClose={() => setDialog(null)} />}
+      {dialog === "join" && <JoinHouseholdDialog onClose={() => setDialog(null)} />}
+    </>
   );
 }
 
@@ -388,7 +392,7 @@ export function Dock() {
           <div className="grid gap-5 overflow-y-auto px-6">
             <div>
               <HouseholdSwitcher />
-              <SpaceLens />
+              <SpaceSelector />
             </div>
             <div className="grid grid-cols-3 gap-3">
               {modules.map((m) => (

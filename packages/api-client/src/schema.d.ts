@@ -5436,14 +5436,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * The member's space lens: the spaces hidden from every list and the focus space of scoped
-         *     views. Nothing hidden and no focus until they change it.
-         */
+        /** The spaces the member selected, which every app shows: their own and Family until they change it. */
         get: operations["get_space_view"];
         /**
-         * Save the member's space lens for this household. Spaces they don't see are dropped, hiding
-         *     every space hides none, and a hidden focus is dropped.
+         * Save the spaces the member selected in this household. Spaces they don't see are dropped;
+         *     selecting none goes back to their own space and Family.
          */
         put: operations["set_space_view"];
         post?: never;
@@ -6702,6 +6699,7 @@ export interface components {
              */
             starts: string;
         };
+        /** @description A category over the spaces of the budget: each amount is the sum of theirs. */
         BudgetLine: {
             /**
              * Format: int64
@@ -6732,6 +6730,8 @@ export interface components {
              * @description A different amount set for this month only.
              */
             override_minor?: number | null;
+            /** @description What each space brings, for the spaces with something planned or spent. */
+            parts: components["schemas"]["BudgetPart"][];
             /**
              * Format: int64
              * @description Planned for the month: its monthly amount (or this month's) plus planned items. `null`
@@ -6744,7 +6744,7 @@ export interface components {
              *     month; `null` for a future one.
              */
             projected_minor?: number | null;
-            /** @description Rollover is on for the category. */
+            /** @description Rollover is on for the category, in one of the spaces at least. */
             rollover: boolean;
             /**
              * Format: int64
@@ -6774,11 +6774,8 @@ export interface components {
              * @description What can be spent in planned categories (planned plus carried).
              */
             planned_minor: number;
-            /**
-             * Format: uuid
-             * @description The space whose budget this is.
-             */
-            space_id: string;
+            /** @description The spaces whose budgets are added up. */
+            space_ids: string[];
             /**
              * Format: int64
              * @description All spending (planned, unplanned and uncategorised).
@@ -6794,6 +6791,20 @@ export interface components {
             /** Format: int64 */
             uncategorized_minor: number;
         };
+        /** @description What one space's budget brings to a line. */
+        BudgetPart: {
+            /** Format: int64 */
+            monthly_minor?: number | null;
+            /** Format: int64 */
+            override_minor?: number | null;
+            /** Format: int64 */
+            planned_minor?: number | null;
+            rollover: boolean;
+            /** Format: uuid */
+            space_id: string;
+            /** Format: int64 */
+            spent_minor: number;
+        };
         BudgetSuggestion: {
             /**
              * Format: int64
@@ -6802,6 +6813,11 @@ export interface components {
             amount_minor: number;
             /** Format: uuid */
             category_id: string;
+            /**
+             * Format: uuid
+             * @description The space whose accounts spent it.
+             */
+            space_id: string;
         };
         Calendar: {
             /**
@@ -11250,14 +11266,9 @@ export interface components {
              */
             user_id?: string | null;
         };
-        /**
-         * @description What a member shows of their spaces: the spaces hidden from every list and the focus space
-         *     of scoped views (`mine`, `family` or a space id; `null` for the default space).
-         */
+        /** @description The spaces a member selected: every app shows what is in them. */
         SpaceView: {
-            /** Format: uuid */
-            focus?: string | null;
-            hidden: string[];
+            selected: string[];
         };
         Staple: {
             /** Format: date-time */
@@ -11741,6 +11752,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             payee: string;
+            /** Format: uuid */
+            space_id: string;
         };
         UpdateAccount: {
             archived?: boolean | null;
@@ -13330,7 +13343,7 @@ export interface operations {
                 today?: string;
                 /** @description History length in months (default 6). */
                 months?: number;
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /** @description Whose budget: `mine`, `family` or a space id; the spaces the member selected, added up, when absent. */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -13358,7 +13371,7 @@ export interface operations {
                 today?: string;
                 /** @description History length in months (default 6). */
                 months?: number;
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /** @description Whose budget: `mine`, `family` or a space id; the spaces the member selected, added up, when absent. */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -13380,7 +13393,10 @@ export interface operations {
     list_budget_items: {
         parameters: {
             query?: {
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /**
+                 * @description Whose budget: `mine`, `family` or a space id; the spaces the member selected when
+                 *     absent, or the space their new items go to when changing one.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -13402,7 +13418,10 @@ export interface operations {
     add_budget_item: {
         parameters: {
             query?: {
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /**
+                 * @description Whose budget: `mine`, `family` or a space id; the spaces the member selected when
+                 *     absent, or the space their new items go to when changing one.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -13484,7 +13503,7 @@ export interface operations {
                 today?: string;
                 /** @description History length in months (default 6). */
                 months?: number;
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /** @description Whose budget: `mine`, `family` or a space id; the spaces the member selected, added up, when absent. */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -13506,7 +13525,10 @@ export interface operations {
     set_budget: {
         parameters: {
             query?: {
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /**
+                 * @description Whose budget: `mine`, `family` or a space id; the spaces the member selected when
+                 *     absent, or the space their new items go to when changing one.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -13538,7 +13560,10 @@ export interface operations {
     remove_budget: {
         parameters: {
             query?: {
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /**
+                 * @description Whose budget: `mine`, `family` or a space id; the spaces the member selected when
+                 *     absent, or the space their new items go to when changing one.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -13566,7 +13591,10 @@ export interface operations {
     set_budget_month: {
         parameters: {
             query?: {
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /**
+                 * @description Whose budget: `mine`, `family` or a space id; the spaces the member selected when
+                 *     absent, or the space their new items go to when changing one.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -13599,7 +13627,10 @@ export interface operations {
     clear_budget_month: {
         parameters: {
             query?: {
-                /** @description Whose budget: `mine`, `family` or a space id; the member's default space when absent. */
+                /**
+                 * @description Whose budget: `mine`, `family` or a space id; the spaces the member selected when
+                 *     absent, or the space their new items go to when changing one.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -20260,7 +20291,10 @@ export interface operations {
             query?: {
                 /** @description The client's local date (defaults to today in UTC). */
                 today?: string;
-                /** @description Only this space (`mine`, `family` or a space id); every space the member sees when absent. */
+                /**
+                 * @description Only this space (`mine`, `family` or a space id); the spaces the member selected when
+                 *     absent.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -20305,7 +20339,10 @@ export interface operations {
             query?: {
                 /** @description The client's local date (defaults to today in UTC). */
                 today?: string;
-                /** @description Only this space (`mine`, `family` or a space id); every space the member sees when absent. */
+                /**
+                 * @description Only this space (`mine`, `family` or a space id); the spaces the member selected when
+                 *     absent.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -20425,7 +20462,10 @@ export interface operations {
                 /** @description How many months to show, this one included (default 12). */
                 months?: number;
                 today?: string;
-                /** @description Whose net worth: `mine`, `family` or a space id; the member's default space when absent. */
+                /**
+                 * @description Whose net worth: `mine`, `family` or a space id; the spaces the member selected, added up,
+                 *     when absent.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;
@@ -20449,7 +20489,10 @@ export interface operations {
             query?: {
                 /** @description `YYYY-MM`; defaults to last month. */
                 month?: string;
-                /** @description Whose month: `mine`, `family` or a space id; the member's default space when absent. */
+                /**
+                 * @description Whose month: `mine`, `family` or a space id; the spaces the member selected, added up,
+                 *     when absent.
+                 */
                 space?: components["schemas"]["Space"];
             };
             header?: never;

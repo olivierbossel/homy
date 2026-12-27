@@ -37,16 +37,15 @@ async fn list_spaces(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Spac
     Ok(Json(spaces::list(&s.db, &a.viewer()).await?))
 }
 
-/// The member's space lens: the spaces hidden from every list and the focus space of scoped
-/// views. Nothing hidden and no focus until they change it.
+/// The spaces the member selected, which every app shows: their own and Family until they change it.
 #[utoipa::path(get, path = "/spaces/view", tag = "spaces",
     responses((status = 200, body = SpaceView)))]
 async fn get_space_view(a: Auth) -> Result<Json<SpaceView>> {
     Ok(Json(spaces::get_view(&a.viewer())))
 }
 
-/// Save the member's space lens for this household. Spaces they don't see are dropped, hiding
-/// every space hides none, and a hidden focus is dropped.
+/// Save the spaces the member selected in this household. Spaces they don't see are dropped;
+/// selecting none goes back to their own space and Family.
 #[utoipa::path(put, path = "/spaces/view", tag = "spaces", request_body = SpaceView,
     responses((status = 200, body = SpaceView)))]
 async fn set_space_view(

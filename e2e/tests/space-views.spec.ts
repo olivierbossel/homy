@@ -1,4 +1,12 @@
-import { addFiles, api, household, type Member, signedIn } from "./helpers";
+import {
+  addFiles,
+  api,
+  household,
+  type Member,
+  signedIn,
+  spaceSelector,
+  toggleSpace,
+} from "./helpers";
 import { expect, type Page, test } from "./test";
 
 function today() {
@@ -23,26 +31,69 @@ async function spend(member: Member, space: string, name: string, amount_minor: 
   expect(tx.status, JSON.stringify(tx.json)).toBe(201);
 }
 
-/** The space lens under the household switcher. */
-const lens = (page: Page) => page.getByRole("button", { name: /^Spaces:/ });
-/** The focus chip of a scoped view (a budget, net worth). */
-const focusChip = (page: Page) => page.getByRole("button", { name: /^Focus:/ });
+test("the selector names the selected spaces, and works with the keyboard alone", async ({
+  browser,
+}) => {
+  const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
+  const [dad] = members;
+  await api("POST", "/api/shopping/lists", mom.token, { name: "Presents", space: "mine" });
+  await api("POST", "/api/shopping/lists", mom.token, { name: "Groceries", space: "family" });
+  const parents = (
+    await api("POST", "/api/spaces", mom.token, {
+      name: "Parents",
+      members: [{ user_id: dad.id }],
+    })
+  ).json;
+  for (const name of ["Wine", "Cinema"])
+    await api("POST", "/api/shopping/lists", mom.token, { name, space: parents.id });
 
-/** Show or hide one space from the lens, then close it. */
-async function toggleSpace(page: Page, name: string) {
-  await lens(page).click();
-  await page.getByRole("menuitemcheckbox", { name }).click();
+  // Dad was added to Parents: Mine and Family are what he sees until he selects it.
+  const page = await signedIn(browser, dad);
+  await page.goto("/shopping");
+  const main = page.getByRole("main");
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine, Family");
+  await expect(spaceSelector(page)).toContainText("Mine");
+  await expect(spaceSelector(page)).toContainText("Family");
+  await expect(main.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await expect(main.getByText("Wine")).toHaveCount(0);
+
+  await spaceSelector(page).focus();
+  await page.keyboard.press("Enter");
+  const option = (name: RegExp) => page.getByRole("menuitemcheckbox", { name });
+  await expect(page.getByRole("menuitemcheckbox")).toHaveCount(3);
+  await expect(option(/^Mine/)).toBeFocused();
+  await expect(option(/^Parents/)).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("ArrowDown");
+  await expect(option(/^Family/)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(option(/^Parents/)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(option(/^Parents/)).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
-}
+  await expect(spaceSelector(page)).toBeFocused();
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine, Family, Parents");
+  await expect(spaceSelector(page)).toContainText("Parents");
+  const wine = main.getByRole("button", { name: /^Wine/ });
+  await expect(wine.locator("[data-space-dot]")).toBeVisible();
 
-/** Make `name` the focus space, from the chip of a scoped view or from the lens. */
-async function focusOn(page: Page, name: string, from = focusChip(page)) {
-  await from.click();
-  await page.getByRole("menuitem", { name: /^Focus/ }).click();
-  await page.getByRole("menuitemradio", { name }).click();
-}
+  // A selection without any list says so.
+  await toggleSpace(page, "Family");
+  await toggleSpace(page, "Parents");
+  await expect(main.getByText(/No shopping list in the spaces you show/)).toBeVisible();
+  await toggleSpace(page, "Parents");
 
-test("the parents keep a budget of their own, hidden from Léa", async ({ browser }) => {
+  // With one space left, nothing needs a dot, and that space can't be taken out.
+  await toggleSpace(page, "Mine");
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Parents");
+  await expect(wine.locator("[data-space-dot]")).toHaveCount(0);
+  await spaceSelector(page).click();
+  await expect(option(/^Parents/)).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Select all" }).click();
+  await expect(option(/^Mine/)).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitem", { name: "Select all" })).toHaveCount(0);
+});
+
+test("the budget adds up the selected spaces, and changes one at a time", async ({ browser }) => {
   const { owner: mom, members } = await household([
     { name: "Marc Keller" },
     { name: "Léa Keller" },
@@ -50,60 +101,75 @@ test("the parents keep a budget of their own, hidden from Léa", async ({ browse
   const [dad, lea] = members;
   await spend(mom, "family", "Joint", -300);
 
-  // Mom creates "Parents" from the budget's focus chip, Dad in it, and focuses on it.
+  // Mom creates "Parents" from the selector, Dad in it: it is selected at once.
   const page = await signedIn(browser, mom);
   await page.goto("/money/budget");
-  await expect(focusChip(page)).toHaveText(/Family/);
-  await focusChip(page).click();
+  await spaceSelector(page).click();
   await page.getByRole("menuitem", { name: "New space…" }).click();
   const dialog = page.getByRole("dialog", { name: "New space" });
   await dialog.getByLabel("Name").fill("Parents");
   await dialog.getByLabel("Marc Keller").check();
   await dialog.getByRole("button", { name: "New space" }).click();
   await expect(page.getByText("Space created")).toBeVisible();
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine, Family, Parents");
 
-  // Its account spends 5; Mom plans 400 for groceries in it.
+  // Its account spends 5; Mom plans 400 for groceries in it, then 100 in the Family's.
   const spaces = (await api("GET", "/api/spaces", mom.token)).json;
   const parents = spaces.find((s: { name?: string }) => s.name === "Parents");
   await spend(mom, parents.id, "Parents' account", -500);
   await page.reload();
-  await focusOn(page, "Parents");
-  await expect(focusChip(page)).toHaveText(/Parents/);
   await page.getByRole("button", { name: "Groceries", exact: true }).click();
   const plan = page.getByRole("dialog", { name: "Groceries" });
-  await plan.getByLabel("Monthly amount (CHF)").fill("400");
+  const amount = plan.getByLabel("Monthly amount (CHF)");
+  const budgetOf = plan.getByRole("combobox", { name: "Budget of" });
+  await expect(budgetOf).toHaveText("Mine");
+  await budgetOf.click();
+  await page.getByRole("option", { name: "Parents" }).click();
+  await amount.fill("400");
   await plan.getByRole("button", { name: "Save" }).click();
   await expect(plan).toBeHidden();
-  const row = page.getByRole("button", { name: /^Groceries/ });
-  await expect(row).toContainText("CHF 5.00 / CHF 400.00");
+  const row = page.getByRole("main").getByRole("button", { name: /^Groceries/ });
+  await expect(row).toContainText("CHF 8.00 / CHF 400.00");
+  await expect(row.locator("[data-space-dot]")).toHaveCount(2);
 
-  // The focus is the member's, on every page and device: the overview follows it too.
+  // It opens on the space that plans it; another space has its own amount.
+  await row.click();
+  await expect(budgetOf).toHaveText("Parents");
+  await expect(amount).toHaveValue("400.00");
+  await budgetOf.click();
+  await page.getByRole("option", { name: "Family" }).click();
+  await expect(amount).not.toHaveValue("400.00");
+  await amount.fill("100");
+  await plan.getByRole("button", { name: "Save" }).click();
+  await expect(plan).toBeHidden();
+  await expect(row).toContainText("CHF 8.00 / CHF 500.00");
+
+  // The selection is hers on every page and device; without Parents, only the Family's is left.
+  await toggleSpace(page, "Parents");
+  await expect(row).toContainText("CHF 3.00 / CHF 100.00");
   await page.goto("/money");
-  await expect(focusChip(page)).toHaveText(/Parents/);
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine, Family");
+  await expect(page.getByText("Parents' account")).toHaveCount(0);
 
-  // The Family budget is another one: only the Joint account, nothing planned.
-  await page.goto("/money/budget");
-  await focusOn(page, "Family");
-  await expect(page.getByText("CHF 3.00").first()).toBeVisible();
-  await expect(page.getByText("CHF 400.00")).toHaveCount(0);
-
-  // Dad sees the same Parents budget.
+  // Dad sees the same Parents budget once he selects it.
   const dadPage = await signedIn(browser, dad);
   await dadPage.goto("/money/budget");
-  await focusOn(dadPage, "Parents");
-  await expect(dadPage.getByRole("button", { name: /^Groceries/ })).toContainText(
-    "CHF 5.00 / CHF 400.00",
-  );
+  const dadRow = dadPage.getByRole("main").getByRole("button", { name: /^Groceries/ });
+  await expect(dadRow).toContainText("CHF 3.00 / CHF 100.00");
+  await toggleSpace(dadPage, "Parents");
+  await expect(dadRow).toContainText("CHF 8.00 / CHF 500.00");
 
   // Léa doesn't know it exists.
   const leaPage = await signedIn(browser, lea);
   await leaPage.goto("/money/budget");
-  await lens(leaPage).click();
+  await spaceSelector(leaPage).click();
   await expect(leaPage.getByRole("menuitemcheckbox", { name: "Family" })).toBeVisible();
   await expect(leaPage.getByRole("menuitemcheckbox", { name: "Parents" })).toHaveCount(0);
 });
 
-test("hiding a space takes it out of every app, and a reader only looks", async ({ browser }) => {
+test("taking a space out takes it out of every app, and a reader only looks", async ({
+  browser,
+}) => {
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const [dad] = members;
   const space = (
@@ -130,35 +196,36 @@ test("hiding a space takes it out of every app, and a reader only looks", async 
   await page.goto("/money/accounts");
   await expect(page.getByText("Joint").first()).toBeVisible();
   await expect(page.getByText("Parents' savings").first()).toBeVisible();
-  await expect(lens(page)).toHaveText(/All spaces/);
+  await expect(spaceSelector(page)).toHaveAccessibleName(/Parents/);
 
-  // Mom hides Parents in the sidebar: its account, its event and its Today card go.
+  // Mom unselects Parents in the sidebar: its account, its event and its Today card go.
   await toggleSpace(page, "Parents");
-  await expect(lens(page)).toHaveText(/2 spaces/);
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine, Family");
   await expect(page.getByText("Parents' savings")).toHaveCount(0);
   await expect(page.getByText("Joint").first()).toBeVisible();
-  await expect(page.getByText("1 space hidden")).toBeVisible();
   await page.goto("/calendar");
-  await expect(page.getByText("1 space hidden")).toBeVisible();
   await expect(page.getByText("Dinner for two")).toHaveCount(0);
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Calendar" }).first()).toBeVisible();
   await expect(page.getByText("Dinner for two")).toHaveCount(0);
 
-  // "Show all" brings everything back.
+  // "Select all" brings everything back.
   await page.goto("/calendar");
-  await page.getByRole("button", { name: "Show all spaces" }).click();
+  await spaceSelector(page).click();
+  await page.getByRole("menuitem", { name: "Select all" }).click();
+  await page.keyboard.press("Escape");
   await expect(page.getByText("Dinner for two").filter({ visible: true }).first()).toBeVisible();
-  await expect(lens(page)).toHaveText(/All spaces/);
 
   // Dad only reads Parents: its budget says so.
   const dadPage = await signedIn(browser, dad);
   await dadPage.goto("/money/budget");
-  await focusOn(dadPage, "Parents");
-  await expect(dadPage.getByText("You can only look at this space’s budget.")).toBeVisible();
+  await toggleSpace(dadPage, "Parents");
+  await toggleSpace(dadPage, "Mine");
+  await toggleSpace(dadPage, "Family");
+  await expect(dadPage.getByText("You can only look at the budget of these spaces.")).toBeVisible();
 });
 
-test("hiding Family hides its calendars, events, address books and contacts", async ({
+test("taking Family out hides its calendars, events, address books and contacts", async ({
   browser,
 }) => {
   const { owner: mom } = await household([{ name: "Marc Keller" }]);
@@ -212,7 +279,7 @@ test("hiding Family hides its calendars, events, address books and contacts", as
   await expect(calendarRow(page, "Family")).toBeVisible();
 });
 
-test("new items go to the focus space", async ({ browser }) => {
+test("new items stay mine whatever is selected", async ({ browser }) => {
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const [dad] = members;
   const space = (
@@ -224,19 +291,21 @@ test("new items go to the focus space", async ({ browser }) => {
 
   const page = await signedIn(browser, mom);
   await page.goto("/documents");
-  await focusOn(page, "Parents", lens(page));
+  await toggleSpace(page, "Family");
   await addFiles(page, {
     name: "notary.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("Notary appointment"),
   });
-  await expect(page.getByText("Added to Parents")).toBeVisible();
+  await expect(page.getByText("Added to Mine")).toBeVisible();
   const docs = (await api("GET", "/api/documents", mom.token)).json;
   const list = Array.isArray(docs) ? docs : docs.items;
-  expect(list.find((d: { title: string }) => d.title.startsWith("notary")).space_id).toBe(space.id);
+  expect(list.find((d: { title: string }) => d.title.startsWith("notary")).space_id).not.toBe(
+    space.id,
+  );
 });
 
-test("a child's lens lists only the spaces they see", async ({ browser }) => {
+test("a child's selector lists only the spaces they see", async ({ browser }) => {
   const { owner: mom, members } = await household([
     { name: "Marc Keller" },
     { name: "Léo Keller", child: true },
@@ -248,13 +317,13 @@ test("a child's lens lists only the spaces they see", async ({ browser }) => {
   });
   const page = await signedIn(browser, leo);
   await page.goto("/");
-  await lens(page).click();
+  await spaceSelector(page).click();
   await expect(page.getByRole("menuitemcheckbox", { name: "Family" })).toBeVisible();
   await expect(page.getByRole("menuitemcheckbox", { name: "Mine" })).toBeVisible();
   await expect(page.getByRole("menuitemcheckbox")).toHaveCount(2);
 });
 
-test("on a phone the lens is in the More sheet @mobile", async ({ browser }) => {
+test("on a phone the selector is in the More sheet @mobile", async ({ browser }) => {
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const [dad] = members;
   await api("POST", "/api/spaces", mom.token, {
@@ -265,11 +334,11 @@ test("on a phone the lens is in the More sheet @mobile", async ({ browser }) => 
   await page.goto("/");
   await page.getByRole("button", { name: "More" }).click();
   await toggleSpace(page, "Parents");
-  await expect(lens(page)).toHaveText(/2 spaces/);
+  await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine, Family");
   // Saved on the server (the menu shows the change before the save ends).
   await expect
-    .poll(async () => (await api("GET", "/api/spaces/view", mom.token)).json.hidden.length)
-    .toBe(1);
+    .poll(async () => (await api("GET", "/api/spaces/view", mom.token)).json.selected.length)
+    .toBe(2);
 });
 
 test("a space is created up front in Settings", async ({ browser }) => {
@@ -287,5 +356,5 @@ test("a space is created up front in Settings", async ({ browser }) => {
   await page.getByRole("option", { name: "Can only look" }).click();
   await dialog.getByRole("button", { name: "New space" }).click();
   await expect(page.getByText("Space created")).toBeVisible();
-  await expect(page.getByText("Parents")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Parents")).toBeVisible();
 });

@@ -23,13 +23,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import {
-  FocusChip,
-  SpaceMark,
-  SpacePicker,
-  useShareAction,
-  useSpaceFilter,
-} from "@/components/spaces";
+import { SpaceMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -87,7 +81,7 @@ export function GoalsPage() {
 function GoalsCard({ onEdit }: { onEdit: (g: Goal) => void }) {
   const { t } = useTranslation();
   const goals = useGoals();
-  const { shown, note } = useSpaceFilter(goals.data ?? [], "mb-4");
+  const shown = goals.data ?? [];
   return (
     <section className="panel flex flex-col p-(--panel-pad)" aria-labelledby="money-goals">
       <header className="mb-4 flex items-center gap-3">
@@ -101,7 +95,6 @@ function GoalsCard({ onEdit }: { onEdit: (g: Goal) => void }) {
           {t("planning.goals.title")}
         </h2>
       </header>
-      {note}
       {goals.isLoading ? (
         <Skeleton className="h-24 rounded-2xl" />
       ) : !shown.length ? (
@@ -370,7 +363,6 @@ function NetWorthCard() {
         <h2 id="money-net-worth" className="flex-1 font-medium">
           {t("planning.netWorth.title")}
         </h2>
-        <FocusChip className="h-(--control-sm) min-w-0" />
       </header>
       {nw.isLoading ? (
         <Skeleton className="h-40 rounded-2xl" />

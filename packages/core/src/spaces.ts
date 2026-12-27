@@ -1,6 +1,6 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { COLOR_NAMES, type Color } from "./colors";
 import { useMe } from "./hooks/households";
 import { keys } from "./hooks/keys";
@@ -64,15 +64,12 @@ function useChosenSpace(): Space | null {
 }
 
 /**
- * The space new items go to unless the member picks another: the lens's focus space when they
- * can add to it, else the space they chose in their preferences, else their own. Sharing is always
- * a choice: nothing defaults to Family.
+ * The space new items go to unless the member picks another: the one they chose in their
+ * preferences, else their own, whichever spaces they selected. Sharing is always a choice: nothing
+ * defaults to Family.
  */
 export function useDefaultSpace(): Space {
-  const preferred = useChosenSpace() ?? "mine";
-  const focus = useFocusSpace();
-  const canEdit = useCanEditSpace(focus ?? preferred);
-  return focus && canEdit ? focus : preferred;
+  return useChosenSpace() ?? "mine";
 }
 
 /** The spaces the member sees: Family, their own, their shared spaces, and supervised children's. */
@@ -261,15 +258,14 @@ export function useCreateSpace() {
   );
 }
 
-// ---------- The space lens ----------
+// ---------- The selected spaces ----------
 
-/** What the member shows of their spaces: the hidden ones and the focus space, by id. */
+/** The spaces the member selected, by id. */
 export type SpaceView = Schemas["SpaceView"];
 
 /**
- * The member's space lens in this household: the spaces hidden from every list, and the focus
- * space that scoped views read and new items go to. Saved on the server, so every device, the
- * assistant and the chat channels use the same one.
+ * The spaces the member selected in this household: every app shows what is in them. Saved on the
+ * server, so every device, the assistant and the chat channels use the same ones.
  */
 export function useSpaceView() {
   const api = useApi();
@@ -282,7 +278,7 @@ export function useSpaceView() {
   });
 }
 
-/** Save the lens. Every list may then show different items, so every query refetches. */
+/** Save the selection. Every list may then show different items, so every query refetches. */
 export function useSetSpaceView() {
   const api = useApi();
   const qc = useQueryClient();
@@ -290,7 +286,7 @@ export function useSetSpaceView() {
   return useMutation({
     mutationFn: async (view: SpaceView) =>
       unwrap(await api.PUT("/api/spaces/view", { body: view })),
-    // Show the change at once, and put the last saved lens back if the server refuses it.
+    // Show the change at once, and put the last saved selection back if the server refuses it.
     onMutate: async (view) => {
       await qc.cancelQueries({ queryKey: keys.spaceView(hid) });
       const previous = qc.getQueryData<SpaceView>(keys.spaceView(hid));
@@ -302,96 +298,75 @@ export function useSetSpaceView() {
   });
 }
 
-/**
- * What a lens shows of `spaces`: hidden ids of spaces the member no longer sees are ignored,
- * hiding every space shows them all, and a focus that is hidden or gone is dropped.
- */
-export function lensOf<S extends { id: string }>(
-  spaces: S[],
-  view: SpaceView,
-): { shown: S[]; hidden: string[]; focus: string | null } {
-  const hidden = view.hidden.filter((id) => spaces.some((s) => s.id === id));
-  const visible = spaces.filter((s) => !hidden.includes(s.id));
-  const shown = visible.length > 0 ? visible : spaces;
-  const focus = view.focus && shown.some((s) => s.id === view.focus) ? view.focus : null;
-  return { shown, hidden: visible.length > 0 ? hidden : [], focus };
+type SpaceRef = Pick<SpaceInfo, "id" | "kind" | "owner_user_id">;
+
+/** Spaces as a member reads them: their own, Family, the shared ones, then children's. */
+export function orderSpaces<S extends SpaceRef>(spaces: S[], me: string | undefined): S[] {
+  const rank = (s: S) =>
+    s.kind === "family" ? 1 : s.kind === "shared" ? 2 : s.owner_user_id === me ? 0 : 3;
+  return [...spaces].sort((a, b) => rank(a) - rank(b));
 }
 
 /**
- * The lens as a member sees it: the shown spaces (never none), whether some are hidden, and the
- * changes the selector makes. `unavailable` when the server can't keep a lens (an older server):
- * everything shows and nothing can be changed. `onError` hears about a change the server refused
- * (the lens is then back to what was saved).
+ * The spaces of `saved` the member still sees; their own and Family when none is left or nothing
+ * was saved.
  */
-export function useSpaceLens(onError?: (error: unknown) => void) {
-  const spaces = useSpaces().data ?? [];
+export function selectionOf<S extends SpaceRef>(
+  spaces: S[],
+  saved: readonly string[] | undefined,
+  me: string | undefined,
+): S[] {
+  const selected = spaces.filter((s) => saved?.includes(s.id));
+  if (selected.length > 0) return selected;
+  return spaces.filter(
+    (s) => s.kind === "family" || (s.kind === "personal" && s.owner_user_id === me),
+  );
+}
+
+/**
+ * The spaces the member sees and the ones they selected (never none), with the changes the
+ * selector makes. `unavailable` when the server can't keep a selection (an older server): it can't
+ * be changed. `onError` hears about a change the server refused (the selection is then back to
+ * what was saved).
+ */
+export function useSpaceSelection(onError?: (error: unknown) => void) {
+  const me = useMe().data?.user.id;
+  const spaces = orderSpaces(useSpaces().data ?? [], me);
   const saved = useSpaceView();
-  const view = saved.data ?? { hidden: [], focus: null };
   const save = useSetSpaceView();
-  const { shown, hidden, focus } = lensOf(spaces, view);
-  const write = (next: SpaceView) => save.mutate(next, { onError });
+  const selected = selectionOf(spaces, saved.data?.selected, me);
+  const write = (next: SpaceInfo[]) =>
+    save.mutate({ selected: next.map((s) => s.id) }, { onError });
   return {
     spaces,
-    shown,
-    hidden,
-    focus,
-    unavailable: saved.isError && !saved.data,
-    /** Show or hide one space; the last shown space stays shown. */
+    selected,
+    unavailable: saved.isError ? !saved.data : !!saved.data && !saved.data.selected,
+    /** Select a space or take it out; the last selected one stays. */
     toggle: (id: string) => {
-      const next = hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id];
-      if (next.length >= spaces.length) return;
-      write({ hidden: next, focus: focus && next.includes(focus) ? null : focus });
+      const next = selected.some((s) => s.id === id)
+        ? selected.filter((s) => s.id !== id)
+        : spaces.filter((s) => s.id === id || selected.includes(s));
+      if (next.length > 0) write(next);
     },
-    /** Make a space the focus (shown if it was hidden); `null` goes back to the default. */
-    setFocus: (id: string | null) =>
-      write({ hidden: id ? hidden.filter((h) => h !== id) : hidden, focus: id }),
-    showAll: () => write({ hidden: [], focus }),
+    selectAll: () => write(spaces),
     /** Show one space only, in every app. */
-    showOnly: (id: string) =>
-      write({
-        hidden: spaces.filter((s) => s.id !== id).map((s) => s.id),
-        focus: focus === id ? focus : null,
-      }),
+    showOnly: (id: string) => write(spaces.filter((s) => s.id === id)),
+    /** Back to Mine and Family. */
+    reset: () => write(selectionOf(spaces, undefined, me)),
   };
 }
 
-/** The ids of the spaces the lens shows. */
-export function useShownSpaceIds(): Set<string> {
-  const { shown } = useSpaceLens();
-  return new Set(shown.map((s) => s.id));
-}
-
-/** The lens's focus space as forms name it (`mine`, `family` or an id), when one is picked. */
-export function useFocusSpace(): Space | null {
-  const { focus } = useSpaceLens();
-  const word = useSpaceWord();
-  return focus ? word(focus) : null;
-}
-
-/**
- * The one space a scoped view shows (a budget, net worth, the month review): the lens's focus
- * space, else the space the member chose for new items, else Family (what a household looks at
- * together, unlike where new items go). Every scoped view reads it, and setting it changes
- * the focus of the lens.
- */
-export function useViewSpace(): [Space, (space: Space) => void] {
-  const preferred = useChosenSpace() ?? "family";
-  const focus = useFocusSpace();
-  const { spaces, setFocus } = useSpaceLens();
+/** The spaces the member selected, for what only reads them (every item of a list does). */
+export function useSelectedSpaces(): SpaceInfo[] {
   const me = useMe().data?.user.id;
-  const set = useCallback(
-    (next: Space) => {
-      const id =
-        next === "family"
-          ? spaces.find((s) => s.kind === "family")?.id
-          : next === "mine"
-            ? spaces.find((s) => s.kind === "personal" && s.owner_user_id === me)?.id
-            : next;
-      if (id) setFocus(id);
-    },
-    [spaces, me, setFocus],
-  );
-  return [focus ?? preferred, set];
+  const spaces = useSpaces().data;
+  const saved = useSpaceView().data?.selected;
+  return useMemo(() => selectionOf(orderSpaces(spaces ?? [], me), saved, me), [spaces, saved, me]);
+}
+
+/** The ids of the selected spaces. */
+export function useSelectedSpaceIds(): Set<string> {
+  return new Set(useSelectedSpaces().map((s) => s.id));
 }
 
 /** Whether the member may change things in `space` (`edit` role; their own and Family always). */

@@ -1,4 +1,4 @@
-import { api, household, signedIn } from "./helpers";
+import { api, household, signedIn, toggleSpace } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** The menu a right click opened. */
@@ -31,6 +31,10 @@ test("a gift list shared by Mom and Léa stays hidden from Dad", async ({ browse
   // Léa sees it and adds an idea; Dad doesn't know it exists.
   const leaPage = await signedIn(browser, lea);
   await leaPage.goto("/shopping");
+  // The space Mom made is there to select; until then its list stays out.
+  await expect(leaPage.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await expect(leaPage.getByText("Gifts for Dad")).toHaveCount(0);
+  await toggleSpace(leaPage, /^Léa & Nora/);
   await leaPage.getByRole("button", { name: /Gifts for Dad/ }).click();
   await expect(leaPage.getByRole("heading", { name: "Gifts for Dad" })).toBeVisible();
   await leaPage.getByRole("textbox", { name: "Add" }).fill("Watch");
@@ -65,7 +69,9 @@ test("a shared space is renamed and made read-only for one person", async ({ bro
   ]);
   const [, lea] = members;
   const space = (await api("POST", "/api/spaces/for", mom.token, { members: [lea.id] })).json;
-  await api("POST", "/api/shopping/lists", mom.token, { name: "Ideas", space: space.id });
+  const ideas = (
+    await api("POST", "/api/shopping/lists", mom.token, { name: "Ideas", space: space.id })
+  ).json;
 
   const momPage = await signedIn(browser, mom);
   await momPage.goto("/settings/spaces");
@@ -75,18 +81,16 @@ test("a shared space is renamed and made read-only for one person", async ({ bro
   await momPage.getByLabel("Name", { exact: true }).fill("Gift ideas");
   await momPage.getByRole("button", { name: "Save" }).click();
   await expect(momPage.getByText("Renamed")).toBeVisible();
-  await expect(momPage.getByText("Gift ideas")).toBeVisible();
+  await expect(momPage.getByRole("main").getByText("Gift ideas")).toBeVisible();
   await momPage.getByRole("combobox", { name: "Léa Keller" }).click();
   await momPage.getByRole("option", { name: "Can only look" }).click();
 
   const leaPage = await signedIn(browser, lea);
   await leaPage.goto("/settings/spaces");
-  await expect(leaPage.getByText("Gift ideas")).toBeVisible();
+  await expect(leaPage.getByRole("main").getByText("Gift ideas")).toBeVisible();
   await expect(leaPage.getByText(/You can only look at this space/)).toBeVisible();
   await expect
     .poll(async () => {
-      const lists = (await api("GET", "/api/shopping/lists", lea.token)).json;
-      const ideas = lists.find((l: { name: string }) => l.name === "Ideas");
       return (
         await api("POST", `/api/shopping/lists/${ideas.id}/items`, lea.token, { text: "pen" })
       ).status;
