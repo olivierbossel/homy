@@ -34,6 +34,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
+import { navRow } from "@/components/shell/nav-row";
 import { LookPicker, SPACE_GLYPHS, SpaceBadge, SpaceGlyph } from "@/components/space-look";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -243,12 +244,12 @@ export function SpaceLens() {
       trigger={
         <DropdownMenuTrigger
           aria-label={`${t("spaces.lens")}: ${summary}`}
-          className="mt-2 flex h-10 w-full items-center gap-2.5 rounded-full px-3.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className={cn(navRow, "mt-1 w-full")}
         >
           {shown.length === 1 ? (
-            <SpaceBadge space={shown[0]} className="size-4" />
+            <SpaceBadge space={shown[0]} className="size-[1.125rem]" />
           ) : (
-            <Layers className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+            <Layers className="size-[1.125rem] shrink-0" strokeWidth={1.75} aria-hidden />
           )}
           <span className="min-w-0 flex-1 truncate">{summary}</span>
           <ChevronsUpDown className="size-4 shrink-0" aria-hidden />

@@ -1,0 +1,4 @@
+- [x] 1. Bare sidebar with one row shape and a soft current page; same mark in the dock
+- [x] 2. Solid cards, calmer page, frosted style kept for floating bars
+- [x] 3. DESIGN.md: Content First Rule and updated tokens
+- [x] 4. e2e tests: look, contrast, keyboard, phone

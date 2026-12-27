@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertCircle, ListTodo, Pause } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { navRow } from "./nav-row";
 
 type State = "idle" | "busy" | "paused" | "failed";
 
@@ -97,13 +98,14 @@ export function JobsLink({ onClick }: { onClick?: () => void }) {
       aria-label={name}
       data-state={state}
       className={cn(
-        "mb-0.5 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm transition-colors",
+        navRow,
+        "mb-0.5",
         state === "failed"
-          ? "bg-destructive/10 text-destructive hover:bg-destructive/15"
-          : "text-muted-foreground hover:bg-accent hover:text-foreground data-[status=active]:bg-accent data-[status=active]:font-medium data-[status=active]:text-foreground",
+          ? "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
+          : "data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-foreground",
       )}
     >
-      <StateIcon state={state} percent={percent} className="size-4" />
+      <StateIcon state={state} percent={percent} className="size-[1.125rem]" />
       <span className="truncate tabular-nums">{text}</span>
       {failed > 0 && state !== "failed" && (
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-destructive tabular-nums">

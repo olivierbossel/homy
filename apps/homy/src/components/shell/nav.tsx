@@ -32,7 +32,9 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { type ModuleDef, tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
 import { useSendFiles } from "@/lib/send-files";
+import { cn } from "@/lib/utils";
 import { JobsLink, useJobsState } from "./jobs-indicator";
+import { navMarkRow, navRow } from "./nav-row";
 
 export function initials(name: string) {
   return name
@@ -46,9 +48,6 @@ export function initials(name: string) {
 const ITEM_H = 40;
 const ITEM_GAP = 2;
 
-const itemClass =
-  "relative z-10 flex h-10 shrink-0 items-center gap-3 rounded-full px-3.5 text-[0.9375rem] text-muted-foreground transition-colors duration-200 hover:text-foreground";
-
 /** Index in `modules` of the module matching the current path, or -1. */
 function useActiveModule(modules: ModuleDef[]) {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -60,14 +59,21 @@ export function NavPanel() {
   const modules = useModules();
   const active = useActiveModule(modules);
   const navRef = useRef<HTMLElement>(null);
-  // Keep the current module in view when the list is taller than the window.
+  // Keep the current module in view when the list is taller than the window, also when the rows
+  // around the list load and leave it less room.
   useEffect(() => {
-    if (active < 0) return;
-    navRef.current?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+    const nav = navRef.current;
+    if (!nav || active < 0) return;
+    const show = () =>
+      nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+    show();
+    const resized = new ResizeObserver(show);
+    resized.observe(nav);
+    return () => resized.disconnect();
   }, [active]);
   return (
-    <aside className="panel sticky top-4 hidden h-[calc(100dvh-2rem)] w-64 shrink-0 flex-col p-4 lg:flex">
-      <div className="px-2 pt-1 pb-5">
+    <aside className="sticky top-4 hidden h-[calc(100dvh-2rem)] w-64 shrink-0 flex-col py-2 pr-2 lg:flex">
+      <div className="px-3 pt-1 pb-5">
         <Logo />
       </div>
       <HouseholdSwitcher />
@@ -79,7 +85,7 @@ export function NavPanel() {
       >
         <span
           aria-hidden="true"
-          className="nav-pill absolute inset-x-0 top-0 h-10 rounded-full bg-primary"
+          className="nav-pill absolute inset-x-0 top-0 h-10 rounded-[0.75rem] bg-sidebar-accent"
           style={{
             transform: `translateY(${Math.max(active, 0) * (ITEM_H + ITEM_GAP)}px)`,
             opacity: active < 0 ? 0 : 1,
@@ -89,10 +95,13 @@ export function NavPanel() {
           <Link
             key={m.id}
             to={m.path}
-            className={itemClass}
+            className={cn(
+              navRow,
+              "relative z-10",
+              i === active && "font-medium text-foreground hover:bg-transparent",
+            )}
             data-active={i === active || undefined}
             aria-current={i === active ? "page" : undefined}
-            style={i === active ? { color: "var(--primary-foreground)" } : undefined}
           >
             <m.icon className="size-[1.125rem]" strokeWidth={1.75} />
             {t(`nav.${m.id}`)}
@@ -112,9 +121,12 @@ function HouseholdSettingsLink() {
   return (
     <Link
       to="/household"
-      className="mb-2 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[status=active]:bg-accent data-[status=active]:font-medium data-[status=active]:text-foreground"
+      className={cn(
+        navRow,
+        "mb-1 data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-foreground",
+      )}
     >
-      <House className="size-4 shrink-0" strokeWidth={1.75} />
+      <House className="size-[1.125rem] shrink-0" strokeWidth={1.75} />
       <span className="truncate">{t("nav.householdSettings")}</span>
     </Link>
   );
@@ -133,8 +145,8 @@ export function HouseholdSwitcher() {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex h-12 w-full items-center gap-3 rounded-2xl bg-secondary px-3 text-left text-sm ring-1 ring-border transition hover:bg-accent">
-          <span className="grid size-7 place-items-center rounded-lg bg-foreground text-xs font-semibold text-background">
+        <DropdownMenuTrigger className={cn(navRow, navMarkRow, "w-full")}>
+          <span className="grid size-7 place-items-center rounded-lg bg-sidebar-accent text-xs font-semibold">
             {initials(current.name)}
           </span>
           <span className="min-w-0 flex-1">
@@ -185,11 +197,13 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="flex items-center gap-3 rounded-full p-1.5 pr-3 text-left text-sm transition hover:bg-accent"
+        className={
+          compact ? "rounded-full p-1.5 transition hover:bg-accent" : cn(navRow, navMarkRow)
+        }
         aria-label={me.user.name}
       >
-        <Avatar className="size-8">
-          <AvatarFallback className="bg-primary text-xs text-primary-foreground">
+        <Avatar className={compact ? "size-8" : "size-7"}>
+          <AvatarFallback className="bg-sidebar-accent text-xs text-foreground">
             {initials(me.user.name)}
           </AvatarFallback>
         </Avatar>
@@ -280,7 +294,7 @@ export function Dock() {
   const activeInDock = docked.some((m) => m.id === modules[active]?.id);
   return (
     <nav
-      className="panel fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-full p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden"
+      className="panel-floating fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-full p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden"
       aria-label="Modules"
     >
       {docked.map((m, i) => (
@@ -291,7 +305,7 @@ export function Dock() {
             aria-label={t(`nav.${m.id}`)}
             className={dockItem}
             activeProps={{
-              className: "bg-primary text-primary-foreground",
+              className: "bg-sidebar-accent text-foreground",
               "aria-current": "page",
             }}
             activeOptions={{ exact: m.path === "/" }}
@@ -311,7 +325,7 @@ export function Dock() {
       </button>
       <Sheet open={more} onOpenChange={setMore}>
         <SheetTrigger
-          className={`${dockItem} ${active >= 0 && !activeInDock ? "bg-primary text-primary-foreground" : ""}`}
+          className={`${dockItem} ${active >= 0 && !activeInDock ? "bg-sidebar-accent text-foreground" : ""}`}
           aria-label={
             failedJobs > 0
               ? `${t("nav.more")} · ${t("jobs.failed", { count: failedJobs })}`

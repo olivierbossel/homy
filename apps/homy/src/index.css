@@ -58,7 +58,7 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Homy tokens: soft cool ground, frosted panels, ink selection, one warm accent. */
+/* Homy tokens: a calm cool ground, solid cards that carry the contrast, one warm accent. */
 :root {
   --radius: 1rem;
   /* Painted module tiles: soft two-tone washes, one per module. */
@@ -99,12 +99,18 @@
   --tile-money: radial-gradient(120% 120% at 20% 10%, oklch(0.94 0.06 130), oklch(0.82 0.11 155));
   --tile-ink: oklch(0.22 0.02 40);
   --ground: oklch(0.935 0.005 255);
-  --glow-warm: oklch(0.86 0.09 45 / 55%);
-  --glow-cool: oklch(0.85 0.06 290 / 45%);
-  --panel: oklch(1 0 0 / 68%);
-  --panel-strong: oklch(1 0 0 / 88%);
-  --panel-edge: oklch(1 0 0 / 85%);
-  --panel-shadow: 0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 14%);
+  --glow-warm: oklch(0.86 0.09 45 / 16%);
+  --glow-cool: oklch(0.85 0.06 290 / 14%);
+  /* Cards: content sits on these. */
+  --panel: oklch(1 0 0 / 96%);
+  --panel-strong: oklch(1 0 0 / 96%);
+  --panel-edge: oklch(0.2 0.01 260 / 9%);
+  --panel-shadow: 0 1px 2px oklch(0.3 0.02 260 / 5%);
+  /* Frosted bars that float over the content: the Ask bar and the dock. */
+  --floating: oklch(1 0 0 / 78%);
+  --floating-edge: oklch(0.2 0.01 260 / 12%);
+  --floating-shadow:
+    0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 18%);
   --brand: oklch(0.64 0.2 35);
   --brand-foreground: oklch(0.99 0 0);
   --brand-soft: oklch(0.64 0.2 35 / 12%);
@@ -127,7 +133,7 @@
   --popover-foreground: oklch(0.2 0.01 260);
   --primary: oklch(0.19 0.01 260);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(1 0 0 / 70%);
+  --secondary: oklch(0.2 0.01 260 / 6%);
   --secondary-foreground: oklch(0.2 0.01 260);
   --muted: oklch(0.92 0.005 255);
   --muted-foreground: oklch(0.48 0.012 260);
@@ -143,11 +149,12 @@
   --chart-3: oklch(0.6 0.12 155);
   --chart-4: oklch(0.72 0.15 70);
   --chart-5: oklch(0.55 0.12 300);
-  --sidebar: var(--panel);
+  /* The sidebar has no surface: it sits on the ground, its current page on a soft fill. */
+  --sidebar: transparent;
   --sidebar-foreground: oklch(0.2 0.01 260);
   --sidebar-primary: oklch(0.19 0.01 260);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.2 0.01 260 / 6%);
+  --sidebar-accent: oklch(0.2 0.01 260 / 8%);
   --sidebar-accent-foreground: oklch(0.2 0.01 260);
   --sidebar-border: oklch(0.2 0.01 260 / 8%);
   --sidebar-ring: oklch(0.64 0.2 35 / 60%);
@@ -155,12 +162,15 @@
 
 .dark {
   --ground: oklch(0.17 0.008 260);
-  --glow-warm: oklch(0.45 0.12 40 / 35%);
-  --glow-cool: oklch(0.4 0.08 280 / 30%);
-  --panel: oklch(0.24 0.008 260 / 62%);
-  --panel-strong: oklch(0.26 0.008 260 / 90%);
-  --panel-edge: oklch(1 0 0 / 8%);
-  --panel-shadow: 0 1px 1px oklch(0 0 0 / 30%), 0 16px 40px -16px oklch(0 0 0 / 60%);
+  --glow-warm: oklch(0.45 0.12 40 / 10%);
+  --glow-cool: oklch(0.4 0.08 280 / 9%);
+  --panel: oklch(0.222 0.009 260 / 96%);
+  --panel-strong: oklch(0.26 0.008 260 / 96%);
+  --panel-edge: oklch(1 0 0 / 11%);
+  --panel-shadow: 0 1px 2px oklch(0 0 0 / 30%);
+  --floating: oklch(0.24 0.008 260 / 62%);
+  --floating-edge: oklch(1 0 0 / 14%);
+  --floating-shadow: 0 1px 1px oklch(0 0 0 / 30%), 0 16px 40px -16px oklch(0 0 0 / 60%);
   --brand: oklch(0.68 0.19 38);
   --focus: oklch(0.68 0.19 38);
   --brand-soft: oklch(0.68 0.19 38 / 16%);
@@ -191,7 +201,7 @@
   --sidebar-foreground: oklch(0.96 0.003 260);
   --sidebar-primary: oklch(0.96 0.003 260);
   --sidebar-primary-foreground: oklch(0.19 0.01 260);
-  --sidebar-accent: oklch(1 0 0 / 7%);
+  --sidebar-accent: oklch(1 0 0 / 9%);
   --sidebar-accent-foreground: oklch(0.96 0.003 260);
   --sidebar-border: oklch(1 0 0 / 8%);
 }
@@ -224,11 +234,19 @@
 }
 
 @layer components {
-  /* Frosted floating panel: the base surface of every module. */
+  /* Card: the base surface of every module's content. */
   .panel {
     background: var(--panel);
     border: 1px solid var(--panel-edge);
     box-shadow: var(--panel-shadow);
+    border-radius: 1.5rem;
+    isolation: isolate;
+  }
+  /* Frosted bar that floats over the content (Ask bar, dock). */
+  .panel-floating {
+    background: var(--floating);
+    border: 1px solid var(--floating-edge);
+    box-shadow: var(--floating-shadow);
     border-radius: 1.5rem;
     backdrop-filter: blur(24px) saturate(1.4);
     -webkit-backdrop-filter: blur(24px) saturate(1.4);
@@ -250,13 +268,13 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .panel {
+  .panel-floating {
     background: var(--panel-strong);
     backdrop-filter: none;
   }
 }
 
-/* The one authored motion: the active nav pill glides to the selected module. */
+/* The one authored motion: the soft fill of the active nav item glides to the selected module. */
 @media (prefers-reduced-motion: no-preference) {
   .nav-pill {
     transition:
