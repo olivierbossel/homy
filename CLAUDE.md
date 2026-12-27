@@ -111,6 +111,10 @@ toolchains (Rust stable, Node, pnpm) and the Postgres/pgvector image.
   manifest; a page with its own shortcuts marks its root `data-page-shortcuts` and lists them on
   `?`. Each feature's e2e tests cover its main flow with the keyboard, and
   `e2e/tests/keyboard.spec.ts` lists every module page in its Tab walk.
+- Cursor: everything clickable shows the pointer cursor. A global rule in `apps/homy/src/index.css`
+  covers real buttons, links, form controls and ARIA roles, so use those and never set
+  `cursor-default` on something clickable (DESIGN.md → Every control). `e2e/tests/cursor.spec.ts`
+  lists every module page.
 - Context menus: every item a member acts on (a file, a photo, an album, a shopping item, a
   document, an invoice…) opens a context menu with its actions, by right click on desktop and long
   press on touch screens (shadcn `context-menu`). It repeats the item's main actions (open, rename,

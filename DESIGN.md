@@ -315,6 +315,10 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - Is a real `button`, `a` or form field, or a shadcn/Radix component. Never a `div` with `onClick`.
 - Is reached with Tab in reading order, opened with Enter or Space, and closed with Esc. Focus goes
   back to what opened it.
+- Shows the pointer cursor when it can be clicked: buttons, links, tabs, rows, menu items, options,
+  checkboxes and their labels. One global rule in `src/index.css` does it, so components need no
+  cursor of their own (only a label apart from its checkbox adds `cursor-pointer`). A disabled control keeps the normal cursor, a
+  text field the text cursor, and a handle to drag `cursor-grab`.
 - Has a name: visible text, or `aria-label` on an icon button.
 - Is visible when focused. A control that shows on hover also shows on `focus-visible` or
   `focus-within`.

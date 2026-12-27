@@ -1,0 +1,3 @@
+- [x] 1. Global cursor rule; remove the exceptions in Files and the token field
+- [x] 2. Guideline in DESIGN.md and CLAUDE.md
+- [x] 3. e2e test over every module page, menus and disabled controls

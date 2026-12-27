@@ -110,7 +110,7 @@ function Option({
         {...drag}
         {...extra}
         className={cn(
-          "cursor-default select-none outline-none",
+          "select-none outline-none",
           selected ? "bg-primary/12 text-foreground" : "hover:bg-accent/70",
           over && "bg-primary/15 ring-2 ring-primary/50 ring-inset",
           cutPaths.includes(item.path) && "opacity-50",

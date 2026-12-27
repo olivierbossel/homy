@@ -174,7 +174,7 @@ export function TokenInput({
               role="option"
               tabIndex={-1}
               aria-selected={x === current}
-              className="flex min-h-9 cursor-default items-center gap-3 rounded-md px-2 py-1.5 text-sm select-none aria-selected:bg-muted pointer-coarse:min-h-11"
+              className="flex min-h-9 items-center gap-3 rounded-md px-2 py-1.5 text-sm select-none aria-selected:bg-muted pointer-coarse:min-h-11"
               onMouseMove={() => setActive(i)}
               onClick={() => pick(x.name)}
             >

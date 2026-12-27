@@ -321,6 +321,49 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/*
+ * The pointer cursor on everything a member can click (DESIGN.md → Every control). Unlayered, so it
+ * beats the `cursor-default` of the shadcn menus. Left out: what is turned off, and handles to drag
+ * (`cursor-grab`). A label counts when a click on it ticks, switches or picks something.
+ */
+:is(
+  a[href],
+  button,
+  summary,
+  select,
+  input:is(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"],
+    [type="button"],
+    [type="submit"]
+  ),
+  label:has(
+    input:is([type="checkbox"], [type="radio"], [type="file"]):enabled,
+    :is([role="checkbox"], [role="switch"], [role="radio"]):enabled
+  ),
+  label:has(+ :is([role="checkbox"], [role="switch"], [role="radio"]):enabled),
+  :is([role="checkbox"], [role="switch"], [role="radio"]):enabled + label,
+  [role="button"],
+  [role="link"],
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"]
+):not(
+  :disabled,
+  [aria-disabled="true"],
+  [data-disabled]:not([data-disabled="false"]),
+  .cursor-grab
+) {
+  cursor: pointer;
+}
 /* The target of "Skip to content" and of focus after navigation: no outline on the whole page. */
 main:focus-visible,
 [data-focus-target]:focus-visible {

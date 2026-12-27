@@ -1310,7 +1310,7 @@ function DocumentSheet({
 
             {d.mime !== "text/plain" && (
               <details className="group rounded-2xl bg-secondary/60 p-4">
-                <summary className="cursor-pointer text-sm font-medium">{t("docs.text")}</summary>
+                <summary className="text-sm font-medium">{t("docs.text")}</summary>
                 <p className="mt-3 max-h-64 overflow-auto text-sm whitespace-pre-wrap text-muted-foreground">
                   {d.status === "pending" ? t("docs.reading") : d.content_text || t("docs.noText")}
                 </p>

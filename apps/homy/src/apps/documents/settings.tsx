@@ -232,7 +232,7 @@ function Rules({
   const { t } = useTranslation();
   return (
     <details className="group rounded-2xl bg-secondary/60 p-4" open={Object.keys(rules).length > 0}>
-      <summary className="cursor-pointer text-sm font-medium">{t("docSettings.rules")}</summary>
+      <summary className="text-sm font-medium">{t("docSettings.rules")}</summary>
       <p className="mt-2 text-sm text-muted-foreground">{t("docSettings.rulesHint")}</p>
       <div className="mt-4 grid gap-3">
         {documentKinds
