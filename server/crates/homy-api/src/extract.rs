@@ -1,7 +1,10 @@
 //! Request extractors.
 
 use crate::state::AppState;
-use axum::{extract::FromRequestParts, http::request::Parts};
+use axum::{
+    extract::{FromRequestParts, RawPathParams},
+    http::request::Parts,
+};
 use homy_core::{Error, apps::AppId, auth::AuthContext};
 use uuid::Uuid;
 
@@ -27,8 +30,10 @@ impl FromRequestParts<AppState> for Auth {
             bearer(parts).ok_or_else(|| Error::Unauthorized("missing bearer token".into()))?;
         let household = household_header(parts)?;
         let ctx = homy_core::auth::authenticate(&state.db, &token, household).await?;
+        note_item(parts, state).await;
         // Routes of an app carry its id: a turned-off app answers as if it did not exist.
         if let Some(app) = parts.extensions.get::<AppId>() {
+            homy_logs::set(|d| d.app = Some(app.as_str()));
             ctx.apps.require(*app)?;
         }
         if parts.extensions.get::<NoGuests>().is_some()
@@ -37,6 +42,16 @@ impl FromRequestParts<AppState> for Auth {
             return Err(Error::Forbidden("guests cannot use this".into()));
         }
         Ok(Auth(ctx))
+    }
+}
+
+/// What the request is about, for the logs: the last id in its path.
+async fn note_item(parts: &mut Parts, state: &AppState) {
+    let Ok(params) = RawPathParams::from_request_parts(parts, state).await else {
+        return;
+    };
+    if let Some(id) = params.iter().filter_map(|(_, v)| v.parse().ok()).last() {
+        homy_logs::set(|d| d.item_id = Some(id));
     }
 }
 

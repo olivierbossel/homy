@@ -112,7 +112,9 @@ async fn signup_and_household_creation_follow_the_settings(db: PgPool) {
         r.json,
         json!({
             "signup": "invite_only", "household_creation": "admins",
-            "external_storage": "owners", "storage_private_networks": true
+            "external_storage": "owners", "storage_private_networks": true,
+            "log_retention_days": 30, "log_max_mb": 1024,
+            "log_detail_until": null, "log_detail_household": null
         })
     );
     let r = send(&app, "GET", "/api/health", None, None).await;

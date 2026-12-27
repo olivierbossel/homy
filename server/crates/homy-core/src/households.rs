@@ -161,6 +161,8 @@ pub async fn delete(db: &PgPool, storage: &crate::storage::Stores, id: Uuid) -> 
     if r.rows_affected() == 0 {
         return Err(Error::not_found("household"));
     }
+    homy_logs::forget_household(db, id).await?;
+    homy_logs::set(|d| d.household_id = None);
     for key in keys {
         let (others,): (i64,) = sqlx::query_as(
             "SELECT count(*) FROM files WHERE storage_key = $1 AND location_id IS NULL",

@@ -268,7 +268,7 @@ pub(crate) fn zip_response(
 ) -> Response {
     let (writer, reader) = tokio::io::duplex(256 * 1024);
     let (db, storage) = (s.db.clone(), s.storage.clone());
-    tokio::spawn(async move {
+    homy_logs::spawn(async move {
         let mut zip = ZipFileWriter::with_tokio(writer);
         let mut missing = Vec::new();
         for (id, entry_name) in inside {

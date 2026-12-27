@@ -2496,6 +2496,7 @@ dependencies = [
  "homy-core",
  "homy-db",
  "homy-jobs",
+ "homy-logs",
  "homy-models",
  "homy-storage",
  "homy-tunnel",
@@ -2547,6 +2548,7 @@ dependencies = [
  "hmac 0.12.1",
  "homy-ai",
  "homy-jobs",
+ "homy-logs",
  "homy-models",
  "homy-storage",
  "image",
@@ -2601,11 +2603,26 @@ dependencies = [
  "async-trait",
  "chrono",
  "homy-db",
+ "homy-logs",
  "serde",
  "serde_json",
  "sqlx",
  "tokio",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "homy-logs"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "regex",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 

@@ -201,6 +201,7 @@ pub async fn mcp_post(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    homy_logs::set(|d| d.source = Some("agent"));
     if body.is_array() {
         return rpc_error(Value::Null, -32600, "batch requests are not supported");
     }

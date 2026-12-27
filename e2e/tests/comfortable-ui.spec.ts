@@ -32,6 +32,7 @@ const PAGES = [
   "/household/apps",
   "/household/spaces",
   "/household/ai",
+  "/household/logs",
 ];
 
 /** A household with something to show in its lists. */

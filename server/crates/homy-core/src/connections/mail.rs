@@ -177,8 +177,7 @@ pub(crate) async fn deliver(
         .authentication(mechanisms)
         .timeout(Some(Duration::from_secs(60)))
         .build();
-    transport
-        .send(msg)
+    homy_logs::outbound("smtp", "send mail", transport.send(msg))
         .await
         .map_err(|e| Error::Unavailable(format!("the mail server didn't take the message: {e}")))?;
     Ok(())

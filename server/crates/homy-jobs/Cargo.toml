@@ -11,6 +11,7 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+homy-logs.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 

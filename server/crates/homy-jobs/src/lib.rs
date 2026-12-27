@@ -6,6 +6,7 @@ pub use ctx::{JobCtx, blocking, current, killed};
 
 use async_trait::async_trait;
 use ctx::CURRENT;
+use homy_logs::{Ctx, Data, Entry, Level, Logs};
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
 use std::collections::HashMap;
@@ -36,9 +37,12 @@ pub struct Job {
     /// Items done in earlier turns of a job that runs in batches.
     pub progress_done: i64,
     pub progress_total: Option<i64>,
+    /// The action that queued it, and the member who did it.
+    pub trace_id: Option<Uuid>,
+    pub user_id: Option<Uuid>,
 }
 
-const JOB: &str = "id, household_id, kind, payload, attempts, max_attempts, claim_id, progress_done, progress_total";
+const JOB: &str = "id, household_id, kind, payload, attempts, max_attempts, claim_id, progress_done, progress_total, trace_id, user_id";
 
 #[derive(Debug, Clone)]
 pub struct NewJob {
@@ -90,10 +94,13 @@ pub async fn enqueue<'e, E>(db: E, job: NewJob) -> sqlx::Result<Option<Uuid>>
 where
     E: sqlx::PgExecutor<'e>,
 {
+    // The logs of the job go on those of the action that queued it.
+    let by = homy_logs::current().map(|c| c.data()).unwrap_or_default();
     let id: Option<(Uuid, String)> = sqlx::query_as(
         "WITH j AS (
-            INSERT INTO jobs (id, household_id, kind, payload, max_attempts, run_at)
-            SELECT $1, $2, $3, $4, $5, now() + make_interval(secs => $6)
+            INSERT INTO jobs (id, household_id, kind, payload, max_attempts, run_at, trace_id,
+                              user_id)
+            SELECT $1, $2, $3, $4, $5, now() + make_interval(secs => $6), $9, $10
             WHERE $8 OR NOT EXISTS (
                 SELECT 1 FROM job_kind_settings k
                 WHERE k.household_id = $2 AND k.kind = $3 AND k.disabled_at IS NOT NULL)
@@ -109,6 +116,8 @@ where
     .bind(job.delay.as_secs_f64())
     .bind(CHANNEL)
     .bind(job.requested)
+    .bind(by.trace_id)
+    .bind(by.user_id)
     .fetch_optional(db)
     .await?;
     Ok(id.map(|(id, _)| id))
@@ -420,6 +429,8 @@ pub struct Worker {
     lease: Duration,
     heartbeat: Duration,
     retry: Duration,
+    logs: Logs,
+    app_of: fn(&str) -> Option<&'static str>,
 }
 
 pub struct WorkerBuilder {
@@ -429,6 +440,8 @@ pub struct WorkerBuilder {
     lease: Duration,
     heartbeat: Duration,
     retry: Duration,
+    logs: Logs,
+    app_of: fn(&str) -> Option<&'static str>,
 }
 
 impl Worker {
@@ -440,6 +453,8 @@ impl Worker {
             lease: DEFAULT_LEASE,
             heartbeat: HEARTBEAT,
             retry: DEFAULT_RETRY,
+            logs: Logs::off(),
+            app_of: |_| None,
         }
     }
 
@@ -459,27 +474,64 @@ impl Worker {
 
     async fn next(&self) -> sqlx::Result<Option<Job>> {
         for job in cancel_stale(&self.db, self.lease).await? {
-            self.tell_stopped(&job).await;
+            homy_logs::scope(self.action(&job), self.tell_stopped(&job)).await;
         }
         claim(&self.db, self.lease).await
     }
 
     async fn tell_stopped(&self, job: &Job) {
-        tracing::info!(job = %job.id, kind = %job.kind, "job stopped");
+        Entry::new(
+            Level::Info,
+            "job.stopped",
+            format!("{} was stopped", job.kind),
+        )
+        .record();
         if let Some(hook) = &self.stopped {
             hook.stopped(job).await;
         }
     }
 
+    /// Whose work the job is, for the logs.
+    fn action(&self, job: &Job) -> Ctx {
+        // What it works on: the first id in its payload.
+        let item = job.payload.as_object().and_then(|o| {
+            o.iter()
+                .filter(|(k, _)| k.ends_with("_id"))
+                .find_map(|(_, v)| v.as_str()?.parse().ok())
+        });
+        Ctx::new(
+            &self.logs,
+            Data {
+                trace_id: job.trace_id,
+                source: Some("job"),
+                household_id: job.household_id,
+                user_id: job.user_id,
+                app: (self.app_of)(&job.kind),
+                route: Some(job.kind.clone()),
+                job_id: Some(job.id),
+                item_id: item,
+                ..Data::default()
+            },
+        )
+    }
+
     async fn execute(&self, job: Job) -> sqlx::Result<()> {
+        homy_logs::scope(self.action(&job), self.execute_job(job)).await
+    }
+
+    async fn execute_job(&self, job: Job) -> sqlx::Result<()> {
         let ctx = JobCtx::of(&job);
+        let began = Instant::now();
+        Entry::new(Level::Info, "job.started", &job.kind)
+            .with("attempt", job.attempts)
+            .record();
         let mut worked = Instant::now();
         let result = match self.handlers.get(&job.kind).cloned() {
             None => Err(format!("no handler for job kind {}", job.kind)),
             Some(handler) => {
                 let (j, c) = (job.clone(), ctx.clone());
                 // Its own task, so that a job that keeps a thread busy still gets its heartbeats.
-                let mut task = AbortOnDrop(tokio::spawn(
+                let mut task = AbortOnDrop(homy_logs::spawn(
                     CURRENT.scope(c, async move { handler.run(&j).await }),
                 ));
                 let mut tick = tokio::time::interval(self.heartbeat);
@@ -523,12 +575,36 @@ impl Worker {
         let end = match &result {
             Ok(Outcome::Done) => End::Done,
             Ok(Outcome::Again(payload)) => End::Again(payload),
-            Err(e) => {
-                tracing::warn!(job = %job.id, kind = %job.kind, attempt = job.attempts, "job failed: {e}");
-                End::Failed(e, self.retry)
-            }
+            Err(e) => End::Failed(e, self.retry),
         };
         let status = finish(&self.db, &job, &ctx, worked.elapsed(), end).await?;
+        let entry = match (&result, status.as_deref()) {
+            (_, Some("cancelled")) => None,
+            // Its last attempt.
+            (Err(e), Some("failed")) => Some(
+                Entry::new(
+                    Level::Error,
+                    "job.failed",
+                    format!("{} failed: {e}", job.kind),
+                )
+                .code("job_failed"),
+            ),
+            (Err(e), _) => Some(
+                Entry::new(
+                    Level::Warn,
+                    "job.retry",
+                    format!("{} failed, trying again: {e}", job.kind),
+                )
+                .code("job_retry"),
+            ),
+            (Ok(_), _) => Some(Entry::new(Level::Info, "job.done", &job.kind)),
+        };
+        if let Some(e) = entry {
+            e.took(began.elapsed())
+                .with("attempt", job.attempts)
+                .with("max_attempts", job.max_attempts)
+                .record();
+        }
         if status.as_deref() == Some("cancelled") {
             self.tell_stopped(&job).await;
         }
@@ -595,6 +671,13 @@ impl Worker {
 }
 
 impl WorkerBuilder {
+    /// Keep what jobs do in `logs`; `app_of` names the app a kind of job belongs to.
+    pub fn logs(mut self, logs: Logs, app_of: fn(&str) -> Option<&'static str>) -> Self {
+        self.logs = logs;
+        self.app_of = app_of;
+        self
+    }
+
     pub fn handler(mut self, kind: impl Into<String>, handler: impl Handler + 'static) -> Self {
         self.handlers.insert(kind.into(), Arc::new(handler));
         self
@@ -631,6 +714,8 @@ impl WorkerBuilder {
             lease: self.lease,
             heartbeat: self.heartbeat,
             retry: self.retry,
+            logs: self.logs,
+            app_of: self.app_of,
         }
     }
 }

@@ -90,9 +90,10 @@ pub fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> T + Send + 'static,
 ) -> tokio::task::JoinHandle<T> {
     let ctx = current();
+    let action = homy_logs::current();
     tokio::task::spawn_blocking(move || {
         KILL.with(|k| *k.borrow_mut() = Some(ctx));
-        let out = f();
+        let out = homy_logs::blocking_scope(action, f);
         KILL.with(|k| *k.borrow_mut() = None);
         out
     })

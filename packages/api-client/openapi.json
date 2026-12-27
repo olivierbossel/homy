@@ -8490,6 +8490,215 @@
         }
       }
     },
+    "/api/instance/logs": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "What happened on the installation, newest first.",
+        "operationId": "instance_logs",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "From this time on.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Before this time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "At least this serious: `debug`, `info`, `warn` or `error`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "household",
+            "in": "query",
+            "description": "Installation admins only.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "`server`, `job`, `app` or `agent`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "description": "The name of what happened (`job.failed`), or the start of it (`job.`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "route",
+            "in": "query",
+            "description": "Part of a route or a kind of job.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "trace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Words of the message or the details.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next` of the page before.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/logs/traces/{id}": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Everything one action caused, in order.",
+        "operationId": "instance_log_trace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogEntry"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/instance/models": {
       "get": {
         "tags": [
@@ -9112,6 +9321,215 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/logs": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "What happened in the household, newest first. Its owner only; what happens in spaces they\ndon't see is left out.",
+        "operationId": "household_logs",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "From this time on.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Before this time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "description": "At least this serious: `debug`, `info`, `warn` or `error`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "household",
+            "in": "query",
+            "description": "Installation admins only.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "space",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "`server`, `job`, `app` or `agent`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "description": "The name of what happened (`job.failed`), or the start of it (`job.`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "route",
+            "in": "query",
+            "description": "Part of a route or a kind of job.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "trace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Words of the message or the details.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next` of the page before.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/logs/traces/{id}": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Everything one action caused, in order.",
+        "operationId": "household_log_trace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogEntry"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
           }
         }
       }
@@ -21204,7 +21622,8 @@
           "version",
           "schema_version",
           "latest_schema_version",
-          "database"
+          "database",
+          "log_bytes"
         ],
         "properties": {
           "database": {
@@ -21226,6 +21645,19 @@
             "format": "int64",
             "description": "Highest migration this server knows."
           },
+          "log_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Disk space the logs take."
+          },
+          "logs_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The oldest log entry kept."
+          },
           "schema_version": {
             "type": "integer",
             "format": "int64",
@@ -21242,7 +21674,9 @@
           "signup",
           "household_creation",
           "external_storage",
-          "storage_private_networks"
+          "storage_private_networks",
+          "log_retention_days",
+          "log_max_mb"
         ],
         "properties": {
           "external_storage": {
@@ -21251,6 +21685,32 @@
           },
           "household_creation": {
             "$ref": "#/components/schemas/HouseholdCreation"
+          },
+          "log_detail_household": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The only household recorded in full detail; `null` for all."
+          },
+          "log_detail_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Everything is recorded until then, ordinary reads included."
+          },
+          "log_max_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The disk space logs may take: past it the oldest days are forgotten first."
+          },
+          "log_retention_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long logs are kept, in days (1 to 365)."
           },
           "signup": {
             "$ref": "#/components/schemas/Signup"
@@ -22426,6 +22886,173 @@
           "ok",
           "unreachable"
         ]
+      },
+      "LogEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "level",
+          "source",
+          "event",
+          "version",
+          "details",
+          "limited"
+        ],
+        "properties": {
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "object"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "event": {
+            "type": "string",
+            "description": "A stable name for what happened (`job.failed`)."
+          },
+          "household_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "household_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "level": {
+            "type": "string"
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "Another member's: only what happened technically is shown."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` when `limited`."
+          },
+          "route": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The method and route of a request, or the kind of a job."
+          },
+          "source": {
+            "type": "string",
+            "description": "`server`, `job`, `app` or `agent`."
+          },
+          "space_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "space_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`family`, `personal` or `shared`."
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "trace_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "user_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "LogPage": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "description": "Newest first."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass it as `cursor` for older entries."
+          }
+        }
       },
       "LoginInput": {
         "type": "object",
@@ -30486,6 +31113,36 @@
                 "$ref": "#/components/schemas/HouseholdCreation"
               }
             ]
+          },
+          "log_detail_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Record everything for this many hours (24 at most); 0 stops it."
+          },
+          "log_detail_household": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "With `log_detail_hours`: only this household."
+          },
+          "log_max_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "log_retention_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "signup": {
             "oneOf": [

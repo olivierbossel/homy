@@ -15,6 +15,7 @@ use crate::storage::Stores;
 use crate::{money, new_id};
 use bytes::Bytes;
 use chrono::{DateTime, Duration, Utc};
+use homy_logs::{Entry, Level};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
@@ -373,6 +374,30 @@ pub async fn send_text(
     to: &str,
     text: &str,
 ) -> Result<()> {
+    homy_logs::outbound(
+        channel_name(channel),
+        "send message",
+        deliver(db, apis, household_id, channel, to, text),
+    )
+    .await
+}
+
+fn channel_name(channel: &str) -> &'static str {
+    match channel {
+        TELEGRAM => TELEGRAM,
+        WHATSAPP => WHATSAPP,
+        _ => "chat",
+    }
+}
+
+async fn deliver(
+    db: &PgPool,
+    apis: &Apis,
+    household_id: Uuid,
+    channel: &str,
+    to: &str,
+    text: &str,
+) -> Result<()> {
     let s = settings(db, household_id).await?;
     match channel {
         TELEGRAM => match &s.telegram_token {
@@ -696,6 +721,30 @@ fn confirmation(text: &str) -> Option<bool> {
 
 /// Handle one message from a chat of `ctx.household_id`.
 pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
+    let channel = msg.channel;
+    homy_logs::subtrace(|d| d.household_id = Some(ctx.household_id), async {
+        let started = std::time::Instant::now();
+        let r = answer(ctx, msg).await;
+        let e = match &r {
+            Ok(_) => Entry::new(
+                Level::Info,
+                "chat.message",
+                format!("{channel} message handled"),
+            ),
+            Err(e) => Entry::new(
+                Level::Error,
+                "chat.failed",
+                format!("{channel} message not handled: {e}"),
+            )
+            .code(e.code()),
+        };
+        e.took(started.elapsed()).with("channel", channel).record();
+        r
+    })
+    .await
+}
+
+async fn answer(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
     let db = &ctx.db;
     let link = sqlx::query_as::<_, Link>(
         "UPDATE channel_links SET last_seen_at = now(),
@@ -774,7 +823,7 @@ pub async fn handle(ctx: &ChannelCtx, msg: Inbound) -> Result<Outcome> {
             } else {
                 format!("“{words}”")
             };
-            let mut outcome = Box::pin(handle(
+            let mut outcome = Box::pin(answer(
                 ctx,
                 Inbound {
                     content: Content::Text(words),

@@ -199,7 +199,7 @@ pub async fn whatsapp_event(
     let Ok(event) = serde_json::from_slice(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    tokio::spawn(whatsapp::process(c, wa, event, Duration::from_secs(45)));
+    homy_logs::spawn(whatsapp::process(c, wa, event, Duration::from_secs(45)));
     StatusCode::OK.into_response()
 }
 
@@ -221,7 +221,7 @@ pub async fn whatsapp_bridge_event(
     let Ok(msg) = serde_json::from_slice(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    tokio::spawn(bridge::process(c, b, msg, Duration::from_secs(45)));
+    homy_logs::spawn(bridge::process(c, b, msg, Duration::from_secs(45)));
     StatusCode::OK.into_response()
 }
 
@@ -247,7 +247,9 @@ pub fn supervise(state: AppState) -> tokio::task::JoinHandle<()> {
             });
             for (hid, token) in bots {
                 running.entry(hid).or_insert_with(|| {
-                    let task = tokio::spawn(telegram::run(ctx(&state, hid), token.clone()));
+                    let run = telegram::run(ctx(&state, hid), token.clone());
+                    let logs = state.logs.clone();
+                    let task = tokio::spawn(async move { homy_logs::new_trace(&logs, run).await });
                     (token, task)
                 });
             }

@@ -53,6 +53,7 @@ jobs:
       - run: cargo build --release --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web${{ runner.os == 'Linux' && ',bundled-onnx' || '' }}
         env:
           HOMY_ONNXRUNTIME_LIB: ${{ github.workspace }}/libonnxruntime.so
+          HOMY_COMMIT: ${{ github.sha }}
           HOMY_PG_ARCHIVE: ${{ github.workspace }}/pg-runtime.tar.gz
       - run: scripts/smoke-binary.sh server/target/release/homy-server
       - name: pack

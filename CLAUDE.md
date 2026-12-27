@@ -76,6 +76,17 @@ toolchains (Rust stable, Node, pnpm) and the Postgres/pgvector image.
 - Work in a worktree: lockfiles (`pnpm-lock.yaml`, `Cargo.lock`) are shared files, so announce
   the update to the other sessions and merge it quickly to keep their rebases small.
 
+## Logs
+What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents to debug with.
+- `tracing::warn!`/`error!` in Homy's code are kept by themselves. For something worth searching for,
+  use `homy_logs::Entry::new(level, "area.event", message)…record()` with a stable dotted event name.
+- Never log household content: titles, file names, amounts, mail text, what a member typed, tool input.
+  Ids, codes, counts and durations only.
+- Wrap calls to services outside Homy in `homy_logs::outbound("service", "operation", call)`.
+- Use `homy_logs::spawn` instead of `tokio::spawn` for work that belongs to a request or a job, and
+  `homy_logs::new_trace` for each turn of a scheduler, so that the trace follows.
+- Item code that finds an item's space by itself sets it: `homy_logs::set(|d| d.space_id = Some(id))`.
+
 ## Workflow
 - **One worktree per agent session.** Each session works in its own worktree
   (`.claude/worktrees/<name>`, on its own branch made from `main`) and commits there. No session

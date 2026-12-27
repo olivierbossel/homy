@@ -41,6 +41,10 @@ pub struct InstanceAbout {
     /// `built-in` or `external`.
     pub database: String,
     pub last_update_backup: Option<UpdateBackup>,
+    /// Disk space the logs take.
+    pub log_bytes: i64,
+    /// The oldest log entry kept.
+    pub logs_since: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, serde::Serialize, ToSchema)]
@@ -63,12 +67,15 @@ async fn instance_about(State(s): State<AppState>, _a: AdminAuth) -> Result<Json
                 size_bytes: meta.len(),
             })
         });
+    let (log_bytes, logs_since) = homy_core::logs::usage(&s.db).await?;
     Ok(Json(InstanceAbout {
         version: env!("CARGO_PKG_VERSION").into(),
         schema_version,
         latest_schema_version: homy_db::update::latest(&homy_db::MIGRATOR),
         database: s.config.database_mode.as_str().into(),
         last_update_backup,
+        log_bytes,
+        logs_since,
     }))
 }
 
@@ -90,9 +97,19 @@ async fn update_instance_settings(
     _a: AdminAuth,
     Json(input): Json<UpdateInstanceSettings>,
 ) -> Result<Json<InstanceSettings>> {
-    Ok(Json(
-        instance::update(&s.db, input, s.config.allow_signup).await?,
-    ))
+    let done = instance::update(&s.db, input, s.config.allow_signup).await?;
+    s.logs.apply(homy_logs::settings(&s.db).await?);
+    homy_logs::Entry::new(
+        homy_logs::Level::Info,
+        "settings.changed",
+        "the installation's settings changed",
+    )
+    .with(
+        "settings",
+        serde_json::to_value(&done).map_err(homy_core::Error::internal)?,
+    )
+    .record();
+    Ok(Json(done))
 }
 
 /// Every household, with its owner and size.

@@ -29,6 +29,7 @@ impl OnStopped for Stopped {
 pub fn worker(state: &AppState) -> Worker {
     let s = state.clone();
     Worker::builder(state.db.clone())
+        .logs(state.logs.clone(), homy_core::activity::app_of)
         .retry(state.config.job_retry)
         .on_stopped(Stopped(state.clone()))
         .handler(documents::INDEX_JOB, move |job: Job| {

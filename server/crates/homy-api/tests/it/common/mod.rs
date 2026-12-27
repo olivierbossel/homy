@@ -81,7 +81,25 @@ pub fn state(db: PgPool, mut config: Config) -> AppState {
         storage,
         models: Arc::new(models),
         remote,
+        logs: homy_logs::Logs::off(),
     }
+}
+
+/// App plus its state, keeping logs like a real server. Call `state.logs.flush()` before
+/// reading them.
+pub fn test_app_with_logs(db: PgPool, extra: &[(&str, &str)]) -> (Router, AppState) {
+    static CAPTURE: std::sync::Once = std::sync::Once::new();
+    CAPTURE.call_once(|| {
+        use tracing_subscriber::prelude::*;
+        let _ = tracing_subscriber::registry()
+            .with(homy_logs::Capture)
+            .try_init();
+        homy_logs::catch_panics();
+    });
+    let mut s = state(db.clone(), test_config(extra));
+    s.logs = homy_logs::Logs::new();
+    s.logs.start(db);
+    (app(s.clone()), s)
 }
 
 /// Run every queued job now, delayed ones included, until none is left (or `limit` runs). Jobs

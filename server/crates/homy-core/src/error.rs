@@ -94,6 +94,31 @@ pub struct ErrorDetail {
     pub message: String,
 }
 
+/// The code of the error an answer carries, for the logs.
+#[derive(Debug, Clone, Copy)]
+pub struct ErrorCode(pub &'static str);
+
+/// The answer to a failure whose details were logged already.
+pub fn internal_answer() -> Response {
+    answer(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "internal",
+        "internal server error".into(),
+    )
+}
+
+fn answer(status: StatusCode, code: &'static str, message: String) -> Response {
+    let body = ErrorBody {
+        error: ErrorDetail {
+            code: code.into(),
+            message,
+        },
+    };
+    let mut r = (status, Json(body)).into_response();
+    r.extensions_mut().insert(ErrorCode(code));
+    r
+}
+
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let message = match &self {
@@ -103,13 +128,7 @@ impl IntoResponse for Error {
             }
             other => other.to_string(),
         };
-        let body = ErrorBody {
-            error: ErrorDetail {
-                code: self.code().into(),
-                message,
-            },
-        };
-        let mut r = (self.status(), Json(body)).into_response();
+        let mut r = answer(self.status(), self.code(), message);
         if let Self::RangeNotSatisfiable(total) = self
             && let Ok(v) = format!("bytes */{total}").parse()
         {

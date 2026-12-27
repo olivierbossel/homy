@@ -465,6 +465,19 @@ Homy fetches the CalDAV and `.ics` addresses members give it. On a shared server
 **Installation → Allow storages, mail and calendar servers on private networks** so those
 addresses can't reach into the server's own network.
 
+## Logs
+
+The server keeps what happens in its database: problems, changes, background work and calls to other
+services, each with its household, member, space and app. Read them in **Installation → Logs**; a
+household's owner reads the household's in **Household → Logs**, without what happens in spaces they
+don't see. Logs never hold what households keep in Homy, passwords or tokens.
+
+- They stay **30 days** and take at most **1 GB**, oldest days first. Change both in Installation → Logs.
+- Ordinary reads aren't kept. For a problem you can reproduce, turn on **Full detail** for up to 24 hours.
+- Every answer of the API carries an `X-Trace-Id`: search for it to see everything that request caused.
+- **Copy for an AI agent** copies what you see as text for Claude, ChatGPT or another agent.
+- Backups leave logs out. The server's console still shows its lines (`RUST_LOG`).
+
 ## Backups
 
 ### Single binary

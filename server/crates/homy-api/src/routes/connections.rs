@@ -251,9 +251,12 @@ pub fn schedule_contacts_sync(state: AppState) -> tokio::task::JoinHandle<()> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            if let Err(e) = remote::queue_due(&state.db).await {
-                tracing::warn!("external address book sync: {e}");
-            }
+            homy_logs::new_trace(&state.logs, async {
+                if let Err(e) = remote::queue_due(&state.db).await {
+                    tracing::warn!("external address book sync: {e}");
+                }
+            })
+            .await;
         }
     })
 }

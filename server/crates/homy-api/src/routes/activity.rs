@@ -193,11 +193,14 @@ pub fn schedule(state: AppState) -> tokio::task::JoinHandle<()> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            match activity::cleanup(&state.db).await {
-                Ok(0) => {}
-                Ok(n) => tracing::info!(deleted = n, "old jobs deleted"),
-                Err(e) => tracing::warn!("job cleanup: {e}"),
-            }
+            homy_logs::new_trace(&state.logs, async {
+                match activity::cleanup(&state.db).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(deleted = n, "old jobs deleted"),
+                    Err(e) => tracing::warn!("job cleanup: {e}"),
+                }
+            })
+            .await;
         }
     })
 }

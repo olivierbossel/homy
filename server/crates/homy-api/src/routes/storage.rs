@@ -305,23 +305,26 @@ pub fn schedule(state: AppState) -> tokio::task::JoinHandle<()> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            if let Err(e) = locations::refresh_all(&state.db, &state.storage).await {
-                tracing::warn!("storage checks: {e}");
-            }
-            if let Err(e) = import::rescan_due(&state.db).await {
-                tracing::warn!("import rescans: {e}");
-            }
-            if let Err(e) = homy_core::uploads::purge_expired(&state.db, &state.storage).await {
-                tracing::warn!("expired uploads: {e}");
-            }
-            if let Err(e) = homy_core::files_ops::sweep(&state.db, &state.storage).await {
-                tracing::warn!("files trash: {e}");
-            }
-            if let Err(e) =
-                homy_core::documents::scans::purge_expired(&state.db, &state.storage).await
-            {
-                tracing::warn!("expired scans: {e}");
-            }
+            homy_logs::new_trace(&state.logs, async {
+                if let Err(e) = locations::refresh_all(&state.db, &state.storage).await {
+                    tracing::warn!("storage checks: {e}");
+                }
+                if let Err(e) = import::rescan_due(&state.db).await {
+                    tracing::warn!("import rescans: {e}");
+                }
+                if let Err(e) = homy_core::uploads::purge_expired(&state.db, &state.storage).await {
+                    tracing::warn!("expired uploads: {e}");
+                }
+                if let Err(e) = homy_core::files_ops::sweep(&state.db, &state.storage).await {
+                    tracing::warn!("files trash: {e}");
+                }
+                if let Err(e) =
+                    homy_core::documents::scans::purge_expired(&state.db, &state.storage).await
+                {
+                    tracing::warn!("expired scans: {e}");
+                }
+            })
+            .await;
         }
     })
 }

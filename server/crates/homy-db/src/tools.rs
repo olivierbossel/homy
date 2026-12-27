@@ -158,6 +158,8 @@ impl PgTools {
         let mut cmd = Command::new(self.program("pg_dump")?);
         cmd.arg("--format=custom")
             .arg("--no-owner")
+            // The logs tell what happened to this server, not what households keep in it.
+            .arg("--exclude-table-data=log_events*")
             .arg("--file")
             .arg(out);
         target.apply(&mut cmd);

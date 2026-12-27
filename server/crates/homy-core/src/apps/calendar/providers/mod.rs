@@ -942,16 +942,18 @@ pub async fn sync_calendar(
     ctx.apps.require(crate::apps::AppId::Calendar)?;
     let viewer = Viewer::of(&ctx);
     let cal = cals::get(db, &Viewer::system(account.household_id), calendar_id).await?;
+    let provider = account.provider.clone();
     let mut s = Session::open(db, p, key, account).await?;
 
-    let outcome = async {
+    let sync = async {
         let place = s.place(&remote_id).await?;
         if !read_only {
             push(db, p, &place, &cal).await?;
         }
         pull(db, p, &place, &viewer, &cal).await
-    }
-    .await;
+    };
+    homy_logs::set(|d| d.space_id = Some(cal.space_id));
+    let outcome = homy_logs::outbound(&format!("calendar.{provider}"), "sync calendar", sync).await;
 
     let (status, error) = match &outcome {
         Ok(()) => ("ok", None),

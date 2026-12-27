@@ -82,11 +82,14 @@ pub fn schedule(state: AppState) -> tokio::task::JoinHandle<()> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            match mailboxes::queue_due(&state.db).await {
-                Ok(0) => {}
-                Ok(n) => tracing::debug!(queued = n, "mail checks queued"),
-                Err(e) => tracing::warn!("mail checks: {e}"),
-            }
+            homy_logs::new_trace(&state.logs, async {
+                match mailboxes::queue_due(&state.db).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::debug!(queued = n, "mail checks queued"),
+                    Err(e) => tracing::warn!("mail checks: {e}"),
+                }
+            })
+            .await;
         }
     })
 }

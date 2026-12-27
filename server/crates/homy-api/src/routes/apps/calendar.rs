@@ -83,7 +83,7 @@ fn base_url(s: &AppState, headers: &HeaderMap) -> String {
 async fn list_calendars(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<Calendar>>> {
     // Opening the calendar refreshes external calendars that are a few minutes old.
     let (st, v) = (s.clone(), a.viewer());
-    tokio::spawn(async move {
+    homy_logs::spawn(async move {
         let _ =
             providers::refresh_stale(&st.db, &st.config.calendar_providers, st.storage.key(), &v)
                 .await;
@@ -565,9 +565,12 @@ pub fn schedule_external_sync(state: AppState) -> tokio::task::JoinHandle<()> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            if let Err(e) = providers::queue_due(&state.db).await {
-                tracing::warn!("external calendar sync: {e}");
-            }
+            homy_logs::new_trace(&state.logs, async {
+                if let Err(e) = providers::queue_due(&state.db).await {
+                    tracing::warn!("external calendar sync: {e}");
+                }
+            })
+            .await;
         }
     })
 }
@@ -579,12 +582,16 @@ pub fn schedule_reminders(state: AppState) -> tokio::task::JoinHandle<()> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            match calendar::reminders::run_due(&state.db, &state.config.channels, Utc::now()).await
-            {
-                Ok(0) => {}
-                Ok(n) => tracing::info!(sent = n, "calendar reminders sent"),
-                Err(e) => tracing::warn!("calendar reminders: {e}"),
-            }
+            homy_logs::new_trace(&state.logs, async {
+                match calendar::reminders::run_due(&state.db, &state.config.channels, Utc::now())
+                    .await
+                {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(sent = n, "calendar reminders sent"),
+                    Err(e) => tracing::warn!("calendar reminders: {e}"),
+                }
+            })
+            .await;
         }
     })
 }

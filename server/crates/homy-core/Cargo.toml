@@ -16,6 +16,7 @@ sqlx.workspace = true
 homy-ai.workspace = true
 homy-models.workspace = true
 thiserror.workspace = true
+homy-logs.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
 uuid.workspace = true

@@ -181,6 +181,16 @@ impl AccessRow {
         user_id: Uuid,
         via: AuthVia,
     ) -> Result<AuthContext> {
+        // A member acting for someone else (a job, a child's guardian) stays the one who acts.
+        homy_logs::set(|d| {
+            if via != AuthVia::Internal || d.user_id.is_none() {
+                d.user_id = Some(user_id);
+                d.household_id = Some(self.household_id);
+            }
+            if let AuthVia::ApiToken(id) = via {
+                d.token_id = Some(id);
+            }
+        });
         let policy = self.policy();
         if guest_expired(&policy, Utc::now().date_naive()) {
             return Err(Error::Forbidden(format!(

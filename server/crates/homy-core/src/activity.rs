@@ -210,6 +210,11 @@ fn find(kind: &str) -> Option<(&'static Group, &'static Kind)> {
         .find_map(|g| g.kinds.iter().find(|k| k.kind == kind).map(|k| (g, k)))
 }
 
+/// The app a kind of job belongs to (`None`: the core).
+pub fn app_of(kind: &str) -> Option<&'static str> {
+    find(kind)?.0.app.map(AppId::as_str)
+}
+
 /// The kinds of jobs a household doesn't see: those of apps that are off.
 async fn hidden_kinds(db: &PgPool, household_id: Uuid) -> Result<Vec<String>> {
     let on = apps::enabled(db, household_id).await?;

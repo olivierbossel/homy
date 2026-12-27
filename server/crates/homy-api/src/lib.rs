@@ -6,6 +6,7 @@ pub mod extract;
 pub mod remote;
 pub mod routes;
 pub mod state;
+pub mod trace;
 #[cfg(feature = "embed-web")]
 pub mod web;
 pub mod worker;
@@ -19,10 +20,10 @@ use homy_core::Error;
 use state::AppState;
 use std::sync::Arc;
 use tower_http::{
+    catch_panic::CatchPanicLayer,
     cors::{AllowHeaders, AllowMethods, CorsLayer},
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
-    trace::TraceLayer,
 };
 use utoipa::{
     Modify, OpenApi,
@@ -61,6 +62,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::apps::router())
         .merge(routes::households::router())
         .merge(routes::instance::router())
+        .merge(routes::logs::router())
         .merge(routes::members::router())
         .merge(routes::spaces::router())
         .merge(routes::portability::router())
@@ -123,6 +125,7 @@ pub fn app(state: AppState) -> Router {
         .allow_origin(origins)
         .allow_methods(AllowMethods::mirror_request())
         .allow_headers(AllowHeaders::mirror_request())
+        .expose_headers([header::HeaderName::from_static(trace::HEADER)])
         .allow_credentials(true);
 
     let router = router
@@ -183,7 +186,11 @@ pub fn app(state: AppState) -> Router {
             header::CACHE_CONTROL,
             cache_control,
         ))
-        .layer(TraceLayer::new_for_http())
+        .layer(CatchPanicLayer::custom(trace::panicked))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            trace::trace,
+        ))
         .layer(cors)
         .with_state(state)
 }

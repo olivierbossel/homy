@@ -20,6 +20,7 @@ import {
   type LucideIcon,
   MessageCircle,
   Newspaper,
+  ScrollText,
   SlidersHorizontal,
   Smartphone,
   Tags,
@@ -38,6 +39,7 @@ import { DataSettings } from "./settings-data";
 import { DeviceSettings } from "./settings-devices";
 import { HouseholdGeneral, MembersSettings } from "./settings-household";
 import { LinksSettings } from "./settings-links";
+import { LogsSettings } from "./settings-logs";
 import { SpacesSettings } from "./settings-spaces";
 import { StorageSettings } from "./settings-storage";
 import { TokenSettings } from "./settings-tokens";
@@ -74,6 +76,7 @@ export const HOUSEHOLD: Record<string, CoreSection> = {
   ai: { label: "settings.ai", icon: Bot, Component: AiSettingsPanel },
   categories: { label: "settings.categories", icon: Tags, Component: CategorySettings },
   storage: { label: "settings.storageTab", icon: HardDrive, Component: StorageSettings },
+  logs: { label: "logs.title", icon: ScrollText, Component: LogsSettings },
 };
 
 export const CORE: Record<SettingsGroup, Record<string, CoreSection>> = {

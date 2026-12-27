@@ -143,12 +143,16 @@ pub fn schedule(state: AppState) -> tokio::task::JoinHandle<()> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            match insights::run_notices(&state.db, &state.config.channels, chrono::Utc::now()).await
-            {
-                Ok(0) => {}
-                Ok(n) => tracing::info!(sent = n, "money notices sent"),
-                Err(e) => tracing::warn!("money notices: {e}"),
-            }
+            homy_logs::new_trace(&state.logs, async {
+                match insights::run_notices(&state.db, &state.config.channels, chrono::Utc::now())
+                    .await
+                {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(sent = n, "money notices sent"),
+                    Err(e) => tracing::warn!("money notices: {e}"),
+                }
+            })
+            .await;
         }
     })
 }

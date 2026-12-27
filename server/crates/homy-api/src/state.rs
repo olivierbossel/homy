@@ -13,6 +13,8 @@ pub struct AppState {
     pub models: Arc<homy_core::models::Models>,
     /// Remote access: the public address in use and the built-in tunnel.
     pub remote: Arc<crate::remote::Remote>,
+    /// What happens, kept for the installation's admins and households' owners.
+    pub logs: homy_logs::Logs,
 }
 
 impl AppState {

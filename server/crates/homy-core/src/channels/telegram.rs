@@ -281,7 +281,7 @@ async fn handle_updates(
     }
     for watch in outcome.watch {
         let (ctx, tg, chat_id) = (ctx.clone(), tg.clone(), chat_id.clone());
-        tokio::spawn(async move {
+        homy_logs::spawn(async move {
             match describe_when_done(&ctx.db, ctx.household_id, &watch, follow_up).await {
                 Ok(text) => {
                     let _ = tg.send_message(&chat_id, &text).await;

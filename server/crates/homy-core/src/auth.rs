@@ -195,6 +195,7 @@ pub async fn register(
     };
 
     let token = create_session(&mut tx, user.id, user_agent).await?;
+    homy_logs::set(|d| d.user_id = Some(user.id));
     tx.commit().await?;
     Ok(AuthSession { token, user })
 }
@@ -241,6 +242,7 @@ pub async fn login(
     .await?;
     let invalid = || Error::Unauthorized("invalid email or password".into());
     let row = row.ok_or_else(invalid)?;
+    homy_logs::set(|d| d.user_id = Some(row.id));
     if !verify_password(password, &row.password_hash) {
         return Err(invalid());
     }
@@ -280,6 +282,7 @@ pub async fn session_user(db: &PgPool, token: &str) -> Result<(Uuid, Uuid)> {
     .fetch_optional(db)
     .await?;
     let (session_id, user_id, expires_at) = row.ok_or_else(unauthorized)?;
+    homy_logs::set(|d| d.user_id = Some(user_id));
     if expires_at - Utc::now() < Duration::days(SESSION_DAYS / 2) {
         sqlx::query("UPDATE sessions SET expires_at = $2 WHERE id = $1")
             .bind(session_id)

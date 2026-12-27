@@ -422,7 +422,8 @@ pub async fn sync_book(db: &PgPool, p: &Providers, key: &ServerKey, book_id: Uui
     ctx.apps.require(AppId::Contacts)?;
     let book = books::get(db, &Viewer::system(household_id), book_id).await?;
 
-    let outcome = async {
+    homy_logs::set(|d| d.space_id = Some(book.space_id));
+    let sync = async {
         let session = open(db, p, key, connection_id)
             .await
             .map_err(|e| RemoteError::Other(e.to_string()))??;
@@ -434,8 +435,8 @@ pub async fn sync_book(db: &PgPool, p: &Providers, key: &ServerKey, book_id: Uui
             push(db, p, &place, &book).await?;
         }
         pull(db, p, &place, &book).await
-    }
-    .await;
+    };
+    let outcome = homy_logs::outbound("contacts", "sync address book", sync).await;
 
     let error = outcome.as_ref().err().map(|e| e.to_string());
     sqlx::query("UPDATE address_books SET synced_at = now(), sync_error = $2 WHERE id = $1")

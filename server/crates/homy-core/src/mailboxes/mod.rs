@@ -21,6 +21,7 @@ use crate::{
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 pub use folders::MailFolder;
+use homy_logs::{Entry, Level};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{FromRow, PgPool, types::Json};
@@ -587,6 +588,12 @@ pub async fn poll(
     };
     match read_new(db, p, stores, ai, models, max_bytes, id, &row, &ctx, &on).await {
         Ok(done) => {
+            Entry::new(Level::Info, "service.call", "mail: check")
+                .with("service", "mail")
+                .with("operation", "check")
+                .with("mailbox_id", id.to_string())
+                .with("read", done.read)
+                .record();
             sqlx::query(
                 "UPDATE mailboxes SET last_error = NULL, last_checked_at = now() WHERE id = $1",
             )
@@ -596,7 +603,16 @@ pub async fn poll(
             Ok(done)
         }
         Err(Problem::Mail(msg)) => {
-            tracing::info!(mailbox = %id, "mail check failed: {msg}");
+            Entry::new(
+                Level::Warn,
+                "service.failed",
+                format!("mail: check failed: {msg}"),
+            )
+            .code("service")
+            .with("service", "mail")
+            .with("operation", "check")
+            .with("mailbox_id", id.to_string())
+            .record();
             sqlx::query(&format!(
                 "UPDATE mailboxes SET last_error = $2, last_checked_at = now(),
                      next_check_at = now() + interval '{AFTER_ERROR_MINUTES} minutes'

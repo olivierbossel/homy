@@ -110,8 +110,7 @@ impl Mailer {
 
     pub async fn send(&self, m: &Mail) -> Result<(), String> {
         let msg = self.build(m)?;
-        self.transport
-            .send(msg)
+        homy_logs::outbound("smtp", "send mail", self.transport.send(msg))
             .await
             .map(|_| ())
             .map_err(|e| format!("couldn't send the email: {e}"))

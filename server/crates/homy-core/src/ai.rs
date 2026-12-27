@@ -339,7 +339,7 @@ impl Conn {
             return Err(not_configured());
         }
         let key = self.api_key.clone();
-        Ok(match self.kind {
+        let provider: Arc<dyn AiProvider> = match self.kind {
             ProviderKind::Off => return Err(not_configured()),
             ProviderKind::Claude => Arc::new(
                 ClaudeProvider::new(key.as_deref().unwrap_or_default(), &self.model)
@@ -358,7 +358,8 @@ impl Conn {
                 key,
                 &self.model,
             )),
-        })
+        };
+        Ok(Arc::new(Logged(provider)))
     }
 
     /// The model that listens is not the one that answers: `model`, or the service's usual one.
@@ -671,6 +672,35 @@ async fn resolve(
     })
 }
 
+/// A provider whose calls are kept in the logs: how they went, never what was said.
+struct Logged(Arc<dyn AiProvider>);
+
+#[async_trait::async_trait]
+impl AiProvider for Logged {
+    fn name(&self) -> &'static str {
+        self.0.name()
+    }
+    fn model(&self) -> &str {
+        self.0.model()
+    }
+    async fn complete(
+        &self,
+        system: &str,
+        prompt: &str,
+    ) -> homy_ai::Result<(String, homy_ai::Usage)> {
+        let service = format!("ai.{}", self.name());
+        homy_logs::outbound(&service, "complete", self.0.complete(system, prompt)).await
+    }
+    async fn extract(&self, req: &homy_ai::ExtractRequest) -> homy_ai::Result<homy_ai::Extracted> {
+        let service = format!("ai.{}", self.name());
+        homy_logs::outbound(&service, "extract", self.0.extract(req)).await
+    }
+    async fn chat(&self, req: &homy_ai::ChatRequest<'_>) -> homy_ai::Result<homy_ai::ChatReply> {
+        let service = format!("ai.{}", self.name());
+        homy_logs::outbound(&service, "chat", self.0.chat(req)).await
+    }
+}
+
 /// What a capability uses, ready to run.
 #[derive(Clone)]
 pub enum Choice {
@@ -801,7 +831,9 @@ impl TextEmbedder<'_> {
         role: homy_models::embed::TextRole,
     ) -> std::result::Result<Vec<Vec<f32>>, String> {
         match self {
-            Self::Provider(e) => e.embed(texts).await.map_err(|e| e.to_string()),
+            Self::Provider(e) => homy_logs::outbound("ai", "embed", e.embed(texts))
+                .await
+                .map_err(|e| e.to_string()),
             Self::Local { models, spec, .. } => models
                 .runtime
                 .embed_texts(spec, texts, role)

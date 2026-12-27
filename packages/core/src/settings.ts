@@ -27,6 +27,7 @@ export const HOUSEHOLD_SECTIONS = [
   "ai",
   "categories",
   "storage",
+  "logs",
 ] as const;
 
 export type YouSection = (typeof YOU_SECTIONS)[number];
@@ -72,6 +73,7 @@ export function settingsSections(group: SettingsGroup, ctx: SettingsContext): st
       case "categories":
         return ctx.apps.includes("money");
       case "storage":
+      case "logs":
         return ctx.role === "owner";
       default:
         return manager;

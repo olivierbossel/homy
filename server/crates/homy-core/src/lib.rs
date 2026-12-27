@@ -22,6 +22,7 @@ pub mod households;
 pub mod inbox;
 pub mod instance;
 pub mod local_llm;
+pub mod logs;
 pub mod mail;
 pub mod mailboxes;
 pub mod members;

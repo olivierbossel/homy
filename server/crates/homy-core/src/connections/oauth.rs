@@ -79,6 +79,15 @@ async fn token(
     app: &OAuthApp,
     form: &[(&str, &str)],
 ) -> std::result::Result<Tokens, RemoteError> {
+    homy_logs::outbound("oauth", "get a token", ask_token(http, url, app, form)).await
+}
+
+async fn ask_token(
+    http: &reqwest::Client,
+    url: &str,
+    app: &OAuthApp,
+    form: &[(&str, &str)],
+) -> std::result::Result<Tokens, RemoteError> {
     let mut form = form.to_vec();
     let mut req = http.post(url).header(
         reqwest::header::CONTENT_TYPE,

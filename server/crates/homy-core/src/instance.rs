@@ -49,6 +49,14 @@ pub struct InstanceSettings {
     /// Whether storages may be on private networks (a NAS at home). Turn it off on a shared
     /// server so households can't reach into the server's own network.
     pub storage_private_networks: bool,
+    /// How long logs are kept, in days (1 to 365).
+    pub log_retention_days: i32,
+    /// The disk space logs may take: past it the oldest days are forgotten first.
+    pub log_max_mb: i32,
+    /// Everything is recorded until then, ordinary reads included.
+    pub log_detail_until: Option<DateTime<Utc>>,
+    /// The only household recorded in full detail; `null` for all.
+    pub log_detail_household: Option<Uuid>,
 }
 
 #[derive(Debug, Default, Deserialize, ToSchema)]
@@ -57,6 +65,12 @@ pub struct UpdateInstanceSettings {
     pub household_creation: Option<HouseholdCreation>,
     pub external_storage: Option<ExternalStorage>,
     pub storage_private_networks: Option<bool>,
+    pub log_retention_days: Option<i32>,
+    pub log_max_mb: Option<i32>,
+    /// Record everything for this many hours (24 at most); 0 stops it.
+    pub log_detail_hours: Option<i32>,
+    /// With `log_detail_hours`: only this household.
+    pub log_detail_household: Option<Uuid>,
 }
 
 fn env_signup(allow_signup: bool) -> Signup {
@@ -77,22 +91,32 @@ pub(crate) async fn settings_in(
     conn: &mut PgConnection,
     allow_signup: bool,
 ) -> Result<InstanceSettings> {
-    let (signup, household_creation, external_storage, storage_private_networks): (
-        Option<Signup>,
-        HouseholdCreation,
-        ExternalStorage,
-        bool,
-    ) = sqlx::query_as(
-        "SELECT signup, household_creation, external_storage, storage_private_networks
+    #[derive(FromRow)]
+    struct Row {
+        signup: Option<Signup>,
+        household_creation: HouseholdCreation,
+        external_storage: ExternalStorage,
+        storage_private_networks: bool,
+        #[sqlx(flatten)]
+        logs: homy_logs::Settings,
+    }
+    let r: Row = sqlx::query_as(
+        "SELECT signup, household_creation, external_storage, storage_private_networks,
+                log_retention_days, log_max_mb, log_detail_until, log_detail_household
          FROM instance_settings",
     )
     .fetch_one(conn)
     .await?;
+    let detail = r.logs.detail_until.filter(|t| *t > Utc::now());
     Ok(InstanceSettings {
-        signup: signup.unwrap_or(env_signup(allow_signup)),
-        household_creation,
-        external_storage,
-        storage_private_networks,
+        signup: r.signup.unwrap_or(env_signup(allow_signup)),
+        household_creation: r.household_creation,
+        external_storage: r.external_storage,
+        storage_private_networks: r.storage_private_networks,
+        log_retention_days: r.logs.retention_days,
+        log_max_mb: r.logs.max_mb,
+        log_detail_household: detail.and(r.logs.detail_household),
+        log_detail_until: detail,
     })
 }
 
@@ -101,16 +125,44 @@ pub async fn update(
     input: UpdateInstanceSettings,
     allow_signup: bool,
 ) -> Result<InstanceSettings> {
+    if input
+        .log_retention_days
+        .is_some_and(|d| !(1..=365).contains(&d))
+    {
+        return Err(Error::validation("logs are kept from 1 to 365 days"));
+    }
+    if input
+        .log_max_mb
+        .is_some_and(|m| !(50..=102_400).contains(&m))
+    {
+        return Err(Error::validation("logs may take from 50 MB to 100 GB"));
+    }
+    if input
+        .log_detail_hours
+        .is_some_and(|h| !(0..=24).contains(&h))
+    {
+        return Err(Error::validation("full detail lasts 24 hours at most"));
+    }
     sqlx::query(
         "UPDATE instance_settings
          SET signup = coalesce($1, signup), household_creation = coalesce($2, household_creation),
              external_storage = coalesce($3, external_storage),
-             storage_private_networks = coalesce($4, storage_private_networks)",
+             storage_private_networks = coalesce($4, storage_private_networks),
+             log_retention_days = coalesce($5, log_retention_days),
+             log_max_mb = coalesce($6, log_max_mb),
+             log_detail_until = CASE WHEN $7::int IS NULL THEN log_detail_until
+                                     WHEN $7 > 0 THEN now() + make_interval(hours => $7) END,
+             log_detail_household = CASE WHEN $7::int IS NULL THEN log_detail_household
+                                         WHEN $7 > 0 THEN $8 END",
     )
     .bind(input.signup)
     .bind(input.household_creation)
     .bind(input.external_storage)
     .bind(input.storage_private_networks)
+    .bind(input.log_retention_days)
+    .bind(input.log_max_mb)
+    .bind(input.log_detail_hours)
+    .bind(input.log_detail_household)
     .execute(db)
     .await?;
     settings(db, allow_signup).await

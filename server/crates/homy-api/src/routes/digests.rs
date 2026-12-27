@@ -62,11 +62,15 @@ pub fn schedule(state: AppState) -> tokio::task::JoinHandle<()> {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            match digests::run_due(&state.db, &state.config.channels, chrono::Utc::now()).await {
-                Ok(0) => {}
-                Ok(n) => tracing::info!(sent = n, "digests sent"),
-                Err(e) => tracing::warn!("digests: {e}"),
-            }
+            homy_logs::new_trace(&state.logs, async {
+                match digests::run_due(&state.db, &state.config.channels, chrono::Utc::now()).await
+                {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(sent = n, "digests sent"),
+                    Err(e) => tracing::warn!("digests: {e}"),
+                }
+            })
+            .await;
         }
     })
 }

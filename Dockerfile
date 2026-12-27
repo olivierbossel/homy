@@ -23,9 +23,11 @@ COPY deploy/onnxruntime.env /onnx/deploy/
 COPY scripts/fetch-onnxruntime.sh /onnx/scripts/
 RUN /onnx/scripts/fetch-onnxruntime.sh "$(uname -m)-unknown-linux-gnu" /onnx/libonnxruntime.so
 COPY server ./
+# Shown in the logs, to know which code ran.
+ARG HOMY_COMMIT=unknown
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=homy-target,target=/src/target \
-    HOMY_ONNXRUNTIME_LIB=/onnx/libonnxruntime.so \
+    HOMY_ONNXRUNTIME_LIB=/onnx/libonnxruntime.so HOMY_COMMIT=$HOMY_COMMIT \
     cargo build --release --locked -p homy-api --bin homy-server --features bundled-onnx \
  && cp target/release/homy-server /homy-server
 

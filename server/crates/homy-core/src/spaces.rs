@@ -245,6 +245,12 @@ impl Viewer {
     /// The space a new item goes to. `Mine` is the member's personal space; another space must
     /// be one the member can edit (403 when they only read it, 404 when they don't see it).
     pub async fn resolve(&self, db: &PgPool, space: Space) -> Result<Uuid> {
+        let id = self.resolve_id(db, space).await?;
+        homy_logs::set(|d| d.space_id = Some(id));
+        Ok(id)
+    }
+
+    async fn resolve_id(&self, db: &PgPool, space: Space) -> Result<Uuid> {
         match space {
             Space::Family => self.family(db).await,
             Space::Mine => self
@@ -271,6 +277,7 @@ impl Viewer {
 
     /// Check the member may change items in `space` (403 for a read-only member).
     pub fn require_edit(&self, space: Uuid) -> Result<()> {
+        homy_logs::set(|d| d.space_id = Some(space));
         if self.can_edit(space) {
             Ok(())
         } else {
@@ -1308,6 +1315,7 @@ impl Viewer {
         if !self.can_see(id) {
             return Err(Error::not_found("space"));
         }
+        homy_logs::set(|d| d.space_id = Some(id));
         Ok(id)
     }
 

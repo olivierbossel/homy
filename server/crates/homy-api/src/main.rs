@@ -1,6 +1,8 @@
 use homy_api::{app, config::Config, state::AppState};
 use std::sync::Arc;
-use tracing_subscriber::{EnvFilter, fmt};
+use tracing_subscriber::{
+    EnvFilter, Layer, filter::LevelFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt,
+};
 
 const USAGE: &str = "usage: homy-server [serve | backup <file> | restore <file> [--replace] | version | openapi | healthcheck]";
 
@@ -29,10 +31,10 @@ async fn main() -> anyhow::Result<()> {
     if command == "healthcheck" {
         std::process::exit(if healthcheck().await { 0 } else { 1 });
     }
-    fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,homy=debug".into()),
-        )
+    let console = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,homy=debug".into());
+    tracing_subscriber::registry()
+        .with(fmt::layer().with_filter(console))
+        .with(homy_logs::Capture.with_filter(LevelFilter::DEBUG))
         .init();
 
     let config = match Config::from_env() {
@@ -87,6 +89,10 @@ fn fail(message: &str) -> anyhow::Result<()> {
 }
 
 async fn serve(config: Config) -> anyhow::Result<()> {
+    // From the first line on: what is logged before the database opens is written after.
+    let logs = homy_logs::Logs::new();
+    homy_logs::set_global(&logs);
+    homy_logs::catch_panics();
     std::fs::create_dir_all(&config.data_dir)?;
     let opened = match homy_db::open(config.database_url.as_deref(), &config.data_dir).await {
         Ok(o) => o,
@@ -116,6 +122,17 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         }
     }
     let db = opened.pool.clone();
+    logs.start(db.clone());
+    homy_logs::Entry::new(
+        homy_logs::Level::Info,
+        "server.started",
+        "the server started",
+    )
+    .with("version", homy_logs::VERSION)
+    .with("commit", homy_logs::COMMIT)
+    .with("schema", homy_db::update::schema_version(&db).await?)
+    .with("database", opened.mode.as_str())
+    .record();
 
     let key = homy_core::secret::ServerKey::load(config.secret_key.as_deref(), &config.data_dir)
         .map_err(|e| anyhow::anyhow!(e))?;
@@ -149,6 +166,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         storage,
         models: Arc::new(models),
         remote,
+        logs,
     };
     // Before anything queues work: what was running when the server stopped goes on.
     match homy_jobs::recover(&state.db).await {
@@ -216,6 +234,13 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         let _ = task.await;
     }
     let _ = tokio::time::timeout(std::time::Duration::from_secs(3), state.models.llm.stop()).await;
+    homy_logs::Entry::new(
+        homy_logs::Level::Info,
+        "server.stopped",
+        "the server stopped",
+    )
+    .record();
+    state.logs.flush().await;
     opened.pool.close().await;
     drop(opened);
     served?;

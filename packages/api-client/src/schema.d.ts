@@ -3174,6 +3174,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instance/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What happened on the installation, newest first. */
+        get: operations["instance_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/logs/traces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything one action caused, in order. */
+        get: operations["instance_log_trace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/instance/models": {
         parameters: {
             query?: never;
@@ -3404,6 +3438,43 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reopen_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What happened in the household, newest first. Its owner only; what happens in spaces they
+         *     don't see is left out.
+         */
+        get: operations["household_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/traces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything one action caused, in order. */
+        get: operations["household_log_trace"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8054,6 +8125,16 @@ export interface components {
             latest_schema_version: number;
             /**
              * Format: int64
+             * @description Disk space the logs take.
+             */
+            log_bytes: number;
+            /**
+             * Format: date-time
+             * @description The oldest log entry kept.
+             */
+            logs_since?: string | null;
+            /**
+             * Format: int64
              * @description Highest migration applied to the database.
              */
             schema_version: number;
@@ -8063,6 +8144,26 @@ export interface components {
             /** @description Who may connect storages (NAS, S3…) to a household. */
             external_storage: components["schemas"]["ExternalStorage"];
             household_creation: components["schemas"]["HouseholdCreation"];
+            /**
+             * Format: uuid
+             * @description The only household recorded in full detail; `null` for all.
+             */
+            log_detail_household?: string | null;
+            /**
+             * Format: date-time
+             * @description Everything is recorded until then, ordinary reads included.
+             */
+            log_detail_until?: string | null;
+            /**
+             * Format: int32
+             * @description The disk space logs may take: past it the oldest days are forgotten first.
+             */
+            log_max_mb: number;
+            /**
+             * Format: int32
+             * @description How long logs are kept, in days (1 to 365).
+             */
+            log_retention_days: number;
             signup: components["schemas"]["Signup"];
             /**
              * @description Whether storages may be on private networks (a NAS at home). Turn it off on a shared
@@ -8478,6 +8579,53 @@ export interface components {
         };
         /** @enum {string} */
         LocationStatus: "ok" | "unreachable";
+        LogEntry: {
+            app?: string | null;
+            /** Format: date-time */
+            at: string;
+            code?: string | null;
+            details: Record<string, never>;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            /** @description A stable name for what happened (`job.failed`). */
+            event: string;
+            /** Format: uuid */
+            household_id?: string | null;
+            household_name?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            item_id?: string | null;
+            /** Format: uuid */
+            job_id?: string | null;
+            level: string;
+            /** @description Another member's: only what happened technically is shown. */
+            limited: boolean;
+            /** @description `null` when `limited`. */
+            message?: string | null;
+            /** @description The method and route of a request, or the kind of a job. */
+            route?: string | null;
+            /** @description `server`, `job`, `app` or `agent`. */
+            source: string;
+            /** Format: uuid */
+            space_id?: string | null;
+            /** @description `family`, `personal` or `shared`. */
+            space_kind?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            /** Format: uuid */
+            trace_id?: string | null;
+            /** Format: uuid */
+            user_id?: string | null;
+            user_name?: string | null;
+            version: string;
+        };
+        LogPage: {
+            /** @description Newest first. */
+            entries: components["schemas"]["LogEntry"][];
+            /** @description Pass it as `cursor` for older entries. */
+            next?: string | null;
+        };
         LoginInput: {
             email: string;
             password: string;
@@ -11345,6 +11493,20 @@ export interface components {
         UpdateInstanceSettings: {
             external_storage?: null | components["schemas"]["ExternalStorage"];
             household_creation?: null | components["schemas"]["HouseholdCreation"];
+            /**
+             * Format: int32
+             * @description Record everything for this many hours (24 at most); 0 stops it.
+             */
+            log_detail_hours?: number | null;
+            /**
+             * Format: uuid
+             * @description With `log_detail_hours`: only this household.
+             */
+            log_detail_household?: string | null;
+            /** Format: int32 */
+            log_max_mb?: number | null;
+            /** Format: int32 */
+            log_retention_days?: number | null;
             signup?: null | components["schemas"]["Signup"];
             storage_private_networks?: boolean | null;
         };
@@ -17988,6 +18150,84 @@ export interface operations {
             };
         };
     };
+    instance_logs: {
+        parameters: {
+            query?: {
+                /** @description From this time on. */
+                from?: string;
+                /** @description Before this time. */
+                to?: string;
+                /** @description At least this serious: `debug`, `info`, `warn` or `error`. */
+                level?: string;
+                /** @description Installation admins only. */
+                household?: string;
+                member?: string;
+                space?: string;
+                app?: string;
+                /** @description `server`, `job`, `app` or `agent`. */
+                source?: string;
+                /** @description The name of what happened (`job.failed`), or the start of it (`job.`). */
+                event?: string;
+                code?: string;
+                /** @description Part of a route or a kind of job. */
+                route?: string;
+                job?: string;
+                trace?: string;
+                /** @description Words of the message or the details. */
+                text?: string;
+                /** @description `next` of the page before. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instance_log_trace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogEntry"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     instance_models: {
         parameters: {
             query?: never;
@@ -18465,6 +18705,84 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Invoice"];
                 };
+            };
+        };
+    };
+    household_logs: {
+        parameters: {
+            query?: {
+                /** @description From this time on. */
+                from?: string;
+                /** @description Before this time. */
+                to?: string;
+                /** @description At least this serious: `debug`, `info`, `warn` or `error`. */
+                level?: string;
+                /** @description Installation admins only. */
+                household?: string;
+                member?: string;
+                space?: string;
+                app?: string;
+                /** @description `server`, `job`, `app` or `agent`. */
+                source?: string;
+                /** @description The name of what happened (`job.failed`), or the start of it (`job.`). */
+                event?: string;
+                code?: string;
+                /** @description Part of a route or a kind of job. */
+                route?: string;
+                job?: string;
+                trace?: string;
+                /** @description Words of the message or the details. */
+                text?: string;
+                /** @description `next` of the page before. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    household_log_trace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogEntry"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

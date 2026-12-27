@@ -45,10 +45,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
+import { AdminLogsPanel } from "./admin-logs";
 import { ModelsPanel } from "./admin-models";
 import { RemoteAccessPanel } from "./admin-remote";
 
-const TABS = ["households", "users", "models", "remote", "settings"] as const;
+const TABS = ["households", "users", "models", "remote", "logs", "settings"] as const;
 type Tab = (typeof TABS)[number];
 
 /** `?tab=models` opens the installation on a tab. */
@@ -88,6 +89,9 @@ export function AdminPage() {
         </TabsContent>
         <TabsContent value="remote">
           <RemoteAccessPanel />
+        </TabsContent>
+        <TabsContent value="logs" className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+          <AdminLogsPanel />
         </TabsContent>
         <TabsContent value="settings" className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
           <AboutPanel />

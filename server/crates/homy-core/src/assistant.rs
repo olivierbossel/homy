@@ -12,6 +12,7 @@ use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 pub use homy_ai::ToolCall;
 use homy_ai::{ChatMessage, ChatRequest, ToolResult, ToolSpec};
+use homy_logs::{Entry, Level};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
@@ -405,6 +406,8 @@ pub async fn call(ctx: &ToolCtx<'_>, name: &str, input: Value) -> Result<Value> 
 
 /// Run a tool call and turn the outcome into a result for the model.
 pub async fn run(ctx: &ToolCtx<'_>, c: &ToolCall) -> ToolResult {
+    let started = std::time::Instant::now();
+    let mut tool_failed = None;
     let (content, is_error) = match call(ctx, &c.name, c.input.clone()).await {
         Ok(v) => {
             let mut s = v.to_string();
@@ -418,11 +421,26 @@ pub async fn run(ctx: &ToolCtx<'_>, c: &ToolCall) -> ToolResult {
             (s, false)
         }
         Err(Error::Internal(e)) => {
+            tool_failed = Some("internal");
             tracing::error!(error = %e, tool = %c.name, "assistant tool failed");
             ("Error: internal error".into(), true)
         }
-        Err(e) => (format!("Error: {e}"), true),
+        Err(e) => {
+            tool_failed = Some(e.code());
+            (format!("Error: {e}"), true)
+        }
     };
+    // Which tool, never what it was asked or what it found.
+    let e = match tool_failed {
+        None => Entry::new(Level::Info, "tool.called", &c.name),
+        Some(code) => {
+            Entry::new(Level::Info, "tool.failed", format!("{} failed", c.name)).code(code)
+        }
+    };
+    e.took(started.elapsed())
+        .with("tool", c.name.as_str())
+        .with("app", apps::tool_owner(&c.name).map(AppId::as_str))
+        .record();
     ToolResult {
         id: c.id.clone(),
         name: c.name.clone(),

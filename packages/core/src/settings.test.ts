@@ -26,13 +26,15 @@ describe("settingsSections", () => {
       "ai",
       "categories",
       "storage",
+      "logs",
       "documents",
       "calendar",
       "photos",
     ]);
   });
 
-  it("gives an admin everything but Storage", () => {
+  it("gives an admin everything but Storage and Logs", () => {
+    expect(settingsSections("household", ctx({ role: "admin" }))).not.toContain("logs");
     expect(settingsSections("household", ctx({ role: "admin" }))).not.toContain("storage");
     expect(settingsSections("household", ctx({ role: "admin" }))).toContain("ai");
   });
