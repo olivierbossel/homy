@@ -1,6 +1,6 @@
 //! Writes entries in batches, and forgets old days.
 
-use crate::{Entry, Level, VERSION, quietly};
+use crate::{Entry, Level, VERSION, issues, quietly};
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use sqlx::{FromRow, PgPool, Postgres, QueryBuilder};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -221,12 +221,14 @@ async fn write(db: &PgPool, batch: &mut Vec<Entry>) {
 }
 
 async fn insert(db: &PgPool, batch: &[Entry]) -> sqlx::Result<()> {
+    let mut tx = db.begin().await?;
+    let issues = issues::group(&mut tx, batch).await?;
     let mut q = QueryBuilder::<Postgres>::new(
         "INSERT INTO log_events (id, at, level, source, event, message, code, trace_id,
              household_id, space_id, user_id, token_id, app, route, status, duration_ms, job_id,
-             item_id, version, details) ",
+             item_id, version, details, issue_id) ",
     );
-    q.push_values(batch, |mut r, e| {
+    q.push_values(batch.iter().zip(issues), |mut r, (e, issue)| {
         let c = &e.ctx;
         r.push_bind(e.id)
             .push_bind(e.at)
@@ -247,11 +249,15 @@ async fn insert(db: &PgPool, batch: &[Entry]) -> sqlx::Result<()> {
             .push_bind(c.job_id)
             .push_bind(c.item_id)
             .push_bind(e.version.as_deref().unwrap_or(VERSION))
-            .push_bind(serde_json::Value::Object(e.details.clone()));
+            .push_bind(serde_json::Value::Object(e.details.clone()))
+            .push_bind(issue);
     });
-    q.build().execute(db).await?;
-    Ok(())
+    q.build().execute(&mut *tx).await?;
+    tx.commit().await
 }
+
+/// Issues are kept this long after they were last seen, or as long as the logs if that is longer.
+const ISSUE_DAYS: i32 = 90;
 
 async fn upkeep(l: &Shared, db: &PgPool) {
     let done = async {
@@ -260,6 +266,10 @@ async fn upkeep(l: &Shared, db: &PgPool) {
         *l.settings.write().unwrap_or_else(|e| e.into_inner()) = s.clone();
         let full = keep_within(db, s.retention_days, i64::from(s.max_mb) * 1024 * 1024).await?;
         l.full.store(full, Ordering::Relaxed);
+        sqlx::query("DELETE FROM log_issues WHERE last_seen < now() - make_interval(days => $1)")
+            .bind(s.retention_days.max(ISSUE_DAYS))
+            .execute(db)
+            .await?;
         Ok::<_, sqlx::Error>(())
     };
     if let Err(e) = done.await

@@ -1,6 +1,7 @@
 //! Reading the logs: installation admins read them all; a household's owner reads the
 //! household's, without what happens in spaces they don't see.
 
+pub mod issues;
 pub mod tools;
 
 use crate::auth::AuthContext;
@@ -105,6 +106,8 @@ pub struct LogQuery {
     pub route: Option<String>,
     pub job: Option<Uuid>,
     pub trace: Option<Uuid>,
+    /// The errors of one issue.
+    pub issue: Option<Uuid>,
     /// Words of the message or the details.
     pub text: Option<String>,
     /// `next` of the page before.
@@ -140,6 +143,8 @@ pub struct LogEntry {
     pub job_id: Option<Uuid>,
     pub item_id: Option<Uuid>,
     pub version: String,
+    /// The issue an error belongs to.
+    pub issue_id: Option<Uuid>,
     #[schema(value_type = Object)]
     pub details: Value,
     /// Another member's: only what happened technically is shown.
@@ -177,6 +182,7 @@ struct Row {
     job_id: Option<Uuid>,
     item_id: Option<Uuid>,
     version: String,
+    issue_id: Option<Uuid>,
     details: Value,
     limited: bool,
 }
@@ -206,6 +212,7 @@ impl From<Row> for LogEntry {
             job_id: r.job_id,
             item_id: if l { None } else { r.item_id },
             version: r.version,
+            issue_id: r.issue_id,
             details: if l {
                 Value::Object(Default::default())
             } else {
@@ -221,7 +228,7 @@ fn select(reader: &Reader) -> QueryBuilder<'static, Postgres> {
         "SELECT l.id, l.at, l.level, l.source, l.event, l.message, l.code, l.trace_id,
                 l.household_id, h.name AS household_name, l.space_id, s.kind AS space_kind,
                 l.user_id, u.name AS user_name, l.app, l.route, l.status, l.duration_ms, l.job_id,
-                l.item_id, l.version, l.details, ",
+                l.item_id, l.version, l.issue_id, l.details, ",
     );
     reader.push_limited(&mut q);
     q.push(
@@ -284,6 +291,7 @@ pub async fn search(db: &PgPool, reader: &Reader, f: &LogQuery) -> Result<LogPag
         ("space_id", f.space),
         ("job_id", f.job),
         ("trace_id", f.trace),
+        ("issue_id", f.issue),
     ] {
         if let Some(id) = id {
             q.push(format!(" AND l.{col} = ")).push_bind(id);

@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { IssuesPanel } from "@/components/issues-panel";
 import { LogsPanel } from "@/components/logs-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ export function AdminLogsPanel() {
   const { t } = useTranslation();
   return (
     <>
+      <IssuesPanel scope="instance" />
       <section className="panel grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6 p-(--panel-pad)">
         <div>
           <h2 className="text-lg font-medium">{t("logs.title")}</h2>

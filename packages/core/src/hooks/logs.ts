@@ -1,5 +1,5 @@
-import { type paths, unwrap } from "@homy/api-client";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { type paths, type Schemas, unwrap } from "@homy/api-client";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi, useSession } from "../provider";
 
 /** The logs of the whole installation (its admins), or of the current household (its owner). */
@@ -48,5 +48,64 @@ export function useLogTrace(scope: LogScope, id: string | null) {
       );
     },
     enabled: !!id,
+  });
+}
+
+export type LogIssue = Schemas["LogIssue"];
+
+/** Errors grouped into issues, the latest first. */
+export function useLogIssues(scope: LogScope, status: string) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: logsKey(scope, hid, "issues", status),
+    queryFn: async () => {
+      const params = { query: { status } };
+      return unwrap(
+        scope === "instance"
+          ? await api.GET("/api/instance/issues", { params })
+          : await api.GET("/api/logs/issues", { params }),
+      );
+    },
+  });
+}
+
+/** One issue: its notes, its latest times and what changed just before it began. */
+export function useLogIssue(scope: LogScope, id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: logsKey(scope, hid, "issue", id),
+    queryFn: async () => {
+      const params = { path: { id: id ?? "" } };
+      return unwrap(
+        scope === "instance"
+          ? await api.GET("/api/instance/issues/{id}", { params })
+          : await api.GET("/api/logs/issues/{id}", { params }),
+      );
+    },
+    enabled: !!id,
+  });
+}
+
+/** Installation admins only. */
+export function useUpdateLogIssue() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...body }: { id: string } & Schemas["UpdateIssue"]) =>
+      unwrap(await api.PATCH("/api/instance/issues/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["logs"] }),
+  });
+}
+
+/** Issues that need an installation admin's look: new or back in the last week. */
+export function useFreshIssues(enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: logsKey("instance", null, "fresh"),
+    enabled,
+    refetchInterval: 5 * 60_000,
+    queryFn: async () => unwrap(await api.GET("/api/instance/issues/fresh")).count,
   });
 }

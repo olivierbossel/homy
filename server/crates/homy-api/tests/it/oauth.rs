@@ -436,6 +436,9 @@ async fn agents_look_into_the_logs_they_may_read(db: PgPool) {
     assert_eq!(
         names,
         [
+            "logs_compare",
+            "logs_issue",
+            "logs_issues",
             "logs_overview",
             "logs_search",
             "logs_trace",

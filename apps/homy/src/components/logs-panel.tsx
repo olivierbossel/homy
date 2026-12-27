@@ -320,7 +320,7 @@ function LevelBadge({ level }: { level: string }) {
 }
 
 /** The technical words stay English, as an agent or a developer will search for them. */
-function Words({ entry: e, scope }: { entry: LogEntry; scope: LogScope }) {
+export function Words({ entry: e, scope }: { entry: LogEntry; scope: LogScope }) {
   const { t, i18n } = useTranslation();
   const at = new Intl.DateTimeFormat(i18n.language, {
     day: "numeric",
@@ -380,7 +380,7 @@ function Row({
   );
 }
 
-function TraceSheet({
+export function TraceSheet({
   scope,
   id,
   onClose,

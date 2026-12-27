@@ -24,18 +24,22 @@ can use an API token made with "Can read logs".
 
 > Something is wrong with mail since yesterday. Look into Homy's logs and tell me why.
 
-The agent has four tools. Each reads the household; an installation admin's agent can ask for
+The agent has these tools. Each reads the household; an installation admin's agent can ask for
 `scope: "installation"`.
 
 | Tool | Answers |
 |---|---|
+| `logs_issues` | Errors grouped into issues: open ones, the latest first |
+| `logs_issue` | One issue: latest times, notes, what changed just before it began |
+| `logs_compare` | How often each issue happens in two periods or versions |
+| `logs_update_issue` | Marks an issue fixed or ignored, or leaves a note (installation admins) |
 | `logs_overview` | What fails, how often, since when, in which version; recent restarts and settings changes |
 | `logs_search` | Entries by time, level, app, event, code, route, member or words |
 | `logs_trace` | Everything one action caused: the request, its jobs, their calls to outside services |
 | `server_health` | Version, commit, queue, when each service last answered; for admins also database and disk |
 
-A good order: `logs_overview`, then `logs_trace` on the `latest_trace` of what looks wrong, then
-`logs_search` to see when it began. Every answer of Homy's API has its trace in `X-Trace-Id`.
+A good order: `logs_issues`, then `logs_issue` on the one that matters, then `logs_trace` on one of its
+examples. `logs_overview` also counts warnings, which make no issue. Every answer of Homy's API has its trace in `X-Trace-Id`.
 
 If the logs say too little, an admin can record everything for a few hours in Installation → Logs, then
 do again what failed.
@@ -44,3 +48,13 @@ do again what failed.
 
 `server_health` gives the version and commit to check out. An event's name (`job.failed`) can be searched
 in the code, and a panic carries its file and line.
+
+Once the fix is released, mark the issue fixed in that version. It opens again by itself if it happens
+there or later. `logs_compare` tells whether the fix held:
+
+> Compare the logs of version 1.3.0 with 1.4.0. Is the mail problem gone?
+
+## Hear about problems
+
+Installation admins get a message in their linked chats, and by email when the server can send mail, for
+a new issue, one that came back after a fix, and a sudden spike: at most one a day for each issue.

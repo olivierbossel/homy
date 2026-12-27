@@ -47,6 +47,7 @@ mod inbox;
 mod instance;
 mod invoices;
 mod local_language;
+mod log_issues;
 mod logs;
 mod mailboxes;
 mod members;

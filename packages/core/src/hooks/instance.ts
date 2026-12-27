@@ -13,10 +13,11 @@ export function useInstanceSettings() {
 }
 
 /** The server's version, its database and the last backup made before an update (admins). */
-export function useInstanceAbout() {
+export function useInstanceAbout(enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: keys.instance("about"),
+    enabled,
     queryFn: async () => unwrap(await api.GET("/api/instance/about")),
   });
 }

@@ -1,7 +1,8 @@
 //! The log tools of AI agents (`/mcp` only; the in-app assistant doesn't have them).
 
+use super::issues::{self, IssueQuery, Side, UpdateIssue};
 use super::{LogEntry, LogQuery, Reader, search, trace};
-use crate::auth::AuthContext;
+use crate::auth::{AuthContext, AuthVia};
 use crate::error::{Error, Result};
 use crate::households::Role;
 use crate::instance;
@@ -33,7 +34,14 @@ pub async fn allowed(db: &PgPool, ctx: &AuthContext) -> Result<bool> {
 pub fn is_log_tool(name: &str) -> bool {
     matches!(
         name,
-        "logs_overview" | "logs_search" | "logs_trace" | "server_health"
+        "logs_overview"
+            | "logs_search"
+            | "logs_trace"
+            | "server_health"
+            | "logs_issues"
+            | "logs_issue"
+            | "logs_update_issue"
+            | "logs_compare"
     )
 }
 
@@ -51,7 +59,42 @@ pub async fn tools(db: &PgPool, ctx: &AuthContext) -> Result<Vec<ToolSpec>> {
         description: description.into(),
         input_schema,
     };
-    Ok(vec![
+    let side = |d: &str| {
+        json!({"type": "object", "description": d, "properties": {
+        "from": {"type": "string", "description": "RFC 3339"},
+        "to": {"type": "string", "description": "RFC 3339"},
+        "version": {"type": "string"}}})
+    };
+    let mut out = vec![
+        spec(
+            "logs_issues",
+            "Errors grouped into issues, the latest first: the same error counts once, however \
+             often it happened. Open ones unless asked otherwise.",
+            json!({"type": "object", "properties": {
+                "status": {"type": "string", "enum": ["open", "fixed", "ignored", "all"]},
+                "app": {"type": "string", "description": "An app's id, such as calendar"},
+                "since": time("Seen since this time (RFC 3339)"),
+                "scope": scope.clone()}}),
+        ),
+        spec(
+            "logs_issue",
+            "One issue: its latest times with their traces, notes left by admins and agents, and \
+             what changed on the server just before it first happened.",
+            json!({"type": "object", "properties": {
+                "issue": {"type": "string", "description": "The issue's id"},
+                "scope": scope.clone()},
+                "required": ["issue"]}),
+        ),
+        spec(
+            "logs_compare",
+            "Compare how often each issue happened before and after, for example two versions, or \
+             the day before and after a fix, to see whether the fix held.",
+            json!({"type": "object", "properties": {
+                "before": side("A version, or a from and a to"),
+                "after": side("A version, or a from and a to"),
+                "scope": scope.clone()},
+                "required": ["before", "after"]}),
+        ),
         spec(
             "logs_overview",
             "Start here to find what is wrong with Homy: counts of errors and warnings by event, \
@@ -105,7 +148,89 @@ pub async fn tools(db: &PgPool, ctx: &AuthContext) -> Result<Vec<ToolSpec>> {
              disk and logs.",
             json!({"type": "object", "properties": {"scope": scope}}),
         ),
-    ])
+    ];
+    if may_update(db, ctx).await? {
+        out.push(spec(
+            "logs_update_issue",
+            "Set an issue's status or leave a note on it for the next admin or agent, such as the \
+             cause you found. Mark it fixed only when its fix is in a version: it opens again if \
+             it happens in that version or a later one.",
+            json!({"type": "object", "properties": {
+                "issue": {"type": "string", "description": "The issue's id"},
+                "status": {"type": "string", "enum": ["open", "fixed", "ignored"]},
+                "fixed_in": {"type": "string", "description": "With fixed: the version that has \
+                    the fix (this server's by default)"},
+                "note": {"type": "string"}},
+                "required": ["issue"]}),
+        ));
+    }
+    Ok(out)
+}
+
+/// Issues belong to the installation: its admins change them.
+async fn may_update(db: &PgPool, ctx: &AuthContext) -> Result<bool> {
+    instance::is_admin(db, ctx.user_id).await
+}
+
+fn id_of(input: &Value, key: &str) -> Result<Uuid> {
+    input
+        .get(key)
+        .and_then(Value::as_str)
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| Error::validation(format!("{key} must be an id")))
+}
+
+/// Any answer without its empty fields.
+fn tidy(v: impl serde::Serialize) -> Value {
+    match serde_json::to_value(v) {
+        Ok(Value::Object(o)) => {
+            Value::Object(o.into_iter().filter(|(_, v)| !v.is_null()).collect())
+        }
+        Ok(v) => v,
+        Err(_) => Value::Null,
+    }
+}
+
+async fn list_issues(db: &PgPool, reader: &Reader, input: Value) -> Result<Value> {
+    let mut q: IssueQuery =
+        serde_json::from_value(input).map_err(|e| Error::validation(e.to_string()))?;
+    q.status = match q.status.as_deref() {
+        None => Some("open".into()),
+        Some("all") => None,
+        Some(s) => Some(s.into()),
+    };
+    let all = issues::list(db, reader, &q).await?;
+    let mut shown: Vec<Value> = vec![];
+    let mut used = 0;
+    for i in &all {
+        let v = tidy(i);
+        used += v.to_string().len() + 1;
+        if used > MAX_ANSWER - 400 {
+            break;
+        }
+        shown.push(v);
+    }
+    let more = all.len() - shown.len();
+    Ok(json!({"notice": NOTICE, "issues": shown, "more": more}))
+}
+
+async fn one_issue(db: &PgPool, reader: &Reader, id: Uuid) -> Result<Value> {
+    let d = issues::detail(db, reader, id).await?;
+    // The latest notes matter most.
+    let mut notes: Vec<Value> = vec![];
+    let mut used = 0;
+    for n in d.notes.iter().rev() {
+        let v = tidy(n);
+        used += v.to_string().len() + 1;
+        if used > 4_500 && !notes.is_empty() {
+            break;
+        }
+        notes.insert(0, v);
+    }
+    Ok(
+        json!({"notice": NOTICE, "issue": tidy(&d.issue), "notes": notes,
+        "examples": fit(&d.examples, 3_000), "changes_before": fit(&d.changes, 1_200)}),
+    )
 }
 
 /// Run a log tool: its answer as JSON of at most `MAX_ANSWER` bytes.
@@ -116,6 +241,15 @@ pub async fn call(env: &LogEnv<'_>, ctx: &AuthContext, name: &str, input: Value)
         ));
     }
     let scope = input.get("scope").and_then(Value::as_str);
+    if name == "logs_update_issue" {
+        instance::require_admin(env.db, ctx.user_id).await?;
+        let id = id_of(&input, "issue")?;
+        let change: UpdateIssue =
+            serde_json::from_value(input).map_err(|e| Error::validation(e.to_string()))?;
+        let agent = !matches!(ctx.via, AuthVia::Session(_));
+        let i = issues::update(env.db, id, ctx.user_id, agent, change).await?;
+        return Ok(tidy(i));
+    }
     let reader = reader(env.db, ctx, scope).await?;
     // Who read what: agents reading logs leave a trace themselves.
     Entry::new(Level::Info, "logs.read", format!("logs read with {name}"))
@@ -127,6 +261,15 @@ pub async fn call(env: &LogEnv<'_>, ctx: &AuthContext, name: &str, input: Value)
         "logs_search" => find(env.db, &reader, input).await,
         "logs_trace" => one_trace(env.db, &reader, input).await,
         "server_health" => health(env, &reader).await,
+        "logs_issues" => list_issues(env.db, &reader, input).await,
+        "logs_issue" => one_issue(env.db, &reader, id_of(&input, "issue")?).await,
+        "logs_compare" => {
+            let side = |k: &str| -> Result<Side> {
+                let v = input.get(k).cloned().unwrap_or(json!({}));
+                serde_json::from_value(v).map_err(|e| Error::validation(e.to_string()))
+            };
+            issues::compare(env.db, &reader, &side("before")?, &side("after")?).await
+        }
         _ => Err(Error::validation("unknown tool")),
     }
 }
@@ -401,6 +544,7 @@ mod tests {
             job_id: None,
             item_id: None,
             version: "1".into(),
+            issue_id: None,
             details: json!({"x": "a".repeat(text)}),
             limited: false,
         }

@@ -3225,6 +3225,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instance/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The errors of the installation, grouped into issues, the latest first. */
+        get: operations["instance_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/issues/fresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many issues need a look, for the app's badge. */
+        get: operations["fresh_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/issues/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["instance_issue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set an issue's status, or leave a note. */
+        patch: operations["update_issue"];
+        trace?: never;
+    };
     "/api/instance/logs": {
         parameters: {
             query?: never;
@@ -3507,6 +3558,39 @@ export interface paths {
          *     don't see is left out.
          */
         get: operations["household_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The errors of the household, grouped into issues, the latest first. Its owner only. */
+        get: operations["household_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/issues/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["household_issue"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7944,6 +8028,13 @@ export interface components {
              */
             user_id?: string | null;
         };
+        FreshIssues: {
+            /**
+             * Format: int64
+             * @description Open issues that are new or came back in the last week.
+             */
+            count: number;
+        };
         Goal: {
             /**
              * Format: uuid
@@ -8363,6 +8454,25 @@ export interface components {
             /** Format: int64 */
             overdue: number;
         };
+        IssueDetail: {
+            /** @description Server starts and settings changes in the day before it first happened. */
+            changes: components["schemas"]["LogEntry"][];
+            /** @description The latest times it happened, as far as they may be read. */
+            examples: components["schemas"]["LogEntry"][];
+            issue: components["schemas"]["LogIssue"];
+            /** @description Installation admins only. */
+            notes: components["schemas"]["IssueNote"][];
+        };
+        IssueNote: {
+            /** Format: date-time */
+            at: string;
+            /** @description Written by the member's agent. */
+            by_agent: boolean;
+            /** Format: uuid */
+            id: string;
+            text: string;
+            user_name?: string | null;
+        };
         /** @description An item a tool found or changed: a bill, event, document, photo, contact or shopping list. */
         ItemLink: {
             /**
@@ -8716,6 +8826,11 @@ export interface components {
             household_name?: string | null;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description The issue an error belongs to.
+             */
+            issue_id?: string | null;
             /** Format: uuid */
             item_id?: string | null;
             /** Format: uuid */
@@ -8741,6 +8856,43 @@ export interface components {
             user_id?: string | null;
             user_name?: string | null;
             version: string;
+        };
+        /** @description The same error, however often it happened. */
+        LogIssue: {
+            app?: string | null;
+            code?: string | null;
+            /**
+             * Format: int64
+             * @description How often it happened: in the household, for its owner.
+             */
+            count: number;
+            event: string;
+            /** Format: date-time */
+            first_seen: string;
+            first_version: string;
+            /** @description The version that has the fix. */
+            fixed_in?: string | null;
+            /**
+             * Format: int64
+             * @description Households it happened in; installation admins only.
+             */
+            households?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_seen: string;
+            last_version: string;
+            /** @description Its latest message; installation admins only. */
+            message?: string | null;
+            /** @description The route, the kind of job, or the line of code. */
+            place?: string | null;
+            /**
+             * Format: date-time
+             * @description When it came back after a fix.
+             */
+            returned_at?: string | null;
+            /** @description `open`, `fixed` or `ignored`. */
+            status: string;
         };
         LogPage: {
             /** @description Newest first. */
@@ -11659,6 +11811,13 @@ export interface components {
             reference?: string | null;
             space?: null | components["schemas"]["Space"];
             /** @description `open` or `cancelled` (use pay/reopen for payments). */
+            status?: string | null;
+        };
+        UpdateIssue: {
+            /** @description The version that has the fix; this server's when left out. */
+            fixed_in?: string | null;
+            note?: string | null;
+            /** @description `open`, `fixed` or `ignored`. */
             status?: string | null;
         };
         UpdateItem: {
@@ -18396,6 +18555,138 @@ export interface operations {
             };
         };
     };
+    instance_issues: {
+        parameters: {
+            query?: {
+                /** @description `open`, `fixed` or `ignored`; all of them without it. */
+                status?: string;
+                app?: string;
+                /** @description Seen since this time. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogIssue"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    fresh_issues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreshIssues"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instance_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssue"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogIssue"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     instance_logs: {
         parameters: {
             query?: {
@@ -18419,6 +18710,8 @@ export interface operations {
                 route?: string;
                 job?: string;
                 trace?: string;
+                /** @description The errors of one issue. */
+                issue?: string;
                 /** @description Words of the message or the details. */
                 text?: string;
                 /** @description `next` of the page before. */
@@ -18977,6 +19270,8 @@ export interface operations {
                 route?: string;
                 job?: string;
                 trace?: string;
+                /** @description The errors of one issue. */
+                issue?: string;
                 /** @description Words of the message or the details. */
                 text?: string;
                 /** @description `next` of the page before. */
@@ -18998,6 +19293,70 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    household_issues: {
+        parameters: {
+            query?: {
+                /** @description `open`, `fixed` or `ignored`; all of them without it. */
+                status?: string;
+                app?: string;
+                /** @description Seen since this time. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogIssue"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    household_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

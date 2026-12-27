@@ -1,4 +1,11 @@
-import { useCurrentHousehold, useIsGuest, useLogout, useMe, useSwitchHousehold } from "@homy/core";
+import {
+  useCurrentHousehold,
+  useFreshIssues,
+  useIsGuest,
+  useLogout,
+  useMe,
+  useSwitchHousehold,
+} from "@homy/core";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Camera,
@@ -20,6 +27,7 @@ import { CreateHouseholdDialog, JoinHouseholdDialog } from "@/components/househo
 import { Logo } from "@/components/logo";
 import { SpaceLens } from "@/components/spaces";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -188,6 +196,8 @@ export function HouseholdSwitcher() {
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const me = useMe().data;
+  // Problems on the server that need an installation admin.
+  const fresh = useFreshIssues(!!me?.is_admin).data;
   const logout = useLogout();
   const { t } = useTranslation();
   if (!me) return null;
@@ -233,8 +243,14 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         </DropdownMenuItem>
         {me.is_admin && (
           <DropdownMenuItem asChild>
-            <Link to="/admin">
+            <Link to="/admin" search={fresh ? { tab: "logs" } : {}}>
               <ServerCog /> {t("admin.entry")}
+              {!!fresh && (
+                <Badge variant="destructive" className="ml-auto">
+                  <span aria-hidden>{fresh}</span>
+                  <span className="sr-only">{t("logs.issues.fresh", { count: fresh })}</span>
+                </Badge>
+              )}
             </Link>
           </DropdownMenuItem>
         )}

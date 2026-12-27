@@ -8658,6 +8658,172 @@
         }
       }
     },
+    "/api/instance/issues": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "The errors of the installation, grouped into issues, the latest first.",
+        "operationId": "instance_issues",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`open`, `fixed` or `ignored`; all of them without it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Seen since this time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogIssue"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/issues/fresh": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "How many issues need a look, for the app's badge.",
+        "operationId": "fresh_issues",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreshIssues"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/issues/{id}": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "operationId": "instance_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Set an issue's status, or leave a note.",
+        "operationId": "update_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIssue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogIssue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/instance/logs": {
       "get": {
         "tags": [
@@ -8778,6 +8944,16 @@
           {
             "name": "trace",
             "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "issue",
+            "in": "query",
+            "description": "The errors of one issue.",
             "required": false,
             "schema": {
               "type": "string",
@@ -9620,6 +9796,16 @@
             }
           },
           {
+            "name": "issue",
+            "in": "query",
+            "description": "The errors of one issue.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "text",
             "in": "query",
             "description": "Words of the message or the details.",
@@ -9659,6 +9845,99 @@
             }
           },
           "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/logs/issues": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "The errors of the household, grouped into issues, the latest first. Its owner only.",
+        "operationId": "household_issues",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`open`, `fixed` or `ignored`; all of them without it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Seen since this time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogIssue"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/logs/issues/{id}": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "operationId": "household_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
             "description": ""
           }
         }
@@ -21311,6 +21590,19 @@
           }
         }
       },
+      "FreshIssues": {
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open issues that are new or came back in the last week."
+          }
+        }
+      },
       "Goal": {
         "type": "object",
         "required": [
@@ -22373,6 +22665,73 @@
           }
         }
       },
+      "IssueDetail": {
+        "type": "object",
+        "required": [
+          "issue",
+          "notes",
+          "examples",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "description": "Server starts and settings changes in the day before it first happened."
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "description": "The latest times it happened, as far as they may be read."
+          },
+          "issue": {
+            "$ref": "#/components/schemas/LogIssue"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueNote"
+            },
+            "description": "Installation admins only."
+          }
+        }
+      },
+      "IssueNote": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "by_agent",
+          "text"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by_agent": {
+            "type": "boolean",
+            "description": "Written by the member's agent."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ItemLink": {
         "type": "object",
         "description": "An item a tool found or changed: a bill, event, document, photo, contact or shopping list.",
@@ -23398,6 +23757,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "issue_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The issue an error belongs to."
+          },
           "item_id": {
             "type": [
               "string",
@@ -23480,6 +23847,101 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "LogIssue": {
+        "type": "object",
+        "description": "The same error, however often it happened.",
+        "required": [
+          "id",
+          "event",
+          "status",
+          "count",
+          "first_seen",
+          "last_seen",
+          "first_version",
+          "last_version"
+        ],
+        "properties": {
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How often it happened: in the household, for its owner."
+          },
+          "event": {
+            "type": "string"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "first_version": {
+            "type": "string"
+          },
+          "fixed_in": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version that has the fix."
+          },
+          "households": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Households it happened in; installation admins only."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_version": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its latest message; installation admins only."
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The route, the kind of job, or the line of code."
+          },
+          "returned_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it came back after a fix."
+          },
+          "status": {
+            "type": "string",
+            "description": "`open`, `fixed` or `ignored`."
           }
         }
       },
@@ -31709,6 +32171,31 @@
               "null"
             ],
             "description": "`open` or `cancelled` (use pay/reopen for payments)."
+          }
+        }
+      },
+      "UpdateIssue": {
+        "type": "object",
+        "properties": {
+          "fixed_in": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version that has the fix; this server's when left out."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`open`, `fixed` or `ignored`."
           }
         }
       },

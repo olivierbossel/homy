@@ -11,6 +11,7 @@
 
 mod capture;
 mod ctx;
+mod issues;
 mod redact;
 mod store;
 
@@ -18,6 +19,7 @@ pub use capture::Capture;
 pub use ctx::{
     Ctx, Data, blocking_scope, current, new_trace, quietly, scope, set, spawn, subtrace,
 };
+pub use issues::returned;
 pub use redact::redact;
 pub use store::{Logs, Settings, ensure_days, forget_household, keep_within, settings};
 

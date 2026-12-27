@@ -5,6 +5,8 @@ export type LogEntry = Omit<Schemas["LogEntry"], "details"> & { details: Record<
 
 /** The levels a filter offers, most serious first. A filter keeps its level and the ones above. */
 export const LOG_LEVELS = ["error", "warn", "info", "debug"] as const;
+/** Problems a list shows at most, the latest ones. */
+export const LOG_LIST_MAX = 200;
 export const LOG_SOURCES = ["server", "job", "app", "agent"] as const;
 
 function line(e: LogEntry): string {
