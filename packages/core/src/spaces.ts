@@ -1,7 +1,6 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import { COLOR_NAMES, type Color } from "./colors";
 import { useMe } from "./hooks/households";
 import { keys } from "./hooks/keys";
 import { usePreferences } from "./hooks/members";
@@ -35,24 +34,44 @@ export const SPACE_ICONS = [
   "star",
 ] as const;
 export type SpaceIconName = (typeof SPACE_ICONS)[number];
-export type SpaceLook = { color: Color; icon: SpaceIconName };
 
-/** A space's color and icon, with sensible ones for a name this app doesn't know yet. */
-export function lookOf(space: Pick<SpaceInfo, "kind" | "color" | "icon"> | undefined): SpaceLook {
-  const kind = space?.kind ?? "family";
+/** The icons to choose from: without two old defaults that look like Family's or like each other. */
+export const SPACE_ICON_CHOICES = SPACE_ICONS.filter((i) => i !== "group" && i !== "lock");
+
+/** The icons given to new spaces, in the server's order; `users` stays Family's. */
+const FREE_ICONS: readonly SpaceIconName[] = [
+  "heart",
+  "star",
+  "home",
+  "book",
+  "gift",
+  "plane",
+  "briefcase",
+  "paw",
+  "baby",
+];
+
+/** A space's icon, with a sensible one for a name this app doesn't know yet. */
+export function iconOf(space: Pick<SpaceInfo, "kind" | "icon"> | undefined): SpaceIconName {
   const known = SPACE_ICONS.find((i) => i === space?.icon);
-  return {
-    color: COLOR_NAMES.find((c) => c === space?.color) ?? "blue",
-    icon: known ?? (kind === "family" ? "users" : kind === "personal" ? "lock" : "group"),
-  };
+  return known ?? ((space?.kind ?? "family") === "family" ? "users" : "star");
 }
 
-/** Whether the member chooses the space's color and icon, which everyone then sees. */
+/** The icon the fewest of `spaces` have: what a new space starts on. */
+export function leastUsedIcon(spaces: Pick<SpaceInfo, "icon">[]): SpaceIconName {
+  const count = (icon: SpaceIconName) => spaces.filter((s) => s.icon === icon).length;
+  return FREE_ICONS.reduce(
+    (best, i) => (count(i) < count(best) ? i : best),
+    FREE_ICONS[0] ?? "star",
+  );
+}
+
+/** Whether the member chooses the space's icon, which everyone then sees. Their own space shows none. */
 export function useCanStyleSpace(): (space: SpaceInfo) => boolean {
   const me = useMe().data;
   return (space) => {
     if (space.kind === "family") return me?.role === "owner" || me?.role === "admin";
-    if (space.kind === "personal") return !!me && space.owner_user_id === me.user.id;
+    if (space.kind === "personal") return false;
     return space.role === "edit";
   };
 }

@@ -1370,11 +1370,11 @@ export const en = {
     pink: "Pink",
   },
   spaces: {
-    look: "Color and icon",
-    lookHint: "Everyone who sees this space sees the same color and icon.",
-    changeLook: "Change color and icon",
-    changeLookOf: "Change the color and icon of {{name}}",
-    lookSaved: "Color and icon changed",
+    look: "Icon",
+    lookHint: "Everyone who sees this space sees the same icon.",
+    changeLook: "Change icon",
+    changeLookOf: "Change the icon of {{name}}",
+    lookSaved: "Icon changed",
     icon: "Icon",
     icons: {
       users: "People",

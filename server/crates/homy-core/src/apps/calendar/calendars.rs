@@ -144,7 +144,7 @@ const COLUMNS: &str = "c.id, c.name, c.color, c.space_id, c.source, c.agent_acce
                        (c.read_only OR c.source = 'ics') AS read_only, c.synced_at, c.sync_error, \
                        c.created_at, c.updated_at";
 
-/// The default calendar of a space, made if missing, in the space's color.
+/// The default calendar of a space, made if missing.
 pub async fn ensure_default(db: &PgPool, household_id: Uuid, space: Uuid) -> Result<Uuid> {
     let find = || {
         sqlx::query_scalar::<_, Uuid>(
@@ -158,14 +158,15 @@ pub async fn ensure_default(db: &PgPool, household_id: Uuid, space: Uuid) -> Res
         return Ok(id);
     }
     // Agents could always add events, so default calendars stay writable for them.
-    sqlx::query(
+    let color = crate::palette::default_color_sql("calendars");
+    sqlx::query(&format!(
         "INSERT INTO calendars (id, household_id, space_id, name, color, agent_access, is_default)
          SELECT $1, $2, s.id,
                 CASE s.kind WHEN 'family' THEN 'Family' WHEN 'personal' THEN 'Personal' ELSE s.name END,
-                s.color, 'write', true
+                {color}, 'write', true
          FROM spaces s WHERE s.id = $3 AND s.household_id = $2
          ON CONFLICT (space_id) WHERE is_default DO NOTHING",
-    )
+    ))
     .bind(new_id())
     .bind(household_id)
     .bind(space)

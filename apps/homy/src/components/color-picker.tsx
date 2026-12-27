@@ -3,8 +3,8 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
-/** CSS variables `--cal-bg` and `--cal-ink` for a color of the shared palette (calendars, address
- * books, spaces), themed by the `--cal-*` tokens. */
+/** CSS variables `--cal-bg` and `--cal-ink` for a color of the shared palette (calendars and address
+ * books), themed by the `--cal-*` tokens. */
 export function colorStyle(color: string | null | undefined): CSSProperties {
   const h = hueOf(color);
   return {
@@ -13,7 +13,7 @@ export function colorStyle(color: string | null | undefined): CSSProperties {
   } as CSSProperties;
 }
 
-/** A calendar's or address book's color: a square, as dots are for spaces (`SpaceDot`). */
+/** A calendar's or address book's color: a small square. Spaces have no color. */
 export function ColorSquare({ color, className }: { color: string; className?: string }) {
   return (
     <span

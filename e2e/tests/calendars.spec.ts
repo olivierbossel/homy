@@ -143,7 +143,7 @@ test("events wear their calendar's color, and the panel groups calendars by spac
   await page.goto("/calendar");
   const main = page.getByRole("main");
 
-  // One group per space, Mine first, and no dots anywhere on the page.
+  // One group per space, Mine first and without an icon.
   const groups = main.locator("[data-space-group]");
   await expect(groups).toHaveCount(2);
   await expect(groups.nth(0)).toContainText("Mine");
@@ -152,14 +152,20 @@ test("events wear their calendar's color, and the panel groups calendars by spac
   const dinner = main.getByRole("button", { name: /Dinner.*Family/ });
   const dentist = main.getByRole("button", { name: /Dentist.*Mine.*Personal/ });
   await expect(dinner).toBeVisible();
-  await expect(main.locator("[data-space-dot]")).toHaveCount(0);
+  // Events of other spaces have the space's icon, in the month and in the day; mine have nothing.
+  await expect(groups.nth(0).locator("[data-space-icon]")).toHaveCount(0);
+  await expect(dinner.locator("[data-space-icon=users]")).toBeVisible();
+  await expect(dentist.locator("[data-space-icon]")).toHaveCount(0);
+  const chip = (title: string) => main.getByText(title).first().locator("..");
+  await expect(chip("Dinner").locator("[data-space-icon=users]")).toBeVisible();
+  await expect(chip("Dentist").locator("[data-space-icon]")).toHaveCount(0);
   const square = (row: typeof dinner) =>
     row.locator("[data-color-square]").getAttribute("data-color-square");
   expect(await square(dinner)).not.toBe(await square(dentist));
 
-  // The chip's tooltip names the calendar and the space.
+  // The chip's tooltip names the calendar.
   await main.getByText("Dentist").first().hover();
-  await expect(page.getByRole("tooltip")).toHaveText("Dentist · Personal · Mine");
+  await expect(page.getByRole("tooltip")).toHaveText("Dentist · Personal");
 
   // Hide Family with the keyboard.
   const family = main.getByRole("button", { name: "Family: Shown" });
@@ -175,8 +181,6 @@ test("events wear their calendar's color, and the panel groups calendars by spac
   await expect(pressed).toHaveAttribute("aria-label", "Teal");
   await page.keyboard.press("Escape");
 
-  // With one space selected, its name goes.
   await toggleSpace(page, /^Family/);
   await expect(groups).toHaveCount(1);
-  await expect(groups.locator("p")).toHaveClass(/sr-only/);
 });

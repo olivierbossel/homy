@@ -1,14 +1,12 @@
 import {
-  COLOR_NAMES,
-  type Color,
-  lookOf,
+  iconOf,
+  leastUsedIcon,
   type Space,
+  type SpaceIconName,
   type SpaceInfo,
-  type SpaceLook,
   useCreateSpace,
   useMe,
   useMembers,
-  useSelectedSpaces,
   useShareItem,
   useSpaceByWord,
   useSpaceFor,
@@ -33,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
 import { navRow } from "@/components/shell/nav-row";
-import { LookPicker, SPACE_GLYPHS, SpaceBadge, SpaceDot } from "@/components/space-look";
+import { IconPicker, SPACE_GLYPHS, SpaceBadge, SpaceIcon } from "@/components/space-look";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -139,10 +137,7 @@ export function useBySpace(): <T extends { space_id: string }>(
       .filter((g) => g.list.length > 0);
 }
 
-/**
- * Rows under the name of the space each is in, so the rows need no dot. Without names when only one
- * space is selected.
- */
+/** Rows under the name of the space each is in, so the rows need no mark. */
 export function BySpace<T extends { space_id: string }>({
   items,
   children,
@@ -153,17 +148,13 @@ export function BySpace<T extends { space_id: string }>({
   const id = useId();
   const groups = useBySpace()(items);
   const name = useSpaceName();
-  const selected = useSelectedSpaces();
   return groups.map(({ space, list }) => (
     <div key={space.id} data-space-group className="grid gap-1">
       <p
         id={`${id}-${space.id}`}
-        className={cn(
-          "flex min-w-0 items-center gap-2 px-3 text-sm text-muted-foreground",
-          isOnly(selected, space) && "sr-only",
-        )}
+        className="flex min-w-0 items-center gap-2 px-3 text-sm text-muted-foreground"
       >
-        <SpaceBadge space={space} />
+        <SpaceIcon space={space} />
         <span className="truncate">{name(space)}</span>
       </p>
       <ul aria-labelledby={`${id}-${space.id}`} className="grid gap-0.5">
@@ -173,16 +164,12 @@ export function BySpace<T extends { space_id: string }>({
   ));
 }
 
-/** Whether `space` is the only one shown: its items then need no dot. */
-export const isOnly = (selected: SpaceInfo[], space: SpaceInfo) =>
-  selected.length === 1 && selected[0]?.id === space.id;
-
 /** How many names the closed selector shows, over two lines at most when they are short. */
 const NAMES_SHOWN = 4;
 
 /**
  * The space selector, at the top of the sidebar: which spaces every app shows. Closed, it names the
- * selected ones, each with the dot its items wear; open, it has a checkbox per space. Hidden when
+ * selected ones, each with the icon its items wear (none for Mine); open, it has a checkbox per space. Hidden when
  * the member sees only one space.
  */
 export function SpaceSelector() {
@@ -206,7 +193,7 @@ export function SpaceSelector() {
             <span className="flex min-w-0 flex-wrap items-center gap-x-3 font-medium text-foreground">
               {selected.slice(0, NAMES_SHOWN).map((s) => (
                 <span key={s.id} className="flex min-w-0 items-center gap-1.5">
-                  <SpaceDot space={s} />
+                  <SpaceIcon space={s} />
                   <span className="truncate">{name(s)}</span>
                 </span>
               ))}
@@ -239,7 +226,7 @@ export function SpaceSelector() {
                 onSelect={(e) => e.preventDefault()}
                 onCheckedChange={() => selection.toggle(s.id)}
               >
-                <SpaceDot space={s} />
+                <SpaceIcon space={s} slot />
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate">{name(s)}</span>
                   <span className="truncate text-xs text-muted-foreground">{audience(s)}</span>
@@ -270,7 +257,7 @@ export function SpaceSelector() {
 }
 
 /**
- * "Save to: Mine / Family" in forms, each with its badge, and a line that says where the item goes
+ * "Save to: Mine / Family" in forms, each with its icon (none for Mine), and a line that says where the item goes
  * and who will see it. `existing` for an item that is already somewhere (it isn't being added).
  */
 export function SpacePicker({
@@ -304,7 +291,7 @@ export function SpacePicker({
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <SpaceBadge space={byWord(s)} look={byWord(s) ? undefined : FALLBACK[s]} />
+            <SpaceIcon space={byWord(s)} className="text-current" />
             {t(`spaces.${s}`)}
           </button>
         ))}
@@ -324,7 +311,7 @@ export function SpacePicker({
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <SpaceBadge space={sp} />
+              <SpaceIcon space={sp} className="text-current" />
               <span className="truncate">{spaceLabel(sp)}</span>
             </button>
           ))}
@@ -335,13 +322,7 @@ export function SpacePicker({
   );
 }
 
-/** Looks before the spaces are loaded. */
-const FALLBACK = {
-  family: { color: "blue", icon: "users" },
-  mine: { color: "violet", icon: "lock" },
-} as const;
-
-/** "Adding to ● Parents · Shared with Olivier, Léa": where a new item goes and who will see it. */
+/** "Adding to Parents · Shared with Olivier, Léa": where a new item goes and who will see it. */
 export function AddingTo({
   space,
   existing = false,
@@ -365,7 +346,7 @@ export function AddingTo({
       )}
     >
       {!existing && <span>{t("spaces.addingTo")} </span>}
-      <SpaceBadge space={found} className="size-4" />
+      <SpaceIcon space={found} />
       <span>
         <span className="font-medium text-foreground">{label(space)}</span> · {audience(found)}
       </span>
@@ -404,7 +385,7 @@ export function SpaceSelect({
       <SelectContent>
         {choices.map((s) => (
           <SelectItem key={s.id} value={s.id}>
-            <SpaceBadge space={s} />
+            <SpaceIcon space={s} slot />
             <span className="truncate">
               {name(s)} · {audience(s)}
             </span>
@@ -465,35 +446,28 @@ function SpaceCard({
 }
 
 /**
- * The space an item is in: its dot, and its name with `name` (an item's own view). Its accessible
- * name always gives the space and who sees it, so color is never the only sign.
+ * The space an item is in, right after its title: the space's icon, and its name with `name` (an
+ * item's own view). The member's own items have nothing to see, only the space for screen readers.
+ * The accessible name always gives the space and who sees it.
  *
  * Inside a button or a link it is a picture (`still`), and the item's menu opens the card (see
  * `useSpaceCard`); elsewhere it is a button that opens the card, with "Move or share…" when it is
- * given the `item`. In a list (`still`) it says nothing to the eye when the item is in the only
- * selected space.
+ * given the `item`. It has the color of `className`: `text-current` on a selected tab.
  */
 export function SpaceMark({
   spaceId,
   name: named = false,
   still = false,
-  silent = false,
-  ring = false,
   item,
   className,
 }: {
   spaceId: string | null | undefined;
   name?: boolean;
   still?: boolean;
-  /** Only for screen readers: beside a calendar's or address book's color, which already says it. */
-  silent?: boolean;
-  /** A light ring around the dot, inside something already colored. */
-  ring?: boolean;
   item?: Omit<ShareItem, "spaceId">;
   className?: string;
 }) {
-  const { space } = useSpaceOf()(spaceId);
-  const selected = useSelectedSpaces();
+  const { space, ownership } = useSpaceOf()(spaceId);
   const nameOf = useSpaceName();
   const audience = useAudience();
   const [open, setOpen] = useState(false);
@@ -504,7 +478,7 @@ export function SpaceMark({
   const label = `${name} · ${audience(space)}`;
   const body = (
     <>
-      <SpaceDot space={space} ring={ring} />
+      <SpaceIcon space={space} className="text-current" />
       {named && <span className="truncate text-xs">{name}</span>}
     </>
   );
@@ -513,7 +487,7 @@ export function SpaceMark({
     named ? "shrink" : "shrink-0",
     className,
   );
-  if (silent || (still && isOnly(selected, space)))
+  if (ownership === "mine")
     return <span role="img" aria-label={label} data-space-mark className="sr-only" />;
   if (still)
     return (
@@ -541,7 +515,7 @@ export function SpaceMark({
         </PopoverTrigger>
         <PopoverContent align="start" aria-label={name} className="rounded-2xl p-3">
           <div className="flex items-center gap-3 px-1">
-            <SpaceBadge space={space} className="size-9" />
+            <SpaceBadge space={space} />
             <div className="min-w-0">
               <PopoverTitle className="truncate">{name}</PopoverTitle>
               <PopoverDescription className="text-xs">{audience(space)}</PopoverDescription>
@@ -579,11 +553,11 @@ export function useSpaceCard(): {
   const [open, setOpen] = useState<{ space: SpaceInfo; onShare?: () => void } | null>(null);
   return {
     action: (spaceId, onShare) => {
-      const { space } = of(spaceId);
+      const { space, ownership } = of(spaceId);
       if (!space) return undefined;
       return {
         label: t("spaces.spaceIs", { name: name(space) }),
-        icon: SPACE_GLYPHS[lookOf(space).icon],
+        icon: ownership === "mine" ? Layers : SPACE_GLYPHS[iconOf(space)],
         onSelect: () => setOpen({ space, onShare: onShare || undefined }),
       };
     },
@@ -592,7 +566,7 @@ export function useSpaceCard(): {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-3">
-              <SpaceBadge space={open.space} className="size-9" />
+              <SpaceBadge space={open.space} />
               <span className="min-w-0 truncate">{name(open.space)}</span>
             </DialogTitle>
             <DialogDescription>{audience(open.space)}</DialogDescription>
@@ -761,12 +735,12 @@ export function ShareDialog({ item, onClose }: { item: ShareItem; onClose: () =>
               >
                 {key === "some" ? (
                   ownership === "shared" ? (
-                    <SpaceBadge space={space} />
+                    <SpaceIcon space={space} className="size-4" />
                   ) : (
-                    <UsersRound className="mx-0.5 size-4 shrink-0" aria-hidden />
+                    <UsersRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   )
                 ) : (
-                  <SpaceBadge space={byWord(key)} look={byWord(key) ? undefined : FALLBACK[key]} />
+                  <SpaceIcon space={byWord(key)} slot className="size-4" />
                 )}
                 <span className="grid">
                   <span className="text-sm font-medium">{labels[key]}</span>
@@ -817,13 +791,6 @@ export function ShareDialog({ item, onClose }: { item: ShareItem; onClose: () =>
   );
 }
 
-/** The color the fewest of the member's spaces have, to start a new space from. */
-function useFreeColor(): Color {
-  const spaces = useSpaces().data ?? [];
-  const count = (c: Color) => spaces.filter((s) => s.color === c).length;
-  return [...COLOR_NAMES].sort((a, b) => count(a) - count(b))[0] ?? "blue";
-}
-
 /** Create a named space up front: a name, the people in it and what each may do. */
 export function CreateSpaceDialog({
   onClose,
@@ -837,8 +804,10 @@ export function CreateSpaceDialog({
   const members = (useMembers().data ?? []).filter((m) => m.user_id !== me);
   const create = useCreateSpace();
   const [name, setName] = useState("");
-  const [look, setLook] = useState<SpaceLook | null>(null);
-  const free = useFreeColor();
+  const [chosen, setIcon] = useState<SpaceIconName | null>(null);
+  // The member's own icon is never shown: it is free to them.
+  const others = (useSpaces().data ?? []).filter((s) => !me || s.owner_user_id !== me);
+  const icon = chosen ?? leastUsedIcon(others);
   const [roles, setRoles] = useState<Record<string, "edit" | "read">>({});
   const picked = Object.keys(roles);
 
@@ -848,7 +817,7 @@ export function CreateSpaceDialog({
       const sp = await create.mutateAsync({
         name: name.trim(),
         // What the picker shows is what is made.
-        ...(look ?? { color: free, icon: "group" }),
+        icon,
         members: picked.map((user_id) => ({ user_id, role: roles[user_id] ?? "edit" })),
       });
       toast.success(t("spaces.created"));
@@ -884,7 +853,7 @@ export function CreateSpaceDialog({
               autoFocus
             />
           </div>
-          <LookPicker value={look ?? { color: free, icon: "group" }} onChange={setLook} />
+          <IconPicker value={icon} onChange={setIcon} />
           <fieldset className="grid gap-1">
             <legend className="mb-2 text-sm font-medium">{t("spaces.members")}</legend>
             {members.map((m) => {

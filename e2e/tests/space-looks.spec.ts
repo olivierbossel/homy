@@ -15,7 +15,6 @@ import { expect, test } from "./test";
 async function space(by: Member, name: string, others: { user_id: string; role?: string }[]) {
   const r = await api("POST", "/api/spaces", by.token, {
     name,
-    color: "green",
     icon: "home",
     members: others,
   });
@@ -23,9 +22,9 @@ async function space(by: Member, name: string, others: { user_id: string; role?:
   return r.json as { id: string };
 }
 
-const badge = (color: string, icon: string) => `[data-space-badge="${color} ${icon}"]`;
+const badge = (icon: string) => `[data-space-badge="${icon}"]`;
 
-const dot = (color: string) => `[data-space-dot="${color}"]`;
+const mark = (icon: string) => `[data-space-icon="${icon}"]`;
 
 const photo = (name: string, rgb: [number, number, number]) => ({
   name,
@@ -33,9 +32,7 @@ const photo = (name: string, rgb: [number, number, number]) => ({
   bytes: png(64, 48, rgb),
 });
 
-test("a space's color and icon are chosen by its editors and seen by everyone", async ({
-  browser,
-}) => {
+test("a space's icon is chosen by its editors and seen by everyone", async ({ browser }) => {
   const { owner: mom, members } = await household([
     { name: "Marc Keller" },
     { name: "Léa Keller" },
@@ -50,39 +47,31 @@ test("a space's color and icon are chosen by its editors and seen by everyone", 
   // Dad changes it with the keyboard alone.
   const dadPage = await signedIn(browser, dad);
   await dadPage.goto("/settings/spaces");
-  await dadPage.getByRole("button", { name: "Change the color and icon of Parents" }).focus();
+  await dadPage.getByRole("button", { name: "Change the icon of Parents" }).focus();
   await dadPage.keyboard.press("Enter");
   const dialog = dadPage.getByRole("dialog");
-  await expect(dialog.getByRole("button", { name: "Green" })).toHaveAttribute(
+  await expect(dialog.getByRole("button", { name: "Home" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await dialog.getByRole("button", { name: "Pink" }).focus();
-  await dadPage.keyboard.press("Space");
   await dialog.getByRole("button", { name: "Gift" }).focus();
   await dadPage.keyboard.press("Space");
   await dialog.getByRole("button", { name: "Save" }).focus();
   await dadPage.keyboard.press("Enter");
-  await expect(dadPage.getByText("Color and icon changed")).toBeVisible();
-  // His own space is his to change; Family is not.
-  await expect(
-    dadPage.getByRole("button", { name: "Change the color and icon of Mine" }),
-  ).toBeVisible();
-  await expect(
-    dadPage.getByRole("button", { name: "Change the color and icon of Family" }),
-  ).toHaveCount(0);
+  await expect(dadPage.getByText("Icon changed")).toBeVisible();
+  // His own space has no icon, and Family's is not his to change.
+  await expect(dadPage.getByRole("button", { name: "Change the icon of Mine" })).toHaveCount(0);
+  await expect(dadPage.getByRole("button", { name: "Change the icon of Family" })).toHaveCount(0);
 
   // Léa only looks at the space: she sees the new look, in Settings and on its items.
   const leaPage = await signedIn(browser, lea);
   await leaPage.goto("/settings/spaces");
   await expect(leaPage.getByText(/You can only look at this space/)).toBeVisible();
-  await expect(
-    leaPage.getByRole("button", { name: "Change the color and icon of Parents" }),
-  ).toHaveCount(0);
-  await expect(leaPage.getByRole("main").locator(badge("pink", "gift"))).toBeVisible();
+  await expect(leaPage.getByRole("button", { name: "Change the icon of Parents" })).toHaveCount(0);
+  await expect(leaPage.getByRole("main").locator(badge("gift"))).toBeVisible();
   await leaPage.goto("/shopping");
   await toggleSpace(leaPage, "Parents");
-  await expect(leaPage.getByRole("main").locator(dot("pink")).first()).toBeVisible();
+  await expect(leaPage.getByRole("main").locator(mark("gift")).first()).toBeVisible();
 
   // Mom, the owner, changes Family's from its context menu.
   const momPage = await signedIn(browser, mom);
@@ -91,29 +80,33 @@ test("a space's color and icon are chosen by its editors and seen by everyone", 
     .getByRole("listitem")
     .filter({ hasText: "Everyone in the household" })
     .click({ button: "right" });
-  await momPage.getByRole("menuitem", { name: "Change color and icon" }).click();
+  await momPage.getByRole("menuitem", { name: "Change icon" }).click();
   await momPage.getByRole("dialog").getByRole("button", { name: "Home", exact: true }).click();
   await momPage.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-  await expect(momPage.getByText("Color and icon changed")).toBeVisible();
-  await expect(momPage.getByRole("main").locator(badge("blue", "home"))).toBeVisible();
+  await expect(momPage.getByText("Icon changed")).toBeVisible();
+  await expect(momPage.getByRole("main").locator(badge("home"))).toBeVisible();
 });
 
-test("a new space is made with the look picked for it", async ({ browser }) => {
+test("a new space is made with the icon picked for it", async ({ browser }) => {
   const { owner } = await household([{ name: "Marc Keller" }]);
   const page = await signedIn(browser, owner);
   await page.goto("/settings/spaces");
   await page.getByRole("button", { name: "New space" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Holidays");
-  await dialog.getByRole("button", { name: "Amber" }).click();
+  // It starts on one no other space has.
+  await expect(dialog.getByRole("button", { name: "Heart" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await dialog.getByRole("button", { name: "Trips" }).click();
   await dialog.getByLabel("Marc Keller").check();
   await dialog.getByRole("button", { name: "New space" }).click();
   await expect(page.getByText("Space created")).toBeVisible();
-  await expect(page.getByRole("main").locator(badge("amber", "plane"))).toBeVisible();
+  await expect(page.getByRole("main").locator(badge("plane"))).toBeVisible();
 });
 
-test("a photo wears the dot of its space", async ({ browser }) => {
+test("a photo wears the icon of its space, unless it is mine", async ({ browser }) => {
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const parents = await space(mom, "Parents", [{ user_id: members[0].id }]);
   for (const [name, rgb, where] of [
@@ -131,17 +124,16 @@ test("a photo wears the dot of its space", async ({ browser }) => {
   await expect(tile(/Family · Everyone in the household/)).toBeVisible();
   await expect(tile(/Mine · Only you/)).toBeVisible();
   const shared = tile(/Parents · Shared with/);
-  await expect(shared.locator(dot("green"))).toBeVisible();
-  await expect(tile(/^.*Family · Everyone/).locator(dot("blue"))).toBeVisible();
-  // Mine too, and its name comes with hover or focus.
-  const mine = tile(/Mine · Only you/);
-  await expect(mine.locator("[data-space-dot]")).toBeVisible();
-  await expect(mine.getByText("Mine", { exact: true })).toBeHidden();
-  await mine.focus();
+  await expect(shared.locator(mark("home"))).toBeVisible();
+  await expect(tile(/^.*Family · Everyone/).locator(mark("users"))).toBeVisible();
+  // The space's name comes with hover or focus; mine has nothing.
+  await expect(tile(/Mine · Only you/).locator("[data-space-icon]")).toHaveCount(0);
+  await expect(shared.getByText("Parents", { exact: true })).toBeHidden();
+  await shared.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
-  await expect(mine).toBeFocused();
-  await expect(mine.getByText("Mine", { exact: true })).toBeVisible();
+  await expect(shared).toBeFocused();
+  await expect(shared.getByText("Parents", { exact: true })).toBeVisible();
 
   // The tile's menu opens the card of the space.
   await shared.click({ button: "right" });
@@ -162,7 +154,12 @@ test("a photo wears the dot of its space", async ({ browser }) => {
   await share.getByRole("button", { name: /Only me/ }).click();
   await share.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Now visible to you")).toBeVisible();
-  await expect(box.getByRole("button", { name: /^Mine · Only you/ })).toBeVisible();
+  // Now it is mine: no icon, and it still can be shared, with the keyboard.
+  await expect(box.getByRole("img", { name: /^Mine · Only you/ })).toBeAttached();
+  await expect(box.locator("[data-space-icon]")).toHaveCount(0);
+  await box.getByRole("button", { name: /shar/i }).focus();
+  await page.keyboard.press("Enter");
+  await expect(share).toBeVisible();
 });
 
 test("an upload says where it goes, and goes where it says", async ({ browser }) => {
@@ -208,52 +205,61 @@ test("every app marks its items with their space", async ({ browser }) => {
     expect(r.status, `${path}: ${JSON.stringify(r.json)}`).toBeLessThan(300);
     return r.json;
   };
-  await post("/api/shopping/lists", { name: "Wine", space: parents.id });
-  await post("/api/invoices", { payee: "Notary", amount_minor: 5000, space: parents.id });
-  await post("/api/subscriptions", {
-    name: "Magazine",
-    amount_minor: 900,
-    interval: "month",
-    space: parents.id,
-  });
-  await post("/api/accounts", { name: "Joint", kind: "checking", space: parents.id });
-  await post("/api/contacts", { name: "Zoé Martin", space: "family" });
-  await post("/api/money/goals", { name: "Sailing", target_minor: 100000, space: parents.id });
-  await upload(
-    "/api/documents",
-    mom.token,
-    { name: "Will.txt", type: "text/plain", bytes: "our will" },
-    { space: parents.id },
-  );
-  await upload("/api/inbox", mom.token, { name: "Slip.txt", type: "text/plain", bytes: "slip" });
+  // One item of Parents and one of my own in each app.
+  for (const [names, at] of [
+    [["Wine", "Notary", "Magazine", "Joint", "Sailing", "Will", "Zoé Martin"], parents.id],
+    [["Tools", "Dentist", "Gym", "Salary", "Bike", "Diploma", "Paul Favre"], "mine"],
+  ] as const) {
+    const [list, payee, subscription, account, goal, document, contact] = names;
+    await post("/api/shopping/lists", { name: list, space: at });
+    await post("/api/invoices", { payee, amount_minor: 5000, space: at });
+    await post("/api/subscriptions", {
+      name: subscription,
+      amount_minor: 900,
+      interval: "month",
+      space: at,
+    });
+    await post("/api/accounts", { name: account, kind: "checking", space: at });
+    await post("/api/money/goals", { name: goal, target_minor: 100000, space: at });
+    await post("/api/contacts", { name: contact, space: at });
+    await upload(
+      "/api/documents",
+      mom.token,
+      { name: `${document}.txt`, type: "text/plain", bytes: `our ${document}` },
+      { space: at },
+    );
+  }
 
   const page = await signedIn(browser, mom);
   const main = page.getByRole("main");
-  for (const [path, item, name] of [
-    ["/shopping", "Wine", /^Parents/],
-    ["/invoices", "Notary", /^Parents/],
-    ["/subscriptions", "Magazine", /^Parents/],
-    ["/money/accounts", "Joint", /^Parents/],
-    ["/money/goals", "Sailing", /^Parents/],
-    ["/documents", "Will", /^Parents/],
-    ["/inbox", "Slip", /^Mine/],
+  for (const [path, theirs, mine] of [
+    ["/shopping", "Wine", "Tools"],
+    ["/invoices", "Notary", "Dentist"],
+    ["/subscriptions", "Magazine", "Gym"],
+    ["/money/accounts", "Joint", "Salary"],
+    ["/money/goals", "Sailing", "Bike"],
+    ["/documents", "Will", "Diploma"],
+    ["/contacts", "Zoé Martin", "Paul Favre"],
   ] as const) {
     await page.goto(path);
-    await expect(main.getByText(item).first(), path).toBeVisible();
-    await expect(
-      main.locator("[data-space-mark]").and(page.getByLabel(name)).first(),
-      path,
-    ).toBeVisible();
+    // The mark is beside the title, in the same element (a tab holds both itself).
+    const beside = (title: string) =>
+      main
+        .getByText(title, { exact: true })
+        .last()
+        .locator("xpath=self::button | self::*[not(self::button)]/..");
+    await expect(beside(theirs), path).toBeVisible();
+    await expect(beside(theirs).getByLabel(/^Parents/), path).toBeVisible();
+    await expect(beside(theirs).locator(mark("home")), path).toBeVisible();
+    await expect(beside(mine), path).toBeVisible();
+    await expect(beside(mine).getByLabel(/^Mine · Only you/), path).toBeAttached();
+    await expect(beside(mine).locator("[data-space-icon]"), path).toHaveCount(0);
   }
 
-  // Contacts and events show their book's or calendar's color instead; the space is still read out.
-  await page.goto("/contacts");
-  await expect(main.getByRole("button", { name: /^Zoé Martin.*Family/ }).first()).toBeVisible();
-  await expect(main.locator("[data-space-dot]")).toHaveCount(0);
-
-  // Files: a space's folder wears its badge, and so does the path inside it.
+  // Files: a space's folder is its icon; mine is a plain folder.
   await page.goto("/files");
-  await expect(main.locator(badge("blue", "users")).first()).toBeVisible();
+  await expect(main.locator(mark("users")).first()).toBeVisible();
+  await expect(main.locator(mark("home")).first()).toBeAttached();
 });
 
 test("the mark's card shows one space only, in every app @mobile", async ({

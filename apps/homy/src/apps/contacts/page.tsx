@@ -458,12 +458,14 @@ function ContactRow({
     >
       <Avatar c={c} />
       <span className="grid min-w-0 flex-1">
-        <span className="truncate font-medium">{c.name}</span>
+        <span className="flex min-w-0 items-center gap-1.5 font-medium">
+          <span className="truncate">{c.name}</span>
+          <SpaceMark still spaceId={spaceId} />
+        </span>
         {sub && <span className="truncate text-sm text-muted-foreground">{sub}</span>}
       </span>
       {c.favorite && <Star className="size-4 shrink-0 fill-current text-muted-foreground" />}
       {book && <ColorSquare color={book.color} className="size-2" />}
-      <SpaceMark silent spaceId={spaceId} />
     </button>
   );
 }

@@ -600,6 +600,7 @@ function FolderTree({
           <div>
             <TreeRow
               label={f.name}
+              spaceId={f.space_id}
               count={f.document_count}
               depth={depth}
               active={current === f.id}
@@ -639,6 +640,7 @@ function FolderTree({
 
 function TreeRow({
   label,
+  spaceId,
   count,
   depth,
   active,
@@ -648,6 +650,7 @@ function TreeRow({
   onDropDocument,
 }: {
   label: string;
+  spaceId?: string;
   count?: number;
   depth: number;
   active: boolean;
@@ -705,6 +708,7 @@ function TreeRow({
       >
         <FolderIcon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
         <span className="truncate">{label}</span>
+        <SpaceMark still spaceId={spaceId} className="text-current opacity-70" />
         {count !== undefined && count > 0 && (
           <span className="ml-auto text-xs tabular-nums opacity-70">{count}</span>
         )}

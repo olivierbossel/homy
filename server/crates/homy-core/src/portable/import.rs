@@ -3,7 +3,7 @@
 use super::tables::{Fixed, Pick, TABLES, Table};
 use super::{FORMAT, Manifest, import_path};
 use crate::error::{Error, Result};
-use crate::palette::{check_color, check_space_icon};
+use crate::palette::check_space_icon;
 use crate::spaces::{Viewer, select_new};
 use crate::storage::Stores;
 use async_zip::tokio::read::fs::ZipFileReader;
@@ -237,20 +237,18 @@ async fn apply(
                 .name
                 .clone()
                 .unwrap_or_else(|| manifest.member.name.clone());
-            // A look this server doesn't know is dropped: the space gets a default one.
-            let color = s.color.as_deref().and_then(|c| check_color(c).ok());
+            // An icon this server doesn't know is dropped: the space gets a free one.
             let icon = s.icon.as_deref().and_then(|i| check_space_icon(i).ok());
             let viewer = Viewer::member(db, household_id, Some(user_id)).await?;
             let mut tx = db.begin().await?;
             sqlx::query(
-                "INSERT INTO spaces (id, household_id, kind, name, created_by, color, icon)
-                 VALUES ($1, $2, 'shared', $3, $4, $5, $6)",
+                "INSERT INTO spaces (id, household_id, kind, name, created_by, icon)
+                 VALUES ($1, $2, 'shared', $3, $4, $5)",
             )
             .bind(id)
             .bind(household_id)
             .bind(&name)
             .bind(user_id)
-            .bind(color)
             .bind(icon)
             .execute(&mut *tx)
             .await?;

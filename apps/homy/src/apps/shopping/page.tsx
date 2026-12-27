@@ -191,7 +191,7 @@ export function ShoppingPage() {
                 )}
               >
                 {l.name}
-                <SpaceMark still ring={l.id === current?.id} spaceId={l.space_id} />
+                <SpaceMark still spaceId={l.space_id} className="text-current opacity-70" />
                 {l.open_count > 0 && (
                   <span className="tabular-nums opacity-70">{l.open_count}</span>
                 )}

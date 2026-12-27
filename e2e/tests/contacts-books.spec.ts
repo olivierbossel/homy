@@ -237,7 +237,9 @@ test("contacts wear their book's color, and the panel groups books by space", as
   const paul = main.getByRole("button", { name: /^Paul Favre.*Mine/ });
   await expect(zoe.locator("[data-color-square]")).toHaveCount(1);
   await expect(paul.locator("[data-color-square]")).toHaveCount(1);
-  await expect(main.locator("[data-space-dot]")).toHaveCount(0);
+  // Only the Family contact has a space's icon.
+  await expect(zoe.locator("[data-space-icon=users]")).toBeVisible();
+  await expect(paul.locator("[data-space-icon]")).toHaveCount(0);
 
   await page.getByRole("button", { name: "New address book" }).click();
   const dialog = page.getByRole("dialog", { name: "New address book" });

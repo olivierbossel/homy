@@ -46,7 +46,6 @@ import {
   usePhotoSupport,
   usePhotoTimeline,
   useRemoveFromAlbum,
-  useSelectedSpaces,
   useSpaceOf,
   useUploadPhoto,
   useVideoUrl,
@@ -89,9 +88,8 @@ import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { PageHeader, PlaceButton } from "@/components/page-bar";
-import { SpaceDot } from "@/components/space-look";
+import { SpaceIcon } from "@/components/space-look";
 import {
-  isOnly,
   ShareDialog,
   SpaceMark,
   useAudience,
@@ -796,7 +794,7 @@ export function PhotosPage() {
                 <span className="contents">
                   <Chip active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
                     {a.name}
-                    <SpaceMark still ring spaceId={a.space_id} />
+                    <SpaceMark still spaceId={a.space_id} className="text-current opacity-70" />
                     {(a.photo_count > 0 || a.album_count === 0) && (
                       <span className="tabular-nums opacity-60">{a.photo_count}</span>
                     )}
@@ -1123,7 +1121,8 @@ function Chip({
 }
 
 /**
- * A square thumbnail with the dot of its space, and the space's name on hover or focus.
+ * A square thumbnail with the icon of its space unless it is the member's own, and the space's name on
+ * hover or focus.
  */
 function Thumb({
   photo,
@@ -1144,9 +1143,8 @@ function Thumb({
     month: "long",
     year: "numeric",
   });
-  const { space } = useSpaceOf()(photo.space_id);
-  const shownSpaces = useSelectedSpaces();
-  const marked = !!space && !isOnly(shownSpaces, space);
+  const { space, ownership } = useSpaceOf()(photo.space_id);
+  const marked = !!space && ownership !== "mine";
   const nameOf = useSpaceName();
   const audience = useAudience();
   const label = [
@@ -1205,14 +1203,13 @@ function Thumb({
             <Clock className="size-3.5" aria-hidden />
           </span>
         )}
-        {space && (
+        {marked && (
           <span
             className={cn(
               "flex h-5 min-w-0 items-center gap-1 rounded-full px-1 transition group-hover:bg-black/60 group-hover:px-1.5 group-focus-visible:bg-black/60 group-focus-visible:px-1.5",
-              !marked && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
             )}
           >
-            <SpaceDot space={space} ring />
+            <SpaceIcon space={space} className="text-white" />
             <span className="hidden truncate text-[11px] font-medium group-hover:inline group-focus-visible:inline">
               {nameOf(space)}
             </span>
@@ -1393,16 +1390,19 @@ function Lightbox({
                     }
                     className="text-white/80 hover:bg-white/10 hover:text-white"
                   />
-                  {photo.awaiting_approval && ` · ${t("spaces.awaiting")}`}
-                  {photo.width && photo.height ? ` · ${photo.width} × ${photo.height}` : ""}
-                  {photo.kind === "video" && photo.duration_ms != null
-                    ? ` · ${formatDuration(photo.duration_ms)}`
-                    : ""}
-                  {photo.home_album_id && albumTrail(albums, photo.home_album_id).length > 0
-                    ? ` · ${albumTrail(albums, photo.home_album_id)
+                  {[
+                    photo.awaiting_approval && t("spaces.awaiting"),
+                    photo.width && photo.height && `${photo.width} × ${photo.height}`,
+                    photo.kind === "video" &&
+                      photo.duration_ms != null &&
+                      formatDuration(photo.duration_ms),
+                    photo.home_album_id &&
+                      albumTrail(albums, photo.home_album_id)
                         .map((a) => a.name)
-                        .join(" › ")}`
-                    : ""}
+                        .join(" › "),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
               {!photo.awaiting_approval && (

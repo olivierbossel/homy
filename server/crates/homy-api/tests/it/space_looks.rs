@@ -1,4 +1,4 @@
-//! The color and icon of each space: defaults, who may change them, and what everyone sees.
+//! The icon of each space: defaults, who may change them, and what everyone sees.
 use crate::common;
 use axum::Router;
 use common::*;
@@ -59,35 +59,46 @@ async fn patch(app: &Router, m: &Member, space: &Value, body: Value) -> TestResp
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
-async fn every_space_starts_with_its_own_look(db: PgPool) {
+async fn every_space_starts_with_its_own_icon(db: PgPool) {
     let app = test_app(db);
     let [mom, admin, lea, dad] = household(&app).await;
     let family = of_kind(&app, &mom, "family").await;
-    assert_eq!(
-        (&family["color"], &family["icon"]),
-        (&json!("blue"), &json!("users"))
-    );
-    let mut colors = HashSet::from(["blue".to_string()]);
+    assert_eq!(family["icon"], "users");
+    assert!(family.get("color").is_none());
+    let mut icons = HashSet::from(["users".to_string()]);
     for m in [&mom, &admin, &lea, &dad] {
         let own = of_kind(&app, m, "personal").await;
-        assert_eq!(own["icon"], "lock");
-        assert!(
-            colors.insert(own["color"].as_str().unwrap().into()),
-            "{own}"
-        );
+        assert!(icons.insert(own["icon"].as_str().unwrap().into()), "{own}");
     }
-    // A shared space takes a free color too, whichever way it is made.
+    // A shared space takes a free icon too, whichever way it is made.
+    let body = json!({"members": [lea.id]});
     let r = send(
         &app,
         "POST",
         "/api/spaces/for",
         Some(&mom.token),
-        Some(json!({"members": [lea.id]})),
+        Some(body),
     )
     .await;
-    assert_eq!(r.json["icon"], "group");
-    assert!(colors.insert(r.json["color"].as_str().unwrap().into()));
-    // Or the look it is given.
+    assert!(icons.insert(r.json["icon"].as_str().unwrap().into()));
+    assert!(
+        !icons.contains("group") && !icons.contains("lock"),
+        "{icons:?}"
+    );
+    // Its default calendar has a color neither Family's nor her own has.
+    let event = json!({"title": "Trip", "space": r.json["id"], "starts_at": "2026-12-01T10:00:00Z",
+        "ends_at": "2026-12-01T11:00:00Z", "tz": "UTC"});
+    let e = send(&app, "POST", "/api/events", Some(&mom.token), Some(event)).await;
+    assert_eq!(e.status, 201, "{:?}", e.json);
+    let cals = send(&app, "GET", "/api/calendars", Some(&mom.token), None).await;
+    let cals = cals.json.as_array().unwrap().clone();
+    let shared = cals
+        .iter()
+        .find(|c| c["id"] == e.json["calendar_id"])
+        .unwrap();
+    assert_eq!(shared["color"], "teal");
+
+    // Or the icon it is given; a color, from an older app, is ignored.
     let new = |look: Value| {
         let mut body = json!({"name": "Trip", "members": [{"user_id": dad.id}]});
         body.as_object_mut()
@@ -95,51 +106,44 @@ async fn every_space_starts_with_its_own_look(db: PgPool) {
             .extend(look.as_object().unwrap().clone());
         body
     };
-    let url = "/api/spaces";
-    let r = send(
-        &app,
-        "POST",
-        url,
-        Some(&mom.token),
-        Some(new(json!({"color": "red", "icon": "plane"}))),
-    )
-    .await;
-    assert_eq!(r.status, 201, "{:?}", r.json);
-    assert_eq!(
-        (&r.json["color"], &r.json["icon"]),
-        (&json!("red"), &json!("plane"))
-    );
-    let r = send(
-        &app,
-        "POST",
-        url,
-        Some(&mom.token),
-        Some(new(json!({"color": "beige"}))),
-    )
-    .await;
-    assert_eq!(r.status, 400, "{:?}", r.json);
-    // More spaces than colors: they are reused.
+    for (look, status, icon) in [
+        (json!({"color": "red", "icon": "plane"}), 201, "plane"),
+        (json!({"icon": "group"}), 201, "group"),
+        (json!({"icon": "skull"}), 400, ""),
+    ] {
+        let r = send(
+            &app,
+            "POST",
+            "/api/spaces",
+            Some(&mom.token),
+            Some(new(look)),
+        )
+        .await;
+        assert_eq!(r.status, status, "{:?}", r.json);
+        if status == 201 {
+            assert_eq!(r.json["icon"], icon);
+        }
+    }
+    // More spaces than icons: they are reused.
     for _ in 0..8 {
-        let r = send(&app, "POST", url, Some(&mom.token), Some(new(json!({})))).await;
+        let body = Some(new(json!({})));
+        let r = send(&app, "POST", "/api/spaces", Some(&mom.token), body).await;
         assert_eq!(r.status, 201, "{:?}", r.json);
     }
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
-async fn who_chooses_a_look_and_who_sees_it(db: PgPool) {
+async fn who_chooses_an_icon_and_who_sees_it(db: PgPool) {
     let (app, _) = test_app_with_state(db, &[("HOMY_ALLOW_SIGNUP", "true")]);
     let [mom, admin, lea, dad] = household(&app).await;
-    let look = || json!({"color": "pink", "icon": "heart"});
+    let look = || json!({"icon": "heart"});
 
     // Family: the owner and admins, and everyone sees it.
     let family = of_kind(&app, &lea, "family").await;
     assert_eq!(patch(&app, &lea, &family, look()).await.status, 403);
     assert_eq!(patch(&app, &admin, &family, look()).await.status, 200);
     let r = patch(&app, &mom, &family, json!({"icon": "home"})).await;
-    assert_eq!(
-        (&r.json["color"], &r.json["icon"]),
-        (&json!("pink"), &json!("home"))
-    );
+    assert_eq!(r.json["icon"], "home");
     assert_eq!(of_kind(&app, &dad, "family").await["icon"], "home");
     // It has no name to change.
     assert_eq!(
@@ -170,15 +174,15 @@ async fn who_chooses_a_look_and_who_sees_it(db: PgPool) {
     assert_eq!(patch(&app, &admin, &parents, look()).await.status, 404);
     let seen = spaces(&app, &lea).await;
     let seen = seen.iter().find(|s| s["id"] == parents["id"]).unwrap();
-    assert_eq!(
-        (&seen["color"], &seen["icon"]),
-        (&json!("pink"), &json!("heart"))
-    );
+    assert_eq!(seen["icon"], "heart");
+    // An older app that sends a color changes nothing.
+    let r = patch(&app, &mom, &parents, json!({"color": "pink"})).await;
+    assert_eq!((r.status, &r.json["icon"]), (200, &json!("heart")));
 
-    // A client that only knows names renames, and the look stays.
+    // A client that only knows names renames, and the icon stays.
     let r = patch(&app, &mom, &parents, json!({"name": "Mom & Dad"})).await;
     assert_eq!(r.json["name"], "Mom & Dad");
-    assert_eq!(r.json["color"], "pink");
+    assert_eq!(r.json["icon"], "heart");
     // A change that is refused changes nothing.
     let r = patch(&app, &mom, &parents, json!({"name": "X", "icon": "skull"})).await;
     assert_eq!(r.status, 400);
@@ -224,9 +228,9 @@ async fn a_folder_says_its_space(db: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn migration_gives_existing_spaces_different_looks(db: PgPool) {
+async fn migration_gives_spaces_on_an_old_default_a_free_icon(db: PgPool) {
     let migrations: Vec<_> = homy_db::MIGRATOR.iter().collect();
-    for m in migrations.iter().filter(|m| m.version < 150) {
+    for m in migrations.iter().filter(|m| m.version < 176) {
         sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
     }
     let h = uuid::Uuid::now_v7();
@@ -235,23 +239,38 @@ async fn migration_gives_existing_spaces_different_looks(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    for n in 0..3 {
-        sqlx::query("INSERT INTO spaces (household_id, kind, name) VALUES ($1, 'shared', $2)")
-            .bind(h)
-            .bind(format!("Space {n}"))
-            .execute(&db)
-            .await
-            .unwrap();
+    // Two on the old default, and two whose icon someone chose, one of them the first free one.
+    for (name, icon) in [
+        ("A", None),
+        ("B", None),
+        ("C", Some("heart")),
+        ("D", Some("paw")),
+    ] {
+        sqlx::query(
+            "INSERT INTO spaces (household_id, kind, name, icon) VALUES ($1, 'shared', $2, $3)",
+        )
+        .bind(h)
+        .bind(name)
+        .bind(icon)
+        .execute(&db)
+        .await
+        .unwrap();
     }
-    for m in migrations.iter().filter(|m| m.version >= 150) {
+    for m in migrations.iter().filter(|m| m.version >= 176) {
         sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
     }
-    let rows: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT kind, color, icon FROM spaces ORDER BY kind, name")
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT coalesce(name, kind), icon FROM spaces ORDER BY kind, icon")
             .fetch_all(&db)
             .await
             .unwrap();
-    assert_eq!(rows[0], ("family".into(), "blue".into(), "users".into()));
-    let colors: HashSet<_> = rows.iter().map(|r| &r.1).collect();
-    assert_eq!(colors.len(), 4, "{rows:?}");
+    let icon = |name: &str| rows.iter().find(|r| r.0 == name).unwrap().1.as_str();
+    assert_eq!(
+        (icon("family"), icon("C"), icon("D")),
+        ("users", "heart", "paw")
+    );
+    assert_eq!(
+        HashSet::from([icon("A"), icon("B")]),
+        HashSet::from(["star", "home"])
+    );
 }

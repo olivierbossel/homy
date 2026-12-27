@@ -7,7 +7,7 @@
 //! not exist.
 
 use crate::auth::AuthContext;
-use crate::palette::{check_color, check_space_icon};
+use crate::palette::check_space_icon;
 use crate::{Error, Result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sqlx::PgPool;
@@ -692,9 +692,8 @@ pub struct SpaceInfo {
     pub kind: String,
     /// Shared spaces only.
     pub name: Option<String>,
-    /// Its color, the same for everyone: a name of the shared palette (`blue`, `violet`…).
-    pub color: String,
-    /// Its icon, the same for everyone: `users`, `group`, `lock`, `home`…
+    /// Its icon, the same for everyone: `users`, `heart`, `home`… Apps show it on items that aren't in
+    /// the member's own space.
     pub icon: String,
     /// Personal spaces: whose.
     pub owner_user_id: Option<Uuid>,
@@ -749,9 +748,9 @@ async fn item_count(db: &PgPool, space: Uuid) -> Result<i64> {
 
 /// The spaces the viewer sees.
 pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
-    type Row = (Uuid, String, Option<String>, String, String, Option<Uuid>);
+    type Row = (Uuid, String, Option<String>, String, Option<Uuid>);
     let rows: Vec<Row> = sqlx::query_as(&format!(
-        "SELECT id, kind, name, color, icon, owner_user_id FROM spaces
+        "SELECT id, kind, name, icon, owner_user_id FROM spaces
          WHERE household_id = $1 AND archived_at IS NULL AND {}
          ORDER BY CASE kind WHEN 'family' THEN 0 WHEN 'personal' THEN 1 ELSE 2 END,
                   lower(name), created_at",
@@ -763,7 +762,7 @@ pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
     .await?;
     let folders = crate::files_view::space_folders(db, viewer).await?;
     let mut out = Vec::with_capacity(rows.len());
-    for (id, kind, name, color, icon, owner_user_id) in rows {
+    for (id, kind, name, icon, owner_user_id) in rows {
         let members: Vec<(Uuid, String, String)> = sqlx::query_as(
             "SELECT m.user_id, u.name, m.role FROM space_members m JOIN users u ON u.id = m.user_id
              WHERE m.space_id = $1 ORDER BY lower(u.name)",
@@ -775,7 +774,6 @@ pub async fn list(db: &PgPool, viewer: &Viewer) -> Result<Vec<SpaceInfo>> {
             id,
             kind,
             name,
-            color,
             icon,
             owner_user_id,
             members: members
@@ -919,14 +917,12 @@ async fn shared(db: &PgPool, viewer: &Viewer, id: Uuid) -> Result<()> {
 pub struct SpaceChanges {
     /// Shared spaces only.
     pub name: Option<String>,
-    /// `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red` or `pink`.
-    pub color: Option<String>,
     /// `users`, `group`, `lock`, `home`, `heart`, `gift`, `baby`, `plane`, `briefcase`, `paw`,
     /// `book` or `star`.
     pub icon: Option<String>,
 }
 
-/// Rename a shared space, or change a space's color and icon. Everyone sees the same look, so it
+/// Rename a shared space, or change a space's icon. Everyone sees the same one, so it
 /// is chosen by the editors of a shared space, the member for their own space, and a `manager`
 /// (the owner or an admin) for the Family space.
 pub async fn update(
@@ -943,9 +939,8 @@ pub async fn update(
         }
         None => None,
     };
-    let color = changes.color.as_deref().map(check_color).transpose()?;
     let icon = changes.icon.as_deref().map(check_space_icon).transpose()?;
-    if color.is_some() || icon.is_some() {
+    if icon.is_some() {
         let space = get(db, viewer, id).await?;
         let allowed = match space.kind.as_str() {
             "family" => manager,
@@ -954,19 +949,17 @@ pub async fn update(
         };
         if !allowed {
             return Err(Error::Forbidden(
-                "only those who manage a space choose its color and icon".into(),
+                "only those who manage a space choose its icon".into(),
             ));
         }
     }
     sqlx::query(
-        "UPDATE spaces SET name = coalesce($3, name), color = coalesce($4, color),
-                icon = coalesce($5, icon)
+        "UPDATE spaces SET name = coalesce($3, name), icon = coalesce($4, icon)
          WHERE id = $1 AND household_id = $2",
     )
     .bind(id)
     .bind(viewer.household_id)
     .bind(name)
-    .bind(color)
     .bind(icon)
     .execute(db)
     .await?;
@@ -1452,14 +1445,12 @@ pub async fn create(
     viewer: &Viewer,
     name: &str,
     members: &[NewSpaceMember],
-    color: Option<&str>,
     icon: Option<&str>,
 ) -> Result<SpaceInfo> {
     let me = viewer
         .user_id
         .ok_or_else(|| Error::validation("only members create spaces"))?;
     let name = check_name(name)?;
-    let color = color.map(check_color).transpose()?;
     let icon = icon.map(check_space_icon).transpose()?;
     let all = household_users(db, viewer.household_id).await?;
     let mut rows: Vec<(Uuid, &str)> = vec![(me, "edit")];
@@ -1481,13 +1472,12 @@ pub async fn create(
     }
     let mut tx = db.begin().await?;
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO spaces (household_id, kind, name, created_by, color, icon)
-         VALUES ($1, 'shared', $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO spaces (household_id, kind, name, created_by, icon)
+         VALUES ($1, 'shared', $2, $3, $4) RETURNING id",
     )
     .bind(viewer.household_id)
     .bind(name)
     .bind(me)
-    .bind(color)
     .bind(icon)
     .fetch_one(&mut *tx)
     .await?;

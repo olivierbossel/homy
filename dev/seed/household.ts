@@ -57,7 +57,6 @@ export async function household(log: Seed["log"], warn: Seed["warn"]): Promise<S
   // A Space for the parents, next to Family and each member's own.
   const parents = await olivier.post<Row>("/api/spaces", {
     name: "Parents",
-    color: "teal",
     icon: "heart",
     members: [{ user_id: users.gisele.id, role: "edit" }],
   });

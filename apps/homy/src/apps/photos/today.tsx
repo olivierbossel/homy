@@ -83,7 +83,11 @@ function Tile({ photo }: { photo: Photo }) {
       ) : (
         <Skeleton className="aspect-square rounded-xl" />
       )}
-      <SpaceMark still ring spaceId={photo.space_id} className="absolute bottom-2 left-2" />
+      <SpaceMark
+        still
+        spaceId={photo.space_id}
+        className="absolute bottom-1.5 left-1.5 size-6 justify-center rounded-full bg-black/45 text-white"
+      />
     </span>
   );
 }

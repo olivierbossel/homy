@@ -74,7 +74,7 @@ test("the selector names the selected spaces, and works with the keyboard alone"
   await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine, Family, Parents");
   await expect(spaceSelector(page)).toContainText("Parents");
   const wine = main.getByRole("button", { name: /^Wine/ });
-  await expect(wine.locator("[data-space-dot]")).toBeVisible();
+  await expect(wine.locator("[data-space-icon]")).toBeVisible();
 
   // A selection without any list says so.
   await toggleSpace(page, "Family");
@@ -82,10 +82,10 @@ test("the selector names the selected spaces, and works with the keyboard alone"
   await expect(main.getByText(/No shopping list in the spaces you show/)).toBeVisible();
   await toggleSpace(page, "Parents");
 
-  // With one space left, nothing needs a dot, and that space can't be taken out.
+  // With one space left its items stay marked, and that space can't be taken out.
   await toggleSpace(page, "Mine");
   await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Parents");
-  await expect(wine.locator("[data-space-dot]")).toHaveCount(0);
+  await expect(wine.locator("[data-space-icon]")).toBeVisible();
   await spaceSelector(page).click();
   await expect(option(/^Parents/)).toBeDisabled();
   await page.getByRole("menuitem", { name: "Select all" }).click();
@@ -130,7 +130,7 @@ test("the budget adds up the selected spaces, and changes one at a time", async 
   await expect(plan).toBeHidden();
   const row = page.getByRole("main").getByRole("button", { name: /^Groceries/ });
   await expect(row).toContainText("CHF 8.00 / CHF 400.00");
-  await expect(row.locator("[data-space-dot]")).toHaveCount(2);
+  await expect(row.locator("[data-space-icon]")).toHaveCount(2);
 
   // It opens on the space that plans it; another space has its own amount.
   await row.click();

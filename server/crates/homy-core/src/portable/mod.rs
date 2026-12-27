@@ -104,9 +104,7 @@ pub struct ManifestSpace {
     /// `family`, `personal` or `shared`.
     pub kind: String,
     pub name: Option<String>,
-    /// Its color and icon; archives made before spaces had them carry none.
-    #[serde(default)]
-    pub color: Option<String>,
+    /// Its icon; archives made before spaces had one carry none.
     #[serde(default)]
     pub icon: Option<String>,
 }
@@ -363,6 +361,15 @@ mod tests {
             "id": Uuid::nil(), "kind": "shared", "name": "Parents"
         }))
         .unwrap();
-        assert!(s.color.is_none() && s.icon.is_none());
+        assert!(s.icon.is_none());
+    }
+
+    #[test]
+    fn an_archive_with_a_space_color_still_reads() {
+        let s: ManifestSpace = serde_json::from_value(serde_json::json!({
+            "id": Uuid::nil(), "kind": "shared", "name": "Parents", "color": "pink", "icon": "gift"
+        }))
+        .unwrap();
+        assert_eq!(s.icon.as_deref(), Some("gift"));
     }
 }

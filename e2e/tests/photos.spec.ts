@@ -81,7 +81,9 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   await share.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Now visible to you")).toBeVisible();
   await expect(share).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: /^Mine · Only you/ })).toBeVisible();
+  // Mine shows nothing; a screen reader still hears it.
+  await expect(dialog.getByRole("img", { name: /^Mine · Only you/ })).toBeAttached();
+  await expect(dialog.locator("[data-space-icon]")).toHaveCount(0);
   await page.keyboard.press("Escape");
   // Only Mine selected: the photo is there; only Family: it isn't.
   await toggleSpace(page, "Family");

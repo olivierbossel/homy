@@ -211,7 +211,7 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
         "PATCH",
         &format!("/api/spaces/{shared}"),
         Some(&lea),
-        Some(json!({"color": "pink", "icon": "gift"})),
+        Some(json!({"icon": "gift"})),
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
@@ -345,7 +345,6 @@ async fn lea_moves_out_with_her_data(db: PgPool) {
         .find(|s| s["id"] == gift["space_id"])
         .expect("the shared space");
     assert_eq!(space["kind"], "shared");
-    assert_eq!(space["color"], "pink", "its color came along");
     assert_eq!(space["icon"], "gift", "its icon came along");
     assert_eq!(
         space["members"].as_array().map(|m| m.len()),

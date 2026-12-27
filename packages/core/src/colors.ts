@@ -1,4 +1,4 @@
-/** The colors spaces, calendars and address books share (as the server stores them) and their
+/** The colors calendars and address books share (as the server stores them) and their
  * hues; the app draws them with the per-theme `--cal-*` lightness and chroma tokens. */
 export const COLORS = {
   violet: 295,

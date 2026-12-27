@@ -1,9 +1,9 @@
 import {
-  lookOf,
-  SPACE_ICONS,
+  iconOf,
+  SPACE_ICON_CHOICES,
   type SpaceIconName,
   type SpaceInfo,
-  type SpaceLook,
+  useSpaceOf,
 } from "@homy/core";
 import {
   Baby,
@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { ColorPicker, colorStyle } from "./color-picker";
 
 /** How each space icon is drawn. */
 export const SPACE_GLYPHS: Record<SpaceIconName, LucideIcon> = {
@@ -41,96 +40,100 @@ export const SPACE_GLYPHS: Record<SpaceIconName, LucideIcon> = {
 };
 
 /**
- * A space's badge: a small disc in its color with its icon, where a space is picked or set up.
+ * A space's icon: the one sign, in every app, that an item is not the member's own. Gray by default,
+ * it takes `className`'s color elsewhere (a selected tab, a photo). The member's own space has none:
+ * nothing is drawn, or with `slot` an empty place that keeps the names of a list in line.
  * It says nothing to screen readers: put the space's name beside it, or use `SpaceMark`.
  */
-export function SpaceBadge({
+export function SpaceIcon({
   space,
-  look = lookOf(space),
+  slot = false,
   className,
 }: {
-  space?: SpaceInfo;
-  /** Instead of the space's own look, while one is being chosen. */
-  look?: SpaceLook;
+  space: SpaceInfo | undefined;
+  slot?: boolean;
   className?: string;
 }) {
-  const Glyph = SPACE_GLYPHS[look.icon];
+  const of = useSpaceOf();
+  if (!space) return null;
+  const size = cn("size-3.5 shrink-0", className);
+  if (of(space.id).ownership === "mine")
+    // A select's closed field has nothing to line up with.
+    return slot ? (
+      <span aria-hidden className={cn(size, "in-data-[slot=select-trigger]:hidden")} />
+    ) : null;
+  const icon = iconOf(space);
+  const Glyph = SPACE_GLYPHS[icon];
   return (
-    <span
+    <Glyph
       aria-hidden
-      data-space-badge={`${look.color} ${look.icon}`}
-      style={colorStyle(look.color)}
-      className={cn(
-        "grid size-5 shrink-0 place-items-center rounded-full bg-(--cal-ink) text-background [&_svg]:size-[60%]!",
-        className,
-      )}
-    >
-      <Glyph strokeWidth={2.25} />
-    </span>
-  );
-}
-
-/**
- * A space's dot: its color alone, beside an item to say which space it is in. The space selector is
- * its legend. Like the badge, it says nothing to screen readers: use `SpaceMark`.
- */
-export function SpaceDot({
-  space,
-  ring = false,
-  className,
-}: {
-  space: SpaceInfo;
-  /** A light ring, on a picture or a filled chip. */
-  ring?: boolean;
-  className?: string;
-}) {
-  const { color } = lookOf(space);
-  return (
-    <span
-      aria-hidden
-      data-space-dot={color}
-      style={colorStyle(color)}
-      className={cn(
-        "size-2.5 shrink-0 rounded-full bg-(--cal-ink)",
-        ring && "ring-[1.5px] ring-white",
-        className,
-      )}
+      data-space-icon={icon}
+      strokeWidth={2}
+      className={cn(size, !/\btext-/.test(className ?? "") && "text-muted-foreground")}
     />
   );
 }
 
-/** Choose a space's color and icon, with the badge as everyone will see it. */
-export function LookPicker({
+/** A space's icon on a soft disc, where the space itself is the subject: settings, its card. */
+export function SpaceBadge({
+  space,
+  icon = iconOf(space),
+  className,
+}: {
+  space?: SpaceInfo;
+  /** Instead of the space's own, while one is being chosen. */
+  icon?: SpaceIconName;
+  className?: string;
+}) {
+  const of = useSpaceOf();
+  if (space && of(space.id).ownership === "mine") return null;
+  const Glyph = SPACE_GLYPHS[icon];
+  return (
+    <span
+      aria-hidden
+      data-space-badge={icon}
+      className={cn(
+        "grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-foreground",
+        className,
+      )}
+    >
+      <Glyph className="size-4" strokeWidth={1.75} />
+    </span>
+  );
+}
+
+/** Choose a space's icon. */
+export function IconPicker({
   value,
   onChange,
 }: {
-  value: SpaceLook;
-  onChange: (look: SpaceLook) => void;
+  value: SpaceIconName;
+  onChange: (icon: SpaceIconName) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="grid gap-5">
-      <ColorPicker value={value.color} onChange={(color) => onChange({ ...value, color })} />
-      <fieldset className="grid gap-2">
-        <legend className="mb-2 text-sm font-medium">{t("spaces.icon")}</legend>
-        <div className="flex flex-wrap gap-2">
-          {SPACE_ICONS.map((icon) => (
-            <button
-              key={icon}
-              type="button"
-              aria-pressed={value.icon === icon}
-              aria-label={t(`spaces.icons.${icon}`)}
-              onClick={() => onChange({ ...value, icon })}
+    <fieldset className="grid gap-2">
+      <legend className="mb-2 text-sm font-medium">{t("spaces.icon")}</legend>
+      <div className="flex flex-wrap gap-2">
+        {SPACE_ICON_CHOICES.map((icon) => (
+          <button
+            key={icon}
+            type="button"
+            aria-pressed={value === icon}
+            aria-label={t(`spaces.icons.${icon}`)}
+            onClick={() => onChange(icon)}
+            className="rounded-full"
+          >
+            <SpaceBadge
+              icon={icon}
               className={cn(
-                "rounded-full ring-offset-2 ring-offset-background transition",
-                value.icon === icon && "ring-2 ring-foreground",
+                "size-(--control-sm) transition-colors",
+                value === icon && "bg-primary text-primary-foreground",
               )}
-            >
-              <SpaceBadge look={{ ...value, icon }} className="size-9 [&_svg]:size-[45%]!" />
-            </button>
-          ))}
-        </div>
-      </fieldset>
-    </div>
+            />
+          </button>
+        ))}
+      </div>
+    </fieldset>
   );
 }

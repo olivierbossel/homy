@@ -8,7 +8,6 @@ import {
   FileText,
   FileVideo,
   Folder,
-  FolderHeart,
   Image as ImageIcon,
   Images,
   Inbox,
@@ -18,7 +17,7 @@ import {
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "@/components/file-preview";
-import { SpaceBadge } from "@/components/space-look";
+import { SpaceIcon } from "@/components/space-look";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICON: Record<ReturnType<typeof filesType>, LucideIcon> = {
@@ -39,7 +38,7 @@ export function itemIcon(item: FilesItem): LucideIcon {
     case "spaces":
       return Users;
     case "space":
-      return FolderHeart;
+      return Folder;
     case "app":
       return item.name === "Photos" ? Images : item.name === "Inbox" ? Inbox : Folder;
     case "album":
@@ -101,16 +100,16 @@ export function ItemVisual({
   const thumb = useFilesThumb(wants && seen && item.type === "file" ? item.id : null);
   const url = useObjectUrl(thumb.data);
   const Icon = itemIcon(item);
-  // A space's folder wears the badge of the space.
-  const of = useSpaceOf();
-  const space =
-    item.type === "folder" && item.kind === "space" ? of(item.space_id).space : undefined;
+  // A space's folder wears the icon of the space; the member's own is a plain folder.
+  const { space, ownership } = useSpaceOf()(
+    item.type === "folder" && item.kind === "space" ? item.space_id : null,
+  );
   return (
     <span ref={ref} className={cn("grid place-items-center overflow-hidden", className)}>
       {url ? (
         <img src={url} alt="" draggable={false} className="size-full object-cover" />
-      ) : space ? (
-        <SpaceBadge space={space} className={cn("size-5", iconClassName)} />
+      ) : space && ownership !== "mine" ? (
+        <SpaceIcon space={space} className={cn("size-4.5 text-primary/80", iconClassName)} />
       ) : (
         <Icon
           aria-hidden

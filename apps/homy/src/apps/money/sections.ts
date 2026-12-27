@@ -13,7 +13,7 @@ export type MoneySection = (typeof MONEY_SECTIONS)[number];
 
 /**
  * How each part of Money shows several spaces: lists are merged (every account, bill or goal the
- * member sees, with its dot); totals (the overview, the budget) add up the selected spaces; shared
+ * member sees, with its icon); totals (the overview, the budget) add up the selected spaces; shared
  * expenses and taxes are between members.
  */
 export const MONEY_SPACES = {

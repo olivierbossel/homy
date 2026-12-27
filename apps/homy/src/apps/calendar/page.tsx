@@ -20,7 +20,6 @@ import {
   useImportIcs,
   useMe,
   useOwnership,
-  useSelectedSpaces,
   useSkipOccurrence,
   useSpaceOf,
   useUpdateEvent,
@@ -52,7 +51,8 @@ import { ColorSquare, colorStyle } from "@/components/color-picker";
 import { ItemMenu } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { isOnly, SpaceMark, useSpaceCard, useSpaceName } from "@/components/spaces";
+import { SpaceIcon } from "@/components/space-look";
+import { SpaceMark, useSpaceCard, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -360,17 +360,18 @@ function kindIcon(kind: string) {
   return null;
 }
 
-/** An item's calendar and space by name; no space when it is the only one selected. */
+/** An item's calendar and space; no space for the member's own items. */
 function useWhere() {
   const calendars = useCalendars().data;
   const of = useSpaceOf();
-  const selected = useSelectedSpaces();
   const nameOf = useSpaceName();
   return (o: Occurrence) => {
-    const { space } = of(o.space_id);
+    const { space, ownership } = of(o.space_id);
+    const marked = ownership === "mine" ? undefined : space;
     return {
       calendar: calendars?.find((c) => c.id === o.calendar_id)?.name,
-      space: space && !isOnly(selected, space) ? nameOf(space) : undefined,
+      space: marked,
+      spaceName: marked && nameOf(marked),
     };
   };
 }
@@ -436,8 +437,9 @@ function DayCell({
       )}
       <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
         {shown.map((o) => {
+          const at = where(o);
           // A calendar often has its space's name: say it once.
-          const names = new Set([where(o).calendar, where(o).space].filter(Boolean));
+          const names = new Set([at.calendar, at.spaceName].filter(Boolean));
           return (
             <Tooltip key={o.id}>
               <TooltipTrigger asChild>
@@ -456,6 +458,7 @@ function DayCell({
                     </span>
                   )}
                   <span className="min-w-0 flex-1 truncate">{o.title}</span>
+                  <SpaceIcon space={at.space} className="size-3" />
                 </span>
               </TooltipTrigger>
               <TooltipContent>{[o.title, ...names].join(" · ")}</TooltipContent>
@@ -495,7 +498,7 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
         <span className="flex items-center gap-1.5 truncate font-medium">
           {o.kind === "event" && <ColorSquare color={o.color ?? ""} />}
           <span className="truncate">{o.title}</span>
-          <SpaceMark silent spaceId={o.space_id} />
+          <SpaceMark still spaceId={o.space_id} />
           {o.recurring && o.kind === "event" && (
             <RepeatIcon
               className="size-3.5 shrink-0 text-muted-foreground"
@@ -513,7 +516,6 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
             {o.kind === "birthday" && o.age != null
               ? t("contacts.turns", { age: o.age })
               : t(`calendar.kinds.${o.kind}`)}
-            {where.space && ` · ${where.space}`}
           </span>
         ) : (
           (where.calendar || o.location) && (

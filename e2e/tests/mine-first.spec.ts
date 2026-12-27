@@ -40,10 +40,10 @@ test("a new item is mine until I pick Family, with the keyboard alone", async ({
   expect((await lists(owner)).sort()).toEqual(["Groceries", "Party", "Presents"]);
   expect((await lists(ana)).sort()).toEqual(["Groceries", "Party"]);
 
-  // Each wears the dot of its space; a screen reader hears it.
+  // Only the shared one is marked; a screen reader hears the space of both.
   const tab = (name: string) => page.getByRole("button", { name: new RegExp(name) }).first();
-  await expect(tab("Party").locator("[data-space-dot]")).toBeVisible();
-  await expect(tab("Presents").locator("[data-space-dot]")).toBeVisible();
+  await expect(tab("Party").locator("[data-space-icon=users]")).toBeVisible();
+  await expect(tab("Presents").locator("[data-space-icon]")).toHaveCount(0);
   await expect(tab("Presents")).toHaveAccessibleName(/Mine · Only you/);
 });
 

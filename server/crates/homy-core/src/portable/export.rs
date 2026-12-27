@@ -199,8 +199,8 @@ async fn build(
         .fetch_one(db)
         .await?;
     let space_ids: Vec<Uuid> = spaces.into_iter().collect();
-    let spaces: Vec<(Uuid, String, Option<String>, String, String)> =
-        sqlx::query_as("SELECT id, kind, name, color, icon FROM spaces WHERE id = ANY($1)")
+    let spaces: Vec<(Uuid, String, Option<String>, String)> =
+        sqlx::query_as("SELECT id, kind, name, icon FROM spaces WHERE id = ANY($1)")
             .bind(&space_ids)
             .fetch_all(db)
             .await?;
@@ -227,11 +227,10 @@ async fn build(
         scope: scope.to_string(),
         spaces: spaces
             .into_iter()
-            .map(|(id, kind, name, color, icon)| ManifestSpace {
+            .map(|(id, kind, name, icon)| ManifestSpace {
                 id,
                 kind,
                 name,
-                color: Some(color),
                 icon: Some(icon),
             })
             .collect(),

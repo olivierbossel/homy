@@ -176,7 +176,7 @@ pub struct Occurrence {
     pub currency: Option<String>,
     /// For birthdays: the age reached that day, when the birth year is known.
     pub age: Option<i32>,
-    /// For events and birthdays, the space they are in.
+    /// The space it is in.
     pub space_id: Option<Uuid>,
     /// For events, their calendar.
     pub calendar_id: Option<Uuid>,
@@ -671,6 +671,7 @@ fn money_item(
     tz: Tz,
     amount_minor: i64,
     currency: String,
+    space_id: Uuid,
 ) -> Occurrence {
     Occurrence {
         id,
@@ -687,7 +688,7 @@ fn money_item(
         amount_minor: Some(amount_minor),
         currency: Some(currency),
         age: None,
-        space_id: None,
+        space_id: Some(space_id),
         calendar_id: None,
         color: None,
         invited: false,
@@ -701,6 +702,7 @@ struct InvoiceDue {
     amount_minor: i64,
     currency: String,
     due_date: NaiveDate,
+    space_id: Uuid,
 }
 
 #[derive(FromRow)]
@@ -714,6 +716,7 @@ struct SubRow {
     anchor_date: NaiveDate,
     notice_days: Option<i32>,
     ends_on: Option<NaiveDate>,
+    space_id: Uuid,
 }
 
 /// Items other apps put on the calendar in `[from, to]`, for the apps that are on: open bill due
@@ -751,7 +754,7 @@ async fn bill_dates(
     let mut out = Vec::new();
     let invoices = sqlx::query_as::<_, InvoiceDue>(
         &format!(
-            "SELECT id, payee, amount_minor, currency, due_date FROM invoices
+            "SELECT id, payee, amount_minor, currency, due_date, space_id FROM invoices
              WHERE household_id = $1 AND status = 'open' AND due_date BETWEEN $2 AND $3 AND {} AND {}",
             Viewer::sql("space_id", 4),
             Scope::sql("space_id", 5)
@@ -775,6 +778,7 @@ async fn bill_dates(
             tz,
             i.amount_minor,
             i.currency,
+            i.space_id,
         ));
     }
     Ok(out)
@@ -791,7 +795,7 @@ async fn subscription_dates(
     let mut out = Vec::new();
     let subs = sqlx::query_as::<_, SubRow>(&format!(
         "SELECT id, name, amount_minor, currency, interval, interval_count, anchor_date,
-                    notice_days, ends_on
+                    notice_days, ends_on, space_id
              FROM subscriptions WHERE household_id = $1 AND status = 'active' AND {} AND {}",
         Viewer::sql("space_id", 2),
         Scope::sql("space_id", 3)
@@ -821,6 +825,7 @@ async fn subscription_dates(
                     tz,
                     s.amount_minor,
                     s.currency.clone(),
+                    s.space_id,
                 ));
             }
             if notice > 0
@@ -837,6 +842,7 @@ async fn subscription_dates(
                     tz,
                     s.amount_minor,
                     s.currency.clone(),
+                    s.space_id,
                 ));
             }
             k += 1;

@@ -158,12 +158,13 @@ async fn money_dates_on_calendar(db: PgPool) {
         "/api/invoices",
         Some(&t),
         Some(json!({
-            "payee": "Swisscom", "amount_minor": 8990, "due_date": "2026-12-31"
+            "payee": "Swisscom", "amount_minor": 8990, "due_date": "2026-12-31", "space": "family"
         })),
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
     let inv = r.json["id"].clone();
+    let family = r.json["space_id"].clone();
     let r = send(&app, "POST", "/api/subscriptions", Some(&t), Some(json!({
         "name": "Mobilière", "amount_minor": 120000, "interval": "year", "anchor_date": "2026-01-15",
         "notice_days": 90
@@ -186,6 +187,9 @@ async fn money_dates_on_calendar(db: PgPool) {
     assert_eq!(bill[0]["amount_minor"], 8990);
     let renewals = events(&r.json, "renewal");
     assert_eq!(renewals.len(), 1);
+    // Each says its space, so that the app marks those of others.
+    assert_eq!(bill[0]["space_id"], family);
+    assert!(renewals[0]["space_id"].is_string() && renewals[0]["space_id"] != family);
     assert_eq!(renewals[0]["date"], "2027-01-15");
     // 2027-01-15 − 90 days falls in October, outside the range.
     assert!(events(&r.json, "cancel_by").is_empty());

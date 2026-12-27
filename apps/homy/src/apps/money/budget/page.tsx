@@ -46,7 +46,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { SpaceDot } from "@/components/space-look";
+import { SpaceIcon } from "@/components/space-look";
 import { SpaceMark, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -407,7 +407,7 @@ function useBudgetSpaces(): SpaceInfo[] {
 const partOf = (lines: BudgetLine[] | undefined, category: string | undefined, space: string) =>
   lines?.find((l) => l.category_id === category)?.parts.find((p) => p.space_id === space);
 
-/** The dots of the spaces a line adds up. */
+/** The icons of the other spaces a line adds up. */
 function PartMarks({ line }: { line: BudgetLine }) {
   return (
     <span className="flex shrink-0 items-center gap-1">
@@ -418,7 +418,7 @@ function PartMarks({ line }: { line: BudgetLine }) {
   );
 }
 
-/** "Budget of ● Family": whose budget a change is for, when there is a choice. */
+/** "Budget of Family": whose budget a change is for, when there is a choice. */
 function BudgetSpaceField({
   id,
   spaces,
@@ -443,7 +443,7 @@ function BudgetSpaceField({
         <SelectContent>
           {spaces.map((s) => (
             <SelectItem key={s.id} value={s.id}>
-              <SpaceDot space={s} />
+              <SpaceIcon space={s} slot />
               <span className="truncate">{name(s)}</span>
             </SelectItem>
           ))}

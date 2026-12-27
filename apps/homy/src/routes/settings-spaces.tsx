@@ -1,6 +1,6 @@
 import {
   type FormerSpace,
-  lookOf,
+  iconOf,
   type SpaceInfo,
   useAdoptFormerSpace,
   useCanStyleSpace,
@@ -24,6 +24,7 @@ import {
   Upload,
   UserMinus,
   UserPlus,
+  UserRound,
   Users,
 } from "lucide-react";
 import { useState } from "react";
@@ -35,7 +36,7 @@ import {
   ItemMenu,
   ItemMenuButton,
 } from "@/components/item-menu";
-import { LookPicker, SpaceBadge } from "@/components/space-look";
+import { IconPicker, SpaceBadge } from "@/components/space-look";
 import { CreateSpaceDialog, spaceLabel, useAudience, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,13 +59,13 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { Section } from "./settings-ui";
 
-/** Settings → You → Spaces: every space I use with its look, and who is in the shared ones. */
+/** Settings → You → Spaces: every space I use with its icon, and who is in the shared ones. */
 export function SpacesSettings() {
   const { t } = useTranslation();
   const all = useSpaces().data ?? [];
   const shared = all.filter((s) => s.kind === "shared");
   const me = useMe().data?.user.id;
-  // Family and my own space: only their look can change.
+  // Family and my own space: only Family's icon can change.
   const basic = all.filter((s) => s.kind === "family" || s.owner_user_id === me);
   const [creating, setCreating] = useState(false);
   return (
@@ -93,7 +94,7 @@ export function SpacesSettings() {
   );
 }
 
-/** The badge of a space, as a button that changes it for those who choose it. */
+/** The icon of a space, as a button that changes it for those who choose it. */
 function LookButton({
   space,
   name,
@@ -105,7 +106,7 @@ function LookButton({
 }) {
   const { t } = useTranslation();
   const canStyle = useCanStyleSpace()(space);
-  if (!canStyle) return <SpaceBadge space={space} className="size-9" />;
+  if (!canStyle) return <SpaceBadge space={space} />;
   const label = t("spaces.changeLookOf", { name });
   return (
     <button
@@ -115,12 +116,12 @@ function LookButton({
       onClick={onClick}
       className="rounded-full transition hover:opacity-85"
     >
-      <SpaceBadge space={space} className="size-9" />
+      <SpaceBadge space={space} />
     </button>
   );
 }
 
-/** Family or my own space: its look, who sees it and what is in it. */
+/** Family or my own space: its icon, who sees it and what is in it. */
 function BasicSpace({ space }: { space: SpaceInfo }) {
   const { t } = useTranslation();
   const name = useSpaceName()(space);
@@ -140,14 +141,14 @@ function BasicSpace({ space }: { space: SpaceInfo }) {
             {audience} · {t("spaces.items", { count: space.items })}
           </p>
         </div>
-        <ItemMenuButton actions={actions} label={name} />
+        {canStyle && <ItemMenuButton actions={actions} label={name} />}
         {styling && <LookDialog space={space} name={name} onClose={() => setStyling(false)} />}
       </li>
     </ItemMenu>
   );
 }
 
-/** Choose a space's color and icon. */
+/** Choose a space's icon. */
 function LookDialog({
   space,
   name,
@@ -159,7 +160,7 @@ function LookDialog({
 }) {
   const { t } = useTranslation();
   const update = useUpdateSpace();
-  const [look, setLook] = useState(lookOf(space));
+  const [icon, setIcon] = useState(iconOf(space));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
@@ -168,7 +169,7 @@ function LookDialog({
           onSubmit={(e) => {
             e.preventDefault();
             update.mutate(
-              { id: space.id, ...look },
+              { id: space.id, icon },
               {
                 onSuccess: () => {
                   toast.success(t("spaces.lookSaved"));
@@ -181,12 +182,12 @@ function LookDialog({
         >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-3">
-              <SpaceBadge look={look} className="size-9" />
+              <SpaceBadge icon={icon} />
               <span className="min-w-0 truncate">{name}</span>
             </DialogTitle>
             <DialogDescription>{t("spaces.lookHint")}</DialogDescription>
           </DialogHeader>
-          <LookPicker value={look} onChange={setLook} />
+          <IconPicker value={icon} onChange={setIcon} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("spaces.cancel")}
@@ -265,7 +266,7 @@ function SharedSpace({ space }: { space: SpaceInfo }) {
         <ul aria-label={t("spaces.members")} className="grid gap-1">
           {space.members.map((m) => (
             <li key={m.user_id} className="flex min-h-11 items-center gap-3 px-1">
-              <Users className="size-4 text-muted-foreground" aria-hidden />
+              <UserRound className="size-4 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1 truncate text-sm">
                 {m.name}
                 {m.user_id === me && ` (${t("spaces.you")})`}

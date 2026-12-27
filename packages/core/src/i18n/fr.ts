@@ -1409,11 +1409,11 @@ export const fr: Messages = {
     pink: "Rose",
   },
   spaces: {
-    look: "Couleur et icône",
-    lookHint: "Toutes les personnes qui voient cet espace voient la même couleur et la même icône.",
-    changeLook: "Changer la couleur et l’icône",
-    changeLookOf: "Changer la couleur et l’icône de {{name}}",
-    lookSaved: "Couleur et icône modifiées",
+    look: "Icône",
+    lookHint: "Toutes les personnes qui voient cet espace voient la même icône.",
+    changeLook: "Changer l’icône",
+    changeLookOf: "Changer l’icône de {{name}}",
+    lookSaved: "Icône modifiée",
     icon: "Icône",
     icons: {
       users: "Personnes",

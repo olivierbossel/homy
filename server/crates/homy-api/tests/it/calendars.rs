@@ -56,7 +56,7 @@ async fn calendars_per_space_and_who_manages_them(db: PgPool) {
     let family = r.json[0]["id"].as_str().unwrap().to_string();
     assert_eq!(r.json[0]["is_default"], true);
     assert_eq!(r.json[0]["agent_access"], "write");
-    // Each default calendar and address book has its space's color.
+    // Family's default calendar and address book are blue, a member's own violet.
     let spaces = send(&app, "GET", "/api/spaces", Some(&t), None).await.json;
     let books = send(&app, "GET", "/api/contact-books", Some(&t), None).await;
     assert_eq!(books.status, 200, "{:?}", books.json);
@@ -66,9 +66,13 @@ async fn calendars_per_space_and_who_manages_them(db: PgPool) {
     {
         let space = spaces.as_array().unwrap().iter();
         let space = space.clone().find(|s| s["id"] == item["space_id"]).unwrap();
-        assert_eq!(item["color"], space["color"], "{}", item["name"]);
+        let color = if space["kind"] == "family" {
+            "blue"
+        } else {
+            "violet"
+        };
+        assert_eq!(item["color"], color, "{}", item["name"]);
     }
-    assert_ne!(r.json[0]["color"], r.json[1]["color"]);
 
     // A member adds their own calendar, but not a Family one.
     let r = send(

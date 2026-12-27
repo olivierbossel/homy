@@ -61,9 +61,7 @@ pub struct NewSpace {
     pub name: String,
     /// The other members and their role; the caller is always in, with `edit`.
     pub members: Vec<NewSpaceMember>,
-    /// Its color; one few spaces of the household have when left out.
-    pub color: Option<String>,
-    /// Its icon; `group` when left out.
+    /// Its icon; one few spaces of the household have when left out.
     pub icon: Option<String>,
 }
 
@@ -80,7 +78,6 @@ async fn create_space(
         &a.viewer(),
         &input.name,
         &input.members,
-        input.color.as_deref(),
         input.icon.as_deref(),
     )
     .await?;
@@ -107,7 +104,7 @@ async fn space_for(
     ))
 }
 
-/// Rename a shared space, or change the color and icon everyone sees on a space: the editors of a
+/// Rename a shared space, or change the icon everyone sees on a space: the editors of a
 /// shared space, the member for their own, the owner and admins for Family.
 #[utoipa::path(patch, path = "/spaces/{id}", tag = "spaces", request_body = SpaceChanges,
     responses((status = 200, body = SpaceInfo), (status = 400), (status = 403), (status = 404)))]

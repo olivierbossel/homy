@@ -8,6 +8,7 @@ import {
   parseMoney,
   type SpaceFilter,
   toDate,
+  useAccounts,
   useCategories,
   useDismissAlert,
   useForecast,
@@ -22,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { UserSettingsLink } from "@/components/app-settings-link";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { SpaceMark } from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -204,12 +206,16 @@ function AccountLine({ forecast: a }: { forecast: AccountForecast }) {
   const { t, i18n } = useTranslation();
   const [all, setAll] = useState(false);
   const [warn, setWarn] = useState(false);
+  const spaceId = useAccounts().data?.find((x) => x.id === a.account_id)?.space_id;
   const money = (v: number) => formatMoney(v, a.currency, i18n.language);
   const shown = all ? a.events : a.events.slice(0, 4);
   return (
     <li className="grid gap-2" aria-label={a.name}>
       <div className="flex items-baseline gap-3">
-        <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
+          <span className="truncate">{a.name}</span>
+          <SpaceMark still spaceId={spaceId} />
+        </span>
         <Button
           variant="ghost"
           className="h-(--control-sm) rounded-full px-4 text-xs text-muted-foreground"

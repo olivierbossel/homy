@@ -14789,7 +14789,7 @@
         "tags": [
           "spaces"
         ],
-        "summary": "Rename a shared space, or change the color and icon everyone sees on a space: the editors of a\nshared space, the member for their own, the owner and admins for Family.",
+        "summary": "Rename a shared space, or change the icon everyone sees on a space: the editors of a\nshared space, the member for their own, the owner and admins for Family.",
         "operationId": "update_space",
         "parameters": [
           {
@@ -27162,19 +27162,12 @@
           "members"
         ],
         "properties": {
-          "color": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Its color; one few spaces of the household have when left out."
-          },
           "icon": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Its icon; `group` when left out."
+            "description": "Its icon; one few spaces of the household have when left out."
           },
           "members": {
             "type": "array",
@@ -27524,7 +27517,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "For events and birthdays, the space they are in."
+            "description": "The space it is in."
           },
           "starts_at": {
             "type": "string",
@@ -30214,13 +30207,6 @@
         "type": "object",
         "description": "What changes in a space; what is left out stays.",
         "properties": {
-          "color": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red` or `pink`."
-          },
           "icon": {
             "type": [
               "string",
@@ -30259,7 +30245,6 @@
         "required": [
           "id",
           "kind",
-          "color",
           "icon",
           "members",
           "role",
@@ -30267,17 +30252,13 @@
           "folder"
         ],
         "properties": {
-          "color": {
-            "type": "string",
-            "description": "Its color, the same for everyone: a name of the shared palette (`blue`, `violet`…)."
-          },
           "folder": {
             "type": "string",
             "description": "Its folder in Files paths, on connected storages and on a mounted drive: `shared`, `Ana`\nor `spaces/Grandparents`. The app shows the space's name instead."
           },
           "icon": {
             "type": "string",
-            "description": "Its icon, the same for everyone: `users`, `group`, `lock`, `home`…"
+            "description": "Its icon, the same for everyone: `users`, `heart`, `home`… Apps show it on items that aren't in\nthe member's own space."
           },
           "id": {
             "type": "string",

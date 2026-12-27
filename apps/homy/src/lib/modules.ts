@@ -17,7 +17,7 @@ export interface ModuleDef {
  * How an app shows what is in several spaces (Family, Mine, shared spaces). Which ones show is
  * the member's selection (`SpaceSelector`, at the top of the sidebar): apps have no space selector
  * of their own.
- * - `merged`: independent items, all in one view, each with the dot of its space (`SpaceMark`).
+ * - `merged`: independent items, all in one view, those of other spaces with the space's icon (`SpaceMark`).
  *   The server leaves the other spaces out.
  * - `summed`: totals (a budget, net worth) that add up the selected spaces.
  * - `none`: about people, not spaces (chores between members).

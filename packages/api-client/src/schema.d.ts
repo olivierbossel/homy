@@ -5469,7 +5469,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a shared space, or change the color and icon everyone sees on a space: the editors of a
+         * Rename a shared space, or change the icon everyone sees on a space: the editors of a
          *     shared space, the member for their own, the owner and admins for Family.
          */
         patch: operations["update_space"];
@@ -10022,9 +10022,7 @@ export interface components {
             transaction_id?: string | null;
         };
         NewSpace: {
-            /** @description Its color; one few spaces of the household have when left out. */
-            color?: string | null;
-            /** @description Its icon; `group` when left out. */
+            /** @description Its icon; one few spaces of the household have when left out. */
             icon?: string | null;
             /** @description The other members and their role; the caller is always in, with `edit`. */
             members: components["schemas"]["NewSpaceMember"][];
@@ -10162,7 +10160,7 @@ export interface components {
             ref_id: string;
             /**
              * Format: uuid
-             * @description For events and birthdays, the space they are in.
+             * @description The space it is in.
              */
             space_id?: string | null;
             /** Format: date-time */
@@ -11200,8 +11198,6 @@ export interface components {
         Space: string;
         /** @description What changes in a space; what is left out stays. */
         SpaceChanges: {
-            /** @description `violet`, `blue`, `teal`, `green`, `amber`, `orange`, `red` or `pink`. */
-            color?: string | null;
             /**
              * @description `users`, `group`, `lock`, `home`, `heart`, `gift`, `baby`, `plane`, `briefcase`, `paw`,
              *     `book` or `star`.
@@ -11219,14 +11215,15 @@ export interface components {
         };
         /** @description A space as members see it. */
         SpaceInfo: {
-            /** @description Its color, the same for everyone: a name of the shared palette (`blue`, `violet`…). */
-            color: string;
             /**
              * @description Its folder in Files paths, on connected storages and on a mounted drive: `shared`, `Ana`
              *     or `spaces/Grandparents`. The app shows the space's name instead.
              */
             folder: string;
-            /** @description Its icon, the same for everyone: `users`, `group`, `lock`, `home`… */
+            /**
+             * @description Its icon, the same for everyone: `users`, `heart`, `home`… Apps show it on items that aren't in
+             *     the member's own space.
+             */
             icon: string;
             /** Format: uuid */
             id: string;
