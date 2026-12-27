@@ -62,6 +62,7 @@ mod photo_quality;
 mod photo_sync;
 mod photos;
 mod portability;
+mod problem_reports;
 mod remote;
 mod shared_spaces;
 mod shopping;

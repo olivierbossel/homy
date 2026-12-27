@@ -1,6 +1,6 @@
 import { type paths, type Schemas, unwrap } from "@homy/api-client";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApi, useSession } from "../provider";
+import { useApi, useHomy, useSession } from "../provider";
 
 /** The logs of the whole installation (its admins), or of the current household (its owner). */
 export type LogScope = "instance" | "household";
@@ -107,5 +107,79 @@ export function useFreshIssues(enabled: boolean) {
     enabled,
     refetchInterval: 5 * 60_000,
     queryFn: async () => unwrap(await api.GET("/api/instance/issues/fresh")).count,
+  });
+}
+
+export type ProblemReport = Schemas["ProblemReport"];
+
+/** Problems members reported, the latest first. */
+export function useProblemReports(scope: LogScope, handled: boolean) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: logsKey(scope, hid, "reports", handled),
+    queryFn: async () => {
+      const params = { query: { handled } };
+      return unwrap(
+        scope === "instance"
+          ? await api.GET("/api/instance/reports", { params })
+          : await api.GET("/api/logs/reports", { params }),
+      );
+    },
+  });
+}
+
+/** One report, with what the app did just before and the problems it met. */
+export function useProblemReport(scope: LogScope, id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: logsKey(scope, hid, "report", id),
+    queryFn: async () => {
+      const params = { path: { id: id ?? "" } };
+      return unwrap(
+        scope === "instance"
+          ? await api.GET("/api/instance/reports/{id}", { params })
+          : await api.GET("/api/logs/reports/{id}", { params }),
+      );
+    },
+    enabled: !!id,
+  });
+}
+
+/** Installation admins only. */
+export function useHandleReport() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, handled }: { id: string; handled: boolean }) =>
+      unwrap(
+        await api.PATCH("/api/instance/reports/{id}", {
+          params: { path: { id } },
+          body: { handled },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["logs"] }),
+  });
+}
+
+/** Report a problem in the member's words, with what the app knows of it. */
+export function useReportProblem() {
+  const { api, problems } = useHomy();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ text, screen }: { text: string; screen: string | null }) =>
+      unwrap(
+        await api.POST("/api/logs/reports", {
+          body: {
+            text,
+            screen,
+            version: problems.info.version,
+            platform: problems.info.platform,
+            traces: [...problems.traces()],
+          },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["logs"] }),
   });
 }

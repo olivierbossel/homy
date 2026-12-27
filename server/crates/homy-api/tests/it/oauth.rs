@@ -440,6 +440,7 @@ async fn agents_look_into_the_logs_they_may_read(db: PgPool) {
             "logs_issue",
             "logs_issues",
             "logs_overview",
+            "logs_reports",
             "logs_search",
             "logs_trace",
             "server_health"

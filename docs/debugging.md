@@ -31,6 +31,7 @@ The agent has these tools. Each reads the household; an installation admin's age
 |---|---|
 | `logs_issues` | Errors grouped into issues: open ones, the latest first |
 | `logs_issue` | One issue: latest times, notes, what changed just before it began |
+| `logs_reports` | What members reported in their own words; one report with what the app did just before |
 | `logs_compare` | How often each issue happens in two periods or versions |
 | `logs_update_issue` | Marks an issue fixed or ignored, or leaves a note (installation admins) |
 | `logs_overview` | What fails, how often, since when, in which version; recent restarts and settings changes |
@@ -38,11 +39,36 @@ The agent has these tools. Each reads the household; an installation admin's age
 | `logs_trace` | Everything one action caused: the request, its jobs, their calls to outside services |
 | `server_health` | Version, commit, queue, when each service last answered; for admins also database and disk |
 
-A good order: `logs_issues`, then `logs_issue` on the one that matters, then `logs_trace` on one of its
+When a member said something, start with `logs_reports`. Otherwise a good order is `logs_issues`, then `logs_issue` on the one that matters, then `logs_trace` on one of its
 examples. `logs_overview` also counts warnings, which make no issue. Every answer of Homy's API has its trace in `X-Trace-Id`.
 
 If the logs say too little, an admin can record everything for a few hours in Installation → Logs, then
 do again what failed.
+
+## Errors of the app
+
+The app sends its own crashes and unexpected failures (`app.crash`, `app.error`, `app.rejection`,
+`app.request`, all with `source: "app"`), with the screen's pattern, its version and platform, and what
+it did just before. While the server is away they wait on the device. Failed requests aren't among them:
+the server logs those itself.
+
+Their stack points into the built files. Each release has the source maps of its web app
+(`homy-web-source-maps-<version>.tar.gz`; `/app/source-maps` in the Docker image, `apps/homy/dist-maps`
+after a build), which Homy never serves. From the repository, at the entry's version:
+
+```bash
+node scripts/symbolicate.mjs dist-maps < stack.txt
+```
+
+It prints the stack with files and lines of the source.
+
+## Reports of members
+
+Anyone can say what went wrong: **Report a problem** in their menu, on the message of an unexpected
+failure, or on the screen that replaces a page that crashed. The household's owner reads the reports in
+Household → Logs, installation admins read all of them in Installation → Logs and mark them as handled.
+**Copy for an AI agent** on a report copies the words, what the app did just before and the problems that
+may be related.
 
 ## Fix
 
@@ -57,4 +83,5 @@ there or later. `logs_compare` tells whether the fix held:
 ## Hear about problems
 
 Installation admins get a message in their linked chats, and by email when the server can send mail, for
-a new issue, one that came back after a fix, and a sudden spike: at most one a day for each issue.
+a new issue, one that came back after a fix, and a sudden spike: at most one a day for each issue. They
+also hear that a member reported something, without the words.

@@ -479,7 +479,10 @@ don't see. Logs never hold what households keep in Homy, passwords or tokens.
 - Claude, ChatGPT and Claude Code can also read them on their own: see [debugging.md](debugging.md).
 - **Problems** groups errors that are the same. Installation admins hear about new ones in their linked
   chats and by email, at most once a day for each; mark one ignored to stop it.
-- Backups leave logs out. The server's console still shows its lines (`RUST_LOG`).
+- The app sends its own crashes too, and members can **report a problem** in their own words from their
+  menu. The household's owner and installation admins read the reports, kept like problems for at least
+  90 days.
+- Backups leave logs out, not the reports. The server's console still shows its lines (`RUST_LOG`).
 
 ## Backups
 

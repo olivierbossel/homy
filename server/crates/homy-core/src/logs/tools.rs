@@ -1,6 +1,7 @@
 //! The log tools of AI agents (`/mcp` only; the in-app assistant doesn't have them).
 
 use super::issues::{self, IssueQuery, Side, UpdateIssue};
+use super::reports::{self, ReportQuery};
 use super::{LogEntry, LogQuery, Reader, search, trace};
 use crate::auth::{AuthContext, AuthVia};
 use crate::error::{Error, Result};
@@ -42,6 +43,7 @@ pub fn is_log_tool(name: &str) -> bool {
             | "logs_issue"
             | "logs_update_issue"
             | "logs_compare"
+            | "logs_reports"
     )
 }
 
@@ -84,6 +86,16 @@ pub async fn tools(db: &PgPool, ctx: &AuthContext) -> Result<Vec<ToolSpec>> {
                 "issue": {"type": "string", "description": "The issue's id"},
                 "scope": scope.clone()},
                 "required": ["issue"]}),
+        ),
+        spec(
+            "logs_reports",
+            "Problems members reported in their own words, the latest first. With `report`: that \
+             one, with what the app did just before (its entries) and the issues it met.",
+            json!({"type": "object", "properties": {
+                "report": {"type": "string", "description": "A report's id"},
+                "status": {"type": "string", "enum": ["open", "handled", "all"],
+                    "description": "open by default"},
+                "scope": scope.clone()}}),
         ),
         spec(
             "logs_compare",
@@ -200,17 +212,7 @@ async fn list_issues(db: &PgPool, reader: &Reader, input: Value) -> Result<Value
         Some(s) => Some(s.into()),
     };
     let all = issues::list(db, reader, &q).await?;
-    let mut shown: Vec<Value> = vec![];
-    let mut used = 0;
-    for i in &all {
-        let v = tidy(i);
-        used += v.to_string().len() + 1;
-        if used > MAX_ANSWER - 400 {
-            break;
-        }
-        shown.push(v);
-    }
-    let more = all.len() - shown.len();
+    let (shown, more) = whole(&all, MAX_ANSWER - 400);
     Ok(json!({"notice": NOTICE, "issues": shown, "more": more}))
 }
 
@@ -231,6 +233,56 @@ async fn one_issue(db: &PgPool, reader: &Reader, id: Uuid) -> Result<Value> {
         json!({"notice": NOTICE, "issue": tidy(&d.issue), "notes": notes,
         "examples": fit(&d.examples, 3_000), "changes_before": fit(&d.changes, 1_200)}),
     )
+}
+
+/// Whole items while they fit; the number left out.
+fn whole<T: serde::Serialize>(items: &[T], room: usize) -> (Vec<Value>, usize) {
+    let mut out = vec![];
+    let mut used = 0;
+    for i in items {
+        let v = tidy(i);
+        used += v.to_string().len() + 1;
+        if used > room {
+            break;
+        }
+        out.push(v);
+    }
+    let more = items.len() - out.len();
+    (out, more)
+}
+
+async fn reported(db: &PgPool, reader: &Reader, input: &Value) -> Result<Value> {
+    if input.get("report").is_some_and(|v| !v.is_null()) {
+        let d = reports::detail(db, reader, id_of(input, "report")?).await?;
+        let (issues, _) = whole(&d.issues, 2_000);
+        let mut report = d.report;
+        // 4000 characters may take far more bytes; the words come first, the entries fill the rest.
+        while report.text.len() > 5_000 {
+            report.text.pop();
+        }
+        let report = tidy(&report);
+        let room = MAX_ANSWER.saturating_sub(report.to_string().len() + 2_600);
+        let entries = fit(&d.entries, room);
+        let more = d.entries.len() - entries.len();
+        return Ok(
+            json!({"notice": NOTICE, "report": report, "entries": entries,
+            "more_entries": more, "issues": issues}),
+        );
+    }
+    let handled = match input.get("status").and_then(Value::as_str) {
+        None | Some("open") => Some(false),
+        Some("handled") => Some(true),
+        Some("all") => None,
+        Some(_) => return Err(Error::validation("status must be open, handled or all")),
+    };
+    let mut all = reports::list(db, reader, &ReportQuery { handled }).await?;
+    for r in &mut all {
+        if r.text.chars().count() > 600 {
+            r.text = r.text.chars().take(600).collect::<String>() + "…";
+        }
+    }
+    let (shown, more) = whole(&all, MAX_ANSWER - 400);
+    Ok(json!({"notice": NOTICE, "reports": shown, "more": more}))
 }
 
 /// Run a log tool: its answer as JSON of at most `MAX_ANSWER` bytes.
@@ -263,6 +315,7 @@ pub async fn call(env: &LogEnv<'_>, ctx: &AuthContext, name: &str, input: Value)
         "server_health" => health(env, &reader).await,
         "logs_issues" => list_issues(env.db, &reader, input).await,
         "logs_issue" => one_issue(env.db, &reader, id_of(&input, "issue")?).await,
+        "logs_reports" => reported(env.db, &reader, &input).await,
         "logs_compare" => {
             let side = |k: &str| -> Result<Side> {
                 let v = input.get(k).cloned().unwrap_or(json!({}));

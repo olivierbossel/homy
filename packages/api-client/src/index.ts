@@ -12,6 +12,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** What the server's logs keep this request under. */
+    public traceId: string | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -26,8 +28,12 @@ export interface ApiClientOptions {
   getHouseholdId?: () => string | null | undefined;
   /** Called when the server rejects the token (401). */
   onUnauthorized?: () => void;
+  /** Called for each answer, with its trace in the server's logs. */
+  onAnswer?: (a: { method: string; route: string; status: number; trace: string | null }) => void;
   fetch?: typeof globalThis.fetch;
 }
+
+const TRACE = "x-trace-id";
 
 export function createApiClient(opts: ApiClientOptions) {
   const client = createClient<paths>({ baseUrl: opts.baseUrl, fetch: opts.fetch });
@@ -39,7 +45,13 @@ export function createApiClient(opts: ApiClientOptions) {
       if (household) request.headers.set("X-Household-Id", household);
       return request;
     },
-    onResponse({ response }) {
+    onResponse({ request, response, schemaPath }) {
+      opts.onAnswer?.({
+        method: request.method,
+        route: schemaPath,
+        status: response.status,
+        trace: response.headers.get(TRACE),
+      });
       if (response.status === 401) opts.onUnauthorized?.();
       return response;
     },
@@ -58,6 +70,7 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
       result.response.status,
       body?.error?.code ?? "unknown",
       body?.error?.message ?? result.response.statusText,
+      result.response.headers.get(TRACE),
     );
   }
   return result.data as T;

@@ -971,6 +971,23 @@ export const fr: Messages = {
       fresh_one: "{{count}} problème à regarder",
       fresh_other: "{{count}} problèmes à regarder",
     },
+    reports: {
+      title: "Signalés par les membres",
+      hint: "Ce qui n'a pas marché, dans les mots des membres.",
+      show: "Afficher les signalements",
+      statuses: { open: "Ouverts", handled: "Traités" },
+      empty: "Aucun signalement ici.",
+      actions: "Actions pour ce signalement",
+      open: "Voir le signalement",
+      handle: "Marquer comme traité",
+      reopen: "Rouvrir",
+      by: "{{name}}, {{date}}",
+      version: "version {{version}}",
+      before: "Juste avant",
+      beforeEmpty: "Les journaux n'ont rien gardé de ce que l'app a fait juste avant.",
+      issues: "Problèmes peut-être liés",
+      copied: "Signalement copié",
+    },
     householdHint:
       "Ce qui s'est passé dans ce foyer : problèmes, changements et tâches de fond. Ce qui se passe dans les espaces que vous ne voyez pas n'y figure pas.",
     instanceHint:
@@ -4166,6 +4183,24 @@ export const fr: Messages = {
         "Les codes d’appairage fonctionnent dans les apps Homy de bureau et mobiles. Dans un navigateur, saisissez l’adresse de Homy.",
       viaTunnel: "Par le tunnel",
     },
+  },
+  report: {
+    title: "Signaler un problème",
+    hint: "Dites ce que vous avez fait, ce que vous attendiez et ce qui s'est passé.",
+    text: "Qu'est-ce qui n'a pas marché ?",
+    send: "Envoyer",
+    cancel: "Annuler",
+    sent: "Signalé. Merci.",
+    readers: "Le propriétaire de votre foyer et les admins de ce serveur Homy peuvent le lire.",
+    withIt:
+      "Envoyé avec : cet écran, la version de l'app ({{version}}) et lesquelles de vos dernières actions chercher dans les journaux.",
+    short: "Signaler",
+  },
+  crash: {
+    title: "Cette page a cessé de fonctionner",
+    hint: "Ce que vous avez enregistré est en sécurité. Réessayez, ou ouvrez Aujourd'hui.",
+    retry: "Réessayer",
+    today: "Ouvrir Aujourd'hui",
   },
   errors: {
     generic: "Une erreur s'est produite. Réessayez.",

@@ -1,8 +1,9 @@
 import { type ApiClient, createApiClient } from "@homy/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { connectRemote, type RemoteAdapter } from "./hooks/remote";
+import type { Problems } from "./problems";
 import { baseUrl, createSessionStore, type SessionStore } from "./session";
 import type { KeyValueStorage } from "./storage";
 
@@ -10,6 +11,8 @@ interface HomyContextValue {
   api: ApiClient;
   session: SessionStore;
   queryClient: QueryClient;
+  /** What breaks in the app, for the server's logs and for reports. */
+  problems: Problems;
   /** Opens the server's tunnel (desktop and mobile apps); absent in a browser. */
   remote?: RemoteAdapter;
 }
@@ -18,6 +21,7 @@ const HomyContext = createContext<HomyContextValue | null>(null);
 
 export interface HomyProviderProps {
   storage: KeyValueStorage;
+  problems: Problems;
   /** Server URL used until the user picks one (e.g. the dev server). */
   defaultServerUrl?: string;
   fetch?: typeof globalThis.fetch;
@@ -28,6 +32,7 @@ export interface HomyProviderProps {
 
 export function HomyProvider({
   storage,
+  problems,
   defaultServerUrl,
   fetch,
   remote,
@@ -39,6 +44,8 @@ export function HomyProvider({
   const [queryClient] = useState(
     () =>
       new QueryClient({
+        queryCache: new QueryCache({ onError: (e) => problems.failed(e) }),
+        mutationCache: new MutationCache({ onError: (e) => problems.failed(e) }),
         defaultOptions: {
           queries: {
             staleTime: 30_000,
@@ -63,6 +70,9 @@ export function HomyProvider({
         fetch,
         getToken: () => session.getState().token,
         getHouseholdId: () => session.getState().householdId,
+        onAnswer: (a) => {
+          if (a.route !== "/api/logs/app") problems.heard(a);
+        },
         onUnauthorized: () => {
           if (session.getState().token) {
             session.getState().signOut();
@@ -70,12 +80,21 @@ export function HomyProvider({
           }
         },
       }),
-    [serverUrl, fetch, session, queryClient],
+    [serverUrl, fetch, session, queryClient, problems],
+  );
+
+  useEffect(
+    () =>
+      problems.connect(
+        session,
+        async (body) => (await api.POST("/api/logs/app", { body })).response.status,
+      ),
+    [api, session, problems],
   );
 
   const value = useMemo(
-    () => ({ api, session, queryClient, remote }),
-    [api, session, queryClient, remote],
+    () => ({ api, session, queryClient, problems, remote }),
+    [api, session, queryClient, problems, remote],
   );
   return (
     <HomyContext.Provider value={value}>

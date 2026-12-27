@@ -256,7 +256,7 @@ async fn insert(db: &PgPool, batch: &[Entry]) -> sqlx::Result<()> {
     tx.commit().await
 }
 
-/// Issues are kept this long after they were last seen, or as long as the logs if that is longer.
+/// Issues, and what members report, are kept this long after they were last seen, or as long as the logs if that is longer.
 const ISSUE_DAYS: i32 = 90;
 
 async fn upkeep(l: &Shared, db: &PgPool) {
@@ -266,10 +266,15 @@ async fn upkeep(l: &Shared, db: &PgPool) {
         *l.settings.write().unwrap_or_else(|e| e.into_inner()) = s.clone();
         let full = keep_within(db, s.retention_days, i64::from(s.max_mb) * 1024 * 1024).await?;
         l.full.store(full, Ordering::Relaxed);
-        sqlx::query("DELETE FROM log_issues WHERE last_seen < now() - make_interval(days => $1)")
-            .bind(s.retention_days.max(ISSUE_DAYS))
-            .execute(db)
-            .await?;
+        for old in [
+            "DELETE FROM log_issues WHERE last_seen < now() - make_interval(days => $1)",
+            "DELETE FROM problem_reports WHERE at < now() - make_interval(days => $1)",
+        ] {
+            sqlx::query(old)
+                .bind(s.retention_days.max(ISSUE_DAYS))
+                .execute(db)
+                .await?;
+        }
         Ok::<_, sqlx::Error>(())
     };
     if let Err(e) = done.await

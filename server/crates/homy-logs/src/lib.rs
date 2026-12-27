@@ -125,6 +125,12 @@ impl Entry {
         self
     }
 
+    /// The version it happened in, when that isn't this server's (the app's).
+    pub fn version(mut self, version: impl Into<String>) -> Self {
+        self.version = Some(version.into());
+        self
+    }
+
     /// Text is redacted; prefer ids, counts and codes.
     pub fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
         self.details.insert(key.into(), clean(value.into()));

@@ -13,3 +13,4 @@ openspec
 integrations
 assets
 *.log
+**/dist-maps

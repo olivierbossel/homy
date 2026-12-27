@@ -85,6 +85,9 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 - Wrap calls to services outside Homy in `homy_logs::outbound("service", "operation", call)`.
 - Use `homy_logs::spawn` instead of `tokio::spawn` for work that belongs to a request or a job, and
   `homy_logs::new_trace` for each turn of a scheduler, so that the trace follows.
+- The app's own errors reach the logs by themselves (`packages/core/src/problems.ts`): crashes, uncaught
+  errors, and what a query or mutation throws. Never catch an error only to hide it.
+- What a member writes in a report lives in `problem_reports`, never in the logs.
 - Item code that finds an item's space by itself sets it: `homy_logs::set(|d| d.space_id = Some(id))`.
 
 ## Workflow

@@ -12,12 +12,16 @@ import { RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
+import { AppBoundary } from "@/components/crash-screen";
+import { ReportProblemDialog } from "@/components/report-problem";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { initialLanguage, saveLanguage } from "@/lib/language";
+import { offerReports } from "@/lib/report-toast";
 import { initTheme } from "@/lib/theme";
 import { detectCalendarDevice } from "@/platform/calendar-device";
 import { detectPhone } from "@/platform/phone-backup";
+import { problems } from "@/platform/problems";
 import { detectRemote, watchNetwork } from "@/platform/remote";
 import { webStorage } from "@/platform/storage";
 import { router } from "@/router";
@@ -27,6 +31,7 @@ initTheme();
 const language = initialLanguage();
 saveLanguage(language);
 const i18n = initI18n(language);
+offerReports(problems, i18n);
 // Dev: the local API. Desktop/mobile apps ask for the address. In a browser, the web app is
 // served by the Homy server itself, so its own origin is the API.
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -73,14 +78,22 @@ void Promise.all([detectPhone(), detectCalendarDevice(), simulated]).then(
     root.render(
       <StrictMode>
         <I18nextProvider i18n={i18n}>
-          <HomyProvider storage={webStorage} defaultServerUrl={defaultServer} remote={remote}>
+          <HomyProvider
+            storage={webStorage}
+            problems={problems}
+            defaultServerUrl={defaultServer}
+            remote={remote}
+          >
             <RemoteSession />
             <PhoneBackupProvider adapter={phone}>
               <CalendarDeviceProvider adapter={calendarDevice}>
                 <PhoneSession />
                 <CalendarDeviceSession />
                 <TooltipProvider>
-                  <RouterProvider router={router} />
+                  <AppBoundary>
+                    <RouterProvider router={router} />
+                  </AppBoundary>
+                  <ReportProblemDialog />
                   {DevTools && (
                     <Suspense fallback={null}>
                       <DevTools />

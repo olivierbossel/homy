@@ -948,6 +948,23 @@ export const en = {
       fresh_one: "{{count}} problem to look at",
       fresh_other: "{{count}} problems to look at",
     },
+    reports: {
+      title: "Reported by members",
+      hint: "What members say went wrong, in their words.",
+      show: "Show reports",
+      statuses: { open: "Open", handled: "Handled" },
+      empty: "No report here.",
+      actions: "Actions for this report",
+      open: "See the report",
+      handle: "Mark as handled",
+      reopen: "Open again",
+      by: "{{name}}, {{date}}",
+      version: "version {{version}}",
+      before: "Just before",
+      beforeEmpty: "The logs hold nothing about what the app did just before.",
+      issues: "Problems that may be related",
+      copied: "Report copied",
+    },
     householdHint:
       "What happened in this household: problems, changes and background work. What happens in spaces you don't see is left out.",
     instanceHint:
@@ -4074,6 +4091,24 @@ export const en = {
         "Pairing codes work in the Homy desktop and mobile apps. In a browser, enter Homy's address.",
       viaTunnel: "Through the tunnel",
     },
+  },
+  report: {
+    title: "Report a problem",
+    hint: "Say what you did, what you expected and what happened.",
+    text: "What went wrong?",
+    send: "Send",
+    cancel: "Cancel",
+    sent: "Reported. Thank you.",
+    readers: "Your household's owner and the admins of this Homy server can read it.",
+    withIt:
+      "Sent with it: this screen, the app's version ({{version}}) and which of your last actions to look up in the logs.",
+    short: "Report",
+  },
+  crash: {
+    title: "This page stopped working",
+    hint: "What you saved is safe. Try again, or open Today.",
+    retry: "Try again",
+    today: "Open Today",
   },
   errors: { generic: "Something went wrong. Try again.", offline: "Can't reach your Homy server." },
 } as const;

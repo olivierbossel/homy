@@ -15,6 +15,7 @@ import {
   KeyRound,
   LogOut,
   Menu,
+  MessageSquareWarning,
   Plus,
   ServerCog,
   Settings,
@@ -25,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { useApps, useCoreModules, useModules } from "@/apps";
 import { CreateHouseholdDialog, JoinHouseholdDialog } from "@/components/household-dialogs";
 import { Logo } from "@/components/logo";
+import { reportProblem } from "@/components/report-problem";
 import { SpaceLens } from "@/components/spaces";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -254,6 +256,9 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
             </Link>
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={() => reportProblem()}>
+          <MessageSquareWarning /> {t("report.title")}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => logout.mutate()}>
           <LogOut /> {t("auth.signOut")}

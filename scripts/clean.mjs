@@ -25,6 +25,7 @@ const LOW = Number(process.env.HOMY_CLEAN_BELOW_GB ?? 20) * 1024 ** 3;
 const OUTPUTS = [
   "server/target",
   "apps/homy/dist",
+  "apps/homy/dist-maps",
   "apps/homy/src-tauri/target",
   "node_modules/.vite",
   "apps/homy/node_modules/.vite",
@@ -167,6 +168,7 @@ if (mode === "all") {
   });
   for (const p of [
     "apps/homy/dist",
+    "apps/homy/dist-maps",
     "apps/homy/src-tauri/target",
     "apps/homy/node_modules/.vite",
   ]) {

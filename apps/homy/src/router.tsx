@@ -20,6 +20,7 @@ import { allApps } from "@/apps";
 import { OLD_MONEY_PATHS } from "@/apps/money/sections";
 import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
+import { CrashScreen } from "@/components/crash-screen";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminPage, adminSearch } from "@/routes/admin";
 import { AuthorizePage } from "@/routes/authorize";
@@ -218,7 +219,12 @@ const routeTree = root.addChildren([
   ]),
 ]);
 
-export const router = createRouter({ routeTree, defaultPreload: "intent" });
+export const router = createRouter({
+  routeTree,
+  defaultPreload: "intent",
+  // In the shell, so that the navigation stays.
+  defaultErrorComponent: CrashScreen,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

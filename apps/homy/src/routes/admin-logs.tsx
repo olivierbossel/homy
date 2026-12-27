@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { IssuesPanel } from "@/components/issues-panel";
 import { LogsPanel } from "@/components/logs-panel";
+import { ReportsPanel } from "@/components/reports-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +34,7 @@ export function AdminLogsPanel() {
   const { t } = useTranslation();
   return (
     <>
+      <ReportsPanel scope="instance" />
       <IssuesPanel scope="instance" />
       <section className="panel grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6 p-(--panel-pad)">
         <div>

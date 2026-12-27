@@ -396,9 +396,11 @@ async fn due(db: &PgPool) -> Result<Vec<Due>> {
     .await?)
 }
 
-fn words(lang: &str, due: &[Due], link: Option<&str>) -> (String, String) {
+fn words(lang: &str, due: &[Due], reports: usize, link: Option<&str>) -> (String, String) {
     let fr = lang == "fr";
     let subject = match (fr, due.len()) {
+        (false, 0) => "Homy: a member reported a problem".to_string(),
+        (true, 0) => "Homy : un membre a signalé un problème".to_string(),
         (false, 1) => "Homy: a problem on your server".to_string(),
         (false, n) => format!("Homy: {n} problems on your server"),
         (true, 1) => "Homy : un problème sur votre serveur".to_string(),
@@ -429,6 +431,13 @@ fn words(lang: &str, due: &[Due], link: Option<&str>) -> (String, String) {
             format!("\n… and {n} more")
         });
     }
+    if reports > 0 && (!due.is_empty() || reports > 1) {
+        text.push_str(&if fr {
+            format!("\n• Problèmes signalés par des membres : {reports}")
+        } else {
+            format!("\n• Problems reported by members: {reports}")
+        });
+    }
     match link {
         Some(l) => text.push_str(&format!("\n{l}")),
         None if fr => text.push_str("\nVoir Installation → Journaux dans Homy."),
@@ -444,7 +453,7 @@ fn escape(s: &str) -> String {
 }
 
 /// Tell the installation's admins, in their chats and by email, about new, returned and
-/// spiking issues. Returns how many issues. Nothing here is logged as an error: a chat that is
+/// spiking issues, and about what members reported. Returns how many there are. Nothing here is logged as an error: a chat that is
 /// down must not raise the next alert.
 pub async fn alert(
     db: &PgPool,
@@ -453,7 +462,14 @@ pub async fn alert(
     public_url: Option<&str>,
 ) -> Result<usize> {
     let due = due(db).await?;
-    if due.is_empty() {
+    // Who reported, so that nobody is told of their own report.
+    let reporters: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE problem_reports SET alerted_at = now()
+         WHERE alerted_at IS NULL AND handled_at IS NULL RETURNING user_id",
+    )
+    .fetch_all(db)
+    .await?;
+    if due.is_empty() && reporters.is_empty() {
         return Ok(0);
     }
     let link = public_url.map(|u| format!("{}/admin?tab=logs", u.trim_end_matches('/')));
@@ -462,6 +478,10 @@ pub async fn alert(
             .fetch_all(db)
             .await?;
     for (user, email, name) in admins {
+        let reports = reporters.iter().filter(|r| **r != user).count();
+        if due.is_empty() && reports == 0 {
+            continue;
+        }
         // Each chat once, though it may be linked in several households.
         let chats: Vec<(Uuid, String, String)> = sqlx::query_as(
             "SELECT DISTINCT ON (channel, external_id) household_id, channel, external_id
@@ -471,7 +491,12 @@ pub async fn alert(
         .fetch_all(db)
         .await?;
         let lang = crate::members::preferences(db, user).await?.language;
-        let (subject, text) = words(lang.as_deref().unwrap_or("en"), &due, link.as_deref());
+        let (subject, text) = words(
+            lang.as_deref().unwrap_or("en"),
+            &due,
+            reports,
+            link.as_deref(),
+        );
         for (h, channel, to) in chats {
             if let Err(e) = crate::channels::send_text(db, apis, h, &channel, &to, &text).await {
                 tracing::warn!("alert not sent: {e}");
@@ -494,14 +519,15 @@ pub async fn alert(
             }
         }
     }
-    Ok(due.len())
+    Ok(due.len() + reporters.len())
 }
 
-/// Open issues that are new or came back in the last week, for the app to show.
+/// Open issues that are new or came back in the last week, and open reports, for the app to show.
 pub async fn fresh(db: &PgPool) -> Result<i64> {
     Ok(sqlx::query_scalar(
-        "SELECT count(*) FROM log_issues WHERE status = 'open'
-           AND greatest(first_seen, returned_at) > now() - interval '7 days'",
+        "SELECT (SELECT count(*) FROM log_issues WHERE status = 'open'
+                   AND greatest(first_seen, returned_at) > now() - interval '7 days')
+              + (SELECT count(*) FROM problem_reports WHERE handled_at IS NULL)",
     )
     .fetch_one(db)
     .await?)
@@ -520,14 +546,23 @@ mod tests {
                 why: "new".into(),
             })
             .collect();
-        let (subject, text) = words("en", &due, None);
+        let (subject, text) = words("en", &due, 0, None);
         assert_eq!(subject, "Homy: 7 problems on your server");
         assert!(text.contains("• job.failed0 (mail.sync) is new"));
         assert!(text.contains("… and 2 more") && !text.contains("job.failed6"));
         assert!(
-            words("fr", &due, Some("https://h/admin"))
+            words("fr", &due, 0, Some("https://h/admin"))
                 .1
                 .ends_with("https://h/admin")
+        );
+        assert_eq!(
+            words("en", &[], 1, None).1.lines().next(),
+            Some("Homy: a member reported a problem")
+        );
+        assert!(
+            words("en", &due, 2, None)
+                .1
+                .contains("reported by members: 2")
         );
     }
 }

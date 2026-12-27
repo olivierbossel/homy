@@ -49,6 +49,8 @@ RUN apt-get update \
  && mkdir -p /data && chown homy /data
 COPY --from=server /homy-server /usr/local/bin/homy-server
 COPY --from=web /src/apps/homy/dist /app/web
+# Not served: to read the stack of a crash in the app (docs/debugging.md).
+COPY --from=web /src/apps/homy/dist-maps /app/source-maps
 ENV HOMY_BIND=0.0.0.0:8787 \
     HOMY_DATA_DIR=/data \
     HOMY_WEB_DIR=/app/web \

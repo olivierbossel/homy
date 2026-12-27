@@ -12,6 +12,7 @@ import channels from "./core/channels.ts";
 import connections from "./core/connections.ts";
 import files from "./core/files.ts";
 import inbox from "./core/inbox.ts";
+import reports from "./core/reports.ts";
 import storage from "./core/storage.ts";
 import { household } from "./household.ts";
 import { setApiBase } from "./lib/api.ts";
@@ -31,6 +32,7 @@ const STEPS: [string, Step][] = [
   ["Storage", storage],
   ["Connected accounts (fake mail)", connections],
   ["Channels (fake Telegram and WhatsApp)", channels],
+  ["Problem reports", reports],
 ];
 
 /** Waits until no member has a queued or running background job (mail sync, photo analysis…). */

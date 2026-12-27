@@ -1,7 +1,9 @@
 //! Reading the logs: installation admins read them all; a household's owner reads the
 //! household's, without what happens in spaces they don't see.
 
+pub mod app;
 pub mod issues;
+pub mod reports;
 pub mod tools;
 
 use crate::auth::AuthContext;
@@ -350,8 +352,18 @@ pub async fn search(db: &PgPool, reader: &Reader, f: &LogQuery) -> Result<LogPag
 
 /// Everything one action caused that the reader may see, in order.
 pub async fn trace(db: &PgPool, reader: &Reader, id: Uuid) -> Result<Vec<LogEntry>> {
+    traces(db, reader, &[id]).await
+}
+
+/// The same for several actions.
+async fn traces(db: &PgPool, reader: &Reader, ids: &[Uuid]) -> Result<Vec<LogEntry>> {
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
     let mut q = select(reader);
-    q.push(" AND l.trace_id = ").push_bind(id);
+    q.push(" AND l.trace_id = ANY(")
+        .push_bind(ids.to_vec())
+        .push(")");
     q.push(" ORDER BY l.at, l.id LIMIT ").push_bind(MAX_TRACE);
     Ok(q.build_query_as::<Row>()
         .fetch_all(db)

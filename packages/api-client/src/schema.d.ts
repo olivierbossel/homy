@@ -3398,6 +3398,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instance/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What members of the installation reported, the latest first. */
+        get: operations["instance_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["instance_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Mark a report as handled, or not. */
+        patch: operations["handle_report"];
+        trace?: never;
+    };
     "/api/instance/settings": {
         parameters: {
             query?: never;
@@ -3566,6 +3600,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/logs/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Errors of the app itself, for the logs. Whose they are comes from the session. */
+        post: operations["app_errors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/logs/issues": {
         parameters: {
             query?: never;
@@ -3591,6 +3642,40 @@ export interface paths {
             cookie?: never;
         };
         get: operations["household_issue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What members of the household reported, the latest first. Its owner only. */
+        get: operations["household_reports"];
+        put?: never;
+        /** Report a problem in one's own words, for the household's owner and the installation's admins. */
+        post: operations["report_problem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["household_report"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6370,6 +6455,39 @@ export interface components {
             /** @description First characters of the token, to recognise it. */
             prefix: string;
         };
+        AppError: {
+            /**
+             * Format: int64
+             * @description Seconds since it happened: it may have waited for the server.
+             */
+            ago?: number | null;
+            /** @description The app it happened in (`documents`). */
+            app?: string | null;
+            kind: components["schemas"]["AppErrorKind"];
+            message: string;
+            /** @description The error's name, such as `TypeError`. */
+            name?: string | null;
+            /** @description The pattern of the screen (`/documents/$id`), never the address. */
+            screen?: string | null;
+            /** @description Where in the built code, one frame each, without the server's address. */
+            stack?: string[];
+            /**
+             * Format: int32
+             * @description How often it happened in a row.
+             */
+            times?: number | null;
+            /** @description What the app did just before, oldest first. */
+            traces?: string[];
+        };
+        /** @enum {string} */
+        AppErrorKind: "crash" | "error" | "rejection" | "request";
+        AppErrors: {
+            errors: components["schemas"]["AppError"][];
+            /** @description `web`, `desktop`, `ios` or `android`. */
+            platform?: string | null;
+            /** @description The app's version. */
+            version: string;
+        };
         /**
          * @description An app a household can turn on or off. Order is the navigation order.
          * @enum {string}
@@ -8114,6 +8232,9 @@ export interface components {
         GuestAnswer: {
             answer: string;
         };
+        HandleReport: {
+            handled: boolean;
+        };
         Hardware: {
             cores: number;
             /** @description The processor, e.g. "Apple M3 Pro". */
@@ -9809,6 +9930,18 @@ export interface components {
             starts_at?: string | null;
             title?: string;
         };
+        NewReport: {
+            /** @description `web`, `desktop`, `ios` or `android`. */
+            platform?: string | null;
+            /** @description The pattern of the screen (`/documents/$id`), never the address. */
+            screen?: string | null;
+            /** @description What went wrong, in the member's words. */
+            text: string;
+            /** @description What the app did just before, oldest first. */
+            traces?: string[];
+            /** @description The app's version. */
+            version: string;
+        };
         NewRule: {
             /** Format: uuid */
             category_id: string;
@@ -10464,6 +10597,25 @@ export interface components {
          * @enum {string}
          */
         Preset: "standard" | "minimal" | "off";
+        ProblemReport: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            handled_at?: string | null;
+            /** Format: uuid */
+            household_id: string;
+            household_name: string;
+            /** Format: uuid */
+            id: string;
+            platform?: string | null;
+            screen?: string | null;
+            text: string;
+            traces: string[];
+            /** Format: uuid */
+            user_id: string;
+            user_name: string;
+            version: string;
+        };
         /**
          * @description Adults manage themselves; children are supervised by the owner and admins; guests (a
          *     babysitter, grandparents) only see the Family calendar and lists, until a date.
@@ -10606,6 +10758,17 @@ export interface components {
         RenameTag: {
             /** @description The new name; an existing tag's name merges the two. */
             name: string;
+        };
+        ReportDetail: {
+            /** @description What the app did just before, as far as it may be read, oldest first. */
+            entries: components["schemas"]["LogEntry"][];
+            /** @description The issues it met, and the open ones of the same screen. */
+            issues: components["schemas"]["LogIssue"][];
+            report: components["schemas"]["ProblemReport"];
+        };
+        ReportMade: {
+            /** Format: uuid */
+            id: string;
         };
         ReviewCategory: {
             /** Format: uuid */
@@ -18938,6 +19101,102 @@ export interface operations {
             };
         };
     };
+    instance_reports: {
+        parameters: {
+            query?: {
+                /** @description `true` for the handled ones, `false` for the open ones; all of them without it. */
+                handled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instance_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    handle_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandleReport"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     instance_settings: {
         parameters: {
             query?: never;
@@ -19300,6 +19559,45 @@ export interface operations {
             };
         };
     };
+    app_errors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppErrors"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     household_issues: {
         parameters: {
             query?: {
@@ -19348,6 +19646,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    household_reports: {
+        parameters: {
+            query?: {
+                /** @description `true` for the handled ones, `false` for the open ones; all of them without it. */
+                handled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemReport"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_problem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewReport"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportMade"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    household_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDetail"];
                 };
             };
             403: {

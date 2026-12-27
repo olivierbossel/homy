@@ -9232,6 +9232,120 @@
         }
       }
     },
+    "/api/instance/reports": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "What members of the installation reported, the latest first.",
+        "operationId": "instance_reports",
+        "parameters": [
+          {
+            "name": "handled",
+            "in": "query",
+            "description": "`true` for the handled ones, `false` for the open ones; all of them without it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProblemReport"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/instance/reports/{id}": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "operationId": "instance_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Mark a report as handled, or not.",
+        "operationId": "handle_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandleReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/instance/settings": {
       "get": {
         "tags": [
@@ -9850,6 +9964,39 @@
         }
       }
     },
+    "/api/logs/app": {
+      "post": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Errors of the app itself, for the logs. Whose they are comes from the session.",
+        "operationId": "app_errors",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppErrors"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "413": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/logs/issues": {
       "get": {
         "tags": [
@@ -9930,6 +10077,116 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/logs/reports": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "What members of the household reported, the latest first. Its owner only.",
+        "operationId": "household_reports",
+        "parameters": [
+          {
+            "name": "handled",
+            "in": "query",
+            "description": "`true` for the handled ones, `false` for the open ones; all of them without it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProblemReport"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Report a problem in one's own words, for the household's owner and the installation's admins.",
+        "operationId": "report_problem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportMade"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/logs/reports/{id}": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "operationId": "household_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
                 }
               }
             }
@@ -17322,6 +17579,108 @@
           }
         }
       },
+      "AppError": {
+        "type": "object",
+        "required": [
+          "kind",
+          "message"
+        ],
+        "properties": {
+          "ago": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds since it happened: it may have waited for the server."
+          },
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The app it happened in (`documents`)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AppErrorKind"
+          },
+          "message": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The error's name, such as `TypeError`."
+          },
+          "screen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pattern of the screen (`/documents/$id`), never the address."
+          },
+          "stack": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where in the built code, one frame each, without the server's address."
+          },
+          "times": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How often it happened in a row."
+          },
+          "traces": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "What the app did just before, oldest first."
+          }
+        }
+      },
+      "AppErrorKind": {
+        "type": "string",
+        "enum": [
+          "crash",
+          "error",
+          "rejection",
+          "request"
+        ]
+      },
+      "AppErrors": {
+        "type": "object",
+        "required": [
+          "version",
+          "errors"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppError"
+            }
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`web`, `desktop`, `ios` or `android`."
+          },
+          "version": {
+            "type": "string",
+            "description": "The app's version."
+          }
+        }
+      },
       "AppId": {
         "type": "string",
         "description": "An app a household can turn on or off. Order is the navigation order.",
@@ -21777,6 +22136,17 @@
         "properties": {
           "answer": {
             "type": "string"
+          }
+        }
+      },
+      "HandleReport": {
+        "type": "object",
+        "required": [
+          "handled"
+        ],
+        "properties": {
+          "handled": {
+            "type": "boolean"
           }
         }
       },
@@ -26529,6 +26899,45 @@
           }
         }
       },
+      "NewReport": {
+        "type": "object",
+        "required": [
+          "text",
+          "version"
+        ],
+        "properties": {
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`web`, `desktop`, `ios` or `android`."
+          },
+          "screen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pattern of the screen (`/documents/$id`), never the address."
+          },
+          "text": {
+            "type": "string",
+            "description": "What went wrong, in the member's words."
+          },
+          "traces": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "What the app did just before, oldest first."
+          },
+          "version": {
+            "type": "string",
+            "description": "The app's version."
+          }
+        }
+      },
       "NewRule": {
         "type": "object",
         "required": [
@@ -28087,6 +28496,76 @@
           "off"
         ]
       },
+      "ProblemReport": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "household_id",
+          "household_name",
+          "user_id",
+          "user_name",
+          "text",
+          "version",
+          "traces"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "household_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "household_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "screen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "traces": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "Profile": {
         "type": "string",
         "description": "Adults manage themselves; children are supervised by the owner and admins; guests (a\nbabysitter, grandparents) only see the Family calendar and lists, until a date.",
@@ -28488,6 +28967,45 @@
           "name": {
             "type": "string",
             "description": "The new name; an existing tag's name merges the two."
+          }
+        }
+      },
+      "ReportDetail": {
+        "type": "object",
+        "required": [
+          "report",
+          "entries",
+          "issues"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "description": "What the app did just before, as far as it may be read, oldest first."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogIssue"
+            },
+            "description": "The issues it met, and the open ones of the same screen."
+          },
+          "report": {
+            "$ref": "#/components/schemas/ProblemReport"
+          }
+        }
+      },
+      "ReportMade": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
