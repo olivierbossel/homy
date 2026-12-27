@@ -22,6 +22,7 @@ import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminPage, adminSearch } from "@/routes/admin";
+import { AuthorizePage } from "@/routes/authorize";
 import { ConnectPage } from "@/routes/connect";
 import { FilesPage, filesSearch } from "@/routes/files";
 import { InboxPage } from "@/routes/inbox";
@@ -198,6 +199,8 @@ const routeTree = root.addChildren([
     ),
   ]),
   sharedLink,
+  // Where AI agents send a member to be allowed.
+  createRoute({ getParentRoute: () => root, path: "/authorize", component: AuthorizePage }),
   // Development only, never in a build (src/dev).
   ...(import.meta.env.DEV
     ? [

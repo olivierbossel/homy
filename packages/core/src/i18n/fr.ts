@@ -342,6 +342,34 @@ export const fr: Messages = {
     aiHint:
       "Homy utilise l'IA pour lire factures et documents, classer les transactions et répondre aux questions. Choisissez où elle tourne.",
   },
+  agents: {
+    title: "Autoriser {{name}} à utiliser Homy en votre nom ?",
+    cannotTitle: "Cet agent ne peut pas se connecter",
+    cannotHint: "Le lien est incomplet. Recommencez depuis l'agent.",
+    returnsTo: "L'accès est donné à",
+    thisComputer: "Un programme sur cet ordinateur",
+    nameWarning:
+      "Un agent choisit lui-même son nom. N'autorisez que si vous venez de lancer la connexion.",
+    household: "Foyer",
+    may: "Il peut",
+    read: "Consulter",
+    readHint: "Tout ce que vous voyez dans les apps de ce foyer.",
+    write: "Ajouter et modifier",
+    writeHint: "Par exemple des événements ou des articles de courses. Il ne peut rien supprimer.",
+    logs: "Lire les journaux",
+    logsHint: "Pour comprendre pourquoi quelque chose n'a pas marché dans Homy.",
+    neverMore:
+      "Il n'a jamais plus de droits que vous. Déconnectez-le quand vous voulez dans vos réglages.",
+    allow: "Autoriser",
+    refuse: "Ne pas autoriser",
+    connected: "Agents connectés",
+    none: "Aucun agent n'est connecté.",
+    disconnect: "Déconnecter",
+    address: "Ajoutez cette adresse dans Claude ou ChatGPT, puis connectez-vous",
+    needsPublic:
+      "Claude et ChatGPT sur le web n'atteignent Homy que par une adresse HTTPS publique, et aucune n'est définie. Claude Code marche sur votre réseau.",
+    tokenLogs: "Peut lire les journaux",
+  },
   jobs: {
     title: "Traitements",
     hint: "Ce que Homy fait tout seul : lire les scans, analyser les photos, ranger vers votre stockage.",

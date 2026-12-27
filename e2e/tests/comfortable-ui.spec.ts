@@ -24,6 +24,7 @@ const PAGES = [
   "/money/companies",
   "/settings/account",
   "/settings/links",
+  "/settings/tokens",
   "/settings/calendar",
   "/settings/documents",
   "/settings/photos",

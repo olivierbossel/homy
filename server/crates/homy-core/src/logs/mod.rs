@@ -1,6 +1,8 @@
 //! Reading the logs: installation admins read them all; a household's owner reads the
 //! household's, without what happens in spaces they don't see.
 
+pub mod tools;
+
 use crate::auth::AuthContext;
 use crate::error::{Error, Result};
 use crate::households::Role;

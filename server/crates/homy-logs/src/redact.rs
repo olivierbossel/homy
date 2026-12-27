@@ -16,7 +16,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             "$1$2/…",
         ),
         // Homy's own tokens, and the usual ones of other services.
-        (r"\b(?:hs|hk|hdav|hoa|hor|hoc)_[A-Za-z0-9_\-]{8,}", "[token]"),
+        (r"\b(?:hs|hk|hdav|hoa|hor|hoc|hcl)_[A-Za-z0-9_\-]{8,}", "[token]"),
         (r"\b(?:sk|pk|rk|ghp|gho|xox[a-z]|ya29)[-_.][A-Za-z0-9_\-.]{12,}", "[token]"),
         (r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]*)?", "[token]"),
         (r"\b\d{6,12}:[A-Za-z0-9_\-]{30,}", "[token]"),

@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 
-export function LoginPage() {
+/** `stay`: another page asks to sign in and shows what it has once done. */
+export function LoginPage({ stay = false }: { stay?: boolean }) {
   const { t } = useTranslation();
   const login = useLogin();
   const navigate = useNavigate();
@@ -29,7 +30,7 @@ export function LoginPage() {
       return;
     }
     setIssues({});
-    login.mutate(parsed.data, { onSuccess: () => navigate({ to: "/" }) });
+    login.mutate(parsed.data, { onSuccess: () => !stay && navigate({ to: "/" }) });
   };
 
   return (

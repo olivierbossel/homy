@@ -83,7 +83,8 @@ export function useCreateApiToken() {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (name: string) => unwrap(await api.POST("/api/tokens", { body: { name } })),
+    mutationFn: async (body: { name: string; can_logs: boolean }) =>
+      unwrap(await api.POST("/api/tokens", { body })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["tokens"] }),
   });
 }

@@ -94,6 +94,9 @@ async fn list_tokens(State(s): State<AppState>, a: Auth) -> Result<Json<Vec<ApiT
 #[derive(Deserialize, ToSchema)]
 struct CreateTokenInput {
     name: String,
+    /// Agents using it may read logs: for owners and installation admins, signed in to the app.
+    #[serde(default)]
+    can_logs: bool,
 }
 
 /// Create an API token for agents and scripts. The secret is returned once.
@@ -106,7 +109,7 @@ async fn create_token(
 ) -> Result<(StatusCode, Json<CreatedApiToken>)> {
     Ok((
         StatusCode::CREATED,
-        Json(auth::create_api_token(&s.db, &a, &input.name).await?),
+        Json(auth::create_api_token(&s.db, &a, &input.name, input.can_logs).await?),
     ))
 }
 

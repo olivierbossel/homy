@@ -476,6 +476,7 @@ don't see. Logs never hold what households keep in Homy, passwords or tokens.
 - Ordinary reads aren't kept. For a problem you can reproduce, turn on **Full detail** for up to 24 hours.
 - Every answer of the API carries an `X-Trace-Id`: search for it to see everything that request caused.
 - **Copy for an AI agent** copies what you see as text for Claude, ChatGPT or another agent.
+- Claude, ChatGPT and Claude Code can also read them on their own: see [debugging.md](debugging.md).
 - Backups leave logs out. The server's console still shows its lines (`RUST_LOG`).
 
 ## Backups

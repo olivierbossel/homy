@@ -54,6 +54,7 @@ mod merchants;
 mod mine_first;
 mod money_insights;
 mod money_planning;
+mod oauth;
 mod openapi;
 mod photo_insights;
 mod photo_quality;

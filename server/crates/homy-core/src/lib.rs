@@ -28,6 +28,7 @@ pub mod mailboxes;
 pub mod members;
 pub mod models;
 pub mod money;
+pub mod oauth_server;
 pub mod palette;
 pub mod places;
 pub mod portable;

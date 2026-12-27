@@ -657,6 +657,174 @@
         }
       }
     },
+    "/api/agents": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "The agents that act for me in this household.",
+        "operationId": "list_agents",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedAgent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Let an agent act for me in this household.",
+        "operationId": "allow_agent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Allow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Allowed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/agents/request": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Who asks to connect, for the member to decide.",
+        "operationId": "describe_agent_request",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/agents/{id}": {
+      "delete": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "disconnect_agent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/ai/capabilities/{capability}": {
       "put": {
         "tags": [
@@ -16391,6 +16559,44 @@
           "write"
         ]
       },
+      "AgentRequest": {
+        "type": "object",
+        "description": "Who asks, for the member to decide.",
+        "required": [
+          "name",
+          "returns_to",
+          "local",
+          "may_read_logs",
+          "may_write",
+          "refuse_url"
+        ],
+        "properties": {
+          "local": {
+            "type": "boolean",
+            "description": "It runs on the member's own computer."
+          },
+          "may_read_logs": {
+            "type": "boolean",
+            "description": "Whether the member may let it read logs."
+          },
+          "may_write": {
+            "type": "boolean",
+            "description": "Whether the member's assistant may change things."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name it gave itself: anyone can claim any name."
+          },
+          "refuse_url": {
+            "type": "string",
+            "description": "Go there to refuse."
+          },
+          "returns_to": {
+            "type": "string",
+            "description": "Where the member is sent back to: this can't be made up."
+          }
+        }
+      },
       "AiProviderInfo": {
         "type": "object",
         "description": "A provider the household registered. Its API key is never returned.",
@@ -16689,6 +16895,29 @@
           }
         }
       },
+      "Allow": {
+        "type": "object",
+        "required": [
+          "request",
+          "can_read",
+          "can_write",
+          "can_logs"
+        ],
+        "properties": {
+          "can_logs": {
+            "type": "boolean"
+          },
+          "can_read": {
+            "type": "boolean"
+          },
+          "can_write": {
+            "type": "boolean"
+          },
+          "request": {
+            "$ref": "#/components/schemas/AuthorizeRequest"
+          }
+        }
+      },
       "Allowance": {
         "type": "object",
         "required": [
@@ -16709,6 +16938,18 @@
             "type": "string",
             "format": "date",
             "description": "The next payday."
+          }
+        }
+      },
+      "Allowed": {
+        "type": "object",
+        "required": [
+          "redirect_url"
+        ],
+        "properties": {
+          "redirect_url": {
+            "type": "string",
+            "description": "Go there: the agent gets its code."
           }
         }
       },
@@ -16770,9 +17011,14 @@
           "id",
           "name",
           "prefix",
+          "can_logs",
           "created_at"
         ],
         "properties": {
+          "can_logs": {
+            "type": "boolean",
+            "description": "Agents using it on the MCP endpoint may read logs."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -17055,6 +17301,46 @@
           },
           "user": {
             "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "AuthorizeRequest": {
+        "type": "object",
+        "description": "What an agent asks for, as it sent it to the authorization page.",
+        "required": [
+          "client_id",
+          "redirect_uri",
+          "response_type",
+          "code_challenge",
+          "code_challenge_method"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "code_challenge": {
+            "type": "string"
+          },
+          "code_challenge_method": {
+            "type": "string"
+          },
+          "redirect_uri": {
+            "type": "string"
+          },
+          "resource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_type": {
+            "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -18197,6 +18483,46 @@
           }
         }
       },
+      "ConnectedAgent": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "can_read",
+          "can_write",
+          "can_logs",
+          "created_at"
+        ],
+        "properties": {
+          "can_logs": {
+            "type": "boolean"
+          },
+          "can_read": {
+            "type": "boolean"
+          },
+          "can_write": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "Connection": {
         "type": "object",
         "description": "A connected account, as its member sees it.",
@@ -18741,6 +19067,10 @@
           "name"
         ],
         "properties": {
+          "can_logs": {
+            "type": "boolean",
+            "description": "Agents using it may read logs: for owners and installation admins, signed in to the app."
+          },
           "name": {
             "type": "string"
           }

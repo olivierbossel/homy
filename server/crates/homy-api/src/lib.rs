@@ -63,6 +63,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(routes::households::router())
         .merge(routes::instance::router())
         .merge(routes::logs::router())
+        .merge(routes::oauth::router())
         .merge(routes::members::router())
         .merge(routes::spaces::router())
         .merge(routes::portability::router())
@@ -155,6 +156,8 @@ pub fn app(state: AppState) -> Router {
             "/mcp",
             get(routes::assistant::mcp_get).post(routes::assistant::mcp_post),
         )
+        // Sign-in for AI agents: OAuth, for /mcp only.
+        .merge(routes::oauth::public())
         // CalDAV for calendar apps (Basic auth with an app password).
         .route("/.well-known/caldav", any(routes::dav::well_known))
         .route("/.well-known/carddav", any(routes::dav::well_known))
@@ -182,6 +185,7 @@ pub fn app(state: AppState) -> Router {
         None => router.fallback(not_found),
     };
     router
+        .layer(axum::middleware::from_fn(routes::oauth::never_framed))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             cache_control,

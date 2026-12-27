@@ -22,6 +22,7 @@ export * from "./apps/subscriptions";
 export * from "./colors";
 export * from "./format";
 export * from "./hooks/activity";
+export * from "./hooks/agents";
 export * from "./hooks/ai";
 export * from "./hooks/assistant";
 export * from "./hooks/auth";

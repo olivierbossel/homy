@@ -187,7 +187,7 @@ impl AccessRow {
                 d.user_id = Some(user_id);
                 d.household_id = Some(self.household_id);
             }
-            if let AuthVia::ApiToken(id) = via {
+            if let AuthVia::ApiToken(id) | AuthVia::Agent(id) = via {
                 d.token_id = Some(id);
             }
         });
@@ -209,6 +209,7 @@ impl AccessRow {
             policy,
             supervised,
             spaces,
+            rights: Default::default(),
         })
     }
 }
@@ -310,6 +311,7 @@ pub async fn detach(
         "calendar_profile_links",
         "calendar_oauth_states",
         "api_tokens",
+        "oauth_grants",
         "assistant_conversations",
         "pocket_entries",
         "allowances",
@@ -340,9 +342,19 @@ pub async fn detach(
 }
 
 pub async fn context(db: &PgPool, household_id: Uuid, user_id: Uuid) -> Result<AuthContext> {
+    context_via(db, household_id, user_id, AuthVia::Internal).await
+}
+
+/// The member as they are now, for something that acts for them.
+pub async fn context_via(
+    db: &PgPool,
+    household_id: Uuid,
+    user_id: Uuid,
+    via: AuthVia,
+) -> Result<AuthContext> {
     access_row(db, household_id, user_id)
         .await?
-        .into_context(db, user_id, AuthVia::Internal)
+        .into_context(db, user_id, via)
         .await
 }
 

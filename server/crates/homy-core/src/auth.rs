@@ -46,12 +46,34 @@ pub struct AuthContext {
     pub supervised: Vec<Uuid>,
     /// The spaces this member sees and edits.
     pub spaces: crate::spaces::Access,
+    /// What this way of signing in gives an agent, never more than the member has.
+    pub rights: AgentRights,
+}
+
+/// What an agent may use on the MCP endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentRights {
+    /// The household's tools.
+    pub tools: bool,
+    /// The logs, for owners and installation admins.
+    pub logs: bool,
+}
+
+impl Default for AgentRights {
+    fn default() -> Self {
+        Self {
+            tools: true,
+            logs: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthVia {
     Session(Uuid),
     ApiToken(Uuid),
+    /// An agent the member allowed (its grant), on the MCP endpoint only.
+    Agent(Uuid),
     /// A chat channel or a background job acting for the member.
     Internal,
 }
@@ -303,17 +325,17 @@ pub async fn authenticate(
     let hash = hash_token(token);
 
     if token.starts_with(API_TOKEN_PREFIX) {
-        let row: Option<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+        let row: Option<(Uuid, Uuid, Uuid, bool)> = sqlx::query_as(
             "UPDATE api_tokens t SET last_used_at = now()
              FROM household_members m
              WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.scope = 'api'
                AND m.household_id = t.household_id AND m.user_id = t.user_id
-             RETURNING t.id, t.user_id, t.household_id",
+             RETURNING t.id, t.user_id, t.household_id, t.can_logs",
         )
         .bind(&hash)
         .fetch_optional(db)
         .await?;
-        let (id, user_id, token_household) = row.ok_or_else(unauthorized)?;
+        let (id, user_id, token_household, can_logs) = row.ok_or_else(unauthorized)?;
         if requested_household.is_some_and(|h| h != token_household) {
             return Err(Error::Forbidden(
                 "this token belongs to another household".into(),
@@ -329,9 +351,11 @@ pub async fn authenticate(
         .fetch_optional(db)
         .await?
         .ok_or_else(unauthorized)?;
-        return access
+        let mut ctx = access
             .into_context(db, user_id, AuthVia::ApiToken(id))
-            .await;
+            .await?;
+        ctx.rights.logs = can_logs;
+        return Ok(ctx);
     }
 
     let (session_id, user_id) = session_user(db, token).await?;
@@ -404,6 +428,8 @@ pub struct ApiToken {
     pub name: String,
     /// First characters of the token, to recognise it.
     pub prefix: String,
+    /// Agents using it on the MCP endpoint may read logs.
+    pub can_logs: bool,
     pub last_used_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
@@ -420,8 +446,22 @@ pub async fn create_api_token(
     db: &PgPool,
     ctx: &AuthContext,
     name: &str,
+    can_logs: bool,
 ) -> Result<CreatedApiToken> {
-    create_token(db, ctx, name, "api").await
+    if can_logs {
+        // Or a token could make one with more rights than its own.
+        if !matches!(ctx.via, AuthVia::Session(_)) {
+            return Err(Error::Forbidden(
+                "sign in to Homy to make a token that reads logs".into(),
+            ));
+        }
+        if ctx.role != Role::Owner && !crate::instance::is_admin(db, ctx.user_id).await? {
+            return Err(Error::Forbidden(
+                "only the household's owner and the installation's admins read logs".into(),
+            ));
+        }
+    }
+    create_token(db, ctx, name, "api", can_logs).await
 }
 
 /// An app password: signs in to CalDAV (with the member's email), nothing else.
@@ -430,7 +470,7 @@ pub async fn create_app_password(
     ctx: &AuthContext,
     name: &str,
 ) -> Result<CreatedApiToken> {
-    create_token(db, ctx, name, "dav").await
+    create_token(db, ctx, name, "dav", false).await
 }
 
 async fn create_token(
@@ -438,6 +478,7 @@ async fn create_token(
     ctx: &AuthContext,
     name: &str,
     scope: &str,
+    can_logs: bool,
 ) -> Result<CreatedApiToken> {
     let name = name.trim();
     if name.is_empty() {
@@ -450,9 +491,9 @@ async fn create_token(
     });
     let prefix: String = secret.chars().take(10).collect();
     let token: ApiToken = sqlx::query_as(
-        "INSERT INTO api_tokens (id, user_id, household_id, name, prefix, token_hash, scope)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, name, prefix, last_used_at, created_at",
+        "INSERT INTO api_tokens (id, user_id, household_id, name, prefix, token_hash, scope, can_logs)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, name, prefix, can_logs, last_used_at, created_at",
     )
     .bind(new_id())
     .bind(ctx.user_id)
@@ -461,6 +502,7 @@ async fn create_token(
     .bind(prefix)
     .bind(hash)
     .bind(scope)
+    .bind(can_logs)
     .fetch_one(db)
     .await?;
     Ok(CreatedApiToken { token, secret })
@@ -476,7 +518,7 @@ pub async fn list_app_passwords(db: &PgPool, ctx: &AuthContext) -> Result<Vec<Ap
 
 async fn list_tokens(db: &PgPool, ctx: &AuthContext, scope: &str) -> Result<Vec<ApiToken>> {
     Ok(sqlx::query_as(
-        "SELECT id, name, prefix, last_used_at, created_at FROM api_tokens
+        "SELECT id, name, prefix, can_logs, last_used_at, created_at FROM api_tokens
          WHERE user_id = $1 AND household_id = $2 AND revoked_at IS NULL AND scope = $3
          ORDER BY created_at DESC",
     )

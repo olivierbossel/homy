@@ -16,6 +16,7 @@ pub mod instance;
 pub mod logs;
 pub mod mailboxes;
 pub mod members;
+pub mod oauth;
 pub mod portability;
 pub mod remote;
 pub mod share;

@@ -14,6 +14,7 @@ use homy_core::{
         self, Conversation, ConversationDetail, MailEnv, SendMessage, SendResult, ToolCtx,
     },
     calendar,
+    logs::tools::{self as log_tools, LogEnv},
     voice::{self, Heard},
 };
 use serde::{Deserialize, Serialize};
@@ -193,10 +194,10 @@ pub async fn mcp_get() -> StatusCode {
 }
 
 /// `POST /mcp`: Model Context Protocol (streamable HTTP, JSON responses), authenticated with an
-/// API token. The member's time zone comes from `?tz=` or the `X-Timezone` header.
+/// API token or signed in with OAuth. The member's time zone comes from `?tz=` or the `X-Timezone` header.
 pub async fn mcp_post(
     State(s): State<AppState>,
-    a: Auth,
+    super::oauth::Agent(a): super::oauth::Agent,
     Query(p): Query<McpParams>,
     headers: HeaderMap,
     Json(body): Json<Value>,
@@ -229,7 +230,7 @@ pub async fn mcp_post(
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": false}},
                     "serverInfo": {"name": "homy", "version": env!("CARGO_PKG_VERSION")},
-                    "instructions": "Homy is the household's platform; the tools cover the apps the household has turned on (bills, subscriptions, budget, bank transactions, documents, calendar, contacts, shopping lists). Pass dates as YYYY-MM-DD. To file a photo or PDF (an invoice, a letter), upload it to POST /api/inbox with the same token.",
+                    "instructions": "Homy is the household's platform; the tools cover the apps the household has turned on (bills, subscriptions, budget, bank transactions, documents, calendar, contacts, shopping lists). Pass dates as YYYY-MM-DD. With an API token, file a photo or PDF (an invoice, a letter) by uploading it to POST /api/inbox. When something in Homy fails, start with logs_overview if you have it.",
                 }),
             )
         }
@@ -253,7 +254,17 @@ pub async fn mcp_post(
                     providers: &s.config.calendar_providers,
                 }));
             // The same tools as the in-app assistant, mail included.
-            let specs = match assistant::tools_for(&ctx).await {
+            let specs = async {
+                let mut t = if a.rights.tools {
+                    assistant::tools_for(&ctx).await?
+                } else {
+                    vec![]
+                };
+                // The logs are for agents only.
+                t.extend(log_tools::tools(&s.db, &a).await?);
+                Ok::<_, Error>(t)
+            };
+            let specs = match specs.await {
                 Ok(t) => t,
                 Err(e) => return rpc_error(id, -32603, &e.to_string()),
             };
@@ -269,6 +280,25 @@ pub async fn mcp_post(
             };
             if !specs.iter().any(|t| t.name == name) {
                 return rpc_error(id, -32602, &format!("unknown tool: {name}"));
+            }
+            if log_tools::is_log_tool(name) {
+                let env = LogEnv {
+                    db: &s.db,
+                    data_dir: &s.config.data_dir,
+                };
+                let input = params.get("arguments").cloned().unwrap_or(json!({}));
+                let (text, failed) = match log_tools::call(&env, &a, name, input).await {
+                    Ok(v) => (v.to_string(), false),
+                    Err(Error::Internal(e)) => {
+                        tracing::error!(error = %e, tool = %name, "log tool failed");
+                        ("Error: internal error".into(), true)
+                    }
+                    Err(e) => (format!("Error: {e}"), true),
+                };
+                return rpc_result(
+                    id,
+                    json!({"content": [{"type": "text", "text": text}], "isError": failed}),
+                );
             }
             let call = assistant::ToolCall {
                 id: String::new(),

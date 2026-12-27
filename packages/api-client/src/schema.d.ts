@@ -284,6 +284,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The agents that act for me in this household. */
+        get: operations["list_agents"];
+        put?: never;
+        /** Let an agent act for me in this household. */
+        post: operations["allow_agent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who asks to connect, for the member to decide. */
+        get: operations["describe_agent_request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["disconnect_agent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai/capabilities/{capability}": {
         parameters: {
             query?: never;
@@ -6052,6 +6103,21 @@ export interface components {
          * @enum {string}
          */
         AgentAccess: "none" | "read" | "write";
+        /** @description Who asks, for the member to decide. */
+        AgentRequest: {
+            /** @description It runs on the member's own computer. */
+            local: boolean;
+            /** @description Whether the member may let it read logs. */
+            may_read_logs: boolean;
+            /** @description Whether the member's assistant may change things. */
+            may_write: boolean;
+            /** @description The name it gave itself: anyone can claim any name. */
+            name: string;
+            /** @description Go there to refuse. */
+            refuse_url: string;
+            /** @description Where the member is sent back to: this can't be made up. */
+            returns_to: string;
+        };
         /** @description A provider the household registered. Its API key is never returned. */
         AiProviderInfo: {
             base_url?: string | null;
@@ -6157,6 +6223,12 @@ export interface components {
             /** Format: uuid */
             transaction_id?: string | null;
         };
+        Allow: {
+            can_logs: boolean;
+            can_read: boolean;
+            can_write: boolean;
+            request: components["schemas"]["AuthorizeRequest"];
+        };
         Allowance: {
             /** Format: int64 */
             amount_minor: number;
@@ -6167,6 +6239,10 @@ export interface components {
              * @description The next payday.
              */
             next_on: string;
+        };
+        Allowed: {
+            /** @description Go there: the agent gets its code. */
+            redirect_url: string;
         };
         /** @description How far analysis of a household's library has come. */
         AnalysisStatus: {
@@ -6198,6 +6274,8 @@ export interface components {
             answer: string;
         };
         ApiToken: {
+            /** @description Agents using it on the MCP endpoint may read logs. */
+            can_logs: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
@@ -6306,6 +6384,16 @@ export interface components {
         AuthSession: {
             token: string;
             user: components["schemas"]["User"];
+        };
+        /** @description What an agent asks for, as it sent it to the authorization page. */
+        AuthorizeRequest: {
+            client_id: string;
+            code_challenge: string;
+            code_challenge_method: string;
+            redirect_uri: string;
+            resource?: string | null;
+            response_type: string;
+            state?: string | null;
         };
         /**
          * @description When a document becomes an entry in another app without a member asking.
@@ -6809,6 +6897,18 @@ export interface components {
             /** @description The tunnel's pairing code, while the tunnel is on. */
             ticket?: string | null;
         };
+        ConnectedAgent: {
+            can_logs: boolean;
+            can_read: boolean;
+            can_write: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            name: string;
+        };
         /** @description A connected account, as its member sees it. */
         Connection: {
             /** @description The login: an email address or a user name. */
@@ -6984,6 +7084,8 @@ export interface components {
             role: components["schemas"]["Role"];
         };
         CreateTokenInput: {
+            /** @description Agents using it may read logs: for owners and installation admins, signed in to the app. */
+            can_logs?: boolean;
             name: string;
         };
         Created: {
@@ -12287,6 +12389,118 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Activity"];
                 };
+            };
+        };
+    };
+    list_agents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedAgent"][];
+                };
+            };
+        };
+    };
+    allow_agent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Allow"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Allowed"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    describe_agent_request: {
+        parameters: {
+            query: {
+                client_id: string;
+                redirect_uri: string;
+                response_type: string;
+                code_challenge: string;
+                code_challenge_method: string;
+                state?: string;
+                resource?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disconnect_agent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
