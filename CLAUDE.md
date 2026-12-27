@@ -123,6 +123,9 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
   `PageHeader` (`components/page-bar.tsx`), which turns into a slim bar once scrolled away; never
   write a page header by hand, never cap a list silently. A new page joins the list in
   `e2e/tests/long-pages.spec.ts`.
+- Motion (DESIGN.md → Motion): nothing jumps. Every element that appears, leaves, turns or changes
+  place has a transition, with the shared timing (`moves`, `moves-with-bar`, `useLeaving`), and none
+  with reduced motion.
 - Strings: add to both `packages/core/src/i18n/en.ts` and `fr.ts`.
 - Development tools (`apps/homy/src/dev`, `scripts/fakes/dev.mjs`) never ship: only reach them
   behind `import.meta.env.DEV` (the build fails otherwise). They are the exception to two rules:

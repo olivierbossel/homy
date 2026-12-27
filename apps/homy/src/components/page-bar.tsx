@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMedia } from "@/lib/media";
+import { useLeaving } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { DropdownItems, type ItemActions, PageMenu, shownActions } from "./item-menu";
 import { Button } from "./ui/button";
@@ -17,8 +18,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dro
 import { Input } from "./ui/input";
 
 const SLOT_ID = "page-bar";
-/** How long the bar takes to slide away, in ms (`duration-200` on the bar). */
-const LEAVE_MS = 200;
 
 /** Where the bar of the current page goes: over the top of the page, without taking any room. */
 export function PageBarSlot() {
@@ -102,8 +101,8 @@ export function PageHeader({
   const heading = useRef<HTMLHeadingElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
-  // The header is back: the bar slides away, out of use already.
-  const [leaving, setLeaving] = useState(false);
+  // Once the header is back the bar slides away, out of use already.
+  const { value: shown } = useLeaving(away || null);
   // The header's own actions leave the keyboard and screen readers while the bar shows the same
   // ones, but never while one of them has focus.
   const [held, setHeld] = useState(false);
@@ -111,16 +110,12 @@ export function PageHeader({
   useEffect(() => {
     const el = header.current;
     if (!el) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let shown = false;
     const io = new IntersectionObserver(([e]) => {
       if (!e) return;
       // Out of view above, not hidden or below.
       const gone = !e.isIntersecting && e.boundingClientRect.bottom <= 0;
       setHeld(!!tools.current?.contains(document.activeElement));
       setAway(gone);
-      setLeaving(!gone && shown && !still.matches);
-      shown = gone;
     });
     io.observe(el);
     const box = tools.current;
@@ -143,12 +138,6 @@ export function PageHeader({
     };
   }, [away]);
 
-  useEffect(() => {
-    if (!leaving) return;
-    const timer = setTimeout(() => setLeaving(false), LEAVE_MS);
-    return () => clearTimeout(timer);
-  }, [leaving]);
-
   const toTop = (focus = true) => {
     const far = window.scrollY > window.innerHeight * 4;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -156,7 +145,7 @@ export function PageHeader({
     window.scrollTo({ top: 0, behavior: far || still ? "instant" : "smooth" });
   };
 
-  const slot = away || leaving ? document.getElementById(SLOT_ID) : null;
+  const slot = shown ? document.getElementById(SLOT_ID) : null;
   return (
     <header ref={header} className={cn("grid gap-4 px-2 pt-4 pb-2 lg:pt-10", className)}>
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -257,16 +246,17 @@ function Bar({
     <div
       data-testid="page-bar"
       data-page-bar-tools
+      data-leaving={leaving || undefined}
       inert={leaving}
       aria-hidden={leaving || undefined}
       // Slides down from above the window and back up. A transition, not an animation: turning
       // back halfway goes on from where the bar is. It leaves further than it came: at the top of
       // the page its place is lower, on a phone under the logo.
       className={cn(
-        "panel-floating absolute inset-x-0 top-0 flex items-center gap-1 rounded-full p-1.5 motion-safe:transition-[translate,opacity]",
+        "panel-floating absolute inset-x-0 top-0 flex items-center gap-1 rounded-full p-1.5 moves",
         leaving
-          ? "pointer-events-none -translate-y-[calc(100%+6rem+env(safe-area-inset-top))] opacity-0 lg:-translate-y-[calc(100%+2.5rem)] duration-200 ease-in"
-          : "duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:starting:-translate-y-[calc(100%+1rem+env(safe-area-inset-top))] motion-safe:starting:opacity-0",
+          ? "pointer-events-none -translate-y-[calc(100%+6rem+env(safe-area-inset-top))] opacity-0 lg:-translate-y-[calc(100%+2.5rem)]"
+          : "motion-safe:starting:-translate-y-[calc(100%+1rem+env(safe-area-inset-top))] motion-safe:starting:opacity-0",
       )}
     >
       {search && finding ? (

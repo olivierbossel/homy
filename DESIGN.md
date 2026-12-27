@@ -207,8 +207,28 @@ measures the sizes on every page; a new page joins the list in `comfortable-ui.s
 5. The bar never covers what has keyboard focus: `--page-top` is the free top of the window, which
    controls keep as a scroll margin and sticky side panels stop under.
 
+What makes room for the bar (a sticky side panel) moves in step with it: `moves-with-bar`.
+
 A page whose content scrolls inside panes of its own (Files on a computer) keeps its header in view.
 `e2e/tests/long-pages.spec.ts` lists every page with a bar.
+
+## Motion
+
+**Nothing jumps.** Whatever appears, leaves, turns or changes place on the page moves there, so the
+eye can follow it.
+
+1. One timing for all, from `index.css`: 300 ms with a soft landing to come (`--move-in`), 200 ms to
+   leave (`--move-out`). No bounce, no other duration without a reason.
+2. What comes and goes (a floating bar) has the class `moves` and slides from the edge it belongs to.
+   `useLeaving` (`lib/motion.ts`) keeps it on the page while it leaves, `inert`: out of use before
+   out of sight.
+3. What moves because something else does (a side panel under the page bar) moves with it, with the
+   same timing: `moves-with-bar`.
+4. Chevrons and other turning icons have `transition-transform`. Menus, dialogs and sheets have
+   their motion from shadcn/ui.
+5. With `prefers-reduced-motion`, everything is in its place at once.
+6. Never animate what a member is waiting for: lists filtered, sorted or loaded, pages opened and
+   content scrolled past are there at once.
 
 ## Colors
 
@@ -393,10 +413,11 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - **Do** use shadcn/ui components, themed through the tokens in `src/index.css`; buttons are pills already.
 - **Do** keep the Ask bar and dock on every authenticated screen, with 128px bottom clearance in the main column.
 - **Do** make everything work with the keyboard, with the Ember focus outline on what has focus (see Keyboard).
-- **Do** honour `prefers-reduced-transparency` (solid floating bars) and `prefers-reduced-motion` (no nav glide, no sliding bar).
+- **Do** honour `prefers-reduced-transparency` (solid floating bars) and `prefers-reduced-motion` (nothing moves: see Motion).
 
 ### Don't:
 - **Don't** make Homy look like banking software: no dense tables of grey rows, no navy-and-gold, no bold red/green ledgers.
+- **Don't** let anything jump: what appears, leaves or changes place has a transition (see Motion).
 - **Don't** make it look like a toy: no mascots, no saturated full-panel gradients, no bouncy motion.
 - **Don't** build a generic SaaS dashboard: no grids of identical KPI cards, no chart-first home screen.
 - **Don't** pack it dense: never more than a few panels per view and never under a 16px gap.

@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { Avatar } from "./avatar";
 import { BookPicker, useWritableBooks } from "./books";
 
@@ -335,7 +336,7 @@ export function ContactForm({
               aria-expanded={more}
               onClick={() => setMore(!more)}
             >
-              <ChevronDown className={more ? "size-4 rotate-180" : "size-4"} />
+              <ChevronDown className={cn("size-4 transition-transform", more && "rotate-180")} />
               {more ? t("contacts.fields.fewerNames") : t("contacts.fields.moreNames")}
             </button>
             {text("organization", t("contacts.organizationField"))}

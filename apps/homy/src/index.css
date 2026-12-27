@@ -326,7 +326,35 @@
   }
 }
 
-/* With the page bar that slides in (page-bar.tsx), the one authored motion: the soft fill of the active nav item glides to the selected module. */
+/* What appears, leaves or changes place moves there (DESIGN.md → Motion): quick to come, quicker to
+   leave. `moves` is for what comes and goes (`data-leaving` with `useLeaving`), `moves-with-bar`
+   for what makes room for the page bar, in step with it. */
+:root {
+  --move-in: 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  --move-out: 200ms ease-in;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moves {
+    --move: var(--move-in);
+    transition:
+      translate var(--move),
+      opacity var(--move);
+  }
+  .moves[data-leaving] {
+    --move: var(--move-out);
+  }
+  .moves-with-bar {
+    --move: var(--move-out);
+    transition:
+      top var(--move),
+      max-height var(--move);
+  }
+  :root[data-page-bar] .moves-with-bar {
+    --move: var(--move-in);
+  }
+}
+
+/* The soft fill of the active nav item glides to the selected module. */
 @media (prefers-reduced-motion: no-preference) {
   .nav-pill {
     transition:

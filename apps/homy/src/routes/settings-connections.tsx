@@ -58,6 +58,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { Section } from "./settings-ui";
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;
@@ -820,7 +821,9 @@ function ConnectForm({
               aria-expanded={showServers}
               onClick={() => setShowServers((s) => !s)}
             >
-              <ChevronDown className={`size-4 ${showServers ? "rotate-180" : ""}`} />
+              <ChevronDown
+                className={cn("size-4 transition-transform", showServers && "rotate-180")}
+              />
               {t("connections.servers")}
             </button>
           )}

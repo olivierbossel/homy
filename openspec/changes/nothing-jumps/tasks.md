@@ -1,0 +1,4 @@
+- [x] 1. Shared timing, `useLeaving`, the page bar on top of them
+- [x] 2. Folders of Documents, selection bar of Photos, chevrons
+- [x] 3. DESIGN.md and CLAUDE.md
+- [x] 4. End-to-end tests

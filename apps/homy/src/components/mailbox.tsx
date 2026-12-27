@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 
 const LOOKBACK = [0, 7, 30, 90] as const;
 
@@ -152,7 +153,7 @@ export function MailboxPanel({
           aria-expanded={showMessages}
           onClick={() => setShowMessages((s) => !s)}
         >
-          <ChevronDown className={showMessages ? "rotate-180" : ""} />
+          <ChevronDown className={cn("transition-transform", showMessages && "rotate-180")} />
           {t("mailboxes.messages")}
         </Button>
       </div>

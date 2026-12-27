@@ -118,6 +118,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useLeaving } from "@/lib/motion";
 import { useOpenParam } from "@/lib/open-param";
 import { useUserSettings } from "@/lib/user-settings";
 import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./albums";
@@ -304,6 +305,7 @@ export function PhotosPage() {
   // Leaving selection mode, or changing what is shown, clears the selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
   useEffect(() => setSelected(new Set()), [selecting, albumId, q, person, place, event]);
+  const picked = useLeaving(selecting && selected.size > 0 ? selected : null);
 
   const searchField = useRef<HTMLInputElement>(null);
   const searchFor = (words: string) => {
@@ -954,11 +956,20 @@ export function PhotosPage() {
         </>
       )}
 
-      {selecting && selected.size > 0 && (
-        <div className="fixed inset-x-0 bottom-24 z-30 flex justify-center px-4 lg:bottom-28">
+      {picked.value && (
+        <div
+          data-leaving={picked.leaving || undefined}
+          inert={picked.leaving}
+          className={cn(
+            "moves fixed inset-x-0 bottom-24 z-30 flex justify-center px-4 lg:bottom-28",
+            picked.leaving
+              ? "pointer-events-none translate-y-8 opacity-0"
+              : "motion-safe:starting:translate-y-8 motion-safe:starting:opacity-0",
+          )}
+        >
           <div className="flex items-center gap-2 rounded-full bg-popover p-1.5 pl-4 shadow-lg ring-1 ring-border">
             <span className="text-sm tabular-nums">
-              {t("photos.selected", { count: selected.size })}
+              {t("photos.selected", { count: picked.value.size })}
             </span>
             {albums.length > 0 && (
               <DropdownMenu>

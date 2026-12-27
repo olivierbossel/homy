@@ -259,3 +259,50 @@ test("the bar slides down and back up, out of use while it leaves @mobile", asyn
   await expect(bar(page)).toHaveCount(0);
   expect(await slides()).toHaveLength(2);
 });
+
+test("the folders of Documents move with the bar", async ({ browser }) => {
+  const { owner } = await household();
+  const made = await api("POST", "/api/folders", owner.token, { name: "Assurances" });
+  expect(made.status, JSON.stringify(made.json)).toBeLessThan(300);
+  const page = await signedIn(browser, owner);
+  await openLong(page, "/documents", "Documents");
+  const folders = page.getByRole("navigation", { name: "Folders" });
+  await expect(folders).toBeVisible();
+  // Long enough to stay beside it all the way down.
+  await page.addStyleTag({ content: "main .grid:has(> nav) { min-height: 350vh }" });
+  // Each move, next to the slide of the bar that starts with it.
+  await page.evaluate(() => {
+    const moves: Record<string, string> = {};
+    Object.assign(window, { moves });
+    document.addEventListener("transitionrun", (e) => {
+      const el = e.target as HTMLElement;
+      const who =
+        el.dataset.testid === "page-bar" ? "bar" : el.matches("main nav") ? "folders" : "";
+      if (!who || (e.propertyName !== "translate" && e.propertyName !== "top")) return;
+      const { transitionDuration, transitionTimingFunction } = getComputedStyle(el);
+      const way = document.documentElement.dataset.pageBar === undefined ? "out" : "in";
+      const one = (list: string) => list.split(/,(?![^(]*\))/)[0];
+      moves[`${who} ${way}`] = `${one(transitionDuration)} ${one(transitionTimingFunction)}`;
+    });
+  });
+  const moves = () =>
+    page.evaluate(() => (window as unknown as { moves: Record<string, string> }).moves);
+
+  await scrollTo(page, 900);
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(async () => {
+      const [a, b] = [await bar(page).boundingBox(), await folders.boundingBox()];
+      return !!a && !!b && b.y >= a.y + a.height;
+    })
+    .toBe(true);
+  await scrollTo(page, 0);
+  await expect(bar(page)).toHaveCount(0);
+  const seen = await moves();
+  expect(Object.keys(seen).sort()).toEqual(["bar in", "bar out", "folders in", "folders out"]);
+  expect(seen["folders in"]).toBe(seen["bar in"]);
+  expect(seen["folders out"]).toBe(seen["bar out"]);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await folders.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+});
