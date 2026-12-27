@@ -1,4 +1,4 @@
-import { api, household, signedIn, upload } from "./helpers";
+import { addFiles, api, household, signedIn, upload } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const letter =
@@ -75,7 +75,7 @@ test("documents file themselves by type, and a member undoes or moves them", asy
   await expect(page.getByText("Removed from its folder")).toBeVisible();
 
   // An identical upload says so.
-  await page.locator('input[type="file"]:not([capture])').setInputFiles({
+  await addFiles(page, {
     name: "facture-copie.txt",
     mimeType: "text/plain",
     buffer: Buffer.from(`${letter} facture.txt`),

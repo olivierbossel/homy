@@ -48,13 +48,13 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type DragEvent, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { canPreview, FilePreview } from "@/components/file-preview";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import {
-  AddingToMenu,
   AwaitingMark,
   HiddenSpacesNote,
   SpaceMark,
@@ -130,9 +130,6 @@ export function DocumentsPage() {
   const [tag, setTag] = useState<string | undefined>();
   const [managingTags, setManagingTags] = useState(false);
   const defaultSpace = useDefaultSpace();
-  // Where uploads and scans go: the default space until the member picks another here.
-  const [uploadSpace, setUploadSpace] = useState<Space | null>(null);
-  const target: Space = uploadSpace ?? defaultSpace;
   const spaceLabel = useSpaceLabel();
   const [openId, setOpenId] = useState<string | null>(null);
   const [translating, setTranslating] = useState(false);
@@ -141,13 +138,10 @@ export function DocumentsPage() {
   useEffect(() => {
     if (linked && linked.id !== "settings") setOpenId(linked.id);
   }, [linked]);
-  const [dragging, setDragging] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
   const [deleting, setDeleting] = useState<Document | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const dragDepth = useRef(0);
 
   const prefs = useDocumentPreferences().data;
   const showTree = prefs?.show_folders ?? true;
@@ -172,9 +166,7 @@ export function DocumentsPage() {
     return path;
   }, [currentFolder, folders]);
 
-  const uploadFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    if (!list.length) return;
+  const uploadFiles = async (list: File[], target: Space) => {
     const toastId = toast.loading(t("docs.uploading", { count: list.length }));
     let ok = 0;
     for (const file of list) {
@@ -204,17 +196,16 @@ export function DocumentsPage() {
     else toast.dismiss(toastId);
   };
 
-  const onDrag = (e: DragEvent, kind: "enter" | "leave" | "over" | "drop") => {
-    if (!e.dataTransfer.types.includes("Files")) return;
-    e.preventDefault();
-    if (kind === "enter") dragDepth.current++;
-    if (kind === "leave") dragDepth.current--;
-    if (kind === "drop") {
-      dragDepth.current = 0;
-      void uploadFiles(e.dataTransfer.files);
-    }
-    setDragging(dragDepth.current > 0);
-  };
+  // Inside a shared folder, what is added starts in its space.
+  const inside = useSpaceInside(currentFolder?.space_id);
+  const adding = useAddFiles({
+    title: t("docs.upload"),
+    dropLabel: t("docs.dropHere"),
+    confirmLabel: (list) => t("docs.confirmUpload", { count: list.length }),
+    space: inside ?? defaultSpace,
+    into: currentFolder?.name,
+    onAdd: (list, space) => void uploadFiles(list, space),
+  });
 
   /** Put a document in a folder (or none), as the member's choice. */
   const moveTo = (id: string, folder: string | null) =>
@@ -258,14 +249,7 @@ export function DocumentsPage() {
   const filtered = !!(search || folderId || tag);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: page-wide drop target; the Upload button is the accessible path
-    <div
-      className="relative grid gap-4"
-      onDragEnter={(e) => onDrag(e, "enter")}
-      onDragLeave={(e) => onDrag(e, "leave")}
-      onDragOver={(e) => onDrag(e, "over")}
-      onDrop={(e) => onDrag(e, "drop")}
-    >
+    <div className="relative grid gap-4" {...adding.dropProps}>
       <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <div>
           <h1 className="text-4xl font-light tracking-tight">{t("nav.documents")}</h1>
@@ -274,19 +258,7 @@ export function DocumentsPage() {
               {t("docs.count", { count: docs.data.total })}
             </p>
           )}
-          <AddingToMenu space={target} onChange={setUploadSpace} className="-ml-2" />
         </div>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          className="sr-only"
-          tabIndex={-1}
-          onChange={(e) => {
-            if (e.target.files) void uploadFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
         <div className="flex gap-2">
           <DocumentSettingsButton />
           {/* Icons only on a phone, where the title takes the width. */}
@@ -302,7 +274,7 @@ export function DocumentsPage() {
           <Button
             className="size-11 rounded-full sm:w-auto sm:px-5"
             aria-label={t("docs.upload")}
-            onClick={() => inputRef.current?.click()}
+            onClick={adding.open}
           >
             {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
             <span className="hidden sm:inline">{t("docs.upload")}</span>
@@ -312,7 +284,7 @@ export function DocumentsPage() {
           open={scanning}
           onClose={() => setScanning(false)}
           folderId={folderId}
-          space={target}
+          space={inside ?? defaultSpace}
           onSaved={(doc) => setOpenId(doc.id)}
         />
       </header>
@@ -456,7 +428,7 @@ export function DocumentsPage() {
                   <Button
                     variant="outline"
                     className="h-11 rounded-full px-5"
-                    onClick={() => inputRef.current?.click()}
+                    onClick={adding.open}
                   >
                     <Upload />
                     {t("docs.upload")}
@@ -487,14 +459,7 @@ export function DocumentsPage() {
         </div>
       </div>
 
-      {dragging && (
-        <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-[1.75rem] border-2 border-dashed border-primary/40 bg-background/70 backdrop-blur-sm">
-          <p className="flex items-center gap-2 text-lg font-medium">
-            <Upload className="size-5" />
-            {t("docs.dropHere")}
-          </p>
-        </div>
-      )}
+      {adding.element}
 
       <Sheet open={foldersOpen} onOpenChange={setFoldersOpen}>
         <SheetContent
@@ -525,7 +490,7 @@ export function DocumentsPage() {
       />
       <FolderDialog
         state={folderDialog}
-        space={folderDialog?.parentId ? undefined : target}
+        space={folderDialog?.parentId ? undefined : defaultSpace}
         onClose={() => setFolderDialog(null)}
         onCreated={(id) => setFolderId(id)}
       />

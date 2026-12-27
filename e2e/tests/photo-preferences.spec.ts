@@ -1,4 +1,4 @@
-import { api, household, png, signedIn } from "./helpers";
+import { addFiles, api, household, png, signedIn } from "./helpers";
 import {
   addPhoto,
   analysed,
@@ -9,8 +9,6 @@ import {
   useFaces,
 } from "./photo-helpers";
 import { expect, type Locator, type Page, test } from "./test";
-
-const photoInput = 'input[type=file][accept*="image/jpeg"]';
 
 async function choose(page: Page, sheet: Locator, label: string, option: string) {
   await sheet.getByRole("combobox", { name: label }).click();
@@ -71,7 +69,7 @@ test("my photos are mine unless I say otherwise", async ({ browser }) => {
   const [ana] = members;
   const page = await signedIn(browser, ana);
   await openPhotos(page);
-  await page.locator(photoInput).setInputFiles({
+  await addFiles(page, {
     name: "mine.png",
     mimeType: "image/png",
     buffer: Buffer.from(png(320, 240)),
@@ -88,7 +86,7 @@ test("my photos are mine unless I say otherwise", async ({ browser }) => {
   );
   await choose(page, sheet, "Save my photos to", "Family photos");
   await openPhotos(page);
-  await page.locator(photoInput).setInputFiles({
+  await addFiles(page, {
     name: "ours.png",
     mimeType: "image/png",
     buffer: Buffer.from(png(320, 240, BLUE)),

@@ -74,3 +74,17 @@ test("a new event and a new contact start in my own calendar and book", async ({
   await page.getByRole("button", { name: "New contact" }).first().click();
   await expect(page.getByRole("combobox", { name: "Address book" })).toContainText("Personal");
 });
+
+test("@mobile many lists of my own scroll in their strip, not the page", async ({ browser }) => {
+  const { owner } = await household();
+  for (const name of ["Weekend market", "Birthday party", "Hardware store", "Christmas presents"])
+    await api("POST", "/api/shopping/lists", owner.token, { name });
+  const page = await signedIn(browser, owner, { viewport: { width: 412, height: 900 } });
+  await page.goto("/shopping");
+  await expect(page.getByRole("button", { name: /^Christmas presents/ })).toBeAttached();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+});

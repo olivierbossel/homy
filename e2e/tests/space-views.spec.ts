@@ -1,4 +1,4 @@
-import { api, household, type Member, signedIn } from "./helpers";
+import { addFiles, api, household, type Member, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 function today() {
@@ -225,7 +225,7 @@ test("new items go to the focus space", async ({ browser }) => {
   const page = await signedIn(browser, mom);
   await page.goto("/documents");
   await focusOn(page, "Parents", lens(page));
-  await page.locator('input[type="file"]:not([capture])').setInputFiles({
+  await addFiles(page, {
     name: "notary.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("Notary appointment"),

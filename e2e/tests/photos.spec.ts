@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { admin, api, household, png, signedIn, toggleSpace, upload } from "./helpers";
+import { addFiles, admin, api, household, png, signedIn, toggleSpace, upload } from "./helpers";
 import { expect, test } from "./test";
 
 /** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
@@ -39,8 +39,6 @@ function jpegTakenAt(date: string): Buffer {
   return Buffer.concat([jpeg.subarray(0, 2), app1, body, jpeg.subarray(2)]);
 }
 
-const photoInput = 'input[type=file][accept*="image/jpeg"]';
-
 test("add a photo, make it private and put it in an album", async ({ browser }) => {
   const { owner } = await household();
   // This household's photos start in the Family space.
@@ -55,7 +53,7 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   await page.goto("/photos");
   await expect(page.getByText("No photos yet")).toBeVisible();
 
-  await page.locator(photoInput).setInputFiles({
+  await addFiles(page, {
     name: "garden.png",
     mimeType: "image/png",
     buffer: Buffer.from(png(320, 240)),
@@ -182,7 +180,7 @@ test("an iPhone HEIC photo is shown, and downloads as the original", async ({ br
   const page = await signedIn(browser, owner);
   await page.goto("/photos");
   // Browsers often give HEIC files no type.
-  await page.locator(photoInput).setInputFiles({
+  await addFiles(page, {
     name: "IMG_0001.HEIC",
     mimeType: "",
     buffer: HEIC,
@@ -400,7 +398,7 @@ test("add a video and a Live Photo", async ({ browser }) => {
   await page.goto("/photos");
 
   // A video, and a Live Photo exported as a still and a .MOV with the same name.
-  await page.locator(photoInput).setInputFiles([
+  await addFiles(page, [
     { name: "walk.mp4", mimeType: "video/mp4", buffer: video },
     { name: "IMG_0042.png", mimeType: "image/png", buffer: Buffer.from(png(320, 240)) },
     { name: "IMG_0042.MOV", mimeType: "video/quicktime", buffer: motion },

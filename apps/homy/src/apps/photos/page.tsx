@@ -61,6 +61,7 @@ import {
   FolderPlus,
   Images,
   Info,
+  ListChecks,
   Loader2,
   Lock,
   MoreHorizontal,
@@ -76,14 +77,14 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
-import { SpaceBadge } from "@/components/space-look";
+import { SpaceGlyph } from "@/components/space-look";
 import {
-  AddingToMenu,
   HiddenSpacesNote,
   ShareDialog,
   SpaceMark,
@@ -110,6 +111,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
@@ -181,25 +183,19 @@ export function PhotosPage() {
   // The photos a delete waits to be confirmed for: the selection, or one from its menu.
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const [compressing, setCompressing] = useState<{ id: string; name: string } | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [view, setView] = useState<View>("photos");
   const [text, setText] = useState("");
   const q = useDebounced(text.trim(), 300);
   const [person, setPerson] = useState<Person | null>(null);
   const [place, setPlace] = useState<string | null>(null);
   const [event, setEvent] = useState<PhotoEvent | null>(null);
-  const dragDepth = useRef(0);
-  const inputRef = useRef<HTMLInputElement>(null);
   const defaultSpace = useDefaultSpace();
-  const mine = usePhotoPreferences().data;
+  const preferences = usePhotoPreferences();
+  const mine = preferences.data;
   const prefs = mine?.preferences;
-  // Where uploads go: the member's choice for photos, until they pick another space here.
-  const [uploadSpace, setUploadSpace] = useState<Space | null>(null);
   const spaceLabel = useSpaceLabel();
-  const target: Space = uploadSpace ?? mine?.upload_space ?? defaultSpace;
-  // Until the member's choice is known, send no space: the server applies it (never Family by
-  // mistake right after the page opens).
-  const uploadTo: Space | undefined = uploadSpace ?? mine?.upload_space;
+  // Where new photos and albums start: the member's choice for photos.
+  const target: Space = mine?.upload_space ?? defaultSpace;
   const [slideshow, setSlideshow] = useState(false);
   const photos = usePhotos({
     album_id: albumId,
@@ -264,6 +260,8 @@ export function PhotosPage() {
     setLinkDone(linked.id);
   }, [linked, linkDone, shown.data]);
   const album = albums.find((a) => a.id === albumId);
+  // Added in an album (or my default album): filed there.
+  const into = album ?? albums.find((a) => a.id === prefs?.default_album);
   const trail = albumTrail(albums, albumId);
   const children = albumId ? subAlbums(albums, albumId) : [];
 
@@ -351,19 +349,14 @@ export function PhotosPage() {
       },
     );
 
-  const uploadFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    if (!list.length) return;
-    const media = list.filter(isPhotoFile);
-    if (media.length < list.length) toast.error(t("photos.onlyImages"));
-    if (!media.length) return;
+  const uploadFiles = async (media: File[], space: Space) => {
     // A Live Photo's still and motion come as two files with the same name.
     const items = pairLivePhotos(media);
     const toastId = toast.loading(t("photos.uploading", { count: items.length }));
     const added: string[] = [];
     for (const { file, motion } of items) {
       try {
-        const p = await upload.mutateAsync({ file, filename: file.name, space: uploadTo });
+        const p = await upload.mutateAsync({ file, filename: file.name, space });
         added.push(p.id);
         if (motion)
           await attachMotion.mutateAsync({ id: p.id, file: motion, filename: motion.name });
@@ -372,27 +365,29 @@ export function PhotosPage() {
       }
     }
     // Added in an album (or my default album): filed there, so they get its folder on storages.
-    const into = album?.id ?? prefs?.default_album;
-    if (into && added.length) await filePhotos.mutateAsync({ photo_ids: added, album_id: into });
+    if (into && added.length) await filePhotos.mutateAsync({ photo_ids: added, album_id: into.id });
     if (added.length)
       toast.success(t("photos.uploaded", { count: added.length }), {
         id: toastId,
-        description: t("spaces.addedTo", { name: spaceLabel(target) }),
+        description: t("spaces.addedTo", { name: spaceLabel(space) }),
       });
     else toast.dismiss(toastId);
   };
 
-  const onDrag = (e: DragEvent, kind: "enter" | "leave" | "over" | "drop") => {
-    if (!e.dataTransfer.types.includes("Files")) return;
-    e.preventDefault();
-    if (kind === "enter") dragDepth.current++;
-    if (kind === "leave") dragDepth.current--;
-    if (kind === "drop") {
-      dragDepth.current = 0;
-      void uploadFiles(e.dataTransfer.files);
-    }
-    setDragging(dragDepth.current > 0);
-  };
+  // Inside a shared album, what is added starts in its space.
+  const inside = useSpaceInside(album?.space_id);
+  const adding = useAddFiles({
+    title: t("photos.upload"),
+    dropLabel: t("photos.dropHere"),
+    confirmLabel: (list) => t("photos.confirmUpload", { count: pairLivePhotos(list).length }),
+    // Nothing is sent before the member's own choice is known.
+    space: inside ?? (preferences.isPending ? undefined : target),
+    accept: PHOTO_ACCEPT,
+    accepts: isPhotoFile,
+    onRejected: () => toast.error(t("photos.onlyImages")),
+    into: into?.name,
+    onAdd: (list, space) => void uploadFiles(list, space),
+  });
 
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -515,14 +510,7 @@ export function PhotosPage() {
   const filtered = !!albumId;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: page-wide drop target; the Add button is the accessible path
-    <div
-      className="relative grid gap-4"
-      onDragEnter={(e) => onDrag(e, "enter")}
-      onDragLeave={(e) => onDrag(e, "leave")}
-      onDragOver={(e) => onDrag(e, "over")}
-      onDrop={(e) => onDrag(e, "drop")}
-    >
+    <div className="relative grid gap-4" {...adding.dropProps}>
       <header className="flex items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
         <div className="min-w-0">
           {trail.length > 1 && (
@@ -561,25 +549,13 @@ export function PhotosPage() {
                   : t("photos.count", { count: shown.data.total })}
               </p>
             )}
+          <HiddenSpacesNote className="mt-1" />
         </div>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept={PHOTO_ACCEPT}
-          className="sr-only"
-          tabIndex={-1}
-          aria-label={t("photos.upload")}
-          onChange={(e) => {
-            if (e.target.files) void uploadFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
         <div className="flex shrink-0 gap-2">
           <PhotoSettingsButton />
           <Button
             className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
-            onClick={() => inputRef.current?.click()}
+            onClick={adding.open}
             aria-label={t("photos.upload")}
           >
             {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
@@ -588,50 +564,108 @@ export function PhotosPage() {
         </div>
       </header>
 
-      <div className="panel grid grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-5">
-        {searchSource !== "off" && (
-          <search>
-            <form
-              className="relative"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setView("photos");
-              }}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-1">
+        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+          {!searching && (
+            <Tabs
+              value={view}
+              onValueChange={(v) => setView(v as View)}
+              className="min-w-0 max-sm:order-2 max-sm:flex-1"
             >
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  if (e.target.value.trim()) setView("photos");
+              <TabsList
+                aria-label={t("photos.views")}
+                className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]"
+              >
+                {VIEWS.filter(
+                  (v) =>
+                    // Only there while something waits, or while the member sorts the last one.
+                    (v !== "documents" || papers.length > 0 || view === "documents") &&
+                    (v !== "blurry" || blurry.length > 0 || view === "blurry") &&
+                    (!photoSettings ||
+                      ((v !== "people" || (photoSettings.analysis && photoSettings.people)) &&
+                        (v !== "places" || photoSettings.places) &&
+                        (v !== "events" || photoSettings.events.on) &&
+                        (v !== "duplicates" || photoSettings.duplicates))),
+                ).map((v) => (
+                  <TabsTrigger key={v} value={v}>
+                    {t(VIEW_KEYS[v])}
+                    {v === "documents" && papers.length > 0 && (
+                      <span className="tabular-nums opacity-60">{papers.length}</span>
+                    )}
+                    {v === "blurry" && blurry.length > 0 && (
+                      <span className="tabular-nums opacity-60">{blurry.length}</span>
+                    )}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          )}
+          {searchSource !== "off" && (
+            <search className="w-full transition-[width] duration-200 motion-reduce:transition-none max-sm:order-1 sm:ml-auto sm:w-72 sm:shrink-0 lg:focus-within:w-96">
+              <form
+                className="relative"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setView("photos");
                 }}
-                placeholder={t(
-                  searchSource === "local"
-                    ? "photos.searchPlaceholder"
-                    : "photos.searchPlaceholderSimple",
+              >
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  type="search"
+                  value={text}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    if (e.target.value.trim()) setView("photos");
+                  }}
+                  placeholder={t(
+                    searchSource === "local"
+                      ? "photos.searchPlaceholder"
+                      : "photos.searchPlaceholderSimple",
+                  )}
+                  aria-label={t("photos.search")}
+                  className="h-9 rounded-full pr-10 pl-10 [&::-webkit-search-cancel-button]:hidden"
+                />
+                {text && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute top-1/2 right-1 size-7 -translate-y-1/2 rounded-full"
+                    onClick={() => setText("")}
+                    aria-label={t("photos.clearSearch")}
+                  >
+                    <X />
+                  </Button>
                 )}
-                aria-label={t("photos.search")}
-                className="h-11 rounded-full pr-11 pl-10 [&::-webkit-search-cancel-button]:hidden"
-              />
-              {text && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute top-1/2 right-1.5 size-8 -translate-y-1/2 rounded-full"
-                  onClick={() => setText("")}
-                  aria-label={t("photos.clearSearch")}
-                >
-                  <X />
-                </Button>
+              </form>
+            </search>
+          )}
+          {view === "photos" && items.length > 0 && (
+            <div
+              className={cn(
+                "flex shrink-0 gap-1 max-sm:order-3",
+                (searching || searchSource === "off") && "max-sm:ml-auto",
+                searchSource === "off" && "ml-auto",
               )}
-            </form>
-          </search>
-        )}
+            >
+              {!selecting && (
+                <ToolButton label={t("slideshow.play")} onClick={() => setSlideshow(true)}>
+                  <Play />
+                </ToolButton>
+              )}
+              <ToolButton
+                label={selecting ? t("photos.cancel") : t("photos.select")}
+                pressed={selecting}
+                onClick={() => setSelecting(!selecting)}
+              >
+                {selecting ? <X /> : <ListChecks />}
+              </ToolButton>
+            </div>
+          )}
+        </div>
         {filters.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {filters.map((f) => (
@@ -650,77 +684,26 @@ export function PhotosPage() {
                 </button>
               </span>
             ))}
-          </div>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3">
-            <AddingToMenu space={target} onChange={setUploadSpace} />
-            <HiddenSpacesNote className="px-2" />
-          </div>
-          {view === "photos" && items.length > 0 && (
-            <div className="flex gap-1">
-              {!selecting && (
-                <Button
-                  variant="ghost"
-                  className="h-9 rounded-full px-4"
-                  onClick={() => setSlideshow(true)}
-                >
-                  <Play />
-                  {t("slideshow.play")}
-                </Button>
-              )}
+            {person && <PersonActions person={person} onChange={setPerson} />}
+            {event && (
               <Button
-                variant={selecting ? "secondary" : "ghost"}
+                variant="outline"
                 className="h-9 rounded-full px-4"
-                onClick={() => setSelecting(!selecting)}
-                aria-pressed={selecting}
+                disabled={createAlbum.isPending || addToAlbum.isPending || items.length === 0}
+                onClick={makeAlbum}
               >
-                {selecting ? t("photos.cancel") : t("photos.select")}
+                <FolderPlus />
+                {t("photos.makeAlbum")}
               </Button>
-            </div>
-          )}
-        </div>
-        {!searching && (
-          <Tabs value={view} onValueChange={(v) => setView(v as View)}>
-            <TabsList aria-label={t("photos.views")} className="max-w-full overflow-x-auto">
-              {VIEWS.filter(
-                (v) =>
-                  // Only there while something waits, or while the member sorts the last one.
-                  (v !== "documents" || papers.length > 0 || view === "documents") &&
-                  (v !== "blurry" || blurry.length > 0 || view === "blurry") &&
-                  (!photoSettings ||
-                    ((v !== "people" || (photoSettings.analysis && photoSettings.people)) &&
-                      (v !== "places" || photoSettings.places) &&
-                      (v !== "events" || photoSettings.events.on) &&
-                      (v !== "duplicates" || photoSettings.duplicates))),
-              ).map((v) => (
-                <TabsTrigger key={v} value={v}>
-                  {t(VIEW_KEYS[v])}
-                  {v === "documents" && papers.length > 0 && (
-                    <span className="tabular-nums opacity-60">{papers.length}</span>
-                  )}
-                  {v === "blurry" && blurry.length > 0 && (
-                    <span className="tabular-nums opacity-60">{blurry.length}</span>
-                  )}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
-        {person && <PersonActions person={person} onChange={setPerson} />}
-        {event && (
-          <Button
-            variant="outline"
-            className="h-9 justify-self-start rounded-full px-4"
-            disabled={createAlbum.isPending || addToAlbum.isPending || items.length === 0}
-            onClick={makeAlbum}
-          >
-            <FolderPlus />
-            {t("photos.makeAlbum")}
-          </Button>
+            )}
+          </div>
         )}
         {view === "photos" && !searching && (
-          <nav className="flex flex-wrap items-center gap-2" aria-label={t("photos.albums")}>
+          <nav
+            aria-label={t("photos.albums")}
+            // The padding leaves room for the focus outline, which scrolling would cut.
+            className="relative -m-1 flex items-center gap-2 overflow-x-auto p-1 [scrollbar-width:thin]"
+          >
             <Chip active={!albumId} onClick={() => setAlbumId(undefined)}>
               {t("photos.timeline")}
             </Chip>
@@ -729,7 +712,7 @@ export function PhotosPage() {
                 <span className="contents">
                   <Chip active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
                     {a.name}
-                    <SpaceMark still name="never" spaceId={a.space_id} />
+                    <SpaceMark still quiet name="never" spaceId={a.space_id} />
                     {(a.photo_count > 0 || a.album_count === 0) && (
                       <span className="tabular-nums opacity-60">{a.photo_count}</span>
                     )}
@@ -743,7 +726,7 @@ export function PhotosPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-9 rounded-full"
+                    className="size-9 shrink-0 rounded-full"
                     aria-label={album.name}
                   >
                     <MoreHorizontal />
@@ -767,7 +750,7 @@ export function PhotosPage() {
             )}
             <Button
               variant="ghost"
-              className="h-9 rounded-full px-3 text-muted-foreground"
+              className="h-9 shrink-0 rounded-full px-3 text-muted-foreground"
               onClick={() => setAlbumDialog({ mode: "new", parentId: null })}
             >
               <FolderPlus />
@@ -853,7 +836,7 @@ export function PhotosPage() {
                     <Button
                       variant="outline"
                       className="h-11 rounded-full px-5"
-                      onClick={() => inputRef.current?.click()}
+                      onClick={adding.open}
                     >
                       <Upload />
                       {t("photos.upload")}
@@ -955,14 +938,7 @@ export function PhotosPage() {
         </div>
       )}
 
-      {dragging && (
-        <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-[1.75rem] border-2 border-dashed border-primary/40 bg-background/70 backdrop-blur-sm">
-          <p className="flex items-center gap-2 text-lg font-medium">
-            <Upload className="size-5" />
-            {t("photos.dropHere")}
-          </p>
-        </div>
-      )}
+      {adding.element}
 
       <Lightbox
         photos={items}
@@ -1045,7 +1021,7 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm transition-colors",
+        "inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm whitespace-nowrap transition-colors",
         active ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
       )}
     >
@@ -1054,7 +1030,41 @@ function Chip({
   );
 }
 
-/** A square thumbnail; the badge of its space sits in a corner. */
+/** An icon button of the toolbar, named by a tooltip. */
+function ToolButton({
+  label,
+  pressed,
+  onClick,
+  children,
+}: {
+  label: string;
+  pressed?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant={pressed ? "secondary" : "ghost"}
+          size="icon"
+          className="size-9 rounded-full"
+          aria-label={label}
+          aria-pressed={pressed}
+          onClick={onClick}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * A square thumbnail. Mine is the normal space and shows nothing; another space shows its icon, and
+ * its name on hover or focus.
+ */
 function Thumb({
   photo,
   selecting,
@@ -1074,7 +1084,7 @@ function Thumb({
     month: "long",
     year: "numeric",
   });
-  const { space } = useSpaceOf()(photo.space_id);
+  const { space, ownership } = useSpaceOf()(photo.space_id);
   const nameOf = useSpaceName();
   const audience = useAudience();
   const label = [
@@ -1120,12 +1130,31 @@ function Thumb({
       ) : (
         <Skeleton className="size-full rounded-none" />
       )}
-      <span className="absolute top-1.5 left-1.5 flex gap-1">
-        {/* The light outline keeps the badge apart from any picture. */}
-        {space && <SpaceBadge space={space} className="size-6 ring-2 ring-white/90" />}
+      {/* A light shade in the corner keeps the icons readable on a bright picture. */}
+      {((space && ownership !== "mine") || photo.awaiting_approval) && (
+        <span
+          className="pointer-events-none absolute bottom-0 left-0 size-14 bg-radial-[at_0%_100%] from-black/45 to-transparent to-70%"
+          aria-hidden
+        />
+      )}
+      <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex max-w-[65%] items-center gap-1 text-white">
         {photo.awaiting_approval && (
-          <span className="grid size-6 place-items-center rounded-full bg-black/45 text-white">
-            <Clock className="size-3" aria-hidden />
+          <span className="grid size-5 shrink-0 place-items-center">
+            <Clock className="size-3.5" aria-hidden />
+          </span>
+        )}
+        {space && (
+          <span
+            className={cn(
+              "flex h-5 min-w-0 items-center gap-1 rounded-full px-1 transition group-hover:bg-black/60 group-hover:px-1.5 group-focus-visible:bg-black/60 group-focus-visible:px-1.5",
+              ownership === "mine" &&
+                "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+            )}
+          >
+            <SpaceGlyph space={space} />
+            <span className="hidden truncate text-[11px] font-medium group-hover:inline group-focus-visible:inline">
+              {nameOf(space)}
+            </span>
           </span>
         )}
       </span>
@@ -1136,7 +1165,7 @@ function Thumb({
         </span>
       )}
       {photo.kind === "live" && (
-        <span className="absolute bottom-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-black/45 text-white">
+        <span className="absolute right-1.5 bottom-1.5 grid size-6 place-items-center rounded-full bg-black/45 text-white">
           <Radio className="size-3.5" aria-hidden />
         </span>
       )}

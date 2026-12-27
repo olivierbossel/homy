@@ -1,0 +1,4 @@
+- [x] 1. Slim toolbar
+- [x] 2. Add window in Photos and Documents; space choice in the scanner
+- [x] 3. Quiet space marks on photos and album chips
+- [x] 4. DESIGN.md, strings in English and French, e2e tests

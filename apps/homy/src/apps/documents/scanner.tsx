@@ -39,6 +39,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
+import { SpaceSelect } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -89,6 +90,7 @@ export function Scanner({
   open: boolean;
   onClose: () => void;
   folderId?: string;
+  /** The space offered first; the member may pick another before saving. */
   space: Space;
   onSaved: (doc: Document) => void;
 }) {
@@ -103,6 +105,8 @@ export function Scanner({
   const [adding, setAdding] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [title, setTitle] = useState("");
+  const [picked, setPicked] = useState<Space | null>(null);
+  const target = picked ?? space;
   const [confirm, setConfirm] = useState(false);
   const [camera, setCamera] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -116,6 +120,7 @@ export function Scanner({
     setScanId(null);
     setEditing(null);
     setTitle("");
+    setPicked(null);
     setConfirm(false);
     starting.current = null;
   }, [open]);
@@ -169,7 +174,7 @@ export function Scanner({
         scanId,
         title: title.trim() || undefined,
         folder_id: folderId,
-        space,
+        space: target,
       });
       toast.success(t("docs.scan.saved"));
       onClose();
@@ -290,16 +295,29 @@ export function Scanner({
                 </ol>
               )}
               {pages.length > 0 && (
-                <div className="grid gap-1.5">
-                  <Label htmlFor="scan-title" className="text-xs text-neutral-400">
-                    {t("docs.scan.titleLabel")}
-                  </Label>
-                  <Input
-                    id="scan-title"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="h-10 rounded-full border-white/15 bg-white/5 text-neutral-50"
-                  />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid content-start gap-1.5">
+                    <Label htmlFor="scan-title" className="text-xs text-neutral-400">
+                      {t("docs.scan.titleLabel")}
+                    </Label>
+                    <Input
+                      id="scan-title"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="h-10 rounded-full border-white/15 bg-white/5 text-neutral-50"
+                    />
+                  </div>
+                  <div className="grid min-w-0 content-start gap-1.5">
+                    <Label htmlFor="scan-space" className="text-xs text-neutral-400">
+                      {t("spaces.saveTo")}
+                    </Label>
+                    <SpaceSelect
+                      id="scan-space"
+                      value={target}
+                      onChange={setPicked}
+                      className="h-10! w-full rounded-full border-white/15 bg-white/5 text-neutral-50"
+                    />
+                  </div>
                 </div>
               )}
               <input

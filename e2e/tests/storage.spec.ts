@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { admin, api, household, PASSWORD, png, signedIn } from "./helpers";
+import { addFiles, admin, api, household, PASSWORD, png, signedIn } from "./helpers";
 import { expect, test } from "./test";
 
 /** `HOMY_STORAGE_ROOTS` of the e2e API (scripts/start-api.mjs). */
@@ -38,7 +38,7 @@ test("connect a folder, send photos there and still see them", async ({ browser 
   await expect(page.getByText("Files already stored stay where they are.")).toBeVisible();
 
   await page.goto("/photos");
-  await page.locator('input[type=file][accept*="image/jpeg"]').setInputFiles({
+  await addFiles(page, {
     name: "garden.png",
     mimeType: "image/png",
     buffer: Buffer.from(png(320, 240)),
@@ -134,7 +134,7 @@ test("an encrypted storage keeps only .age files, and the key can be exported", 
   await expect(page.getByText("New files go to Vault.")).toBeVisible();
 
   await page.goto("/photos");
-  await page.locator('input[type=file][accept*="image/jpeg"]').setInputFiles({
+  await addFiles(page, {
     name: "secret.png",
     mimeType: "image/png",
     buffer: Buffer.from(png(200, 100)),

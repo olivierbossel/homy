@@ -1221,7 +1221,6 @@ export const fr: Messages = {
     moveOrShare: "Déplacer ou partager…",
     addingTo: "Ajout dans",
     addedTo: "Ajouté dans {{name}}",
-    addingToChoose: "Ajout dans {{name}}. Choisir un autre espace",
     newSpace: "Nouvel espace…",
     newSpaceTitle: "Nouvel espace",
     newSpaceHint:
@@ -1353,6 +1352,8 @@ export const fr: Messages = {
   },
   docs: {
     upload: "Ajouter",
+    confirmUpload_one: "Ajouter {{count}} fichier",
+    confirmUpload_other: "Ajouter {{count}} fichiers",
     uploading: "Envoi de {{count}}…",
     uploaded_one: "{{count}} fichier ajouté",
     uploaded_other: "{{count}} fichiers ajoutés",
@@ -3338,6 +3339,14 @@ export const fr: Messages = {
     freed_other: "{{count}} éléments retirés de ce téléphone",
     freedNone: "Rien n’a été retiré",
   },
+  addFiles: {
+    drop: "Déposez des fichiers ici, ou collez-les.",
+    choose: "Choisir des fichiers",
+    more: "En ajouter",
+    files: "Fichiers à ajouter",
+    remove: "Retirer {{name}}",
+    into: "Ils vont aussi dans « {{name}} ».",
+  },
   photos: {
     searchPlaceholder: "Rechercher : un chien sur la plage, Lisbonne, un prénom…",
     search: "Rechercher des photos",
@@ -3420,6 +3429,8 @@ export const fr: Messages = {
     documentKinds: { document: "Document", receipt: "Ticket", screenshot: "Capture d’écran" },
     removeFilter: "Retirer le filtre : {{name}}",
     upload: "Ajouter des photos",
+    confirmUpload_one: "Ajouter {{count}} photo",
+    confirmUpload_other: "Ajouter {{count}} photos",
     uploading_one: "Ajout de {{count}} photo…",
     uploading_other: "Ajout de {{count}} photos…",
     uploaded_one: "{{count}} photo ajoutée",

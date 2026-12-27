@@ -124,7 +124,10 @@ export function ShoppingPage() {
       </header>
 
       {all.length > 1 && (
-        <nav className="flex gap-2 overflow-x-auto px-1 pb-1" aria-label={t("nav.shopping")}>
+        <nav
+          className="relative flex gap-2 overflow-x-auto px-1 pb-1"
+          aria-label={t("nav.shopping")}
+        >
           {all.map((l) => (
             <ItemMenu
               key={l.id}

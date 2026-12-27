@@ -1,4 +1,4 @@
-import { api, focusSpace, household, signedIn, upload } from "./helpers";
+import { addFiles, api, focusSpace, household, signedIn, upload } from "./helpers";
 import { expect, test } from "./test";
 
 const text = (name: string, body: string) => ({ name, type: "text/plain", bytes: body });
@@ -18,7 +18,7 @@ test("private documents: mine, family, and a child's for the guardian", async ({
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/documents");
   await focusSpace(anaPage, "Mine");
-  await anaPage.locator("input[type=file][multiple]:not([accept])").setInputFiles({
+  await addFiles(anaPage, {
     name: "Journal.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("dear diary"),
@@ -44,7 +44,7 @@ test("an upload over the storage quota is refused with a clear message", async (
   const page = await signedIn(browser, ana);
   await page.goto("/documents");
   await focusSpace(page, "Mine");
-  await page.locator("input[type=file][multiple]:not([accept])").setInputFiles({
+  await addFiles(page, {
     name: "big.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("x".repeat(100)),

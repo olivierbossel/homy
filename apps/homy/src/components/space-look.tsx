@@ -70,6 +70,23 @@ export function SpaceBadge({
   );
 }
 
+/**
+ * A space's icon alone, in the color of the text around it: for pictures and chips, where a colored
+ * disc would fight with the content. Like the badge, it says nothing to screen readers.
+ */
+export function SpaceGlyph({ space, className }: { space: SpaceInfo; className?: string }) {
+  const look = lookOf(space);
+  const Glyph = SPACE_GLYPHS[look.icon];
+  return (
+    <Glyph
+      aria-hidden
+      data-space-badge={`${look.color} ${look.icon}`}
+      strokeWidth={2.25}
+      className={cn("size-3.5 shrink-0", className)}
+    />
+  );
+}
+
 /** Choose a space's color and icon, with the badge as everyone will see it. */
 export function LookPicker({
   value,

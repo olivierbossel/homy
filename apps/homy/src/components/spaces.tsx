@@ -34,7 +34,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
-import { LookPicker, SPACE_GLYPHS, SpaceBadge } from "@/components/space-look";
+import { LookPicker, SPACE_GLYPHS, SpaceBadge, SpaceGlyph } from "@/components/space-look";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -427,58 +427,45 @@ export function AddingTo({
   );
 }
 
-/**
- * Where uploads of a page go, beside its Upload button: the reminder of `AddingTo` as a menu that
- * picks another space the member can add to.
- */
-export function AddingToMenu({
-  space,
+/** The space something goes to, as one select: where `SpacePicker` has no room. */
+export function SpaceSelect({
+  id,
+  value,
   onChange,
   className,
 }: {
-  space: Space;
+  id: string;
+  value: Space;
   onChange: (space: Space) => void;
   className?: string;
 }) {
-  const { t } = useTranslation();
   const spaces = useSpaces().data ?? [];
   const word = useSpaceWord();
   const of = useSpaceOf();
-  const found = useSpaceByWord()(space);
   const name = useSpaceName();
   const audience = useAudience();
-  const choices = spaces.filter((s) => s.role === "edit" && of(s.id).ownership !== "other");
+  const rank = (s: SpaceInfo) => ["mine", "family", "shared"].indexOf(of(s.id).ownership);
+  const choices = spaces
+    .filter((s) => s.role === "edit" && of(s.id).ownership !== "other")
+    .sort((a, b) => rank(a) - rank(b));
+  const found = useSpaceByWord()(value);
   if (!found) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        data-adding-to
-        aria-label={t("spaces.addingToChoose", { name: name(found) })}
-        className={cn(
-          "flex h-9 max-w-full items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-          className,
-        )}
-      >
-        <span className="shrink-0">{t("spaces.addingTo")}</span>
-        <SpaceBadge space={found} />
-        <span className="truncate font-medium text-foreground">{name(found)}</span>
-        <span className="hidden truncate sm:inline">· {audience(found)}</span>
-        <ChevronDown className="size-3.5 shrink-0" aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72">
-        <DropdownMenuRadioGroup value={found.id} onValueChange={(id) => onChange(word(id))}>
-          {choices.map((s) => (
-            <DropdownMenuRadioItem key={s.id} value={s.id} className="gap-2.5">
-              <SpaceBadge space={s} />
-              <span className="grid min-w-0">
-                <span className="truncate">{name(s)}</span>
-                <span className="truncate text-xs text-muted-foreground">{audience(s)}</span>
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Select value={found.id} onValueChange={(v) => onChange(word(v))}>
+      <SelectTrigger id={id} className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {choices.map((s) => (
+          <SelectItem key={s.id} value={s.id}>
+            <SpaceBadge space={s} />
+            <span className="truncate">
+              {name(s)} · {audience(s)}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -544,6 +531,7 @@ export function SpaceMark({
   spaceId,
   name: showName = "auto",
   still = false,
+  quiet = false,
   item,
   className,
   badgeClassName,
@@ -551,6 +539,8 @@ export function SpaceMark({
   spaceId: string | null | undefined;
   name?: "auto" | "always" | "never";
   still?: boolean;
+  /** The icon alone instead of the colored badge, inside something already colored. */
+  quiet?: boolean;
   item?: Omit<ShareItem, "spaceId">;
   className?: string;
   badgeClassName?: string;
@@ -569,7 +559,11 @@ export function SpaceMark({
     (showName === "auto" && (ownership === "shared" || ownership === "other"));
   const body = (
     <>
-      <SpaceBadge space={space} className={badgeClassName} />
+      {quiet ? (
+        <SpaceGlyph space={space} className={badgeClassName} />
+      ) : (
+        <SpaceBadge space={space} className={badgeClassName} />
+      )}
       {written && <span className="truncate text-xs">{name}</span>}
     </>
   );

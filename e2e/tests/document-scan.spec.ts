@@ -71,6 +71,11 @@ test("scan two pages, fix one, and save them as one PDF", async ({ browser }) =>
   await dialog.getByRole("button", { name: "Done" }).click();
 
   await dialog.getByLabel("Title (optional)").fill("Facture électricité");
+  // It starts in Mine; the member shares it before saving.
+  const space = dialog.getByRole("combobox", { name: "Save to" });
+  await expect(space).toContainText("Mine · Only you can see it.");
+  await space.click();
+  await page.getByRole("option", { name: /^Family/ }).click();
   await dialog.getByRole("button", { name: "Save as PDF" }).click();
   await expect(page.getByText("Scan saved")).toBeVisible(slow);
   await expect(page.getByTestId("scanner")).toHaveCount(0);
@@ -79,6 +84,8 @@ test("scan two pages, fix one, and save them as one PDF", async ({ browser }) =>
   const docs = await api("GET", "/api/documents", owner.token);
   const doc = docs.json.items.find((d: { title: string }) => d.title === "Facture électricité");
   expect(doc.mime).toBe("application/pdf");
+  const spaces = (await api("GET", "/api/spaces", owner.token)).json;
+  expect(spaces.find((s: { id: string }) => s.id === doc.space_id).kind).toBe("family");
   const file = await fetch(`${API_URL}/api/documents/${doc.id}/file`, {
     headers: { authorization: `Bearer ${owner.token}` },
   });

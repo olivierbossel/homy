@@ -1,5 +1,4 @@
-import type { Page } from "@playwright/test";
-import { api, household, type Member, png, signedIn, upload } from "./helpers";
+import { addFiles, api, household, type Member, png, signedIn, upload } from "./helpers";
 import { expect, test } from "./test";
 
 /** A shared space with everyone given, made by `by`. */
@@ -101,7 +100,7 @@ test("a new space is made with the look picked for it", async ({ browser }) => {
   await expect(page.getByRole("main").locator(badge("amber", "plane"))).toBeVisible();
 });
 
-test("each photo wears the badge of its space", async ({ browser }) => {
+test("a photo outside Mine wears the icon of its space", async ({ browser }) => {
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const parents = await space(mom, "Parents", [{ user_id: members[0].id }]);
   for (const [name, rgb, where] of [
@@ -120,6 +119,16 @@ test("each photo wears the badge of its space", async ({ browser }) => {
   await expect(tile(/Mine · Only you/)).toBeVisible();
   const shared = tile(/Parents · Shared with/);
   await expect(shared.locator(badge("green", "home"))).toBeVisible();
+  await expect(tile(/^.*Family · Everyone/).locator(badge("blue", "users"))).toBeVisible();
+  // Mine is the normal space: its icon and name only come with hover or focus.
+  const mine = tile(/Mine · Only you/);
+  await expect(mine.locator("[data-space-badge]").locator("..")).toHaveCSS("opacity", "0");
+  await mine.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(mine).toBeFocused();
+  await expect(mine.locator("[data-space-badge]").locator("..")).toHaveCSS("opacity", "1");
+  await expect(mine.getByText("Mine", { exact: true })).toBeVisible();
 
   // The tile's menu opens the card of the space.
   await shared.click({ button: "right" });
@@ -147,37 +156,24 @@ test("an upload says where it goes, and goes where it says", async ({ browser })
   const { owner: mom, members } = await household([{ name: "Marc Keller" }]);
   const parents = await space(mom, "Parents", [{ user_id: members[0].id }]);
   const page = await signedIn(browser, mom);
-  const pick = async (page: Page) => {
-    await page.getByRole("button", { name: /^Adding to Mine/ }).focus();
-    await page.keyboard.press("Enter");
-    await page.getByRole("menuitemradio", { name: /Parents/ }).click();
-    await expect(page.getByRole("button", { name: /^Adding to Parents/ })).toContainText(
-      "Marc Keller",
-    );
-  };
 
   await page.goto("/photos");
-  await pick(page);
-  await page
-    .locator("input[type=file]")
-    .first()
-    .setInputFiles({
-      name: "beach.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(png(64, 48, [10, 90, 200])),
-    });
+  await addFiles(
+    page,
+    { name: "beach.png", mimeType: "image/png", buffer: Buffer.from(png(64, 48, [10, 90, 200])) },
+    "Parents",
+  );
   await expect(page.getByText("Added to Parents")).toBeVisible();
   await expect
     .poll(async () => (await api("GET", "/api/photos", mom.token)).json.items?.[0]?.space_id)
     .toBe(parents.id);
 
   await page.goto("/documents");
-  await pick(page);
-  await page.locator("input[type=file][multiple]:not([accept])").setInputFiles({
-    name: "Will.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("our will"),
-  });
+  await addFiles(
+    page,
+    { name: "Will.txt", mimeType: "text/plain", buffer: Buffer.from("our will") },
+    "Parents",
+  );
   await expect(page.getByRole("img", { name: /^Parents · Shared with/ })).toBeVisible();
 
   // Forms say it too, and follow the space picked.

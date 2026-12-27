@@ -199,7 +199,7 @@ Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <li
 
 **The Wash Stays in the Tile Rule.** Module washes paint only the module tile (icon chip, More-sheet tile, empty-state tile). They never become panel backgrounds, headers or charts.
 
-**The Space Badge Rule.** A space's color shows only in its badge (`SpaceBadge`: a small disc with the space's icon) and in the pickers that choose it. Never a panel, a row, a text or a button in a space's color, and never the color without the icon: the badge says which space, its accessible name says who sees it. Mine is the normal space, so a row or a card in Mine wears no badge (its accessible name still says it); only items in Family or another space are marked. An item's own detail view always names its space, Mine included. Pickers list Mine first. A calendar's or address book's own color stays a dot beside it.
+**The Space Badge Rule.** A space's color shows only in its badge (`SpaceBadge`: a small disc with the space's icon) and in the pickers that choose it. Never a panel, a row, a text or a button in a space's color, and never the color without the icon: the badge says which space, its accessible name says who sees it. Mine is the normal space, so a row or a card in Mine wears no badge (its accessible name still says it); only items in Family or another space are marked. An item's own detail view always names its space, Mine included. Pickers list Mine first. On pictures and inside filled chips, where a colored disc would fight with the content, the mark is the space's icon alone (`SpaceGlyph`), in white on a light corner shade or in the text color; hover or focus adds the space's name. A calendar's or address book's own color stays a dot beside it.
 
 ## Typography
 
@@ -225,6 +225,8 @@ Large type is light and slightly tight; small type is regular or medium. Nothing
 - **Main column:** 112px bottom padding so the Ask bar and dock never cover content.
 - **Today grid:** a greeting block (16px top on mobile, 40px on desktop, 24px below), then panels in a 16px-gap grid; at ≥1280px two columns at 1.4fr / 1fr, the lead panel spanning two rows on the left.
 - **Panel padding:** 20px on mobile, 24px from 640px; the lead panel 32px.
+- **Toolbars:** above a grid of pictures (Photos), the filters are a slim toolbar on the page itself, not a panel: views, search and icon buttons (36px, named by a tooltip) on one row, albums on a second row that scrolls sideways. The content starts as high as it can.
+- **Adding files:** in Photos and Documents, always from the add window (`useAddFiles`): choose, drop or paste, then pick the space and confirm. Never send a file before its space is shown.
 - **Rhythm:** 4px base. Nav items 40px tall with 2px gaps; controls 44px; dock targets 48px.
 - **Breakpoints:** Tailwind defaults (sm 640, lg 1024, xl 1280). The shell switches at lg.
 

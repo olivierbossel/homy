@@ -441,3 +441,21 @@ export async function focusSpace(page: Page, name: string) {
   await page.getByRole("menuitem", { name: /^Focus/ }).click();
   await page.getByRole("menuitemradio", { name }).click();
 }
+
+type PickedFile = { name: string; mimeType: string; buffer: Buffer };
+
+/**
+ * Add files from the window of Photos or Documents (English): opens it, chooses the files, picks
+ * `space` when given, and confirms.
+ */
+export async function addFiles(page: Page, files: PickedFile | PickedFile[], space?: string) {
+  await page
+    .getByRole("button", { name: /^(Add photos|Upload)$/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog", { name: /^(Add photos|Upload)$/ });
+  await dialog.getByTestId("add-files").setInputFiles(files);
+  if (space) await dialog.getByRole("button", { name: space, exact: true }).click();
+  await dialog.getByRole("button", { name: /^(Add|Upload) \d+ / }).click();
+  await expect(dialog).toBeHidden();
+}
