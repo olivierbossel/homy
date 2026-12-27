@@ -357,7 +357,7 @@ provider (`meeting`), on calendars agents may write.
 - **THEN** the event has Bea as a guest and she is emailed as if a member had invited her
 
 ### Requirement: Colors of calendars
-Events SHALL show the color of their calendar, and the icon of its space when it is not the member's own. The panel of calendars SHALL list them under the name
+Events SHALL show the color of their calendar, and the icon of its space when several spaces are selected and it is not the member's own. The panel of calendars SHALL list them under the name
 of the space each is in, Mine first, then Family, then the others. Family's default
 calendar SHALL be made blue, a member's own violet, and a shared space's in the color the fewest calendars of the household have, and the form for a new one SHALL start on the color the
 fewest of the calendars the member sees have.
@@ -379,5 +379,5 @@ fewest of the calendars the member sees have.
 - **THEN** the event's row has its calendar's color and name
 
 #### Scenario: Bills and renewals
-- **WHEN** a member looks at a day with a Family bill and a subscription of their own
+- **WHEN** a member with Mine and Family selected looks at a day with a Family bill and a subscription of their own
 - **THEN** the bill has Family's icon and the subscription has none

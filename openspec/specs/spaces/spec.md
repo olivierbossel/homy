@@ -140,9 +140,10 @@ SHALL give them back to the shared spaces it makes.
 - **THEN** the space keeps its icon, and the color is ignored
 
 ### Requirement: Space mark
-Every app that shows items of several spaces SHALL mark each item that is not in the member's own space by the icon of
-its space after its title, with the space's name on hover or keyboard focus, whichever spaces are selected. Items in the
-member's own space SHALL have no mark. An item's own view SHALL name its space unless it is the member's own. The accessible
+While several spaces are selected, every app SHALL mark each item that is not in the member's own space by the icon of
+its space after its title, with the space's name on hover or keyboard focus, and an item's own view SHALL name that space.
+Items in the member's own space SHALL have no mark. While one space is selected, whichever it is, no app SHALL show any
+space's icon on its items, folders or headings. The accessible
 name of every item SHALL give the space's name, Mine included. The mark, or the item's menu when the mark is inside a
 button, SHALL open a card with the space, who sees it, a way to show only that space, and a way to move or share the
 item for members who may.
@@ -154,10 +155,14 @@ item for members who may.
 
 #### Scenario: Show only one space
 - **WHEN** a member opens the mark of an item in "Parents" and picks "Show only this space"
-- **THEN** every app shows only "Parents", still marked, until they select other spaces
+- **THEN** every app shows only "Parents", without any mark, until they select other spaces
+
+#### Scenario: One space selected
+- **WHEN** a member switches from Mine and Family to Family alone
+- **THEN** the icons go from every app, a screen reader still hears "Family", and they are back with both selected
 
 #### Scenario: One color per event
-- **WHEN** a member looks at events of Family and their own
+- **WHEN** a member with Mine and Family selected looks at events of both
 - **THEN** each has its calendar's color, and only those of Family have an icon
 
 ### Requirement: Where a new item goes
@@ -225,8 +230,8 @@ while an item in another space the member sees SHALL still open by id.
 ### Requirement: How apps show the selected spaces
 Every app SHALL show what is in the selected spaces in one of three ways, per app or per section, with
 no space selector of its own:
-- **merged**: every item in the selected spaces, in one view, each marked with its space unless it is the member's own;
-- **summed**: totals that add up the selected spaces, with a mark for each other space a total comes from;
+- **merged**: every item in the selected spaces, in one view, marked with their space (see Space mark);
+- **summed**: totals that add up the selected spaces, marked with the other spaces a total comes from;
 - **none**: data about people, with no space.
 
 #### Scenario: Calendar is merged

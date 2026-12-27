@@ -298,7 +298,7 @@ read from the account; groups changed in Homy SHALL stay in Homy.
 - **THEN** the book is read-only in Homy
 
 ### Requirement: Colors of address books
-Contacts SHALL show the color of their address book, and the icon of its space when it is not the member's own. The panel of address books SHALL list them under the name
+Contacts SHALL show the color of their address book, and the icon of its space when several spaces are selected and it is not the member's own. The panel of address books SHALL list them under the name
 of the space each is in, Mine first, then Family, then the others. Family's default
 address book SHALL be made blue, a member's own violet, and a shared space's in the color the fewest address books of the household have, and the form for a new one SHALL start on the color the
 fewest of the address books the member sees have.
