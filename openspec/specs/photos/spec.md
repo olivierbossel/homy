@@ -434,7 +434,7 @@ offers that original again SHALL be told the photo is already backed up.
 ### Requirement: Compress the library
 The owner and admins SHALL see how many photos and videos are still stored as originals and their
 size, get an estimate of the space compressing them would save, and compress them in the
-background after confirming that originals are replaced. The work SHALL show on the Activity page.
+background after confirming that originals are replaced. The work SHALL show on the Jobs page.
 
 #### Scenario: Estimate then compress
 - **WHEN** the owner turns compression on, asks for an estimate and confirms compressing the

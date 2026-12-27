@@ -46,7 +46,7 @@ Settings SHALL be two pages. **Settings** holds only what affects the member: pr
 usage, their mailboxes, linking their own chats, their phones, their agent/API tokens, and each
 app's personal preferences. **Household settings** holds what applies to everyone in the
 household: name and currency, members and invitations, apps, chat channels, AI, categories,
-storage, background activity, and each app's household settings.
+storage, and each app's household settings.
 
 #### Scenario: Two pages
 - **WHEN** the owner opens Settings
@@ -186,8 +186,8 @@ where it is.
 
 ### Requirement: Keyboard shortcuts
 Pressing `g` then a module's letter SHALL open that module (`t` Today, `i` Inbox, `f` Files, `m`
-Money, `d` Documents, `c` Calendar, `o` Contacts, `s` Shopping, `p` Photos, `r` Chores), `g ,`
-Settings and `g h` Household settings. `?` SHALL list the shortcuts, including the letters of the
+Money, `d` Documents, `c` Calendar, `o` Contacts, `s` Shopping, `p` Photos, `r` Chores), `g j`
+Jobs, `g ,` Settings and `g h` Household settings. `?` SHALL list the shortcuts, including the letters of the
 apps that are on; a page with shortcuts of its own (Files) SHALL show its own list instead.
 Shortcuts SHALL NOT fire while the member types in a field or while a dialog, menu or popover is
 open.
