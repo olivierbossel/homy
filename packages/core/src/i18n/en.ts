@@ -1,6 +1,8 @@
 export const en = {
   app: { name: "Homy" },
   nav: {
+    backToTop: "Back to top",
+    closeSearch: "Close search",
     options: "Options",
     inboxShort: "Inbox",
     ask: "Ask",
@@ -2419,6 +2421,7 @@ export const en = {
     loadMore: "Show more",
   },
   money: {
+    addShort: "Add",
     sections: "Parts of Money",
     section: {
       overview: "Overview",
@@ -2754,6 +2757,7 @@ export const en = {
     passwordLength: "At least 10 characters",
   },
   calendar: {
+    newShort: "New",
     new: "New event",
     today: "Today",
     prev: "Previous month",
@@ -3041,6 +3045,7 @@ export const en = {
     },
   },
   contacts: {
+    newShort: "Add",
     new: "New contact",
     search: "Search name, email, phone…",
     favorites: "Favourites",
@@ -3408,6 +3413,7 @@ export const en = {
     into: "They also go into “{{name}}”.",
   },
   photos: {
+    uploadShort: "Add",
     searchPlaceholder: "Search: a dog on the beach, Lisbon, a name…",
     searchPlaceholderSimple: "Search: Lisbon, a name, a file…",
     search: "Search photos",
@@ -3827,6 +3833,7 @@ export const en = {
     art: "Art",
   },
   chores: {
+    newShort: "New",
     title: "Chores",
     tabChores: "Chores",
     tabPocket: "Pocket money",

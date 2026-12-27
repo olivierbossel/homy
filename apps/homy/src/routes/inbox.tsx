@@ -39,6 +39,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { FilePreview } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
+import { PageHeader } from "@/components/page-bar";
 import { AddingTo, SpaceMark, SpacePicker, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,56 +126,59 @@ export function InboxPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <div>
-          <h1 className="text-4xl font-light tracking-tight">{t("nav.inbox")}</h1>
-          {inbox.data && (
-            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-              {t("inbox.waiting", { count: waiting })}
-            </p>
-          )}
-          {/* What is sent here waits in the member's own space until it is filed. */}
-          <AddingTo space="mine" className="mt-1.5" />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <input
-            ref={cameraRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="sr-only"
-            tabIndex={-1}
-            onChange={(e) => {
-              void sendFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            accept="image/*,application/pdf,text/plain"
-            className="sr-only"
-            tabIndex={-1}
-            onChange={(e) => {
-              void sendFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <Button
-            variant="outline"
-            className="lg:hidden"
-            onClick={() => cameraRef.current?.click()}
-          >
-            <Camera />
-            {t("inbox.scan")}
-          </Button>
-          <Button onClick={() => fileRef.current?.click()}>
-            {pending ? <Loader2 className="animate-spin" /> : <Upload />}
-            {t("inbox.upload")}
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title={t("nav.inbox")}
+        subtitle={
+          <>
+            {inbox.data && (
+              <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+                {t("inbox.waiting", { count: waiting })}
+              </p>
+            )}
+            {/* What is sent here waits in the member's own space until it is filed. */}
+            <AddingTo space="mine" className="mt-1.5" />
+          </>
+        }
+        place={inbox.data ? t("inbox.waiting", { count: waiting }) : undefined}
+        main={{
+          label: t("inbox.upload"),
+          icon: Upload,
+          pending,
+          onSelect: () => fileRef.current?.click(),
+        }}
+        extra={
+          !desktop && {
+            label: t("inbox.scan"),
+            icon: Camera,
+            onSelect: () => cameraRef.current?.click(),
+          }
+        }
+      >
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(e) => {
+            void sendFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          accept="image/*,application/pdf,text/plain"
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(e) => {
+            void sendFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </PageHeader>
 
       {inbox.isLoading ? (
         <div className="panel grid gap-3 p-(--panel-pad)">

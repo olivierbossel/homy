@@ -1,0 +1,4 @@
+- [x] 1. `PageHeader`, its bar and the slot in the shell
+- [x] 2. Photos, Documents, Contacts, Calendar, Shopping, Chores, Money, Inbox and Files use it
+- [x] 3. DESIGN.md, CLAUDE.md, strings in English and French
+- [x] 4. End-to-end tests

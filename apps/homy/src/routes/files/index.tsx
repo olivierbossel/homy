@@ -49,14 +49,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { CompressDialog } from "@/apps/photos/compression";
 import type { ItemActions } from "@/components/item-menu";
-import { PageMenu } from "@/components/item-menu";
+import { PageHeader } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -779,9 +773,11 @@ export function FilesPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)" data-page-shortcuts>
-      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-1 lg:pt-10">
-        <div className="min-w-0">
-          <h1 className="text-4xl font-light tracking-tight">{t("nav.files")}</h1>
+      <PageHeader
+        title={t("nav.files")}
+        className="pb-1"
+        toolsClassName="w-full sm:w-auto"
+        subtitle={
           <p className="mt-1 text-sm text-muted-foreground tabular-nums" aria-live="polite">
             {selectedCount > 0
               ? t("files.selected", { count: selectedCount })
@@ -792,130 +788,129 @@ export function FilesPage() {
                   })
                 : "\u00a0"}
           </p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              ref={searchBox}
-              type="search"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setText("");
-                  setSearch({ q: undefined, within: undefined, type: undefined });
-                  e.currentTarget.blur();
-                }
-              }}
-              placeholder={t("files.searchPlaceholder")}
-              aria-label={t("files.search")}
-              className="rounded-full pl-11"
-            />
-          </div>
-          <Button variant="outline" className="lg:hidden" onClick={() => setFoldersSheet(true)}>
-            <FolderTree />
-            {t("files.folders")}
-          </Button>
-          <PageMenu
-            actions={[
-              {
-                label: selecting ? t("files.doneSelecting") : t("files.select"),
-                icon: CheckSquare,
-                onSelect: toggleSelecting,
+        }
+        place={
+          selectedCount > 0
+            ? t("files.selected", { count: selectedCount })
+            : folderName(focusedPane)
+        }
+        search={{ value: text, onChange: setText, label: t("files.search"), field: searchBox }}
+        actions={[
+          {
+            label: selecting ? t("files.doneSelecting") : t("files.select"),
+            icon: CheckSquare,
+            onSelect: toggleSelecting,
+          },
+          !mode &&
+            !!summary?.total_files && {
+              label: focusedPane.path ? t("files.downloadFolder") : t("files.downloadAll"),
+              icon: Download,
+              disabled: zipping,
+              onSelect: () =>
+                void zipOf(
+                  () => download.zip(focusedPane.path),
+                  focusedPane.path ? folderName(focusedPane) : "Homy",
+                ),
+            },
+          {
+            label: t("files.toggleInfo"),
+            icon: PanelRight,
+            checked: desktop ? infoPref === "on" : infoSheet,
+            separated: true,
+            onSelect: toggleInfo,
+          },
+          desktop && {
+            label: t("files.split"),
+            icon: Columns2,
+            items: (["off", "side", "stack"] as const).map((v) => ({
+              label: t(SPLIT_KEYS[v]),
+              checked: (split ?? "off") === v,
+              onSelect: () => {
+                setSearch({ split: v === "off" ? undefined : v });
+                if (v === "off") setFocusedId("1");
               },
-              !mode &&
-                !!summary?.total_files && {
-                  label: focusedPane.path ? t("files.downloadFolder") : t("files.downloadAll"),
-                  icon: Download,
-                  disabled: zipping,
-                  onSelect: () =>
-                    void zipOf(
-                      () => download.zip(focusedPane.path),
-                      focusedPane.path ? folderName(focusedPane) : "Homy",
-                    ),
-                },
-              {
-                label: t("files.toggleInfo"),
-                icon: PanelRight,
-                checked: desktop ? infoPref === "on" : infoSheet,
-                separated: true,
-                onSelect: toggleInfo,
-              },
-              desktop && {
-                label: t("files.split"),
-                icon: Columns2,
-                items: (["off", "side", "stack"] as const).map((v) => ({
-                  label: t(SPLIT_KEYS[v]),
-                  checked: (split ?? "off") === v,
-                  onSelect: () => {
-                    setSearch({ split: v === "off" ? undefined : v });
-                    if (v === "off") setFocusedId("1");
+            })),
+          },
+          desktop && {
+            label: t("mount.title"),
+            icon: HardDrive,
+            separated: true,
+            onSelect: () => setMounting(true),
+          },
+          desktop && {
+            label: t("files.shortcuts"),
+            icon: Keyboard,
+            onSelect: () => setShortcuts(true),
+          },
+        ]}
+        extra={
+          !desktop && {
+            label: t("files.folders"),
+            icon: FolderTree,
+            onSelect: () => setFoldersSheet(true),
+          }
+        }
+        main={
+          selecting
+            ? { label: t("files.doneSelecting"), icon: CheckSquare, onSelect: toggleSelecting }
+            : !mode &&
+              !!summary?.can_edit && {
+                label: t("files.add"),
+                icon: Plus,
+                disabled: actions.busy,
+                items: [
+                  {
+                    label: t("files.uploadFiles"),
+                    icon: Upload,
+                    onSelect: () => pickUpload(focusedPane.path, false),
                   },
-                })),
-              },
-              desktop && {
-                label: t("mount.title"),
-                icon: HardDrive,
-                separated: true,
-                onSelect: () => setMounting(true),
-              },
-              desktop && {
-                label: t("files.shortcuts"),
-                icon: Keyboard,
-                onSelect: () => setShortcuts(true),
-              },
-            ]}
+                  {
+                    label: t("files.uploadFolder"),
+                    icon: FolderUp,
+                    onSelect: () => pickUpload(focusedPane.path, true),
+                  },
+                  {
+                    label: t("files.newFolder"),
+                    icon: FolderPlus,
+                    onSelect: () => void actions.newFolder(focusedPane.path),
+                  },
+                ],
+              }
+        }
+      >
+        <div className="relative w-full sm:w-72">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
           />
-          {selectedCount > 0 && !mode && (
-            <Button
-              variant="outline"
-              disabled={zipping}
-              onClick={() => downloadItems(focusedPane.selection, folderName(focusedPane))}
-            >
-              <Download />
-              {zipping
-                ? t("files.zipping")
-                : t("files.downloadSelection", { count: selectedCount })}
-            </Button>
-          )}
-          {selecting ? (
-            <Button onClick={toggleSelecting}>
-              <CheckSquare />
-              {t("files.doneSelecting")}
-            </Button>
-          ) : (
-            !mode &&
-            summary?.can_edit && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button disabled={actions.busy}>
-                    <Plus />
-                    {t("files.add")}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-56">
-                  <DropdownMenuItem onSelect={() => pickUpload(focusedPane.path, false)}>
-                    <Upload />
-                    {t("files.uploadFiles")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => pickUpload(focusedPane.path, true)}>
-                    <FolderUp />
-                    {t("files.uploadFolder")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void actions.newFolder(focusedPane.path)}>
-                    <FolderPlus />
-                    {t("files.newFolder")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )
-          )}
+          <Input
+            ref={searchBox}
+            type="search"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setText("");
+                setSearch({ q: undefined, within: undefined, type: undefined });
+                e.currentTarget.blur();
+              }
+            }}
+            placeholder={t("files.searchPlaceholder")}
+            aria-label={t("files.search")}
+            className="rounded-full pl-11"
+          />
         </div>
-      </header>
+        {selectedCount > 0 && !mode && (
+          <Button
+            variant="outline"
+            disabled={zipping}
+            onClick={() => downloadItems(focusedPane.selection, folderName(focusedPane))}
+          >
+            <Download />
+            {zipping ? t("files.zipping") : t("files.downloadSelection", { count: selectedCount })}
+          </Button>
+        )}
+      </PageHeader>
 
       <div className="flex gap-(--gutter) lg:h-[calc(100dvh-17rem)] lg:min-h-[28rem]">
         <aside className="panel hidden w-72 shrink-0 overflow-y-auto p-3 lg:block">

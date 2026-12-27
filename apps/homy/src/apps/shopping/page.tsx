@@ -33,6 +33,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { PageHeader, PlaceMenu } from "@/components/page-bar";
 import { SpaceMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,10 +100,10 @@ export function ShoppingPage() {
 
   return (
     <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <div className="min-w-0">
-          <h1 className="text-4xl font-light tracking-tight">{t("nav.shopping")}</h1>
-          {current && (
+      <PageHeader
+        title={t("nav.shopping")}
+        subtitle={
+          current && (
             <p className="mt-1 text-muted-foreground">
               {open.length > 0
                 ? t("shopping.toBuy", { count: open.length })
@@ -110,18 +111,28 @@ export function ShoppingPage() {
                   ? t("shopping.allDone")
                   : "\u00a0"}
             </p>
-          )}
-        </div>
-        <Button
-          variant="outline"
-          className="h-11 shrink-0 rounded-full px-5"
-          onClick={() => setListDialog({ mode: "new" })}
-          aria-label={t("shopping.newList")}
-        >
-          <Plus />
-          {t("shopping.newList")}
-        </Button>
-      </header>
+          )
+        }
+        place={
+          current && all.length > 1 ? (
+            <PlaceMenu
+              label={current.name}
+              items={all.map((l) => ({
+                label: l.name,
+                checked: l.id === current.id,
+                onSelect: () => setListId(l.id),
+              }))}
+            />
+          ) : (
+            current?.name
+          )
+        }
+        main={{
+          label: t("shopping.newList"),
+          icon: Plus,
+          onSelect: () => setListDialog({ mode: "new" }),
+        }}
+      />
 
       {all.length > 1 && (
         <nav

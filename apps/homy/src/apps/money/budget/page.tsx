@@ -150,7 +150,31 @@ export function BudgetPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <MoneyHeader>
+      <MoneyHeader
+        detail={monthLabel(month, lang)}
+        barTools={
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              aria-label={t("budget.prev")}
+              onClick={() => setMonth((m) => shiftMonth(m, -1))}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              aria-label={t("budget.next")}
+              onClick={() => setMonth((m) => shiftMonth(m, 1))}
+            >
+              <ChevronRight />
+            </Button>
+          </>
+        }
+      >
         <div className="flex flex-wrap items-center gap-2">
           <FocusChip />
           <div className="flex items-center gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">

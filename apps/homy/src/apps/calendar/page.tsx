@@ -48,7 +48,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { colorStyle } from "@/components/color-picker";
-import { ItemMenu, PageMenu } from "@/components/item-menu";
+import { ItemMenu } from "@/components/item-menu";
+import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { HiddenSpacesNote, SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -215,50 +216,50 @@ export function CalendarPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.calendar")}</h1>
-        <div className="flex shrink-0 gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".ics,text/calendar"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onImport(f);
-              e.target.value = "";
-            }}
-          />
-          <PageMenu
-            actions={[
-              {
-                label: t("calendar.import"),
-                icon: Download,
-                disabled: importIcs.isPending,
-                onSelect: () => {
-                  importInto.current = undefined;
-                  fileRef.current?.click();
-                },
-              },
-              {
-                label: t("calendar.sync.button"),
-                icon: RefreshCw,
-                onSelect: () => setFeedOpen(true),
-              },
-              {
-                label: t("calendar.settings.title"),
-                icon: Settings2,
-                separated: true,
-                onSelect: () => userSettings.open("calendar"),
-              },
-            ]}
-          />
-          <Button onClick={() => setOpen({ event: { starts_at: selected } })}>
-            <Plus />
-            {t("calendar.new")}
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title={t("nav.calendar")}
+        place={monthLabel}
+        main={{
+          label: t("calendar.new"),
+          shortLabel: t("calendar.newShort"),
+          icon: Plus,
+          onSelect: () => setOpen({ event: { starts_at: selected } }),
+        }}
+        actions={[
+          {
+            label: t("calendar.import"),
+            icon: Download,
+            disabled: importIcs.isPending,
+            onSelect: () => {
+              importInto.current = undefined;
+              fileRef.current?.click();
+            },
+          },
+          {
+            label: t("calendar.sync.button"),
+            icon: RefreshCw,
+            onSelect: () => setFeedOpen(true),
+          },
+          {
+            label: t("calendar.settings.title"),
+            icon: Settings2,
+            separated: true,
+            onSelect: () => userSettings.open("calendar"),
+          },
+        ]}
+      >
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".ics,text/calendar"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onImport(f);
+            e.target.value = "";
+          }}
+        />
+      </PageHeader>
 
       <div className="flex min-h-6 flex-wrap items-center justify-between gap-3 px-2">
         <HiddenSpacesNote />

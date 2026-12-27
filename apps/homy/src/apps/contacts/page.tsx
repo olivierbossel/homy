@@ -36,7 +36,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorDot } from "@/components/color-picker";
-import { type ItemActions, ItemMenu, ItemMenuButton, PageMenu } from "@/components/item-menu";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { PageHeader } from "@/components/page-bar";
 import { SpaceMark, useSpaceCard } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -95,6 +96,7 @@ export function ContactsPage() {
   const del = useDeleteContact();
   const copy = useCopyContact();
   const move = useMoveContact();
+  const searchField = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const card = useSpaceCard();
   const items = list.data ?? [];
@@ -217,53 +219,56 @@ export function ContactsPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.contacts")}</h1>
-        <div className="flex shrink-0 gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".vcf,text/vcard,text/x-vcard"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onImport(f);
-              e.target.value = "";
-            }}
-          />
-          <PageMenu
-            actions={[
-              {
-                label: t("contacts.import"),
-                icon: Download,
-                disabled: importVcard.isPending,
-                onSelect: () => pickImport(null),
-              },
-              items.length > 0 && {
-                label: t("contacts.export"),
-                icon: Upload,
-                disabled: exportVcard.isPending,
-                onSelect: () => onExport(),
-              },
-              {
-                label: t("contacts.sync.button"),
-                icon: RefreshCw,
-                onSelect: () => setSyncing(true),
-              },
-              {
-                label: t("contacts.merge.find"),
-                icon: Merge,
-                separated: true,
-                onSelect: () => setDups(true),
-              },
-            ]}
-          />
-          <Button onClick={() => setOpen({ id: null, edit: true })}>
-            <Plus />
-            {t("contacts.new")}
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title={t("nav.contacts")}
+        place={[t("nav.contacts"), group, favorites && t("contacts.favorites"), onlyBook?.name]
+          .filter(Boolean)
+          .join(" · ")}
+        main={{
+          label: t("contacts.new"),
+          shortLabel: t("contacts.newShort"),
+          icon: Plus,
+          onSelect: () => setOpen({ id: null, edit: true }),
+        }}
+        actions={[
+          {
+            label: t("contacts.import"),
+            icon: Download,
+            disabled: importVcard.isPending,
+            onSelect: () => pickImport(null),
+          },
+          items.length > 0 && {
+            label: t("contacts.export"),
+            icon: Upload,
+            disabled: exportVcard.isPending,
+            onSelect: () => onExport(),
+          },
+          {
+            label: t("contacts.sync.button"),
+            icon: RefreshCw,
+            onSelect: () => setSyncing(true),
+          },
+          {
+            label: t("contacts.merge.find"),
+            icon: Merge,
+            separated: true,
+            onSelect: () => setDups(true),
+          },
+        ]}
+        search={{ value: q, onChange: setQ, label: t("contacts.search"), field: searchField }}
+      >
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".vcf,text/vcard,text/x-vcard"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onImport(f);
+            e.target.value = "";
+          }}
+        />
+      </PageHeader>
 
       <DeviceOffer />
 
@@ -273,6 +278,7 @@ export function ContactsPage() {
             <div className="relative min-w-0 flex-1 basis-64">
               <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                ref={searchField}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={t("contacts.search")}

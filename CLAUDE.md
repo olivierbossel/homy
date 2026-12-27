@@ -116,6 +116,10 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
   (`--control`, `--control-sm`, `--control-xs`), a page header shows one main action in words and
   puts the rest in its Options menu (`PageMenu`), and one click opens. A new page joins the list in
   `e2e/tests/comfortable-ui.spec.ts`, which measures every control.
+- Long pages (DESIGN.md → Long pages): the tools follow the member. Every page starts with
+  `PageHeader` (`components/page-bar.tsx`), which turns into a slim bar once scrolled away; never
+  write a page header by hand, never cap a list silently. A new page joins the list in
+  `e2e/tests/long-pages.spec.ts`.
 - Strings: add to both `packages/core/src/i18n/en.ts` and `fr.ts`.
 - Development tools (`apps/homy/src/dev`, `scripts/fakes/dev.mjs`) never ship: only reach them
   behind `import.meta.env.DEV` (the build fails otherwise). They are the exception to two rules:

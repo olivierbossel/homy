@@ -14,7 +14,6 @@ import { ChevronDown, FileText, Landmark, TriangleAlert, Upload } from "lucide-r
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -80,28 +79,18 @@ export function TaxesPage() {
   const r = report.data;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <MoneyHeader>
-        {settings?.country && (
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              className="rounded-full"
-              disabled={exp.isPending}
-              onClick={() => download("csv")}
-            >
-              <Upload /> {t("planning.tax.exportCsv")}
-            </Button>
-            <Button
-              variant="secondary"
-              className="rounded-full"
-              disabled={exp.isPending}
-              onClick={() => download("pdf")}
-            >
-              <Upload /> {t("planning.tax.exportPdf")}
-            </Button>
-          </div>
-        )}
-      </MoneyHeader>
+      <MoneyHeader
+        actions={
+          settings?.country
+            ? (["csv", "pdf"] as const).map((format) => ({
+                label: t(format === "csv" ? "planning.tax.exportCsv" : "planning.tax.exportPdf"),
+                icon: Upload,
+                disabled: exp.isPending,
+                onSelect: () => void download(format),
+              }))
+            : []
+        }
+      />
       <TaxNotice text={r?.notice} />
       <section className="panel grid gap-4 p-(--panel-pad)" aria-labelledby="money-tax">
         <h2 id="money-tax" className="font-medium">

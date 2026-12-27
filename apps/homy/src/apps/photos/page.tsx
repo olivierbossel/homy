@@ -83,7 +83,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { useObjectUrl } from "@/components/file-preview";
-import { type ItemActions, ItemMenu, PageMenu } from "@/components/item-menu";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
+import { PageHeader } from "@/components/page-bar";
 import { SpaceGlyph } from "@/components/space-look";
 import {
   HiddenSpacesNote,
@@ -283,6 +284,11 @@ export function PhotosPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter changes
   useEffect(() => setSelected(new Set()), [selecting, albumId, q, person, place, event]);
 
+  const searchField = useRef<HTMLInputElement>(null);
+  const searchFor = (words: string) => {
+    setText(words);
+    if (words.trim()) setView("photos");
+  };
   const clearFilters = () => {
     setText("");
     setPerson(null);
@@ -512,9 +518,10 @@ export function PhotosPage() {
 
   return (
     <div className="relative grid gap-(--gutter)" {...adding.dropProps}>
-      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <div className="min-w-0">
-          {trail.length > 1 && (
+      <PageHeader
+        title={title}
+        above={
+          trail.length > 1 && (
             <nav
               aria-label={t("photos.albumPath")}
               className="mb-1 flex flex-wrap items-center gap-1 text-sm text-muted-foreground"
@@ -539,47 +546,68 @@ export function PhotosPage() {
                 </span>
               ))}
             </nav>
-          )}
-          <h1 className="text-4xl font-light tracking-tight first-letter:uppercase">{title}</h1>
-          {view === "photos" &&
-            shown.data &&
-            (shown.data.total > 0 || children.length === 0 || searching) && (
-              <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-                {searching
-                  ? t("photos.results", { count: shown.data.total })
-                  : t("photos.count", { count: shown.data.total })}
-              </p>
-            )}
-          <HiddenSpacesNote className="mt-1" />
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <PageMenu
-            actions={[
-              view === "photos" &&
-                items.length > 0 && {
-                  label: t("slideshow.play"),
-                  icon: Play,
-                  onSelect: () => setSlideshow(true),
-                },
-              {
-                label: t("photos.newAlbum"),
-                icon: FolderPlus,
-                onSelect: () => setAlbumDialog({ mode: "new", parentId: null }),
-              },
-              {
-                label: t("photoSettings.open"),
-                icon: Settings2,
-                separated: true,
-                onSelect: () => userSettings.open("photos"),
-              },
-            ]}
-          />
-          <Button onClick={adding.open}>
-            {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
-            {t("photos.upload")}
-          </Button>
-        </div>
-      </header>
+          )
+        }
+        subtitle={
+          <>
+            {view === "photos" &&
+              shown.data &&
+              (shown.data.total > 0 || children.length === 0 || searching) && (
+                <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+                  {searching
+                    ? t("photos.results", { count: shown.data.total })
+                    : t("photos.count", { count: shown.data.total })}
+                </p>
+              )}
+            <HiddenSpacesNote className="mt-1" />
+          </>
+        }
+        main={{
+          label: t("photos.upload"),
+          shortLabel: t("photos.uploadShort"),
+          icon: Upload,
+          pending: upload.isPending,
+          onSelect: adding.open,
+        }}
+        extra={
+          view === "photos" &&
+          items.length > 0 &&
+          !selecting && {
+            label: t("photos.select"),
+            icon: ListChecks,
+            onSelect: () => setSelecting(true),
+            barOnly: true,
+          }
+        }
+        selecting={selecting && { label: t("photos.cancel"), onCancel: () => setSelecting(false) }}
+        actions={[
+          view === "photos" &&
+            items.length > 0 && {
+              label: t("slideshow.play"),
+              icon: Play,
+              onSelect: () => setSlideshow(true),
+            },
+          {
+            label: t("photos.newAlbum"),
+            icon: FolderPlus,
+            onSelect: () => setAlbumDialog({ mode: "new", parentId: null }),
+          },
+          {
+            label: t("photoSettings.open"),
+            icon: Settings2,
+            separated: true,
+            onSelect: () => userSettings.open("photos"),
+          },
+        ]}
+        search={
+          searchSource !== "off" && {
+            value: text,
+            onChange: searchFor,
+            label: t("photos.search"),
+            field: searchField,
+          }
+        }
+      />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-1">
         <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
@@ -633,10 +661,8 @@ export function PhotosPage() {
                 <Input
                   type="search"
                   value={text}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    if (e.target.value.trim()) setView("photos");
-                  }}
+                  ref={searchField}
+                  onChange={(e) => searchFor(e.target.value)}
                   placeholder={t(
                     searchSource === "local"
                       ? "photos.searchPlaceholder"

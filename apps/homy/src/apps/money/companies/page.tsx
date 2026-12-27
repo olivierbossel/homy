@@ -11,7 +11,7 @@ import {
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import { Building2, Combine, FileText, Search } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
@@ -50,6 +50,7 @@ import { MoneyHeader } from "../header";
 export function CompaniesPage() {
   const { t, i18n } = useTranslation();
   const [q, setQ] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
   const list = useMerchants(q.trim());
   const categories = useCategories().data ?? [];
   const [open, setOpen] = useState<string>();
@@ -58,10 +59,13 @@ export function CompaniesPage() {
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <MoneyHeader />
+      <MoneyHeader
+        search={{ value: q, onChange: setQ, label: t("companies.search"), field: searchField }}
+      />
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
+          ref={searchField}
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}

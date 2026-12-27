@@ -184,7 +184,8 @@ test("the tax year groups payments, always shows the notice and exports", async 
   await expect(pension).toContainText("VIAC 3a Einzahlung");
 
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export PDF" }).click();
+  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Export PDF" }).click();
   expect((await download).suggestedFilename()).toBe(`homy-tax-${year}.pdf`);
 
   // In French, the notice too.

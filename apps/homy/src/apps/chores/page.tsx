@@ -26,6 +26,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
+import { PageHeader, PlaceMenu } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -63,21 +64,28 @@ export function ChoresPage() {
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <h1 className="min-w-0 text-4xl leading-11 font-light tracking-tight">
-          {t("chores.title")}
-        </h1>
-        {parent && tab === "chores" && (
-          <Button
-            className="h-11 shrink-0 rounded-full px-5"
-            onClick={() => setEditing("new")}
-            aria-label={t("chores.new")}
-          >
-            <Plus />
-            {t("chores.new")}
-          </Button>
-        )}
-      </header>
+      <PageHeader
+        title={t("chores.title")}
+        place={
+          <PlaceMenu
+            label={t(tab === "chores" ? "chores.tabChores" : "chores.tabPocket")}
+            items={(["chores", "pocket"] as const).map((v) => ({
+              label: t(v === "chores" ? "chores.tabChores" : "chores.tabPocket"),
+              checked: tab === v,
+              onSelect: () => setTab(v),
+            }))}
+          />
+        }
+        main={
+          parent &&
+          tab === "chores" && {
+            label: t("chores.new"),
+            shortLabel: t("chores.newShort"),
+            icon: Plus,
+            onSelect: () => setEditing("new"),
+          }
+        }
+      />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as "chores" | "pocket")} className="px-1">
         <TabsList>

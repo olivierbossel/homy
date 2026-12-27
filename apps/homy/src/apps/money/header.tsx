@@ -1,6 +1,6 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { PageHeader, PlaceMenu } from "@/components/page-bar";
 import { cn } from "@/lib/utils";
 import { MONEY_SECTIONS, type MoneySection, moneyPath } from "./sections";
 
@@ -13,37 +13,55 @@ export function useMoneySection(): MoneySection | "overview" {
     : "overview";
 }
 
-/** Money's title, its sections and the current section's actions. */
-export function MoneyHeader({ children }: { children?: ReactNode }) {
+/** Money's title, its sections and the current section's actions; the rest as `PageHeader`. */
+export function MoneyHeader({
+  detail,
+  ...props
+}: { /** What the section shows (a month), beside its name in the bar. */ detail?: string } & Pick<
+  React.ComponentProps<typeof PageHeader>,
+  "main" | "extra" | "actions" | "search" | "barTools" | "children"
+>) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const current = useMoneySection();
+  const sections = ["overview", ...MONEY_SECTIONS] as const;
   return (
-    <header className="grid gap-4 px-2 pt-4 pb-2 lg:pt-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="min-w-0 text-4xl font-light tracking-tight">{t("nav.money")}</h1>
-        {children}
-      </div>
-      <nav
-        aria-label={t("money.sections")}
-        className="-mx-2 overflow-x-auto px-2 [scrollbar-width:none]"
-      >
-        <ul className="flex w-max gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
-          {(["overview", ...MONEY_SECTIONS] as const).map((s) => (
-            <li key={s}>
-              <Link
-                to={moneyPath(s)}
-                aria-current={current === s ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-(--control-sm) items-center rounded-full px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
-                  current === s && "bg-background text-foreground shadow-sm",
-                )}
-              >
-                {t(`money.section.${s}`)}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </header>
+    <PageHeader
+      {...props}
+      title={t("nav.money")}
+      place={
+        <PlaceMenu
+          label={[t(`money.section.${current}`), detail].filter(Boolean).join(" · ")}
+          items={sections.map((s) => ({
+            label: t(`money.section.${s}`),
+            checked: s === current,
+            onSelect: () => void navigate({ to: moneyPath(s) }),
+          }))}
+        />
+      }
+      below={
+        <nav
+          aria-label={t("money.sections")}
+          className="-mx-2 overflow-x-auto px-2 [scrollbar-width:none]"
+        >
+          <ul className="flex w-max gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
+            {sections.map((s) => (
+              <li key={s}>
+                <Link
+                  to={moneyPath(s)}
+                  aria-current={current === s ? "page" : undefined}
+                  className={cn(
+                    "inline-flex h-(--control-sm) items-center rounded-full px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
+                    current === s && "bg-background text-foreground shadow-sm",
+                  )}
+                >
+                  {t(`money.section.${s}`)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      }
+    />
   );
 }

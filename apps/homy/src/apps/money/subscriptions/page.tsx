@@ -91,12 +91,14 @@ export function SubscriptionsPage() {
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <MoneyHeader>
-        <Button className="shrink-0" onClick={() => setOpen({})} aria-label={t("subs.new")}>
-          <Plus />
-          {t("subs.new")}
-        </Button>
-      </MoneyHeader>
+      <MoneyHeader
+        main={{
+          label: t("subs.new"),
+          shortLabel: t("money.addShort"),
+          icon: Plus,
+          onSelect: () => setOpen({}),
+        }}
+      />
 
       <section className="panel flex flex-wrap items-end justify-between gap-6 p-(--panel-pad)">
         <div className="flex items-center gap-4">

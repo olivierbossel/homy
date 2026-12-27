@@ -189,6 +189,26 @@ on every surface: pages, menus, windows, sheets, settings, sign-in and shared li
 In a menu, everyday actions come first, then settings, and deleting last. `e2e/tests/comfort.ts`
 measures the sizes on every page; a new page joins the list in `comfortable-ui.spec.ts`.
 
+## Long pages
+
+**The tools follow you.** Nobody scrolls back to the top to reach a tool. On every page:
+
+1. The top of the page is a `PageHeader` (`components/page-bar.tsx`). Once it has scrolled out of
+   view, a slim frosted bar takes over: back to top, where you are, search (if the page has it), the
+   main action and "…" with everything else. A page with a header of its own markup has no bar.
+2. **One row, never two.** Tabs, chips and filters stay at the top of the page; the bar only names
+   the place and the active filters. When a page has sections or lists, the place opens a menu of
+   them (`PlaceMenu`).
+3. **Selection stays in reach.** While items are picked, the bar shows how to stop; what to do with
+   them stays in the floating bar at the bottom.
+4. **No end you can't reach.** A long collection loads as it scrolls, without a silent limit. When it
+   can pass a few hundred items, it also offers a jump (to a date, a letter…).
+5. The bar never covers what has keyboard focus: `--page-top` is the free top of the window, which
+   controls keep as a scroll margin and sticky side panels stop under.
+
+A page whose content scrolls inside panes of its own (Files on a computer) keeps its header in view.
+`e2e/tests/long-pages.spec.ts` lists every page with a bar.
+
 ## Colors
 
 A near-monochrome room of cool greys and white, punctuated by a single ember.

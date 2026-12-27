@@ -56,11 +56,14 @@ export function SharedPage() {
   const [adding, setAdding] = useState(false);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <MoneyHeader>
-        <Button className="rounded-full px-5" onClick={() => setAdding(true)}>
-          <Plus /> {t("planning.shared.add")}
-        </Button>
-      </MoneyHeader>
+      <MoneyHeader
+        main={{
+          label: t("planning.shared.add"),
+          shortLabel: t("money.addShort"),
+          icon: Plus,
+          onSelect: () => setAdding(true),
+        }}
+      />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-2">
         <BalancesCard />
         <ExpensesCard />

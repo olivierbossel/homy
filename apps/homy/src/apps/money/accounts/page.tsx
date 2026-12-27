@@ -119,29 +119,21 @@ export function AccountsPage() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <MoneyHeader>
-        <div className="flex flex-wrap gap-2">
-          {all.length > 0 && (
-            <Button
-              variant="outline"
-              className="shrink-0"
-              aria-label={t("accounts.import")}
-              onClick={() => setImporting(true)}
-            >
-              <FileDown />
-              {t("accounts.import")}
-            </Button>
-          )}
-          <Button
-            className="shrink-0"
-            aria-label={t("accounts.new")}
-            onClick={() => setEditing("new")}
-          >
-            <Plus />
-            {t("accounts.new")}
-          </Button>
-        </div>
-      </MoneyHeader>
+      <MoneyHeader
+        main={{
+          label: t("accounts.new"),
+          shortLabel: t("money.addShort"),
+          icon: Plus,
+          onSelect: () => setEditing("new"),
+        }}
+        extra={
+          all.length > 0 && {
+            label: t("accounts.import"),
+            icon: FileDown,
+            onSelect: () => setImporting(true),
+          }
+        }
+      />
       {note}
 
       {accounts.isLoading ? (

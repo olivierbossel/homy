@@ -1,0 +1,203 @@
+import { sideways, smallControls } from "./comfort";
+import { api, household, type Member, signedIn } from "./helpers";
+import { expect, type Page, test } from "./test";
+
+/** Every page with a bar: its title, and the main action it shows (nothing to add on some). */
+const PAGES = [
+  { path: "/photos", title: "Photos", main: "Add photos" },
+  { path: "/documents", title: "Documents", main: "Upload" },
+  { path: "/contacts", title: "Contacts", main: "New contact" },
+  { path: "/calendar", title: "Calendar", main: "New event" },
+  { path: "/shopping", title: "Shopping", main: "New list" },
+  { path: "/chores", title: "Chores", main: "New chore" },
+  { path: "/inbox", title: "Inbox", main: "Upload" },
+  { path: "/files?path=shared/Files", title: "Files", main: "Add" },
+  { path: "/money", title: "Money" },
+  { path: "/money/accounts", title: "Money", main: "Add account" },
+  { path: "/money/budget", title: "Money" },
+  { path: "/money/bills", title: "Money", main: "New bill" },
+  { path: "/money/recurring", title: "Money", main: "Add subscription" },
+  { path: "/money/goals", title: "Money", main: "New goal" },
+  { path: "/money/shared", title: "Money", main: "Add expense" },
+  { path: "/money/taxes", title: "Money" },
+  { path: "/money/companies", title: "Money" },
+];
+
+const bar = (page: Page) => page.getByTestId("page-bar");
+const top = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+
+/** Open a page as if it had a lot in it, so it scrolls. */
+async function openLong(page: Page, path: string, title: string) {
+  await page.goto(path);
+  await page.addStyleTag({ content: "main { min-height: 400vh }" });
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+}
+
+const scrollTo = (page: Page, y: number) =>
+  page.evaluate((to) => window.scrollTo({ top: to, behavior: "instant" }), y);
+
+/** Contacts from A to Z, enough to fill several screens. */
+async function manyContacts(owner: Member) {
+  const names = Array.from({ length: 40 }, (_, i) => String.fromCharCode(65 + (i % 26)) + i);
+  const made = await Promise.all(
+    names.map((n) =>
+      api("POST", "/api/contacts", owner.token, {
+        kind: "person",
+        given_name: n,
+        family_name: "Keller",
+      }),
+    ),
+  );
+  for (const r of made) expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
+}
+
+for (const part of [0, 1, 2]) {
+  test(`the tools of every page follow the member (${part + 1}) @mobile`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const { owner } = await household();
+    const page = await signedIn(browser, owner);
+    for (const { path, title, main } of PAGES.filter((_, i) => i % 3 === part)) {
+      await test.step(path, async () => {
+        await openLong(page, path, title);
+        await expect(bar(page)).toHaveCount(0);
+        await scrollTo(page, 900);
+        await expect(bar(page)).toBeInViewport({ ratio: 1 });
+        // One main action, for the keyboard and screen readers too: the header's own is out.
+        const header = page.locator("main header").first();
+        await expect(header.locator("[inert]")).toHaveCount(1);
+        if (main) await expect(bar(page).getByRole("button", { name: main })).toBeVisible();
+        expect(await smallControls(page)).toEqual([]);
+        expect(await sideways(page)).toBe(0);
+
+        await bar(page).getByRole("button", { name: "Back to top" }).click();
+        await expect(bar(page)).toHaveCount(0);
+        expect(await top(page)).toBeLessThan(200);
+        await expect(header.locator("[inert]")).toHaveCount(0);
+      });
+    }
+  });
+}
+
+test("the bar fits a small phone in French @mobile", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { owner } = await household();
+  const page = await signedIn(browser, owner, {
+    language: "fr",
+    viewport: { width: 360, height: 740 },
+  });
+  const cut: string[] = [];
+  for (const { path } of PAGES) {
+    await page.goto(path);
+    await page.addStyleTag({ content: "main { min-height: 400vh }" });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await scrollTo(page, 900);
+    await expect(bar(page)).toBeVisible();
+    const problem = await bar(page).evaluate((el) => {
+      const edge = el.getBoundingClientRect();
+      const items = [...el.children].map((c) => c.getBoundingClientRect());
+      if (items.some((r) => r.left < edge.left || r.right > edge.right + 0.5)) return "overflows";
+      // The place keeps enough room to be read.
+      return (items[1]?.width ?? 0) < 40 ? `place ${items[1]?.width}px` : null;
+    });
+    if (problem) cut.push(`${path}: ${problem}`);
+  }
+  expect(cut).toEqual([]);
+});
+
+test("a member adds a contact from the middle of the list @mobile", async ({ browser }) => {
+  const { owner } = await household();
+  await manyContacts(owner);
+  const page = await signedIn(browser, owner);
+  await page.goto("/contacts");
+  await expect(page.getByText("A0 Keller")).toBeVisible();
+  await scrollTo(page, 1200);
+  const at = await top(page);
+  await bar(page).getByRole("button", { name: "New contact" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await top(page)).toBe(at);
+  await bar(page).getByRole("button", { name: "Options" }).click();
+  await expect(page.getByRole("menuitem", { name: "Export" })).toBeVisible();
+});
+
+test("searching from the bar shows the results from the top @mobile", async ({ browser }) => {
+  const { owner } = await household();
+  await manyContacts(owner);
+  const page = await signedIn(browser, owner);
+  await page.goto("/contacts");
+  await expect(page.getByText("A0 Keller")).toBeVisible();
+  await scrollTo(page, 1200);
+  const find = bar(page).getByRole("button", { name: /^Search/ });
+  await find.click();
+  await expect(bar(page).getByRole("searchbox")).toBeFocused();
+  // Esc puts the bar back as it was.
+  await page.keyboard.press("Escape");
+  await expect(find).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Z", { delay: 30 });
+  await expect(bar(page)).toHaveCount(0);
+  // The page's own field goes on with the same words.
+  const field = page.locator("main").getByRole("textbox", { name: /^Search/ });
+  await expect(field).toBeFocused();
+  await page.keyboard.type("25");
+  await expect(field).toHaveValue("Z25");
+  await expect(page.getByText("Z25 Keller")).toBeVisible();
+  await expect(page.getByText("A0 Keller")).toHaveCount(0);
+});
+
+test("the bar works with the keyboard and never covers what has focus", async ({ browser }) => {
+  const { owner } = await household();
+  await manyContacts(owner);
+  const page = await signedIn(browser, owner);
+  await page.goto("/contacts");
+  await expect(page.getByText("A0 Keller")).toBeVisible();
+  await scrollTo(page, 1600);
+  await expect(bar(page)).toBeVisible();
+
+  // Going back up the list with Shift+Tab, each item stops under the bar.
+  const last = page.locator("[data-arrow-nav] button").last();
+  await last.focus();
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press("Shift+Tab");
+    if ((await bar(page).count()) === 0) break;
+    const clear = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      const shown = document.querySelector("[data-testid=page-bar]");
+      if (!shown || shown.contains(el)) return true;
+      return el.getBoundingClientRect().top >= shown.getBoundingClientRect().bottom;
+    });
+    expect(clear).toBe(true);
+  }
+
+  await scrollTo(page, 1600);
+  await bar(page).getByRole("button", { name: "Back to top" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(bar(page).getByRole("button", { name: /^Search/ })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Contacts" })).toBeFocused();
+  await expect(bar(page)).toHaveCount(0);
+});
+
+test("the place in the bar opens the other sections @mobile", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await openLong(page, "/money/goals", "Money");
+  await scrollTo(page, 900);
+  await bar(page).getByRole("button", { name: "Goals", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Accounts" }).click();
+  await expect(page).toHaveURL(/\/money\/accounts$/);
+  await expect(page.getByRole("button", { name: "Add account" }).first()).toBeVisible();
+});
+
+test("a child's Chores has no New chore in the bar", async ({ browser }) => {
+  const { members } = await household([{ name: "Léo", child: true }]);
+  const page = await signedIn(browser, members[0] as Member);
+  await openLong(page, "/chores", "Chores");
+  await scrollTo(page, 900);
+  await expect(bar(page)).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "New chore" })).toHaveCount(0);
+});

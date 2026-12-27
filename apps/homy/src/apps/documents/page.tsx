@@ -49,12 +49,13 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { type DragEvent, useEffect, useId, useMemo, useState } from "react";
+import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { canPreview, FilePreview } from "@/components/file-preview";
-import { type ItemActions, ItemMenu, ItemMenuButton, PageMenu } from "@/components/item-menu";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import { PageHeader } from "@/components/page-bar";
 import {
   AwaitingMark,
   HiddenSpacesNote,
@@ -140,6 +141,7 @@ export function DocumentsPage() {
   useEffect(() => {
     if (linked && linked.id !== "settings") setOpenId(linked.id);
   }, [linked]);
+  const searchField = useRef<HTMLInputElement>(null);
   const [scanning, setScanning] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
   const [deleting, setDeleting] = useState<Document | null>(null);
@@ -252,59 +254,58 @@ export function DocumentsPage() {
 
   return (
     <div className="relative grid gap-(--gutter)" {...adding.dropProps}>
-      <header className="flex flex-wrap items-end justify-between gap-4 px-2 pt-4 pb-2 lg:pt-10">
-        <div>
-          <h1 className="text-4xl font-light tracking-tight">{t("nav.documents")}</h1>
-          {docs.data && (
+      <PageHeader
+        title={t("nav.documents")}
+        subtitle={
+          docs.data && (
             <p className="mt-1 text-sm text-muted-foreground tabular-nums">
               {t("docs.count", { count: docs.data.total })}
             </p>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <PageMenu
-            actions={[
-              {
-                label: t("docs.newFolder"),
-                icon: FolderPlus,
-                onSelect: () => setFolderDialog({ name: "", parentId: folderId }),
-              },
-              tags.length > 0 && {
-                label: t("docs.manageTags"),
-                icon: Tags,
-                onSelect: () => setManagingTags(true),
-              },
-              {
-                label: t("docs.settings"),
-                icon: Settings2,
-                separated: true,
-                onSelect: () => userSettings.open("documents"),
-              },
-            ]}
-          />
-          <Button variant="secondary" onClick={() => setScanning(true)}>
-            <ScanLine />
-            {t("docs.scan.open")}
-          </Button>
-          <Button onClick={adding.open}>
-            {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
-            {t("docs.upload")}
-          </Button>
-        </div>
-        <Scanner
-          open={scanning}
-          onClose={() => setScanning(false)}
-          folderId={folderId}
-          space={inside ?? defaultSpace}
-          onSaved={(doc) => setOpenId(doc.id)}
-        />
-      </header>
+          )
+        }
+        place={[currentFolder?.name ?? t("nav.documents"), tag && `#${tag}`]
+          .filter(Boolean)
+          .join(" · ")}
+        main={{
+          label: t("docs.upload"),
+          icon: Upload,
+          pending: upload.isPending,
+          onSelect: adding.open,
+        }}
+        extra={{ label: t("docs.scan.open"), icon: ScanLine, onSelect: () => setScanning(true) }}
+        actions={[
+          {
+            label: t("docs.newFolder"),
+            icon: FolderPlus,
+            onSelect: () => setFolderDialog({ name: "", parentId: folderId }),
+          },
+          tags.length > 0 && {
+            label: t("docs.manageTags"),
+            icon: Tags,
+            onSelect: () => setManagingTags(true),
+          },
+          {
+            label: t("docs.settings"),
+            icon: Settings2,
+            separated: true,
+            onSelect: () => userSettings.open("documents"),
+          },
+        ]}
+        search={{ value: q, onChange: setQ, label: t("docs.search"), field: searchField }}
+      />
+      <Scanner
+        open={scanning}
+        onClose={() => setScanning(false)}
+        folderId={folderId}
+        space={inside ?? defaultSpace}
+        onSaved={(doc) => setOpenId(doc.id)}
+      />
 
       <div className={cn("grid items-start gap-4", showTree && "lg:grid-cols-[17rem_1fr]")}>
         {showTree && (
           <nav
             aria-label={t("docs.folders")}
-            className="panel sticky top-(--gutter) hidden max-h-[calc(100dvh-2*var(--gutter))] overflow-y-auto p-3 lg:block"
+            className="panel sticky top-(--page-top) hidden max-h-[calc(100dvh-var(--page-top)-var(--gutter))] overflow-y-auto p-3 lg:block"
           >
             {tree()}
           </nav>
@@ -317,6 +318,7 @@ export function DocumentsPage() {
               <div className="relative min-w-56 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  ref={searchField}
                   type="search"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}

@@ -243,6 +243,21 @@
   }
 }
 
+/* The slim bar of a long page (components/page-bar.tsx) covers the top of the window: what gets
+   focus scrolls clear of it, and sticky side panels stop under it. */
+:root {
+  --page-top: var(--gutter);
+}
+:root[data-page-bar] {
+  --page-top: calc(max(0.5rem, env(safe-area-inset-top)) + 4.5rem);
+}
+/* A margin on the page's controls, not a padding on the page: the bar's own buttons would scroll it. */
+:root[data-page-bar]
+  main
+  :is(a, button, input, select, textarea, [tabindex]):not([data-page-bar-tools] *) {
+  scroll-margin-top: var(--page-top);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

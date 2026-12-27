@@ -67,11 +67,14 @@ export function GoalsPage() {
   const [open, setOpen] = useState<Goal | "new" | null>(null);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <MoneyHeader>
-        <Button className="rounded-full px-5" onClick={() => setOpen("new")}>
-          <Plus /> {t("planning.goals.new")}
-        </Button>
-      </MoneyHeader>
+      <MoneyHeader
+        main={{
+          label: t("planning.goals.new"),
+          shortLabel: t("money.addShort"),
+          icon: Plus,
+          onSelect: () => setOpen("new"),
+        }}
+      />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) xl:grid-cols-2">
         <GoalsCard onEdit={setOpen} />
         <NetWorthCard />

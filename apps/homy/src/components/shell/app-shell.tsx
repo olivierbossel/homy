@@ -1,5 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { Logo } from "@/components/logo";
+import { PageBarSlot } from "@/components/page-bar";
 import { AskBar } from "./ask-bar";
 import { JobsButton } from "./jobs-indicator";
 import { KeyboardShortcuts, MAIN_ID, SkipLink, useFocusOnNavigate } from "./keyboard";
@@ -21,6 +22,7 @@ export function AppShell() {
           </div>
         </header>
         <main id={MAIN_ID} tabIndex={-1} className="pb-32">
+          <PageBarSlot />
           <Outlet />
         </main>
       </div>

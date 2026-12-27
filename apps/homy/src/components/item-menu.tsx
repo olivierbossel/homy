@@ -46,7 +46,7 @@ export interface ItemAction {
 /** Actions with `false`, `null` or `undefined` left out, so callers can write `cond && {…}`. */
 export type ItemActions = (ItemAction | false | null | undefined)[];
 
-const shown = (actions: ItemActions) => actions.filter((a): a is ItemAction => !!a);
+export const shownActions = (actions: ItemActions) => actions.filter((a): a is ItemAction => !!a);
 
 /**
  * Wrap an item so right click (desktop) or a long press (touch screens) opens a menu of its
@@ -62,7 +62,7 @@ export function ItemMenu({
   children: ReactElement;
   disabled?: boolean;
 }) {
-  const list = shown(actions);
+  const list = shownActions(actions);
   // A long press ends with a click on the item: it mustn't also open it. Only that one click,
   // and only after a touch: a right click ends without one, and the next click (an action
   // picked from the menu, then a button of the item) is the member's.
@@ -108,7 +108,7 @@ function ContextItems({ actions }: { actions: ItemAction[] }) {
 
 function ContextEntry({ action: a }: { action: ItemAction }) {
   const Icon = a.icon;
-  const sub = a.items && shown(a.items);
+  const sub = a.items && shownActions(a.items);
   return (
     <>
       {a.separated && <ContextMenuSeparator />}
@@ -158,7 +158,7 @@ export function ItemMenuButton({
   className?: string;
   variant?: "ghost" | "outline";
 }) {
-  const list = shown(actions);
+  const list = shownActions(actions);
   if (list.length === 0) return null;
   return (
     <DropdownMenu>
@@ -184,25 +184,31 @@ export function ItemMenuButton({
  * main action in words; import, export, sync, settings and the like go here (DESIGN.md → Simple
  * first).
  */
-export function PageMenu({ actions }: { actions: ItemActions }) {
+export function PageMenu({
+  actions,
+  variant = "outline",
+}: {
+  actions: ItemActions;
+  variant?: "outline" | "ghost";
+}) {
   const { t } = useTranslation();
   return (
     <ItemMenuButton
       actions={actions}
       label={t("nav.options")}
-      variant="outline"
+      variant={variant}
       className="size-(--control)"
     />
   );
 }
 
-function DropdownItems({ actions }: { actions: ItemAction[] }) {
+export function DropdownItems({ actions }: { actions: ItemAction[] }) {
   return actions.map((a) => <DropdownEntry key={a.label} action={a} />);
 }
 
 function DropdownEntry({ action: a }: { action: ItemAction }) {
   const Icon = a.icon;
-  const sub = a.items && shown(a.items);
+  const sub = a.items && shownActions(a.items);
   return (
     <>
       {a.separated && <DropdownMenuSeparator />}

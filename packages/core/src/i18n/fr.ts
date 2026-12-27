@@ -3,6 +3,8 @@ import type { Messages } from "./en";
 export const fr: Messages = {
   app: { name: "Homy" },
   nav: {
+    backToTop: "Revenir en haut",
+    closeSearch: "Fermer la recherche",
     options: "Options",
     inboxShort: "Courrier",
     ask: "Demander",
@@ -2471,6 +2473,7 @@ export const fr: Messages = {
     loadMore: "Afficher plus",
   },
   money: {
+    addShort: "Ajouter",
     sections: "Parties de Finances",
     section: {
       overview: "Aperçu",
@@ -2811,6 +2814,7 @@ export const fr: Messages = {
     passwordLength: "Au moins 10 caractères",
   },
   calendar: {
+    newShort: "Ajouter",
     new: "Nouvel événement",
     today: "Aujourd’hui",
     prev: "Mois précédent",
@@ -3110,6 +3114,7 @@ export const fr: Messages = {
     },
   },
   contacts: {
+    newShort: "Ajouter",
     new: "Nouveau contact",
     search: "Rechercher nom, e-mail, téléphone…",
     favorites: "Favoris",
@@ -3484,6 +3489,7 @@ export const fr: Messages = {
     into: "Ils vont aussi dans « {{name}} ».",
   },
   photos: {
+    uploadShort: "Ajouter",
     searchPlaceholder: "Rechercher : un chien sur la plage, Lisbonne, un prénom…",
     search: "Rechercher des photos",
     searchPlaceholderSimple: "Rechercher : Lisbonne, un prénom, un fichier…",
@@ -3913,6 +3919,7 @@ export const fr: Messages = {
     art: "Art",
   },
   chores: {
+    newShort: "Ajouter",
     title: "Tâches",
     tabChores: "Tâches",
     tabPocket: "Argent de poche",
