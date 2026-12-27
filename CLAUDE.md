@@ -102,8 +102,11 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
   `openspec archive <id> -y`.
 - Every feature ships with end-to-end tests in `e2e/` (Playwright, real API + app, see
   `e2e/README.md`): cover the main flows a member goes through in the UI, including the
-  member/permission cases the feature adds. Run `pnpm e2e` before committing; server
-  integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
+  member/permission cases the feature adds. Before committing, run the tests
+  related to the change, not the whole suite: the spec files of the pages and flows it touches
+  (`pnpm --filter @homy/e2e exec playwright test tests/<file>.spec.ts`), and for the server the
+  tests of the area. Run all of `pnpm e2e` only when a change can break any page (dependencies, auth,
+  the shell, shared data hooks, migrations of shared tables). Server integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
   `main.rs`) and unit tests are still required.
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in
   `index.ts`) and checks that `pnpm dev:seed` still runs.
