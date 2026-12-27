@@ -12,6 +12,14 @@
       "source": "https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX",
       "tag_min": 0.3,
       "search_min": 0.34,
+      "tests": {
+        "scores": [
+          { "task": "tags", "right": 79, "of": 100 },
+          { "task": "animals_right", "right": 90, "of": 100 },
+          { "task": "animals_found", "right": 82, "of": 100 },
+          { "task": "not_documents", "right": 58, "of": 58 }
+        ]
+      },
       "files": [
         {
           "name": "model.onnx",
@@ -31,6 +39,14 @@
       "license_url": "https://github.com/openai/CLIP/blob/main/LICENSE",
       "commercial_use": true,
       "source": "https://huggingface.co/immich-app/ViT-B-32__openai",
+      "tests": {
+        "scores": [
+          { "task": "tags", "right": 81, "of": 100 },
+          { "task": "animals_right", "right": 96, "of": 100 },
+          { "task": "animals_found", "right": 91, "of": 100 },
+          { "task": "not_documents", "right": 25, "of": 58 }
+        ]
+      },
       "files": [
         {
           "name": "visual.onnx",
@@ -58,6 +74,12 @@
       "license_url": "https://github.com/deepinsight/insightface#license",
       "commercial_use": false,
       "source": "https://huggingface.co/immich-app/buffalo_s",
+      "tests": {
+        "scores": [
+          { "task": "same_person", "right": 507, "of": 600 },
+          { "task": "people_apart", "right": 600, "of": 600 }
+        ]
+      },
       "files": [
         {
           "name": "detection.onnx",
@@ -84,6 +106,12 @@
       "license_url": "https://github.com/deepinsight/insightface#license",
       "commercial_use": false,
       "source": "https://huggingface.co/immich-app/buffalo_l",
+      "tests": {
+        "scores": [
+          { "task": "same_person", "right": 565, "of": 600 },
+          { "task": "people_apart", "right": 600, "of": 600 }
+        ]
+      },
       "files": [
         {
           "name": "detection.onnx",
@@ -214,6 +242,15 @@
         "context": 32768,
         "quality": 1
       },
+      "tests": {
+        "scores": [
+          { "task": "reading", "right": 24, "of": 28 },
+          { "task": "sorting", "right": 24, "of": 24 },
+          { "task": "assistant", "right": 14, "of": 14 },
+          { "task": "translation", "right": 8, "of": 8 }
+        ],
+        "bill_seconds": [10, 10]
+      },
       "files": [
         {
           "name": "model.gguf",
@@ -243,6 +280,15 @@
         "active": 1800000000,
         "context": 32768,
         "quality": 4
+      },
+      "tests": {
+        "scores": [
+          { "task": "reading", "right": 27, "of": 28 },
+          { "task": "sorting", "right": 24, "of": 24 },
+          { "task": "assistant", "right": 14, "of": 14 },
+          { "task": "translation", "right": 8, "of": 8 }
+        ],
+        "bill_seconds": [12, 16]
       },
       "files": [
         {
@@ -274,6 +320,14 @@
         "context": 32768,
         "quality": 2
       },
+      "tests": {
+        "scores": [
+          { "task": "reading", "right": 26, "of": 28 },
+          { "task": "sorting", "right": 24, "of": 24 },
+          { "task": "assistant", "right": 11, "of": 14 }
+        ],
+        "bill_seconds": [34, 34]
+      },
       "files": [
         {
           "name": "model.gguf",
@@ -303,6 +357,14 @@
         "active": 2400000000,
         "context": 32768,
         "quality": 3
+      },
+      "tests": {
+        "scores": [
+          { "task": "reading", "right": 23, "of": 28 },
+          { "task": "sorting", "right": 24, "of": 24 },
+          { "task": "assistant", "right": 13, "of": 14 }
+        ],
+        "bill_seconds": [8, 8]
       },
       "files": [
         {

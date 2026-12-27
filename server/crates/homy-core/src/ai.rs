@@ -939,6 +939,8 @@ pub struct LocalChoice {
     pub bytes_done: u64,
     /// Language models: what it needs and how well it suits this server.
     pub language: Option<crate::models::LanguageModel>,
+    /// How it did in Homy's tests, when it was tested.
+    pub tests: Option<homy_models::ModelTests>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -1057,6 +1059,7 @@ pub async fn get(
                 status: m.status,
                 bytes_done: m.bytes_done,
                 language: m.language,
+                tests: m.tests,
             })
             .collect(),
         hardware: models.hardware.clone(),

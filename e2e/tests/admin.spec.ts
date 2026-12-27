@@ -143,7 +143,10 @@ test("the admin downloads a model, a household uses it, and deleting it goes bac
   await page.goto("/household/ai");
   const vision = aiUse(page, "Visual analysis").model;
   await vision.click();
-  await page.getByRole("option", { name: "Tiny CLIP · on this server" }).click();
+  const picker = page.getByRole("dialog", { name: "Model · Visual analysis" });
+  const clip = picker.getByRole("radio", { name: "Tiny CLIP" });
+  await clip.click();
+  await picker.getByRole("button", { name: "Use it", exact: true }).click();
   await expect(vision).toContainText("Tiny CLIP · on this server");
   // It can't find faces.
   await expect(aiUse(page, "Faces").row).not.toContainText("Tiny CLIP");
@@ -163,11 +166,16 @@ test("the admin downloads a model, a household uses it, and deleting it goes bac
   // Picking a model that isn't on the server downloads it, here with the keyboard.
   await vision.focus();
   await page.keyboard.press("Enter");
-  const option = page.getByRole("option", { name: /^Tiny CLIP · .* to download$/ });
-  await expect(option).toBeVisible();
-  for (let i = 0; i < 5 && !(await option.evaluate((el) => el === document.activeElement)); i++)
-    await page.keyboard.press("ArrowDown");
+  await expect(clip).toContainText("download");
+  // The model in use has the focus of the list; the arrows go to the others.
+  await picker.getByRole("radio", { name: "Tiny tags" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(clip).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(clip).toBeChecked();
+  await picker.getByRole("button", { name: /^Download .* and use it$/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
   await expect(vision).toContainText("Tiny CLIP · on this server");
   await api("DELETE", "/api/instance/models/tiny-clip", adminToken);
 });

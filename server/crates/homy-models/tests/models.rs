@@ -184,6 +184,99 @@ async fn real_models_understand_photos() {
     assert!(same > other + 0.1, "same {same}, other {other}");
 }
 
+/// How well each face model tells people apart, with the rule Homy groups photos by: the numbers of
+/// `tests` in the catalog. Needs `HOMY_TEST_LFW`, a folder with `pairs.txt` and the photos of "Labeled
+/// Faces in the Wild" (`lfw/<name>/<name>_0001.jpg`). The models are downloaded beside them.
+/// `cargo test --release -p homy-models --test models -- --ignored --nocapture face_models_compared`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn face_models_compared() {
+    // `FACE_MIN_SCORE`, `FACE_MIN_PX` and `SAME_PERSON` of homy-core.
+    const MIN_SCORE: f32 = 0.6;
+    const MIN_PX: f32 = 20.0;
+    const SAME: f32 = 0.5;
+    let dir = PathBuf::from(std::env::var("HOMY_TEST_LFW").expect("set HOMY_TEST_LFW"));
+    let photo = |name: &str, n: &str| {
+        let n: u32 = n.parse().unwrap();
+        dir.join("lfw")
+            .join(name)
+            .join(format!("{name}_{n:04}.jpg"))
+    };
+    let pairs: Vec<(PathBuf, PathBuf, bool)> = std::fs::read_to_string(dir.join("pairs.txt"))
+        .unwrap()
+        .lines()
+        .filter_map(|l| match l.split('\t').collect::<Vec<_>>()[..] {
+            [a, i, j] => Some((photo(a, i), photo(a, j), true)),
+            [a, i, b, j] => Some((photo(a, i), photo(b, j), false)),
+            _ => None,
+        })
+        // One in five, 600 of each kind: enough to tell within about two points.
+        .step_by(5)
+        .collect();
+    let mut photos: Vec<PathBuf> = pairs
+        .iter()
+        .flat_map(|(a, b, _)| [a.clone(), b.clone()])
+        .collect();
+    photos.sort();
+    photos.dedup();
+
+    let data = std::sync::Arc::new((pairs, photos));
+    let compare = |id: &'static str| {
+        let (data, dir) = (data.clone(), dir.join("models"));
+        tokio::spawn(async move {
+            let (pairs, photos) = &*data;
+            let c = Catalog::builtin();
+            let store = Store::new(dir);
+            let spec = c.get(id).unwrap();
+            download(&reqwest::Client::new(), &store, spec, |_| {})
+                .await
+                .unwrap();
+            let rt = Runtime::new(store, 1, 4);
+            let mut seen = std::collections::HashMap::new();
+            for path in photos {
+                let img = image::open(path).unwrap();
+                let found = rt.faces(spec, &img, MIN_SCORE).await.unwrap();
+                // The person the photo is named after is the one in the middle.
+                let middle = (img.width() as f32 / 2.0, img.height() as f32 / 2.0);
+                let off = |b: &[f32; 4]| {
+                    ((b[0] + b[2]) / 2.0 - middle.0).hypot((b[1] + b[3]) / 2.0 - middle.1)
+                };
+                let face = found
+                    .into_iter()
+                    .filter(|f| {
+                        let b = f.detection.bbox;
+                        b[2] - b[0] >= MIN_PX && b[3] - b[1] >= MIN_PX
+                    })
+                    .min_by(|a, b| off(&a.detection.bbox).total_cmp(&off(&b.detection.bbox)));
+                if let Some(f) = face {
+                    seen.insert(path.clone(), f.embedding);
+                }
+            }
+            // [same person recognised, of, different people kept apart, of]
+            let mut n = [0; 4];
+            for (a, b, same) in pairs {
+                let close = matches!((seen.get(a), seen.get(b)), (Some(a), Some(b))
+                    if 1.0 - homy_models::vision::dot(a, b) < SAME);
+                let i = if *same { 0 } else { 2 };
+                n[i] += usize::from(close == *same);
+                n[i + 1] += 1;
+            }
+            eprintln!(
+                "{id}: faces {}/{}, same {}/{}, apart {}/{}",
+                seen.len(),
+                photos.len(),
+                n[0],
+                n[1],
+                n[2],
+                n[3],
+            );
+        })
+    };
+    let (small, large) = (compare("faces-buffalo-s"), compare("faces-buffalo-l"));
+    small.await.unwrap();
+    large.await.unwrap();
+}
+
 /// The fake face models of the end-to-end tests go through the real pipeline: one face per
 /// photo, and the same person for photos of the same colour.
 #[tokio::test]

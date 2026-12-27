@@ -9,6 +9,8 @@ export type AiSource = Schemas["Source"];
 export type AiSettings = Schemas["AiSettings"];
 export type AiProviderInput = Schemas["AiProviderInput"];
 export type LocalModel = Schemas["LocalModel"];
+export type ModelScore = Schemas["ModelScore"];
+export type ModelTask = Schemas["ModelTask"];
 
 /** The AI settings by what they are about, in the order Settings shows them. */
 export const AI_CATEGORIES: { id: "photos" | "documents" | "assistant"; uses: AiCapability[] }[] = [
@@ -406,4 +408,111 @@ export function suggestsProvider(
     isLocalProvider(p) &&
     ["document_reading", "sorting", "translation", "chat"].includes(state.capability)
   );
+}
+
+export type ModelRating = "excellent" | "good" | "fair" | "weak";
+
+/** A score in words. The steps are wide: the tests are small, and a point or two means nothing. */
+export function modelRating({ right, of }: Pick<ModelScore, "right" | "of">): ModelRating {
+  const share = right / of;
+  if (share >= 0.9) return "excellent";
+  if (share >= 0.75) return "good";
+  return share >= 0.6 ? "fair" : "weak";
+}
+
+/** What Homy's tests measured for each use. The others were never scored. */
+const TASKS: Partial<Record<AiCapability, ModelTask[]>> = {
+  photo_vision: ["tags", "animals_right", "animals_found", "not_documents"],
+  faces: ["same_person", "people_apart"],
+  document_reading: ["reading"],
+  sorting: ["sorting"],
+  translation: ["translation"],
+  chat: ["assistant"],
+};
+
+/** A model's scores, those for `capability` first, and whether it has any for it. */
+export function scoresFor(
+  model: Pick<LocalModel, "tests">,
+  capability?: AiCapability,
+): { scores: ModelScore[]; scored: boolean } {
+  const wanted = (capability && TASKS[capability]) ?? [];
+  const all = model.tests?.scores ?? [];
+  const first = all.filter((s) => wanted.includes(s.task));
+  return {
+    scores: [...first, ...all.filter((s) => !wanted.includes(s.task))],
+    scored: first.length > 0,
+  };
+}
+
+export type ModelGroupId = "photos" | "faces" | "ocr" | "embeddings" | "voice" | "language";
+export type ModelGroup<M> = {
+  id: ModelGroupId;
+  models: M[];
+  /** `ready`: a model is here. `missing`: Homy's default isn't. `optional`: nothing here, and
+   * nothing comes unless someone asks. */
+  state: "ready" | "downloading" | "missing" | "optional";
+};
+
+const GROUPS: [ModelGroupId, Schemas["ModelCapability"][]][] = [
+  ["photos", ["image_search", "tags", "documents"]],
+  ["faces", ["faces"]],
+  ["ocr", ["ocr"]],
+  ["embeddings", ["embeddings"]],
+  ["voice", ["voice"]],
+  ["language", ["language"]],
+];
+
+/** The models by what they are for, each in one group. In a group, what suits best comes first. */
+export function modelGroups<
+  M extends Pick<LocalModel, "capabilities" | "default_for" | "status" | "language">,
+>(models: M[]): ModelGroup<M>[] {
+  const rank = (m: M) =>
+    m.default_for.length || m.language?.fit === "recommended"
+      ? 0
+      : m.language?.fit === "too_big"
+        ? 2
+        : 1;
+  const home = (m: M) => GROUPS.find(([, caps]) => caps.some((c) => m.capabilities.includes(c)));
+  return GROUPS.flatMap(([id]) => {
+    const inIt = models.filter((m) => home(m)?.[0] === id).sort((a, b) => rank(a) - rank(b));
+    if (!inIt.length) return [];
+    const some = (status: LocalModel["status"]) => inIt.some((m) => m.status === status);
+    const state = some("ready")
+      ? "ready"
+      : some("downloading")
+        ? "downloading"
+        : inIt.some((m) => m.default_for.length)
+          ? "missing"
+          : "optional";
+    return [{ id, models: inIt, state }];
+  });
+}
+
+/** What to tell about language models on this server. */
+export type ServerAdvice<M> =
+  | { kind: "unsupported"; why: string }
+  /** `needs`: the memory a server takes for the lightest one. */
+  | { kind: "too_small"; needs: number }
+  | { kind: "download" | "downloading"; model: M }
+  /** `better`: the one recommended here, when another is on the server. */
+  | { kind: "ready"; model: M; better: M | null };
+
+/** The language model to get, or why there is none. `null`: the catalog has none. */
+export function serverAdvice<M extends Pick<LocalModel, "status" | "language">>(
+  models: M[],
+  hardware: Pick<Schemas["Hardware"], "unsupported">,
+): ServerAdvice<M> | null {
+  const language = models.filter((m) => m.language);
+  if (!language.length) return null;
+  if (hardware.unsupported) return { kind: "unsupported", why: hardware.unsupported };
+  const best = language.find((m) => m.language?.fit === "recommended");
+  if (!best)
+    return {
+      kind: "too_small",
+      needs: Math.min(...language.map((m) => m.language?.needs ?? Number.POSITIVE_INFINITY)),
+    };
+  if (best.status === "ready") return { kind: "ready", model: best, better: null };
+  if (best.status === "downloading") return { kind: "downloading", model: best };
+  const here = language.find((m) => m.status === "ready");
+  return here ? { kind: "ready", model: here, better: best } : { kind: "download", model: best };
 }

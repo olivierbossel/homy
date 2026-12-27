@@ -440,6 +440,7 @@ mod tests {
         }
         let spec = ModelSpec {
             llm: None,
+            tests: None,
             id: "ocr".into(),
             name: "OCR".into(),
             description: String::new(),

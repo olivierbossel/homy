@@ -5,10 +5,14 @@ import {
   aiChoices,
   isLocalProvider,
   lighterModel,
+  modelGroups,
+  modelRating,
   modelsRefresh,
   modelUsable,
   providerChoice,
   readingSeconds,
+  scoresFor,
+  serverAdvice,
   suggestsProvider,
 } from "./ai";
 
@@ -259,5 +263,89 @@ describe("a provider just added", () => {
     expect(suggestsProvider(home, state({}))).toBe(false);
     // The model on this server already searches documents.
     expect(suggestsProvider(home, state({ capability: "embeddings" }))).toBe(false);
+  });
+});
+
+describe("modelRating", () => {
+  it("has wide steps", () => {
+    const rate = (right: number) => modelRating({ right, of: 100 });
+    expect([100, 90, 89, 75, 74, 60, 59, 0].map(rate)).toEqual([
+      "excellent",
+      "excellent",
+      "good",
+      "good",
+      "fair",
+      "fair",
+      "weak",
+      "weak",
+    ]);
+  });
+});
+
+describe("scoresFor", () => {
+  const tests = {
+    scores: [
+      { task: "reading" as const, right: 1, of: 2 },
+      { task: "assistant" as const, right: 1, of: 2 },
+    ],
+  };
+  it("puts the use first and tells when it has no score", () => {
+    expect(scoresFor({ tests }, "chat").scores.map((s) => s.task)).toEqual([
+      "assistant",
+      "reading",
+    ]);
+    expect(scoresFor({ tests }, "chat").scored).toBe(true);
+    expect(scoresFor({ tests }, "photo_captions").scored).toBe(false);
+    expect(scoresFor({}, "chat")).toEqual({ scores: [], scored: false });
+  });
+});
+
+describe("modelGroups", () => {
+  it("groups by use, what suits best first, with what is left to do", () => {
+    const groups = modelGroups([
+      { ...model("clip"), status: "available" },
+      { ...model("tiny"), status: "available", default_for: ["image_search"] },
+      language("huge", { fit: "too_big" }),
+      language("ok"),
+      language("best", { fit: "recommended" }),
+      { ...model("ears"), capabilities: ["voice"], default_for: ["voice"] },
+      { ...model("text"), capabilities: ["embeddings"], status: "downloading" },
+    ]);
+    expect(groups.map((g) => [g.id, g.state, g.models.map((m) => m.id)])).toEqual([
+      ["photos", "missing", ["tiny", "clip"]],
+      ["embeddings", "downloading", ["text"]],
+      ["voice", "ready", ["ears"]],
+      ["language", "optional", ["best", "ok", "huge"]],
+    ]);
+  });
+});
+
+describe("serverAdvice", () => {
+  const best = (status?: Schemas["LocalChoice"]["status"]) =>
+    language("best", { fit: "recommended" }, status);
+  it("names the model to get, or the one that is here", () => {
+    expect(serverAdvice([model("clip")], {})).toBeNull();
+    expect(serverAdvice([language("ok"), best()], {})).toMatchObject({
+      kind: "download",
+      model: { id: "best" },
+    });
+    expect(serverAdvice([best("downloading")], {})?.kind).toBe("downloading");
+    expect(serverAdvice([best("ready")], {})).toMatchObject({ kind: "ready", better: null });
+    expect(serverAdvice([language("ok", {}, "ready"), best()], {})).toMatchObject({
+      kind: "ready",
+      model: { id: "ok" },
+      better: { id: "best" },
+    });
+  });
+  it("says why there is none", () => {
+    const big = (id: string, needs: number) => language(id, { fit: "too_big", needs });
+    expect(serverAdvice([big("a", 20), big("b", 10)], {})).toEqual({
+      kind: "too_small",
+      needs: 10,
+    });
+    expect(serverAdvice([best()], { unsupported: "old system" })).toEqual({
+      kind: "unsupported",
+      why: "old system",
+    });
   });
 });

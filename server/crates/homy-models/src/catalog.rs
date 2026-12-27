@@ -44,6 +44,51 @@ pub struct LlmSpec {
     pub quality: u8,
 }
 
+/// What Homy's own tests of a model measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelTask {
+    /// Facts found on bills and letters.
+    Reading,
+    /// Bank lines put in the right category.
+    Sorting,
+    /// Requests the assistant carried out.
+    Assistant,
+    /// Texts translated without anything missing.
+    Translation,
+    /// Tags that are right.
+    Tags,
+    /// Animals named that are the right ones.
+    AnimalsRight,
+    /// Animals in photos that were found.
+    AnimalsFound,
+    /// Ordinary pictures not taken for documents.
+    NotDocuments,
+    /// Pairs of photos of one person, recognised as such.
+    SamePerson,
+    /// Pairs of photos of two people, kept apart.
+    PeopleApart,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ModelScore {
+    pub task: ModelTask,
+    pub right: u32,
+    /// How many were tried; 100 for a result known as a percentage.
+    pub of: u32,
+}
+
+/// How a model did in Homy's tests (see `docs/self-hosting.md`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct ModelTests {
+    #[serde(default)]
+    pub scores: Vec<ModelScore>,
+    /// Language models: the least and the most seconds to read a bill on the test machine, an
+    /// Apple M3 Pro with 36 GB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bill_seconds: Option<[u32; 2]>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ModelFile {
     /// File name in the model's folder.
@@ -88,6 +133,9 @@ pub struct ModelSpec {
     /// Language models only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub llm: Option<LlmSpec>,
+    /// What Homy's tests found, for models that were tested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<ModelTests>,
     pub files: Vec<ModelFile>,
 }
 
@@ -195,6 +243,14 @@ impl Catalog {
             {
                 return bad("a language model needs `llm` and a file model.gguf");
             }
+            if let Some(t) = &m.tests {
+                if t.scores.iter().any(|s| s.of == 0 || s.right > s.of) {
+                    return bad("a score is at most what was tried");
+                }
+                if t.bill_seconds.is_some_and(|[min, max]| min > max) {
+                    return bad("`bill_seconds` is the least, then the most");
+                }
+            }
             for f in &m.files {
                 f.validate().or_else(bad)?;
             }
@@ -259,6 +315,32 @@ mod tests {
     }
 
     #[test]
+    fn models_to_choose_between_have_scores() {
+        let c = Catalog::builtin();
+        for m in &c.models {
+            let alone = !c
+                .models
+                .iter()
+                .any(|o| o.id != m.id && m.capabilities.iter().any(|x| o.can(*x)));
+            let scores = m.tests.as_ref().map_or(0, |t| t.scores.len());
+            assert!(alone || scores > 0, "{} has no scores", m.id);
+            assert_eq!(
+                m.llm.is_some(),
+                m.tests.as_ref().is_some_and(|t| t.bill_seconds.is_some())
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_impossible_scores() {
+        let mut c = Catalog::builtin();
+        let m = c.models.iter_mut().find(|m| m.tests.is_some()).unwrap();
+        let t = m.tests.as_mut().unwrap();
+        t.scores[0].right = t.scores[0].of + 1;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
     fn rejects_unsafe_names_and_missing_checksums() {
         let file = |name: &str, sha: &str| ModelFile {
             name: name.into(),
@@ -278,6 +360,7 @@ mod tests {
             query_prefix: String::new(),
             passage_prefix: String::new(),
             llm: None,
+            tests: None,
             license: "MIT".into(),
             license_url: String::new(),
             commercial_use: true,

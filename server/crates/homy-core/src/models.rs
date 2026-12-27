@@ -128,6 +128,8 @@ pub struct LocalModel {
     pub households: i64,
     /// Language models: what it needs and how well it suits this server.
     pub language: Option<LanguageModel>,
+    /// How it did in Homy's tests, when it was tested.
+    pub tests: Option<homy_models::ModelTests>,
 }
 
 /// What an owner needs to know to choose a language model.
@@ -149,6 +151,8 @@ pub struct ModelsOverview {
     pub models: Vec<LocalModel>,
     /// Space all models take.
     pub disk_bytes: u64,
+    /// Free space where models are kept, when known.
+    pub disk_free: Option<u64>,
     /// What this server has to run language models with.
     pub hardware: Hardware,
 }
@@ -244,6 +248,7 @@ fn to_view(m: &Models, spec: &ModelSpec, row: Option<&Row>, households: i64) -> 
                 pictures: spec.file(homy_models::llm::PICTURES).is_some(),
                 read_ms: row.and_then(|r| r.read_ms),
             }),
+        tests: spec.tests.clone(),
     }
 }
 
@@ -255,6 +260,7 @@ pub async fn list(db: &PgPool, m: &Models) -> Result<ModelsOverview> {
     }
     Ok(ModelsOverview {
         disk_bytes: models.iter().map(|m| m.disk_bytes).sum(),
+        disk_free: homy_models::hardware::free_space(m.store.root()),
         models,
         hardware: m.hardware.clone(),
     })

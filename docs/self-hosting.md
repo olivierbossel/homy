@@ -166,6 +166,21 @@ household owner or an admin chooses where each is done: without AI, on this serv
   CC BY 4.0, see `server/crates/homy-core/data/README.md`). No position is sent anywhere.
 - **No AI at all**: choose "Without AI" or "Off" everywhere. You then fill in scanned items yourself.
 
+### Which models?
+
+**Installation → Models** starts with what the server has and the one language model worth downloading for
+it, then lists every model by what it is for. The small ones Homy uses by default come by themselves. You only
+need more in two cases:
+
+- **A language model**, for the assistant, reading bills, sorting transactions, translation and photo
+  descriptions without an online service. Take the one marked *Recommended for this server*: Gemma 4 E4B
+  from about 16 GB of memory, Qwen3.5 4B from about 12 GB. The larger ones did no better on Homy's tasks.
+- **InsightFace buffalo_l**, if you sort many photos by person. Of 600 pairs of photos of one person it
+  recognised 565, and the default 507. Neither took two people for one in 600 other pairs.
+
+CLIP ViT-B/32 names animals a little better than the default, but took 33 of 58 ordinary pictures for
+documents. **Compare** shows all results, how they were measured, and what they don't tell.
+
 ### Language models on this server
 
 The assistant, reading bills and documents, sorting transactions, translation and photo descriptions

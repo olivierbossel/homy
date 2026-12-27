@@ -47,6 +47,12 @@
       "license_url": "https://example.com/license",
       "commercial_use": false,
       "source": "https://example.com/tiny-faces",
+      "tests": {
+        "scores": [
+          { "task": "same_person", "right": 80, "of": 100 },
+          { "task": "people_apart", "right": 99, "of": 100 }
+        ]
+      },
       "files": [
         {
           "name": "model.onnx",
@@ -65,6 +71,12 @@
       "license_url": "https://opensource.org/license/mit",
       "commercial_use": true,
       "source": "https://example.com/test-faces",
+      "tests": {
+        "scores": [
+          { "task": "same_person", "right": 95, "of": 100 },
+          { "task": "people_apart", "right": 99, "of": 100 }
+        ]
+      },
       "files": [
         {
           "name": "detection.onnx",
@@ -160,6 +172,14 @@
         "context": 4096,
         "quality": 1
       },
+      "tests": {
+        "scores": [
+          { "task": "reading", "right": 18, "of": 28 },
+          { "task": "sorting", "right": 20, "of": 24 },
+          { "task": "assistant", "right": 13, "of": 14 }
+        ],
+        "bill_seconds": [5, 5]
+      },
       "files": [
         {
           "name": "model.gguf",
@@ -183,6 +203,15 @@
         "active": 1000,
         "context": 4096,
         "quality": 2
+      },
+      "tests": {
+        "scores": [
+          { "task": "reading", "right": 27, "of": 28 },
+          { "task": "sorting", "right": 24, "of": 24 },
+          { "task": "assistant", "right": 14, "of": 14 },
+          { "task": "translation", "right": 8, "of": 8 }
+        ],
+        "bill_seconds": [12, 16]
       },
       "files": [
         {

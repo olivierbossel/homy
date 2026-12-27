@@ -37,6 +37,7 @@ import { ChevronDown, Loader2, Pencil, PlugZap, Plus, ShieldCheck, Trash2, X } f
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { HardwareNote } from "@/components/model-guide";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -96,6 +97,12 @@ export function AiSettingsPanel() {
   const newProvider = data.providers.find((p) => p.id === added?.id);
   return (
     <div className="grid gap-4">
+      <LanguageAdvice
+        data={data}
+        canEdit={canEdit}
+        isAdmin={!!me?.is_admin}
+        onAddProvider={(wantedFor) => setAdding({ kind: "ollama", wantedFor })}
+      />
       <Section title={t("ai.uses")} hint={t("ai.usesHint")}>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
           {AI_CATEGORIES.map((category) => (
@@ -139,6 +146,68 @@ export function AiSettingsPanel() {
         />
       )}
     </div>
+  );
+}
+
+/** The language model that suits this server, while something it does goes without one. */
+function LanguageAdvice({
+  data,
+  canEdit,
+  isAdmin,
+  onAddProvider,
+}: {
+  data: AiSettings;
+  canEdit: boolean;
+  isAdmin: boolean;
+  onAddProvider: (wantedFor: AiCapability) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [picking, setPicking] = useState<AiCapability | null>(null);
+  const best = data.local_models.find((m) => m.language?.fit === "recommended");
+  const without = LANGUAGE_USES.filter((c) =>
+    data.capabilities.some(
+      (s) => s.capability === c && (s.source === "simple" || s.source === "off"),
+    ),
+  );
+  const [first] = without;
+  if (!canEdit || !first || !best) return null;
+  return (
+    <Section title={t("models.advice.household", { name: best.name })}>
+      <div className="grid gap-4">
+        <HardwareNote hardware={data.hardware}>
+          <p className="max-w-prose text-muted-foreground">
+            {t("models.advice.householdWhy", {
+              uses: new Intl.ListFormat(i18n.language).format(
+                without.map((c) => t(`ai.capabilities.${c}`)),
+              ),
+            })}
+          </p>
+          {!isAdmin && best.status !== "ready" && (
+            <p className="text-muted-foreground">{t("models.advice.householdMember")}</p>
+          )}
+        </HardwareNote>
+        <Button
+          type="button"
+          variant="outline"
+          className="justify-self-start rounded-full"
+          onClick={() => setPicking(first)}
+        >
+          {t("models.advice.choose")}
+        </Button>
+      </div>
+      {picking && (
+        <ModelPicker
+          capability={picking}
+          data={data}
+          isAdmin={isAdmin}
+          onAddProvider={() => {
+            setPicking(null);
+            onAddProvider(picking);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
+    </Section>
   );
 }
 
@@ -320,6 +389,8 @@ function CapabilityRow({
   // A model that isn't here yet downloads when the installation admin picks it.
   const usable = (o: AiOption) => modelUsable(o, current, isAdmin);
   const byLanguage = LANGUAGE_USES.includes(capability);
+  // Models to choose between are worth a look at what sets them apart.
+  const compares = byLanguage || local.filter((o) => o.model).length > 1;
   const options = place === "local" ? local : place === "online" ? online : [];
   const option = options.find((o) => o.key === current);
   const model = option?.model;
@@ -405,7 +476,7 @@ function CapabilityRow({
       </ToggleGroup>
       {option && (
         <div className="flex max-w-md items-center gap-2">
-          {place === "local" && byLanguage ? (
+          {place === "local" && compares ? (
             <Button
               type="button"
               variant="outline"

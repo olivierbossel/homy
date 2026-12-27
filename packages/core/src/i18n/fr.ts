@@ -638,6 +638,7 @@ export const fr: Messages = {
     noLocalModelMember: "L'administrateur de l'installation peut en télécharger un.",
     language: {
       title: "Modèle · {{use}}",
+      hintOther: "Il se télécharge une fois et ne tourne que sur ce serveur.",
       hint: "Il se télécharge une fois, ne tourne que sur ce serveur, et libère la mémoire quand rien n’en a besoin.",
       gb: "{{n}} Go",
       unknownCpu: "Ce serveur",
@@ -679,16 +680,6 @@ export const fr: Messages = {
       lighter: "Si c’est trop lent, {{name}} est plus léger.",
       cancel: "Annuler le téléchargement",
       cancelled: "Téléchargement annulé",
-      about: {
-        "qwen3-5-4b":
-          "Le choix léger : lit les factures, trie les transactions et répond bien, avec le moins de mémoire.",
-        "gemma-4-e4b":
-          "Le meilleur aux tests de Homy pour les factures, le tri et l’assistant, et rapide même sans carte graphique.",
-        "gemma-4-12b":
-          "En sait plus sur le monde, mais ne fait pas mieux que Gemma 4 E4B aux tâches de Homy, et il est plus lent.",
-        "qwen3-6-35b-a3b":
-          "Le plus grand, et rapide pour sa taille. Pas mieux que Gemma 4 E4B aux tâches de Homy, pour bien plus de mémoire.",
-      },
     },
     useFor: {
       title: "Utiliser {{name}} pour…",
@@ -728,6 +719,116 @@ export const fr: Messages = {
     usedBy_other: "Utilisé par {{count}} foyers",
     license: "Licence : {{license}}",
     nonCommercial: "Usage non commercial uniquement",
+    advice: {
+      get: "Télécharger {{name}} · {{size}}",
+      title: "Ce serveur",
+      disk: "{{size}} libres sur le disque",
+      download: "{{name}} convient à ce serveur",
+      downloadWhy: "C'est le meilleur aux tests de Homy parmi les modèles qui tournent bien ici.",
+      optional:
+        "Il ne sert qu'à utiliser l'assistant, ou à lire les factures, classer les transactions, traduire et décrire les photos, sans service en ligne. Rien d'autre n'en a besoin.",
+      downloading: "{{name}} arrive",
+      ready: "{{name}} est là",
+      readyWhy: "Rien d'autre à télécharger. Les foyers l'activent dans Réglages du foyer → IA.",
+      better: "{{name}} a fait mieux aux tests de Homy et tourne bien ici.",
+      tooSmall: "Aucun modèle de langage ne tient sur ce serveur",
+      tooSmallWhy:
+        "Le plus léger demande un serveur avec {{size}} de mémoire. Pour l'assistant, la lecture des factures et le reste, les foyers peuvent utiliser un service en ligne, ou un fournisseur chez eux. Le reste de Homy s'en passe.",
+      unsupported: "Les modèles de langage ne peuvent pas tourner sur ce serveur",
+      unsupportedWhy:
+        "{{why}}. Pour l'assistant, la lecture des factures et le reste, les foyers peuvent utiliser un service en ligne, ou un fournisseur chez eux.",
+      household: "{{name}} convient à ce serveur",
+      householdWhy:
+        "Il peut s'en charger sans rien envoyer hors de chez vous : {{uses}}. C'est le meilleur aux tests de Homy parmi les modèles qui tournent bien ici.",
+      householdMember: "L'administrateur de l'installation doit d'abord le télécharger.",
+      choose: "Choisir un modèle",
+    },
+    groups: {
+      photos: "Photos",
+      faces: "Visages",
+      ocr: "Texte des scans",
+      embeddings: "Recherche de documents",
+      voice: "Voix",
+      language: "Modèles de langage",
+    },
+    groupHints: {
+      photos: "Chercher par ce que montre une photo, étiqueter, et repérer les documents.",
+      faces: "Regrouper les photos par personne.",
+      ocr: "Rendre cherchables les scans et les photos de papiers.",
+      embeddings: "Trouver les documents par le sens, pas seulement par les mots.",
+      voice: "Écrire ce que les membres disent à l'assistant.",
+      language:
+        "L'assistant, la lecture des factures, le classement des transactions, la traduction et les descriptions de photos. Un seul suffit pour tout.",
+    },
+    states: {
+      ready: "Prêt, rien à faire",
+      downloading: "En téléchargement",
+      missing: "Le modèle par défaut de Homy n'est pas là",
+      optional: "Facultatif",
+    },
+    byDefault: "Par défaut dans Homy",
+    about: {
+      "tinyclip-vit-8m-16":
+        "Le bon choix pour presque tout le monde : petit, rapide, et il prend rarement une photo pour un document.",
+      "clip-vit-b-32":
+        "Utile seulement pour mieux nommer les animaux. Il est 25 fois plus gros, et prend souvent des photos ordinaires pour des documents.",
+      "faces-buffalo-s":
+        "Petit, rapide, et suffisant pour la plupart des albums. Devant deux photos d'une même personne, il manque le lien environ 15 fois sur 100, et vous pouvez fusionner les personnes vous-même.",
+      "faces-buffalo-l":
+        "Utile si vous triez beaucoup de photos par personne : il manque presque trois fois moins de liens. Un téléchargement plus gros et une analyse plus lente.",
+      "paddleocr-latin":
+        "Le seul pour cette tâche. Français, allemand, italien, anglais et autres langues en écriture latine.",
+      "multilingual-e5-small":
+        "Le seul pour cette tâche. Une recherche en français trouve aussi un document en allemand.",
+      "whisper-small": "Le seul pour cette tâche. Il trouve la langue tout seul, parmi environ 99.",
+      "qwen3-5-4b":
+        "Le choix léger : lit les factures, trie les transactions et répond bien, avec le moins de mémoire.",
+      "gemma-4-e4b":
+        "Le meilleur aux tests de Homy pour les factures, le tri et l’assistant, et rapide même sans carte graphique.",
+      "gemma-4-12b":
+        "En sait plus sur le monde, mais ne fait pas mieux que Gemma 4 E4B aux tâches de Homy, et il est plus lent.",
+      "qwen3-6-35b-a3b":
+        "Le plus grand, et rapide pour sa taille. Pas mieux que Gemma 4 E4B aux tâches de Homy, pour bien plus de mémoire.",
+    },
+    rating: {
+      excellent: "Excellent",
+      good: "Bon",
+      fair: "Moyen",
+      weak: "Faible",
+    },
+    tasks: {
+      reading: "Lecture des factures",
+      sorting: "Classement",
+      assistant: "Assistant",
+      translation: "Traduction",
+      tags: "Étiquettes justes",
+      animals_right: "Nommer les animaux",
+      animals_found: "Trouver les animaux",
+      not_documents: "Ne pas prendre une photo pour un document",
+      same_person: "Reconnaître une personne",
+      people_apart: "Distinguer les personnes",
+    },
+    unscored: "Homy n'a pas évalué cet usage.",
+    compare: {
+      open: "Comparer",
+      openFor: "Comparer : {{group}}",
+      title: "Comparer · {{group}}",
+      hint: "Ce qu'ont montré les tests de Homy, et ce que demande chaque modèle.",
+      score: "{{right}} sur {{of}}",
+      none: "Pas testé",
+      bill: "Temps pour lire une facture",
+      billHere: "{{value}} ici",
+      billTest: "{{value}} sur la machine de test",
+      size: "Téléchargement",
+      memory: "Mémoire quand il travaille",
+      fit: "Sur ce serveur",
+      noteLanguage:
+        "Testés en décembre 2026 sur un Apple M3 Pro avec 36 Go de mémoire : 14 documents en français et en allemand, 24 lignes bancaires, 14 demandes à l'assistant et 8 textes à traduire. Ce sont de petits tests : un ou deux points d'écart ne veulent pas dire grand-chose. Les cartes graphiques sous Linux n'ont pas été testées. Une fois un modèle ici, Homy mesure sa vitesse sur ce serveur.",
+      notePhotos:
+        "Testés en décembre 2026 sur 477 photos étiquetées et 58 images ordinaires. Quelques points d'écart ne veulent pas dire grand-chose.",
+      noteFaces:
+        "Testés en décembre 2026 sur 1 200 paires de photos de Labeled Faces in the Wild, avec la règle par laquelle Homy regroupe les photos. Ce sont des photos de presse, surtout d'adultes : les enfants n'ont pas été testés.",
+    },
     capabilities: {
       faces: "Visages",
       image_search: "Recherche de photos",
@@ -735,6 +836,7 @@ export const fr: Messages = {
       documents: "Documents",
       ocr: "Texte des scans",
       embeddings: "Recherche de documents",
+      voice: "Voix",
       language: "Textes, documents et assistant",
     },
   },

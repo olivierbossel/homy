@@ -5,14 +5,16 @@ import {
   aiChoices,
   formatBytes,
   LANGUAGE_USES,
+  modelGroups,
   modelUsable,
   readingSeconds,
   useSetAiCapability,
 } from "@homy/core";
-import { Cpu, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { HardwareNote, ModelCompare, ModelRatings, useModelAdvice } from "@/components/model-guide";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,29 +30,8 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { errorMessage } from "@/lib/errors";
 
-/** What this server runs models with: "Apple M3 Pro, 36 GB of memory, its graphics processor". */
-export function useHardwareLine() {
-  const { t, i18n } = useTranslation();
-  return ({ cpu, memory, gpu }: AiSettings["hardware"]) => {
-    // Memory is sold in powers of two: a 16 GB server says 16 GB.
-    const gb = (bytes: number) =>
-      t("ai.language.gb", {
-        n: Math.max(1, Math.round(bytes / 2 ** 30)).toLocaleString(i18n.language),
-      });
-    const parts = [
-      cpu || t("ai.language.unknownCpu"),
-      t("ai.language.memory", { size: gb(memory) }),
-      !gpu
-        ? t("ai.language.noGpu")
-        : gpu.memory
-          ? t("ai.language.gpu", { name: gpu.name, size: gb(gpu.memory) })
-          : t("ai.language.ownGpu"),
-    ];
-    return parts.join(" · ");
-  };
-}
-
-/** Choose the language model of this server for one use, with what suits its hardware. */
+/** Choose the model of this server for one use, with what suits its hardware and what Homy's tests
+ * found. */
 export function ModelPicker({
   capability,
   data,
@@ -67,7 +48,7 @@ export function ModelPicker({
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
-  const hardware = useHardwareLine();
+  const byLanguage = LANGUAGE_USES.includes(capability);
   const set = useSetAiCapability();
   const [saving, setSaving] = useState(false);
   const state = data.capabilities.find((c) => c.capability === capability);
@@ -76,16 +57,19 @@ export function ModelPicker({
   const [key, setKey] = useState(
     () => local.find((o) => o.key === current)?.key ?? local.find(usable)?.key ?? "",
   );
+  const [comparing, setComparing] = useState(false);
   const [others, setOthers] = useState(false);
   const chosen = local.find((o) => o.key === key);
   // The other uses this model could do too, so that a single one is in memory.
-  const more = chosen?.model
-    ? LANGUAGE_USES.filter((c) => {
-        const s = data.capabilities.find((x) => x.capability === c);
-        return c !== capability && s && aiChoices(data, s).current !== chosen.key;
-      })
-    : [];
+  const more =
+    byLanguage && chosen?.model
+      ? LANGUAGE_USES.filter((c) => {
+          const s = data.capabilities.find((x) => x.capability === c);
+          return c !== capability && s && aiChoices(data, s).current !== chosen.key;
+        })
+      : [];
   const fits = local.some((o) => o.model?.language && o.model.language.fit !== "too_big");
+  const group = modelGroups(local.flatMap((o) => (o.model ? [o.model] : [])))[0];
   const gb = (bytes: number) => formatBytes(bytes, i18n.language);
 
   const save = async () => {
@@ -105,18 +89,26 @@ export function ModelPicker({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent
+        className="sm:max-w-xl"
+        // Just after the comparison opens, Radix still sends Escape here: it closes that one first.
+        onEscapeKeyDown={(e) => {
+          if (!comparing) return;
+          e.preventDefault();
+          setComparing(false);
+        }}
+      >
         <DialogHeader>
           <DialogTitle id={id}>
             {t("ai.language.title", { use: t(`ai.capabilities.${capability}`) })}
           </DialogTitle>
-          <DialogDescription>{t("ai.language.hint")}</DialogDescription>
+          <DialogDescription>
+            {t(byLanguage ? "ai.language.hint" : "ai.language.hintOther")}
+          </DialogDescription>
         </DialogHeader>
         <div className="-mx-2 grid max-h-[50dvh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto px-2 py-1">
-          <div className="flex items-start gap-3 text-sm">
-            <Cpu className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="grid gap-1">
-              <p>{hardware(data.hardware)}</p>
+          {byLanguage && (
+            <HardwareNote hardware={data.hardware}>
               {data.hardware.unsupported ? (
                 <p className="text-muted-foreground">
                   {t("ai.language.unsupported", { why: data.hardware.unsupported })}
@@ -124,11 +116,18 @@ export function ModelPicker({
               ) : (
                 !fits && <p className="text-muted-foreground">{t("ai.language.nothingFits")}</p>
               )}
-              {data.hardware.mac_container && (
-                <p className="text-muted-foreground">{t("ai.language.macContainer")}</p>
-              )}
+            </HardwareNote>
+          )}
+          {group && (
+            <div className="justify-self-end empty:hidden">
+              <ModelCompare
+                group={group.id}
+                models={group.models}
+                open={comparing}
+                onOpenChange={setComparing}
+              />
             </div>
-          </div>
+          )}
           <ToggleGroup
             type="single"
             variant="outline"
@@ -147,20 +146,22 @@ export function ModelPicker({
                 aria-describedby={`${id}-${o.key}`}
                 className="grid h-auto w-full grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5 rounded-xl p-4 text-left font-normal whitespace-normal"
               >
-                <ModelCard option={o} id={`${id}-${o.key}`} bytes={gb} />
+                <ModelCard option={o} capability={capability} id={`${id}-${o.key}`} bytes={gb} />
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
           {!isAdmin && local.some((o) => o.model && !usable(o)) && (
             <p className="text-sm text-muted-foreground">{t("ai.noLocalModelMember")}</p>
           )}
-          <Button
-            variant="link"
-            className="h-auto justify-self-start p-0 whitespace-normal"
-            onClick={onAddProvider}
-          >
-            {t("ai.language.addOwn")}
-          </Button>
+          {byLanguage && (
+            <Button
+              variant="link"
+              className="h-auto justify-self-start p-0 whitespace-normal"
+              onClick={onAddProvider}
+            >
+              {t("ai.language.addOwn")}
+            </Button>
+          )}
         </div>
         {more.length > 0 && (
           <div className="flex items-start gap-3">
@@ -202,14 +203,17 @@ export function ModelPicker({
 /** Spans only: it sits in a button. */
 function ModelCard({
   option: { model, service },
+  capability,
   id,
   bytes,
 }: {
   option: AiOption;
+  capability: AiCapability;
   id: string;
   bytes: (n: number) => string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const advice = useModelAdvice();
   if (!model)
     return (
       <>
@@ -220,6 +224,7 @@ function ModelCard({
       </>
     );
   const l = model.language;
+  const about = advice(model.id);
   const seconds = l && readingSeconds(l);
   const facts = [
     model.status === "ready"
@@ -243,11 +248,18 @@ function ModelCard({
             {t(`ai.language.fit.${l.fit}`, { size: bytes(l.needs) })}
           </Badge>
         )}
+        {model.default_for.length > 0 && (
+          <Badge className="rounded-full">{t("models.byDefault")}</Badge>
+        )}
+        {!model.commercial_use && (
+          <Badge variant="outline" className="rounded-full">
+            {t("models.nonCommercial")}
+          </Badge>
+        )}
       </span>
       <span id={id} className="grid gap-1.5">
-        {i18n.exists(`ai.language.about.${model.id}`) && (
-          <span>{t(`ai.language.about.${model.id}`)}</span>
-        )}
+        {about && <span>{about}</span>}
+        <ModelRatings model={model} capability={capability} />
         <span className="text-muted-foreground tabular-nums">{facts.join(" · ")}</span>
       </span>
     </>

@@ -26,13 +26,16 @@ fn env(name: &str) -> Vec<(String, String)> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
-    let catalog = json!({ "models": [
+    let mut catalog = json!({ "models": [
         model("small", 1000, 1, "m.gguf", &sha, 7),
         model("better", 2000, 2, "m.gguf", &sha, 7),
         model("huge", 9_000_000_000_000_000, 3, "m.gguf", &sha, 7),
         // More than any disk has.
         model("endless", 1000, 0, "m.gguf", GGUF_SHA, 9_000_000_000_000_000),
     ]});
+    // The others were never tested, like the models of a catalog made before scores.
+    catalog["models"][1]["tests"] = json!({
+        "scores": [{ "task": "reading", "right": 27, "of": 28 }], "bill_seconds": [12, 16] });
     let path = dir.join("catalog.json");
     std::fs::write(&path, catalog.to_string()).unwrap();
     let fake = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -106,6 +109,18 @@ async fn advice_says_what_suits_the_server(db: PgPool) {
     assert_eq!(fit("small"), "good");
     assert_eq!(fit("huge"), "too_big");
     assert!(r.json["hardware"]["memory"].as_u64().unwrap() > 0);
+    // What the tests found, for the installation admin and for who chooses.
+    let o = send(&app, "GET", "/api/instance/models", Some(&t), None).await;
+    assert!(o.json["disk_free"].as_u64().unwrap() > 0);
+    for models in [&o.json["models"], &r.json["local_models"]] {
+        let tests = |id: &str| {
+            let m = models.as_array().unwrap().iter().find(|m| m["id"] == id);
+            m.unwrap()["tests"].clone()
+        };
+        assert_eq!(tests("better")["scores"][0]["right"], 27);
+        assert_eq!(tests("better")["bill_seconds"], json!([12, 16]));
+        assert_eq!(tests("small"), Value::Null);
+    }
     // Nothing this large comes or is used by itself.
     assert_eq!(state_of(&r.json, "chat")["source"], "off");
     assert_eq!(state_of(&r.json, "chat")["default_model"], Value::Null);

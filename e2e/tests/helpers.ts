@@ -275,7 +275,10 @@ export const aiUse = (page: Page, name: string) => ({
       .getByRole("radiogroup", { name, exact: true })
       .or(page.getByRole("group", { name, exact: true }))
       .getByRole("radio", { name: place, exact: true }),
-  model: page.getByRole("combobox", { name: `Model · ${name}`, exact: true }),
+  // A list of names, or a button that opens the cards when there are models of this server to compare.
+  model: page
+    .getByRole("combobox", { name: `Model · ${name}`, exact: true })
+    .or(page.getByRole("button", { name: `Model · ${name}:` })),
   row: page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) }),
 });
 

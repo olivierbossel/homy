@@ -8218,6 +8218,7 @@ export interface components {
              */
             size: number;
             status: components["schemas"]["ModelStatus"];
+            tests?: null | components["schemas"]["ModelTests"];
         };
         LocalModel: {
             /**
@@ -8253,6 +8254,7 @@ export interface components {
             size: number;
             source: string;
             status: components["schemas"]["ModelStatus"];
+            tests?: null | components["schemas"]["ModelTests"];
         };
         /** @description A connected storage, without its secrets. */
         Location: {
@@ -8670,14 +8672,43 @@ export interface components {
          * @enum {string}
          */
         ModelCapability: "faces" | "image_search" | "tags" | "documents" | "ocr" | "embeddings" | "voice" | "language";
+        ModelScore: {
+            /**
+             * Format: int32
+             * @description How many were tried; 100 for a result known as a percentage.
+             */
+            of: number;
+            /** Format: int32 */
+            right: number;
+            task: components["schemas"]["ModelTask"];
+        };
         /** @enum {string} */
         ModelStatus: "available" | "downloading" | "ready" | "failed";
+        /**
+         * @description What Homy's own tests of a model measured.
+         * @enum {string}
+         */
+        ModelTask: "reading" | "sorting" | "assistant" | "translation" | "tags" | "animals_right" | "animals_found" | "not_documents" | "same_person" | "people_apart";
+        /** @description How a model did in Homy's tests (see `docs/self-hosting.md`). */
+        ModelTests: {
+            /**
+             * @description Language models: the least and the most seconds to read a bill on the test machine, an
+             *     Apple M3 Pro with 36 GB.
+             */
+            bill_seconds?: number[] | null;
+            scores?: components["schemas"]["ModelScore"][];
+        };
         ModelsOverview: {
             /**
              * Format: int64
              * @description Space all models take.
              */
             disk_bytes: number;
+            /**
+             * Format: int64
+             * @description Free space where models are kept, when known.
+             */
+            disk_free?: number | null;
             /** @description What this server has to run language models with. */
             hardware: components["schemas"]["Hardware"];
             models: components["schemas"]["LocalModel"][];

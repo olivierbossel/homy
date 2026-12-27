@@ -21732,6 +21732,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/ModelStatus"
+          },
+          "tests": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelTests",
+                "description": "How it did in Homy's tests, when it was tested."
+              }
+            ]
           }
         }
       },
@@ -21830,6 +21841,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/ModelStatus"
+          },
+          "tests": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelTests",
+                "description": "How it did in Homy's tests, when it was tested."
+              }
+            ]
           }
         }
       },
@@ -23069,6 +23091,30 @@
           "language"
         ]
       },
+      "ModelScore": {
+        "type": "object",
+        "required": [
+          "task",
+          "right",
+          "of"
+        ],
+        "properties": {
+          "of": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many were tried; 100 for a result known as a percentage.",
+            "minimum": 0
+          },
+          "right": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "task": {
+            "$ref": "#/components/schemas/ModelTask"
+          }
+        }
+      },
       "ModelStatus": {
         "type": "string",
         "enum": [
@@ -23077,6 +23123,46 @@
           "ready",
           "failed"
         ]
+      },
+      "ModelTask": {
+        "type": "string",
+        "description": "What Homy's own tests of a model measured.",
+        "enum": [
+          "reading",
+          "sorting",
+          "assistant",
+          "translation",
+          "tags",
+          "animals_right",
+          "animals_found",
+          "not_documents",
+          "same_person",
+          "people_apart"
+        ]
+      },
+      "ModelTests": {
+        "type": "object",
+        "description": "How a model did in Homy's tests (see `docs/self-hosting.md`).",
+        "properties": {
+          "bill_seconds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Language models: the least and the most seconds to read a bill on the test machine, an\nApple M3 Pro with 36 GB."
+          },
+          "scores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelScore"
+            }
+          }
+        }
       },
       "ModelsOverview": {
         "type": "object",
@@ -23090,6 +23176,15 @@
             "type": "integer",
             "format": "int64",
             "description": "Space all models take.",
+            "minimum": 0
+          },
+          "disk_free": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free space where models are kept, when known.",
             "minimum": 0
           },
           "hardware": {

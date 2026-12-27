@@ -140,3 +140,113 @@ test("an owner who isn't the installation admin chooses among the models already
   await picker.getByRole("button", { name: "Use it" }).click();
   await expect(chat.row).toContainText("Tiny writer");
 });
+
+test("Models says what suits the server, and compares, with the keyboard", async ({ browser }) => {
+  const page = await signedIn(browser, ida());
+  await page.goto("/admin?tab=models");
+  const server = page.getByRole("region", { name: "This server" });
+  await expect(server).toContainText(/\d+ GB of memory/);
+  await expect(server).toContainText("free on disk");
+  await expect(server).toContainText("Good writer suits this server");
+  await expect(server).toContainText("You only need it to use the assistant");
+
+  // By use, with what is left to do.
+  const group = (name: string) => page.getByRole("region", { name, exact: true });
+  await expect(group("Document search")).toContainText("Ready, nothing to do");
+  await expect(group("Document search")).toContainText("Homy's default");
+  await expect(group("Language models")).toContainText("Optional");
+  const writer = group("Language models").getByRole("listitem");
+  await expect(writer.first()).toContainText("Good writer");
+  await expect(writer.first()).toContainText("Recommended for this server");
+  await expect(writer.first()).toContainText("Reading bills Excellent");
+  // One tested model or none: nothing to compare.
+  await expect(group("Document search").getByRole("button", { name: /^Compare/ })).toHaveCount(0);
+
+  const open = page.getByRole("button", { name: "Compare: Language models" });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  const table = page.getByRole("dialog", { name: "Compare · Language models" });
+  await expect(table.getByRole("row", { name: /^Reading bills/ })).toContainText("27 of 28");
+  await expect(table.getByRole("row", { name: /^Reading bills/ })).toContainText("Fair 18 of 28");
+  await expect(table.getByRole("row", { name: /^Translation/ })).toContainText("Not tested");
+  await expect(table.getByRole("row", { name: /^Time to read a bill/ })).toContainText(
+    "12–16 s on the test machine",
+  );
+  await page.keyboard.press("Escape");
+  await expect(table).toBeHidden();
+  await expect(open).toBeFocused();
+
+  // The advice's own button downloads it; then there is nothing left to do.
+  await server.getByRole("button", { name: /^Download Good writer/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(server).toContainText("Good writer is here", { timeout: 15_000 });
+  await expect(server.getByRole("button")).toHaveCount(0);
+  await expect(group("Language models")).toContainText("Ready, nothing to do");
+});
+
+test("Settings names the model that suits the server, and rates each use", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/household/ai");
+  const advice = page.locator("section").filter({ hasText: "Good writer suits this server" });
+  await expect(advice).toContainText("Assistant");
+  await expect(advice).toContainText("The installation admin has to download it first.");
+  await advice.getByRole("button", { name: "Choose a model" }).focus();
+  await page.keyboard.press("Enter");
+  const assistant = page.getByRole("dialog", { name: "Model · Assistant" });
+  await expect(assistant.getByRole("radio", { name: "Good writer" })).toContainText(
+    "Assistant Excellent",
+  );
+  // The numbers open above the choice, and Escape comes back to it.
+  await assistant.getByRole("button", { name: "Compare: Language models" }).click();
+  await expect(page.getByRole("dialog", { name: "Compare · Language models" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(assistant).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // A use Homy never scored doesn't borrow a score.
+  await aiUse(page, "Photo descriptions").place("On this server").click();
+  await expect(
+    page.getByRole("dialog", { name: "Model · Photo descriptions" }).getByRole("radio").first(),
+  ).toContainText("Homy hasn't scored this use.");
+});
+
+test("the owner chooses between two face models with the keyboard", async ({ browser }) => {
+  for (const id of ["tiny-faces", "test-faces"])
+    await api("PUT", `/api/instance/models/${id}`, token);
+  const { owner } = await household();
+  await expect
+    .poll(async () => {
+      const { json } = await api("GET", "/api/instance/models", token);
+      return json.models
+        .filter((m: { id: string }) => m.id.endsWith("-faces"))
+        .every((m: { status: string }) => m.status === "ready");
+    })
+    .toBe(true);
+  await api("PUT", "/api/ai/capabilities/faces", owner.token, {
+    source: "local",
+    model_id: "tiny-faces",
+  });
+  const page = await signedIn(browser, owner);
+  await page.goto("/household/ai");
+  const faces = aiUse(page, "Faces");
+  await faces.model.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Model · Faces" });
+  await expect(picker.getByRole("radio", { name: "Tiny faces" })).toContainText(
+    "Recognising a person Good",
+  );
+  await expect(picker.getByRole("radio", { name: "Tiny faces" })).toContainText(
+    "Non-commercial use only",
+  );
+  // Memory and "the rest too" are about language models.
+  await expect(picker.getByRole("checkbox")).toHaveCount(0);
+  const test = picker.getByRole("radio", { name: "Test faces" });
+  await picker.getByRole("radio", { name: "Tiny faces" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(test).toBeFocused();
+  await page.keyboard.press("Enter");
+  await picker.getByRole("button", { name: "Use it", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(faces.row).toContainText("Test faces");
+});

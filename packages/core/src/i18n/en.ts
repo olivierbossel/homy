@@ -618,6 +618,7 @@ export const en = {
     noLocalModelMember: "The installation admin can download one.",
     language: {
       title: "Model · {{use}}",
+      hintOther: "It downloads once and runs only on this server.",
       hint: "It downloads once, runs only on this server, and leaves the memory again when nothing needs it.",
       gb: "{{n}} GB",
       unknownCpu: "This server",
@@ -658,16 +659,6 @@ export const en = {
       lighter: "If that is too slow, {{name}} is lighter.",
       cancel: "Cancel the download",
       cancelled: "Download cancelled",
-      about: {
-        "qwen3-5-4b":
-          "The light choice: reads bills, sorts transactions and answers well, with the least memory.",
-        "gemma-4-e4b":
-          "The best in Homy's tests on bills, sorting and the assistant, and quick even without a graphics card.",
-        "gemma-4-12b":
-          "Knows more about the world, but did no better than Gemma 4 E4B on Homy's tasks, and is slower.",
-        "qwen3-6-35b-a3b":
-          "The largest, and fast for its size. No better than Gemma 4 E4B on Homy's tasks, for much more memory.",
-      },
     },
     useFor: {
       title: "Use {{name}} for…",
@@ -707,6 +698,117 @@ export const en = {
     usedBy_other: "Used by {{count}} households",
     license: "License: {{license}}",
     nonCommercial: "Non-commercial use only",
+    advice: {
+      get: "Download {{name}} · {{size}}",
+      title: "This server",
+      disk: "{{size}} free on disk",
+      download: "{{name}} suits this server",
+      downloadWhy: "It did best in Homy's tests among the models that run well here.",
+      optional:
+        "You only need it to use the assistant, or to read bills, sort transactions, translate and describe photos, without an online service. Nothing else needs it.",
+      downloading: "{{name}} is on its way",
+      ready: "{{name}} is here",
+      readyWhy: "Nothing else to download. Households turn it on in Household settings → AI.",
+      better: "{{name}} did better in Homy's tests and runs well here.",
+      tooSmall: "No language model fits this server",
+      tooSmallWhy:
+        "The lightest one needs a server with {{size}} of memory. For the assistant, reading bills and the like, households can use an online service, or a provider at home. The rest of Homy does without it.",
+      unsupported: "Language models can't run on this server",
+      unsupportedWhy:
+        "{{why}}. For the assistant, reading bills and the like, households can use an online service, or a provider at home.",
+      household: "{{name}} suits this server",
+      householdWhy:
+        "It can do this without sending anything outside your home: {{uses}}. It did best in Homy's tests among the models that run well here.",
+      householdMember: "The installation admin has to download it first.",
+      choose: "Choose a model",
+    },
+    groups: {
+      photos: "Photos",
+      faces: "Faces",
+      ocr: "Text in scans",
+      embeddings: "Document search",
+      voice: "Voice",
+      language: "Language models",
+    },
+    groupHints: {
+      photos: "Search by what a photo shows, labels, and spotting documents.",
+      faces: "Group photos by person.",
+      ocr: "Make scans and photos of paper searchable.",
+      embeddings: "Find documents by meaning, not only by words.",
+      voice: "Write down what members say to the assistant.",
+      language:
+        "The assistant, reading bills, sorting transactions, translation and photo descriptions. One is enough for all of them.",
+    },
+    states: {
+      ready: "Ready, nothing to do",
+      downloading: "Downloading",
+      missing: "Homy's default isn't here",
+      optional: "Optional",
+    },
+    byDefault: "Homy's default",
+    about: {
+      "tinyclip-vit-8m-16":
+        "The right choice for almost everyone: small, fast, and it rarely takes a photo for a document.",
+      "clip-vit-b-32":
+        "Only worth it to name animals better. It is 25 times larger, and often takes ordinary photos for documents.",
+      "faces-buffalo-s":
+        "Small, fast, and enough for most albums. Shown two photos of one person, it misses the match about 15 times in 100, and you can merge people yourself.",
+      "faces-buffalo-l":
+        "Worth it if you sort many photos by person: it misses almost three times fewer matches. A larger download and slower analysis.",
+      "paddleocr-latin":
+        "The only one for this job. French, German, Italian, English and other languages in Latin script.",
+      "multilingual-e5-small":
+        "The only one for this job. A search in French also finds a document in German.",
+      "whisper-small":
+        "The only one for this job. It finds the language by itself, among about 99.",
+      "qwen3-5-4b":
+        "The light choice: reads bills, sorts transactions and answers well, with the least memory.",
+      "gemma-4-e4b":
+        "The best in Homy's tests on bills, sorting and the assistant, and quick even without a graphics card.",
+      "gemma-4-12b":
+        "Knows more about the world, but did no better than Gemma 4 E4B on Homy's tasks, and is slower.",
+      "qwen3-6-35b-a3b":
+        "The largest, and fast for its size. No better than Gemma 4 E4B on Homy's tasks, for much more memory.",
+    },
+    rating: {
+      excellent: "Excellent",
+      good: "Good",
+      fair: "Fair",
+      weak: "Weak",
+    },
+    tasks: {
+      reading: "Reading bills",
+      sorting: "Sorting",
+      assistant: "Assistant",
+      translation: "Translation",
+      tags: "Right labels",
+      animals_right: "Naming animals",
+      animals_found: "Finding animals",
+      not_documents: "Not taking photos for documents",
+      same_person: "Recognising a person",
+      people_apart: "Telling people apart",
+    },
+    unscored: "Homy hasn't scored this use.",
+    compare: {
+      open: "Compare",
+      openFor: "Compare: {{group}}",
+      title: "Compare · {{group}}",
+      hint: "What Homy's own tests found, and what each model takes.",
+      score: "{{right}} of {{of}}",
+      none: "Not tested",
+      bill: "Time to read a bill",
+      billHere: "{{value}} here",
+      billTest: "{{value}} on the test machine",
+      size: "Download",
+      memory: "Memory while it works",
+      fit: "On this server",
+      noteLanguage:
+        "Tested in December 2026 on an Apple M3 Pro with 36 GB of memory: 14 documents in French and German, 24 bank lines, 14 requests to the assistant and 8 texts to translate. These are small tests: one or two points apart means little. Linux graphics cards were not tested. Once a model is here, Homy times it on this server.",
+      notePhotos:
+        "Tested in December 2026 on 477 labelled photos and 58 ordinary pictures. A few points apart means little.",
+      noteFaces:
+        "Tested in December 2026 on 1,200 pairs of photos from Labeled Faces in the Wild, with the rule Homy groups photos by. They are press photos, mostly of adults: how it does with children was not tested.",
+    },
     capabilities: {
       faces: "Faces",
       image_search: "Photo search",
@@ -714,6 +816,7 @@ export const en = {
       documents: "Documents",
       ocr: "Text in scans",
       embeddings: "Document search",
+      voice: "Voice",
       language: "Words, documents and the assistant",
     },
   },

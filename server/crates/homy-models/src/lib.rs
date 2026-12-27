@@ -18,7 +18,9 @@ mod runtime;
 mod speech;
 pub mod vision;
 
-pub use catalog::{Capability, Catalog, LlmSpec, ModelFile, ModelSpec};
+pub use catalog::{
+    Capability, Catalog, LlmSpec, ModelFile, ModelScore, ModelSpec, ModelTask, ModelTests,
+};
 pub use download::{download, missing_bytes};
 pub use hardware::{Fit, Hardware};
 pub use llm::Llm;
