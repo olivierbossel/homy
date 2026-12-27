@@ -178,9 +178,9 @@ to turn off each kind and set the large amount in their Money settings.
 - **THEN** neither shows for them any more, and Ana still sees the double charge
 
 ### Requirement: Month review
-Money SHALL review a month of one space for the member: the space they name, or their default space
-(also for the review sent to their chats). The review gives:
-- total spending, against the month before and the space's budget;
+Money SHALL review a month for the member over the space they name, or their selected spaces added
+up (also for the review sent to their chats). The review gives:
+- total spending, against the month before and the budget;
 - income and uncategorised spending;
 - the top categories with last month's amounts;
 - the three largest payments.
@@ -252,9 +252,9 @@ owner and admins.
 - **THEN** it is refused
 
 ### Requirement: Net worth
-Money SHALL show the net worth of one space at the end of each of the last months, and today for
-the current one. The space is the one the member names, or their default space. Net worth SHALL add
-up, for each date, the latest stated balance on or before it of each of that space's accounts. A
+Money SHALL show net worth at the end of each of the last months, and today for
+the current one. It covers the space the member names, or their selected spaces added up. Net worth SHALL add
+up, for each date, the latest stated balance on or before it of each account in them. A
 loan SHALL count as a debt. Currencies SHALL NOT be converted: each currency has its own line.
 
 #### Scenario: A loan
@@ -266,6 +266,10 @@ loan SHALL count as a debt. Currencies SHALL NOT be converted: each currency has
 #### Scenario: Per space
 - **WHEN** Ana has 999 in her own account and the Family accounts add up to 1500
 - **THEN** Ana's Family net worth is 1500, the same as the owner's, and her own is 999
+
+#### Scenario: Several spaces
+- **WHEN** Ana selects Mine and Family, with 999 in her own account and 1500 in the Family accounts
+- **THEN** her net worth is 2499
 
 ### Requirement: Tax year
 The owner and admins SHALL be able to set the household's tax country (CH, FR, DE, IT, ES, AT, BE,

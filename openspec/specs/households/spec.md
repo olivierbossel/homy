@@ -82,8 +82,8 @@ A signed-in user allowed by the installation SHALL be able to create a household
 optional currency; they become its owner and it opens by default.
 
 #### Scenario: Create from the app
-- **WHEN** a user creates "Chalet" from the household switcher
-- **THEN** they are its owner, the app shows its app picker, and the switcher lists both households
+- **WHEN** a user creates "Chalet" from the user menu
+- **THEN** they are its owner, the app shows its app picker, and the household switcher lists both households
 
 ### Requirement: Join with a code
 A signed-in user SHALL be able to join a household with an invite code. An invite to a household

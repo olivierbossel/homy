@@ -355,7 +355,7 @@ space and album for uploads, On this day, a digest line for new Family photos, a
 - **THEN** the timeline is still grouped by year
 
 ### Requirement: Spaces and default space in Photos
-Which spaces the Photos page shows SHALL be the member's space lens. A member's default space
+Which spaces the Photos page shows SHALL be the member's selected spaces. A member's default space
 SHALL win over their general default space, which wins over the household's Photos default.
 
 #### Scenario: My uploads in my space

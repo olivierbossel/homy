@@ -35,7 +35,7 @@ exists yet.
 
 #### Scenario: Only admins create households
 - **WHEN** household creation is limited to admins and a member calls `POST /api/households`
-- **THEN** the response is 403 and the switcher offers only "Join with a code…"
+- **THEN** the response is 403 and the user menu offers only "Join with a code…"
 
 ### Requirement: Installation overview
 Admins SHALL see every household with its owner, number of members, storage used, number of apps

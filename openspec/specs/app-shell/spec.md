@@ -100,11 +100,16 @@ Every person SHALL be able to create, copy once, and revoke agent/API tokens, an
 
 ### Requirement: Household switching
 People who belong to several households SHALL be able to switch the active household, and all
-data SHALL reload for the chosen household.
+data SHALL reload for the chosen household. The switcher SHALL show only to them. The user menu SHALL offer
+to create a household, for those the installation allows, and to join one with a code.
 
 #### Scenario: Switch
 - **WHEN** a person picks another household in the switcher
 - **THEN** later requests carry that household and the screens refresh
+
+#### Scenario: One household
+- **WHEN** a person belongs to one household
+- **THEN** there is no switcher, in the sidebar or the More sheet, and the user menu offers "New household…"
 
 ### Requirement: Shell follows enabled apps
 The navigation, mobile dock, "More" sheet, command palette and Today SHALL only show enabled apps.
@@ -152,20 +157,6 @@ actions of their buttons, and a row with no action for the member SHALL open non
 #### Scenario: Act on a failed job
 - **WHEN** the owner right-clicks a failed job
 - **THEN** the menu offers Retry, Copy the error and Dismiss, and Dismiss clears the failure
-
-### Requirement: Space lens in the shell
-Under the household switcher (the sidebar, and the More sheet on a phone) the shell SHALL show the
-space lens when the member sees more than one space: what it shows ("All spaces", one space's
-name, or a count), opening a menu with a checkbox per space, the focus space, "Show all spaces"
-and "New space…". The last shown space SHALL stay checked. A child SHALL see only their spaces.
-
-#### Scenario: Hide a space
-- **WHEN** a member unchecks "Parents" in the sidebar
-- **THEN** the lens reads "2 spaces" and every app's lists leave "Parents" out
-
-#### Scenario: On a phone
-- **WHEN** a member opens the More sheet on a phone
-- **THEN** the space lens is under the household switcher
 
 ### Requirement: Keyboard focus is always visible
 Every control a member can reach with the keyboard SHALL show the same focus outline (2px solid
@@ -336,3 +327,18 @@ at once.
 #### Scenario: Reduced motion
 - **WHEN** the member's device asks for reduced motion
 - **THEN** the folders and the bars are in their place without moving
+
+### Requirement: Space selector in the shell
+The sidebar, and the More sheet on a phone, SHALL show a space selector when the member sees more than one
+space. Closed, it SHALL name the selected spaces, each with its dot; when they don't fit it SHALL say how
+many more there are, and its accessible name SHALL give them all. It SHALL open a menu with a checkbox per
+space, Mine first and Family second, "Select all" and "New space…". The last selected space SHALL stay
+selected. A child SHALL see only their spaces.
+
+#### Scenario: Unselect a space
+- **WHEN** a member with Mine and Family selected unchecks Family in the sidebar
+- **THEN** the selector reads "Mine" and every app's lists leave Family out
+
+#### Scenario: On a phone
+- **WHEN** a member opens the More sheet on a phone
+- **THEN** the space selector is there, with the names of the selected spaces

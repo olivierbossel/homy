@@ -30,9 +30,9 @@ visible SHALL answer 404.
 - **THEN** the household owner can open it and sees it in their list
 
 ### Requirement: Space filter and moving items
-Lists SHALL show the spaces the member's space lens shows, and SHALL accept a space filter: the
-member's own space, the Family space, or one shared space, which lists that space even when the
-lens hides it. A member who created a visible item, or who can edit the space it is in, SHALL be
+Lists SHALL show the member's selected spaces, and SHALL accept a space filter: the
+member's own space, the Family space, or one shared space, which lists that space even when it
+is not selected. A member who created a visible item, or who can edit the space it is in, SHALL be
 able to move it to any space they can edit. Its file, the events of a calendar and the contacts of an
 address book SHALL move with it.
 
@@ -45,7 +45,7 @@ address book SHALL move with it.
 - **THEN** its events are visible to that space's members only
 
 #### Scenario: Filter on a hidden space
-- **WHEN** a member hides "Parents" and asks the calendar for "Parents" only
+- **WHEN** a member unselects "Parents" and asks the calendar for "Parents" only
 - **THEN** its events are listed
 
 ### Requirement: Moving to Family may need approval
@@ -112,58 +112,6 @@ giving the oldest space of that set.
 - **WHEN** a member creates a space with no one else
 - **THEN** the request is rejected with 400
 
-### Requirement: How apps show several spaces
-Every app SHALL show what is in several spaces in one of three ways, per app or per section, with
-no space selector of its own:
-- **merged**: every item in the spaces the lens shows, in one view, each marked with its space, with
-  a note when the lens hides some spaces;
-- **scoped**: totals of one space at a time, the lens's focus space, named by a chip that opens the
-  lens;
-- **none**: data about people, with no space.
-
-#### Scenario: Calendar is merged
-- **WHEN** a member has Family events and events in "Parents" and hides "Parents"
-- **THEN** the calendar shows only the Family events and says one space is hidden
-
-#### Scenario: Budget is scoped
-- **WHEN** a member makes "Parents" their focus space
-- **THEN** the budget, the Money overview and net worth show "Parents" until they pick another space
-
-### Requirement: Space lens
-Each member SHALL have one space lens per household, kept on the server: the spaces they see that
-are hidden from every list, and a focus space. A space they don't see SHALL be dropped from it;
-hiding every space SHALL hide none; a hidden or gone focus SHALL be dropped. A space created or
-joined later SHALL show.
-
-#### Scenario: New space shows
-- **WHEN** a member who hides Family creates "Taxes"
-- **THEN** what is in "Taxes" shows in their lists
-
-### Requirement: What the space lens hides
-Lists, Today, the Inbox and the assistant's list tools SHALL leave spaces hidden by the lens out,
-while an item in a hidden space SHALL still open by id.
-
-#### Scenario: Hidden space
-- **WHEN** a member hides "Parents"
-- **THEN** its shopping lists, events and bills leave their lists and Today, and a link to one of them still opens it
-
-#### Scenario: Assistant follows the lens
-- **WHEN** a member hides "Parents" and asks the assistant for their bills
-- **THEN** the bills in "Parents" are not listed
-
-### Requirement: The focus space
-Scoped views given no space SHALL show the focus space, else the space the member chose for new
-items, else Family. A new item given no space SHALL go to the focus space when the member may add to
-it, else where the member's new items go (see "Mine is the normal space").
-
-#### Scenario: Focus drives the budget
-- **WHEN** a member's focus is "Parents" and the budget is asked for with no space
-- **THEN** it is the budget of "Parents"
-
-#### Scenario: New items follow the focus
-- **WHEN** a member's focus is "Parents" and they add an account without naming a space
-- **THEN** the account is in "Parents"
-
 ### Requirement: Color and icon of a space
 Every space SHALL have a color and an icon from fixed lists, the same for everyone who sees it. A new
 space given none SHALL get the color the fewest spaces of the household have, and the icon of its
@@ -188,22 +136,19 @@ an import SHALL give them back to the shared spaces it makes.
 - **THEN** the space keeps both
 
 ### Requirement: Space mark
-Every app that shows items of several spaces SHALL mark each item outside the member's own space,
-Family included, by a badge in the space's color with its icon. On a photo the mark SHALL be the
-space's icon alone, small and white, with the space's name on hover or keyboard focus. A list SHALL show no badge on items
-of the member's own space; an item's own view SHALL name its space, Mine included. The accessible name
-of every item, in Mine too, SHALL give the space's name and who sees it. The mark, or the item's menu when the mark is inside a button, SHALL open a card
-with the space, who sees it, a way to show only that space, and a way to move or share the item for
-members who may.
+Every app that shows items of several spaces SHALL mark each item, Mine included, by a dot in its
+space's color, with the space's name on hover or keyboard focus. With one space selected, items SHALL have
+no dot. An item's own view SHALL name its space. The accessible name of every item SHALL give the space's
+name. The mark, or the item's menu when the mark is inside a button, SHALL open a card with the space, who
+sees it, a way to show only that space, and a way to move or share the item for members who may.
 
 #### Scenario: Whose photo is it
 - **WHEN** a member looks at photos of Family, their own and "Parents"
-- **THEN** those of Family and "Parents" have the icon of their space and their own have none, and a
-  screen reader hears the space of each with the date
+- **THEN** each has the dot of its space, and a screen reader hears the space of each with the date
 
 #### Scenario: Show only one space
 - **WHEN** a member opens the mark of an item in "Parents" and picks "Show only this space"
-- **THEN** every app shows only "Parents" until they show all spaces again
+- **THEN** every app shows only "Parents", without dots, until they select other spaces
 
 ### Requirement: Where a new item goes
 A form or page that adds items SHALL say, before they are added, which space they go to and who will
@@ -240,3 +185,44 @@ Family. Items already in Homy SHALL stay in their space. Choices of a space SHAL
 #### Scenario: A member who shares by default
 - **WHEN** a member's preference is Family and they add an event without naming a space
 - **THEN** the event is in the Family default calendar
+
+### Requirement: Selected spaces
+Each member SHALL have one selection of spaces per household, kept on the server and used by every app. It
+SHALL be Mine and Family until they change it. A space the member creates SHALL be selected; a space
+someone adds them to SHALL NOT be until they select it. A space they no longer see SHALL be dropped from
+it, and with none left the selection SHALL be Mine and Family again.
+
+#### Scenario: Added to a space
+- **WHEN** Mom adds Dad to "Parents"
+- **THEN** "Parents" is not selected for Dad, and its items show in his lists once he selects it
+
+#### Scenario: Created
+- **WHEN** a member creates "Taxes"
+- **THEN** "Taxes" is selected for them
+
+### Requirement: What the selection shows
+Lists, Today, the Inbox and the assistant's list tools SHALL show only what is in the selected spaces,
+while an item in another space the member sees SHALL still open by id.
+
+#### Scenario: Not selected
+- **WHEN** a member unselects "Parents"
+- **THEN** its shopping lists, events and bills leave their lists and Today, and a link to one of them still opens it
+
+#### Scenario: Assistant follows the selection
+- **WHEN** a member unselects "Parents" and asks the assistant for their bills
+- **THEN** the bills in "Parents" are not listed
+
+### Requirement: How apps show the selected spaces
+Every app SHALL show what is in the selected spaces in one of three ways, per app or per section, with
+no space selector of its own:
+- **merged**: every item in the selected spaces, in one view, each marked with its space;
+- **summed**: totals that add up the selected spaces, with a mark for each space a total comes from;
+- **none**: data about people, with no space.
+
+#### Scenario: Calendar is merged
+- **WHEN** a member has Family events and events in "Parents" and unselects "Parents"
+- **THEN** the calendar shows only the Family events
+
+#### Scenario: Budget is summed
+- **WHEN** a member selects Family and "Parents"
+- **THEN** the budget, the Money overview and net worth add up both
