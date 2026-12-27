@@ -60,6 +60,9 @@ test("translate a letter with the keyboard, and another member reads it", async 
     await expect(page.getByRole("option", { name: "French" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(language).toHaveText("French");
+    // The list gives focus back as it closes: only then move on.
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(language).toBeFocused();
     await section(page).getByRole("button", { name: "Translate", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(text(page, "French")).toHaveText(FRENCH);

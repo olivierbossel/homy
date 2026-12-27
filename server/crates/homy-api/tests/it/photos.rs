@@ -538,7 +538,7 @@ async fn on_this_day_shows_earlier_years(db: PgPool) {
 /// The sections of the timeline are exactly what the list returns, cut by day, month or year.
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
 async fn sections_match_the_timeline(db: PgPool) {
-    let (app, _) = test_app_with_state(db.clone(), &[]);
+    let (app, _) = test_app_with_state(db.clone(), &[("HOMY_ALLOW_SIGNUP", "true")]);
     let t = owner(&app).await;
     let ana = member(&app, &t, "ana@example.com").await;
     let mut ids = Vec::new();
