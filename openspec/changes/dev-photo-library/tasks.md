@@ -1,0 +1,3 @@
+- [x] 1. The library, its download and its cache
+- [x] 2. README and credits
+- [x] 3. A full `pnpm dev:seed` on a separate database, with and without a network

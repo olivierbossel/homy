@@ -43,7 +43,9 @@ imports).
 - **Photos**: 19 real photos in `assets/photos` (Unsplash licence, see `CREDITS.md`). The seed
   gives them EXIF dates and places, so they form events (Zermatt, ski weekend, brunch,
   Montreux) and a Family album. Fanny's photos wait for a parent's approval, like any child's
-  upload.
+  upload. Behind them are about 330 photos of the last four years (`seed/apps/photo-library.ts`):
+  trips with their albums, walks, home. They are downloaded from Lorem Picsum at the first seed and
+  kept in `dev/.cache/photos`; without a network the seed goes on without them.
 - **Inbox**: a scanned parking fine and a club registration.
 - **Storage**: `data-dev/storages/nas` connected as "NAS du salon", with its photos and scans
   imported. A WebDAV storage is added too when `docker compose --profile storage up -d` runs.
@@ -112,7 +114,8 @@ Changes made in the app are lost at the next seed. To keep something, add it to 
   `seed.ids`.
 - New mail goes at the end of a list in `seed/mail.ts`, so existing UIDs don't change.
 - PDFs come from `lib/docs.ts` (`invoicePdf`, `letterPdf`), photos from `assets/photos` through
-  `photo()` in `apps/photos.ts`.
+  `photo()` in `apps/photos.ts`. More of them for the library: a line in `apps/photo-library.ts`
+  with Picsum ids not used yet (the same picture twice is a duplicate in Photos).
 
 ## Guards
 

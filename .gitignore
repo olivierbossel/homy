@@ -16,6 +16,7 @@ target/
 /data-dev/
 /data-dev.restoring/
 /data-dev-snapshots/
+/dev/.cache/
 /e2e/.data/
 /e2e/test-results/
 /e2e/playwright-report/

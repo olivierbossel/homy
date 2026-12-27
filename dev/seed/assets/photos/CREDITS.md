@@ -29,3 +29,6 @@ their metadata stripped. The seed adds EXIF dates and places when it uploads the
 `receipt.jpg` is generated, not a photo.
 
 `dog-moving.jpg` is `dog-floor.jpg` blurred, as if the dog had moved.
+
+The photos of `seed/apps/photo-library.ts` have the same source and licence. They are not in git:
+the seed downloads them by their Picsum id.

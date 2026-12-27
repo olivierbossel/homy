@@ -1,6 +1,6 @@
 // Photos: real pictures (dev/seed/assets/photos, Unsplash licence) given the EXIF a phone writes,
 // so they fall on the right days and places: a summer holiday in Valais, a ski weekend, the dog,
-// a brunch, a day on the lake, a concert.
+// a brunch, a day on the lake, a concert. The years before are in photo-library.ts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../config.ts";
@@ -8,6 +8,7 @@ import type { Member, Seed } from "../context.ts";
 import type { Row } from "../lib/api.ts";
 import { atDate } from "../lib/dates.ts";
 import { withExif } from "../lib/exif.ts";
+import library from "./photo-library.ts";
 
 export const PHOTOS_DIR = join(ROOT, "dev", "seed", "assets", "photos");
 
@@ -131,5 +132,7 @@ export default async function photos(seed: Seed) {
     await fanny.api
       .post("/api/spaces/share", { kind: "photo", id: first, space: "family" })
       .catch((e: Error) => seed.warn(`Fanny's shared photo: ${e.message}`));
+  const past = await library(seed);
+  seed.log(`${past.photos} photos of the last four years, ${past.albums} albums of trips`);
   seed.log("21 photos with dates and places, an album; Fanny's photos await a parent's OK");
 }
