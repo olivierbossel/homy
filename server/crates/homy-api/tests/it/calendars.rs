@@ -56,6 +56,19 @@ async fn calendars_per_space_and_who_manages_them(db: PgPool) {
     let family = r.json[0]["id"].as_str().unwrap().to_string();
     assert_eq!(r.json[0]["is_default"], true);
     assert_eq!(r.json[0]["agent_access"], "write");
+    // Each default calendar and address book has its space's color.
+    let spaces = send(&app, "GET", "/api/spaces", Some(&t), None).await.json;
+    let books = send(&app, "GET", "/api/contact-books", Some(&t), None).await;
+    assert_eq!(books.status, 200, "{:?}", books.json);
+    for item in [&r.json, &books.json]
+        .iter()
+        .flat_map(|l| l.as_array().unwrap())
+    {
+        let space = spaces.as_array().unwrap().iter();
+        let space = space.clone().find(|s| s["id"] == item["space_id"]).unwrap();
+        assert_eq!(item["color"], space["color"], "{}", item["name"]);
+    }
+    assert_ne!(r.json[0]["color"], r.json[1]["color"]);
 
     // A member adds their own calendar, but not a Family one.
     let r = send(
@@ -487,6 +500,79 @@ async fn migration_puts_events_in_default_calendars(db: PgPool) {
         [
             ("Private".into(), "Personal".into(), true, "write".into()),
             ("Shared".into(), "Family".into(), true, "write".into()),
+        ]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_gives_default_calendars_their_spaces_color(db: PgPool) {
+    let migrations: Vec<_> = homy_db::MIGRATOR.iter().collect();
+    for m in migrations.iter().filter(|m| m.version < 175) {
+        sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
+    }
+    // A space of each kind per household: one household's calendars are violet, the other's green.
+    for (home, color) in [("Violet", "violet"), ("Green", "green")] {
+        let h = uuid::Uuid::now_v7();
+        sqlx::query("INSERT INTO households (id, name) VALUES ($1, $2)")
+            .bind(h)
+            .bind(home)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM calendars WHERE household_id = $1")
+            .bind(h)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE spaces SET color = 'blue' WHERE household_id = $1 AND kind = 'family'")
+            .bind(h)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO spaces (household_id, kind, name, color) VALUES ($1, 'shared', 'Us', 'pink')",
+        )
+        .bind(h)
+        .execute(&db)
+        .await
+        .unwrap();
+        // The default of each space, and another calendar that stays as it is.
+        sqlx::query(
+            "INSERT INTO calendars (id, household_id, space_id, name, color, is_default)
+             SELECT gen_random_uuid(), $1, s.id, s.kind || CASE WHEN d THEN '' ELSE '-other' END, $2, d
+             FROM spaces s, (VALUES (true), (false)) v(d) WHERE s.household_id = $1",
+        )
+        .bind(h)
+        .bind(color)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    for m in migrations.iter().filter(|m| m.version >= 175) {
+        sqlx::raw_sql(&m.sql).execute(&db).await.unwrap();
+    }
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT h.name, c.name, c.color FROM calendars c JOIN households h ON h.id = c.household_id
+         ORDER BY 1, 2",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|(h, c, color)| (h.as_str(), c.as_str(), color.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Green", "family", "green"),
+            ("Green", "family-other", "green"),
+            ("Green", "shared", "green"),
+            ("Green", "shared-other", "green"),
+            ("Violet", "family", "blue"),
+            ("Violet", "family-other", "violet"),
+            ("Violet", "shared", "pink"),
+            ("Violet", "shared-other", "violet"),
         ]
     );
 }

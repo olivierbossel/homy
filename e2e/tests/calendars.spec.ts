@@ -1,4 +1,4 @@
-import { api, household, signedIn } from "./helpers";
+import { api, household, signedIn, toggleSpace } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const row = (page: Page, name: string) =>
@@ -119,4 +119,64 @@ test("calendars on a phone @mobile", async ({ browser }) => {
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(overflow).toBe(false);
+});
+
+test("events wear their calendar's color, and the panel groups calendars by space", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  const day = new Date().toLocaleDateString("sv");
+  for (const [title, space] of [
+    ["Dinner", "family"],
+    ["Dentist", "mine"],
+  ]) {
+    const made = await api("POST", "/api/events", owner.token, {
+      title,
+      space,
+      starts_at: `${day}T12:00:00Z`,
+      ends_at: `${day}T13:00:00Z`,
+      tz: "UTC",
+    });
+    expect(made.status).toBe(201);
+  }
+  const page = await signedIn(browser, owner);
+  await page.goto("/calendar");
+  const main = page.getByRole("main");
+
+  // One group per space, Mine first, and no dots anywhere on the page.
+  const groups = main.locator("[data-space-group]");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0)).toContainText("Mine");
+  await expect(groups.nth(0).getByTestId("calendar-row")).toHaveText(/^Personal/);
+  await expect(main.getByRole("list", { name: "Family" })).toContainText("Family");
+  const dinner = main.getByRole("button", { name: /Dinner.*Family/ });
+  const dentist = main.getByRole("button", { name: /Dentist.*Mine.*Personal/ });
+  await expect(dinner).toBeVisible();
+  await expect(main.locator("[data-space-dot]")).toHaveCount(0);
+  const square = (row: typeof dinner) =>
+    row.locator("[data-color-square]").getAttribute("data-color-square");
+  expect(await square(dinner)).not.toBe(await square(dentist));
+
+  // The chip's tooltip names the calendar and the space.
+  await main.getByText("Dentist").first().hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Dentist · Personal · Mine");
+
+  // Hide Family with the keyboard.
+  const family = main.getByRole("button", { name: "Family: Shown" });
+  await family.focus();
+  await page.keyboard.press("Enter");
+  await expect(dinner).toHaveCount(0);
+  await expect(dentist).toBeVisible();
+
+  // A new calendar starts on a color no other has.
+  await page.getByRole("button", { name: "New calendar" }).click();
+  const dialog = page.getByRole("dialog", { name: "New calendar" });
+  const pressed = dialog.getByRole("group", { name: "Color" }).locator('[aria-pressed="true"]');
+  await expect(pressed).toHaveAttribute("aria-label", "Teal");
+  await page.keyboard.press("Escape");
+
+  // With one space selected, its name goes.
+  await toggleSpace(page, /^Family/);
+  await expect(groups).toHaveCount(1);
+  await expect(groups.locator("p")).toHaveClass(/sr-only/);
 });

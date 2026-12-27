@@ -13,6 +13,13 @@ export const COLORS = {
 export type Color = keyof typeof COLORS;
 export const COLOR_NAMES = Object.keys(COLORS) as Color[];
 
+/** The color the fewest of `used` have, the first of the palette among equals: what a new calendar
+ * or address book starts on. */
+export function leastUsedColor(used: string[]): Color {
+  const count = (color: Color) => used.filter((u) => u === color).length;
+  return COLOR_NAMES.reduce((best, c) => (count(c) < count(best) ? c : best));
+}
+
 /** The hue of a color; an unknown one (from a newer server) reads as `fallback`. */
 export function hueOf(color: string | null | undefined, fallback: Color = "violet"): number {
   return COLORS[(color ?? fallback) as Color] ?? COLORS[fallback];

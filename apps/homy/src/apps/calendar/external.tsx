@@ -19,7 +19,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { UserSettingsLink } from "@/components/app-settings-link";
-import { ColorDot } from "@/components/color-picker";
+import { ColorSquare } from "@/components/color-picker";
 import { SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -193,7 +193,7 @@ export function RemotePicker({
               className="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-accent"
               data-testid="remote-calendar"
             >
-              <ColorDot color={r.color} />
+              <ColorSquare color={r.color} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{r.name}</span>
                 {!r.writable && (

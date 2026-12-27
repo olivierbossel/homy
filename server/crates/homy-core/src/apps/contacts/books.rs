@@ -104,7 +104,7 @@ const COLUMNS: &str = "b.id, b.name, b.color, b.space_id, b.source, b.agent_acce
                        (SELECT count(*) FROM contacts c WHERE c.address_book_id = b.id) AS count, \
                        b.created_at, b.updated_at";
 
-/// The default book of a space, made if missing.
+/// The default book of a space, made if missing, in the space's color.
 pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Uuid) -> Result<Uuid> {
     let find = || {
         sqlx::query_scalar::<_, Uuid>(
@@ -121,7 +121,7 @@ pub async fn ensure_default(db: &PgPool, household_id: Uuid, owner: Uuid) -> Res
         "INSERT INTO address_books (id, household_id, space_id, name, color, is_default)
          SELECT $1, $2, s.id,
                 CASE s.kind WHEN 'family' THEN 'Family' WHEN 'personal' THEN 'Personal' ELSE s.name END,
-                CASE s.kind WHEN 'family' THEN 'blue' ELSE 'violet' END, true
+                s.color, true
          FROM spaces s WHERE s.id = $3 AND s.household_id = $2
          ON CONFLICT (space_id) WHERE is_default DO NOTHING",
     )

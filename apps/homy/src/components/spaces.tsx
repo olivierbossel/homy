@@ -28,7 +28,7 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { ItemAction } from "@/components/item-menu";
@@ -123,6 +123,54 @@ export function useAudience(): (space: SpaceInfo | undefined) => string {
     const name = members?.find((m) => m.user_id === space.owner_user_id)?.name;
     return name ? t("spaces.privateOf", { name }) : t("spaces.private");
   };
+}
+
+/** Items (calendars, address books) by space: Mine first, then Family, shared and other spaces. */
+export function useBySpace(): <T extends { space_id: string }>(
+  items: T[],
+) => { space: SpaceInfo; list: T[] }[] {
+  const spaces = useSpaces().data ?? [];
+  const of = useSpaceOf();
+  const rank = (s: SpaceInfo) => ({ mine: 0, family: 1, shared: 2, other: 3 })[of(s.id).ownership];
+  return (items) =>
+    [...spaces]
+      .sort((a, b) => rank(a) - rank(b))
+      .map((space) => ({ space, list: items.filter((i) => i.space_id === space.id) }))
+      .filter((g) => g.list.length > 0);
+}
+
+/**
+ * Rows under the name of the space each is in, so the rows need no dot. Without names when only one
+ * space is selected.
+ */
+export function BySpace<T extends { space_id: string }>({
+  items,
+  children,
+}: {
+  items: T[];
+  children: (item: T) => ReactNode;
+}) {
+  const id = useId();
+  const groups = useBySpace()(items);
+  const name = useSpaceName();
+  const selected = useSelectedSpaces();
+  return groups.map(({ space, list }) => (
+    <div key={space.id} data-space-group className="grid gap-1">
+      <p
+        id={`${id}-${space.id}`}
+        className={cn(
+          "flex min-w-0 items-center gap-2 px-3 text-sm text-muted-foreground",
+          isOnly(selected, space) && "sr-only",
+        )}
+      >
+        <SpaceBadge space={space} />
+        <span className="truncate">{name(space)}</span>
+      </p>
+      <ul aria-labelledby={`${id}-${space.id}`} className="grid gap-0.5">
+        {list.map(children)}
+      </ul>
+    </div>
+  ));
 }
 
 /** Whether `space` is the only one shown: its items then need no dot. */
@@ -429,6 +477,7 @@ export function SpaceMark({
   spaceId,
   name: named = false,
   still = false,
+  silent = false,
   ring = false,
   item,
   className,
@@ -436,6 +485,8 @@ export function SpaceMark({
   spaceId: string | null | undefined;
   name?: boolean;
   still?: boolean;
+  /** Only for screen readers: beside a calendar's or address book's color, which already says it. */
+  silent?: boolean;
   /** A light ring around the dot, inside something already colored. */
   ring?: boolean;
   item?: Omit<ShareItem, "spaceId">;
@@ -462,7 +513,7 @@ export function SpaceMark({
     named ? "shrink" : "shrink-0",
     className,
   );
-  if (still && isOnly(selected, space))
+  if (silent || (still && isOnly(selected, space)))
     return <span role="img" aria-label={label} data-space-mark className="sr-only" />;
   if (still)
     return (

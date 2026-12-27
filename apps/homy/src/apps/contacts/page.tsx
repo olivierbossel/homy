@@ -35,7 +35,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ColorDot } from "@/components/color-picker";
+import { ColorSquare } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { SpaceMark, useSpaceCard } from "@/components/spaces";
@@ -320,7 +320,7 @@ export function ContactsPage() {
           {onlyBook && (
             <div className="flex">
               <span className="flex items-center gap-2 rounded-full bg-secondary py-1 pr-1 pl-3 text-sm">
-                <ColorDot color={onlyBook.color} />
+                <ColorSquare color={onlyBook.color} />
                 {t("contacts.books.onlyShown", { name: onlyBook.name })}
                 <Button
                   variant="ghost"
@@ -462,8 +462,8 @@ function ContactRow({
         {sub && <span className="truncate text-sm text-muted-foreground">{sub}</span>}
       </span>
       {c.favorite && <Star className="size-4 shrink-0 fill-current text-muted-foreground" />}
-      {book && <ColorDot color={book.color} className="size-2" />}
-      <SpaceMark still spaceId={spaceId} />
+      {book && <ColorSquare color={book.color} className="size-2" />}
+      <SpaceMark silent spaceId={spaceId} />
     </button>
   );
 }

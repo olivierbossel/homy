@@ -13,12 +13,14 @@ export function colorStyle(color: string | null | undefined): CSSProperties {
   } as CSSProperties;
 }
 
-export function ColorDot({ color, className }: { color: string; className?: string }) {
+/** A calendar's or address book's color: a square, as dots are for spaces (`SpaceDot`). */
+export function ColorSquare({ color, className }: { color: string; className?: string }) {
   return (
     <span
       aria-hidden
+      data-color-square={color}
       style={colorStyle(color)}
-      className={cn("size-2.5 shrink-0 rounded-full bg-(--cal-ink)", className)}
+      className={cn("size-2.5 shrink-0 rounded-[3px] bg-(--cal-ink)", className)}
     />
   );
 }

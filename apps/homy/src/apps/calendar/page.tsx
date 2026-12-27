@@ -20,7 +20,9 @@ import {
   useImportIcs,
   useMe,
   useOwnership,
+  useSelectedSpaces,
   useSkipOccurrence,
+  useSpaceOf,
   useUpdateEvent,
 } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
@@ -46,11 +48,11 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { colorStyle } from "@/components/color-picker";
+import { ColorSquare, colorStyle } from "@/components/color-picker";
 import { ItemMenu } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { SpaceMark, useSpaceCard } from "@/components/spaces";
+import { isOnly, SpaceMark, useSpaceCard, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -79,6 +81,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
@@ -357,6 +360,21 @@ function kindIcon(kind: string) {
   return null;
 }
 
+/** An item's calendar and space by name; no space when it is the only one selected. */
+function useWhere() {
+  const calendars = useCalendars().data;
+  const of = useSpaceOf();
+  const selected = useSelectedSpaces();
+  const nameOf = useSpaceName();
+  return (o: Occurrence) => {
+    const { space } = of(o.space_id);
+    return {
+      calendar: calendars?.find((c) => c.id === o.calendar_id)?.name,
+      space: space && !isOnly(selected, space) ? nameOf(space) : undefined,
+    };
+  };
+}
+
 function DayCell({
   day,
   inMonth,
@@ -374,6 +392,7 @@ function DayCell({
 }) {
   const { t, i18n } = useTranslation();
   const shown = items.slice(0, 3);
+  const where = useWhere();
   const label = parseDay(day).toLocaleDateString(i18n.language, { dateStyle: "full" });
   return (
     <button
@@ -403,7 +422,8 @@ function DayCell({
               key={o.id}
               style={colorStyle(o.color)}
               className={cn(
-                "size-1.5 rounded-full",
+                "size-1.5",
+                o.kind === "event" ? "rounded-[2px]" : "rounded-full",
                 o.kind === "event"
                   ? "bg-(--cal-ink)"
                   : o.kind === "cancel_by"
@@ -415,26 +435,33 @@ function DayCell({
         </span>
       )}
       <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
-        {shown.map((o) => (
-          <span
-            key={o.id}
-            style={colorStyle(o.color)}
-            className={cn(
-              "@container flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
-              o.kind === "event" ? "bg-(--cal-bg) text-foreground" : "text-muted-foreground",
-            )}
-          >
-            {kindIcon(o.kind)}
-            {o.kind === "event" && !o.all_day && (
-              // A narrow day keeps the title: the time is in the day's own list.
-              <span className="hidden shrink-0 tabular-nums text-muted-foreground @[7rem]:inline">
-                {timeOf(o.starts_at, i18n.language)}
-              </span>
-            )}
-            <span className="min-w-0 flex-1 truncate">{o.title}</span>
-            <SpaceMark still ring={o.kind === "event"} spaceId={o.space_id} />
-          </span>
-        ))}
+        {shown.map((o) => {
+          // A calendar often has its space's name: say it once.
+          const names = new Set([where(o).calendar, where(o).space].filter(Boolean));
+          return (
+            <Tooltip key={o.id}>
+              <TooltipTrigger asChild>
+                <span
+                  style={colorStyle(o.color)}
+                  className={cn(
+                    "@container flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
+                    o.kind === "event" ? "bg-(--cal-bg) text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {kindIcon(o.kind)}
+                  {o.kind === "event" && !o.all_day && (
+                    // A narrow day keeps the title: the time is in the day's own list.
+                    <span className="hidden shrink-0 tabular-nums text-muted-foreground @[7rem]:inline">
+                      {timeOf(o.starts_at, i18n.language)}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate">{o.title}</span>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{[o.title, ...names].join(" · ")}</TooltipContent>
+            </Tooltip>
+          );
+        })}
         {items.length > 3 && (
           <span className="px-1.5 text-xs text-muted-foreground">
             {t("calendar.more", { count: items.length - 3 })}
@@ -448,6 +475,7 @@ function DayCell({
 export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => void }) {
   const { t, i18n } = useTranslation();
   const card = useSpaceCard();
+  const where = useWhere()(o);
   const when = o.all_day
     ? t("calendar.allDay")
     : `${timeOf(o.starts_at, i18n.language)} – ${timeOf(o.ends_at, i18n.language)}`;
@@ -465,15 +493,9 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex items-center gap-1.5 truncate font-medium">
-          {o.kind === "event" && (
-            <span
-              aria-hidden
-              style={colorStyle(o.color)}
-              className="size-2.5 shrink-0 rounded-full bg-(--cal-ink)"
-            />
-          )}
+          {o.kind === "event" && <ColorSquare color={o.color ?? ""} />}
           <span className="truncate">{o.title}</span>
-          <SpaceMark still spaceId={o.space_id} />
+          <SpaceMark silent spaceId={o.space_id} />
           {o.recurring && o.kind === "event" && (
             <RepeatIcon
               className="size-3.5 shrink-0 text-muted-foreground"
@@ -491,12 +513,18 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
             {o.kind === "birthday" && o.age != null
               ? t("contacts.turns", { age: o.age })
               : t(`calendar.kinds.${o.kind}`)}
+            {where.space && ` · ${where.space}`}
           </span>
         ) : (
-          o.location && (
-            <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
-              <MapPin className="size-3.5 shrink-0" />
-              {o.location}
+          (where.calendar || o.location) && (
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+              {where.calendar && <span className="max-w-full truncate">{where.calendar}</span>}
+              {o.location && (
+                <span className="flex min-w-0 items-center gap-1">
+                  <MapPin className="size-3.5 shrink-0" />
+                  <span className="truncate">{o.location}</span>
+                </span>
+              )}
             </span>
           )
         )}

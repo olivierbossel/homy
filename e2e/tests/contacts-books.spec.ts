@@ -216,3 +216,32 @@ test("contacts on a phone @mobile", async ({ browser }) => {
   );
   expect(overflow).toBe(false);
 });
+
+test("contacts wear their book's color, and the panel groups books by space", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  for (const [name, space] of [
+    ["Zoé Martin", "family"],
+    ["Paul Favre", "mine"],
+  ])
+    expect((await api("POST", "/api/contacts", owner.token, { name, space })).status).toBe(201);
+  const page = await signedIn(browser, owner);
+  await page.goto("/contacts");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("list", { name: "Mine" }).getByTestId("book-row")).toHaveText(
+    /^Personal/,
+  );
+  await expect(main.getByRole("list", { name: "Family" }).getByTestId("book-row")).toHaveCount(1);
+  const zoe = main.getByRole("button", { name: /^Zoé Martin.*Family/ });
+  const paul = main.getByRole("button", { name: /^Paul Favre.*Mine/ });
+  await expect(zoe.locator("[data-color-square]")).toHaveCount(1);
+  await expect(paul.locator("[data-color-square]")).toHaveCount(1);
+  await expect(main.locator("[data-space-dot]")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "New address book" }).click();
+  const dialog = page.getByRole("dialog", { name: "New address book" });
+  await expect(
+    dialog.getByRole("group", { name: "Color" }).locator('[aria-pressed="true"]'),
+  ).toHaveAttribute("aria-label", "Teal");
+});

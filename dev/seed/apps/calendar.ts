@@ -12,7 +12,7 @@ export default async function calendar(seed: Seed) {
   });
   const work = await olivier.api.post<Row>("/api/calendars", {
     name: "Travail",
-    color: "blue",
+    color: "amber",
     space: "mine",
   });
 

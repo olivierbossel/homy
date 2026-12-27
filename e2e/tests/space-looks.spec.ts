@@ -236,7 +236,6 @@ test("every app marks its items with their space", async ({ browser }) => {
     ["/money/accounts", "Joint", /^Parents/],
     ["/money/goals", "Sailing", /^Parents/],
     ["/documents", "Will", /^Parents/],
-    ["/contacts", "Zoé Martin", /^Family/],
     ["/inbox", "Slip", /^Mine/],
   ] as const) {
     await page.goto(path);
@@ -246,6 +245,11 @@ test("every app marks its items with their space", async ({ browser }) => {
       path,
     ).toBeVisible();
   }
+
+  // Contacts and events show their book's or calendar's color instead; the space is still read out.
+  await page.goto("/contacts");
+  await expect(main.getByRole("button", { name: /^Zoé Martin.*Family/ }).first()).toBeVisible();
+  await expect(main.locator("[data-space-dot]")).toHaveCount(0);
 
   // Files: a space's folder wears its badge, and so does the path inside it.
   await page.goto("/files");

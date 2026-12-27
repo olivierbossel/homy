@@ -3,13 +3,13 @@ import {
   AGENT_ACCESS,
   type AgentAccess,
   type Color,
+  leastUsedColor,
   type Space,
   useAddressBooks,
   useCanManageFamilyBooks,
   useCreateAddressBook,
   useDefaultSpace,
   useDeleteAddressBook,
-  useOwnership,
   useSelectedSpaceIds,
   useSpaceOf,
   useSpaceWord,
@@ -22,19 +22,17 @@ import {
   EyeOff,
   Filter,
   Loader2,
-  Lock,
   Plus,
   Settings2,
   Trash2,
   Upload,
-  Users,
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ColorDot, ColorPicker, colorStyle } from "@/components/color-picker";
+import { ColorPicker, ColorSquare, colorStyle } from "@/components/color-picker";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { AddingTo, SpaceMark, SpacePicker } from "@/components/spaces";
+import { AddingTo, BySpace, SpacePicker, useBySpace, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -82,17 +80,14 @@ export type BookActions = {
   onExport: (b: AddressBook) => void;
 };
 
-/** The address books panel: Family's then mine, each with show/hide and its actions. */
+/** The address books panel: each space's books, with show/hide and its actions. */
 export function BookList(actions: BookActions) {
   const { t } = useTranslation();
   const books = useAddressBooks();
   const [creating, setCreating] = useState(false);
-  const own = useOwnership();
   // Books of spaces that aren't selected stay out of the panel (settings and pickers still list them).
   const shownSpaces = useSelectedSpaceIds();
   const shown = (books.data ?? []).filter((b) => shownSpaces.has(b.space_id));
-  const family = shown.filter((b) => own(b.space_id) === "family");
-  const mine = shown.filter((b) => own(b.space_id) !== "family");
 
   return (
     <section className="panel grid gap-3 p-(--panel-pad) lg:self-start" aria-labelledby="book-list">
@@ -113,25 +108,7 @@ export function BookList(actions: BookActions) {
       {books.isLoading ? (
         <Skeleton className="h-24 rounded-2xl" />
       ) : (
-        [
-          { key: "mine", icon: Lock, list: mine },
-          { key: "family", icon: Users, list: family },
-        ].map(
-          (g) =>
-            g.list.length > 0 && (
-              <div key={g.key} className="grid gap-0.5">
-                <p className="flex items-center gap-1.5 px-3 text-xs font-medium text-muted-foreground uppercase">
-                  <g.icon className="size-3" aria-hidden />
-                  {t(`contacts.books.${g.key}`)}
-                </p>
-                <ul className="grid gap-0.5">
-                  {g.list.map((b) => (
-                    <BookRow key={b.id} b={b} {...actions} />
-                  ))}
-                </ul>
-              </div>
-            ),
-        )
+        <BySpace items={shown}>{(b) => <BookRow key={b.id} b={b} {...actions} />}</BySpace>
       )}
       <NewBookDialog open={creating} onClose={() => setCreating(false)} />
     </section>
@@ -209,7 +186,6 @@ function BookRow({
               )}
             />
             <span className={cn("truncate", b.hidden && "text-muted-foreground")}>{b.name}</span>
-            <SpaceMark still spaceId={b.space_id} />
             <span className="text-xs text-muted-foreground tabular-nums">{b.count}</span>
             {b.agent_access !== "none" && (
               <Bot
@@ -309,7 +285,10 @@ function NewBookDialog({ open, onClose }: { open: boolean; onClose: () => void }
   const manager = useCanManageFamilyBooks();
   const create = useCreateAddressBook();
   const [name, setName] = useState("");
-  const [color, setColor] = useState<Color>("blue");
+  const existing = useAddressBooks().data ?? [];
+  // Until the member picks one: the color that tells it best from the books they see.
+  const [picked, setColor] = useState<Color | null>(null);
+  const color = picked ?? leastUsedColor(existing.map((b) => b.color));
   const preferred = useDefaultSpace();
   const initial = preferred === "family" && !manager ? "mine" : preferred;
   const [space, setSpace] = useState<Space>(initial);
@@ -318,7 +297,7 @@ function NewBookDialog({ open, onClose }: { open: boolean; onClose: () => void }
   useEffect(() => {
     if (!open) return;
     setName("");
-    setColor("blue");
+    setColor(null);
     setSpace(initial);
     setAccess("read");
   }, [open, initial]);
@@ -413,7 +392,7 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
       <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="pb-4">
           <SheetTitle className="flex items-center gap-2 pr-8 text-xl font-medium">
-            {b && <ColorDot color={b.color} className="size-3" />}
+            {b && <ColorSquare color={b.color} className="size-3" />}
             {b?.name}
           </SheetTitle>
           <SheetDescription>
@@ -506,7 +485,7 @@ export function useWritableBooks(): AddressBook[] {
   return (useAddressBooks().data ?? []).filter((b) => !b.read_only);
 }
 
-/** Pick a writable address book, grouped Family / Mine. */
+/** Pick a writable address book, grouped by space. */
 export function BookPicker({
   value,
   onChange,
@@ -521,11 +500,8 @@ export function BookPicker({
   const { t } = useTranslation();
   const id = useId();
   const books = useWritableBooks().filter((b) => b.id !== exclude);
-  const own = useOwnership();
-  const groups = [
-    { key: "mine", list: books.filter((b) => own(b.space_id) !== "family") },
-    { key: "family", list: books.filter((b) => own(b.space_id) === "family") },
-  ];
+  const groups = useBySpace()(books);
+  const spaceName = useSpaceName();
   return (
     <div className="grid content-start gap-2">
       <Label htmlFor={id}>{label ?? t("contacts.books.book")}</Label>
@@ -534,20 +510,17 @@ export function BookPicker({
           <SelectValue placeholder={t("contacts.books.pick")} />
         </SelectTrigger>
         <SelectContent>
-          {groups.map(
-            (g) =>
-              g.list.length > 0 && (
-                <SelectGroup key={g.key}>
-                  <SelectLabel>{t(`contacts.books.${g.key}`)}</SelectLabel>
-                  {g.list.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
-                      <ColorDot color={b.color} />
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              ),
-          )}
+          {groups.map((g) => (
+            <SelectGroup key={g.space.id}>
+              <SelectLabel>{spaceName(g.space)}</SelectLabel>
+              {g.list.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  <ColorSquare color={b.color} />
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          ))}
         </SelectContent>
       </Select>
       <AddingTo space={books.find((b) => b.id === value)?.space_id ?? ""} />
