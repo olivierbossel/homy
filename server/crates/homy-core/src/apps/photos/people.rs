@@ -23,33 +23,26 @@ pub const BY_HAND: &str = "hand";
 /// How many close faces a new face looks at.
 const NEIGHBOURS: i64 = 5;
 
-/// Give a new face its person: the nearest close face's, or a new person with that face. Run
-/// under [`lock`], so two photos analysed at once can't each make the same person.
-pub(crate) async fn recognise(db: &mut PgConnection, face: Uuid) -> Result<()> {
-    // A member who keeps out: a face like theirs is not kept.
-    let theirs: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-             SELECT 1 FROM photo_faces f JOIN people pe
-               ON pe.household_id = f.household_id AND pe.opted_out
-              AND pe.signature_model = f.model
-             WHERE f.id = $1 AND (pe.signature <=> f.embedding) < $2)",
-    )
-    .bind(face)
-    .bind(SAME_PERSON)
-    .fetch_one(&mut *db)
-    .await?;
-    if theirs {
-        sqlx::query("DELETE FROM photo_faces WHERE id = $1")
-            .bind(face)
-            .execute(&mut *db)
-            .await?;
-        return Ok(());
-    }
+/// What a new face that is close to nobody Homy knows does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Alone {
+    /// It makes a new person with the nearest face of no one yet.
+    Group,
+    /// It waits: people Homy knows are still to be found with this model (see [`group_waiting`]).
+    Wait,
+    /// It is not kept: it may be a member who keeps out.
+    Drop,
+}
+
+/// Give a new face its person: the nearest close face's, else what `alone` says. Run under
+/// [`lock`], so two photos analysed at once can't each make the same person.
+pub(crate) async fn recognise(db: &mut PgConnection, face: Uuid, alone: Alone) -> Result<()> {
     let near: Vec<(Uuid, Option<Uuid>, f64)> = sqlx::query_as(
         "SELECT o.id, o.person_id, (o.embedding <=> f.embedding)::float8 AS d
          FROM photo_faces f
          JOIN photo_faces o ON o.household_id = f.household_id AND o.model = f.model
               AND o.id <> f.id AND o.photo_id <> f.photo_id AND NOT o.hidden
+              AND NOT o.unassigned
          LEFT JOIN people p ON p.id = o.person_id
          WHERE f.id = $1
          ORDER BY o.embedding <=> f.embedding LIMIT $2",
@@ -60,13 +53,25 @@ pub(crate) async fn recognise(db: &mut PgConnection, face: Uuid) -> Result<()> {
     .await?;
     let close: Vec<&(Uuid, Option<Uuid>, f64)> =
         near.iter().filter(|n| n.2 < SAME_PERSON).collect();
-    let Some(first) = close.first() else {
-        return Ok(());
-    };
     // The nearest face that has a person, else a new person for the nearest face and this one.
-    let person = match close.iter().find_map(|n| n.1) {
-        Some(p) => p,
-        None => {
+    let person = match (close.iter().find_map(|n| n.1), alone, close.first()) {
+        (Some(p), ..) => p,
+        (None, Alone::Drop, _) => {
+            sqlx::query("DELETE FROM photo_faces WHERE id = $1")
+                .bind(face)
+                .execute(&mut *db)
+                .await?;
+            return Ok(());
+        }
+        (None, Alone::Wait, _) => {
+            sqlx::query("UPDATE photo_faces SET waiting = true WHERE id = $1")
+                .bind(face)
+                .execute(&mut *db)
+                .await?;
+            return Ok(());
+        }
+        (None, Alone::Group, None) => return Ok(()),
+        (None, Alone::Group, Some(first)) => {
             let p = new_id();
             sqlx::query(
                 "INSERT INTO people (id, household_id)
@@ -89,6 +94,46 @@ pub(crate) async fn recognise(db: &mut PgConnection, face: Uuid) -> Result<()> {
         .bind(person)
         .execute(&mut *db)
         .await?;
+    Ok(())
+}
+
+/// Group the faces that waited for the library to be read with `model`, now that it is.
+pub(crate) async fn group_waiting(db: &PgPool, household_id: Uuid, model: &str) -> Result<()> {
+    let mut tx = db.begin().await?;
+    lock(&mut tx, household_id).await?;
+    // Someone may have opted out, or been learned by this model, since.
+    sqlx::query(
+        "DELETE FROM photo_faces f USING people_signatures s, people pe
+         WHERE f.household_id = $1 AND f.model = $2 AND f.waiting AND f.person_id IS NULL
+           AND pe.household_id = $1 AND pe.opted_out AND s.person_id = pe.id AND s.model = $2
+           AND (s.signature <=> f.embedding) < $3",
+    )
+    .bind(household_id)
+    .bind(model)
+    .bind(SAME_PERSON)
+    .execute(&mut *tx)
+    .await?;
+    let waiting: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM photo_faces WHERE household_id = $1 AND model = $2 AND waiting ORDER BY id",
+    )
+    .bind(household_id)
+    .bind(model)
+    .fetch_all(&mut *tx)
+    .await?;
+    for face in waiting {
+        // Another waiting face, or a member, may have given it a person already.
+        let alone: Option<bool> = sqlx::query_scalar(
+            "UPDATE photo_faces SET waiting = false WHERE id = $1
+             RETURNING person_id IS NULL AND NOT hidden AND NOT unassigned",
+        )
+        .bind(face)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if alone == Some(true) {
+            recognise(&mut tx, face, Alone::Group).await?;
+        }
+    }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -519,7 +564,9 @@ pub async fn update_face(db: &PgPool, v: &Viewer, id: Uuid, input: UpdateFace) -
     let old: Option<Uuid> = sqlx::query_scalar(
         "UPDATE photo_faces f SET
             person_id = CASE WHEN $3 THEN NULL ELSE coalesce($2, f.person_id) END,
-            hidden = coalesce($4, f.hidden)
+            hidden = coalesce($4, f.hidden),
+            unassigned = CASE WHEN $3 THEN true WHEN $2 IS NOT NULL THEN false
+                              ELSE f.unassigned END
          FROM photo_faces o WHERE o.id = f.id AND f.id = $1
          RETURNING o.person_id",
     )

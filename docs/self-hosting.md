@@ -177,8 +177,11 @@ need another in two cases:
   from about 16 GB of memory, Qwen3.5 4B from about 12 GB. The larger ones did no better on Homy's tasks.
 - **InsightFace buffalo_s**, if the server is slow or short of space. Of 600 pairs of photos of one person
   it recognised 507, and the default 565. Neither took two people for one in 600 other pairs. Households
-  that had faces before buffalo_l became the default keep buffalo_s. Changing the model reads all photos again,
-  and people have to be named again.
+  that had faces before buffalo_l became the default keep buffalo_s. Changing the model reads all photos
+  again in the background: people keep their names and your corrections, and members who keep out of face
+  recognition stay out. If someone keeps out, delete the former model only once *Photo analysis* has gone
+  through every photo: until then it is what recognises them. Without it, Homy drops every new face it
+  can't match to someone it knows, and those faces are not looked for again.
 
 CLIP ViT-B/32 names animals a little better than the default, but took 33 of 58 ordinary pictures for
 documents. **Compare** shows all results, how they were measured, and what they don't tell.

@@ -118,10 +118,15 @@ async fn member(app: &Router, owner: &str, email: &str) -> String {
 
 /// Download the fake face models (the owner is the installation's admin) and use them.
 async fn use_test_faces(app: &Router, token: &str) {
+    use_faces(app, token, "test-faces").await;
+}
+
+/// Download a fake face model, `test-faces` or `test-faces-2`, and use it.
+async fn use_faces(app: &Router, token: &str, model: &str) {
     let r = send(
         app,
         "PUT",
-        "/api/instance/models/test-faces",
+        &format!("/api/instance/models/{model}"),
         Some(token),
         None,
     )
@@ -133,7 +138,7 @@ async fn use_test_faces(app: &Router, token: &str) {
             .as_array()
             .unwrap()
             .iter()
-            .find(|m| m["id"] == "test-faces")
+            .find(|m| m["id"] == model)
             .unwrap()
             .clone();
         if m["status"] == "ready" {
@@ -147,7 +152,7 @@ async fn use_test_faces(app: &Router, token: &str) {
         "PUT",
         "/api/ai/capabilities/faces",
         Some(token),
-        Some(json!({"source": "local", "model_id": "test-faces"})),
+        Some(json!({"source": "local", "model_id": model})),
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
@@ -1127,9 +1132,9 @@ async fn member_photo_preferences(db: PgPool) {
         blue_before
     );
     let signature: Option<String> =
-        sqlx::query_scalar("SELECT signature_model FROM people WHERE id = $1::uuid")
+        sqlx::query_scalar("SELECT model FROM people_signatures WHERE person_id = $1::uuid")
             .bind(&orange)
-            .fetch_one(&state.db)
+            .fetch_optional(&state.db)
             .await
             .unwrap();
     assert_eq!(signature, None, "the signature is forgotten once done");
@@ -1487,4 +1492,272 @@ async fn without_ai_documents_are_suggested_and_members_decide(db: PgPool) {
     off("photo_vision").await;
     assert_eq!(search("q=geneva").await.status, 400);
     assert_eq!(ids(&search("place=Geneva").await.json), vec![lake]);
+}
+
+/// Who the faces of a photo are: the model that found each, its person's name, and whether it is hidden.
+async fn faces_of(state: &AppState, photo: &str) -> Vec<(String, Option<String>, bool)> {
+    sqlx::query_as(
+        "SELECT f.model, pe.name, f.hidden FROM photo_faces f
+         LEFT JOIN people pe ON pe.id = f.person_id
+         WHERE f.photo_id = $1::uuid ORDER BY f.model",
+    )
+    .bind(photo)
+    .fetch_all(&state.db)
+    .await
+    .unwrap()
+}
+
+async fn face_count(state: &AppState, photos: &[&String]) -> i64 {
+    let photos: Vec<String> = photos.iter().map(|p| p.to_string()).collect();
+    sqlx::query_scalar("SELECT count(*) FROM photo_faces WHERE photo_id::text = ANY($1)")
+        .bind(photos)
+        .fetch_one(&state.db)
+        .await
+        .unwrap()
+}
+
+/// The person on a photo.
+async fn person_on(state: &AppState, photo: &str) -> String {
+    sqlx::query_scalar("SELECT person_id::text FROM photo_faces WHERE photo_id = $1::uuid")
+        .bind(photo)
+        .fetch_one(&state.db)
+        .await
+        .unwrap()
+}
+
+async fn add(app: &Router, token: &str, rgb: [u8; 3], name: &str) -> String {
+    upload(app, token, &jpeg(rgb, None), name, "family").await
+}
+
+async fn patch(app: &Router, token: &str, uri: String, body: Value) {
+    let r = send(app, "PATCH", &uri, Some(token), Some(body)).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn changing_the_face_model_keeps_people_and_corrections(db: PgPool) {
+    let (app, state) = app_with_models(db);
+    let owner = owner(&app).await;
+    use_test_faces(&app, &owner).await;
+    let mut orange = Vec::new();
+    for i in 0..4u8 {
+        orange.push(add(&app, &owner, [220 + i, 140, 60], &format!("o{i}.jpg")).await);
+    }
+    let mut blue = Vec::new();
+    for i in 0..3u8 {
+        blue.push(add(&app, &owner, [60 + i, 140, 220], &format!("b{i}.jpg")).await);
+    }
+    drain(&state, 100).await;
+    let (mia, tom) = (
+        person_on(&state, &orange[0]).await,
+        person_on(&state, &blue[0]).await,
+    );
+    for (id, name) in [(&mia, "Mia"), (&tom, "Tom")] {
+        patch(
+            &app,
+            &owner,
+            format!("/api/photos/people/{id}"),
+            json!({"name": name}),
+        )
+        .await;
+    }
+    // Three corrections: one face is Tom's after all, one is no one known, one is hidden.
+    let face = async |photo: &str| -> String {
+        sqlx::query_scalar("SELECT id::text FROM photo_faces WHERE photo_id = $1::uuid")
+            .bind(photo)
+            .fetch_one(&state.db)
+            .await
+            .unwrap()
+    };
+    for (photo, change) in [
+        (&orange[1], json!({"person_id": tom})),
+        (&orange[2], json!({"unassign": true})),
+        (&blue[1], json!({"hidden": true})),
+    ] {
+        let id = face(photo).await;
+        patch(&app, &owner, format!("/api/photos/faces/{id}"), change).await;
+    }
+    // A face the other model won't find: its named person stays on the photo.
+    let missed = add(&app, &owner, [90, 200, 90], "missed.jpg").await;
+    drain(&state, 100).await;
+    sqlx::query("UPDATE photo_faces SET person_id = $2::uuid, box = '{0,0,0.01,0.01}' WHERE photo_id = $1::uuid")
+        .bind(&missed)
+        .bind(&mia)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+    let mut added = Vec::new();
+    for (i, model) in ["test-faces-2", "test-faces"].into_iter().enumerate() {
+        use_faces(&app, &owner, model).await;
+        // Added while the library is still to be read again: they wait for the people Homy knows.
+        for k in 0..2u8 {
+            let rgb = [224 + k + 2 * i as u8, 140, 60];
+            added.push(add(&app, &owner, rgb, &format!("new{i}{k}.jpg")).await);
+        }
+        drain(&state, 200).await;
+        let is =
+            |name: Option<&str>, hidden| vec![(model.to_string(), name.map(String::from), hidden)];
+        assert_eq!(faces_of(&state, &orange[0]).await, is(Some("Mia"), false));
+        assert_eq!(faces_of(&state, &orange[3]).await, is(Some("Mia"), false));
+        assert_eq!(
+            faces_of(&state, &orange[1]).await,
+            is(Some("Tom"), false),
+            "moved"
+        );
+        assert_eq!(
+            faces_of(&state, &orange[2]).await,
+            is(None, false),
+            "taken off"
+        );
+        assert_eq!(
+            faces_of(&state, &blue[1]).await,
+            is(Some("Tom"), true),
+            "hidden"
+        );
+        assert_eq!(faces_of(&state, &blue[2]).await, is(Some("Tom"), false));
+        assert!(
+            faces_of(&state, &missed)
+                .await
+                .iter()
+                .any(|f| f.1.as_deref() == Some("Mia")),
+            "still named"
+        );
+        for photo in &added {
+            let who = faces_of(&state, photo).await;
+            assert!(
+                matches!(who[..], [(_, Some(ref n), false)] if n == "Mia" || n == "Tom"),
+                "{who:?}"
+            );
+        }
+        assert_eq!(person_on(&state, &orange[0]).await, mia);
+        let people: i64 = sqlx::query_scalar("SELECT count(*) FROM people")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(people, 2, "nobody new, nobody lost");
+    }
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn members_who_keep_out_stay_out_when_the_face_model_changes(db: PgPool) {
+    let (app, state) = app_with_models(db);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    use_test_faces(&app, &owner).await;
+    let mut hers = Vec::new();
+    for i in 0..3u8 {
+        hers.push(add(&app, &owner, [220 + i, 140, 60], &format!("o{i}.jpg")).await);
+    }
+    let blue = add(&app, &owner, BLUE, "b0.jpg").await;
+    let blue2 = add(&app, &owner, [62, 142, 222], "b1.jpg").await;
+    drain(&state, 100).await;
+    let me = person_on(&state, &hers[0]).await;
+    let tom = person_on(&state, &blue).await;
+    let keep_out = async |out: bool| {
+        let r = send(
+            &app,
+            "PUT",
+            "/api/photos/me",
+            Some(&ana),
+            Some(json!({"person_id": me, "keep_out": out})),
+        )
+        .await;
+        assert_eq!(r.status, 200, "{:?}", r.json);
+    };
+    keep_out(true).await;
+
+    // Both ways, in the photos already there and in new ones.
+    for (i, model) in ["test-faces-2", "test-faces"].into_iter().enumerate() {
+        use_faces(&app, &owner, model).await;
+        hers.push(add(&app, &owner, [224 + i as u8, 140, 60], &format!("n{i}.jpg")).await);
+        drain(&state, 200).await;
+        assert_eq!(
+            face_count(&state, &hers.iter().collect::<Vec<_>>()).await,
+            0,
+            "{model}"
+        );
+        assert_eq!(person_on(&state, &blue).await, tom);
+        assert_eq!(person_on(&state, &blue2).await, tom);
+    }
+
+    // The new model has learned who to leave out: the old one can go.
+    let r = send(
+        &app,
+        "DELETE",
+        "/api/instance/models/test-faces",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert!(r.status < 300, "{:?}", r.json);
+    use_faces(&app, &owner, "test-faces-2").await;
+    hers.push(add(&app, &owner, [226, 140, 60], "late.jpg").await);
+    let blue3 = add(&app, &owner, [64, 142, 222], "b2.jpg").await;
+    drain(&state, 200).await;
+    assert_eq!(
+        face_count(&state, &hers.iter().collect::<Vec<_>>()).await,
+        0
+    );
+    assert_eq!(person_on(&state, &blue3).await, tom);
+
+    // Back in: she is found again in every photo, with the model used now.
+    keep_out(false).await;
+    drain(&state, 200).await;
+    for photo in &hers {
+        assert_eq!(person_on(&state, photo).await, me);
+    }
+    assert_eq!(person_on(&state, &blue).await, tom);
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM people_signatures")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(kept, 0, "the signatures are forgotten once done");
+}
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn without_the_old_face_model_no_face_that_may_be_a_member_who_keeps_out_is_kept(db: PgPool) {
+    let (app, state) = app_with_models(db);
+    let owner = owner(&app).await;
+    let ana = member(&app, &owner, "ana@example.com").await;
+    use_test_faces(&app, &owner).await;
+    let o1 = add(&app, &owner, ORANGE, "o1.jpg").await;
+    let o2 = add(&app, &owner, [222, 142, 62], "o2.jpg").await;
+    let b1 = add(&app, &owner, BLUE, "b1.jpg").await;
+    let b2 = add(&app, &owner, [62, 142, 222], "b2.jpg").await;
+    drain(&state, 100).await;
+    let (me, tom) = (person_on(&state, &o1).await, person_on(&state, &b1).await);
+    let r = send(
+        &app,
+        "PUT",
+        "/api/photos/me",
+        Some(&ana),
+        Some(json!({"person_id": me, "keep_out": true})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+
+    // The model that knows her face is deleted before the other has read anything.
+    let r = send(
+        &app,
+        "DELETE",
+        "/api/instance/models/test-faces",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert!(r.status < 300, "{:?}", r.json);
+    use_faces(&app, &owner, "test-faces-2").await;
+    drain(&state, 200).await;
+    let o3 = add(&app, &owner, [221, 141, 61], "o3.jpg").await;
+    let b3 = add(&app, &owner, [61, 141, 221], "b3.jpg").await;
+    drain(&state, 200).await;
+    assert_eq!(face_count(&state, &[&o1, &o2, &o3]).await, 0);
+    for photo in [&b1, &b2, &b3] {
+        assert_eq!(
+            person_on(&state, photo).await,
+            tom,
+            "people Homy knows are still found"
+        );
+    }
 }

@@ -1,6 +1,6 @@
--- The default face model becomes InsightFace buffalo_l. Faces are only compared with faces of the same
--- model, so changing it under a household would lose who its people are, and find again the
--- members who keep out. Households with face data stay with the model they have, as their own choice.
+-- The default face model becomes InsightFace buffalo_l. Another model reads the whole library again,
+-- so households with faces, or with members who keep out, stay with the model they have, as their
+-- own choice, until they choose another.
 INSERT INTO ai_capabilities (household_id, capability, source, model_id)
 SELECT h.id, 'faces', 'local', 'faces-buffalo-s'
 FROM households h

@@ -3,6 +3,8 @@
 //! for search, tags, a caption, document detection, and faces. Each photo records what analysed
 //! it, so choosing another model or provider re-analyses the library (see [`BACKFILL_JOB`]).
 
+use super::people::{self, Alone};
+use super::signatures::{self, Others, SAME_FACE, Whose};
 use super::vocabulary::{self, DOCUMENT_PROMPTS, TAGS};
 use crate::ai::{self, AiDefaults, Capability, Choice, UsageKind};
 use crate::error::{Error, Result};
@@ -17,7 +19,7 @@ use homy_models::{ModelSpec, paper, vision};
 use image::DynamicImage;
 use pgvector::Vector;
 use serde_json::{Map, Value, json};
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use uuid::Uuid;
@@ -34,7 +36,7 @@ const BATCH: i64 = 20;
 const ANALYZE_SIZE: u32 = 1280;
 /// Longest side of the image sent to a provider.
 const PROVIDER_SIZE: u32 = 1024;
-const FACE_MIN_SCORE: f32 = 0.6;
+pub(super) const FACE_MIN_SCORE: f32 = 0.6;
 /// Smaller faces (in pixels of the analysed image) are too blurry to recognise.
 const FACE_MIN_PX: f32 = 20.0;
 /// A tag is kept when the model gives it at least this share (or the model's own `tag_min`).
@@ -320,11 +322,13 @@ pub async fn backfill_batch(
         analyze_with(db, storage, m, &plan, id).await?;
         job.step(1);
     }
-    Ok(if ids.len() as i64 == BATCH {
-        Outcome::Again(json!({}))
-    } else {
-        Outcome::Done
-    })
+    if ids.len() as i64 == BATCH {
+        return Ok(Outcome::Again(json!({})));
+    }
+    if let Choice::Local(model) = plan.get(PhotoTask::Faces) {
+        people::group_waiting(db, household_id, model).await?;
+    }
+    Ok(Outcome::Done)
 }
 
 /// Analyse one photo with the household's current choices.
@@ -622,7 +626,71 @@ async fn set_document(db: &PgPool, id: Uuid, kind: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-/// Find the faces in a photo with a local model and recognise who they are.
+/// A face a model found in a photo.
+pub(super) struct Found {
+    /// x, y, width, height as fractions of the photo.
+    pub bbox: Vec<f32>,
+    pub score: f32,
+    pub embedding: Vec<f32>,
+}
+
+impl Found {
+    /// The faces large enough to recognise.
+    pub fn all(found: Vec<homy_models::faces::Face>, width: u32, height: u32) -> Vec<Found> {
+        let (w, h) = (width as f32, height as f32);
+        found
+            .into_iter()
+            .filter_map(|f| {
+                let [x1, y1, x2, y2] = f.detection.bbox;
+                let (x1, y1, x2, y2) = (x1.max(0.0), y1.max(0.0), x2.min(w), y2.min(h));
+                (x2 - x1 >= FACE_MIN_PX && y2 - y1 >= FACE_MIN_PX).then(|| Found {
+                    bbox: vec![x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h],
+                    score: f.detection.score,
+                    embedding: f.embedding,
+                })
+            })
+            .collect()
+    }
+}
+
+/// A face already on the photo, found by the same or another model.
+#[derive(FromRow)]
+struct Known {
+    id: Uuid,
+    person_id: Option<Uuid>,
+    #[sqlx(rename = "box")]
+    bbox: Vec<f32>,
+    hidden: bool,
+    unassigned: bool,
+    /// Its person has a name, or is a member or a contact.
+    named: bool,
+}
+
+/// For each face found, the known one at the same place: the best overlaps first, each used once.
+fn same_faces(found: &[Found], known: &[Known]) -> Vec<Option<usize>> {
+    let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
+    for (i, f) in found.iter().enumerate() {
+        for (j, k) in known.iter().enumerate() {
+            let o = overlap(&f.bbox, &k.bbox);
+            if o >= SAME_FACE {
+                pairs.push((o, i, j));
+            }
+        }
+    }
+    pairs.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut same = vec![None; found.len()];
+    let mut used = vec![false; known.len()];
+    for (_, i, j) in pairs {
+        if same[i].is_none() && !used[j] {
+            same[i] = Some(j);
+            used[j] = true;
+        }
+    }
+    same
+}
+
+/// Find the faces in a photo with a local model and recognise who they are. A face another model
+/// found before at the same place keeps its person and what members said of it.
 async fn faces(
     db: &PgPool,
     m: &Models,
@@ -636,39 +704,135 @@ async fn faces(
         .faces(spec, img, FACE_MIN_SCORE)
         .await
         .map_err(model_err)?;
-    let (w, h) = (img.width() as f32, img.height() as f32);
-    let mut tx = db.begin().await?;
-    super::people::lock(&mut tx, household_id).await?;
-    // People a member named by hand stay.
-    sqlx::query("DELETE FROM photo_faces WHERE photo_id = $1 AND model <> $2")
-        .bind(id)
-        .bind(super::people::BY_HAND)
-        .execute(&mut *tx)
-        .await?;
-    for f in found {
-        let [x1, y1, x2, y2] = f.detection.bbox;
-        let (x1, y1, x2, y2) = (x1.max(0.0), y1.max(0.0), x2.min(w), y2.min(h));
-        if x2 - x1 < FACE_MIN_PX || y2 - y1 < FACE_MIN_PX {
-            continue;
+    let found = Found::all(found, img.width(), img.height());
+    let mut others = Others::default();
+    let (mut tx, sigs) = loop {
+        let sigs = signatures::load(&mut *db.acquire().await?, household_id).await?;
+        others.read(m, &sigs, &spec.id, img).await;
+        let mut tx = db.begin().await?;
+        people::lock(&mut tx, household_id).await?;
+        // Someone may have opted out while the models read, known to a model that didn't.
+        let now = signatures::load(&mut tx, household_id).await?;
+        if now.iter().all(|n| {
+            sigs.iter()
+                .any(|s| s.person_id == n.person_id && s.model == n.model)
+        }) {
+            break (tx, now);
         }
-        let face = new_id();
-        sqlx::query(
-            "INSERT INTO photo_faces (id, household_id, photo_id, model, box, score, embedding)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        )
-        .bind(face)
-        .bind(household_id)
-        .bind(id)
-        .bind(&spec.id)
-        .bind(vec![x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h])
-        .bind(f.detection.score)
-        .bind(Vector::from(f.embedding))
+    };
+    let known: Vec<Known> = sqlx::query_as(
+        "SELECT f.id, f.person_id, f.box, f.hidden, f.unassigned,
+                coalesce(pe.name IS NOT NULL OR pe.user_id IS NOT NULL
+                         OR pe.contact_id IS NOT NULL, false) AS named
+         FROM photo_faces f LEFT JOIN people pe ON pe.id = f.person_id
+         WHERE f.photo_id = $1 AND f.model <> $2 AND f.box IS NOT NULL",
+    )
+    .bind(id)
+    .bind(people::BY_HAND)
+    .fetch_all(&mut *tx)
+    .await?;
+    let same = same_faces(&found, &known);
+    // Replaced by the ones found now. What this model misses goes too, unless members said
+    // something of it. People named by hand stay.
+    let gone: Vec<Uuid> = known
+        .iter()
+        .enumerate()
+        .filter(|(j, k)| same.contains(&Some(*j)) || !(k.named || k.hidden || k.unassigned))
+        .map(|(_, k)| k.id)
+        .collect();
+    sqlx::query("DELETE FROM photo_faces WHERE id = ANY($1)")
+        .bind(&gone)
         .execute(&mut *tx)
         .await?;
-        super::people::recognise(&mut tx, face).await?;
+    // People of photos this model hasn't read yet can't be recognised: nobody new is made of a
+    // face that may be theirs.
+    let reading: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM photo_faces f JOIN photos p ON p.id = f.photo_id
+                        WHERE f.household_id = $1 AND f.photo_id <> $2 AND f.person_id IS NOT NULL
+                          AND f.model NOT IN ($3, $4) AND p.status = 'ready'
+                          AND p.analysis->>'faces' IS DISTINCT FROM $5)",
+    )
+    .bind(household_id)
+    .bind(id)
+    .bind(&spec.id)
+    .bind(people::BY_HAND)
+    .bind(format!("local:{}", spec.id))
+    .fetch_one(&mut *tx)
+    .await?;
+    for (f, same) in found.into_iter().zip(same) {
+        let before = same.map(|j| &known[j]);
+        let mut person = before.and_then(|k| k.person_id);
+        let mut alone = if reading { Alone::Wait } else { Alone::Group };
+        if person.is_none() {
+            match signatures::whose(&sigs, &others, &spec.id, &f) {
+                Whose::Theirs {
+                    person: p,
+                    opted_out: true,
+                } => {
+                    signatures::learn(&mut tx, p, &spec.id, &f.embedding).await?;
+                    continue;
+                }
+                Whose::Theirs { person: p, .. } => {
+                    if before.is_none_or(|k| !k.unassigned) {
+                        person = Some(p);
+                    }
+                }
+                // One already there before the change was not theirs.
+                Whose::Unsure if before.is_none() => alone = Alone::Drop,
+                Whose::Unsure | Whose::NoOnes => {}
+            }
+        }
+        let (hidden, unassigned) = before.map_or((false, false), |k| (k.hidden, k.unassigned));
+        let face = insert_face(&mut tx, household_id, id, &spec.id, f, person).await?;
+        if hidden || unassigned {
+            sqlx::query("UPDATE photo_faces SET hidden = $2, unassigned = $3 WHERE id = $1")
+                .bind(face)
+                .bind(hidden)
+                .bind(unassigned)
+                .execute(&mut *tx)
+                .await?;
+        } else if person.is_none() {
+            people::recognise(&mut tx, face, alone).await?;
+        }
     }
+    // Someone nobody named, whose only faces this model doesn't find.
+    let was: Vec<Uuid> = known.iter().filter_map(|k| k.person_id).collect();
+    sqlx::query(
+        "DELETE FROM people pe WHERE pe.id = ANY($1) AND pe.name IS NULL AND pe.user_id IS NULL
+           AND pe.contact_id IS NULL AND NOT pe.opted_out
+           AND NOT EXISTS (SELECT 1 FROM photo_faces f WHERE f.person_id = pe.id)",
+    )
+    .bind(&was)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(())
+}
+
+async fn insert_face(
+    tx: &mut PgConnection,
+    household_id: Uuid,
+    photo: Uuid,
+    model: &str,
+    f: Found,
+    person: Option<Uuid>,
+) -> Result<Uuid> {
+    let face = new_id();
+    sqlx::query(
+        "INSERT INTO photo_faces (id, household_id, photo_id, model, box, score, embedding, person_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(face)
+    .bind(household_id)
+    .bind(photo)
+    .bind(model)
+    .bind(f.bbox)
+    .bind(f.score)
+    .bind(Vector::from(f.embedding))
+    .bind(person)
+    .execute(tx)
+    .await?;
+    Ok(face)
 }
 
 /// The image the models read: a HEIC's JPEG preview, a video's poster, else the original, upright
@@ -700,7 +864,8 @@ async fn image(db: &PgPool, storage: &Stores, row: &Row) -> Result<Option<Dynami
 pub async fn faces_back_all(db: &PgPool, household_id: Uuid) -> Result<()> {
     let people: Vec<Uuid> = sqlx::query_scalar(
         "SELECT p.id FROM people p
-         WHERE p.household_id = $1 AND NOT p.opted_out AND p.signature IS NOT NULL
+         WHERE p.household_id = $1 AND NOT p.opted_out
+           AND EXISTS (SELECT 1 FROM people_signatures s WHERE s.person_id = p.id)
            AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.household_id = $1 AND j.kind = $2
                              AND j.status IN ('queued', 'running')
                              AND j.payload->>'person_id' = p.id::text)",
@@ -721,9 +886,10 @@ pub async fn faces_back_all(db: &PgPool, household_id: Uuid) -> Result<()> {
 }
 
 /// Find a member's faces again once they let face recognition back in: the faces that matched
-/// their signature were dropped while they kept out, so the photos analysed with that model are
-/// read again, a batch at a time, and the faces like the signature are added to their person.
-/// Other faces are left as they are. The signature is cleared at the end.
+/// their signatures were dropped while they kept out, so the photos analysed for faces are read
+/// again, a batch at a time, each with the model it was analysed with, and the faces like the
+/// signatures are added to their person. Faces of others are left as they are. The signatures are
+/// deleted at the end.
 pub async fn faces_back_batch(
     db: &PgPool,
     storage: &Stores,
@@ -731,41 +897,39 @@ pub async fn faces_back_batch(
     person: Uuid,
     after: Option<Uuid>,
 ) -> Result<Outcome> {
-    let me: Option<(Uuid, bool, Option<Vector>, Option<String>)> = sqlx::query_as(
-        "SELECT household_id, opted_out, signature, signature_model FROM people WHERE id = $1",
-    )
-    .bind(person)
-    .fetch_optional(db)
-    .await?;
-    // Gone, out again, or nothing to look for.
-    let Some((household_id, false, Some(signature), Some(model))) = me else {
+    let me: Option<(Uuid, bool)> =
+        sqlx::query_as("SELECT household_id, opted_out FROM people WHERE id = $1")
+            .bind(person)
+            .fetch_optional(db)
+            .await?;
+    // Gone, or out again.
+    let Some((household_id, false)) = me else {
         return Ok(Outcome::Done);
     };
-    let Some(spec) = m.ready(&model) else {
-        // The model is gone: no photo can be read with it again.
-        return clear_signature(db, person).await.map(Outcome::from);
-    };
-    let signature = signature.to_vec();
+    let mut sigs = signatures::load(&mut *db.acquire().await?, household_id).await?;
+    sigs.retain(|s| s.person_id == person);
+    // Nothing to look for, or no model left to look with.
+    if !sigs.iter().any(|s| m.ready(&s.model).is_some()) {
+        return signatures::clear(db, person).await.map(Outcome::from);
+    }
     let job = homy_jobs::current();
     let left: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM photos
-         WHERE household_id = $1 AND status = 'ready' AND analysis->>'faces' = $2
-           AND ($3::uuid IS NULL OR id > $3)",
+         WHERE household_id = $1 AND status = 'ready' AND analysis->>'faces' LIKE 'local:%'
+           AND ($2::uuid IS NULL OR id > $2)",
     )
     .bind(household_id)
-    .bind(format!("local:{model}"))
     .bind(after)
     .fetch_one(db)
     .await?;
     job.left(left);
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM photos
-         WHERE household_id = $1 AND status = 'ready' AND analysis->>'faces' = $2
-           AND ($3::uuid IS NULL OR id > $3)
-         ORDER BY id LIMIT $4",
+         WHERE household_id = $1 AND status = 'ready' AND analysis->>'faces' LIKE 'local:%'
+           AND ($2::uuid IS NULL OR id > $2)
+         ORDER BY id LIMIT $3",
     )
     .bind(household_id)
-    .bind(format!("local:{model}"))
     .bind(after)
     .bind(BATCH)
     .fetch_all(db)
@@ -788,51 +952,63 @@ pub async fn faces_back_batch(
         .fetch_optional(db)
         .await?;
         let Some(row) = row else { continue };
+        let Some(spec) = row.analysis["faces"]
+            .as_str()
+            .and_then(|s| s.strip_prefix("local:"))
+            .and_then(|model| m.ready(model))
+        else {
+            continue;
+        };
         let Some(img) = image(db, storage, &row).await? else {
             continue;
         };
         let found = match m.runtime.faces(spec, &img, FACE_MIN_SCORE).await {
-            Ok(f) => f,
+            Ok(f) => Found::all(f, img.width(), img.height()),
             Err(e) => {
-                tracing::warn!(photo = %id, model, "finding faces again: {e}");
+                tracing::warn!(photo = %id, model = spec.id, "finding faces again: {e}");
                 continue;
             }
         };
-        let (w, h) = (img.width() as f32, img.height() as f32);
+        let mut others = Others::default();
+        others.read(m, &sigs, &spec.id, &img).await;
         let mut tx = db.begin().await?;
-        super::people::lock(&mut tx, household_id).await?;
-        let kept: Vec<Vec<f32>> = sqlx::query_scalar(
-            "SELECT box FROM photo_faces WHERE photo_id = $1 AND box IS NOT NULL",
+        people::lock(&mut tx, household_id).await?;
+        // Out again while the photo was read: nothing of them is kept.
+        let out: Option<bool> = sqlx::query_scalar("SELECT opted_out FROM people WHERE id = $1")
+            .bind(person)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if out != Some(false) {
+            return Ok(Outcome::Done);
+        }
+        let kept: Vec<(Uuid, Vec<f32>, bool)> = sqlx::query_as(
+            "SELECT id, box, person_id IS NULL AND NOT hidden AND NOT unassigned
+             FROM photo_faces WHERE photo_id = $1 AND box IS NOT NULL",
         )
         .bind(id)
         .fetch_all(&mut *tx)
         .await?;
         for f in found {
-            let [x1, y1, x2, y2] = f.detection.bbox;
-            let (x1, y1, x2, y2) = (x1.max(0.0), y1.max(0.0), x2.min(w), y2.min(h));
-            if x2 - x1 < FACE_MIN_PX || y2 - y1 < FACE_MIN_PX {
+            if !matches!(
+                signatures::whose(&sigs, &others, &spec.id, &f),
+                Whose::Theirs { .. }
+            ) {
                 continue;
             }
-            let bx = vec![x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h];
-            let theirs = cosine_distance(&f.embedding, &signature) < super::people::SAME_PERSON;
-            if !theirs || kept.iter().any(|k| overlap(k, &bx) > 0.5) {
-                continue;
+            match kept.iter().find(|k| overlap(&k.1, &f.bbox) >= SAME_FACE) {
+                None => {
+                    insert_face(&mut tx, household_id, id, &spec.id, f, Some(person)).await?;
+                }
+                // Found again meanwhile, and no one's yet.
+                Some((face, _, true)) => {
+                    sqlx::query("UPDATE photo_faces SET person_id = $2 WHERE id = $1")
+                        .bind(face)
+                        .bind(person)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+                Some(_) => {}
             }
-            sqlx::query(
-                "INSERT INTO photo_faces
-                     (id, household_id, photo_id, model, box, score, embedding, person_id)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-            )
-            .bind(new_id())
-            .bind(household_id)
-            .bind(id)
-            .bind(&spec.id)
-            .bind(bx)
-            .bind(f.detection.score)
-            .bind(Vector::from(f.embedding))
-            .bind(person)
-            .execute(&mut *tx)
-            .await?;
         }
         tx.commit().await?;
     }
@@ -841,21 +1017,10 @@ pub async fn faces_back_batch(
             json!({ "person_id": person, "after": last }),
         ));
     }
-    clear_signature(db, person).await.map(Outcome::from)
+    signatures::clear(db, person).await.map(Outcome::from)
 }
 
-/// Forget the signature of a member who let face recognition back in (not one out again).
-async fn clear_signature(db: &PgPool, person: Uuid) -> Result<()> {
-    sqlx::query(
-        "UPDATE people SET signature = NULL, signature_model = NULL WHERE id = $1 AND NOT opted_out",
-    )
-    .bind(person)
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
-fn cosine_distance(a: &[f32], b: &[f32]) -> f64 {
+pub(super) fn cosine_distance(a: &[f32], b: &[f32]) -> f64 {
     let (mut dot, mut na, mut nb) = (0f64, 0f64, 0f64);
     for (x, y) in a.iter().zip(b) {
         let (x, y) = (*x as f64, *y as f64);
@@ -870,7 +1035,7 @@ fn cosine_distance(a: &[f32], b: &[f32]) -> f64 {
 }
 
 /// How much two `[x, y, w, h]` boxes overlap: intersection over union.
-fn overlap(a: &[f32], b: &[f32]) -> f32 {
+pub(super) fn overlap(a: &[f32], b: &[f32]) -> f32 {
     let (ax2, ay2, bx2, by2) = (a[0] + a[2], a[1] + a[3], b[0] + b[2], b[1] + b[3]);
     let iw = (ax2.min(bx2) - a[0].max(b[0])).max(0.0);
     let ih = (ay2.min(by2) - a[1].max(b[1])).max(0.0);
@@ -1040,6 +1205,36 @@ mod tests {
         assert!(cosine_distance(&[1.0, 2.0], &[2.0, 4.0]).abs() < 1e-9);
         assert!((cosine_distance(&[1.0, 0.0], &[-1.0, 0.0]) - 2.0).abs() < 1e-9);
         assert_eq!(cosine_distance(&[0.0, 0.0], &[1.0, 0.0]), 1.0);
+    }
+
+    #[test]
+    fn faces_match_the_known_one_they_overlap_most() {
+        let found = |x: f32| Found {
+            bbox: vec![x, 0.1, 0.2, 0.2],
+            score: 1.0,
+            embedding: vec![1.0],
+        };
+        let known = |x: f32| Known {
+            id: Uuid::new_v4(),
+            person_id: None,
+            bbox: vec![x, 0.1, 0.2, 0.2],
+            hidden: false,
+            unassigned: false,
+            named: false,
+        };
+        // Two faces side by side, found in another order, and one nobody found before.
+        assert_eq!(
+            same_faces(
+                &[found(0.32), found(0.21), found(0.7)],
+                &[known(0.2), known(0.3)]
+            ),
+            [Some(1), Some(0), None]
+        );
+        // One known face is one found face at most.
+        assert_eq!(
+            same_faces(&[found(0.22), found(0.2)], &[known(0.2)]),
+            [None, Some(0)]
+        );
     }
 
     #[test]

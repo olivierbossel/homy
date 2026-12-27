@@ -228,9 +228,9 @@ pub async fn upload_space(db: &PgPool, v: &Viewer, p: &PhotoPreferences) -> Resu
 }
 
 /// Link the member to a person (or unlink them), and keep them out of face recognition or let
-/// them back in. Keeping out deletes their faces and keeps one averaged signature, so new faces
-/// of them are dropped as they are found. Letting them back in finds their faces again in the
-/// background, with that signature.
+/// them back in. Keeping out deletes their faces and keeps an averaged signature per face
+/// model, so new faces of them are dropped as they are found. Letting them back in finds their faces again in the
+/// background, with those signatures.
 pub async fn set_me(db: &PgPool, v: &Viewer, input: SetMe) -> Result<MyPhotos> {
     let user = v
         .user_id
@@ -285,7 +285,7 @@ pub async fn set_me(db: &PgPool, v: &Viewer, input: SetMe) -> Result<MyPhotos> {
             .await?;
         let was_out = current.is_some_and(|c| c.0 == person && c.1);
         if input.keep_out && !was_out {
-            keep_out(&mut tx, person).await?;
+            super::signatures::keep_out(&mut tx, person).await?;
         } else if !input.keep_out && was_out {
             sqlx::query("UPDATE people SET opted_out = false, hidden = false WHERE id = $1")
                 .bind(person)
@@ -307,30 +307,6 @@ pub async fn set_me(db: &PgPool, v: &Viewer, input: SetMe) -> Result<MyPhotos> {
         .await?;
     }
     mine(db, v).await
-}
-
-/// Average the person's faces of their most used model into a signature, then delete the faces.
-async fn keep_out(tx: &mut sqlx::PgConnection, person: Uuid) -> Result<()> {
-    sqlx::query(
-        "UPDATE people pe SET opted_out = true, hidden = true,
-                signature = s.signature, signature_model = s.model
-         FROM (SELECT model, avg(embedding) AS signature FROM photo_faces
-               WHERE person_id = $1 AND embedding IS NOT NULL GROUP BY model ORDER BY count(*) DESC LIMIT 1) s
-         WHERE pe.id = $1",
-    )
-    .bind(person)
-    .execute(&mut *tx)
-    .await?;
-    // No faces yet: still out, with no signature to match until faces of them are dropped.
-    sqlx::query("UPDATE people SET opted_out = true, hidden = true WHERE id = $1")
-        .bind(person)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("DELETE FROM photo_faces WHERE person_id = $1")
-        .bind(person)
-        .execute(&mut *tx)
-        .await?;
-    Ok(())
 }
 
 #[cfg(test)]

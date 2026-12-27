@@ -1,0 +1,4 @@
+- [x] 1.1 Failing tests: names, corrections and opt-outs through a change both ways, and without the former model
+- [x] 1.2 Migration, signatures per model, carry-over by place, waiting faces
+- [x] 1.3 Letting face recognition back in after a change of model
+- [x] 1.4 End-to-end test, self-hosting guide

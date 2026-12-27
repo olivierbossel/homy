@@ -4,8 +4,8 @@ The owner chose the better one as the default, for 175 MB more on a new server.
 
 ## What Changes
 - buffalo_l is the default for faces; default models take about 700 MB instead of 520 MB.
-- Households with face data keep buffalo_s, as their own choice: faces are only compared with faces of the
-  same model, so a change would lose who people are and find again the members who keep out.
+- Households with face data keep buffalo_s, as their own choice: another model reads the whole
+  library again, so the change is theirs to make.
 - Where an admin deleted buffalo_s, buffalo_l doesn't come by itself.
 
 ## Impact

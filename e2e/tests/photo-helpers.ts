@@ -12,14 +12,14 @@ export const BLUE: [number, number, number] = [60, 140, 220];
  * colour), downloaded once by the installation admin. Tests run in parallel: a download already
  * under way answers 409.
  */
-export async function testFacesReady() {
+export async function testFacesReady(model: "test-faces" | "test-faces-2" = "test-faces") {
   const token = await admin();
-  const r = await api("PUT", "/api/instance/models/test-faces", token);
+  const r = await api("PUT", `/api/instance/models/${model}`, token);
   expect([202, 409], JSON.stringify(r.json)).toContain(r.status);
   await expect
     .poll(async () => {
       const list = (await api("GET", "/api/instance/models", token)).json.models;
-      return list.find((m: { id: string }) => m.id === "test-faces").status;
+      return list.find((m: { id: string }) => m.id === model).status;
     })
     .toBe("ready");
 }
