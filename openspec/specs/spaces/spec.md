@@ -112,19 +112,23 @@ giving the oldest space of that set.
 - **WHEN** a member creates a space with no one else
 - **THEN** the request is rejected with 400
 
-### Requirement: Color and icon of a space
-Every space SHALL have a color and an icon from fixed lists, the same for everyone who sees it. A new
-space given none SHALL get the color the fewest spaces of the household have, and the icon of its
-kind. The editors of a shared space, a member for their own space, and the owner and admins for the
-Family space SHALL be able to change them; anyone else SHALL get 403. An export SHALL carry them and
-an import SHALL give them back to the shared spaces it makes.
+### Requirement: Icon of a space
+Every space SHALL have an icon from a fixed list, the same for everyone who sees it, and no color. Family SHALL start
+with People; any other new space given none SHALL get the icon the fewest spaces of the household have. The editors of
+a shared space, and the owner and admins for the Family space, SHALL be able to change it in Settings; a member SHALL
+see no icon for their own space. A change by anyone else SHALL get 403. An export SHALL carry the icons and an import
+SHALL give them back to the shared spaces it makes.
 
 #### Scenario: Seen by everyone
-- **WHEN** Mom gives "Parents" the color green and the icon heart
-- **THEN** Dad sees "Parents" with the same color and icon in every app
+- **WHEN** Mom gives "Parents" the icon heart
+- **THEN** Dad sees "Parents" with the same icon in every app
+
+#### Scenario: New spaces differ
+- **WHEN** Mom creates two spaces without choosing an icon
+- **THEN** each has its own icon, and neither has Family's
 
 #### Scenario: Read-only member
-- **WHEN** a member with the read role changes the color of a shared space
+- **WHEN** a member with the read role changes the icon of a shared space
 - **THEN** the server answers 403, and Settings shows them no picker
 
 #### Scenario: An admin and a member's own space
@@ -132,28 +136,29 @@ an import SHALL give them back to the shared spaces it makes.
 - **THEN** the first is saved, and the second is answered 404
 
 #### Scenario: An older client
-- **WHEN** a client renames a space without naming a color or icon
-- **THEN** the space keeps both
+- **WHEN** a client renames a space without naming an icon, or sends a color
+- **THEN** the space keeps its icon, and the color is ignored
 
 ### Requirement: Space mark
-Every app that shows items of several spaces SHALL mark each item, Mine included, by a dot in its
-space's color, with the space's name on hover or keyboard focus. With one space selected, items SHALL have
-no dot. Events and contacts SHALL have no dot: they
-show the color of their calendar or address book, which is in one space. An item's own view SHALL name its space. The accessible name of every item SHALL give the space's
-name. The mark, or the item's menu when the mark is inside a button, SHALL open a card with the space, who
-sees it, a way to show only that space, and a way to move or share the item for members who may.
+Every app that shows items of several spaces SHALL mark each item that is not in the member's own space by the icon of
+its space after its title, with the space's name on hover or keyboard focus, whichever spaces are selected. Items in the
+member's own space SHALL have no mark. An item's own view SHALL name its space unless it is the member's own. The accessible
+name of every item SHALL give the space's name, Mine included. The mark, or the item's menu when the mark is inside a
+button, SHALL open a card with the space, who sees it, a way to show only that space, and a way to move or share the
+item for members who may.
 
 #### Scenario: Whose photo is it
 - **WHEN** a member looks at photos of Family, their own and "Parents"
-- **THEN** each has the dot of its space, and a screen reader hears the space of each with the date
+- **THEN** those of Family and "Parents" have the icon of their space, their own have nothing, and a screen reader hears
+  the space of each with the date
 
 #### Scenario: Show only one space
 - **WHEN** a member opens the mark of an item in "Parents" and picks "Show only this space"
-- **THEN** every app shows only "Parents", without dots, until they select other spaces
+- **THEN** every app shows only "Parents", still marked, until they select other spaces
 
 #### Scenario: One color per event
 - **WHEN** a member looks at events of Family and their own
-- **THEN** each has its calendar's color and no dot, and its menu still opens the card of its space
+- **THEN** each has its calendar's color, and only those of Family have an icon
 
 ### Requirement: Where a new item goes
 A form or page that adds items SHALL say, before they are added, which space they go to and who will
@@ -220,8 +225,8 @@ while an item in another space the member sees SHALL still open by id.
 ### Requirement: How apps show the selected spaces
 Every app SHALL show what is in the selected spaces in one of three ways, per app or per section, with
 no space selector of its own:
-- **merged**: every item in the selected spaces, in one view, each marked with its space;
-- **summed**: totals that add up the selected spaces, with a mark for each space a total comes from;
+- **merged**: every item in the selected spaces, in one view, each marked with its space unless it is the member's own;
+- **summed**: totals that add up the selected spaces, with a mark for each other space a total comes from;
 - **none**: data about people, with no space.
 
 #### Scenario: Calendar is merged

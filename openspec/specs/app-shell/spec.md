@@ -330,7 +330,7 @@ at once.
 
 ### Requirement: Space selector in the shell
 The sidebar, and the More sheet on a phone, SHALL show a space selector when the member sees more than one
-space. Closed, it SHALL name the selected spaces, each with its dot; when they don't fit it SHALL say how
+space. Closed, it SHALL name the selected spaces, each with its icon except the member's own; when they don't fit it SHALL say how
 many more there are, and its accessible name SHALL give them all. It SHALL open a menu with a checkbox per
 space, Mine first and Family second, "Select all" and "New space…". The last selected space SHALL stay
 selected. A child SHALL see only their spaces.
