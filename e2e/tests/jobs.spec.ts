@@ -214,8 +214,14 @@ test("calendar and address book syncs can be turned off", async ({ browser }) =>
   for (const name of ["External calendars", "External address books"]) {
     const on = work.getByRole("switch", { name });
     await expect(on).toBeChecked();
+    // The switch comes first, and stays in place when the pause goes.
+    const pause = work.getByRole("button", { name: `Pause: ${name}` });
+    const place = await on.boundingBox();
+    expect(place?.x).toBeLessThan((await pause.boundingBox())?.x ?? 0);
     await on.click();
     await expect(page.getByText(`“${name}” is off`)).toBeVisible();
+    await expect(pause).toHaveCount(0);
+    expect((await on.boundingBox())?.x).toBe(place?.x);
     await page.reload();
     await expect(on).not.toBeChecked();
   }

@@ -705,21 +705,24 @@ function WorkRow({ g }: { g: JobGroup }) {
           ])}
         </p>
       </div>
-      {!off && (
-        <RowButton
-          icon={paused ? Play : Pause}
-          label={t(paused ? "jobs.resume" : "jobs.pause")}
-          name={name}
-          disabled={update.isPending}
-          onClick={pause}
-        />
-      )}
       {g.can_disable && (
         <Switch
           aria-label={name}
           checked={!off}
           disabled={update.isPending}
           onCheckedChange={turn}
+        />
+      )}
+      {off ? (
+        // The switch stays where it is when it turns the pause off with it.
+        <span className="size-(--control) shrink-0" />
+      ) : (
+        <RowButton
+          icon={paused ? Play : Pause}
+          label={t(paused ? "jobs.resume" : "jobs.pause")}
+          name={name}
+          disabled={update.isPending}
+          onClick={pause}
         />
       )}
     </li>
