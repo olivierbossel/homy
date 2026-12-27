@@ -1,8 +1,11 @@
 import { Check, Copy } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+/** True in the settings drawer, which is the surface: its sections draw no panel of their own. */
+export const InDrawer = createContext(false);
 
 export function Section({
   title,
@@ -13,9 +16,10 @@ export function Section({
   hint?: string;
   children: ReactNode;
 }) {
+  const inDrawer = useContext(InDrawer);
   return (
-    <section className="panel max-w-3xl p-6 sm:p-8">
-      <h2 className="text-lg font-medium">{title}</h2>
+    <section className={inDrawer ? undefined : "panel max-w-3xl p-6 sm:p-8"}>
+      <h2 className={cn("text-lg font-medium", inDrawer && "pr-8")}>{title}</h2>
       {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
       <div className="mt-6">{children}</div>
     </section>

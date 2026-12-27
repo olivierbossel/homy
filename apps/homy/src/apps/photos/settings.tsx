@@ -18,10 +18,10 @@ import { StorageGroup } from "./compression";
 
 const NONE = "none";
 
-/** The gear in the Photos header: my Photos preferences, in Settings. */
-export function PhotoSettingsButton({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
+/** The gear in the Photos header: my Photos preferences, in a drawer. */
+export function PhotoSettingsButton() {
   const { t } = useTranslation();
-  return <AppSettingsLink app="photos" label={t("photoSettings.open")} redirect={initiallyOpen} />;
+  return <AppSettingsLink app="photos" label={t("photoSettings.open")} />;
 }
 
 /** The household's Photos settings: the owner and admins change them, others read them. */

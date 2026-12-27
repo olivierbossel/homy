@@ -194,12 +194,15 @@ export function SettingsSectionPage({ group }: { group: SettingsGroup }) {
   const shown = resolveSettingsSection(group, section, ctx);
   if (shown !== section)
     return <Navigate to={SECTION_PATH[group]} params={{ section: shown }} replace />;
+  return <SettingsSection group={group} section={section} />;
+}
+
+/** What a section shows, on its page or in the drawer over an app. */
+export function SettingsSection({ group, section }: { group: SettingsGroup; section: string }) {
+  const household = useCurrentHousehold();
   const core = CORE[group][section];
-  return core ? (
-    <core.Component />
-  ) : (
-    <AppSection group={group} section={section} manager={isManager(household.role)} />
-  );
+  if (core) return <core.Component />;
+  return <AppSection group={group} section={section} manager={isManager(household?.role)} />;
 }
 
 /** An app's own settings: my preferences, or the household's, with a link to the other one. */

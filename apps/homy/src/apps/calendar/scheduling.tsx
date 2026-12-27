@@ -545,12 +545,10 @@ export function InvitationsPanel({ onOpen }: { onOpen: (ev: CalendarEvent) => vo
 
 // ---------------------------------------------------------------- settings
 
-/** The gear in the Calendar header: my Calendar preferences, in Settings. */
-export function CalendarSettingsButton({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
+/** The gear in the Calendar header: my Calendar preferences, in a drawer. */
+export function CalendarSettingsButton() {
   const { t } = useTranslation();
-  return (
-    <AppSettingsLink app="calendar" label={t("calendar.settings.title")} redirect={initiallyOpen} />
-  );
+  return <AppSettingsLink app="calendar" label={t("calendar.settings.title")} />;
 }
 
 /** Which meeting providers the household offers: the owner and admins change it. */

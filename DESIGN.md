@@ -230,7 +230,7 @@ Large type is light and slightly tight; small type is regular or medium. Nothing
 
 ## Elevation & Depth
 
-Depth is glass, not stacking. Every surface is one frosted layer over the glowing ground; there is no second elevation tier for regular content. Popovers, dialogs and sheets use the opaque popover surface with shadcn's own shadow.
+Depth is glass, not stacking. Every surface is one frosted layer over the glowing ground; there is no second elevation tier for regular content. Popovers, dialogs and sheets use the opaque popover surface with shadcn's own shadow. My settings opened from an app are a right drawer with a clear overlay (no dim, no blur): the app stays in view and shows what each setting changes.
 
 **Shadow Vocabulary**
 - **Panel float** (`0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 14%)`; dark `0 1px 1px oklch(0 0 0 / 30%), 0 16px 40px -16px oklch(0 0 0 / 60%)`): every `.panel`, including nav, Ask bar and dock.

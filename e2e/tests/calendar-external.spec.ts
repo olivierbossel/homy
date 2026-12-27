@@ -100,11 +100,13 @@ test("a member connects a CalDAV account in Connected accounts and syncs its cal
   await page.getByRole("option", { name: "From a connected account" }).click();
   await expect(dialog.getByText(/None of your connected accounts has calendars yet/)).toBeVisible();
   await dialog.getByRole("link", { name: "Connect an account" }).click();
+  // It opens beside Calendar, over the dialog, which waits under it.
   await expect(page).toHaveURL(/\/settings\/connections$/);
+  await expect(page.getByRole("dialog", { name: "Settings · Connected accounts" })).toBeVisible();
 
   // "Other server" with calendars only. A wrong password is refused and nothing is saved.
   await page.getByRole("button", { name: "Connect an account" }).click();
-  dialog = page.getByRole("dialog");
+  dialog = page.getByRole("dialog").last();
   await dialog.getByRole("button", { name: /^Other server/ }).click();
   for (const name of [/^Mail/, /^Contacts/]) {
     const box = dialog.getByRole("checkbox", { name });

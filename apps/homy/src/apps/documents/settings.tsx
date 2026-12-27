@@ -28,10 +28,10 @@ const HOUSEHOLD = "household";
 /** What a member types to keep a kind out of folders (an empty rule on the server). */
 const NO_FOLDER = "-";
 
-/** The gear in the Documents header: my Documents preferences, in Settings. */
-export function DocumentSettingsButton({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
+/** The gear in the Documents header: my Documents preferences, in a drawer. */
+export function DocumentSettingsButton() {
   const { t } = useTranslation();
-  return <AppSettingsLink app="documents" label={t("docs.settings")} redirect={initiallyOpen} />;
+  return <AppSettingsLink app="documents" label={t("docs.settings")} />;
 }
 
 /** The household's Documents settings: the owner and admins change them, others read them. */

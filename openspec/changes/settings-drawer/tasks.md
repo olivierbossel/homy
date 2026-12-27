@@ -1,0 +1,3 @@
+- [x] 1. Drawer in the shell, showing any section of my settings
+- [x] 2. Links from apps open it; `?open=settings` too
+- [x] 3. e2e: mouse, keyboard, phone, Back, reload, the app changing behind the drawer

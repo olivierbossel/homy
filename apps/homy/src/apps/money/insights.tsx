@@ -16,11 +16,12 @@ import {
   useUpdateAccount,
   useViewSpace,
 } from "@homy/core";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, BellRing, CircleAlert, EyeOff, Settings2, TrendingDown } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { UserSettingsLink } from "@/components/app-settings-link";
 import { ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { TodayEmpty } from "@/components/today-panel";
 import { Button } from "@/components/ui/button";
@@ -149,14 +150,13 @@ export function AlertsCard() {
         <h2 id="money-alerts" className="flex-1 font-medium">
           {t("insights.alerts")}
         </h2>
-        <Link
-          to="/settings/$section"
-          params={{ section: "money" }}
+        <UserSettingsLink
+          section="money"
           aria-label={t("insights.settings.title")}
           className="grid size-9 place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground"
         >
           <Settings2 className="size-4" />
-        </Link>
+        </UserSettingsLink>
       </header>
       {/* Alerts are things to act on: every space, whichever the overview shows. */}
       <AlertsList />

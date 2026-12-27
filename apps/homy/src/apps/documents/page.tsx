@@ -137,7 +137,7 @@ export function DocumentsPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [translating, setTranslating] = useState(false);
   // A link (the assistant, a contact, Settings → Apps) asks for a document or the settings.
-  const linked = useOpenParam("/documents");
+  const linked = useOpenParam("/documents", "documents");
   useEffect(() => {
     if (linked && linked.id !== "settings") setOpenId(linked.id);
   }, [linked]);
@@ -288,7 +288,7 @@ export function DocumentsPage() {
           }}
         />
         <div className="flex gap-2">
-          <DocumentSettingsButton initiallyOpen={linked?.id === "settings"} />
+          <DocumentSettingsButton />
           {/* Icons only on a phone, where the title takes the width. */}
           <Button
             variant="secondary"

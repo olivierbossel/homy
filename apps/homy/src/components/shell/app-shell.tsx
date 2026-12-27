@@ -3,6 +3,7 @@ import { Logo } from "@/components/logo";
 import { AskBar } from "./ask-bar";
 import { KeyboardShortcuts, MAIN_ID, SkipLink, useFocusOnNavigate } from "./keyboard";
 import { Dock, NavPanel, UserMenu } from "./nav";
+import { SettingsDrawer } from "./settings-drawer";
 
 export function AppShell() {
   useFocusOnNavigate();
@@ -21,6 +22,7 @@ export function AppShell() {
       </div>
       <AskBar />
       <Dock />
+      <SettingsDrawer />
       <KeyboardShortcuts />
     </div>
   );

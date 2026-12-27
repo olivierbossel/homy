@@ -142,21 +142,87 @@ test("old tab links land on the new pages", async ({ browser }) => {
   await expect(ana).toHaveURL(/\/settings\/messaging$/);
 });
 
-test("an app's gear opens my preferences, linked to the household's", async ({ browser }) => {
+/** My settings, open in the drawer over an app. */
+const drawer = (page: Page, section: string) =>
+  page.getByRole("dialog", { name: `Settings · ${section}` });
+
+test("an app's gear opens my preferences beside the app, linked to the household's", async ({
+  browser,
+}) => {
   const { owner } = await household([], ["photos"]);
   const page = await signedIn(browser, owner);
   await page.goto("/photos");
   await page.getByRole("link", { name: "Photos settings" }).click();
+  await expect(drawer(page, "Photos")).toBeVisible();
+  // The address is the section's own page; Back closes the drawer, on the app.
   await expect(page).toHaveURL(/\/settings\/photos$/);
+  await page.goBack();
+  await expect(drawer(page, "Photos")).toBeHidden();
+  await expect(page).toHaveURL(/\/photos$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Photos" })).toBeVisible();
+
+  // The household's settings are a page, and so are mine from there.
+  await page.getByRole("link", { name: "Photos settings" }).click();
   await page.getByRole("link", { name: "Photos settings for the whole household" }).click();
   await expect(page).toHaveURL(/\/household\/photos$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Analysis", { exact: true }).first()).toBeVisible();
   await page.getByRole("link", { name: "Your own Photos preferences" }).click();
   await expect(page).toHaveURL(/\/settings\/photos$/);
+  await expect(mine(page)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // `?open=settings` on the app goes there too.
+  // `?open=settings` on the app opens the drawer too, and closing it stays on the app.
   await page.goto("/photos?open=settings");
-  await expect(page).toHaveURL(/\/settings\/photos$/);
+  await expect(drawer(page, "Photos")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/photos$/);
+});
+
+test("with the keyboard, a setting changes the app behind the drawer", async ({ browser }) => {
+  const { owner } = await household([], ["documents"]);
+  const page = await signedIn(browser, owner);
+  await page.goto("/documents");
+  // Behind an open drawer the page is hidden from the accessibility tree, not from sight.
+  const tree = page.locator('nav[aria-label="Folders"]');
+  await expect(tree).toBeVisible();
+
+  const gear = page.getByRole("link", { name: "Documents settings" });
+  await gear.focus();
+  await page.keyboard.press("Enter");
+  const settings = drawer(page, "Documents");
+  await expect(settings).toBeVisible();
+  await expect(tree).toBeVisible();
+  const toggle = settings.getByRole("switch", { name: "Show the folder tree" });
+  for (let i = 0; i < 15 && !(await toggle.evaluate((el) => el === document.activeElement)); i++)
+    await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  await expect(tree).toHaveCount(0);
+  await expect(settings).toBeVisible();
+
+  // Reloading keeps the drawer over the app; closing gives focus back to the page.
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await expect(gear).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(settings).toBeVisible();
+  await page.reload();
+  await expect(settings).toBeVisible();
+  await settings.getByRole("button", { name: "Close" }).click();
+  await expect(settings).toBeHidden();
+  await expect(page).toHaveURL(/\/documents$/);
+});
+
+test("on a phone, an app's gear opens my preferences over it @mobile", async ({ browser }) => {
+  const { owner } = await household([], ["calendar"]);
+  const page = await signedIn(browser, owner, { viewport: { width: 412, height: 839 } });
+  await page.goto("/calendar");
+  await page.getByRole("link", { name: "Calendar settings" }).click();
+  await expect(drawer(page, "Calendar")).toBeVisible();
+  await page.goBack();
+  await expect(drawer(page, "Calendar")).toBeHidden();
+  await expect(page).toHaveURL(/\/calendar$/);
 });
 
 test("on a phone, each settings page is a list that opens its sections @mobile", async ({

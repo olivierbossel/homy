@@ -149,7 +149,7 @@ export function CalendarPage() {
   const [selected, setSelected] = useState(today);
   const [open, setOpen] = useState<Open>(null);
   // A link asks for an event: go to its day and open it.
-  const linked = useOpenParam("/calendar");
+  const linked = useOpenParam("/calendar", "calendar");
   useEffect(() => {
     if (!linked || linked.id === "settings") return;
     if (linked.date) setSelected(linked.date);
@@ -249,7 +249,7 @@ export function CalendarPage() {
             <RefreshCw />
             <span className="max-md:sr-only">{t("calendar.sync.button")}</span>
           </Button>
-          <CalendarSettingsButton initiallyOpen={linked?.id === "settings"} />
+          <CalendarSettingsButton />
           <Button
             className="h-11 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
             onClick={() => setOpen({ event: { starts_at: selected } })}

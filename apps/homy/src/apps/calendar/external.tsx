@@ -14,11 +14,11 @@ import {
   useStartCalendarOAuth,
   useSyncCalendarAccount,
 } from "@homy/core";
-import { Link } from "@tanstack/react-router";
 import { AlertCircle, Check, Link2, Loader2, LogIn, Plus, RefreshCw } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { UserSettingsLink } from "@/components/app-settings-link";
 import { ColorDot } from "@/components/color-picker";
 import { SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -148,10 +148,10 @@ export function AccountPicker({
           {t("calendar.cancel")}
         </Button>
         <Button asChild variant="outline" className="rounded-full">
-          <Link to="/settings/$section" params={{ section: "connections" }}>
+          <UserSettingsLink section="connections">
             <Link2 />
             {t("calendar.external.connectAccount")}
-          </Link>
+          </UserSettingsLink>
         </Button>
       </DialogFooter>
     </div>
@@ -317,12 +317,12 @@ export function ExternalSection({ c }: { c: Calendar }) {
             variant={account.status === "reauth" ? "default" : "ghost"}
             className="h-10 rounded-full px-4"
           >
-            <Link to="/settings/$section" params={{ section: "connections" }}>
+            <UserSettingsLink section="connections">
               {account.status === "reauth" ? <LogIn /> : <Link2 />}
               {account.status === "reauth"
                 ? t("calendar.external.signInAgainThere")
                 : t("calendar.external.manageAccount")}
-            </Link>
+            </UserSettingsLink>
           </Button>
         )}
       </div>

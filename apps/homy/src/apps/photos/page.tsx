@@ -247,7 +247,7 @@ export function PhotosPage() {
   };
   const items = shown.data?.items ?? [];
   // A link asks for a photo: open it in the lightbox once the timeline has it.
-  const linked = useOpenParam("/photos");
+  const linked = useOpenParam("/photos", "photos");
   const photoSettings = usePhotoSettings().data;
   const canManagePeople = useCanManagePeople();
   const canNamePeople = canManagePeople && !!photoSettings?.analysis && photoSettings.people;
@@ -576,7 +576,7 @@ export function PhotosPage() {
           }}
         />
         <div className="flex shrink-0 gap-2">
-          <PhotoSettingsButton initiallyOpen={linked?.id === "settings"} />
+          <PhotoSettingsButton />
           <Button
             className="h-11 shrink-0 rounded-full max-sm:w-11 max-sm:px-0 sm:px-5"
             onClick={() => inputRef.current?.click()}
