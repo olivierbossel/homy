@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import { GUARDS, inTests, related } from "./e2e-related.mjs";
+import { GUARDS, inTests, LOOKS, onlyLooks, related } from "./e2e-related.mjs";
 import { inBinary } from "./server-binary.mjs";
 
 const specs = readdirSync(new URL("../e2e/tests", import.meta.url))
@@ -12,7 +12,31 @@ const has = (picked, ...names) => {
   for (const n of names) assert.ok(picked.includes(n), `${n} in ${picked}`);
 };
 
-test("every guard exists", () => has(specs, ...GUARDS));
+test("every guard exists", () => has(specs, ...GUARDS, ...Object.values(LOOKS)));
+
+test("other corners or colors, and nothing else, are told apart", () => {
+  const is = (a, b, looks) => assert.deepEqual(onlyLooks(a, b), looks, `${a} → ${b}`);
+  is('"p-2 rounded-xl"', '"p-2 rounded-[0.75rem]"', ["corners"]);
+  is("--radius: 1rem;", "--radius: 0.625rem;", ["corners"]);
+  is('"bg-muted/50"', '"bg-accent"', ["colors"]);
+  is("--ink: oklch(0.2 0 0);", "--ink: oklch(0.3 0 0);", ["colors"]);
+  is('"rounded-lg bg-muted"', '"rounded-md bg-card"', ["corners", "colors"]);
+});
+
+test("what can hide, move or cover something is more than looks", () => {
+  for (const [a, b] of [
+    ['"rounded-xl p-2"', '"rounded-lg p-3"'],
+    ['"text-sm"', '"text-lg"'],
+    ['"border-2"', '"border-4"'],
+    ['"rounded-xl"', '""'],
+    ['"text-foreground"', '"text-transparent"'],
+    ['"bg-destructive"', '"bg-primary"'],
+    ["--ink: oklch(0.2 0 0);", "--ink: oklch(0.2 0 0 / 0%);"],
+    ["--control: 2.75rem;", "--control: 2rem;"],
+    ["if (a) save();", "if (b) save();"],
+  ])
+    assert.equal(onlyLooks(a, b), null, `${a} → ${b}`);
+});
 
 test("a page asks for its app's tests, not the others'", () => {
   const p = pick(["apps/homy/src/apps/contacts/page.tsx"]);

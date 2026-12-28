@@ -162,6 +162,63 @@ function pageFinder() {
   };
 }
 
+/** The only tests that a change of corners, or of colors, can break: they measure them. */
+export const LOOKS = { corners: "drawers", colors: "quiet-navigation" };
+const CORNERS = [
+  [
+    /(?<![\w-])(rounded(?:-(?:[trblse]|[tb][lr]|[se][se]))?)-(?:none|xs|sm|[234]?xl|md|lg|full|\[[^\]\s]+\])(?![\w-])/g,
+    "$1-*",
+  ],
+  [/((?:--radius|border(?:-\w+)*-radius)\s*:)[^;}]+/g, "$1 *"],
+];
+// Not `transparent`, which hides, nor `destructive`, which says something and is looked for.
+const COLORS = [
+  [
+    /(?<![\w-])(bg|text|border|ring|fill|stroke|outline)-(?:background|foreground|(?:card|popover|primary|secondary|muted|accent|brand|sidebar|panel)(?:-(?:foreground|accent|accent-foreground|soft|strong))?)(?:\/\d+)?(?![\w-])/g,
+    "$1-*",
+  ],
+  [/(--[\w-]+\s*:\s*)(?:oklch\([^()/]*\)|#[\da-f]{6}|#[\da-f]{3})(?=\s*;)/gi, "$1*"],
+];
+const without = (text, rules) => rules.reduce((t, [from, to]) => t.replace(from, to), text);
+
+/**
+ * What changed between two versions of a file of the app when it is nothing but the value of its
+ * corners or colors (names in `LOOKS`), or null when anything else did.
+ */
+export function onlyLooks(before, after) {
+  if (without(before, [...CORNERS, ...COLORS]) !== without(after, [...CORNERS, ...COLORS]))
+    return null;
+  return [
+    ...(without(before, COLORS) === without(after, COLORS) ? [] : ["corners"]),
+    ...(without(before, CORNERS) === without(after, CORNERS) ? [] : ["colors"]),
+  ];
+}
+
+/** Sets apart the changed files that only got other corners or colors: `[file, looks]`. */
+function looksApart(files) {
+  const from = execFileSync("git", ["merge-base", "HEAD", process.env.E2E_BASE ?? "main"], {
+    cwd: ROOT,
+  })
+    .toString()
+    .trim();
+  const looks = new Map();
+  for (const f of files) {
+    if (!f.startsWith(APP) || !/\.(tsx?|css)$/.test(f) || !existsSync(join(ROOT, f))) continue;
+    let before;
+    try {
+      before = execFileSync("git", ["show", `${from}:${f}`], {
+        cwd: ROOT,
+        stdio: ["ignore", "pipe", "ignore"],
+      }).toString();
+    } catch {
+      continue; // a new file
+    }
+    const only = onlyLooks(before, readFileSync(join(ROOT, f), "utf8"));
+    if (only) looks.set(f, only);
+  }
+  return looks;
+}
+
 export function changedFiles() {
   const git = (...a) =>
     execFileSync("git", a, { cwd: ROOT }).toString().split("\n").filter(Boolean);
@@ -243,8 +300,17 @@ async function main() {
     picked = new Map(all.filter((s) => names.some((n) => s.includes(n))).map((s) => [s, "asked"]));
     if (picked.size === 0) throw new Error(`No spec file is named like ${names.join(", ")}`);
   } else {
-    const r = related(changedFiles(), all, pageFinder());
+    const changed = changedFiles();
+    const looks = looksApart(changed);
+    const r = related(
+      changed.filter((f) => !looks.has(f)),
+      all,
+      pageFinder(),
+    );
     picked = r.specs;
+    for (const [f, only] of looks)
+      for (const l of only)
+        if (!picked.has(LOOKS[l])) picked.set(LOOKS[l], `${f} (only ${only.join(" and ")})`);
     for (const f of r.unknown) console.log(`No test named after ${f}: only the general ones run.`);
   }
   if (picked.size === 0) return console.log("Nothing this branch changes has end-to-end tests.");

@@ -1,7 +1,16 @@
 # A fast and safe development workflow
 
+> **Last updated:** 2026-12-28 (small changes, how to build the related tests)\
+> **Applies to:** any stack, with several people or AI agents on one machine\
+> **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
+> `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
+>
+> When you change this file, update the date and the few words after it in the same commit. In a copy,
+> compare this date with the original's to see whether it is behind.
+
 For projects where several people or AI agents work at the same time on one machine, each in its own
-git worktree. It applies to any stack. To adopt it, follow [Adopting it](#adopting-it) and paste
+git worktree. It applies to any stack. To adopt it, follow [Adopting it](#adopting-it), build the
+commands with [How to build it](#how-to-build-it), and paste
 [Rules for agents](#rules-for-agents) into the project's `CLAUDE.md` or `AGENTS.md`.
 
 ## The idea
@@ -33,13 +42,24 @@ Don't select what is already fast. If all the unit tests take a few seconds, run
 ## One worktree per task
 
 - Each session has its own worktree and branch, made from the main branch. Nobody edits files in the
-  main checkout.
+  main checkout, except for [small changes](#small-changes).
 - Commit in the worktree, rebase on the main branch, run the related tests, then fast-forward the
   main branch (`git merge --ff-only`). Remove the worktree and its branch.
 - Each test run gets **its own ports, database and data folder**. Ask the system for free ports
   instead of fixing them, name the database after the process, and delete both at the end.
 - Before editing a shared file (build scripts, lockfiles, agent instructions), check whether another
   worktree has changes in it (`git -C <worktree> status`) and agree on who edits what.
+
+### Small changes
+
+Match the process to what the change can break. A quick change of looks or words (corners, colors, a
+label, a document) needs no worktree and no slow tests:
+
+- Make it in the main checkout, after checking that nobody has uncommitted work in the same files.
+- Run lint and types, look at the result in the running app, and commit only your own files.
+
+Anything that can hide, move or cover something (sizes, spacing, visibility), and any change of
+behavior, shared code, server or data, follows the normal way.
 
 ## Choosing the tests
 
@@ -55,6 +75,7 @@ files. Then map each changed file to tests:
 | A component, style or hook used everywhere | A few "guard" tests that visit every page |
 | Lockfile, build settings, shared core code | Everything, or the guards for slow browser tests |
 | Documents, translations | Nothing |
+| Only the value of corners or colors | Only the tests that measure them |
 | A file with no known mapping | Everything, and say so |
 
 - Prefer the tool's own graph when it has one (`vitest --changed`, `jest --findRelatedTests`,
@@ -144,9 +165,157 @@ Each worktree can hold gigabytes of build output, and a full disk stops everyone
 - Treat an unstable test as a bug: fix it, don't rerun it until it passes.
 - When a check is slow, measure where the time goes before changing anything.
 
+## How to build it
+
+Instructions for the agent that sets this up in a project. Build the parts in this order, each as a
+small script behind one command, and commit each with its tests. Names in `code` are suggestions.
+
+### Before you start
+
+1. List the kinds of tests and time each one. Leave those that take seconds alone: always run them all.
+   The rest of this section is for the slow ones.
+2. Check whether the test tool already selects by import graph (see
+   [Choosing the tests](#choosing-the-tests)). If it does and it covers your tests, use it and skip
+   part 1.
+3. Make sure that test files are named after features (`photos-albums`, `invoices`). Rename those that
+   aren't: the picker relies on it.
+
+### Part 1: the picker
+
+Write it as a function without side effects, so that it can be tested without running anything:
+
+`related(changedFiles, allTests) → { tests: Map<test, the file that asked for it>, unknown: files }`
+
+**Get the changed files.** Take the point where the branch left the main branch, not the main
+branch's latest commit, or other people's work counts as yours:
+
+```sh
+base=$(git merge-base HEAD main)
+git diff --name-only "$base"                  # commits and uncommitted changes
+git ls-files --others --exclude-standard      # new files
+```
+
+**Map each file.** Apply the first rule that fits, and add up the tests of all the files:
+
+1. A test file: itself.
+2. A test helper or fixture: the tests whose source mentions it. If every test uses it, the guards.
+3. A document, a translation, a unit test: nothing.
+4. A file where only corner or color values changed: only the tests that measure those (see below).
+5. A lockfile, build setting or test setting: the guards and the sign-in test, or everything if that
+   is affordable.
+6. A file in a feature's folder: the tests named after the feature. For a page, also the guards that
+   measure pages.
+7. A shared component: follow the imports up to the pages that use it. Up to about 4 pages, apply rule
+   6 to each. More, or none found: the guards.
+8. Anything else: everything (or the guards and the sign-in test for slow browser tests), and add the
+   file to `unknown` so that the command prints it.
+
+The **guards** are three to five tests that walk every page and check what a shared change can break:
+the page opens, nothing overflows, controls are large enough, the keyboard reaches everything.
+
+**Match names by words.** Split file and test names on `-`, `_` and `/`, make words singular, and
+ignore those that say nothing (`page`, `index`, `list`, `utils`). A test is about a file when they
+share a word. Two additions make this work in practice:
+
+- a small table of aliases, for areas whose tests have other names (`money` → `budget`, `invoice`);
+- in a feature with more than about 4 tests, keep only those that match the file's own subject, plus
+  the feature's main test (`photos/album-picker` → `photo-albums` and `photos`, not all of `photo-*`).
+
+**Recognize changes of looks.** Read the file at `$base` and now. In both, replace every corner value
+with a placeholder, then every color value. If the two texts are then equal, nothing else changed.
+Replace values only, so that adding or removing a class still counts as a change. Don't treat as looks
+what can hide something or has a meaning: transparency, the color of errors, sizes, spacing.
+
+**The command**, `test:related`:
+
+| Call | Does |
+| --- | --- |
+| `test:related` | Picks, removes what already passed, prints the list with reasons, runs it |
+| `test:related --list` | Prints the list and stops |
+| `test:related photos inbox` | Runs the tests with these words in their name |
+| `test:related --all` | Picks every test |
+| `test:related --force` | Also runs what already passed |
+
+It exits with an error when a test fails **or when the tests could not start**.
+
+**Test the picker** with at least one case per rule above, one that checks that every guard exists, and
+one that checks that a page does *not* ask for another feature's tests. Then replay it on the last 50
+to 100 commits and read which files ask for the most.
+
+### Part 2: a run that meets no other
+
+Each run of `test:related`:
+
+1. waits for a place in the queue (part 4);
+2. asks the system for free ports (listen on port 0, note the number, close);
+3. creates a database named after its process, and a temporary folder for data;
+4. passes all of these to the servers and tests through environment variables;
+5. at the end, **also after a failure or a signal**, stops the servers, deletes the database and the
+   folder, and gives its place back.
+
+Mind what is still shared inside one worktree: the folder for traces and screenshots (a run empties it
+when it starts or ends, and breaks the other one), and development servers that refuse to start twice
+in the same folder. Give each run its own output folder, or run only one at a time per worktree.
+
+### Part 3: the memory of what passed
+
+Store one file per version of the code, in a cache folder shared by all worktrees and ignored by git:
+
+```json
+{ "files": { "src/a.ts": "<hash>", "src/b.ts": "<hash>" }, "passed": ["photos", "inbox"] }
+```
+
+- `files` holds every file that can change a test's result, uncommitted ones included. Leave out
+  documents and unit tests. The file's name is a hash of `files`.
+- **After a run:** compute the hash again. If it changed during the run, record nothing. Otherwise
+  add the tests that passed at the first attempt, read from the tool's JSON report and not from its
+  exit code.
+- **Before a run**, for each picked test:
+
+```text
+for each stored version where the test passed:
+    changed = files that differ between that version and now
+    if related(changed) has no unknown file and doesn't include the test:
+        skip the test
+```
+
+- With `--all` or names given by hand, skip only what passed on exactly the same version.
+- Write to a temporary file, then rename it, since several runs may write at once. Keep the newest 50.
+
+**Test it:** a relevant change runs the test again, an unrelated one doesn't, and two small changes in
+a row are compared with the version that really ran.
+
+### Part 4: the queue
+
+A folder shared by all worktrees holds one lock file per place, two by default. To take a place, create
+the file in one atomic step with your process number in it. If it exists, check whether that process is
+alive: if it isn't, the place is free. Otherwise wait half a second and try again, and say once that you
+are waiting. Set an environment variable for the processes you start, so that a test run which starts a
+build doesn't wait for its own place. Put builds and slow tests of all worktrees behind it.
+
+### Part 5: the full suite
+
+`test:full` runs `test:related --all` on the main branch's latest commit, in a temporary worktree, at low
+priority and with few workers. It uses no place in the queue, and a lock file allows one at a time. It
+writes the commit, date, result and failed tests to a file that `--status` prints. `--due` does nothing
+if the last run is less than a day old.
+
+### Check the result
+
+Do each of these and look at what runs:
+
+1. Change one feature's page: its tests and the page guards, nothing else.
+2. Run the same command again: nothing.
+3. Change a corner value: at most the test that measures corners.
+4. Break a test on purpose, run, repair it, run: the second run starts with that test only.
+5. Add a file in a folder that the picker doesn't know: it is reported, and more runs, not less.
+6. Stop a run halfway: no server, database, folder or place in the queue is left.
+7. Make the servers fail to start: the command exits with an error, and nothing is recorded as passed.
+
 ## Adopting it
 
-Do it in this order. Each step is useful alone.
+Do it in this order. Each step is useful alone. [How to build it](#how-to-build-it) explains steps 2 to
+6 in detail.
 
 1. **Measure.** Time the full suite, the ten slowest tests, a build in a new worktree, and a build
    after a one-line change. Note the machine's load at that moment.
@@ -181,7 +350,9 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 
 ```markdown
 ## Development workflow
-- Work in your own worktree and branch, never in the main checkout. Before editing a shared file,
+- Work in your own worktree and branch, not in the main checkout. Exception: a quick change of looks
+  or words (corners, colors, a label) goes straight in the main checkout with lint, types and a look
+  in the app, without slow tests; commit only your own files. Before editing a shared file,
   check that no other worktree has changes in it, and agree with the session that does.
 - Before a commit, run lint, types and `test:related`. It chooses the tests from what the branch
   changes and skips those that already passed. Don't run the full suite, and don't wait for it.
@@ -191,6 +362,8 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
   (`test:full --status`), fix it before the next feature.
 - Start builds and tests through the project's commands: they share builds between worktrees and
   limit how many run at once. If one waits for its turn, let it wait.
+- Read the result, not only the exit code: a run that reports no passed test tested nothing.
+- Start one test run at a time in a worktree.
 - Never make a test pass by raising its timeout, retrying it or skipping it. Find the cause.
 - When a check is slow, find out why and fix that. Don't skip it.
 - Once merged, remove your worktree and its branch.
