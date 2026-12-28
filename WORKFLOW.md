@@ -1,6 +1,6 @@
 # A fast and safe development workflow
 
-> **Last updated:** 2026-12-28 (agents report the progress of long tasks)\
+> **Last updated:** 2026-12-28 (agents report the progress and time left of long tasks)\
 > **Applies to:** any stack, with several people or AI agents on one machine\
 > **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
 > `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
@@ -369,10 +369,13 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 - Once the checks pass, merge into the main branch without asking. Check that it holds your commits,
   then remove your worktree and its branch.
 - When something takes time (more than a few minutes, or left running in the background), report how
-  far it is with `**PROGRESS n% - what is running**` on its own line, one line for each thing under
-  way. After the dash, sum up in a few words the step that takes time, such as
-  `**PROGRESS 60% - Browser tests of the photo pages**`, not the name of the session's whole task;
-  `n` is how far that step is. Do it when the step starts, then about every 30 seconds until its end:
+  far it is with `**PROGRESS n%** - what is running - __time left__` on its own line, one line for each
+  thing under way. In the middle, sum up in a few words the step that takes time, such as
+  `**PROGRESS 60%** - Browser tests of the photo pages - __about 4 min left__`, not the name of the
+  session's whole task; `n` is how far that step is, and the time left is for that step too. Estimate
+  it from what has run so far (time spent, tests or files done out of the total) or from an earlier
+  run, and correct it in each report. With nothing to base it on yet, write `time left unknown`
+  rather than a guess. Do it when the step starts, then about every 30 seconds until its end:
   wait for it 30 seconds at a time and report in between, instead of ending the turn in silence. Add
   a few words on what is left after it. Never write 100%: say that the step is done and go on.
 - End the message with the state of the work, each on its own line: `**MERGED SUCCESSFULLY**` after a
