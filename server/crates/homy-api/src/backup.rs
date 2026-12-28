@@ -510,7 +510,7 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
-    /// The server may write while it is backed up.
+    /// The server may write while it is backed up. The file stays small: it grows, then is cut.
     #[test]
     fn a_file_that_grows_during_the_backup_does_not_break_it() {
         use std::io::{Read, Write};
@@ -525,7 +525,10 @@ mod tests {
             s.spawn(|| {
                 let mut f = fs::OpenOptions::new().append(true).open(&log).unwrap();
                 while !stop.load(Ordering::Relaxed) {
-                    f.write_all(&[b'x'; 512]).unwrap();
+                    for _ in 0..500 {
+                        f.write_all(&[b'x'; 512]).unwrap();
+                    }
+                    f.set_len(5).unwrap();
                 }
             });
             let result = std::panic::catch_unwind(|| {
