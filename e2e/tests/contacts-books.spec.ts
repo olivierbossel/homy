@@ -275,6 +275,8 @@ test("Copy to and Move to tell books with the same name apart by their space", a
   await expect(page.getByRole("menu")).toHaveCount(0);
 
   // With the keyboard, from the "…" button: a copy in Léa's book.
+  // The mouse is still where it chose "Move to": the next menu opens under it, and would follow it.
+  await page.mouse.move(0, 0);
   await page.getByRole("button", { name: "More actions: Dr Rochat" }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Copy to" }).focus();
