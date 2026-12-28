@@ -571,12 +571,12 @@ recognition SHALL NOT be named.
 
 ### Requirement: Photos toolbar
 Photos SHALL show its views, search, slideshow and selection on one row above the photos, and the choice of
-an album on a second row. On a phone the search SHALL take a row of its own, and the page
+an album beside the page's title, level with its actions. On a phone the search SHALL take a row of its own, and the page
 SHALL NOT scroll sideways. Every control SHALL have a name for screen readers and work with the keyboard.
 
 #### Scenario: Many albums
 - **WHEN** a member has more albums than fit the width
-- **THEN** the toolbar keeps its height, and every album is in the list its button opens
+- **THEN** the page's header keeps its height, and every album is in the list its button opens
 
 ### Requirement: Adding photos from a window
 "Add photos" SHALL open a window that takes photos and videos only, counts a Live Photo's still and motion
@@ -647,7 +647,7 @@ focus.
 
 ### Requirement: Choosing an album
 Photos SHALL offer the member's albums in one list with a search, opened from a button that names the open
-album, in the toolbar and in the page bar. The list SHALL show each album's cover, number of photos and
+album, beside the page's title and in the page bar. The list SHALL show each album's cover, number of photos and
 place in its parent, and the search SHALL ignore case and accents and match the path of an album. An album
 chosen from the page bar SHALL open at the top. The button SHALL be absent before the first album.
 
@@ -668,7 +668,8 @@ An open photo or video SHALL be shown alone over the dimmed page, as large as th
 cropping it. Share, details, download, remove from the album and delete SHALL be on its top right corner. A
 click beside the photo, Esc or a swipe down on a touch screen SHALL close it, and no close button SHALL be
 visible; screen readers SHALL have one. The arrows of the keyboard and of the photo, and a swipe left or
-right, SHALL go to the next and previous photo.
+right, SHALL go to the next and previous photo. Delete SHALL ask before
+deleting.
 
 #### Scenario: A wide photo
 - **WHEN** a member opens a photo twice as wide as high in a 1200 × 800 window
@@ -685,3 +686,7 @@ right, SHALL go to the next and previous photo.
 #### Scenario: A short swipe
 - **WHEN** a member drags the photo down a little and lets go
 - **THEN** it goes back to its place
+
+#### Scenario: Delete, then a change of mind
+- **WHEN** a member presses Delete on an open photo, then Cancel
+- **THEN** the photo is kept and stays open
