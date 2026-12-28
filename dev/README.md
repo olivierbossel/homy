@@ -99,8 +99,8 @@ the router, never 8788. The script adds its site to Caddy and takes it away when
 
 - **A change to the web app** is built by itself: reload the page. **Enter** builds the API again and
   restarts it; if it doesn't compile, the old one keeps running.
-- **Passwords** are those of the database, so the ones above. They are in git: change them in the app
-  if the address stays open.
+- **Passwords** are those of the database, so the ones above. They are in git: whoever has seen the
+  repository can sign in as the owner while it runs, so close it when you are done.
 - **Telegram** is real for any bot but the seeded one: paste your bot's token in Household settings →
   Channels, then link your chat. Reseeding, or a snapshot, brings the simulated bot back.
 - **Mail and WhatsApp** stay simulated: the accounts' addresses are real.
