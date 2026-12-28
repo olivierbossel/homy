@@ -8,7 +8,7 @@
 use crate::files::{self, FileContent};
 use crate::spaces::{self, Viewer};
 use crate::storage::place;
-use crate::{Error, Result, Stores, new_id};
+use crate::{Error, Result, Stores, new_id, photos};
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -232,7 +232,14 @@ pub async fn save(
         .execute(&mut *tx)
         .await?;
     }
+    let derived = match t {
+        Target::Photo(id) => photos::file_changed(&mut tx, v.household_id, id, cur.file_id).await?,
+        _ => Vec::new(),
+    };
     tx.commit().await?;
+    for d in derived {
+        files::release(db, storage, d).await?;
+    }
     if keep {
         // Its name on a connected storage is for the new file.
         place::queue(db, v.household_id, &[cur.file_id], Duration::ZERO).await?;
@@ -326,6 +333,12 @@ pub async fn restore(
 pub async fn name_of(db: &PgPool, v: &Viewer, t: Target) -> Result<(String, String)> {
     let cur = current(db, v, t).await?;
     Ok((cur.filename, cur.mime))
+}
+
+/// The item's file with its name and type, when the member may edit it.
+pub(crate) async fn file_of(db: &PgPool, v: &Viewer, t: Target) -> Result<(Uuid, String, String)> {
+    let cur = current(db, v, t).await?;
+    Ok((cur.file_id, cur.filename, cur.mime))
 }
 
 /// The versions of `from` go with the file `to` now has: the item was moved to another app, which

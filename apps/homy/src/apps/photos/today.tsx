@@ -1,5 +1,6 @@
 import {
   type Photo,
+  photoVersion,
   useOnThisDay,
   usePhotoImage,
   usePhotoPreferences,
@@ -75,7 +76,7 @@ function Latest() {
 }
 
 function Tile({ photo }: { photo: Photo }) {
-  const img = usePhotoImage(photo.id, true, photo.status);
+  const img = usePhotoImage(photo.id, true, photoVersion(photo));
   return (
     <span className="relative block aspect-square overflow-hidden rounded-xl">
       <PhotoPicture

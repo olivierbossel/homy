@@ -155,7 +155,7 @@ describe("editing", () => {
       "page.vue": "code",
       "logo.svg": "code",
       README: "code",
-      "photo.png": null,
+      "photo.png": "picture",
       "a.zip": null,
       "a.xlsx": null,
     });

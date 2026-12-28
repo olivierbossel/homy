@@ -61,6 +61,7 @@ mod money_insights;
 mod money_planning;
 mod oauth;
 mod openapi;
+mod photo_edit;
 mod photo_insights;
 mod photo_quality;
 mod photo_sync;

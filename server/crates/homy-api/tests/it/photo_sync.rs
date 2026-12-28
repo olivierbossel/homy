@@ -32,7 +32,7 @@ fn jpeg(date: &str, shade: u8) -> Vec<u8> {
     out
 }
 
-fn sha(bytes: &[u8]) -> String {
+pub(crate) fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
@@ -50,7 +50,7 @@ async fn join(app: &Router, owner: &str, email: &str, invite: Value) -> String {
     r.json["token"].as_str().unwrap().to_string()
 }
 
-async fn device(app: &Router, t: &str, name: &str) -> String {
+pub(crate) async fn device(app: &Router, t: &str, name: &str) -> String {
     let r = send(
         app,
         "POST",
@@ -75,7 +75,13 @@ async fn chunk(app: &Router, t: &str, id: &str, offset: usize, bytes: &[u8]) -> 
 }
 
 /// Open an upload for `bytes` with this SHA-256 and send it in one chunk.
-async fn upload(app: &Router, t: &str, name: &str, bytes: &[u8], sha256: &str) -> String {
+pub(crate) async fn upload(
+    app: &Router,
+    t: &str,
+    name: &str,
+    bytes: &[u8],
+    sha256: &str,
+) -> String {
     let r = send(
         app,
         "POST",
@@ -91,7 +97,7 @@ async fn upload(app: &Router, t: &str, name: &str, bytes: &[u8], sha256: &str) -
     id
 }
 
-async fn check(app: &Router, t: &str, dev: &str, assets: Value) -> Vec<Value> {
+pub(crate) async fn check(app: &Router, t: &str, dev: &str, assets: Value) -> Vec<Value> {
     let r = send(
         app,
         "POST",
@@ -104,7 +110,7 @@ async fn check(app: &Router, t: &str, dev: &str, assets: Value) -> Vec<Value> {
     r.json["items"].as_array().unwrap().clone()
 }
 
-async fn add(app: &Router, t: &str, dev: &str, asset: Value) -> (u16, Value) {
+pub(crate) async fn add(app: &Router, t: &str, dev: &str, asset: Value) -> (u16, Value) {
     let r = send(
         app,
         "POST",

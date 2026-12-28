@@ -47,6 +47,7 @@ export * from "./hooks/setup";
 export * from "./hooks/storage";
 export * from "./hooks/today";
 export * from "./i18n";
+export * from "./image-edit";
 export * from "./logs";
 export * from "./palette";
 export * from "./palette-search";

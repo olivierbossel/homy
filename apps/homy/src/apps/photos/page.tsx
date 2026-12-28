@@ -3,6 +3,7 @@ import {
   albumOptions,
   albumTrail,
   downloadName,
+  editablePhoto,
   eventSearch,
   formatDuration,
   isPhotoFile,
@@ -16,6 +17,7 @@ import {
   type PhotoSearch,
   pairLivePhotos,
   photoSection,
+  photoVersion,
   type Space,
   sectionLabel,
   subAlbums,
@@ -25,6 +27,7 @@ import {
   useAlbums,
   useAttachMotion,
   useBlurryPhotos,
+  useCanEditPhoto,
   useCanManagePeople,
   useCreateAlbum,
   useCurrentHousehold,
@@ -58,10 +61,12 @@ import {
   Film,
   FolderInput,
   FolderPlus,
+  History,
   Images,
   ListChecks,
   Lock,
   Pencil,
+  PencilLine,
   Play,
   Radio,
   Search,
@@ -77,6 +82,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
+import { openEditor, showVersions } from "@/components/editor/store";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader, PlaceButton } from "@/components/page-bar";
 import { PhotoPicture } from "@/components/photo-picture";
@@ -462,6 +468,7 @@ export function PhotosPage() {
 
   // What a photo's context menu (right click, long press) offers.
   const share = useShareAction();
+  const canEditPhoto = useCanEditPhoto();
   const photoActions = (p: Photo, i: number): ItemActions => {
     const family = ownership(p.space_id) === "family";
     return [
@@ -470,6 +477,16 @@ export function PhotosPage() {
         label: t("photos.download"),
         icon: Download,
         onSelect: () => void downloadPhoto(p),
+      },
+      canEditPhoto(p) && {
+        label: t("editor.edit"),
+        icon: PencilLine,
+        onSelect: () => openEditor(editablePhoto(p)),
+      },
+      canEditPhoto(p) && {
+        label: t("editor.versions"),
+        icon: History,
+        onSelect: () => showVersions(editablePhoto(p)),
       },
       !p.awaiting_approval && {
         label: family ? t("spaces.moveToMine") : t("spaces.moveToFamily"),
@@ -1127,7 +1144,7 @@ function Thumb({
   onClick: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const img = usePhotoImage(photo.id, true, photo.status);
+  const img = usePhotoImage(photo.id, true, photoVersion(photo));
   const when = new Date(photo.taken_at ?? photo.created_at).toLocaleDateString(i18n.language, {
     day: "numeric",
     month: "long",

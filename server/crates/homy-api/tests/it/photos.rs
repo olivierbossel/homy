@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 /// A little-endian TIFF block with Orientation and DateTime, as cameras write it.
-fn exif_block(date: &str, orientation: u16) -> Vec<u8> {
+pub(crate) fn exif_block(date: &str, orientation: u16) -> Vec<u8> {
     let mut t = b"II".to_vec();
     t.extend(42u16.to_le_bytes());
     t.extend(8u32.to_le_bytes());
@@ -38,7 +38,7 @@ fn jpeg(w: u32, h: u32, exif: Option<Vec<u8>>) -> Vec<u8> {
     out
 }
 
-async fn multipart(
+pub(crate) async fn multipart(
     app: &Router,
     token: &str,
     uri: &str,

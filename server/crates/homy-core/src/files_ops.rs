@@ -1301,13 +1301,13 @@ async fn trash_file(c: &Ctx<'_>, e: &Entry, folder: Option<Uuid>) -> Result<Uuid
     }
     let origin = match e.kind {
         FileKind::Photo => {
-            let album: Option<Uuid> =
-                sqlx::query_scalar("SELECT home_album_id FROM photos WHERE id = $1")
+            let row: Option<(Option<Uuid>, Option<Uuid>)> =
+                sqlx::query_as("SELECT home_album_id, created_by FROM photos WHERE id = $1")
                     .bind(e.item_id)
                     .fetch_optional(c.db)
-                    .await?
-                    .flatten();
-            Some(json!({ "kind": "photo", "album_id": album }))
+                    .await?;
+            // Who added it stays the only one to edit it, whoever brings it back.
+            row.map(|(album, by)| json!({ "kind": "photo", "album_id": album, "created_by": by }))
         }
         FileKind::Document => {
             type Doc = (Option<Uuid>, String, String, Vec<String>, Option<String>);
@@ -1617,19 +1617,22 @@ async fn restore_file(
                     _ => None,
                 },
             };
+            let by: Option<Uuid> = match uuid_of(&origin, "created_by") {
+                Some(u) => {
+                    sqlx::query_scalar("SELECT id FROM users WHERE id = $1")
+                        .bind(u)
+                        .fetch_optional(c.db)
+                        .await?
+                }
+                // Trashed before this was kept.
+                None => c.viewer.user_id,
+            };
             let mut tx = c.db.begin().await?;
             sqlx::query("DELETE FROM drive_files WHERE id = $1")
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;
-            let photo = photos::insert(
-                &mut tx,
-                c.viewer.household_id,
-                file_id,
-                space,
-                c.viewer.user_id,
-            )
-            .await?;
+            let photo = photos::insert(&mut tx, c.viewer.household_id, file_id, space, by).await?;
             tx.commit().await?;
             if album.is_some() {
                 photos::file_photos(

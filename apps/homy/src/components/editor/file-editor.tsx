@@ -23,20 +23,14 @@ import { toast } from "sonner";
 import { ItemMenuButton } from "@/components/item-menu";
 import { SealedPage } from "@/components/sealed-page";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { useMedia } from "@/lib/media";
 import { cn } from "@/lib/utils";
+import { ChangedDialog, LeaveDialog, useKeepTab } from "./asks";
 import { CodeEditor, type CodeHandle } from "./code";
 import { CsvEditor } from "./csv";
 import { MarkdownTools } from "./markdown-tools";
@@ -48,7 +42,7 @@ const Markdown = lazy(() => import("@/components/markdown"));
 type Mode = "write" | "split" | "preview" | "table" | "text";
 type Source = TextFile | "too-large" | "not-text" | { error: string };
 
-/** The editor of text files, over the whole window: Markdown, code, tables and plain text. */
+/** The editor of text files, in a large window: Markdown, code, tables and plain text. */
 export function FileEditor({ initial, onClose }: { initial: EditableFile; onClose: () => void }) {
   const { t } = useTranslation();
   const { read, save, create } = useFileEdit();
@@ -120,13 +114,7 @@ export function FileEditor({ initial, onClose }: { initial: EditableFile; onClos
     };
   }, [restored]);
 
-  // The browser asks before the tab closes with changes in it.
-  useEffect(() => {
-    if (!dirty) return;
-    const on = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", on);
-    return () => window.removeEventListener("beforeunload", on);
-  }, [dirty]);
+  useKeepTab(dirty);
 
   /** The name to save a new file under: a name without an extension gets the usual one. */
   const newName = () => {
@@ -191,7 +179,7 @@ export function FileEditor({ initial, onClose }: { initial: EditableFile; onClos
   return (
     <Dialog open onOpenChange={(o) => !o && leave()}>
       <DialogContent
-        size="full"
+        size="work"
         showCloseButton={false}
         aria-describedby={undefined}
         data-testid="file-editor"
@@ -335,46 +323,23 @@ export function FileEditor({ initial, onClose }: { initial: EditableFile; onClos
         )}
       </DialogContent>
 
-      <Dialog open={asking === "leave"} onOpenChange={(o) => !o && setAsking(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("editor.leaveTitle")}</DialogTitle>
-            <DialogDescription>{t("editor.leaveBody", { name: file.name })}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" className="rounded-full" onClick={() => setAsking(null)}>
-              {t("editor.stay")}
-            </Button>
-            <Button variant="destructive" className="rounded-full" onClick={onClose}>
-              {t("editor.leave")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={asking === "changed"} onOpenChange={(o) => !o && setAsking(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("editor.changedTitle")}</DialogTitle>
-            <DialogDescription>{t("editor.changedBody", { name: file.name })}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              className="rounded-full"
-              disabled={saving}
-              onClick={() => {
-                setAsking(null);
-                void load(file);
-              }}
-            >
-              {t("editor.reload")}
-            </Button>
-            <Button className="rounded-full" disabled={saving} onClick={() => void store(true)}>
-              {t("editor.saveCopy")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <LeaveDialog
+        name={file.name}
+        open={asking === "leave"}
+        onStay={() => setAsking(null)}
+        onLeave={onClose}
+      />
+      <ChangedDialog
+        name={file.name}
+        open={asking === "changed"}
+        busy={saving}
+        onStay={() => setAsking(null)}
+        onReload={() => {
+          setAsking(null);
+          void load(file);
+        }}
+        onCopy={() => void store(true)}
+      />
     </Dialog>
   );
 }

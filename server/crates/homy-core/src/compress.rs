@@ -251,7 +251,11 @@ pub fn kept_exif(exif: &exif::Exif, keep: KeepExif) -> Option<Vec<u8>> {
 }
 
 /// WebP or AVIF through ffmpeg, from a lossless PNG of the upright image.
-fn with_ffmpeg(img: &DynamicImage, c: &Compression, ext: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn with_ffmpeg(
+    img: &DynamicImage,
+    c: &Compression,
+    ext: &str,
+) -> Result<Vec<u8>, String> {
     let mut png = Vec::new();
     img.to_rgb8()
         .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)

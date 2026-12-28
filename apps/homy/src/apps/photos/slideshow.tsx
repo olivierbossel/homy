@@ -1,4 +1,4 @@
-import { type Photo, type PhotoList, usePhotoImage, useVideoUrl } from "@homy/core";
+import { type Photo, type PhotoList, photoVersion, usePhotoImage, useVideoUrl } from "@homy/core";
 import { ChevronLeft, ChevronRight, Loader2, Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -127,8 +127,8 @@ function Slide({
   paused: boolean;
   onEnded: () => void;
 }) {
-  const full = usePhotoImage(photo.id, false, photo.status);
-  const thumb = usePhotoImage(photo.id, true, photo.status);
+  const full = usePhotoImage(photo.id, false, photoVersion(photo));
+  const thumb = usePhotoImage(photo.id, true, photoVersion(photo));
   const blob = full.data ?? thumb.data;
   const url = useObjectUrl(blob);
   const stream = useVideoUrl(photo.kind === "video" ? photo.id : null);

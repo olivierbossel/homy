@@ -2,10 +2,13 @@ import {
   type Album,
   albumTrail,
   downloadName,
+  editablePhoto,
   formatDuration,
   type Photo,
   type PhotoList,
   type PhotoPreferences,
+  photoVersion,
+  useCanEditPhoto,
   useDownloadPhoto,
   usePhotoImage,
   useRemoveFromAlbum,
@@ -19,6 +22,7 @@ import {
   Info,
   Loader2,
   type LucideIcon,
+  Pencil,
   Radio,
   Share2,
   Trash2,
@@ -26,6 +30,7 @@ import {
 import { type ComponentProps, type TouchEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { openEditor } from "@/components/editor/store";
 import { useObjectUrl } from "@/components/file-preview";
 import { PhotoPicture } from "@/components/photo-picture";
 import { ShareDialog, SpaceMark } from "@/components/spaces";
@@ -96,8 +101,8 @@ export function PhotoViewer({
   }, [index]);
   const photo = open ? current : last;
 
-  const full = usePhotoImage(photo?.id ?? null, false, photo?.status);
-  const thumb = usePhotoImage(photo?.id ?? null, true, photo?.status);
+  const full = usePhotoImage(photo?.id ?? null, false, photo && photoVersion(photo));
+  const thumb = usePhotoImage(photo?.id ?? null, true, photo && photoVersion(photo));
   const blob = full.data ?? thumb.data;
   const poster = useObjectUrl(photo?.kind === "video" ? blob : undefined);
   const moving = photo?.kind === "video" || photo?.kind === "live";
@@ -114,6 +119,7 @@ export function PhotoViewer({
         ? real.ratio
         : 4 / 3;
 
+  const canEdit = useCanEditPhoto();
   const remove = useRemoveFromAlbum();
   const [sharing, setSharing] = useState<Photo | null>(null);
   const go = (d: number) => {
@@ -271,6 +277,13 @@ export function PhotoViewer({
               )}
               {photo && (
                 <div className="absolute top-3 right-3 flex gap-1.5">
+                  {canEdit(photo) && (
+                    <OverPhoto
+                      icon={Pencil}
+                      label={t("editor.edit")}
+                      onClick={() => openEditor(editablePhoto(photo))}
+                    />
+                  )}
                   {!photo.awaiting_approval && (
                     <OverPhoto
                       icon={Share2}

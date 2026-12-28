@@ -5935,6 +5935,67 @@
         }
       }
     },
+    "/api/documents/{id}/picture": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Edit the picture of a document, in place or as another document.",
+        "operationId": "document_picture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PictureEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Saved"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/documents/{id}/translations": {
       "get": {
         "tags": [
@@ -6972,6 +7033,76 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/items/{id}/picture": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Edit a picture, in place or as another file.",
+        "operationId": "files_item_picture",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "The folder of the copy.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PictureEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Saved"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
           },
           "403": {
             "description": ""
@@ -13193,6 +13324,15 @@
             }
           },
           {
+            "name": "v",
+            "in": "query",
+            "description": "Anything that changes with the picture (see `Look`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -13324,6 +13464,67 @@
         }
       }
     },
+    "/api/photos/{id}/picture": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Edit a photo, in place or as another one. Only for the member who added it; a Live Photo is only\nedited as another one.",
+        "operationId": "photo_picture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PictureEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Saved"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/photos/{id}/stream": {
       "post": {
         "tags": [
@@ -13368,6 +13569,15 @@
         "operationId": "photo_thumbnail",
         "parameters": [
           {
+            "name": "v",
+            "in": "query",
+            "description": "Anything that changes with the picture.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -13383,6 +13593,134 @@
             "content": {
               "image/jpeg": {}
             }
+          }
+        }
+      }
+    },
+    "/api/photos/{id}/versions": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "The versions of a photo, for the member who added it: a crop may have left something out.",
+        "operationId": "photo_versions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersions"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/photos/{id}/versions/{version}/content": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "The content of an earlier version.",
+        "operationId": "photo_version_content",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File bytes",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/photos/{id}/versions/{version}/restore": {
+      "post": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Put an earlier version back; the current picture becomes a version.",
+        "operationId": "photo_version_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -20237,6 +20575,34 @@
           }
         ]
       },
+      "Crop": {
+        "type": "object",
+        "description": "A part of the picture, as fractions (0 to 1) of its width and height.",
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "float"
+          },
+          "width": {
+            "type": "number",
+            "format": "float"
+          },
+          "x": {
+            "type": "number",
+            "format": "float"
+          },
+          "y": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
       "CurrencyTotal": {
         "type": "object",
         "required": [
@@ -22964,6 +23330,58 @@
           "updated": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ImageEdit": {
+        "type": "object",
+        "description": "What to do to a picture, in this order.",
+        "properties": {
+          "angle": {
+            "type": "number",
+            "format": "float",
+            "description": "Degrees clockwise (-45 to 45). What would leave empty corners is cut, keeping the shape.",
+            "default": 0.0
+          },
+          "brightness": {
+            "type": "integer",
+            "format": "int32",
+            "description": "-100 to 100, as the CSS filters `brightness`, `contrast` and `saturate` show it: half as\nmuch light or contrast at -100, half more at 100; no color at -100, twice at 100.",
+            "default": 0
+          },
+          "contrast": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "crop": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Crop",
+                "description": "The part to keep of the result."
+              }
+            ],
+            "default": null
+          },
+          "flip": {
+            "type": "boolean",
+            "description": "Mirrored, left to right.",
+            "default": false
+          },
+          "saturation": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "turns": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Quarter turns clockwise (0 to 3).",
+            "default": 0,
             "minimum": 0
           }
         }
@@ -28346,7 +28764,8 @@
           "mime",
           "size_bytes",
           "created_at",
-          "compressed"
+          "compressed",
+          "file_id"
         ],
         "properties": {
           "awaiting_approval": {
@@ -28368,6 +28787,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member who added it: the only one who may edit its picture."
+          },
           "document_kind": {
             "type": [
               "string",
@@ -28382,6 +28809,11 @@
             ],
             "format": "int32",
             "description": "How long a video, or a Live Photo's motion, lasts."
+          },
+          "file_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its file, which is another one after each edit."
           },
           "filename": {
             "type": "string"
@@ -28882,6 +29314,33 @@
           "photo_documents",
           "faces"
         ]
+      },
+      "PictureEdit": {
+        "type": "object",
+        "description": "An edit of a picture. Without `copy_as` it replaces the picture, which becomes a version.",
+        "required": [
+          "edit"
+        ],
+        "properties": {
+          "base": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The file the edit was made on: 409 (`changed`) when the item has another one now."
+          },
+          "copy_as": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Leave the picture as it is, and make another one with this name beside it."
+          },
+          "edit": {
+            "$ref": "#/components/schemas/ImageEdit"
+          }
+        }
       },
       "PlaceCount": {
         "type": "object",

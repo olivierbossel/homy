@@ -93,6 +93,10 @@ pub struct Photo {
     pub compressed: bool,
     /// Its blur, to show until the photo is loaded: a ThumbHash, as base64. Made with the thumbnail.
     pub thumbhash: Option<String>,
+    /// The member who added it: the only one who may edit its picture.
+    pub created_by: Option<Uuid>,
+    /// Its file, which is another one after each edit.
+    pub file_id: Uuid,
 }
 
 impl Photo {
@@ -107,7 +111,7 @@ macro_rules! columns {
         "p.id, p.kind, p.duration_ms, p.space_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, \
          p.status, p.taken_at, p.width, p.height, f.filename, f.mime, f.size_bytes, p.created_at, \
          p.home_album_id, p.place_city, p.place_country, p.caption, p.document_kind, \
-         (p.compression IS NOT NULL) AS compressed, p.thumbhash"
+         (p.compression IS NOT NULL) AS compressed, p.thumbhash, p.created_by, p.file_id"
     };
 }
 /// The columns of a [`Photo`], from `photos p` joined to `files f`.
@@ -446,6 +450,49 @@ pub async fn update(db: &PgPool, v: &Viewer, id: Uuid, input: UpdatePhoto) -> Re
         spaces::move_item(db, v, "photos", id, space).await?;
     }
     get(db, v, id).await
+}
+
+/// The photo got an edited picture in place of `old`: its thumbnail, its size and what was read of
+/// it are made again. Returns the files made from the old one, to release.
+pub(crate) async fn file_changed(
+    tx: &mut PgConnection,
+    household_id: Uuid,
+    id: Uuid,
+    old: Uuid,
+) -> Result<Vec<Uuid>> {
+    let made: (Option<Uuid>, Option<Uuid>) =
+        sqlx::query_as("SELECT thumb_file_id, preview_file_id FROM photos WHERE id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    // Phones know the photo by the first file they sent. It isn't compressed after an edit, which
+    // would lose quality once more.
+    sqlx::query(
+        "UPDATE photos p SET original_sha256 = coalesce(p.original_sha256, f.sha256),
+                original_size = coalesce(p.original_size, f.size_bytes),
+                compression = coalesce(p.compression, '{\"kept\": \"edited\"}'),
+                thumb_file_id = NULL, preview_file_id = NULL, thumbhash = NULL,
+                status = 'pending'
+         FROM files f WHERE p.id = $1 AND f.id = $2",
+    )
+    .bind(id)
+    .bind(old)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE device_assets SET file_id = (SELECT file_id FROM photos WHERE id = $2)
+         WHERE file_id = $1",
+    )
+    .bind(old)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    homy_jobs::enqueue(
+        &mut *tx,
+        homy_jobs::NewJob::new(THUMB_JOB, json!({ "photo_id": id })).household(household_id),
+    )
+    .await?;
+    Ok([made.0, made.1].into_iter().flatten().collect())
 }
 
 pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<()> {

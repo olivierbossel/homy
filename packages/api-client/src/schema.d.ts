@@ -2136,6 +2136,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit the picture of a document, in place or as another document. */
+        post: operations["document_picture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/translations": {
         parameters: {
             query?: never;
@@ -2497,6 +2514,23 @@ export interface paths {
          */
         put: operations["files_item_save"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/items/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit a picture, in place or as another file. */
+        post: operations["files_item_picture"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4968,6 +5002,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit a photo, in place or as another one. Only for the member who added it; a Live Photo is only
+         *     edited as another one.
+         */
+        post: operations["photo_picture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/{id}/stream": {
         parameters: {
             query?: never;
@@ -4996,6 +5050,57 @@ export interface paths {
         get: operations["photo_thumbnail"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The versions of a photo, for the member who added it: a crop may have left something out. */
+        get: operations["photo_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}/versions/{version}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The content of an earlier version. */
+        get: operations["photo_version_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put an earlier version back; the current picture becomes a version. */
+        post: operations["photo_version_restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7473,6 +7578,17 @@ export interface components {
             /** @description The secret. Shown only once. */
             secret: string;
         };
+        /** @description A part of the picture, as fractions (0 to 1) of its width and height. */
+        Crop: {
+            /** Format: float */
+            height: number;
+            /** Format: float */
+            width: number;
+            /** Format: float */
+            x: number;
+            /** Format: float */
+            y: number;
+        };
         CurrencyTotal: {
             currency: string;
             /** Format: int64 */
@@ -8537,6 +8653,45 @@ export interface components {
             created: number;
             /** Format: int32 */
             updated: number;
+        };
+        /** @description What to do to a picture, in this order. */
+        ImageEdit: {
+            /**
+             * Format: float
+             * @description Degrees clockwise (-45 to 45). What would leave empty corners is cut, keeping the shape.
+             * @default 0
+             */
+            angle: number;
+            /**
+             * Format: int32
+             * @description -100 to 100, as the CSS filters `brightness`, `contrast` and `saturate` show it: half as
+             *     much light or contrast at -100, half more at 100; no color at -100, twice at 100.
+             * @default 0
+             */
+            brightness: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            contrast: number;
+            /** @default null */
+            crop: null | components["schemas"]["Crop"];
+            /**
+             * @description Mirrored, left to right.
+             * @default false
+             */
+            flip: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            saturation: number;
+            /**
+             * Format: int32
+             * @description Quarter turns clockwise (0 to 3).
+             * @default 0
+             */
+            turns: number;
         };
         /** @enum {string} */
         ImageFormat: "jpeg" | "webp" | "avif";
@@ -10476,6 +10631,11 @@ export interface components {
             compressed: boolean;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: uuid
+             * @description The member who added it: the only one who may edit its picture.
+             */
+            created_by?: string | null;
             /** @description `document`, `receipt` or `screenshot` when analysis found it is one. */
             document_kind?: string | null;
             /**
@@ -10483,6 +10643,11 @@ export interface components {
              * @description How long a video, or a Live Photo's motion, lasts.
              */
             duration_ms?: number | null;
+            /**
+             * Format: uuid
+             * @description Its file, which is another one after each edit.
+             */
+            file_id: string;
             filename: string;
             /** Format: int32 */
             height?: number | null;
@@ -10737,6 +10902,17 @@ export interface components {
          * @enum {string}
          */
         PhotoTask: "photo_search" | "photo_tags" | "photo_captions" | "photo_documents" | "faces";
+        /** @description An edit of a picture. Without `copy_as` it replaces the picture, which becomes a version. */
+        PictureEdit: {
+            /**
+             * Format: uuid
+             * @description The file the edit was made on: 409 (`changed`) when the item has another one now.
+             */
+            base?: string | null;
+            /** @description Leave the picture as it is, and make another one with this name beside it. */
+            copy_as?: string | null;
+            edit: components["schemas"]["ImageEdit"];
+        };
         PlaceCount: {
             city: string;
             country: string;
@@ -16758,6 +16934,55 @@ export interface operations {
             };
         };
     };
+    document_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["Saved"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_translations: {
         parameters: {
             query?: never;
@@ -17510,6 +17735,58 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Saved"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_item_picture: {
+        parameters: {
+            query?: {
+                /** @description The folder of the copy. */
+                folder?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["Saved"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {
@@ -22051,6 +22328,8 @@ export interface operations {
                 download?: boolean;
                 /** @description With `download`, a file any device opens (a JPEG for HEIC, an MP4 for converted videos). */
                 compatible?: boolean;
+                /** @description Anything that changes with the picture (see `Look`). */
+                v?: string;
             };
             header?: never;
             path: {
@@ -22140,6 +22419,55 @@ export interface operations {
             };
         };
     };
+    photo_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["Saved"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     photo_stream: {
         parameters: {
             query?: never;
@@ -22169,7 +22497,10 @@ export interface operations {
     };
     photo_thumbnail: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Anything that changes with the picture. */
+                v?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -22186,6 +22517,108 @@ export interface operations {
                 content: {
                     "image/jpeg": unknown;
                 };
+            };
+        };
+    };
+    photo_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersions"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photo_version_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photo_version_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

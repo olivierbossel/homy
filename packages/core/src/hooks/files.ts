@@ -198,12 +198,18 @@ export function codeLanguage(name: string): CodeLanguage | null {
 }
 
 /** What the app edits a file with; `null` when it can't. */
-export type EditorKind = "markdown" | "csv" | "code";
+export type EditorKind = "markdown" | "csv" | "code" | "picture";
+
+/** The pictures the server edits. */
+export const canEditPicture = (mime: string) =>
+  ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(mime);
 
 export function editorKind(mime: string, name: string): EditorKind | null {
   const ext = fileExtension(name);
   if (MARKDOWN_EXT.has(ext) || (!ext && mime === "text/markdown")) return "markdown";
   if (CSV_EXT.has(ext) || (!ext && mime === "text/csv")) return "csv";
+  // Browsers don't show a HEIC file, which only Photos has a JPEG of.
+  if (canEditPicture(mime) && !/hei[cf]$/.test(mime)) return "picture";
   if (ext === "svg" || filesType(mime, name) === "text") return "code";
   return null;
 }

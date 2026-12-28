@@ -1,4 +1,4 @@
-use crate::routes::upload::{ContentForm, save_content};
+use crate::routes::upload::{ContentForm, PictureEdit, edit_picture, save_content};
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
@@ -36,6 +36,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_documents))
         .routes(routes!(get_document, update_document, delete_document))
         .routes(routes!(document_versions))
+        .routes(routes!(document_picture))
         .routes(routes!(document_version_content))
         .routes(routes!(document_version_restore))
         .routes(routes!(list_tags))
@@ -639,6 +640,21 @@ async fn document_save(
 ) -> Result<Json<Saved>> {
     let saved = save_content(&s, &a.viewer(), FileTarget::Document(id), form).await?;
     Ok(Json(saved))
+}
+
+/// Edit the picture of a document, in place or as another document.
+#[utoipa::path(post, path = "/documents/{id}/picture", tag = "documents",
+    request_body = PictureEdit,
+    responses((status = 200, body = Option<Saved>), (status = 400), (status = 403),
+        (status = 404), (status = 409)))]
+async fn document_picture(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(p): Json<PictureEdit>,
+) -> Result<Json<Option<Saved>>> {
+    let done = edit_picture(&s, &a.viewer(), FileTarget::Document(id), p).await?;
+    Ok(Json(done))
 }
 
 /// The current content of a file and its earlier versions.

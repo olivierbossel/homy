@@ -64,6 +64,35 @@ pub async fn save_content(
     .await
 }
 
+/// An edit of a picture. Without `copy_as` it replaces the picture, which becomes a version.
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+pub struct PictureEdit {
+    /// The file the edit was made on: 409 (`changed`) when the item has another one now.
+    pub base: Option<uuid::Uuid>,
+    /// Leave the picture as it is, and make another one with this name beside it.
+    pub copy_as: Option<String>,
+    pub edit: homy_core::image_edit::ImageEdit,
+}
+
+/// Apply a [`PictureEdit`] to a photo or a document. Returns `None` when it made a copy.
+pub async fn edit_picture(
+    s: &crate::state::AppState,
+    v: &homy_core::spaces::Viewer,
+    target: files_edit::Target,
+    p: PictureEdit,
+) -> Result<Option<Saved>> {
+    use homy_core::image_edit;
+    match p.copy_as {
+        Some(name) => {
+            image_edit::copy(&s.db, &s.storage, v, target, &name, p.edit).await?;
+            Ok(None)
+        }
+        None => image_edit::save(&s.db, &s.storage, v, target, p.base, p.edit)
+            .await
+            .map(Some),
+    }
+}
+
 fn invalid(e: impl std::fmt::Display) -> Error {
     Error::validation(format!("invalid form: {e}"))
 }

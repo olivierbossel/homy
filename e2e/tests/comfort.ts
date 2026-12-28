@@ -76,3 +76,11 @@ export async function withoutPointer(page: Page) {
     return wrong;
   });
 }
+
+/** An editor is a window over the page, which stays in view around it. */
+export async function pageAround(page: Page, testId: string) {
+  const box = await page.getByTestId(testId).boundingBox();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  if (!box) throw new Error(`no ${testId}`);
+  return Math.min(box.x, box.y, width - box.x - box.width, height - box.y - box.height);
+}

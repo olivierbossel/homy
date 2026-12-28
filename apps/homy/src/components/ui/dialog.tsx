@@ -77,8 +77,11 @@ function DialogContent({
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  /** `full` fills the window: a photo, the scanner. */
-  size?: keyof typeof WIDTHS | "full";
+  /**
+   * `full` fills the window: a photo, the scanner. `work` is for the editors: the whole screen of a
+   * phone, and on a computer a large window with the page still in view around it.
+   */
+  size?: keyof typeof WIDTHS | "full" | "work";
   showCloseButton?: boolean;
   overlayClassName?: string;
 }) {
@@ -92,12 +95,14 @@ function DialogContent({
           "fixed z-50 text-sm outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none",
           size === "full"
             ? "inset-0 h-dvh w-screen duration-100"
-            : [
-                "flex flex-col gap-6 overflow-y-auto rounded-3xl bg-popover p-6 text-popover-foreground ring-1 ring-foreground/10 [&>:not([data-slot=dialog-body])]:shrink-0",
-                "max-sm:inset-x-3 max-sm:bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+var(--keyboard,0px))] max-sm:max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)-var(--keyboard,0px))] max-sm:duration-200 max-sm:data-open:slide-in-from-bottom-10 max-sm:data-closed:slide-out-to-bottom-10",
-                "sm:top-1/2 sm:left-1/2 sm:max-h-[84dvh] sm:w-[min(var(--dialog-width),calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:duration-100 sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95",
-                WIDTHS[size],
-              ],
+            : size === "work"
+              ? "flex flex-col overflow-hidden bg-popover text-popover-foreground duration-100 max-sm:inset-0 max-sm:h-dvh sm:top-1/2 sm:left-1/2 sm:h-[min(60rem,calc(100dvh-6rem))] sm:w-[min(80rem,calc(100vw-6rem))] sm:-translate-1/2 sm:rounded-3xl sm:ring-1 sm:ring-foreground/10 sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95"
+              : [
+                  "flex flex-col gap-6 overflow-y-auto rounded-3xl bg-popover p-6 text-popover-foreground ring-1 ring-foreground/10 [&>:not([data-slot=dialog-body])]:shrink-0",
+                  "max-sm:inset-x-3 max-sm:bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+var(--keyboard,0px))] max-sm:max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)-var(--keyboard,0px))] max-sm:duration-200 max-sm:data-open:slide-in-from-bottom-10 max-sm:data-closed:slide-out-to-bottom-10",
+                  "sm:top-1/2 sm:left-1/2 sm:max-h-[84dvh] sm:w-[min(var(--dialog-width),calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:duration-100 sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95",
+                  WIDTHS[size],
+                ],
           className,
         )}
         onCloseAutoFocus={(e) => {

@@ -20,6 +20,7 @@ pub mod files_share;
 pub mod files_view;
 pub mod heif;
 pub mod households;
+pub mod image_edit;
 pub mod inbox;
 pub mod instance;
 pub mod local_llm;

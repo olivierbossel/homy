@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { smallControls } from "./comfort";
+import { pageAround, smallControls } from "./comfort";
 import { API_URL, api, household, type Member, signedIn, toggleSpace, upload } from "./helpers";
 import { expect, test } from "./test";
 
@@ -59,6 +59,7 @@ test("a note is written, previewed, saved, and its first version comes back", as
 
   await expect(content(page)).toBeFocused();
   await expect(save(page)).toBeDisabled();
+  await expect.poll(() => pageAround(page, "file-editor")).toBeGreaterThanOrEqual(40);
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("two bikes");
   await editor(page).getByRole("button", { name: "Bold" }).click();
@@ -285,6 +286,7 @@ test("a note is edited on a phone @mobile", async ({ browser }) => {
   await file(page, "note.md").click();
   await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click();
   await expect(content(page)).toBeVisible();
+  await expect.poll(() => pageAround(page, "file-editor")).toBe(0);
   // One at a time: the text, or the page it makes.
   await expect(editor(page).locator(".markdown")).toHaveCount(0);
   await content(page).fill("# Shopping");

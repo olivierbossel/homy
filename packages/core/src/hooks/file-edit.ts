@@ -1,13 +1,15 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ImageEdit } from "../image-edit";
 import { useApi, useSession } from "../provider";
 import type { Space } from "../spaces";
+import { editorKind } from "./files";
 
 export type FileVersion = Schemas["FileVersion"];
 
-/** A file as the editor knows it: one of the Files area or of Documents. */
+/** A file as the editor knows it: one of the Files area or of Documents, or a photo. */
 export interface EditableFile {
-  app: "files" | "documents";
+  app: "files" | "documents" | "photos";
   /** The item, which stays the same whatever its content. `null`: not saved yet. */
   id: string | null;
   /** Its content when it was opened: what a save says it started from. */
@@ -52,6 +54,22 @@ export const editableDocument = (d: Schemas["Document"], space: Space): Editable
   tags: d.tags,
 });
 
+/** What the editor needs to edit a photo. */
+export const editablePhoto = (p: Schemas["Photo"]): EditableFile => ({
+  app: "photos",
+  id: p.id,
+  fileId: p.file_id,
+  name: p.filename,
+  mime: p.mime,
+  size: p.size_bytes,
+  // Its motion would no longer fit the picture.
+  copyOnly: p.kind === "live",
+});
+
+/** What the editor edits a file with. Photos are always pictures, HEIC ones too. */
+export const editorOf = (f: EditableFile) =>
+  f.app === "photos" ? "picture" : editorKind(f.mime, f.name);
+
 const formOf = (parts: Record<string, string | null | undefined>, file: Blob, name: string) => {
   const form = new FormData();
   for (const [k, v] of Object.entries(parts)) if (v) form.append(k, v);
@@ -67,6 +85,7 @@ function useRefresh() {
   return () => {
     void qc.invalidateQueries({ queryKey: ["households", hid] });
     void qc.invalidateQueries({ queryKey: ["documents", hid] });
+    void qc.invalidateQueries({ queryKey: ["photos", hid] });
   };
 }
 
@@ -138,6 +157,18 @@ export function useFileEdit() {
           file: { ...f, fileId: d.file_id, size: d.size_bytes, copyOnly: d.imported },
         };
       }
+      if (f.app === "photos") {
+        const v = unwrap(
+          await api.GET("/api/photos/{id}/versions", { params: { path: { id } } }),
+        ).current;
+        const content = await blob(
+          api.GET("/api/photos/{id}/file", {
+            params: { path: { id }, query: { v: `edit-${v.id}` } },
+            parseAs: "blob",
+          }),
+        );
+        return { content, file: { ...f, fileId: v.id, size: v.size } };
+      }
       const v = unwrap(
         await api.GET("/api/files/items/{id}/versions", { params: { path: { id } } }),
       );
@@ -166,12 +197,34 @@ export function useFileEdit() {
       return { ...f, fileId: saved.file_id, size: saved.size };
     },
     create,
+    /** Edit a picture on the server, in place or (`copyAs`) as another one beside it. Throws like
+     * `save` when it changed since. */
+    editPicture: async (f: EditableFile, edit: ImageEdit, copyAs?: string) => {
+      const path = { id: f.id ?? "" };
+      const body = { base: f.fileId, copy_as: copyAs, edit };
+      try {
+        unwrap<unknown>(
+          f.app === "photos"
+            ? await api.POST("/api/photos/{id}/picture", { params: { path }, body })
+            : f.app === "documents"
+              ? await api.POST("/api/documents/{id}/picture", { params: { path }, body })
+              : await api.POST("/api/files/items/{id}/picture", {
+                  params: { path, query: { folder: f.folder ?? "" } },
+                  body,
+                }),
+        );
+      } finally {
+        refresh();
+      }
+    },
     restore: async (f: EditableFile, version: string) => {
       const params = { path: { id: f.id ?? "", version } };
       unwrap(
-        f.app === "documents"
-          ? await api.POST("/api/documents/{id}/versions/{version}/restore", { params })
-          : await api.POST("/api/files/items/{id}/versions/{version}/restore", { params }),
+        f.app === "photos"
+          ? await api.POST("/api/photos/{id}/versions/{version}/restore", { params })
+          : f.app === "documents"
+            ? await api.POST("/api/documents/{id}/versions/{version}/restore", { params })
+            : await api.POST("/api/files/items/{id}/versions/{version}/restore", { params }),
       );
       refresh();
     },
@@ -188,9 +241,11 @@ export function useFileVersions(f: EditableFile | null) {
     queryFn: async () => {
       const params = { path: { id: f?.id ?? "" } };
       return unwrap(
-        f?.app === "documents"
-          ? await api.GET("/api/documents/{id}/versions", { params })
-          : await api.GET("/api/files/items/{id}/versions", { params }),
+        f?.app === "photos"
+          ? await api.GET("/api/photos/{id}/versions", { params })
+          : f?.app === "documents"
+            ? await api.GET("/api/documents/{id}/versions", { params })
+            : await api.GET("/api/files/items/{id}/versions", { params }),
       );
     },
   });
@@ -210,15 +265,20 @@ export function useFileVersion(f: EditableFile | null, version: string | null) {
     queryFn: async () => {
       const params = { path: { id: f?.id ?? "", version: version ?? "" } };
       return unwrap(
-        f?.app === "documents"
-          ? await api.GET("/api/documents/{id}/versions/{version}/content", {
+        f?.app === "photos"
+          ? await api.GET("/api/photos/{id}/versions/{version}/content", {
               params,
               parseAs: "blob",
             })
-          : await api.GET("/api/files/items/{id}/versions/{version}/content", {
-              params,
-              parseAs: "blob",
-            }),
+          : f?.app === "documents"
+            ? await api.GET("/api/documents/{id}/versions/{version}/content", {
+                params,
+                parseAs: "blob",
+              })
+            : await api.GET("/api/files/items/{id}/versions/{version}/content", {
+                params,
+                parseAs: "blob",
+              }),
       ) as unknown as Blob;
     },
   });

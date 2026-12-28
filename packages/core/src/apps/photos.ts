@@ -1,11 +1,12 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isoDay } from "../format";
-import { useCurrentHousehold } from "../hooks/households";
+import { canEditPicture } from "../hooks/files";
+import { useCurrentHousehold, useMe } from "../hooks/households";
 import { useIsGuest } from "../hooks/members";
 import { useApi, useSession } from "../provider";
 import { baseUrl } from "../session";
-import type { Space, SpaceFilter } from "../spaces";
+import { type Space, type SpaceFilter, useSpaces } from "../spaces";
 import { searchWords } from "../tokens";
 import { useAppEnabled } from "./index";
 
@@ -149,17 +150,33 @@ export function usePhotoImage(id: string | null, thumb: boolean, version = "") {
       const r = thumb
         ? await api.GET("/api/photos/{id}/thumbnail", {
             signal,
-            params: { path: { id: id ?? "" } },
+            params: { path: { id: id ?? "" }, query: { v: version || undefined } },
             parseAs: "blob",
           })
         : await api.GET("/api/photos/{id}/file", {
             signal,
-            params: { path: { id: id ?? "" } },
+            params: { path: { id: id ?? "" }, query: { v: version || undefined } },
             parseAs: "blob",
           });
       return unwrap(r) as unknown as Blob;
     },
   });
+}
+
+/** The `version` of a photo for `usePhotoImage`: it changes when the photo is ready, or edited. */
+export const photoVersion = (p: Photo) => `${p.status}-${p.file_id}`;
+
+/** Whether the member may edit the picture of a photo: only the one who added it. */
+export function useCanEditPhoto() {
+  const me = useMe().data?.user.id;
+  const spaces = useSpaces().data;
+  return (p: Photo) =>
+    !!me &&
+    p.created_by === me &&
+    p.kind !== "video" &&
+    p.status === "ready" &&
+    canEditPicture(p.mime) &&
+    spaces?.find((s) => s.id === p.space_id)?.role === "edit";
 }
 
 /** A photo's file to download: the original (HEIC stays HEIC), or with `compatible` one any

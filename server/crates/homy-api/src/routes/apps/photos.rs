@@ -1,4 +1,5 @@
 use super::documents::file_response;
+use crate::routes::upload::{PictureEdit, edit_picture};
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
@@ -11,6 +12,7 @@ use chrono::NaiveDate;
 use homy_core::{
     Error, Result,
     files::FileContent,
+    files_edit::{self, FileVersions, Saved, Target},
     photos::{
         self, Album, AlbumPhotos, FilePhotos, Filed, MonthCount, NewAlbum, NewPhoto, Photo,
         PhotoPage, PhotoQuery, PhotoSection, SectionGroup, UpdateAlbum, UpdatePhoto,
@@ -36,6 +38,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(photo_sections))
         .routes(routes!(get_photo, update_photo, delete_photo))
         .routes(routes!(photo_file))
+        .routes(routes!(photo_picture))
+        .routes(routes!(photo_versions))
+        .routes(routes!(photo_version_content))
+        .routes(routes!(photo_version_restore))
         .routes(routes!(photo_thumbnail))
         .routes(routes!(photo_stream))
         .routes(routes!(photo_video))
@@ -336,6 +342,18 @@ struct DownloadParams {
     download: Option<bool>,
     /// With `download`, a file any device opens (a JPEG for HEIC, an MP4 for converted videos).
     compatible: Option<bool>,
+    /// Anything that changes with the picture (see `Look`).
+    #[serde(rename = "v")]
+    _v: Option<String>,
+}
+
+/// An edit changes the picture of a photo: its address changes with it, for who keeps pictures.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct Look {
+    /// Anything that changes with the picture.
+    #[serde(rename = "v")]
+    _v: Option<String>,
 }
 
 /// The image to show (a JPEG for HEIC photos), or with `download` the original file.
@@ -360,12 +378,13 @@ async fn photo_file(
 }
 
 /// A JPEG thumbnail (the image to show until it is ready).
-#[utoipa::path(get, path = "/photos/{id}/thumbnail", tag = "photos",
+#[utoipa::path(get, path = "/photos/{id}/thumbnail", tag = "photos", params(Look),
     responses((status = 200, description = "Image bytes", content_type = "image/jpeg")))]
 async fn photo_thumbnail(
     State(s): State<AppState>,
     a: Auth,
     Path(id): Path<Uuid>,
+    _look: Query<Look>,
 ) -> Result<Response> {
     let (f, fixed) = photos::content(
         &s.db,
@@ -376,6 +395,62 @@ async fn photo_thumbnail(
     )
     .await?;
     Ok(photo_response(f, false, fixed))
+}
+
+/// Edit a photo, in place or as another one. Only for the member who added it; a Live Photo is only
+/// edited as another one.
+#[utoipa::path(post, path = "/photos/{id}/picture", tag = "photos", request_body = PictureEdit,
+    responses((status = 200, body = Option<Saved>), (status = 400), (status = 403),
+        (status = 404), (status = 409)))]
+async fn photo_picture(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Json(p): Json<PictureEdit>,
+) -> Result<Json<Option<Saved>>> {
+    let done = edit_picture(&s, &a.viewer(), Target::Photo(id), p).await?;
+    Ok(Json(done))
+}
+
+/// The versions of a photo, for the member who added it: a crop may have left something out.
+#[utoipa::path(get, path = "/photos/{id}/versions", tag = "photos",
+    responses((status = 200, body = FileVersions), (status = 403), (status = 404)))]
+async fn photo_versions(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<FileVersions>> {
+    let v = a.viewer();
+    Ok(Json(
+        files_edit::versions(&s.db, &v, Target::Photo(id)).await?,
+    ))
+}
+
+/// The content of an earlier version.
+#[utoipa::path(get, path = "/photos/{id}/versions/{version}/content", tag = "photos",
+    responses((status = 200, description = "File bytes", content_type = "application/octet-stream"),
+        (status = 403), (status = 404)))]
+async fn photo_version_content(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, version)): Path<(Uuid, Uuid)>,
+) -> Result<Response> {
+    let v = a.viewer();
+    let f = files_edit::version_content(&s.db, &s.storage, &v, Target::Photo(id), version).await?;
+    Ok(file_response(f, false))
+}
+
+/// Put an earlier version back; the current picture becomes a version.
+#[utoipa::path(post, path = "/photos/{id}/versions/{version}/restore", tag = "photos",
+    responses((status = 200, body = Saved), (status = 403), (status = 404)))]
+async fn photo_version_restore(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, version)): Path<(Uuid, Uuid)>,
+) -> Result<Json<Saved>> {
+    let v = a.viewer();
+    let saved = files_edit::restore(&s.db, &s.storage, &v, Target::Photo(id), version).await?;
+    Ok(Json(saved))
 }
 
 /// A file response, kept by the browser for an hour: the grid shows the same photos again and again.

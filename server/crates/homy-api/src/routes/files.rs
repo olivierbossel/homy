@@ -3,7 +3,7 @@
 //! uploads, the Trash, ZIP archives).
 
 use crate::routes::apps::documents::file_response;
-use crate::routes::upload::{ContentForm, save_content};
+use crate::routes::upload::{ContentForm, PictureEdit, save_content};
 use crate::{extract::Auth, state::AppState};
 use async_zip::{Compression, ZipEntryBuilder, base::write::ZipFileWriter};
 use axum::{
@@ -20,7 +20,7 @@ use homy_core::{
     files_ops::{self, Conflict, Ctx, Done, Outcome, TrashItem},
     files_share::{self, NewShare, ShareLink},
     files_view::{self, FileKind, Tree, TreeFile},
-    photos,
+    image_edit, photos,
 };
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -54,6 +54,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(files_app_passwords, files_create_app_password))
         .routes(routes!(files_revoke_app_password))
         .routes(routes!(files_item_versions))
+        .routes(routes!(files_item_picture))
         .routes(routes!(files_item_version_content))
         .routes(routes!(files_item_version_restore))
         .merge(
@@ -808,6 +809,41 @@ async fn files_item_save(
 ) -> Result<Json<Saved>> {
     let saved = save_content(&s, &a.viewer(), Target::File(id), form).await?;
     Ok(Json(saved))
+}
+
+/// Where a copy goes, besides the edit.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PictureParams {
+    /// The folder of the copy.
+    folder: Option<String>,
+}
+
+/// Edit a picture, in place or as another file.
+#[utoipa::path(post, path = "/files/items/{id}/picture", tag = "files", params(PictureParams),
+    request_body = PictureEdit,
+    responses((status = 200, body = Option<Saved>), (status = 400), (status = 403),
+        (status = 404), (status = 409)))]
+async fn files_item_picture(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    Query(q): Query<PictureParams>,
+    Json(p): Json<PictureEdit>,
+) -> Result<Json<Option<Saved>>> {
+    let v = a.viewer();
+    let Some(name) = p.copy_as else {
+        let done = image_edit::save(&s.db, &s.storage, &v, Target::File(id), p.base, p.edit);
+        return Ok(Json(Some(done.await?)));
+    };
+    let (name, mime, bytes) =
+        image_edit::render(&s.db, &s.storage, &v, Target::File(id), Some(&name), p.edit).await?;
+    let folder = q
+        .folder
+        .ok_or_else(|| Error::validation("folder is required"))?;
+    let c = ctx(&s, &a, &v);
+    files_ops::upload(&c, &folder, &name, Some(mime), bytes, Conflict::KeepBoth).await?;
+    Ok(Json(None))
 }
 
 /// The current content of a file and its earlier versions.

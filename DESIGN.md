@@ -316,7 +316,7 @@ explicit smaller size.
 
 Three levels: the ground (with the navigation on it), solid cards for the content, and frosted bars that float over it. There is no second tier for regular content. Popovers, dialogs and sheets use the opaque popover surface with shadcn's own shadow. 
 
-**The Modal Rule.** What a member opens to read or edit (an event, a contact, an invoice, a document, a form) is a modal over the content. A drawer is only for what is used alongside the page: the assistant, my settings opened from an app, the details of a photo, and on a phone More and the folders. `DialogContent` (`components/ui/dialog.tsx`) places it: centred in the window, both ways; on a phone, a sheet that floats 12px from the bottom, above the keyboard. Give it a `size` (sm to 3xl, `full` for a photo), never a width, a height or a position. What may be long goes in a `DialogBody`: it scrolls, and the title and the `DialogFooter` stay in view. An item's buttons are `DialogActions`: one row, Delete on the left (an icon on a phone) and Save last. `e2e/tests/modals.spec.ts` measures it.
+**The Modal Rule.** What a member opens to read or edit (an event, a contact, an invoice, a document, a form) is a modal over the content. A drawer is only for what is used alongside the page: the assistant, my settings opened from an app, the details of a photo, and on a phone More and the folders. `DialogContent` (`components/ui/dialog.tsx`) places it: centred in the window, both ways; on a phone, a sheet that floats 12px from the bottom, above the keyboard. Give it a `size` (sm to 3xl, `work` for an editor, `full` for a photo), never a width, a height or a position. What may be long goes in a `DialogBody`: it scrolls, and the title and the `DialogFooter` stay in view. An item's buttons are `DialogActions`: one row, Delete on the left (an icon on a phone) and Save last. `e2e/tests/modals.spec.ts` measures it.
 
 **The Floating Drawer Rule.** Every drawer floats, whatever side it comes from: 12px of the page around it (more where the device keeps an edge for itself), four round corners, never flush with the edge of the window. `SheetContent` (`components/ui/sheet.tsx`) does it: give it a `side` and a `size` (sm to 2xl), never a width, a position or corners of its own. A drawer that stands beside its content instead of over it (the details of a photo) has the same margins and corners. `e2e/tests/drawers.spec.ts` measures them. Its scrollbar stays clear of the round corners.
 
@@ -420,11 +420,15 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
   what it will add before Enter, then offers Undo and Open. When it isn't sure, it offers nothing.
 
 **File editor** (`components/editor/`)
-- It fills the window over whatever opened it: `openEditor(file)`, and `showVersions(file)` for the earlier
+- It is a large window over whatever opened it, with the page in view around it (`size="work"`); on a phone it
+  fills the screen. `openEditor(file)`, and `showVersions(file)` for the earlier
   versions. ⌘S saves; Esc closes the search bar, then the editor, which asks first when something isn't saved.
 - Tab leaves the text, as everywhere; ⌘[ and ⌘] indent. The text shows the outline when Tab brought the focus.
 - In a table, Enter and ↑/↓ change row, Tab changes cell. The row and column names hold their actions.
 - Save is `aria-disabled`, never `disabled`: it keeps the focus after a save.
+- Pictures (`picture-editor.tsx`): the picture on black in the middle, its tools under it, one group at a time
+  (Crop, Light). The frame and its corners move with the arrow keys, further with Shift. Sliders are the shadcn
+  `Slider`, with their name and value above.
 
 **Every control**
 - Is a real `button`, `a` or form field, or a shadcn/Radix component. Never a `div` with `onClick`.
