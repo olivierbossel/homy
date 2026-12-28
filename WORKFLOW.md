@@ -1,6 +1,6 @@
 # A fast and safe development workflow
 
-> **Last updated:** 2026-12-28 (agents merge by themselves and say when a task is completed)\
+> **Last updated:** 2026-12-28 (agents report the progress of long tasks)\
 > **Applies to:** any stack, with several people or AI agents on one machine\
 > **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
 > `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
@@ -368,6 +368,11 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 - When a check is slow, find out why and fix that. Don't skip it.
 - Once the checks pass, merge into the main branch without asking. Check that it holds your commits,
   then remove your worktree and its branch.
+- When a task takes time (more than a few minutes, or work left running in the background), report
+  how far it is with `**PROGRESS n%**` on its own line, such as `**PROGRESS 60%**`, and a few words on
+  what is done and what is left. Do it when the long work starts, after each main step, and in every
+  message until the end. Estimate `n` over the whole task, tests and merge included, and lower it
+  if work is added. Never write 100%: `**TASK COMPLETED**` says it.
 - End the message with the state of the work, each on its own line: `**MERGED SUCCESSFULLY**` after a
   checked merge, or `**WAITING FOR MERGE**` with what blocks it. Then `**TASK COMPLETED**`, in a
   worktree or not, only when everything asked is done, tested, committed and merged as needed: the
