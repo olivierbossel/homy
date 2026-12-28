@@ -491,7 +491,7 @@ function ContactSheet({
 
   return (
     <Sheet open={!!open} onOpenChange={(o) => !o && close()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent size="xl" className="gap-0 overflow-y-auto">
         {open?.edit ? (
           <>
             <div className="px-6 pt-6 pb-2">

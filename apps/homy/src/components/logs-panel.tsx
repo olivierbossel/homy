@@ -398,7 +398,8 @@ export function TraceSheet({
   return (
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
-        className="w-full overflow-y-auto sm:max-w-xl"
+        size="xl"
+        className="overflow-y-auto"
         onOpenAutoFocus={() => {
           const el = document.activeElement as HTMLElement | null;
           // Opened from an entry's "…" menu, which closes: focus goes back to its button.

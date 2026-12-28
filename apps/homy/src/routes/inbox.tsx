@@ -227,10 +227,7 @@ export function InboxPage() {
       {card.dialog}
       {!desktop && (
         <Sheet open={!!current} onOpenChange={(o) => !o && setSelected(null)}>
-          <SheetContent
-            side="bottom"
-            className="max-h-[92dvh] overflow-y-auto rounded-t-[1.75rem] px-5 pb-8"
-          >
+          <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto px-5 pb-8">
             {current && (
               <>
                 <SheetHeader className="px-0">

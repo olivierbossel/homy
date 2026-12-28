@@ -14,7 +14,9 @@ import { expect, type Page, test } from "./test";
 const bar = (page: Page) => page.getByTestId("page-bar");
 const list = (page: Page) => page.getByRole("listbox", { name: "Albums" });
 const field = (page: Page) => page.getByRole("combobox", { name: "Search albums" });
-const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+const shows = (page: Page, name: string) =>
+  expect(albumPicker(page)).toHaveAccessibleName(`Album: ${name}`);
+const title = (page: Page) => page.getByRole("heading", { level: 1, name: "Photos" });
 
 async function album(member: Member, name: string, parent_id?: string) {
   const r = await api("POST", "/api/albums", member.token, { name, space: "mine", parent_id });
@@ -56,9 +58,8 @@ test("a member finds an album by a few letters, with the keyboard", async ({ bro
   await expect(list(page).getByRole("option", { name: /^Naxos/ })).toContainText("Grèce");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(heading(page, "Naxos")).toBeVisible();
+  await shows(page, "Naxos");
   await expect(albumPicker(page)).toBeFocused();
-  await expect(albumPicker(page)).toHaveAccessibleName("Album: Naxos");
 
   // Esc changes nothing, and an unknown name says so.
   await page.keyboard.press("Enter");
@@ -66,9 +67,9 @@ test("a member finds an album by a few letters, with the keyboard", async ({ bro
   await page.keyboard.type("zzz");
   await expect(page.getByText("No album with this name.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(heading(page, "Naxos")).toBeVisible();
+  await shows(page, "Naxos");
   await pickAlbum(page, "All photos");
-  await expect(heading(page, "Photos")).toBeVisible();
+  await shows(page, "All photos");
 });
 
 test("the bar changes album from the middle of the page @mobile", async ({ browser }) => {
@@ -90,8 +91,9 @@ test("the bar changes album from the middle of the page @mobile", async ({ brows
   await list(page)
     .getByRole("option", { name: /^Grèce/ })
     .click();
-  await expect(heading(page, "Grèce")).toBeInViewport();
-  await expect(heading(page, "Grèce")).toBeFocused();
+  await shows(page, "Grèce");
+  await expect(title(page)).toBeInViewport();
+  await expect(title(page)).toBeFocused();
   await expect(bar(page)).toHaveCount(0);
 
   await scrollDown(page);
@@ -121,7 +123,7 @@ test("an album's menu is a right click away in the list", async ({ browser }) =>
   await page.getByRole("button", { name: "New album" }).click();
   await page.getByLabel("Album name").fill("Winter");
   await page.getByRole("button", { name: "Create" }).click();
-  await expect(heading(page, "Winter")).toBeVisible();
+  await shows(page, "Winter");
 });
 
 test("no picker before the first album", async ({ browser }) => {
@@ -130,4 +132,22 @@ test("no picker before the first album", async ({ browser }) => {
   await page.goto("/photos");
   await expect(page.getByText("No photos yet")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Album: / })).toHaveCount(0);
+});
+
+test("the picker is beside the title, level with the page's actions", async ({ browser }) => {
+  const { owner } = await household();
+  await album(owner, "Trips");
+  const page = await signedIn(browser, owner, { viewport: { width: 1280, height: 800 } });
+  await openPhotos(page);
+  await pickAlbum(page, "Trips");
+  await shows(page, "Trips");
+  const [name, picker, add] = await Promise.all(
+    [title(page), albumPicker(page), page.getByRole("button", { name: "Add photos" }).first()].map(
+      (l) => l.boundingBox(),
+    ),
+  );
+  if (!name || !picker || !add) throw new Error("not shown");
+  expect(picker.x).toBeGreaterThan(name.x + name.width);
+  expect(picker.x - (name.x + name.width)).toBeLessThan(80);
+  expect(picker.y + picker.height / 2).toBeCloseTo(add.y + add.height / 2, 0);
 });

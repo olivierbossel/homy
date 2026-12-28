@@ -664,7 +664,7 @@ function TransactionSheet({
 
   return (
     <Sheet open={!!tx || isNew} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg" className="gap-0 overflow-y-auto">
         <SheetHeader className="pb-4">
           <SheetTitle className="pr-10 text-xl font-medium">
             {tx ? tx.payee || tx.description : t("accounts.addTransaction")}
@@ -890,7 +890,7 @@ function AccountSheet({
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg" className="gap-0 overflow-y-auto">
         <SheetHeader className="pb-4">
           <SheetTitle className="pr-10 text-xl font-medium">
             {account ? account.name : t("accounts.new")}

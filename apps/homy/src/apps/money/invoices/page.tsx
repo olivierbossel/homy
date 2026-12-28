@@ -430,7 +430,7 @@ function InvoiceSheet({
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent size="xl" className="gap-0 overflow-y-auto">
         <SheetHeader className="pb-4">
           <SheetTitle className="pr-10 text-xl font-medium">
             {current ? current.payee : t("invoices.new")}

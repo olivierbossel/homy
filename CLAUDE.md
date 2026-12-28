@@ -131,6 +131,8 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 - Motion (DESIGN.md → Motion): nothing jumps. Every element that appears, leaves, turns or changes
   place has a transition, with the shared timing (`moves`, `moves-with-bar`, `useLeaving`), and none
   with reduced motion.
+- Drawers float (DESIGN.md → The Floating Drawer Rule): always `SheetContent` with a `side` and a `size`,
+  never flush with the edge of the window, never a width, position or corners of its own.
 - Strings: add to both `packages/core/src/i18n/en.ts` and `fr.ts`.
 - Development tools (`apps/homy/src/dev`, `scripts/fakes/dev.mjs`) never ship: only reach them
   behind `import.meta.env.DEV` (the build fails otherwise). They are the exception to two rules:

@@ -62,6 +62,7 @@ export function PageHeader({
   title,
   above,
   subtitle,
+  beside,
   below,
   place,
   main,
@@ -79,6 +80,8 @@ export function PageHeader({
   above?: ReactNode;
   /** Under the title (a count, a note). */
   subtitle?: ReactNode;
+  /** Next to the title, level with the actions: which list the page shows. */
+  beside?: ReactNode;
   /** A full row under the title and the actions (sections). */
   below?: ReactNode;
   /** Where the member is in the page, in the bar instead of the title: a word or a `PlaceMenu`. */
@@ -161,6 +164,7 @@ export function PageHeader({
           </h1>
           {subtitle}
         </div>
+        {beside && <div className="mr-auto flex min-w-0 items-center gap-1">{beside}</div>}
         <div
           ref={tools}
           inert={away && !held}

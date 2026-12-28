@@ -382,10 +382,7 @@ export function Dock() {
           </span>
           <span className={dockLabel}>{t("nav.more")}</span>
         </SheetTrigger>
-        <SheetContent
-          side="bottom"
-          className="max-h-[85dvh] rounded-t-3xl pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-        >
+        <SheetContent side="bottom" className="max-h-[85dvh] pb-6">
           <SheetHeader className="pb-4">
             <SheetTitle>{t("nav.more")}</SheetTitle>
           </SheetHeader>

@@ -350,7 +350,8 @@ export function AssistantSheet() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent
-        className="w-full gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+        size="lg"
+        className="gap-0"
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           input.current?.focus();

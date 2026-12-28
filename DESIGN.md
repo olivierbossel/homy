@@ -299,7 +299,7 @@ explicit smaller size.
 - **Main column:** 128px bottom padding so the Ask bar and dock never cover content.
 - **Today grid:** a greeting block (16px top on mobile, 40px on desktop, 24px below), then panels in a `--gutter` grid; at ≥1280px two columns at 1.4fr / 1fr, the lead panel spanning two rows on the left.
 - **Panel padding:** `--panel-pad`: 20px on phones, 28px from 640px. List rows line up with it.
-- **Toolbars:** above a grid of pictures (Photos), the filters are a slim toolbar on the page itself, not a panel: views, search and Select on one row, the album picker on a second one. The content starts as high as it can.
+- **Toolbars:** above a grid of pictures (Photos), the filters are a slim toolbar on the page itself, not a panel: views, search and Select on one row. The album picker is beside the page title, level with the page's actions (`beside` of `PageHeader`). The content starts as high as it can.
 - **Long lists to choose from** (albums): one button with the current choice, that opens a searchable list (`AlbumPicker`), never a row of chips that scrolls sideways. The page bar has the same button.
 - **An open photo** (`PhotoViewer`): the photo alone, as large as the window lets it be, over the dimmed page: no panel, no margins of its own, no close button (a click beside it, Esc, a swipe down; a swipe aside for another photo). Its actions are round buttons on its top right corner; its details are in a drawer on the right that makes it smaller, and covers it only on a phone.
 - **Adding files:** in Photos and Documents, always from the add window (`useAddFiles`): choose, drop or paste, then pick the space and confirm. Never send a file before its space is shown.
@@ -308,7 +308,11 @@ explicit smaller size.
 
 ## Elevation & Depth
 
-Three levels: the ground (with the navigation on it), solid cards for the content, and frosted bars that float over it. There is no second tier for regular content. Popovers, dialogs and sheets use the opaque popover surface with shadcn's own shadow. My settings opened from an app are a right drawer with a clear overlay (no dim, no blur): the app stays in view and shows what each setting changes.
+Three levels: the ground (with the navigation on it), solid cards for the content, and frosted bars that float over it. There is no second tier for regular content. Popovers, dialogs and sheets use the opaque popover surface with shadcn's own shadow. 
+
+**The Floating Drawer Rule.** Every drawer floats, whatever side it comes from: 12px of the page around it (more where the device keeps an edge for itself), four round corners, never flush with the edge of the window. `SheetContent` (`components/ui/sheet.tsx`) does it: give it a `side` and a `size` (sm to 2xl), never a width, a position or corners of its own. A drawer that stands beside its content instead of over it (the details of a photo) has the same margins and corners. `e2e/tests/drawers.spec.ts` measures them.
+
+My settings opened from an app are a right drawer with a clear overlay (no dim, no blur): the app stays in view and shows what each setting changes.
 
 **Shadow Vocabulary**
 - **Card lift** (`0 1px 2px oklch(0.3 0.02 260 / 5%)`; dark `0 1px 2px oklch(0 0 0 / 30%)`): every `.panel`; the edge does most of the work.
@@ -325,7 +329,7 @@ Three levels: the ground (with the navigation on it), solid cards for the conten
 - **Pills:** fully round for every selection and action inside a page, and for the dock and Ask bar: primary buttons, tabs and the tab list, icon buttons, badges.
 - **Module tiles:** 14px corners (soft squares, not circles), 36px in a panel header, 48px for a lead panel or the More sheet, 56px in an empty state.
 - **Sidebar rows:** 12px corners (pages, household, spaces, settings, account), all from `navRow`.
-- **Bottom sheet:** 35px top corners.
+- **Drawer:** 24px, all four corners.
 - **Inputs:** shadcn's base corner (0.8rem); text fields are not pills.
 - **Borders:** 1px, Hairline or Card Edge only.
 

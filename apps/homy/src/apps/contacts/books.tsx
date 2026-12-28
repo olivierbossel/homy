@@ -389,7 +389,7 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
 
   return (
     <Sheet open={!!b} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+      <SheetContent size="md" className="gap-0 overflow-y-auto">
         <SheetHeader className="pb-4">
           <SheetTitle className="flex items-center gap-2 pr-8 text-xl font-medium">
             {b && <ColorSquare color={b.color} className="size-3" />}

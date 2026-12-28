@@ -80,9 +80,10 @@ test("the details open in a drawer beside the photo, with the keyboard", async (
   await expect(drawer(page).getByText("400 × 200")).toBeVisible();
   await expect(drawer(page).getByText("wide.png")).toBeVisible();
   const photo = await box(page);
-  const side = await drawer(page).boundingBox();
+  const side = await drawer(page).locator("[data-slot=sheet-content]").boundingBox();
   if (!side) throw new Error("no drawer");
-  expect(side.x + side.width).toBeCloseTo(1200, 0);
+  expect(side.x + side.width).toBeCloseTo(1188, 0);
+  expect(side.y).toBeCloseTo(12, 0);
   expect(photo.x + photo.width).toBeLessThanOrEqual(side.x);
   await page.keyboard.press("Enter");
   await expect(drawer(page)).toHaveCount(0);

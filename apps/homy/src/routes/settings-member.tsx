@@ -56,7 +56,7 @@ export function MemberSheet({
   const { t } = useTranslation();
   return (
     <Sheet open={!!member} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+      <SheetContent size="md" className="gap-0 overflow-y-auto">
         {member && (
           <>
             <SheetHeader className="flex-row items-center gap-3 border-b border-border p-6">

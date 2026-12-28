@@ -1,6 +1,16 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { addFiles, admin, api, household, PASSWORD, png, STORAGE_ROOTS, signedIn } from "./helpers";
+import {
+  addFiles,
+  admin,
+  api,
+  household,
+  PASSWORD,
+  png,
+  STORAGE_ROOTS,
+  showDetails,
+  signedIn,
+} from "./helpers";
 import { expect, test } from "./test";
 
 test("connect a folder, send photos there and still see them", async ({ browser }) => {
@@ -60,6 +70,7 @@ test("connect a folder, send photos there and still see them", async ({ browser 
   const thumb = page.getByRole("button", { name: /^Added / });
   await thumb.click();
   await expect(page.getByRole("dialog").locator("img")).toBeVisible();
+  await showDetails(page);
   await expect(page.getByRole("dialog").getByText("320 × 240")).toBeVisible();
 
   await page.goto("/household/storage");
@@ -150,6 +161,7 @@ test("an encrypted storage keeps only .age files, and the key can be exported", 
   expect(readFileSync(file).subarray(0, 21).toString()).toBe("age-encryption.org/v1");
   await page.reload();
   await page.getByRole("button", { name: /^Added / }).click();
+  await showDetails(page);
   await expect(page.getByRole("dialog").getByText("200 × 100")).toBeVisible();
   await expect(page.getByRole("dialog").locator("img")).toBeVisible();
 

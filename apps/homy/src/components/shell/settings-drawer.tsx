@@ -30,7 +30,8 @@ export function SettingsDrawer() {
       <SheetContent
         aria-describedby={undefined}
         overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
-        className="w-full gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        size="md"
+        className="gap-0"
         onOpenAutoFocus={() => {
           const el = document.activeElement as HTMLElement | null;
           // Opened from a menu, which closes: focus goes back to the button of that menu.
@@ -45,7 +46,7 @@ export function SettingsDrawer() {
         }}
       >
         <SheetTitle className="sr-only">{`${t("settings.title")} · ${label}`}</SheetTitle>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
           <InDrawer value={true}>
             {shown && <SettingsSection group="you" section={shown} />}
           </InDrawer>

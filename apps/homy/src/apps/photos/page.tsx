@@ -327,7 +327,7 @@ export function PhotosPage() {
         ? place
         : q
           ? t("photos.search")
-          : (album?.name ?? t("nav.photos"));
+          : t("nav.photos");
 
   const makeAlbum = () => {
     if (!event) return;
@@ -574,6 +574,19 @@ export function PhotosPage() {
             </nav>
           )
         }
+        beside={
+          choosing && (
+            <>
+              <AlbumPicker {...picker} />
+              {album && (
+                <ItemMenuButton
+                  actions={albumActions(album)}
+                  label={t("itemMenu.actions", { name: album.name })}
+                />
+              )}
+            </>
+          )
+        }
         subtitle={
           view === "photos" &&
           !loading &&
@@ -794,17 +807,6 @@ export function PhotosPage() {
                 <FolderPlus />
                 {t("photos.makeAlbum")}
               </Button>
-            )}
-          </div>
-        )}
-        {choosing && (
-          <div className="flex min-w-0 items-center gap-1">
-            <AlbumPicker {...picker} />
-            {album && (
-              <ItemMenuButton
-                actions={albumActions(album)}
-                label={t("itemMenu.actions", { name: album.name })}
-              />
             )}
           </div>
         )}

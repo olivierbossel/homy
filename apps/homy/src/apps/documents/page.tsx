@@ -457,10 +457,7 @@ export function DocumentsPage() {
       {adding.element}
 
       <Sheet open={foldersOpen} onOpenChange={setFoldersOpen}>
-        <SheetContent
-          side="left"
-          className="gap-0 overflow-y-auto data-[side=left]:w-[85vw] data-[side=left]:sm:max-w-sm"
-        >
+        <SheetContent side="left" className="gap-0 overflow-y-auto">
           <SheetHeader className="border-b border-border p-6">
             <SheetTitle>{t("docs.folders")}</SheetTitle>
             <SheetDescription className="sr-only">{t("docs.folders")}</SheetDescription>
@@ -1123,7 +1120,7 @@ function DocumentSheet({
 
   return (
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+      <SheetContent size="2xl" className="gap-0 overflow-y-auto">
         <SheetHeader className="pb-4">
           <SheetTitle className="pr-10 text-xl font-medium">{d?.title ?? "…"}</SheetTitle>
           <SheetDescription>

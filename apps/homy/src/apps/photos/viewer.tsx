@@ -315,11 +315,19 @@ export function PhotoViewer({
             data-leaving={drawer.leaving || undefined}
             inert={drawer.leaving}
             className={cn(
-              "makes-room h-full shrink-0 overflow-hidden rounded-l-3xl bg-popover shadow-lg",
-              drawer.leaving ? "w-0" : "w-88 motion-safe:starting:w-0",
+              "makes-room h-full shrink-0 overflow-hidden",
+              drawer.leaving ? "w-0" : "w-91 motion-safe:starting:w-0",
             )}
           >
-            <div className="h-full w-88 overflow-y-auto p-6">{about}</div>
+            {/* Floats like every drawer (`SheetContent`), but beside the photo. */}
+            <div className="h-full w-91 py-3 pr-3">
+              <div
+                data-slot="sheet-content"
+                className="h-full overflow-y-auto rounded-3xl bg-popover p-6 ring-1 ring-foreground/10"
+              >
+                {about}
+              </div>
+            </div>
           </aside>
         )}
         {phone && (
