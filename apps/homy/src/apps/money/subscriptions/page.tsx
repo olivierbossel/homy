@@ -16,6 +16,8 @@ import {
   useCurrentHousehold,
   useDefaultSpace,
   useDeleteSubscription,
+  useRecentItem,
+  useSubscription,
   useSubscriptionSuggestions,
   useSubscriptionSummary,
   useSubscriptions,
@@ -82,7 +84,11 @@ export function SubscriptionsPage() {
   const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<SubscriptionStatus>("current");
   const [open, setOpen] = useState<Draft>(null);
-  useOpenParam("/money/recurring", undefined, { new: () => setOpen({}) });
+  const linked = useOpenParam("/money/recurring", undefined, { new: () => setOpen({}) });
+  const linkedOne = useSubscription(linked?.id ?? null).data;
+  useEffect(() => {
+    if (linkedOne) setOpen(linkedOne);
+  }, [linkedOne]);
   const list = useSubscriptions(status);
   const summary = useSubscriptionSummary().data;
   const suggestions = useSubscriptionSuggestions().data ?? [];
@@ -340,6 +346,14 @@ function SubscriptionSheet({
   const [confirm, setConfirm] = useState(false);
   const categories = useCategories().data ?? [];
   const existing = draft?.id ? (draft as Subscription) : null;
+  useRecentItem(
+    existing && {
+      kind: "subscription",
+      id: existing.id,
+      title: existing.name,
+      spaceId: existing.space_id,
+    },
+  );
   const [f, setF] = useState({
     name: "",
     amount: "",

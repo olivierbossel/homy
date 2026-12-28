@@ -7,6 +7,7 @@ import {
   useMerchant,
   useMerchants,
   useMergeMerchant,
+  useRecentItem,
   useUpdateMerchant,
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
@@ -43,6 +44,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { CategorySelect } from "../accounts/page";
 import { MoneyHeader } from "../header";
 
@@ -54,6 +56,10 @@ export function CompaniesPage() {
   const list = useMerchants(q.trim());
   const categories = useCategories().data ?? [];
   const [open, setOpen] = useState<string>();
+  const linked = useOpenParam("/money/companies", undefined, undefined, { q: setQ });
+  useEffect(() => {
+    if (linked) setOpen(linked.id);
+  }, [linked]);
   const [merging, setMerging] = useState<Merchant>();
   const items = list.data ?? [];
 
@@ -169,6 +175,8 @@ function CompanySheet({
 }) {
   const { t, i18n } = useTranslation();
   const detail = useMerchant(id);
+  const shown = id ? detail.data?.merchant : undefined;
+  useRecentItem(shown && { kind: "company", id: shown.id, title: shown.name });
   const categories = useCategories().data ?? [];
   const update = useUpdateMerchant();
   const [name, setName] = useState("");

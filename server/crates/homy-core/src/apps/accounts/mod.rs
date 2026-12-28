@@ -5,6 +5,7 @@ pub mod tools;
 
 use crate::ai::{self, AiDefaults};
 use crate::error::{Error, Result};
+use crate::files_find::fold_sql;
 use crate::invoices::double_option;
 use crate::spaces::{self, Space, Viewer};
 use crate::{money, new_id};
@@ -858,11 +859,12 @@ pub async fn list_transactions(
         AND ($2::uuid IS NULL OR account_id = $2)
         AND ($3::uuid IS NULL OR category_id = $3)
         AND (NOT $4 OR (category_id IS NULL AND transfer_id IS NULL))
-        AND ($5::text IS NULL OR payee ILIKE '%' || $5 || '%' OR description ILIKE '%' || $5 || '%'
-             OR notes ILIKE '%' || $5 || '%')
+        AND ($5::text IS NULL OR {} LIKE '%' || {} || '%')
         AND ($6::date IS NULL OR booked_on >= $6)
         AND ($7::date IS NULL OR booked_on <= $7)",
-            visible_accounts(n)
+            visible_accounts(n),
+            fold_sql("concat_ws(E'\\n', payee, description, notes)"),
+            fold_sql("$5"),
         )
     };
     let items = sqlx::query_as::<_, Transaction>(&format!(

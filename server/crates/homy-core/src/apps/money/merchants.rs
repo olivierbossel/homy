@@ -6,6 +6,7 @@
 use crate::apps::accounts::{self, visible_accounts};
 use crate::apps::invoices::{self, Invoice};
 use crate::apps::{AppId, AppSet, documents};
+use crate::files_find::fold_sql;
 use crate::reader::Extraction;
 use crate::spaces::Viewer;
 use crate::{Error, Result, new_id};
@@ -494,11 +495,12 @@ pub async fn list(
 ) -> Result<Vec<Merchant>> {
     let q = q.q.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     Ok(sqlx::query_as::<_, Merchant>(&format!(
-        "{} AND ($3::text IS NULL OR m.name ILIKE '%' || $3 || '%'
-                 OR array_to_string(m.aliases, ' ') ILIKE '%' || $3 || '%')
+        "{} AND ($3::text IS NULL OR {} LIKE '%' || {} || '%')
          GROUP BY m.id, h.currency {}
          ORDER BY spent_minor DESC, lower(m.name)",
         select(2),
+        fold_sql("m.name || E'\\n' || array_to_string(m.aliases, E'\\n')"),
+        fold_sql("$3"),
         visible_having(2, 4)
     ))
     .bind(v.household_id)

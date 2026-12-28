@@ -12,6 +12,7 @@ pub mod tools;
 
 use crate::apps::{AppId, AppSet};
 use crate::error::{Error, Result};
+use crate::files_find::fold;
 use crate::invoices::double_option;
 use crate::spaces::{Scope, Space, SpaceFilter, Viewer};
 use crate::{auth, new_id, subscriptions};
@@ -998,6 +999,150 @@ pub async fn range_in(
             &b.title,
         ))
     });
+    Ok(out)
+}
+
+// ---------------------------------------------------------------- Search
+
+/// How far a search looks for the closest occurrence of a repeating event, on each side of today.
+const SEARCH_DAYS: i64 = 400;
+/// How many matching events a search dates and sorts.
+const SEARCH_MATCHES: usize = 500;
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct EventSearchQuery {
+    /// Words of the title or the place, whatever their case and accents.
+    pub q: String,
+    /// IANA time zone the days are given in (default UTC).
+    pub tz: Option<String>,
+    /// 1 to 50, 10 by default.
+    pub limit: Option<usize>,
+}
+
+/// Events whose title and place hold every word, among those the calendar shows the member: their
+/// selected spaces, without the calendars they hid, and what they are invited to. Each event comes
+/// once, at its next occurrence, or its last one when it is over. The next ones first, then the
+/// most recent.
+pub async fn search(
+    db: &PgPool,
+    v: &Viewer,
+    q: EventSearchQuery,
+    now: DateTime<Utc>,
+) -> Result<Vec<Occurrence>> {
+    let tz = parse_tz(q.tz.as_deref().unwrap_or("UTC"))?;
+    let words: Vec<String> = fold(&q.q).split_whitespace().map(String::from).collect();
+    if words.is_empty() {
+        return Ok(vec![]);
+    }
+    let cals: Vec<_> = calendars::list(db, v)
+        .await?
+        .into_iter()
+        .filter(|c| !c.hidden)
+        .collect();
+    let ids: Vec<Uuid> = cals.iter().map(|c| c.id).collect();
+    let scope = v.scope(None);
+    let texts: Vec<(Uuid, String, String)> = sqlx::query_as(&format!(
+        "SELECT id, title, location FROM events
+         WHERE household_id = $1
+           AND (({} AND calendar_id = ANY($4))
+                OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.event_id = events.id
+                           AND a.user_id = $5 AND a.partstat <> 'declined'))
+         ORDER BY rrule IS NULL, starts_at DESC",
+        Scope::sql("space_id", 2)
+    ))
+    .bind(v.household_id)
+    .bind(scope.family)
+    .bind(&scope.owners)
+    .bind(&ids)
+    .bind(v.user_id)
+    .fetch_all(db)
+    .await?;
+    let found: Vec<Uuid> = texts
+        .into_iter()
+        .filter(|(_, title, location)| {
+            let text = fold(&format!("{title} {location}"));
+            words.iter().all(|w| text.contains(w.as_str()))
+        })
+        .map(|(id, ..)| id)
+        .take(SEARCH_MATCHES)
+        .collect();
+    if found.is_empty() {
+        return Ok(vec![]);
+    }
+    let events = sqlx::query_as::<_, Event>(&format!(
+        "SELECT {COLUMNS} FROM events WHERE household_id = $1 AND id = ANY($2)"
+    ))
+    .bind(v.household_id)
+    .bind(&found)
+    .fetch_all(db)
+    .await?;
+    // Occurrences a calendar app changed have rows of their own.
+    let overridden: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT parent_id, recurrence_id FROM events
+         WHERE parent_id = ANY($1) AND recurrence_id IS NOT NULL",
+    )
+    .bind(&found)
+    .fetch_all(db)
+    .await?;
+
+    let mut out: Vec<Occurrence> = events
+        .iter()
+        // One changed occurrence of a series that is found too: the series stands for it.
+        .filter(|e| e.parent_id.is_none_or(|p| !found.contains(&p)))
+        .map(|ev| {
+            let kept = |s: &DateTime<Utc>| !overridden.contains(&(ev.id, *s));
+            let reach = chrono::Duration::days(SEARCH_DAYS);
+            let start = if ev.rrule.is_none() {
+                ev.starts_at
+            } else {
+                occurrence_starts(ev, now, now + reach)
+                    .into_iter()
+                    .find(kept)
+                    .or_else(|| {
+                        occurrence_starts(ev, now - reach, now)
+                            .into_iter()
+                            .rfind(kept)
+                    })
+                    .unwrap_or(ev.starts_at)
+            };
+            let end = start + (ev.ends_at - ev.starts_at);
+            // All-day events keep their own calendar days; timed ones are shown in the client's zone.
+            let span_tz: Tz = if ev.all_day {
+                ev.tz.parse().unwrap_or(tz)
+            } else {
+                tz
+            };
+            let (date, end_date) = day_span(start, end, span_tz);
+            let calendar = cals.iter().find(|c| c.id == ev.calendar_id);
+            Occurrence {
+                id: format!("{}:{}", ev.id, start.timestamp()),
+                kind: "event".into(),
+                ref_id: ev.id,
+                title: ev.title.clone(),
+                starts_at: start,
+                ends_at: end,
+                all_day: ev.all_day,
+                date,
+                end_date,
+                location: ev.location.clone(),
+                recurring: ev.rrule.is_some(),
+                amount_minor: None,
+                currency: None,
+                age: None,
+                space_id: Some(ev.space_id),
+                calendar_id: Some(ev.calendar_id),
+                color: calendar.map(|c| c.color.clone()),
+                invited: calendar.is_none(),
+            }
+        })
+        .collect();
+    out.sort_by_key(|o| {
+        let at = o.starts_at.timestamp();
+        let over = o.ends_at < now;
+        (over, if over { -at } else { at }, o.ref_id)
+    });
+    out.truncate(q.limit.unwrap_or(10).clamp(1, 50));
     Ok(out)
 }
 

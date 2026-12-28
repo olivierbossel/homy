@@ -21,6 +21,7 @@ import {
   useIsMarked,
   useMe,
   useOwnership,
+  useRecentItem,
   useSkipOccurrence,
   useSpaceOf,
   useUpdateEvent,
@@ -815,6 +816,14 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
 
   const occ = open?.occurrence;
   const recurring = !!existing?.rrule;
+  useRecentItem(
+    existing && {
+      kind: "event",
+      id: existing.id,
+      title: existing.title,
+      spaceId: existing.space_id,
+    },
+  );
   // Events of subscriptions and read-only remote calendars are shown, not edited; so are
   // events of other people's calendars I'm invited to.
   const mine = !!existing && !!cals?.some((c) => c.id === existing.calendar_id);

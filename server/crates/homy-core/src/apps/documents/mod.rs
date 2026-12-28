@@ -13,6 +13,7 @@ pub mod translations;
 use crate::ai::{self, AiDefaults};
 use crate::error::{Error, Result};
 use crate::files::{self, FileContent};
+use crate::files_find::fold_sql;
 use crate::models::Models;
 use crate::new_id;
 use crate::reader::{self, Extraction, MIN_TEXT, Options, Reader};
@@ -553,12 +554,14 @@ pub async fn list(
         "SELECT d.id FROM documents d
          WHERE {} AND (
             ($6::text IS NOT NULL AND d.search @@ to_tsquery('simple', $6))
-            OR d.title % $5 OR d.title ILIKE '%' || $5 || '%'
+            OR d.title % $5 OR {} LIKE '%' || {} || '%'
          )
          ORDER BY coalesce(ts_rank(d.search, to_tsquery('simple', coalesce($6, ''))), 0)
                   + similarity(d.title, $5) DESC
          LIMIT 50",
-        filters(7)
+        filters(7),
+        fold_sql("d.title"),
+        fold_sql("$5"),
     ))
     .bind(household_id)
     .bind(query.folder_id)

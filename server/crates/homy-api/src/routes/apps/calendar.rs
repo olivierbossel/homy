@@ -10,8 +10,8 @@ use homy_core::{
     Result,
     auth::{self, ApiToken, CreatedApiToken},
     calendar::{
-        self, Event, FeedStatus, FeedToken, IcsImportResult, NewEvent, Occurrence, RangeQuery,
-        SkipOccurrence, UpdateEvent,
+        self, Event, EventSearchQuery, FeedStatus, FeedToken, IcsImportResult, NewEvent,
+        Occurrence, RangeQuery, SkipOccurrence, UpdateEvent,
         calendars::{self as cals, Calendar, NewCalendar, UpdateCalendar},
         meetings::{self, CalendarSettings, MeetingLink, MeetingOption, NewMeeting},
         profiles,
@@ -37,6 +37,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_calendars, create_calendar))
         .routes(routes!(update_calendar, delete_calendar))
         .routes(routes!(list_events, create_event))
+        .routes(routes!(search_events))
         .routes(routes!(get_event, update_event, delete_event))
         .routes(routes!(skip_event_occurrence))
         .routes(routes!(
@@ -138,6 +139,19 @@ async fn list_events(
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Vec<Occurrence>>> {
     Ok(Json(calendar::range(&s.db, &a.viewer(), a.apps, q).await?))
+}
+
+/// Find events by the words of their title or place: each once, at its next or last occurrence.
+#[utoipa::path(get, path = "/events/search", tag = "calendar", params(EventSearchQuery),
+    responses((status = 200, body = Vec<Occurrence>)))]
+async fn search_events(
+    State(s): State<AppState>,
+    a: Auth,
+    Query(q): Query<EventSearchQuery>,
+) -> Result<Json<Vec<Occurrence>>> {
+    Ok(Json(
+        calendar::search(&s.db, &a.viewer(), q, Utc::now()).await?,
+    ))
 }
 
 #[utoipa::path(post, path = "/events", tag = "calendar", request_body = NewEvent,

@@ -1,26 +1,8 @@
-import { api, household, type Member, signedIn } from "./helpers";
-import { expect, type Page, test } from "./test";
+import { api, household, type Member } from "./helpers";
+import { current, field, option, palette, start, type } from "./palette";
+import { expect, test } from "./test";
 
 /** The command palette: ⌘P or ⌘K (Ctrl elsewhere), from any screen, with the keyboard alone. */
-const palette = (page: Page) => page.getByRole("dialog", { name: "Search and commands" });
-const field = (page: Page) => palette(page).getByRole("combobox");
-const option = (page: Page, name: string | RegExp) => palette(page).getByRole("option", { name });
-/** The row Enter picks. */
-const current = (page: Page) => palette(page).locator('[role=option][aria-selected="true"]');
-
-/** Open the palette, as a member does, and type. */
-async function type(page: Page, text: string) {
-  await page.keyboard.press("ControlOrMeta+p");
-  await expect(field(page)).toBeFocused();
-  await page.keyboard.type(text);
-}
-
-async function start(browser: Parameters<typeof signedIn>[0], member: Member, path = "/") {
-  const page = await signedIn(browser, member);
-  await page.goto(path);
-  await expect(page.locator("main").getByRole("heading").first()).toBeVisible();
-  return page;
-}
 
 test("⌘P and ⌘K open and close it, and focus goes back", async ({ browser }) => {
   const { owner } = await household();
@@ -37,9 +19,9 @@ test("⌘P and ⌘K open and close it, and focus goes back", async ({ browser })
   // Before typing: what the page does, the places, what can be added, and Homy.
   await page.keyboard.press("ControlOrMeta+p");
   await expect(current(page)).toContainText("New contact");
-  await expect(option(page, "Calendar")).toBeVisible();
+  await expect(option(page, /^Calendar$/)).toBeVisible();
   await expect(option(page, /^New event/)).toBeAttached();
-  await expect(option(page, "Ask Homy")).toBeAttached();
+  await expect(option(page, /^Ask Homy$/)).toBeAttached();
   await page.keyboard.press("Escape");
   await expect(palette(page)).toHaveCount(0);
 });
@@ -110,17 +92,21 @@ test("switches spaces and households, and shows the shortcuts", async ({ browser
   const page = await start(browser, owner);
   await type(page, "only family");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Spaces: Family" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Spaces shown: Family" })).toBeVisible();
   await type(page, "all spaces");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Spaces: Mine, Family" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Spaces shown: Mine, Family" })).toBeVisible();
 
   const other = await api("POST", "/api/households", owner.token, { name: "Chalet" });
   expect(other.status, JSON.stringify(other.json)).toBe(201);
   await page.reload();
-  await type(page, "chalet");
-  await page.keyboard.press("Enter");
+  // The new household is open: it starts by choosing its apps.
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("button", { name: /Chalet/ })).toBeVisible();
+  await type(page, "keller");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: /Keller/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Chalet/ })).toHaveCount(0);
 
   await type(page, "shortcuts");
   await page.keyboard.press("Enter");
@@ -146,7 +132,7 @@ test("what a member uses moves up", async ({ browser }) => {
   const { owner } = await household();
   const page = await start(browser, owner);
   await type(page, "new");
-  await expect(current(page)).toContainText("New event");
+  await expect(current(page)).toContainText("New bill");
   await page.keyboard.type(" contact");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "New contact" })).toBeVisible();

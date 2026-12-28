@@ -185,7 +185,7 @@ export type ContactFilter = {
   group?: string | null;
 };
 
-export function useContacts(filter: ContactFilter = {}) {
+export function useContacts(filter: ContactFilter = {}, enabled = true) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const q = filter.q?.trim();
@@ -197,6 +197,7 @@ export function useContacts(filter: ContactFilter = {}) {
   };
   return useQuery({
     queryKey: [...contactKeys.all(hid), "list", query],
+    enabled,
     queryFn: async () => unwrap(await api.GET("/api/contacts", { params: { query } })),
     placeholderData: keepPreviousData,
   });

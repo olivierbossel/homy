@@ -2,6 +2,8 @@ import { createStore } from "zustand/vanilla";
 import type { KeyValueStorage } from "./storage";
 
 const KEY = "homy.session";
+/** What the member opened lately (palette-search.ts): forgotten when they sign out. */
+export const RECENTS_KEY = "homy.palette.recents";
 
 export interface SessionState {
   /** Base URL of the self-hosted server, e.g. https://homy.example.ch */
@@ -89,6 +91,7 @@ export function createSessionStore(storage: KeyValueStorage, defaults: Partial<S
       signOut() {
         set({ token: null, householdId: null });
         persist();
+        void storage.removeItem(RECENTS_KEY);
       },
     };
   });

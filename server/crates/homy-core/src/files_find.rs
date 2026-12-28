@@ -51,6 +51,11 @@ pub fn fold(s: &str) -> String {
         .collect()
 }
 
+/// `fold` for a query: an SQL text in lower case, without accents. Give both sides of a `LIKE`.
+pub fn fold_sql(text: &str) -> String {
+    format!("translate(lower({text}), 'àáâäãåçèéêëìíîïñòóôöõùúûüÿ', 'aaaaaaceeeeiiiinooooouuuuy')")
+}
+
 /// Whether every word is in the name.
 fn matches(name: &str, words: &[String]) -> bool {
     let name = fold(name);

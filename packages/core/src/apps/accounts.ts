@@ -178,6 +178,18 @@ export function useTransactions(filters: TransactionFilters, poll = false) {
   });
 }
 
+/** One transaction, e.g. to open it from a link. */
+export function useTransaction(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: ["transactions", hid, "one", id],
+    enabled: !!id,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/transactions/{id}", { params: { path: { id: id ?? "" } } })),
+  });
+}
+
 export function useCreateTransaction() {
   return useMoneyMutation(async (api, body: Schemas["NewTransaction"]) =>
     unwrap(await api.POST("/api/transactions", { body })),

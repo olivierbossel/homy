@@ -28,13 +28,13 @@ export const shoppingKeys = {
 };
 
 /** Lists; the server creates the first one, named `defaultName`, if there is none. */
-export function useShoppingLists(defaultName: string) {
+export function useShoppingLists(defaultName: string, enabled = true) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const on = useAppEnabled("shopping");
   return useQuery({
     queryKey: [...shoppingKeys.all(hid), "lists"],
-    enabled: on,
+    enabled: on && enabled,
     queryFn: async () =>
       unwrap(
         await api.GET("/api/shopping/lists", { params: { query: { default_name: defaultName } } }),

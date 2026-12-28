@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSessionStore, normalizeServerUrl } from "./session";
+import { createSessionStore, normalizeServerUrl, RECENTS_KEY } from "./session";
 import { memoryStorage } from "./storage";
 
 describe("session", () => {
@@ -20,5 +20,14 @@ describe("session", () => {
     expect(b.getState().serverUrl).toBe("http://localhost:8787");
     b.getState().signOut();
     expect(b.getState().token).toBeNull();
+  });
+
+  it("forgets what the member opened when they sign out", async () => {
+    const storage = memoryStorage();
+    const session = createSessionStore(storage);
+    session.getState().signIn("hs_x");
+    await storage.setItem(RECENTS_KEY, "{}");
+    session.getState().signOut();
+    expect(await storage.getItem(RECENTS_KEY)).toBeNull();
   });
 });

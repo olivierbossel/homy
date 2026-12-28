@@ -14,15 +14,28 @@ const subKeys = {
   all: (hid: string | null) => ["subscriptions", hid] as const,
 };
 
-export function useSubscriptions(status: SubscriptionStatus = "current") {
+export function useSubscriptions(status: SubscriptionStatus = "current", enabled = true) {
   const api = useApi();
   const hid = useSession((s) => s.householdId);
   const today = isoDay();
   return useQuery({
     queryKey: [...subKeys.all(hid), "list", status, today],
+    enabled,
     queryFn: async () =>
       unwrap(await api.GET("/api/subscriptions", { params: { query: { status, today } } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** One subscription, e.g. to open it from a link. */
+export function useSubscription(id: string | null) {
+  const api = useApi();
+  const hid = useSession((s) => s.householdId);
+  return useQuery({
+    queryKey: [...subKeys.all(hid), "one", id],
+    enabled: !!id,
+    queryFn: async () =>
+      unwrap(await api.GET("/api/subscriptions/{id}", { params: { path: { id: id ?? "" } } })),
   });
 }
 

@@ -6,6 +6,7 @@ use super::analysis::{self, PhotoTask};
 use super::{COLUMNS, Photo, PhotoPage, SELECT, vocabulary};
 use crate::ai::{self, AiDefaults, Capability, Choice};
 use crate::error::{Error, Result};
+use crate::files_find::fold_sql;
 use crate::models::Models;
 use crate::spaces::{Scope, SpaceFilter, Viewer};
 use chrono::{DateTime, Utc};
@@ -159,18 +160,19 @@ pub async fn search(
         Some(s) => (Some(s.model), Some(Vector::from(s.vector))),
         None => (None, None),
     };
+    let words = fold_sql("concat_ws(E'\\n', f.filename, p.caption, p.place_city, p.place_country)");
+    let (name, asked) = (fold_sql("pe.name"), fold_sql("$5"));
     let sql = format!(
         // Rank in steps: a window function can't filter the query that computes it.
         "SELECT *, count(*) OVER () AS total FROM (
           SELECT *, max(sim) OVER () AS best FROM (
             SELECT {COLUMNS}, coalesce(p.taken_at, p.created_at) AS sort_at,
                    ($4::text IS NOT NULL AND (
-                       f.filename ILIKE $5 OR p.caption ILIKE $5
-                       OR p.place_city ILIKE $5 OR p.place_country ILIKE $5
+                       {words} LIKE {asked}
                        OR EXISTS (SELECT 1 FROM photo_tags t
                                   WHERE t.photo_id = p.id AND t.label = ANY($6))
                        OR EXISTS (SELECT 1 FROM photo_faces fa JOIN people pe ON pe.id = fa.person_id
-                                  WHERE fa.photo_id = p.id AND NOT fa.hidden AND pe.name ILIKE $5)
+                                  WHERE fa.photo_id = p.id AND NOT fa.hidden AND {name} LIKE {asked})
                    )) AS hit,
                    CASE WHEN $7::vector IS NOT NULL AND p.embed_model = $8
                         THEN 1 - (p.embedding <=> $7::vector) END AS sim

@@ -2221,6 +2221,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find events by the words of their title or place: each once, at its next or last occurrence. */
+        get: operations["search_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{id}": {
         parameters: {
             query?: never;
@@ -16700,6 +16717,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IcsImportResult"];
+                };
+            };
+        };
+    };
+    search_events: {
+        parameters: {
+            query: {
+                /** @description Words of the title or the place, whatever their case and accents. */
+                q: string;
+                /** @description IANA time zone the days are given in (default UTC). */
+                tz?: string;
+                /** @description 1 to 50, 10 by default. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Occurrence"][];
                 };
             };
         };

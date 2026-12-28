@@ -10,6 +10,7 @@ import {
   useExportVcard,
   useImportVcard,
   useMoveContact,
+  useRecentItem,
   useSelectedSpaceIds,
   useUpdateContact,
 } from "@homy/core";
@@ -183,9 +184,14 @@ export function ContactsPage() {
   };
 
   // `?open=<id>` from the calendar, the assistant or elsewhere opens that contact.
-  const linked = useOpenParam("/contacts", undefined, {
-    new: () => setOpen({ id: null, edit: true }),
-  });
+  const linked = useOpenParam(
+    "/contacts",
+    undefined,
+    {
+      new: () => setOpen({ id: null, edit: true }),
+    },
+    { q: setQ },
+  );
   useEffect(() => {
     if (linked) setOpen({ id: linked.id, edit: false });
   }, [linked]);
@@ -488,6 +494,7 @@ function ContactSheet({
   const contact = useContact(id);
   const books = useAddressBooks().data;
   const c = id ? contact.data : undefined;
+  useRecentItem(c && { kind: "contact", id: c.id, title: c.name, spaceId: c.space_id });
   const close = () => setOpen(null);
   const readOnly = !!c && !!books?.find((b) => b.id === c.address_book_id)?.read_only;
 

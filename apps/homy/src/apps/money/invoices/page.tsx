@@ -17,6 +17,7 @@ import {
   useInvoiceSummary,
   useInvoices,
   usePayInvoice,
+  useRecentItem,
   useReopenInvoice,
   useUpdateInvoice,
 } from "@homy/core";
@@ -103,7 +104,18 @@ export function InvoicesPage() {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<Invoice | "new" | null>(null);
   // A link asks for a bill: open it once loaded.
-  const linked = useOpenParam("/money/bills", undefined, { new: () => setOpen("new") });
+  const linked = useOpenParam(
+    "/money/bills",
+    undefined,
+    { new: () => setOpen("new") },
+    {
+      // Among all bills: the one looked for may be paid.
+      q: (words) => {
+        setStatus("all");
+        setQ(words);
+      },
+    },
+  );
   const linkedBill = useInvoice(linked?.id ?? null).data;
   useEffect(() => {
     if (linkedBill) setOpen(linkedBill);
@@ -345,6 +357,9 @@ function InvoiceSheet({
   const del = useDeleteInvoice();
   const [confirm, setConfirm] = useState(false);
   const [current, setCurrent] = useState<Invoice | null>(invoice);
+  useRecentItem(
+    current && { kind: "bill", id: current.id, title: current.payee, spaceId: current.space_id },
+  );
   const doc = useDocumentFile(current?.document_id ?? null);
   const empty = {
     payee: "",

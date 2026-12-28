@@ -4,6 +4,7 @@ pub mod qrbill;
 pub mod tools;
 
 use crate::error::{Error, Result};
+use crate::files_find::fold_sql;
 use crate::spaces::{self, Space, Viewer};
 use crate::{money, new_id};
 use chrono::{DateTime, Days, NaiveDate, Utc};
@@ -247,8 +248,10 @@ pub async fn list(db: &PgPool, v: &Viewer, q: InvoiceQuery) -> Result<InvoicePag
     let filters = |n: usize| {
         format!(
             "household_id = $1 AND ($2::text IS NULL OR status = $2)
-        AND ($3::text IS NULL OR payee ILIKE '%' || $3 || '%' OR reference ILIKE '%' || $3 || '%'
+        AND ($3::text IS NULL OR {} LIKE '%' || {} || '%' OR reference ILIKE '%' || $3 || '%'
              OR notes ILIKE '%' || $3 || '%' OR payee % $3) AND {}",
+            fold_sql("payee"),
+            fold_sql("$3"),
             Viewer::sql("space_id", n)
         )
     };

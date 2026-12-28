@@ -102,6 +102,8 @@ export interface FilesSearch {
   q?: string;
   within?: string;
   type?: string;
+  /** A file to show in its folder, once. */
+  reveal?: string;
 }
 
 const VIEWS = ["list", "icons", "columns"] as const;
@@ -137,6 +139,7 @@ export function filesSearch(s: Record<string, unknown>): FilesSearch {
     recent: yes(s.recent) ? true : undefined,
     q: str(s.q),
     within: str(s.within),
+    reveal: str(s.reveal),
     type: TYPES.includes(s.type as (typeof TYPES)[number]) ? (s.type as string) : undefined,
   };
 }
@@ -350,6 +353,13 @@ export function FilesPage() {
     setSearch(leave);
     focusedPane.reveal(path);
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each link
+  useEffect(() => {
+    if (!search.reveal) return;
+    touch(search.reveal);
+    setSearch({ reveal: undefined });
+    reveal(search.reveal);
+  }, [search.reveal]);
   const shareAction = (item: FilesItem) =>
     shareable(item) && {
       label: t("shares.action"),

@@ -26,6 +26,7 @@ import {
   useDeleteTransaction,
   useImportStatement,
   useSpaceWord,
+  useTransaction,
   useTransactions,
   useUpdateAccount,
   useUpdateTransaction,
@@ -83,7 +84,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
-import { useOpenParam } from "@/lib/open-param";
+import { type OpenParam, useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { MoneyHeader } from "../header";
 import { SharedExpenseDialog } from "../planning/shared";
@@ -106,7 +107,15 @@ export function AccountsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const [importing, setImporting] = useState(false);
-  useOpenParam("/money/accounts", undefined, { new: () => setEditing("new") });
+  const [words, setWords] = useState("");
+  const linked = useOpenParam(
+    "/money/accounts",
+    undefined,
+    { new: () => setEditing("new") },
+    {
+      q: setWords,
+    },
+  );
   const main = useCurrentHousehold()?.currency ?? "CHF";
   const list = accounts.data ?? [];
   const active = list.filter((a) => !a.archived);
@@ -185,7 +194,9 @@ export function AccountsPage() {
         </div>
       )}
 
-      {list.length > 0 && <Transactions accountId={selected} accounts={list} />}
+      {list.length > 0 && (
+        <Transactions accountId={selected} accounts={list} linked={linked} words={words} />
+      )}
 
       {share.dialog}
       <AccountSheet
@@ -296,7 +307,18 @@ function AccountCard({
 
 // ------------------------------------------------------------------ transactions
 
-function Transactions({ accountId, accounts }: { accountId: string | null; accounts: Account[] }) {
+function Transactions({
+  accountId,
+  accounts,
+  linked,
+  words,
+}: {
+  accountId: string | null;
+  accounts: Account[];
+  /** The transaction a link asks for, and the words to look for. */
+  linked: OpenParam | null;
+  words: string;
+}) {
   const { t, i18n } = useTranslation();
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
@@ -304,6 +326,13 @@ function Transactions({ accountId, accounts }: { accountId: string | null; accou
   const [limit, setLimit] = useState(100);
   const [open, setOpen] = useState<Transaction | "new" | null>(null);
   const [sorting, setSorting] = useState(false);
+  const linkedOne = useTransaction(linked?.id ?? null).data;
+  useEffect(() => {
+    if (linkedOne) setOpen(linkedOne);
+  }, [linkedOne]);
+  useEffect(() => {
+    if (words) setQ(words);
+  }, [words]);
   useEffect(() => {
     const id = setTimeout(() => setSearch(q.trim()), 250);
     return () => clearTimeout(id);

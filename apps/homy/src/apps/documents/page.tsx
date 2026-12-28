@@ -19,6 +19,7 @@ import {
   useDocuments,
   useFolders,
   useMoveDocument,
+  useRecentItem,
   useRenameTag,
   useSpaceWord,
   useTags,
@@ -136,10 +137,15 @@ export function DocumentsPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [translating, setTranslating] = useState(false);
   // A link (the assistant, a contact, Settings → Apps) asks for a document or the settings.
-  const linked = useOpenParam("/documents", "documents", {
-    upload: () => adding.open(),
-    scan: () => setScanning(true),
-  });
+  const linked = useOpenParam(
+    "/documents",
+    "documents",
+    {
+      upload: () => adding.open(),
+      scan: () => setScanning(true),
+    },
+    { q: setQ },
+  );
   useEffect(() => {
     if (linked && linked.id !== "settings") setOpenId(linked.id);
   }, [linked]);
@@ -1081,6 +1087,10 @@ function DocumentSheet({
   const spaceWord = useSpaceWord();
   const ids = useId();
   const doc = useDocument(id);
+  const shown = id ? doc.data : undefined;
+  useRecentItem(
+    shown && { kind: "document", id: shown.id, title: shown.title, spaceId: shown.space_id },
+  );
   const folders = useFolders().data ?? [];
   const update = useUpdateDocument();
   const unfile = useUnfileDocument();

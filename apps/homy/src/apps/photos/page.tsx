@@ -252,11 +252,36 @@ export function PhotosPage() {
       toast.error(errorMessage(e, t));
     }
   };
+  // A link asks for a person, by id: shown once people are known.
+  const [linkedPerson, setLinkedPerson] = useState<string | null>(null);
   // A link asks for a photo: open it in the lightbox once the timeline has it.
-  const linked = useOpenParam("/photos", "photos", {
-    upload: () => adding.open(),
-    "new-album": () => setAlbumDialog({ mode: "new", parentId: null }),
-  });
+  const linked = useOpenParam(
+    "/photos",
+    "photos",
+    {
+      upload: () => adding.open(),
+      "new-album": () => setAlbumDialog({ mode: "new", parentId: null }),
+    },
+    {
+      q: (words) => {
+        setAlbumId(undefined);
+        searchFor(words);
+      },
+      album: (id) => {
+        clearFilters();
+        setAlbumId(id);
+        setView("photos");
+      },
+      person: setLinkedPerson,
+    },
+  );
+  const linkedPersonOf = people.find((p) => p.id === linkedPerson);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each link, when people are known
+  useEffect(() => {
+    if (!linkedPersonOf) return;
+    open({ person: linkedPersonOf });
+    setLinkedPerson(null);
+  }, [linkedPersonOf]);
   const photoSettings = usePhotoSettings().data;
   const canManagePeople = useCanManagePeople();
   const canNamePeople = canManagePeople && !!photoSettings?.analysis && photoSettings.people;

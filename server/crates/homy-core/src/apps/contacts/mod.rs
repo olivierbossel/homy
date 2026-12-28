@@ -14,6 +14,7 @@ pub mod vcard;
 use crate::apps::{AppId, AppSet};
 use crate::calendar::Occurrence;
 use crate::error::{Error, Result};
+use crate::files_find::fold_sql;
 use crate::ics::local_to_utc;
 use crate::invoices::double_option;
 use crate::new_id;
@@ -792,8 +793,7 @@ pub async fn list(db: &PgPool, v: &Viewer, q: ContactQuery) -> Result<Vec<Contac
          WHERE c.household_id = $1 AND {}
            AND ($2::bool IS NOT TRUE OR c.favorite)
            AND ($3::text IS NULL
-                OR c.name ILIKE $3 OR c.organization ILIKE $3 OR c.nickname ILIKE $3
-                OR c.family_name ILIKE $3 OR c.job_title ILIKE $3
+                OR {} LIKE {}
                 OR jsonb_path_query_array(c.emails, '$[*].value')::text ILIKE $3
                 OR regexp_replace(jsonb_path_query_array(c.phones, '$[*].value')::text, '\\s', '', 'g')
                    ILIKE regexp_replace($3, '\\s', '', 'g')
@@ -806,7 +806,9 @@ pub async fn list(db: &PgPool, v: &Viewer, q: ContactQuery) -> Result<Vec<Contac
            AND ($8::text IS NULL OR $8 = ANY(c.tags))
          ORDER BY lower(c.name)
          LIMIT 5000",
-        Viewer::sql("c.space_id", 5)
+        Viewer::sql("c.space_id", 5),
+        fold_sql("concat_ws(E'\\n', c.name, c.organization, c.nickname, c.family_name, c.job_title)"),
+        fold_sql("$3"),
     ))
     .bind(v.household_id)
     .bind(q.favorite)
