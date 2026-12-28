@@ -104,7 +104,8 @@ export function QuickLook({
             blob={blob.data}
             mime={blob.data?.type || file.mime}
             name={file.name}
-            className="max-h-[65dvh]"
+            // Its title and its buttons stay in view, however low the window is.
+            className="max-h-[min(65dvh,calc(84dvh-16rem))]"
           />
         )}
         <DialogFooter className="items-center sm:justify-between">

@@ -236,6 +236,12 @@ test("closing asks about changes, and a certified PDF offers a copy", async ({ b
   const ask = page.getByRole("dialog", { name: "This PDF has a certified signature" });
   await ask.getByRole("button", { name: "Save as a copy" }).click();
   await expect(editor(page)).toHaveCount(0);
+  // The preview it was opened from goes on to the copy, with its buttons in view.
+  const preview = page.getByRole("dialog", { name: "signed (copy).pdf" });
+  const box = await preview.boundingBox();
+  const button = await preview.getByRole("button", { name: "Edit" }).boundingBox();
+  expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan((box?.y ?? 0) + (box?.height ?? 0));
+  await page.keyboard.press("Escape");
   await expect(file(page, "signed \\(copy\\)\\.pdf")).toHaveCount(1);
 });
 
