@@ -1,7 +1,8 @@
 # homy.space
 
 The public website and documentation of Homy: static pages made with Astro and Tailwind, and one Cloudflare
-Pages Function (`functions/api/board.ts`, the supporters list).
+Pages Function (`functions/api/board.ts`, the supporters list), behind a password while the site is closed
+(`functions/_middleware.ts`, see [Closing the site](#closing-the-site)).
 
 ```sh
 pnpm --filter @homy/site dev        # http://localhost:7430
@@ -45,3 +46,14 @@ The Inbox and the assistant show real answers: choose a language model in Househ
 `.github/workflows/site.yml` checks and deploys the site when it, the docs or the API change on `main`, and
 after a release. It needs the repository secrets `CLOUDFLARE_API_TOKEN` (permission: Cloudflare Pages, Edit)
 and `CLOUDFLARE_ACCOUNT_ID`; without them it only checks. By hand: `pnpm --filter @homy/site run deploy`.
+
+## Closing the site
+
+While the Cloudflare secret `SITE_LOGIN` (`name:password`) is set, the whole site asks for it and search
+engines get nothing. A change of the secret counts from the next deployment. From `apps/site`:
+
+```sh
+pnpm exec wrangler pages secret put SITE_LOGIN --project-name homy-site      # close, or change the password
+pnpm exec wrangler pages secret delete SITE_LOGIN --project-name homy-site   # open
+pnpm run deploy
+```
