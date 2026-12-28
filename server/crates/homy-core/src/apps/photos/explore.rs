@@ -288,6 +288,8 @@ pub struct PlaceCount {
     pub lat: f64,
     pub lon: f64,
     pub cover_photo_id: Uuid,
+    /// The cover's blur, to show until it is loaded.
+    pub cover_thumbhash: Option<String>,
     pub first_at: DateTime<Utc>,
     pub last_at: DateTime<Utc>,
 }
@@ -300,6 +302,8 @@ pub async fn places(db: &PgPool, v: &Viewer) -> Result<Vec<PlaceCount>> {
                 avg(p.lat) AS lat, avg(p.lon) AS lon,
                 (array_agg(p.id ORDER BY coalesce(p.taken_at, p.created_at) DESC))[1]
                     AS cover_photo_id,
+                (array_agg(p.thumbhash ORDER BY coalesce(p.taken_at, p.created_at) DESC))[1]
+                    AS cover_thumbhash,
                 min(coalesce(p.taken_at, p.created_at)) AS first_at,
                 max(coalesce(p.taken_at, p.created_at)) AS last_at
          FROM photos p
@@ -329,6 +333,8 @@ pub struct Event {
     pub country: Option<String>,
     /// Up to four photos spread over the event.
     pub cover_photo_ids: Vec<Uuid>,
+    /// Their blurs, in the same order.
+    pub cover_thumbhashes: Vec<Option<String>>,
 }
 
 #[derive(FromRow)]
@@ -339,6 +345,7 @@ struct Moment {
     country: Option<String>,
     /// Shows someone the member hid: not a cover.
     hidden: bool,
+    thumbhash: Option<String>,
 }
 
 /// Group photos (oldest first) into events: runs without a gap longer than `gap_hours`, of at
@@ -368,16 +375,15 @@ fn group(moments: &[Moment], min: usize, gap_hours: i64) -> Vec<Event> {
             .map(|(p, _)| p);
         let shown: Vec<&Moment> = run.iter().filter(|m| !m.hidden).collect();
         let n = shown.len().min(4);
-        let cover_photo_ids = (0..n)
-            .map(|k| shown[k * (shown.len() - 1) / (n - 1).max(1)].id)
-            .collect();
+        let covers = (0..n).map(|k| shown[k * (shown.len() - 1) / (n - 1).max(1)]);
         events.push(Event {
             start: run[0].at,
             end: run[run.len() - 1].at,
             photos: run.len() as i64,
             city: place.map(|p| p.0.to_string()),
             country: place.map(|p| p.1.to_string()),
-            cover_photo_ids,
+            cover_photo_ids: covers.clone().map(|m| m.id).collect(),
+            cover_thumbhashes: covers.map(|m| m.thumbhash.clone()).collect(),
         });
     }
     events.reverse();
@@ -396,7 +402,8 @@ pub async fn events(db: &PgPool, v: &Viewer, limit: Option<i64>) -> Result<Vec<E
         "SELECT p.id, coalesce(p.taken_at, p.created_at) AS at, p.place_city AS city,
                 p.place_country AS country,
                 EXISTS (SELECT 1 FROM photo_faces hf WHERE hf.photo_id = p.id
-                        AND NOT hf.hidden AND hf.person_id = ANY($4)) AS hidden
+                        AND NOT hf.hidden AND hf.person_id = ANY($4)) AS hidden,
+                p.thumbhash
          FROM photos p
          WHERE p.household_id = $1 AND p.status = 'ready' AND p.document_kind IS NULL AND {}
          ORDER BY 2, 1",
@@ -621,6 +628,7 @@ mod tests {
             city: city.map(String::from),
             country: city.map(|_| "Portugal".to_string()),
             hidden: false,
+            thumbhash: None,
         }
     }
 

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Loader2, Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "@/components/file-preview";
+import { PhotoPicture } from "@/components/photo-picture";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -67,7 +68,7 @@ export function Slideshow({
         }}
       >
         <DialogTitle className="sr-only">{t("slideshow.title")}</DialogTitle>
-        <div className="grid min-h-0 place-items-center">
+        <div className="@container-[size] grid min-h-0 place-items-center">
           {photo && (
             <Slide
               key={photo.id}
@@ -128,7 +129,8 @@ function Slide({
 }) {
   const full = usePhotoImage(photo.id, false, photo.status);
   const thumb = usePhotoImage(photo.id, true, photo.status);
-  const url = useObjectUrl(full.data ?? thumb.data);
+  const blob = full.data ?? thumb.data;
+  const url = useObjectUrl(blob);
   const stream = useVideoUrl(photo.kind === "video" ? photo.id : null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   useEffect(() => {
@@ -136,6 +138,21 @@ function Slide({
     if (paused) video.pause();
     else void video.play().catch(() => {});
   }, [paused, video]);
+
+  // As large as the photo will be, so that nothing moves when it arrives.
+  const { width, height, thumbhash } = photo;
+  const framed =
+    width && height && thumbhash ? (
+      <div
+        className="relative overflow-hidden motion-safe:animate-in motion-safe:fade-in motion-safe:duration-700"
+        style={{
+          width: `min(100cqw, 100cqh * ${width / height}, ${width}px)`,
+          aspectRatio: width / height,
+        }}
+      >
+        <PhotoPicture blob={blob} hash={thumbhash} className="object-contain" />
+      </div>
+    ) : null;
 
   if (photo.kind === "video") {
     if (stream.isError) {
@@ -153,9 +170,10 @@ function Slide({
         className="max-h-full max-w-full"
       />
     ) : (
-      <Loader2 className="size-6 animate-spin opacity-60" />
+      (framed ?? <Loader2 className="size-6 animate-spin opacity-60" />)
     );
   }
+  if (framed) return framed;
   return url ? (
     <img
       src={url}

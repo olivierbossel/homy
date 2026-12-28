@@ -34,6 +34,8 @@ pub struct Album {
     pub album_count: i64,
     /// The newest photo in it or in its sub-albums, shown as the cover.
     pub cover_id: Option<Uuid>,
+    /// The cover's blur, to show until it is loaded (see `Photo.thumbhash`).
+    pub cover_thumbhash: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -89,16 +91,18 @@ fn album_select(n: usize) -> String {
            (SELECT count(*) FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
              WHERE ap.album_id = a.id AND {photo}) AS photo_count,
            (SELECT count(*) FROM albums c WHERE c.parent_id = a.id AND {child}) AS album_count,
-           (WITH RECURSIVE sub AS (
+           cover.id AS cover_id, cover.thumbhash AS cover_thumbhash
+         FROM albums a LEFT JOIN LATERAL (
+            WITH RECURSIVE sub AS (
                 SELECT a.id AS id, 0 AS depth
                 UNION ALL
                 SELECT c.id, sub.depth + 1 FROM albums c JOIN sub ON c.parent_id = sub.id
                 WHERE sub.depth < {MAX_DEPTH}
             )
-            SELECT p.id FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
+            SELECT p.id, p.thumbhash FROM album_photos ap JOIN photos p ON p.id = ap.photo_id
              WHERE ap.album_id IN (SELECT id FROM sub) AND {photo}
-             ORDER BY coalesce(p.taken_at, p.created_at) DESC LIMIT 1) AS cover_id
-         FROM albums a"
+             ORDER BY coalesce(p.taken_at, p.created_at) DESC LIMIT 1
+         ) cover ON true"
     )
 }
 

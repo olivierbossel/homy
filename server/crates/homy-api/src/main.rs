@@ -192,6 +192,15 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     if let Err(e) = homy_core::photos::analysis::backfill_all(&state.db).await {
         tracing::warn!("cannot queue photo analysis: {e}");
     }
+    // Photos from before they had a blur get it, in the background.
+    {
+        let (db, storage) = (state.db.clone(), state.storage.clone());
+        homy_logs::spawn(async move {
+            if let Err(e) = homy_core::photos::blur::backfill_all(&db, &storage).await {
+                tracing::warn!("cannot make the blurs of older photos: {e}");
+            }
+        });
+    }
     homy_core::models::resume(&state.db, &state.models, &state.config.ai, &interrupted).await;
     // The models households use by default come by themselves, in the background.
     let mut background = Vec::new();

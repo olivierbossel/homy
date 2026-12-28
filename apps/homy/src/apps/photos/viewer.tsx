@@ -27,6 +27,7 @@ import { type ComponentProps, type TouchEvent, useEffect, useRef, useState } fro
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
+import { PhotoPicture } from "@/components/photo-picture";
 import { ShareDialog, SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -97,7 +98,8 @@ export function PhotoViewer({
 
   const full = usePhotoImage(photo?.id ?? null, false, photo?.status);
   const thumb = usePhotoImage(photo?.id ?? null, true, photo?.status);
-  const url = useObjectUrl(full.data ?? thumb.data);
+  const blob = full.data ?? thumb.data;
+  const poster = useObjectUrl(photo?.kind === "video" ? blob : undefined);
   const moving = photo?.kind === "video" || photo?.kind === "live";
   const stream = useVideoUrl(moving && photo ? photo.id : null);
   // The size the file really has, for photos whose size Homy doesn't know.
@@ -213,7 +215,7 @@ export function PhotoViewer({
                   <video
                     key={photo.id}
                     src={stream.data}
-                    poster={url}
+                    poster={poster}
                     controls
                     autoPlay
                     muted={!prefs?.video_sound}
@@ -228,28 +230,28 @@ export function PhotoViewer({
                     {t("photos.cantPlay")}
                   </p>
                 ) : (
-                  <Waiting />
+                  <>
+                    <PhotoPicture key={photo.id} blob={blob} hash={photo.thumbhash} />
+                    <Waiting />
+                  </>
                 )
-              ) : photo?.kind === "live" && url ? (
+              ) : photo?.kind === "live" && blob ? (
                 <LivePhoto
                   key={photo.id}
-                  still={url}
+                  still={blob}
+                  hash={photo.thumbhash}
                   motion={stream.data}
                   mode={prefs?.live ?? "hover"}
                 />
-              ) : url ? (
-                <img
-                  src={url}
-                  alt=""
-                  draggable={false}
-                  onLoad={(e) =>
-                    full.data &&
-                    measured(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
-                  }
-                  className="size-full object-contain"
-                />
               ) : (
-                <Waiting />
+                <PhotoPicture
+                  key={photo?.id}
+                  blob={blob}
+                  hash={photo?.thumbhash}
+                  fallback={<Waiting />}
+                  onLoad={(img) => full.data && measured(img.naturalWidth, img.naturalHeight)}
+                  className="object-contain"
+                />
               )}
               {index != null && index > 0 && (
                 <OverPhoto
@@ -360,7 +362,7 @@ export function PhotoViewer({
 }
 
 const Waiting = () => (
-  <div className="grid size-full place-items-center text-white">
+  <div className="absolute inset-0 grid place-items-center text-white">
     <Loader2 className="size-6 animate-spin opacity-60" />
   </div>
 );
@@ -518,10 +520,12 @@ function useSwipe(
  * with the Live button. */
 function LivePhoto({
   still,
+  hash,
   motion,
   mode,
 }: {
-  still: string;
+  still: Blob;
+  hash?: string | null;
   motion?: string;
   mode: PhotoPreferences["live"];
 }) {
@@ -550,7 +554,7 @@ function LivePhoto({
       onTouchStart={mode !== "never" ? play : undefined}
       onTouchEnd={mode !== "never" ? stop : undefined}
     >
-      <img src={still} alt="" className="size-full object-contain" />
+      <PhotoPicture blob={still} hash={hash} className="object-contain" />
       {motion && (
         <video
           ref={ref}

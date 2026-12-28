@@ -725,7 +725,7 @@ async fn changed(
     let photos: Vec<Reset> = sqlx::query_as(
         "UPDATE photos p SET status = 'pending', thumb_file_id = NULL, preview_file_id = NULL,
                 video_file_id = CASE WHEN p.kind = 'video' THEN NULL ELSE p.video_file_id END,
-                taken_at = NULL
+                taken_at = NULL, thumbhash = NULL
          FROM photos old WHERE old.id = p.id AND p.file_id = $1
          RETURNING p.id, old.thumb_file_id, old.preview_file_id,
                    CASE WHEN old.kind = 'video' THEN old.video_file_id END",

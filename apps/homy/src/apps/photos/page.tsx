@@ -77,9 +77,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
-import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader, PlaceButton } from "@/components/page-bar";
+import { PhotoPicture } from "@/components/photo-picture";
 import { SpaceIcon } from "@/components/space-look";
 import { useAudience, useShareAction, useSpaceLabel, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
@@ -1128,7 +1128,6 @@ function Thumb({
 }) {
   const { t, i18n } = useTranslation();
   const img = usePhotoImage(photo.id, true, photo.status);
-  const url = useObjectUrl(img.data);
   const when = new Date(photo.taken_at ?? photo.created_at).toLocaleDateString(i18n.language, {
     day: "numeric",
     month: "long",
@@ -1148,6 +1147,18 @@ function Thumb({
   ]
     .filter(Boolean)
     .join(", ");
+  const picture = (
+    <PhotoPicture
+      key={photo.id}
+      blob={img.data}
+      hash={photo.thumbhash}
+      fallback={<Skeleton className="size-full rounded-none" />}
+      className={cn(
+        "transition duration-300 group-hover:scale-[1.03]",
+        selected && "scale-95 rounded-lg",
+      )}
+    />
+  );
   return (
     <button
       type="button"
@@ -1160,16 +1171,8 @@ function Thumb({
         selected && "ring-3 ring-primary",
       )}
     >
-      {url ? (
-        <img
-          src={url}
-          alt=""
-          className={cn(
-            "size-full object-cover transition duration-300 group-hover:scale-[1.03]",
-            selected && "scale-95 rounded-lg",
-          )}
-          draggable={false}
-        />
+      {img.data ? (
+        picture
       ) : photo.status === "failed" ? (
         <span className="grid size-full place-items-center p-2 text-center text-xs text-muted-foreground">
           {t("photos.failed")}
@@ -1179,7 +1182,7 @@ function Thumb({
           <Film className="size-6" strokeWidth={1.5} aria-hidden />
         </span>
       ) : (
-        <Skeleton className="size-full rounded-none" />
+        picture
       )}
       {/* A light shade in the corner keeps the icons readable on a bright picture. */}
       {(marked || photo.awaiting_approval) && (

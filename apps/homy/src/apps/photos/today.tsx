@@ -7,7 +7,7 @@ import {
 } from "@homy/core";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { useObjectUrl } from "@/components/file-preview";
+import { PhotoPicture } from "@/components/photo-picture";
 import { SpaceMark } from "@/components/spaces";
 import { TodayEmpty } from "@/components/today-panel";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -75,14 +75,14 @@ function Latest() {
 }
 
 function Tile({ photo }: { photo: Photo }) {
-  const url = useObjectUrl(usePhotoImage(photo.id, true, photo.status).data);
+  const img = usePhotoImage(photo.id, true, photo.status);
   return (
-    <span className="relative block">
-      {url ? (
-        <img src={url} alt="" className="aspect-square w-full rounded-xl object-cover" />
-      ) : (
-        <Skeleton className="aspect-square rounded-xl" />
-      )}
+    <span className="relative block aspect-square overflow-hidden rounded-xl">
+      <PhotoPicture
+        blob={img.data}
+        hash={photo.thumbhash}
+        fallback={<Skeleton className="size-full rounded-none" />}
+      />
       <SpaceMark
         still
         spaceId={photo.space_id}

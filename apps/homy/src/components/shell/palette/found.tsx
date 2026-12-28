@@ -24,7 +24,7 @@ import {
   User,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useObjectUrl } from "@/components/file-preview";
+import { PhotoPicture } from "@/components/photo-picture";
 
 /** Where the palette sends the member: a page and what to open there. */
 export interface Target {
@@ -105,19 +105,25 @@ export function searchPage(app: FoundIn, q: string): Target | null {
 /** Only what has a page of its own is worth going back to. */
 export const isRecent = (kind: FoundKind) => kind !== "shopping" && kind !== "chore";
 
-function PhotoThumb({ id }: { id: string }) {
-  const url = useObjectUrl(usePhotoImage(id, true).data);
-  return url ? (
-    <img src={url} alt="" className="size-8 shrink-0 rounded-md object-cover" draggable={false} />
-  ) : (
-    <span className="size-8 shrink-0 rounded-md bg-secondary" />
+function PhotoThumb({ id, hash }: { id: string; hash?: string | null }) {
+  const img = usePhotoImage(id, true);
+  return (
+    <span className="relative size-8 shrink-0 overflow-hidden rounded-md bg-secondary">
+      <PhotoPicture blob={img.data} hash={hash} />
+    </span>
   );
 }
 
 /** The picture of an item: a photo's or an album's own, else what kind of thing it is. */
 export function FoundIcon({ kind, id, found }: { kind: FoundKind; id: string; found?: Found }) {
   const photo = kind === "photo" ? id : found?.kind === "album" ? found.item.cover_id : undefined;
-  if (photo) return <PhotoThumb id={photo} />;
+  const hash =
+    found?.kind === "photo"
+      ? found.item.thumbhash
+      : found?.kind === "album"
+        ? found.item.cover_thumbhash
+        : undefined;
+  if (photo) return <PhotoThumb key={photo} id={photo} hash={hash} />;
   const Icon = ICONS[kind];
   return <Icon />;
 }

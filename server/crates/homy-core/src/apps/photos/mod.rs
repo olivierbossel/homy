@@ -3,6 +3,7 @@
 
 mod albums;
 pub mod analysis;
+pub mod blur;
 pub mod compression;
 pub mod devices;
 pub mod documents;
@@ -90,6 +91,8 @@ pub struct Photo {
     pub document_kind: Option<String>,
     /// Compressed already, or tried and kept as it was: compressing it again does nothing.
     pub compressed: bool,
+    /// Its blur, to show until the photo is loaded: a ThumbHash, as base64. Made with the thumbnail.
+    pub thumbhash: Option<String>,
 }
 
 impl Photo {
@@ -104,7 +107,7 @@ macro_rules! columns {
         "p.id, p.kind, p.duration_ms, p.space_id, (p.family_requested_at IS NOT NULL) AS awaiting_approval, \
          p.status, p.taken_at, p.width, p.height, f.filename, f.mime, f.size_bytes, p.created_at, \
          p.home_album_id, p.place_city, p.place_country, p.caption, p.document_kind, \
-         (p.compression IS NOT NULL) AS compressed"
+         (p.compression IS NOT NULL) AS compressed, p.thumbhash"
     };
 }
 /// The columns of a [`Photo`], from `photos p` joined to `files f`.
@@ -530,6 +533,8 @@ pub async fn content(
 #[derive(Debug, PartialEq)]
 pub struct Processed {
     pub thumb: Vec<u8>,
+    /// Its blur (see [`blur`]).
+    pub thumbhash: String,
     /// A JPEG to show instead of an original browsers can't display (HEIC).
     pub preview: Option<Vec<u8>>,
     pub width: u32,
@@ -566,6 +571,7 @@ pub fn process_image(bytes: &[u8], mime: &str, tz: Tz) -> std::result::Result<Pr
     let taken_at = exif.as_ref().and_then(|e| exif_date(e, tz));
     Ok(Processed {
         thumb: out,
+        thumbhash: blur::thumbhash(&image::DynamicImage::ImageRgb8(thumb)),
         preview,
         width,
         height,
@@ -769,7 +775,8 @@ async fn make_still(
     };
     sqlx::query(
         "UPDATE photos SET thumb_file_id = $2, width = $3, height = $4,
-                taken_at = coalesce(taken_at, $5), preview_file_id = $6, status = 'ready'
+                taken_at = coalesce(taken_at, $5), preview_file_id = $6, thumbhash = $7,
+                status = 'ready'
          WHERE id = $1",
     )
     .bind(id)
@@ -778,6 +785,7 @@ async fn make_still(
     .bind(p.height as i32)
     .bind(p.taken_at)
     .bind(preview)
+    .bind(p.thumbhash)
     .execute(db)
     .await?;
     set_location(db, id, p.gps).await?;
@@ -903,7 +911,7 @@ async fn make_video(
     sqlx::query(
         "UPDATE photos SET thumb_file_id = $2, preview_file_id = $3, video_file_id = $4,
                 width = $5, height = $6, duration_ms = $7, taken_at = coalesce(taken_at, $8),
-                status = 'ready'
+                thumbhash = $9, status = 'ready'
          WHERE id = $1",
     )
     .bind(id)
@@ -914,6 +922,7 @@ async fn make_video(
     .bind(v.probe.height.unwrap_or(still.height) as i32)
     .bind(v.probe.duration_ms)
     .bind(v.probe.taken_at)
+    .bind(still.thumbhash)
     .execute(db)
     .await?;
     set_location(db, id, v.probe.location.or(still.gps)).await?;
@@ -1134,6 +1143,22 @@ mod tests {
         let t = image::load_from_memory(&p.thumb).unwrap();
         assert_eq!((t.width(), t.height()), (512, 288));
         assert_eq!(p.taken_at, None);
+    }
+
+    #[test]
+    fn the_blur_has_the_colors_and_the_shape_of_the_photo() {
+        use base64::Engine;
+        let p = process_image(&png(1600, 900), "image/png", chrono_tz::UTC).unwrap();
+        let hash = base64::engine::general_purpose::STANDARD
+            .decode(&p.thumbhash)
+            .unwrap();
+        assert!(hash.len() <= 25, "{}", hash.len());
+        let (r, g, b, a) = thumbhash::thumb_hash_to_average_rgba(&hash).unwrap();
+        for (is, was) in [(r, 200.0), (g, 120.0), (b, 40.0), (a, 255.0)] {
+            assert!((is * 255.0 - was).abs() < 12.0, "{is} for {was}");
+        }
+        let ratio = thumbhash::thumb_hash_to_approximate_aspect_ratio(&hash).unwrap();
+        assert!((ratio - 16.0 / 9.0).abs() < 0.3, "{ratio}");
     }
 
     /// A little-endian TIFF block with Orientation and DateTime.

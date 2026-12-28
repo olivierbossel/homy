@@ -50,6 +50,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu } from "@/components/item-menu";
+import { PhotoPicture } from "@/components/photo-picture";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -451,13 +452,26 @@ export function PersonActions({
 
 // ---------------------------------------------------------------- places and events
 
-function Cover({ photoId, className }: { photoId: string; className?: string }) {
+function Cover({
+  photoId,
+  hash,
+  className,
+}: {
+  photoId: string;
+  hash?: string | null;
+  className?: string;
+}) {
   const img = usePhotoImage(photoId, true);
-  const url = useObjectUrl(img.data);
-  return url ? (
-    <img src={url} alt="" draggable={false} className={cn("size-full object-cover", className)} />
-  ) : (
-    <Skeleton className={cn("size-full rounded-none", className)} />
+  return (
+    <span className="relative block size-full">
+      <PhotoPicture
+        key={photoId}
+        blob={img.data}
+        hash={hash}
+        fallback={<Skeleton className="size-full rounded-none" />}
+        className={className}
+      />
+    </span>
   );
 }
 
@@ -498,6 +512,7 @@ export function PlacesView({
               <span className="block aspect-[4/3] overflow-hidden">
                 <Cover
                   photoId={p.cover_photo_id}
+                  hash={p.cover_thumbhash}
                   className="transition duration-300 group-hover:scale-[1.03]"
                 />
               </span>
@@ -561,7 +576,7 @@ export function EventsView({
                       e.cover_photo_ids.length === 3 && i === 0 && "row-span-2",
                     )}
                   >
-                    <Cover photoId={id} />
+                    <Cover photoId={id} hash={e.cover_thumbhashes[i]} />
                   </span>
                 ))}
               </span>
@@ -652,7 +667,7 @@ function Duplicates({ group }: { group: DuplicateGroup }) {
           >
             <li className="grid w-28 shrink-0 gap-1 sm:w-36">
               <span className="relative block aspect-square overflow-hidden rounded-xl">
-                <Cover photoId={p.id} />
+                <Cover photoId={p.id} hash={p.thumbhash} />
                 {p === best && (
                   <span className="absolute top-1.5 left-1.5 rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">
                     {t("photos.best")}
@@ -718,7 +733,7 @@ export function BlurryView() {
           >
             <li className="panel grid gap-3 p-3" aria-label={p.filename}>
               <span className="block aspect-[4/3] overflow-hidden rounded-xl">
-                <Cover photoId={p.id} />
+                <Cover photoId={p.id} hash={p.thumbhash} />
               </span>
               <span className="truncate px-1 text-sm text-muted-foreground">{p.filename}</span>
               {!guest && (
@@ -797,7 +812,7 @@ export function DocumentsView() {
           >
             <li className="panel grid gap-3 p-3" aria-label={p.filename}>
               <span className="block aspect-[4/3] overflow-hidden rounded-xl">
-                <Cover photoId={p.id} />
+                <Cover photoId={p.id} hash={p.thumbhash} />
               </span>
               <span className="truncate px-1 text-sm text-muted-foreground">{p.filename}</span>
               {!guest && (

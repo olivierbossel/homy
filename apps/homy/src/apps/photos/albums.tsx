@@ -17,7 +17,7 @@ import { Images } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { useObjectUrl } from "@/components/file-preview";
+import { PhotoPicture } from "@/components/photo-picture";
 import { SpaceMark, SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -331,24 +331,22 @@ export function FileDialog({
 export function AlbumTile({ album, onOpen }: { album: Album; onOpen: () => void }) {
   const { t } = useTranslation();
   const img = usePhotoImage(album.cover_id ?? null, true);
-  const url = useObjectUrl(img.data);
   const parts = [
     album.photo_count > 0 && t("photos.count", { count: album.photo_count }),
     album.album_count > 0 && t("photos.albumCount", { count: album.album_count }),
   ].filter(Boolean);
   return (
     <button type="button" onClick={onOpen} className="group grid gap-2 rounded-2xl text-left">
-      <span className="grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-secondary">
-        {url ? (
-          <img
-            src={url}
-            alt=""
-            className="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
-            draggable={false}
-          />
-        ) : (
-          <Images className="size-6 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-        )}
+      <span className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-secondary">
+        <PhotoPicture
+          key={album.cover_id}
+          blob={img.data}
+          hash={album.cover_thumbhash}
+          fallback={
+            <Images className="size-6 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+          }
+          className="transition duration-300 group-hover:scale-[1.03]"
+        />
       </span>
       <span className="min-w-0 px-1">
         <span className="flex items-center gap-1.5 font-medium">

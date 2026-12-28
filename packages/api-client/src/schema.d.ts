@@ -6352,6 +6352,8 @@ export interface components {
              * @description The newest photo in it or in its sub-albums, shown as the cover.
              */
             cover_id?: string | null;
+            /** @description The cover's blur, to show until it is loaded (see `Photo.thumbhash`). */
+            cover_thumbhash?: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
@@ -10340,6 +10342,8 @@ export interface components {
              * @description When it was taken (from EXIF), if known.
              */
             taken_at?: string | null;
+            /** @description Its blur, to show until the photo is loaded: a ThumbHash, as base64. Made with the thumbnail. */
+            thumbhash?: string | null;
             /** Format: int32 */
             width?: number | null;
         };
@@ -10365,6 +10369,8 @@ export interface components {
             country?: string | null;
             /** @description Up to four photos spread over the event. */
             cover_photo_ids: string[];
+            /** @description Their blurs, in the same order. */
+            cover_thumbhashes: (string | null)[];
             /** Format: date-time */
             end: string;
             /** Format: int64 */
@@ -10565,6 +10571,8 @@ export interface components {
             country: string;
             /** Format: uuid */
             cover_photo_id: string;
+            /** @description The cover's blur, to show until it is loaded. */
+            cover_thumbhash?: string | null;
             /** Format: date-time */
             first_at: string;
             /** Format: date-time */

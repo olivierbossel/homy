@@ -2,8 +2,8 @@ import { type Album, findAlbums, usePhotoImage } from "@homy/core";
 import { ChevronDown, FolderPlus, Images } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useObjectUrl } from "@/components/file-preview";
 import { type ItemActions, ItemMenu, shownActions } from "@/components/item-menu";
+import { PhotoPicture } from "@/components/photo-picture";
 import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -197,7 +197,7 @@ function AlbumList({
                   searching ? undefined : { paddingLeft: `${0.75 + Math.min(depth, 4) * 1.25}rem` }
                 }
               >
-                <Cover id={a.cover_id ?? null} />
+                <Cover id={a.cover_id ?? null} hash={a.cover_thumbhash} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">
                     <span className="truncate">{a.name}</span>
@@ -224,19 +224,20 @@ function AlbumList({
 }
 
 /** An album's cover, loaded once it is in sight. */
-function Cover({ id }: { id: string | null }) {
+function Cover({ id, hash }: { id: string | null; hash?: string | null }) {
   const [ref, seen] = useSeen<HTMLSpanElement>();
-  const url = useObjectUrl(usePhotoImage(seen ? id : null, true).data);
+  const img = usePhotoImage(seen ? id : null, true);
   return (
     <span
       ref={ref}
-      className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-secondary"
+      className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-secondary"
     >
-      {url ? (
-        <img src={url} alt="" className="size-full object-cover" draggable={false} />
-      ) : (
-        <Images className="size-4 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-      )}
+      <PhotoPicture
+        key={id}
+        blob={img.data}
+        hash={hash}
+        fallback={<Images className="size-4 text-muted-foreground" strokeWidth={1.5} aria-hidden />}
+      />
     </span>
   );
 }

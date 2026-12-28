@@ -17359,6 +17359,13 @@
             "format": "uuid",
             "description": "The newest photo in it or in its sub-albums, shown as the cover."
           },
+          "cover_thumbhash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cover's blur, to show until it is loaded (see `Photo.thumbhash`)."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -27985,6 +27992,13 @@
             "format": "date-time",
             "description": "When it was taken (from EXIF), if known."
           },
+          "thumbhash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its blur, to show until the photo is loaded: a ThumbHash, as base64. Made with the thumbnail."
+          },
           "width": {
             "type": [
               "integer",
@@ -28052,7 +28066,8 @@
           "start",
           "end",
           "photos",
-          "cover_photo_ids"
+          "cover_photo_ids",
+          "cover_thumbhashes"
         ],
         "properties": {
           "city": {
@@ -28075,6 +28090,16 @@
               "format": "uuid"
             },
             "description": "Up to four photos spread over the event."
+          },
+          "cover_thumbhashes": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Their blurs, in the same order."
           },
           "end": {
             "type": "string",
@@ -28426,6 +28451,13 @@
           "cover_photo_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "cover_thumbhash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cover's blur, to show until it is loaded."
           },
           "first_at": {
             "type": "string",

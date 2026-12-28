@@ -170,6 +170,20 @@ async fn timeline_thumbnails_and_albums(db: PgPool) {
         (Some(900), Some(1600))
     );
     assert_eq!(r.json["taken_at"], "2024-07-14T16:30:00Z");
+    // Its blur comes with it; one from before blurs gets the same from its thumbnail.
+    let blur = r.json["thumbhash"].as_str().unwrap().to_string();
+    assert!((20..=36).contains(&blur.len()), "{blur}");
+    sqlx::query("UPDATE photos SET thumbhash = NULL")
+        .execute(&state.db)
+        .await
+        .unwrap();
+    homy_core::photos::blur::backfill_all(&state.db, &state.storage)
+        .await
+        .unwrap();
+    let r = send(&app, "GET", "/api/photos", Some(&t), None).await;
+    for p in r.json["items"].as_array().unwrap() {
+        assert!(p["thumbhash"].is_string(), "{p:?}");
+    }
     let (s, ct, thumb) = get_raw(&app, &t, &format!("/api/photos/{beach_id}/thumbnail")).await;
     assert_eq!((s, ct.as_str()), (200, "image/jpeg"));
     let small = image::load_from_memory(&thumb).unwrap();
@@ -214,6 +228,7 @@ async fn timeline_thumbnails_and_albums(db: PgPool) {
     let r = send(&app, "GET", "/api/albums", Some(&ana), None).await;
     assert_eq!(r.json[0]["photo_count"], 1);
     assert_eq!(r.json[0]["cover_id"], beach_id);
+    assert!(r.json[0]["cover_thumbhash"].is_string());
     let r = send(
         &app,
         "GET",
