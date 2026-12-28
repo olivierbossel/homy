@@ -28,7 +28,8 @@ pub fn clean_filename(name: &str) -> String {
 pub fn guess_mime(filename: &str, given: Option<&str>) -> String {
     if let Some(m) = given
         .map(str::trim)
-        .filter(|m| !m.is_empty() && *m != "application/octet-stream")
+        // Browsers take a TypeScript file for an MPEG transport stream.
+        .filter(|m| !m.is_empty() && *m != "application/octet-stream" && *m != "video/mp2t")
     {
         return m.to_ascii_lowercase();
     }
@@ -50,7 +51,16 @@ pub fn guess_mime(filename: &str, given: Option<&str>) -> String {
         "m4v" => "video/x-m4v",
         "webm" => "video/webm",
         "3gp" => "video/3gpp",
-        "txt" | "md" => "text/plain",
+        "txt" | "log" => "text/plain",
+        "md" | "markdown" => "text/markdown",
+        "html" | "htm" => "text/html",
+        "css" => "text/css",
+        "js" | "mjs" | "cjs" | "jsx" => "text/javascript",
+        "ts" | "tsx" | "vue" | "php" | "py" | "rs" | "sh" | "sql" | "yaml" | "yml" | "toml"
+        | "ini" => "text/plain",
+        "xml" => "application/xml",
+        "svg" => "image/svg+xml",
+        "tsv" => "text/tab-separated-values",
         "csv" => "text/csv",
         "json" => "application/json",
         "doc" => "application/msword",
@@ -367,12 +377,27 @@ pub async fn content_range(
 
 /// Delete a `files` row nothing references any more, and its stored copy: on the Homy server
 /// when no other row uses the same bytes, on a connected storage through a job.
+///
+/// Its earlier versions go with it; one of them alone stays while the file it is a version of does.
 pub async fn release(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<()> {
+    let versions = crate::files_edit::version_files(db, file_id).await?;
+    if release_one(db, storage, file_id).await? {
+        // Their rows went with the file, so nothing holds them any more.
+        for v in versions {
+            release_one(db, storage, v).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the row was deleted (nothing referenced it).
+async fn release_one(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<bool> {
     let key: Option<(String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
         "DELETE FROM files f WHERE f.id = $1
            AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM drive_files df WHERE df.file_id = f.id)
+           AND NOT EXISTS (SELECT 1 FROM file_versions v WHERE v.file_id = f.id)
            AND NOT EXISTS (SELECT 1 FROM photos p
                            WHERE f.id IN (p.file_id, p.thumb_file_id, p.preview_file_id,
                                           p.motion_file_id, p.video_file_id))
@@ -381,14 +406,17 @@ pub async fn release(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<()>
     .bind(file_id)
     .fetch_optional(db)
     .await?;
+    let deleted = key.is_some();
     if let Some((key, Some(location), Some(import))) = &key {
         // An imported file: stays on its storage unless the import says otherwise, and a rescan
         // must not bring it back.
-        return crate::storage::import::forget_file(db, *import, *location, key).await;
+        crate::storage::import::forget_file(db, *import, *location, key).await?;
+        return Ok(deleted);
     }
     let key = key.map(|(k, l, _)| (k, l));
     if let Some((key, Some(location))) = &key {
-        return place::queue_delete(db, *location, key).await;
+        place::queue_delete(db, *location, key).await?;
+        return Ok(deleted);
     }
     if let Some((key, None)) = key {
         let (others,): (i64,) = sqlx::query_as(
@@ -403,5 +431,5 @@ pub async fn release(db: &PgPool, storage: &Stores, file_id: Uuid) -> Result<()>
             tracing::warn!("could not delete blob {key}: {e}");
         }
     }
-    Ok(())
+    Ok(deleted)
 }

@@ -74,10 +74,17 @@ pub async fn queue(db: &PgPool, household_id: Uuid, files: &[Uuid], delay: Durat
 /// key may change (encrypted ones, private ones when private spaces are encrypted) are
 /// re-encrypted; files still waiting to be placed go now. Other files on the Homy server stay
 /// until the owner moves them.
-async fn relayout(db: &PgPool, household_id: Uuid, files: Vec<Uuid>) -> Result<()> {
+async fn relayout(db: &PgPool, household_id: Uuid, mut files: Vec<Uuid>) -> Result<()> {
     if files.is_empty() {
         return Ok(());
     }
+    // Earlier versions follow: into or out of a private space, their encryption changes too.
+    let versions: Vec<Uuid> =
+        sqlx::query_scalar("SELECT file_id FROM file_versions WHERE of_file_id = ANY($1)")
+            .bind(&files)
+            .fetch_all(db)
+            .await?;
+    files.extend(versions);
     sqlx::query(
         "UPDATE jobs SET run_at = least(run_at, now())
          WHERE kind = $1 AND status = 'queued' AND payload->>'file_id' = ANY($2::text[])",
@@ -352,6 +359,18 @@ async fn place_locked(db: &PgPool, stores: &Stores, file_id: Uuid) -> Result<()>
     };
     if f.imported {
         return Ok(()); // stays where the household keeps it
+    }
+    // An edited file takes the name of its earlier version: that one moves out of the way first.
+    let waits: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM file_versions v JOIN files f ON f.id = v.file_id
+                        WHERE v.of_file_id = $1 AND f.location_id IS NOT NULL
+                          AND f.storage_key NOT LIKE '%.homy/versions/%')",
+    )
+    .bind(file_id)
+    .fetch_one(db)
+    .await?;
+    if waits {
+        return Err(Error::Conflict("its earlier version is still there".into()));
     }
     let placement = match layout::placement(db, file_id, f.young).await? {
         Some(p) => p,

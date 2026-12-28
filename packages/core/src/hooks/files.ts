@@ -142,30 +142,77 @@ export interface FilesSort {
 export type FilesType =
   "image" | "video" | "audio" | "pdf" | "text" | "spreadsheet" | "archive" | "other";
 
-const TEXT_EXT = new Set([
-  "txt",
-  "md",
-  "markdown",
-  "csv",
-  "tsv",
-  "json",
-  "xml",
-  "yaml",
-  "yml",
-  "toml",
-  "ini",
-  "log",
-  "ics",
-  "vcf",
-  "html",
-  "css",
-  "js",
-  "ts",
-  "tsx",
-  "rs",
-  "py",
-  "sh",
-]);
+const MARKDOWN_EXT = new Set(["md", "markdown"]);
+const CSV_EXT = new Set(["csv", "tsv"]);
+/** Code Homy colors, by extension. */
+const CODE_EXT: Record<string, CodeLanguage> = {
+  html: "html",
+  htm: "html",
+  css: "css",
+  js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  jsx: "jsx",
+  ts: "typescript",
+  mts: "typescript",
+  cts: "typescript",
+  tsx: "tsx",
+  vue: "vue",
+  php: "php",
+  json: "json",
+  xml: "xml",
+  svg: "xml",
+  yaml: "yaml",
+  yml: "yaml",
+  sql: "sql",
+  py: "python",
+  rs: "rust",
+  sh: "shell",
+  bash: "shell",
+  zsh: "shell",
+};
+const PLAIN_EXT = new Set(["txt", "log", "ini", "toml", "conf", "env", "ics", "vcf", "srt"]);
+
+export type CodeLanguage =
+  | "html"
+  | "css"
+  | "javascript"
+  | "jsx"
+  | "typescript"
+  | "tsx"
+  | "vue"
+  | "php"
+  | "json"
+  | "xml"
+  | "yaml"
+  | "sql"
+  | "python"
+  | "rust"
+  | "shell"
+  | "markdown";
+
+/** The language a file is written in, to color it; `null` for plain text. */
+export function codeLanguage(name: string): CodeLanguage | null {
+  const ext = fileExtension(name);
+  return MARKDOWN_EXT.has(ext) ? "markdown" : (CODE_EXT[ext] ?? null);
+}
+
+/** What the app edits a file with; `null` when it can't. */
+export type EditorKind = "markdown" | "csv" | "code";
+
+export function editorKind(mime: string, name: string): EditorKind | null {
+  const ext = fileExtension(name);
+  if (MARKDOWN_EXT.has(ext) || (!ext && mime === "text/markdown")) return "markdown";
+  if (CSV_EXT.has(ext) || (!ext && mime === "text/csv")) return "csv";
+  if (ext === "svg" || filesType(mime, name) === "text") return "code";
+  return null;
+}
+
+/** Whether a page made of the file can be shown next to its source. */
+export function hasPage(name: string): boolean {
+  return ["html", "htm", "svg"].includes(fileExtension(name));
+}
+
 const SHEET_EXT = new Set(["xls", "xlsx", "ods", "numbers"]);
 const ARCHIVE_EXT = new Set(["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz"]);
 
@@ -176,6 +223,8 @@ export function fileExtension(name: string): string {
 
 export function filesType(mime: string, name: string): FilesType {
   const ext = fileExtension(name);
+  // The name says it better: browsers take TypeScript for a video.
+  if (ext !== "svg" && (CODE_EXT[ext] || MARKDOWN_EXT.has(ext))) return "text";
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("video/")) return "video";
   if (mime.startsWith("audio/")) return "audio";
@@ -186,7 +235,12 @@ export function filesType(mime: string, name: string): FilesType {
   if (ARCHIVE_EXT.has(ext) || mime.includes("zip") || mime.includes("compressed")) {
     return "archive";
   }
-  if (mime.startsWith("text/") || mime === "application/json" || TEXT_EXT.has(ext)) {
+  if (
+    mime.startsWith("text/") ||
+    mime === "application/json" ||
+    PLAIN_EXT.has(ext) ||
+    CSV_EXT.has(ext)
+  ) {
     return "text";
   }
   return "other";

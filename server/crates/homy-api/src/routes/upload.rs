@@ -2,7 +2,10 @@
 
 use axum::extract::Multipart;
 use bytes::{Bytes, BytesMut};
-use homy_core::{Error, Result};
+use homy_core::{
+    Error, Result,
+    files_edit::{self, Saved},
+};
 use std::collections::HashMap;
 
 pub struct Upload {
@@ -20,6 +23,45 @@ impl Upload {
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
     }
+}
+
+/// An upload that replaces the content of a file. `base` is the file it started from; the name and
+/// type stay those of the file.
+#[derive(utoipa::ToSchema)]
+#[allow(dead_code)]
+pub struct ContentForm {
+    #[schema(value_type = String, format = Binary)]
+    pub file: String,
+    pub base: Option<uuid::Uuid>,
+}
+
+/// Read a [`ContentForm`] and save it over the file of `target`.
+pub async fn save_content(
+    s: &crate::state::AppState,
+    v: &homy_core::spaces::Viewer,
+    target: files_edit::Target,
+    form: Multipart,
+) -> Result<Saved> {
+    let up = read(form, s.config.max_upload_bytes).await?;
+    let base = up
+        .field("base")
+        .map(|b| b.parse().map_err(|_| Error::validation("invalid base")))
+        .transpose()?;
+    let (filename, mime) = files_edit::name_of(&s.db, v, target).await?;
+    files_edit::save(
+        &s.db,
+        &s.storage,
+        v,
+        target,
+        files_edit::Save {
+            base,
+            filename,
+            mime,
+            bytes: up.bytes,
+            autosave: false,
+        },
+    )
+    .await
 }
 
 fn invalid(e: impl std::fmt::Display) -> Error {

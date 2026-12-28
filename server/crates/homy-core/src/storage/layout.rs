@@ -7,6 +7,7 @@
 //! - a Live Photo's motion next to its still, under its own file name
 //! - `.homy/thumbs/<photo id>[-preview|-video].<ext>` for thumbnails, previews, video posters and
 //!   copies of videos browsers play
+//! - `.homy/versions/<version id>.<ext>` for the earlier versions of edited files
 //! - `shared/Other/<file name>` for anything else
 //!
 //! `<space>` is `shared` for the Family space, or the member's name.
@@ -218,6 +219,19 @@ pub async fn placement(db: &PgPool, file_id: Uuid, settle: bool) -> Result<Optio
     let Some(filename) = filename else {
         return Ok(None);
     };
+
+    // An earlier version of an edited file, out of the way of the current one.
+    let version: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM file_versions WHERE file_id = $1")
+            .bind(file_id)
+            .fetch_optional(db)
+            .await?;
+    if let Some(id) = version {
+        return Ok(Some(Placement {
+            target: Target::Default,
+            path: format!(".homy/versions/{id}{}", ext_of(&filename)),
+        }));
+    }
 
     // Owner, date, still settling, home album.
     type PhotoRow = (Option<Uuid>, DateTime<Utc>, bool, Option<Uuid>);

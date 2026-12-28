@@ -3,6 +3,7 @@
 //! uploads, the Trash, ZIP archives).
 
 use crate::routes::apps::documents::file_response;
+use crate::routes::upload::{ContentForm, save_content};
 use crate::{extract::Auth, state::AppState};
 use async_zip::{Compression, ZipEntryBuilder, base::write::ZipFileWriter};
 use axum::{
@@ -14,6 +15,7 @@ use axum::{
 };
 use homy_core::{
     Error, Result, files,
+    files_edit::{self, FileVersions, Saved, Target},
     files_find::{self, Favorite, FilesSearchQuery, FilesSearchResults},
     files_ops::{self, Conflict, Ctx, Done, Outcome, TrashItem},
     files_share::{self, NewShare, ShareLink},
@@ -51,9 +53,13 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(files_decide_share))
         .routes(routes!(files_app_passwords, files_create_app_password))
         .routes(routes!(files_revoke_app_password))
+        .routes(routes!(files_item_versions))
+        .routes(routes!(files_item_version_content))
+        .routes(routes!(files_item_version_restore))
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(files_upload))
+                .routes(routes!(files_item_save))
                 // The handler enforces `HOMY_MAX_UPLOAD_MB` itself.
                 .layer(DefaultBodyLimit::disable()),
         )
@@ -110,7 +116,13 @@ async fn files_download(
         .ok_or_else(|| Error::not_found("file"))?;
     let mut f = files::content(&s.db, &s.storage, a.household_id, id).await?;
     f.filename = entry.path.last().cloned().unwrap_or(f.filename);
-    Ok(file_response(f, p.download.unwrap_or(false)))
+    let mut r = file_response(f, p.download.unwrap_or(false));
+    // A change makes another file id: what this one holds stays.
+    r.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, max-age=3600"),
+    );
+    Ok(r)
 }
 
 /// A small JPEG of a file: a photo's thumbnail (a video's poster), or an image scaled down.
@@ -781,4 +793,60 @@ async fn files_revoke_app_password(
 ) -> Result<StatusCode> {
     homy_core::auth::revoke_app_password(&s.db, &a, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Replace the content of a file; what it was becomes an earlier version. 409 (`changed`) when it
+/// has another content than the one the change started from.
+#[utoipa::path(put, path = "/files/items/{id}/content", tag = "files",
+    request_body(content = ContentForm, content_type = "multipart/form-data"),
+    responses((status = 200, body = Saved), (status = 403), (status = 404), (status = 409)))]
+async fn files_item_save(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    form: Multipart,
+) -> Result<Json<Saved>> {
+    let saved = save_content(&s, &a.viewer(), Target::File(id), form).await?;
+    Ok(Json(saved))
+}
+
+/// The current content of a file and its earlier versions.
+#[utoipa::path(get, path = "/files/items/{id}/versions", tag = "files",
+    responses((status = 200, body = FileVersions), (status = 403), (status = 404)))]
+async fn files_item_versions(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<FileVersions>> {
+    let v = a.viewer();
+    Ok(Json(
+        files_edit::versions(&s.db, &v, Target::File(id)).await?,
+    ))
+}
+
+/// The content of an earlier version.
+#[utoipa::path(get, path = "/files/items/{id}/versions/{version}/content", tag = "files",
+    responses((status = 200, description = "File bytes", content_type = "application/octet-stream"),
+        (status = 404)))]
+async fn files_item_version_content(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, version)): Path<(Uuid, Uuid)>,
+) -> Result<Response> {
+    let v = a.viewer();
+    let f = files_edit::version_content(&s.db, &s.storage, &v, Target::File(id), version).await?;
+    Ok(file_response(f, false))
+}
+
+/// Put an earlier version back; the current content becomes a version.
+#[utoipa::path(post, path = "/files/items/{id}/versions/{version}/restore", tag = "files",
+    responses((status = 200, body = Saved), (status = 403), (status = 404)))]
+async fn files_item_version_restore(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, version)): Path<(Uuid, Uuid)>,
+) -> Result<Json<Saved>> {
+    let v = a.viewer();
+    let saved = files_edit::restore(&s.db, &s.storage, &v, Target::File(id), version).await?;
+    Ok(Json(saved))
 }

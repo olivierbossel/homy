@@ -139,6 +139,12 @@
   --brand-foreground: oklch(0.99 0 0);
   --brand-soft: oklch(0.64 0.2 35 / 12%);
   --success: oklch(0.6 0.12 155);
+  /* The words of a file in the code editor (components/editor). */
+  --code-keyword: oklch(0.48 0.19 300);
+  --code-string: oklch(0.47 0.12 150);
+  --code-number: oklch(0.5 0.13 60);
+  --code-name: oklch(0.48 0.15 250);
+  --code-property: oklch(0.47 0.09 210);
   --warning: oklch(0.72 0.15 70);
   --warning-foreground: oklch(0.5 0.12 60);
   --event: oklch(0.93 0.045 295);
@@ -216,6 +222,11 @@
   --warning-foreground: oklch(0.8 0.13 75);
   --event: oklch(0.36 0.07 295);
   --event-ink: oklch(0.76 0.11 295);
+  --code-keyword: oklch(0.76 0.13 300);
+  --code-string: oklch(0.78 0.12 150);
+  --code-number: oklch(0.8 0.12 70);
+  --code-name: oklch(0.78 0.1 245);
+  --code-property: oklch(0.8 0.08 200);
   --cal-bg-l: 0.36;
   --cal-bg-c: 0.07;
   --cal-ink-l: 0.76;
@@ -369,6 +380,87 @@
     box-shadow:
       inset 0 1px 0 oklch(1 0 0 / 55%),
       0 4px 12px -6px oklch(0.4 0.05 40 / 30%);
+  }
+  /* Markdown shown as a page (components/markdown.tsx). */
+  .markdown {
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+    & > * + * {
+      margin-top: 1em;
+    }
+    & :is(h1, h2, h3, h4, h5, h6) {
+      font-weight: 600;
+      line-height: 1.3;
+      margin-top: 1.6em;
+    }
+    & > :first-child {
+      margin-top: 0;
+    }
+    & h1 {
+      font-size: 1.6em;
+    }
+    & h2 {
+      font-size: 1.3em;
+    }
+    & h3 {
+      font-size: 1.1em;
+    }
+    & ul {
+      list-style: disc;
+      padding-left: 1.5em;
+    }
+    & ol {
+      list-style: decimal;
+      padding-left: 1.5em;
+    }
+    & li + li,
+    & li > :is(ul, ol) {
+      margin-top: 0.25em;
+    }
+    & .contains-task-list {
+      list-style: none;
+      padding-left: 0.25em;
+    }
+    & a {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    & blockquote {
+      background: var(--secondary);
+      border-radius: 0.75rem;
+      padding: 0.75em 1em;
+      color: var(--muted-foreground);
+    }
+    & code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.875em;
+      background: var(--secondary);
+      border-radius: 0.375rem;
+      padding: 0.1em 0.35em;
+    }
+    & pre {
+      background: var(--secondary);
+      border-radius: 0.75rem;
+      padding: 0.875rem 1rem;
+      overflow-x: auto;
+    }
+    & pre code {
+      background: none;
+      padding: 0;
+    }
+    & hr {
+      border-color: var(--border);
+    }
+    & :is(th, td) {
+      border: 1px solid var(--border);
+      padding: 0.4em 0.75em;
+      text-align: left;
+    }
+    & th {
+      background: var(--secondary);
+      font-weight: 600;
+    }
   }
   .numeral {
     font-weight: 300;

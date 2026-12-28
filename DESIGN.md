@@ -419,6 +419,13 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - A line that adds something ("add milk", "dentist Tuesday 14:00", see `quick-add.ts`) says in full
   what it will add before Enter, then offers Undo and Open. When it isn't sure, it offers nothing.
 
+**File editor** (`components/editor/`)
+- It fills the window over whatever opened it: `openEditor(file)`, and `showVersions(file)` for the earlier
+  versions. ⌘S saves; Esc closes the search bar, then the editor, which asks first when something isn't saved.
+- Tab leaves the text, as everywhere; ⌘[ and ⌘] indent. The text shows the outline when Tab brought the focus.
+- In a table, Enter and ↑/↓ change row, Tab changes cell. The row and column names hold their actions.
+- Save is `aria-disabled`, never `disabled`: it keeps the focus after a save.
+
 **Every control**
 - Is a real `button`, `a` or form field, or a shadcn/Radix component. Never a `div` with `onClick`.
 - Is reached with Tab in reading order, opened with Enter or Space, and closed with Esc. Focus goes

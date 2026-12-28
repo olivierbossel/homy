@@ -38,6 +38,7 @@ mod documents_ocr;
 mod documents_organize;
 mod documents_search;
 mod file_shares;
+mod file_versions;
 mod files_find;
 mod files_ops;
 mod files_spaces;

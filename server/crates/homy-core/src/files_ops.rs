@@ -14,7 +14,7 @@ use crate::apps::AppSet;
 use crate::files_view::{self, Entry, FileKind, Folder, Index, Place};
 use crate::spaces::{self, Space, Viewer};
 use crate::storage::place;
-use crate::{Error, Result, Stores, documents, files, new_id, photos};
+use crate::{Error, Result, Stores, documents, files, files_edit, new_id, photos};
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -608,6 +608,7 @@ async fn put_file(c: &Ctx<'_>, e: &Entry, to: Place, name: &str, copy: bool) -> 
             )
             .await?;
             if !copy {
+                files_edit::follow(c.db, e.file_id, files_edit::Target::Document(doc.id)).await?;
                 remove(c, e).await?;
             }
             Ok(Made::File(FileKind::Document, doc.id))
@@ -677,6 +678,7 @@ async fn put_file(c: &Ctx<'_>, e: &Entry, to: Place, name: &str, copy: bool) -> 
             let (bytes, mime) = bytes_of(c, e).await?;
             let p = upload_photo(c, space, album, name, mime, bytes).await?;
             if !copy {
+                files_edit::follow(c.db, e.file_id, files_edit::Target::Photo(p)).await?;
                 remove(c, e).await?;
             }
             Ok(Made::File(FileKind::Photo, p))
@@ -1136,26 +1138,20 @@ pub async fn overwrite(c: &Ctx<'_>, path: &str, mime: Option<&str>, bytes: Bytes
     }
     let name = e.name().to_string();
     let mime = files::guess_mime(&name, mime);
-    let file_id = files::store(
+    files_edit::save(
         c.db,
         c.storage,
-        c.viewer.household_id,
-        c.viewer.user_id,
-        e.space_id,
-        &name,
-        Some(&mime),
-        bytes,
+        c.viewer,
+        files_edit::Target::File(e.item_id),
+        files_edit::Save {
+            base: None,
+            filename: name,
+            mime,
+            bytes,
+            autosave: true,
+        },
     )
     .await?;
-    sqlx::query("UPDATE drive_files SET file_id = $1 WHERE id = $2 AND household_id = $3")
-        .bind(file_id)
-        .bind(e.item_id)
-        .bind(c.viewer.household_id)
-        .execute(c.db)
-        .await?;
-    if file_id != e.file_id {
-        files::release(c.db, c.storage, e.file_id).await?;
-    }
     crate::files_find::touch_item(c, FileKind::File, e.item_id).await?;
     Ok(true)
 }
@@ -1704,6 +1700,7 @@ async fn restore_file(
                 .bind(id)
                 .execute(c.db)
                 .await?;
+            files_edit::follow(c.db, file_id, files_edit::Target::Document(doc.id)).await?;
             files::release(c.db, c.storage, file_id).await?;
             Ok(Made::File(FileKind::Document, doc.id))
         }

@@ -5884,6 +5884,55 @@
             }
           }
         }
+      },
+      "put": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Replace the content of a file; what it was becomes an earlier version. 409 (`changed`) when it\nhas another content than the one the change started from.",
+        "operationId": "document_save",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
       }
     },
     "/api/documents/{id}/translations": {
@@ -6062,6 +6111,131 @@
           },
           "409": {
             "description": "Not filed automatically"
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/versions": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "The current content of a file and its earlier versions.",
+        "operationId": "document_versions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersions"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/versions/{version}/content": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "The content of an earlier version.",
+        "operationId": "document_version_content",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File bytes",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/versions/{version}/restore": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Put an earlier version back; the current content becomes a version.",
+        "operationId": "document_version_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -6755,6 +6929,182 @@
             "description": ""
           },
           "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/items/{id}/content": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Replace the content of a file; what it was becomes an earlier version. 409 (`changed`) when it\nhas another content than the one the change started from.",
+        "operationId": "files_item_save",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/items/{id}/versions": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The current content of a file and its earlier versions.",
+        "operationId": "files_item_versions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersions"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/items/{id}/versions/{version}/content": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The content of an earlier version.",
+        "operationId": "files_item_version_content",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File bytes",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/files/items/{id}/versions/{version}/restore": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Put an earlier version back; the current content becomes a version.",
+        "operationId": "files_item_version_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
             "description": ""
           }
         }
@@ -19736,6 +20086,26 @@
           }
         }
       },
+      "ContentForm": {
+        "type": "object",
+        "description": "An upload that replaces the content of a file. `base` is the file it started from; the name and\ntype stay those of the file.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "base": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary"
+          }
+        }
+      },
       "Conversation": {
         "type": "object",
         "required": [
@@ -20297,6 +20667,8 @@
           "filename",
           "mime",
           "size_bytes",
+          "file_id",
+          "imported",
           "space_id",
           "awaiting_approval",
           "auto_filed",
@@ -20334,6 +20706,11 @@
               }
             ]
           },
+          "file_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its current file: what a change to it names as its base."
+          },
           "filename": {
             "type": "string"
           },
@@ -20347,6 +20724,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "imported": {
+            "type": "boolean",
+            "description": "In a folder Homy only reads: its file can't be changed, only copied."
           },
           "kind": {
             "type": "string"
@@ -21566,6 +21947,67 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "FileVersion": {
+        "type": "object",
+        "description": "A file's content at some point.",
+        "required": [
+          "id",
+          "saved_at",
+          "size",
+          "is_original"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_original": {
+            "type": "boolean",
+            "description": "The file as it was before the first change: never cleaned up."
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this content was saved."
+          },
+          "saved_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who saved it."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FileVersions": {
+        "type": "object",
+        "required": [
+          "current",
+          "earlier",
+          "imported"
+        ],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/FileVersion",
+            "description": "The current content (`id` is the file's)."
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileVersion"
+            },
+            "description": "Earlier ones, newest first."
+          },
+          "imported": {
+            "type": "boolean",
+            "description": "It is in a folder Homy only reads: its content can't be replaced, only copied."
           }
         }
       },
@@ -29260,6 +29702,25 @@
           },
           "rule": {
             "$ref": "#/components/schemas/CategoryRule"
+          }
+        }
+      },
+      "Saved": {
+        "type": "object",
+        "description": "The file an item has after a save.",
+        "required": [
+          "file_id",
+          "size"
+        ],
+        "properties": {
+          "file_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "To name as the base of the next save."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

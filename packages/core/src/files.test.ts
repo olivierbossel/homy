@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  codeLanguage,
+  editorKind,
   type FilesTree,
   filesItems,
   filesPathChain,
@@ -126,5 +128,47 @@ describe("files types", () => {
     expect(filesType("application/octet-stream", "data.csv")).toBe("text");
     expect(filesType("video/quicktime", "a.mov")).toBe("video");
     expect(filesType("application/pdf", "a")).toBe("pdf");
+  });
+});
+
+describe("editing", () => {
+  it("knows what a file is edited with", () => {
+    const kinds = Object.fromEntries(
+      [
+        ["text/plain", "note.md"],
+        ["text/csv", "bank.csv"],
+        ["application/octet-stream", "data.tsv"],
+        ["video/mp2t", "app.ts"],
+        ["text/plain", "page.vue"],
+        ["image/svg+xml", "logo.svg"],
+        ["text/plain", "README"],
+        ["image/png", "photo.png"],
+        ["application/zip", "a.zip"],
+        ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "a.xlsx"],
+      ].map(([mime, name]) => [name, editorKind(mime as string, name as string)]),
+    );
+    expect(kinds).toEqual({
+      "note.md": "markdown",
+      "bank.csv": "csv",
+      "data.tsv": "csv",
+      "app.ts": "code",
+      "page.vue": "code",
+      "logo.svg": "code",
+      README: "code",
+      "photo.png": null,
+      "a.zip": null,
+      "a.xlsx": null,
+    });
+  });
+
+  it("colors code by its name", () => {
+    expect(["a.tsx", "b.PHP", "c.svg", "d.txt", "e.md"].map(codeLanguage)).toEqual([
+      "tsx",
+      "php",
+      "xml",
+      null,
+      "markdown",
+    ]);
+    expect(filesType("image/svg+xml", "logo.svg")).toBe("image");
   });
 });

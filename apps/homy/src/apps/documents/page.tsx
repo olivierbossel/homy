@@ -2,6 +2,8 @@ import {
   type Document,
   type DocumentKind,
   documentKinds,
+  editableDocument,
+  editorKind,
   type Folder,
   folderPath,
   formatBytes,
@@ -21,6 +23,7 @@ import {
   useMoveDocument,
   useRecentItem,
   useRenameTag,
+  useSpaces,
   useSpaceWord,
   useTags,
   useUnfileDocument,
@@ -32,17 +35,21 @@ import {
   ChevronRight,
   Download,
   File as FileIcon,
+  FilePlus2,
   FileText,
   Folder as FolderIcon,
   FolderInput,
   FolderMinus,
   FolderOpen,
   FolderPlus,
+  History,
   ImageIcon,
   Languages,
   Loader2,
   MoreHorizontal,
+  NotebookPen,
   Pencil,
+  PencilLine,
   ScanLine,
   Search,
   Settings2,
@@ -54,6 +61,7 @@ import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
+import { openEditor, showVersions } from "@/components/editor/store";
 import { canPreview, FilePreview } from "@/components/file-preview";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
@@ -125,6 +133,12 @@ function fileIcon(mime: string) {
   if (mime.startsWith("image/")) return ImageIcon;
   if (mime === "application/pdf" || mime.startsWith("text/")) return FileText;
   return FileIcon;
+}
+
+/** Whether the member may change what a space holds. */
+function useCanEdit() {
+  const spaces = useSpaces().data ?? [];
+  return (spaceId: string) => spaces.find((s) => s.id === spaceId)?.role === "edit";
 }
 
 export function DocumentsPage() {
@@ -221,6 +235,20 @@ export function DocumentsPage() {
     onAdd: (list, space) => void uploadFiles(list, space),
   });
 
+  /** Open the editor on a new document of this folder, stored at the first save. */
+  const writeNew = (name: string, mime: string) =>
+    openEditor({
+      app: "documents",
+      id: null,
+      fileId: null,
+      name,
+      mime,
+      size: 0,
+      folderId,
+      space: inside ?? defaultSpace,
+      tags: tag ? [tag] : [],
+    });
+
   /** Put a document in a folder (or none), as the member's choice. */
   const moveTo = (id: string, folder: string | null) =>
     move.mutate(
@@ -284,6 +312,16 @@ export function DocumentsPage() {
         }}
         extra={{ label: t("docs.scan.open"), icon: ScanLine, onSelect: () => setScanning(true) }}
         actions={[
+          {
+            label: t("editor.newMarkdown"),
+            icon: NotebookPen,
+            onSelect: () => writeNew(t("editor.untitledNote"), "text/markdown"),
+          },
+          {
+            label: t("editor.newText"),
+            icon: FilePlus2,
+            onSelect: () => writeNew(t("editor.untitledText"), "text/plain"),
+          },
           {
             label: t("docs.newFolder"),
             icon: FolderPlus,
@@ -780,8 +818,22 @@ function DocumentRow({
     [folders, doc.folder_id, locale],
   );
   const share = useShareAction();
+  const spaceWord = useSpaceWord();
+  const canEdit = useCanEdit();
   const actions: ItemActions = [
     { label: t("itemMenu.open"), icon: FileText, onSelect: onOpen },
+    canEdit(doc.space_id) &&
+      !!editorKind(doc.mime, doc.filename) && {
+        label: t("editor.edit"),
+        icon: PencilLine,
+        onSelect: () => openEditor(editableDocument(doc, spaceWord(doc.space_id))),
+      },
+    canEdit(doc.space_id) &&
+      !doc.imported && {
+        label: t("editor.versions"),
+        icon: History,
+        onSelect: () => showVersions(editableDocument(doc, spaceWord(doc.space_id))),
+      },
     { label: t("docs.translation.translate"), icon: Languages, onSelect: onTranslate },
     !doc.awaiting_approval &&
       share.action({ kind: "document", id: doc.id, name: doc.title, spaceId: doc.space_id }),
@@ -1062,8 +1114,18 @@ function TagManager({
   );
 }
 
-function Preview({ id, mime, text }: { id: string; mime: string; text: string }) {
-  const previewable = canPreview(mime);
+function Preview({
+  id,
+  mime,
+  name,
+  text,
+}: {
+  id: string;
+  mime: string;
+  name: string;
+  text: string;
+}) {
+  const previewable = canPreview(mime, name);
   const file = useDocumentFile(id, previewable);
   if (!previewable) {
     return text ? (
@@ -1074,7 +1136,7 @@ function Preview({ id, mime, text }: { id: string; mime: string; text: string })
       <FilePreview blob={undefined} mime={mime} />
     );
   }
-  return <FilePreview blob={file.data} mime={mime} />;
+  return <FilePreview blob={file.data} mime={mime} name={name} />;
 }
 
 function DocumentDialog({
@@ -1089,6 +1151,7 @@ function DocumentDialog({
 }) {
   const { t, i18n } = useTranslation();
   const spaceWord = useSpaceWord();
+  const canEdit = useCanEdit();
   const ids = useId();
   const doc = useDocument(id);
   const shown = id ? doc.data : undefined;
@@ -1149,7 +1212,7 @@ function DocumentDialog({
         {d && (
           <>
             <DialogBody>
-              <Preview id={d.id} mime={d.mime} text={d.content_text} />
+              <Preview id={d.id} mime={d.mime} name={d.filename} text={d.content_text} />
               <DocumentTranslation key={d.id} doc={d} start={translate} />
 
               {d.auto_filed && d.folder_id && (
@@ -1329,6 +1392,17 @@ function DocumentDialog({
                 <Download />
                 <span className="max-sm:sr-only">{t("docs.download")}</span>
               </Button>
+              {canEdit(d.space_id) && editorKind(d.mime, d.filename) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 rounded-full px-5"
+                  onClick={() => openEditor(editableDocument(d, spaceWord(d.space_id)))}
+                >
+                  <PencilLine />
+                  <span className="max-sm:sr-only">{t("editor.edit")}</span>
+                </Button>
+              )}
               <Button
                 type="submit"
                 form={`${ids}-form`}

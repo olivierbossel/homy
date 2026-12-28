@@ -10,7 +10,7 @@ const csv = [
 ].join("\n");
 
 export default async function files(seed: Seed) {
-  const { olivier } = seed.users;
+  const { olivier, gisele } = seed.users;
   const folder = (parent: string, name: string) =>
     olivier.api.post("/api/files/folders", { parent, name });
   const put = (path: string, relative: string, type: string, bytes: Uint8Array | string) =>
@@ -45,6 +45,23 @@ export default async function files(seed: Seed) {
     "text/markdown",
     "# Valise\n- Passeports\n- Chargeurs\n",
   );
+  // Gisèle completed the packing list: it has an earlier version.
+  const trip = await olivier.api.get<{ files: { name: string; item_id: string }[] }>(
+    `/api/files/tree?path=${encodeURIComponent("shared/Files/Vacances")}`,
+  );
+  const list = trip.files.find((f) => f.name === "liste-valise.md");
+  if (list)
+    await gisele.api.upload(
+      `/api/files/items/${list.item_id}/content`,
+      {
+        name: "liste-valise.md",
+        type: "text/markdown",
+        bytes:
+          "# Valise\n\n- [x] Passeports\n- [ ] Chargeurs\n- [ ] Crème solaire\n\n## Pour Fanny\n\n- [ ] Doudou\n- [ ] **Médicaments**, dans le sac à main\n",
+      },
+      {},
+      "PUT",
+    );
   // Olivier keeps the house folder at hand, and shares the packing list with a link.
   await olivier.api.post("/api/files/favorites", { path: "shared/Files/Maison" });
   await olivier.api.post("/api/files/shares", {

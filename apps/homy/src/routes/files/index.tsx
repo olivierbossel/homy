@@ -1,4 +1,7 @@
 import {
+  type EditableFile,
+  editableFile,
+  editorKind,
   type FilesFile,
   type FilesItem,
   fileExtension,
@@ -25,17 +28,21 @@ import {
   Download,
   Expand,
   FileArchive,
+  FilePlus2,
   FolderInput,
   FolderOpen,
   FolderPlus,
   FolderTree,
   FolderUp,
   HardDrive,
+  History,
   Info,
   Keyboard,
   Link2,
+  NotebookPen,
   PanelRight,
   Pencil,
+  PencilLine,
   Plus,
   Scissors,
   Search,
@@ -47,6 +54,7 @@ import {
 import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { openEditor, showVersions } from "@/components/editor/store";
 import type { ItemActions } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
@@ -155,6 +163,16 @@ function useIsDesktop() {
   }, []);
   return desktop;
 }
+
+const newFile = (folder: string, name: string, mime: string): EditableFile => ({
+  app: "files",
+  id: null,
+  fileId: null,
+  name,
+  mime,
+  size: 0,
+  folder,
+});
 
 /** What a member may do to an item, as the server will allow it. */
 const changeable = (i: FilesItem) => i.can_edit && shareable(i);
@@ -444,6 +462,7 @@ export function FilesPage() {
           separated: true,
           onSelect: () => void adding(pane, () => actions.newFolder(target)),
         },
+        ...(target !== null ? newFiles(target) : []),
         writable && {
           label: actions.clipboard
             ? t("files.pasteCount", { count: actions.clipboard.paths.length })
@@ -472,6 +491,37 @@ export function FilesPage() {
         { label: t("files.getInfo"), icon: Info, onSelect: showInfo, separated: true },
       ];
     };
+
+  /** New files, which open in the editor and are stored at the first save. */
+  const newFiles = (folder: string): ItemActions => [
+    {
+      label: t("editor.newMarkdown"),
+      icon: NotebookPen,
+      onSelect: () => openEditor(newFile(folder, t("editor.untitledNote"), "text/markdown")),
+    },
+    {
+      label: t("editor.newText"),
+      icon: FilePlus2,
+      onSelect: () => openEditor(newFile(folder, t("editor.untitledText"), "text/plain")),
+    },
+  ];
+
+  /** Edit a file and see its earlier versions, for who may change it. */
+  const contentActions = (item: FilesItem): ItemActions =>
+    item.type === "file" && item.can_edit
+      ? [
+          !!editorKind(item.mime, item.name) && {
+            label: t("editor.edit"),
+            icon: PencilLine,
+            onSelect: () => openEditor(editableFile(item)),
+          },
+          {
+            label: t("editor.versions"),
+            icon: History,
+            onSelect: () => showVersions(editableFile(item)),
+          },
+        ]
+      : [];
 
   /** Cut, copy, compress and delete, for an item or the selection. */
   const editActions = (id: "1" | "2", items: FilesItem[]): ItemActions => {
@@ -583,6 +633,7 @@ export function FilesPage() {
       }
       return [
         { label: t("itemMenu.open"), icon: Expand, onSelect: () => quickLook(id, item) },
+        ...contentActions(item),
         { label: t("files.download"), icon: Download, onSelect: () => void saveFile(item) },
         favoriteAction(item.path),
         shareAction(item),
@@ -607,6 +658,7 @@ export function FilesPage() {
       icon: Expand,
       onSelect: () => openFound(item),
     },
+    ...contentActions(item),
     item.type === "file" && {
       label: t("files.showInFolder"),
       icon: FolderOpen,
@@ -868,6 +920,7 @@ export function FilesPage() {
                     icon: FolderPlus,
                     onSelect: () => void adding(focusedPane, () => actions.newFolder(addHere)),
                   },
+                  ...newFiles(addHere),
                 ],
               }
         }

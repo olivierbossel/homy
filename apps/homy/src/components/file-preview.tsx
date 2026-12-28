@@ -1,8 +1,11 @@
-import { filesType } from "@homy/core";
-import { useEffect, useState } from "react";
+import { editorKind, filesType, hasPage } from "@homy/core";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { SealedPage } from "./sealed-page";
+
+const Markdown = lazy(() => import("./markdown"));
 
 /**
  * A URL for a blob, valid while the component is mounted. Made in the effect, so every mount
@@ -64,7 +67,8 @@ export function FilePreview({
       </p>
     );
   }
-  if (kind === "text") return <TextPreview blob={blob} className={className} />;
+  if (kind === "text")
+    return <TextPreview blob={blob} mime={mime} name={name ?? ""} className={className} />;
   if (!url) return <Skeleton className={cn("h-80 rounded-2xl", className)} />;
   switch (kind) {
     case "pdf":
@@ -101,7 +105,17 @@ export function FilePreview({
   }
 }
 
-function TextPreview({ blob, className }: { blob: Blob | undefined; className?: string }) {
+function TextPreview({
+  blob,
+  mime,
+  name,
+  className,
+}: {
+  blob: Blob | undefined;
+  mime: string;
+  name: string;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
@@ -126,6 +140,18 @@ function TextPreview({ blob, className }: { blob: Blob | undefined; className?: 
     );
   }
   if (text === null) return <Skeleton className={cn("h-80 rounded-2xl", className)} />;
+  if (hasPage(name))
+    return (
+      <SealedPage html={text} name={name} className={cn("h-[28rem] rounded-2xl", className)} />
+    );
+  if (editorKind(mime, name) === "markdown")
+    return (
+      <div className={cn("max-h-[28rem] overflow-auto rounded-2xl bg-secondary/50 p-6", className)}>
+        <Suspense fallback={<Skeleton className="h-40" />}>
+          <Markdown text={text} />
+        </Suspense>
+      </div>
+    );
   return (
     <pre
       className={cn(

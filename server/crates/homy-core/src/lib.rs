@@ -13,6 +13,7 @@ pub mod connections;
 pub mod digests;
 pub mod error;
 pub mod files;
+pub mod files_edit;
 pub mod files_find;
 pub mod files_ops;
 pub mod files_share;

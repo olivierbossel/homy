@@ -1,6 +1,7 @@
 import { Outlet } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { EditorHost } from "@/components/editor/host";
 import { Logo } from "@/components/logo";
 import { PageBarSlot } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,7 @@ export function AppShell() {
       <Dock />
       <SettingsDrawer />
       <KeyboardShortcuts />
+      <EditorHost />
     </div>
   );
 }

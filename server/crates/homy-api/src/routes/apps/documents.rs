@@ -1,3 +1,4 @@
+use crate::routes::upload::{ContentForm, save_content};
 use crate::{extract::Auth, state::AppState};
 use axum::{
     Json,
@@ -15,6 +16,7 @@ use homy_core::{
         settings::{self as doc_settings, DocumentPreferences, DocumentSettings},
         translations::{self, DocumentTranslations, TranslateDocument, Translation},
     },
+    files_edit::{self, FileVersions, Saved, Target as FileTarget},
     households::Role,
 };
 use serde::Deserialize;
@@ -25,6 +27,7 @@ use uuid::Uuid;
 pub fn router() -> OpenApiRouter<AppState> {
     let upload = OpenApiRouter::new()
         .routes(routes!(upload_document))
+        .routes(routes!(download_file, document_save))
         .routes(routes!(add_scan_page))
         // The handlers enforce `HOMY_MAX_UPLOAD_MB` themselves.
         .layer(DefaultBodyLimit::disable());
@@ -32,7 +35,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(upload)
         .routes(routes!(list_documents))
         .routes(routes!(get_document, update_document, delete_document))
-        .routes(routes!(download_file))
+        .routes(routes!(document_versions))
+        .routes(routes!(document_version_content))
+        .routes(routes!(document_version_restore))
         .routes(routes!(list_tags))
         .routes(routes!(rename_tag, delete_tag))
         .routes(routes!(list_folders, create_folder))
@@ -188,6 +193,8 @@ pub(crate) fn file_response(f: homy_core::files::FileContent, attachment: bool) 
             }
         })
         .collect();
+    // A web page or a drawing with scripts, opened from here, must not act as Homy.
+    let sealed = ["html", "svg", "xml"].iter().any(|t| f.mime.contains(t));
     let encoded: String = f
         .filename
         .bytes()
@@ -199,19 +206,29 @@ pub(crate) fn file_response(f: homy_core::files::FileContent, attachment: bool) 
             }
         })
         .collect();
-    (
+    let mut r = (
         [
             (header::CONTENT_TYPE, f.mime),
             (
                 header::CONTENT_DISPOSITION,
                 format!("{disposition}; filename=\"{ascii}\"; filename*=UTF-8''{encoded}"),
             ),
-            (header::CACHE_CONTROL, "private, max-age=3600".into()),
+            // The same address has another content once the file is edited.
+            (header::CACHE_CONTROL, "private, no-cache".into()),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
         ],
         f.bytes,
     )
-        .into_response()
+        .into_response();
+    if sealed {
+        r.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            axum::http::HeaderValue::from_static(
+                "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+            ),
+        );
+    }
+    r
 }
 
 /// Tags in use, most used first.
@@ -607,4 +624,62 @@ async fn delete_translation(
 ) -> Result<StatusCode> {
     translations::delete(&s.db, &a.viewer(), id, &lang).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Replace the content of a file; what it was becomes an earlier version. 409 (`changed`) when it
+/// has another content than the one the change started from.
+#[utoipa::path(put, path = "/documents/{id}/file", tag = "documents",
+    request_body(content = ContentForm, content_type = "multipart/form-data"),
+    responses((status = 200, body = Saved), (status = 403), (status = 404), (status = 409)))]
+async fn document_save(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+    form: Multipart,
+) -> Result<Json<Saved>> {
+    let saved = save_content(&s, &a.viewer(), FileTarget::Document(id), form).await?;
+    Ok(Json(saved))
+}
+
+/// The current content of a file and its earlier versions.
+#[utoipa::path(get, path = "/documents/{id}/versions", tag = "documents",
+    responses((status = 200, body = FileVersions), (status = 403), (status = 404)))]
+async fn document_versions(
+    State(s): State<AppState>,
+    a: Auth,
+    Path(id): Path<Uuid>,
+) -> Result<Json<FileVersions>> {
+    let v = a.viewer();
+    Ok(Json(
+        files_edit::versions(&s.db, &v, FileTarget::Document(id)).await?,
+    ))
+}
+
+/// The content of an earlier version.
+#[utoipa::path(get, path = "/documents/{id}/versions/{version}/content", tag = "documents",
+    responses((status = 200, description = "File bytes", content_type = "application/octet-stream"),
+        (status = 404)))]
+async fn document_version_content(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, version)): Path<(Uuid, Uuid)>,
+) -> Result<Response> {
+    let v = a.viewer();
+    let f = files_edit::version_content(&s.db, &s.storage, &v, FileTarget::Document(id), version)
+        .await?;
+    Ok(file_response(f, false))
+}
+
+/// Put an earlier version back; the current content becomes a version.
+#[utoipa::path(post, path = "/documents/{id}/versions/{version}/restore", tag = "documents",
+    responses((status = 200, body = Saved), (status = 403), (status = 404)))]
+async fn document_version_restore(
+    State(s): State<AppState>,
+    a: Auth,
+    Path((id, version)): Path<(Uuid, Uuid)>,
+) -> Result<Json<Saved>> {
+    let v = a.viewer();
+    let saved =
+        files_edit::restore(&s.db, &s.storage, &v, FileTarget::Document(id), version).await?;
+    Ok(Json(saved))
 }

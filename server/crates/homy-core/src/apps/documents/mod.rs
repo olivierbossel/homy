@@ -76,6 +76,10 @@ pub struct Document {
     pub filename: String,
     pub mime: String,
     pub size_bytes: i64,
+    /// Its current file: what a change to it names as its base.
+    pub file_id: Uuid,
+    /// In a folder Homy only reads: its file can't be changed, only copied.
+    pub imported: bool,
     /// The member whose own space holds it; `None` for the Family space.
     pub space_id: Uuid,
     /// Waiting for a guardian to share it with the Family.
@@ -200,7 +204,8 @@ pub struct TagCount {
 }
 
 const SELECT: &str = "SELECT d.id, d.folder_id, d.title, d.kind, d.doc_date, d.notes, d.tags, \
-     d.status, f.filename, f.mime, f.size_bytes, d.space_id, \
+     d.status, f.filename, f.mime, f.size_bytes, d.file_id, \
+     f.import_id IS NOT NULL AS imported, d.space_id, \
      (d.family_requested_at IS NOT NULL) AS awaiting_approval, d.auto_filed, d.created_at, \
      d.updated_at \
      FROM documents d JOIN files f ON f.id = d.file_id";
@@ -439,7 +444,7 @@ pub async fn delete(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Resu
 }
 
 pub async fn file(db: &PgPool, storage: &Stores, v: &Viewer, id: Uuid) -> Result<FileContent> {
-    spaces::editable_space(db, v, "documents", id).await?;
+    spaces::visible_space(db, v, "documents", id).await?;
     let (file_id,): (Uuid,) =
         sqlx::query_as("SELECT file_id FROM documents WHERE id = $1 AND household_id = $2")
             .bind(id)
@@ -898,6 +903,29 @@ pub async fn delete_tag(db: &PgPool, v: &Viewer, tag: &str) -> Result<u64> {
 
 // ---------- reading ----------
 
+/// A member changed a document's file: read it again. What they or an earlier reading filled in
+/// (title, date, kind, tags, folder) stays. From now on the file is theirs, not a scan of Homy's
+/// to give a text layer to.
+pub(crate) async fn file_changed(db: &PgPool, household_id: Uuid, id: Uuid) -> Result<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "UPDATE documents d SET status = 'pending', text_layer_checked = true,
+                -- An image keeps the text read on it, unless the image is another one now.
+                content_text = CASE WHEN f.mime LIKE 'image/%' THEN '' ELSE d.content_text END
+         FROM files f WHERE d.id = $1 AND f.id = d.file_id",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    homy_jobs::enqueue(
+        &mut *tx,
+        homy_jobs::NewJob::new(INDEX_JOB, json!({ "document_id": id })).household(household_id),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Replace a scanned document's file with the same scan carrying its text layer.
 pub(crate) async fn searchable_scan(
     db: &PgPool,
@@ -960,11 +988,14 @@ pub async fn index(
         content_text: String,
         created_by: Option<Uuid>,
         imported: bool,
+        /// A member changed the file: it is no longer the scan Homy made.
+        edited: bool,
     }
     let row: Option<IndexRow> = sqlx::query_as(
         "SELECT d.household_id, d.title, d.kind, f.filename, f.mime, d.doc_date, d.tags,
                 d.tags_set_by_member, d.file_id, d.content_text, d.created_by,
-                f.import_id IS NOT NULL AS imported
+                f.import_id IS NOT NULL AS imported,
+                EXISTS (SELECT 1 FROM file_versions v WHERE v.of_file_id = f.id) AS edited
          FROM documents d JOIN files f ON f.id = d.file_id WHERE d.id = $1",
     )
     .bind(document_id)
@@ -1015,7 +1046,11 @@ pub async fn index(
     .await?;
     // A scan Homy made gets its text layer, so it can be searched outside Homy too. Files of an
     // imported folder are the member's own and stay as they are.
-    if let Some(pdf) = reading.searchable.clone().filter(|_| !row.imported) {
+    if let Some(pdf) = reading
+        .searchable
+        .clone()
+        .filter(|_| !row.imported && !row.edited)
+    {
         searchable_scan(db, storage, document_id, &row.filename, row.file_id, pdf).await?;
         sqlx::query("UPDATE documents SET text_layer_checked = true WHERE id = $1")
             .bind(document_id)

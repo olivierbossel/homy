@@ -80,6 +80,15 @@ test("the folder list, a document and its menu show the pointer; what is off doe
   expect(await withoutPointer(page)).toEqual([]);
   await page.keyboard.press("Escape");
 
+  // The editor, over the page: its bar, its tools and its views.
+  await doc.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editor = page.getByTestId("file-editor");
+  await expect(editor.getByRole("textbox", { name: /^Content of/ })).toHaveCSS("cursor", "text");
+  expect(await withoutPointer(page)).toEqual([]);
+  await editor.getByRole("button", { name: "Close the editor" }).click();
+  await expect(editor).toHaveCount(0);
+
   // A button that can't be used yet: nothing picked in the add window.
   await page.getByRole("button", { name: "Upload" }).first().click();
   const add = page.getByRole("dialog").locator("button:disabled").first();

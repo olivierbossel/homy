@@ -54,7 +54,12 @@ export interface Client {
   patch<T = Row>(path: string, body?: unknown): Promise<T>;
   del(path: string): Promise<void>;
   /** A multipart upload: `file` plus text `fields`. */
-  upload<T = Row>(path: string, file: FileBody, fields?: Record<string, string>): Promise<T>;
+  upload<T = Row>(
+    path: string,
+    file: FileBody,
+    fields?: Record<string, string>,
+    method?: "POST" | "PUT",
+  ): Promise<T>;
 }
 
 export function client(token?: string): Client {
@@ -66,7 +71,7 @@ export function client(token?: string): Client {
     del: async (path) => {
       await send("DELETE", path, token);
     },
-    upload: async (path, file, fields = {}) => {
+    upload: async (path, file, fields = {}, method = "POST") => {
       const form = new FormData();
       for (const [k, v] of Object.entries(fields)) form.append(k, v);
       form.append(
@@ -75,12 +80,13 @@ export function client(token?: string): Client {
         file.name,
       );
       const r = await fetch(base + path, {
-        method: "POST",
+        method,
         headers: token ? { authorization: `Bearer ${token}` } : {},
         body: form,
       });
       const text = await r.text();
-      if (!r.ok) throw new ApiError(r.status, `POST ${path} → ${r.status} ${text.slice(0, 300)}`);
+      if (!r.ok)
+        throw new ApiError(r.status, `${method} ${path} → ${r.status} ${text.slice(0, 300)}`);
       return JSON.parse(text);
     },
   };

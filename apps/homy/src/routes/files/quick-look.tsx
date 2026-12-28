@@ -1,7 +1,14 @@
-import { type FilesFile, useFilesContent, useFilesDownload } from "@homy/core";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import {
+  editableFile,
+  editorKind,
+  type FilesFile,
+  useFilesContent,
+  useFilesDownload,
+} from "@homy/core";
+import { ChevronLeft, ChevronRight, Download, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { openEditor } from "@/components/editor/store";
 import { canPreview, FilePreview } from "@/components/file-preview";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +43,7 @@ export function QuickLook({
   const download = useFilesDownload();
   const file = index === null ? null : (files[index] ?? null);
   const previewable = !!file && canPreview(file.mime, file.name) && file.size <= PREVIEW_MAX;
+  const editable = !!file?.can_edit && !!editorKind(file.mime, file.name);
   const blob = useFilesContent(previewable ? file.id : null);
   const step = (d: number) => {
     if (index === null || files.length < 2) return;
@@ -122,10 +130,22 @@ export function QuickLook({
               </>
             )}
           </div>
-          <Button onClick={() => void save()} disabled={!file}>
-            <Download />
-            {t("files.download")}
-          </Button>
+          <div className="flex flex-col-reverse gap-3 sm:flex-row">
+            <Button
+              variant={editable ? "outline" : "default"}
+              onClick={() => void save()}
+              disabled={!file}
+            >
+              <Download />
+              {t("files.download")}
+            </Button>
+            {editable && (
+              <Button onClick={() => openEditor(editableFile(file))}>
+                <Pencil />
+                {t("editor.edit")}
+              </Button>
+            )}
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

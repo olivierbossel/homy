@@ -9,7 +9,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 /// An app password for `email`; returns the Basic header.
-async fn basic(app: &Router, token: &str, email: &str) -> String {
+pub(crate) async fn basic(app: &Router, token: &str, email: &str) -> String {
     let r = send(
         app,
         "POST",
@@ -23,7 +23,7 @@ async fn basic(app: &Router, token: &str, email: &str) -> String {
     format!("Basic {}", B64.encode(format!("{email}:{secret}")))
 }
 
-async fn dav(
+pub(crate) async fn dav(
     app: &Router,
     auth: &str,
     method: &str,

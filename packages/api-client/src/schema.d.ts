@@ -2124,7 +2124,11 @@ export interface paths {
         };
         /** The original file. */
         get: operations["download_file"];
-        put?: never;
+        /**
+         * Replace the content of a file; what it was becomes an earlier version. 409 (`changed`) when it
+         *     has another content than the one the change started from.
+         */
+        put: operations["document_save"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2181,6 +2185,57 @@ export interface paths {
         put?: never;
         /** Undo an automatic filing: the document leaves its folder and stays where it is from then on. */
         post: operations["unfile_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current content of a file and its earlier versions. */
+        get: operations["document_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions/{version}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The content of an earlier version. */
+        get: operations["document_version_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put an earlier version back; the current content becomes a version. */
+        post: operations["document_version_restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2422,6 +2477,77 @@ export interface paths {
         put?: never;
         /** Make a folder: a Files folder, a Documents folder or an album, by where it is made. */
         post: operations["files_mkdir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/items/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the content of a file; what it was becomes an earlier version. 409 (`changed`) when it
+         *     has another content than the one the change started from.
+         */
+        put: operations["files_item_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/items/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current content of a file and its earlier versions. */
+        get: operations["files_item_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/items/{id}/versions/{version}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The content of an earlier version. */
+        get: operations["files_item_version_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/items/{id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put an earlier version back; the current content becomes a version. */
+        post: operations["files_item_version_restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7296,6 +7422,16 @@ export interface components {
             /** Format: uuid */
             address_book_id: string;
         };
+        /**
+         * @description An upload that replaces the content of a file. `base` is the file it started from; the name and
+         *     type stay those of the file.
+         */
+        ContentForm: {
+            /** Format: uuid */
+            base?: string | null;
+            /** Format: binary */
+            file: string;
+        };
         Conversation: {
             /** Format: date-time */
             created_at: string;
@@ -7537,11 +7673,18 @@ export interface components {
             /** Format: date */
             doc_date?: string | null;
             duplicate_of?: null | components["schemas"]["DuplicateOf"];
+            /**
+             * Format: uuid
+             * @description Its current file: what a change to it names as its base.
+             */
+            file_id: string;
             filename: string;
             /** Format: uuid */
             folder_id?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description In a folder Homy only reads: its file can't be changed, only copied. */
+            imported: boolean;
             kind: string;
             mime: string;
             notes: string;
@@ -8005,6 +8148,30 @@ export interface components {
             /** @description `document`, `invoice` (an invoice also files a document of kind `invoice`) or `photo`. */
             target: string;
             title?: string | null;
+        };
+        /** @description A file's content at some point. */
+        FileVersion: {
+            /** Format: uuid */
+            id: string;
+            /** @description The file as it was before the first change: never cleaned up. */
+            is_original: boolean;
+            /**
+             * Format: date-time
+             * @description When this content was saved.
+             */
+            saved_at: string;
+            /** @description Who saved it. */
+            saved_by?: string | null;
+            /** Format: int64 */
+            size: number;
+        };
+        FileVersions: {
+            /** @description The current content (`id` is the file's). */
+            current: components["schemas"]["FileVersion"];
+            /** @description Earlier ones, newest first. */
+            earlier: components["schemas"]["FileVersion"][];
+            /** @description It is in a folder Homy only reads: its content can't be replaced, only copied. */
+            imported: boolean;
         };
         Filed: {
             /**
@@ -10856,6 +11023,16 @@ export interface components {
              */
             applied: number;
             rule: components["schemas"]["CategoryRule"];
+        };
+        /** @description The file an item has after a save. */
+        Saved: {
+            /**
+             * Format: uuid
+             * @description To name as the base of the next save.
+             */
+            file_id: string;
+            /** Format: int64 */
+            size: number;
         };
         Scan: {
             /** Format: date-time */
@@ -16534,6 +16711,49 @@ export interface operations {
             };
         };
     };
+    document_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ContentForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_translations: {
         parameters: {
             query?: never;
@@ -16650,6 +16870,102 @@ export interface operations {
             };
             /** @description Not filed automatically */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    document_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersions"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    document_version_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    document_version_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17161,6 +17477,145 @@ export interface operations {
                 content?: never;
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_item_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ContentForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_item_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersions"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_item_version_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    files_item_version_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
