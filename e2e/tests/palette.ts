@@ -17,9 +17,14 @@ export async function type(page: Page, text: string) {
   await page.keyboard.type(text);
 }
 
-export async function start(browser: Browser, member: Member, path = "/") {
-  const page = await signedIn(browser, member);
+/** Load a page and wait for the app: before that, nothing hears the keyboard. */
+export async function open(page: Page, path: string) {
   await page.goto(path);
   await expect(page.locator("main").getByRole("heading").first()).toBeVisible();
+}
+
+export async function start(browser: Browser, member: Member, path = "/") {
+  const page = await signedIn(browser, member);
+  await open(page, path);
   return page;
 }

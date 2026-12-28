@@ -1,5 +1,5 @@
 import { api, household, type Member } from "./helpers";
-import { current, field, option, palette, start, type } from "./palette";
+import { current, field, open, option, palette, start, type } from "./palette";
 import { expect, test } from "./test";
 
 /** The command palette: ⌘K (Ctrl+K elsewhere), from any screen, with the keyboard alone. */
@@ -135,7 +135,7 @@ test("what a member uses moves up", async ({ browser }) => {
   await page.keyboard.type(" contact");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "New contact" })).toBeVisible();
-  await page.goto("/");
+  await open(page, "/");
   await type(page, "new");
   await expect(current(page)).toContainText("New contact");
 });
