@@ -1,4 +1,6 @@
 import {
+  addDays,
+  dragRange,
   isAllDay,
   isoDay,
   layoutAllDay,
@@ -8,7 +10,7 @@ import {
   type TimedItem,
 } from "@homy/core";
 import { Plus } from "lucide-react";
-import { type CSSProperties, type MouseEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { colorStyle } from "@/components/color-picker";
 import { SpaceIcon } from "@/components/space-look";
@@ -20,6 +22,11 @@ import { DayNumber, kindIcon, OccurrenceMenu, OccurrenceRow, timeOf, useWhere } 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 /** The hour at the top when the hours open: earlier ones are a scroll away. */
 const MORNING = 7;
+const DAY = 24 * 60;
+/** How far the pointer moves, in pixels, before a press is a drag and not a click. */
+const DRAG_FROM = 5;
+/** This close to the top or bottom of the hours, in pixels, a drag scrolls them. */
+const SCROLL_EDGE = 32;
 
 type ViewProps = {
   days: string[];
@@ -29,11 +36,28 @@ type ViewProps = {
   onDay: (day: string) => void;
 };
 
+/**
+ * Add an event on a day (`YYYY-MM-DD`), at a time when the member pointed at one
+ * (`YYYY-MM-DDTHH:MM`), until another when they dragged to it.
+ */
+type OnAdd = (from: string, to?: string) => void;
+
 const longDay = (day: string, locale: string) =>
   parseDay(day).toLocaleDateString(locale, { dateStyle: "full" });
 
-const clock = (minutes: number) =>
-  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+/** A time of a day, as `YYYY-MM-DDTHH:MM`; its last minute is the next day's midnight. */
+const dayTime = (day: string, minutes: number) => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return minutes >= DAY
+    ? `${addDays(day, 1)}T00:00`
+    : `${day}T${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+};
+
+const timeLabel = (minutes: number, locale: string) =>
+  new Date(2000, 0, 1, 0, minutes).toLocaleTimeString(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 function minutesNow(): number {
   const d = new Date();
@@ -58,8 +82,7 @@ export function TimeGrid({
   onDay,
   onAdd,
 }: ViewProps & {
-  /** Add an event on a day, at a time (`HH:MM`) when the member pointed at one. */
-  onAdd: (day: string, time?: string) => void;
+  onAdd: OnAdd;
 }) {
   const { t, i18n } = useTranslation();
   const now = useMinutes();
@@ -117,7 +140,11 @@ export function TimeGrid({
         )}
       </div>
 
-      <div ref={pane} className="min-h-64 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+      <div
+        ref={pane}
+        data-hours
+        className="min-h-64 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
+      >
         <div ref={hours} className="relative grid h-[calc(var(--hour)*24)]" style={columns}>
           <div
             aria-hidden
@@ -149,6 +176,97 @@ export function TimeGrid({
       </div>
     </div>
   );
+}
+
+/**
+ * Drag over the free time of a day to choose when an event starts and ends. Only with a mouse or a
+ * pen: a finger scrolls the hours. Escape gives up.
+ */
+function useDragTime(onDone: (range: { start: number; end: number }) => void) {
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null);
+  const press = useRef<{ from: number; x: number; y: number; at: number } | null>(null);
+  /** The press became a drag: the click that ends it isn't one. */
+  const dragged = useRef(false);
+  const area = useRef<HTMLButtonElement>(null);
+  const dragging = range !== null;
+
+  const minutesAt = (y: number) => {
+    const box = area.current?.getBoundingClientRect();
+    return box ? ((y - box.top) / box.height) * DAY : 0;
+  };
+  const follow = () => {
+    const p = press.current;
+    if (!p) return;
+    const next = dragRange(p.from, minutesAt(p.at));
+    setRange((r) => (r?.start === next.start && r.end === next.end ? r : next));
+  };
+  const stop = () => {
+    press.current = null;
+    setRange(null);
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what it calls only reads refs
+  useEffect(() => {
+    if (!dragging) return;
+    const pane = area.current?.closest("[data-hours]");
+    let frame = requestAnimationFrame(function scroll() {
+      frame = requestAnimationFrame(scroll);
+      const p = press.current;
+      if (!p || !pane) return;
+      const box = pane.getBoundingClientRect();
+      const above = Math.max(box.top + SCROLL_EDGE - p.at, 0);
+      const below = Math.max(p.at - (box.bottom - SCROLL_EDGE), 0);
+      if (above || below) pane.scrollTop += Math.min(below, 64) / 4 - Math.min(above, 64) / 4;
+      // Also when the wheel scrolls under a still pointer.
+      follow();
+    });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      stop();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [dragging]);
+
+  return {
+    range,
+    minutesAt,
+    /** Whether the click that just came ends a drag. */
+    wasDrag: () => dragged.current,
+    handlers: {
+      ref: area,
+      onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+        dragged.current = false;
+        if (e.button !== 0 || e.pointerType === "touch") return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        press.current = {
+          from: minutesAt(e.clientY),
+          x: e.clientX,
+          y: e.clientY,
+          at: e.clientY,
+        };
+      },
+      onPointerMove: (e: PointerEvent<HTMLButtonElement>) => {
+        const p = press.current;
+        if (!p) return;
+        p.at = e.clientY;
+        if (!dragged.current && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_FROM) return;
+        dragged.current = true;
+        follow();
+      },
+      onPointerUp: (e: PointerEvent<HTMLButtonElement>) => {
+        const p = press.current;
+        stop();
+        if (p && dragged.current) onDone(dragRange(p.from, minutesAt(e.clientY)));
+      },
+      onPointerCancel: stop,
+    },
+  };
 }
 
 /** A day of the week, which opens that day alone. */
@@ -193,43 +311,59 @@ function DayColumn({
   now: number | null;
   tinted: boolean;
   onOpen: (o: Occurrence) => void;
-  onAdd: (day: string, time?: string) => void;
+  onAdd: OnAdd;
 }) {
   const { t, i18n } = useTranslation();
   const [slot, setSlot] = useState(9 * 60);
-  /** The half hour under the pointer. */
-  const slotAt = (e: MouseEvent<HTMLElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const half = Math.floor(((e.clientY - box.top) / box.height) * 48);
-    return Math.min(Math.max(half, 0), 47) * 30;
-  };
+  const drag = useDragTime(({ start, end }) => onAdd(dayTime(day, start), dayTime(day, end)));
+  /** The half hour at a height of the window. */
+  const slotAt = (y: number) => dragRange(drag.minutesAt(y), drag.minutesAt(y)).start;
   return (
     <div className={cn("relative min-w-0", tinted && "bg-accent/40")}>
-      {/* The free time of the day is one button: a click says when, the keyboard starts at 9. */}
+      {/* The free time of the day is one button: a click says when, a drag from when to when,
+          the keyboard starts at 9. */}
       <button
         type="button"
         aria-label={t("calendar.newOn", { day: longDay(day, i18n.language) })}
-        onPointerMove={(e) => setSlot(slotAt(e))}
-        onClick={(e) => onAdd(day, e.detail === 0 ? undefined : clock(slotAt(e)))}
+        {...drag.handlers}
+        onPointerMove={(e) => {
+          setSlot(slotAt(e.clientY));
+          drag.handlers.onPointerMove(e);
+        }}
+        onClick={(e) => {
+          if (e.detail === 0) onAdd(day);
+          else if (!drag.wasDrag()) onAdd(dayTime(day, slotAt(e.clientY)));
+        }}
         className="group focus-inset absolute inset-0"
       >
         <span
           aria-hidden
-          className="absolute inset-x-0.5 hidden h-[calc(var(--hour)/2)] items-center gap-1 rounded-[0.375rem] bg-accent px-1.5 text-[0.75rem] text-muted-foreground tabular-nums pointer-fine:group-hover:flex"
+          className={cn(
+            "absolute inset-x-0.5 hidden h-[calc(var(--hour)/2)] items-center gap-1 rounded-[0.375rem] bg-accent px-1.5 text-[0.75rem] text-muted-foreground tabular-nums",
+            !drag.range && "pointer-fine:group-hover:flex",
+          )}
           style={{ top: `calc(var(--hour) * ${slot / 60})` }}
         >
           <Plus className="size-3.5 shrink-0" />
-          <span className="truncate">
-            {new Date(2000, 0, 1, 0, slot).toLocaleTimeString(i18n.language, {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </span>
+          <span className="truncate">{timeLabel(slot, i18n.language)}</span>
         </span>
       </button>
       {layoutDay(items, day).map((p) => (
         <TimedBlock key={p.item.id} p={p} onOpen={() => onOpen(p.item)} />
       ))}
+      {drag.range && (
+        <span
+          aria-hidden
+          data-testid="drag-time"
+          className="pointer-events-none absolute inset-x-0.5 z-20 overflow-hidden rounded-[0.375rem] bg-primary/85 px-1.5 py-1.5 text-[0.75rem] leading-tight font-medium text-primary-foreground tabular-nums"
+          style={{
+            top: `calc(var(--hour) * ${drag.range.start / 60})`,
+            height: `calc(var(--hour) * ${(drag.range.end - drag.range.start) / 60})`,
+          }}
+        >
+          {timeLabel(drag.range.start, i18n.language)} – {timeLabel(drag.range.end, i18n.language)}
+        </span>
+      )}
       {now != null && (
         <span
           aria-hidden

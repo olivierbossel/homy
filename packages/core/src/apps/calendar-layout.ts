@@ -51,6 +51,23 @@ export function isAllDay(o: Occurrence): boolean {
   );
 }
 
+/** The step a drag over the hours moves by, in minutes. */
+const DRAG_STEP = 15;
+
+/**
+ * The time a drag over a day covers, in minutes from midnight: from the half hour where it began
+ * (what a click there takes) to where the pointer is, before or after it.
+ */
+export function dragRange(from: number, to: number): { start: number; end: number } {
+  const first = Math.floor(from / MIN_EVENT_MINUTES) * MIN_EVENT_MINUTES;
+  const anchor = Math.min(Math.max(first, 0), DAY_MINUTES - MIN_EVENT_MINUTES);
+  const at = Math.min(Math.max(to, 0), DAY_MINUTES);
+  return {
+    start: Math.min(anchor, Math.floor(at / DRAG_STEP) * DRAG_STEP),
+    end: Math.max(anchor + MIN_EVENT_MINUTES, Math.ceil(at / DRAG_STEP) * DRAG_STEP),
+  };
+}
+
 /** A timed item on one day. Overlapping items share the width: `lane` out of `lanes`. */
 export type TimedItem = {
   item: Occurrence;

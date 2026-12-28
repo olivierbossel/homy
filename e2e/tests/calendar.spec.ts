@@ -213,6 +213,92 @@ test("free time adds an event then", async ({ browser }) => {
   ).toBeVisible();
 });
 
+test("a drag over free time chooses the start and the end", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/calendar");
+  const sheet = page.getByRole("dialog");
+  const preview = page.getByTestId("drag-time");
+  const starts = sheet.locator('input[type="time"][aria-label="Starts"]');
+  const ends = sheet.locator('input[type="time"][aria-label="Ends"]');
+  const dates = sheet.locator('input[type="date"]');
+
+  for (const [name, day] of [
+    ["Week", thisWeek(3)],
+    ["Day", thisWeek(4)],
+  ] as const) {
+    if (name === "Week") await view(page, "Week").click();
+    else await page.getByRole("button", { name: `Show ${full(day)}` }).click();
+    const free = page.getByRole("button", { name: `New event on ${full(day)}` });
+    // 14:00 in the middle of the hours, so that nothing scrolls under the pointer.
+    await free.evaluate((el) => {
+      const pane = el.closest("[data-hours]");
+      if (pane) pane.scrollTop = (el.clientHeight / 24) * 14 - pane.clientHeight / 2;
+    });
+    const at = async (hour: number) => {
+      const box = await free.boundingBox();
+      if (!box) throw new Error("the day is not shown");
+      return [box.x + 20, box.y + (box.height / 24) * hour] as const;
+    };
+
+    // Down, from 14:00 to 15:45.
+    await page.mouse.move(...(await at(14.1)));
+    await page.mouse.down();
+    await page.mouse.move(...(await at(15.7)), { steps: 5 });
+    await expect(preview, name).toHaveText(/0?2:00 PM – 0?3:45 PM/);
+    await page.mouse.up();
+    await expect(preview).toHaveCount(0);
+    await expect(dates.first()).toHaveValue(iso(day));
+    await expect(starts).toHaveValue("14:00");
+    await expect(ends).toHaveValue("15:45");
+    if (name === "Week") {
+      await sheet.getByLabel("Title").fill("Haircut");
+      await sheet.getByRole("button", { name: "Add event" }).click();
+      await expect(sheet).toBeHidden();
+      await expect(
+        page.getByTestId("time-grid").getByRole("button", { name: "Haircut" }),
+      ).toBeVisible();
+    } else {
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+    }
+
+    // Up, from 13:30 to 12:15.
+    await page.mouse.move(...(await at(13.6)));
+    await page.mouse.down();
+    await page.mouse.move(...(await at(12.3)), { steps: 5 });
+    await page.mouse.up();
+    await expect(starts).toHaveValue("12:15");
+    await expect(ends).toHaveValue("14:00");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+
+    // Escape gives up: letting go adds nothing.
+    await page.mouse.move(...(await at(12.1)));
+    await page.mouse.down();
+    await page.mouse.move(...(await at(13.2)), { steps: 5 });
+    await expect(preview).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(preview).toHaveCount(0);
+    await page.mouse.up();
+    await expect(sheet).toBeHidden();
+  }
+
+  // Held at the bottom, the hours scroll to the end of the day: midnight is the next day's.
+  const free = page.getByRole("button", { name: `New event on ${full(thisWeek(4))}` });
+  const pane = await page.locator("[data-hours]").boundingBox();
+  const box = await free.boundingBox();
+  if (!pane || !box) throw new Error("the hours are not shown");
+  await page.mouse.move(box.x + 20, pane.y + pane.height - 80);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 20, pane.y + pane.height + 20, { steps: 5 });
+  await expect(preview).toHaveText(/– 12:00 AM/);
+  await page.mouse.up();
+  await expect(ends).toHaveValue("00:00");
+  await expect(dates.first()).toHaveValue(iso(thisWeek(4)));
+  await expect(dates.nth(1)).toHaveValue(iso(thisWeek(5)));
+});
+
 test("the views work with the keyboard alone", async ({ browser }) => {
   const { owner } = await household();
   const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });

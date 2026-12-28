@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Occurrence } from "./calendar";
-import { isAllDay, layoutAllDay, layoutDay, shiftView, viewDays } from "./calendar-layout";
+import {
+  dragRange,
+  isAllDay,
+  layoutAllDay,
+  layoutDay,
+  shiftView,
+  viewDays,
+} from "./calendar-layout";
 
 /** An item between two local times (`YYYY-MM-DDTHH:MM`). */
 function item(id: string, from: string, to: string, more: Partial<Occurrence> = {}): Occurrence {
@@ -20,6 +27,25 @@ const DAY = "2026-12-30";
 const at = (id: string, from: string, to: string) => item(id, `${DAY}T${from}`, `${DAY}T${to}`);
 const lanes = (items: Occurrence[]) =>
   Object.fromEntries(layoutDay(items, DAY).map((p) => [p.item.id, `${p.lane}/${p.lanes}`]));
+
+describe("dragRange", () => {
+  const h = 60;
+  it("goes down from the half hour where it began, by quarters", () => {
+    expect(dragRange(14 * h + 10, 15 * h + 20)).toEqual({ start: 14 * h, end: 15 * h + 30 });
+    expect(dragRange(14 * h + 10, 15 * h + 40)).toEqual({ start: 14 * h, end: 15 * h + 45 });
+  });
+  it("goes up, and keeps the half hour where it began", () => {
+    expect(dragRange(14 * h + 10, 12 * h + 50)).toEqual({ start: 12 * h + 45, end: 14 * h + 30 });
+  });
+  it("is never shorter than half an hour", () => {
+    expect(dragRange(14 * h + 2, 14 * h + 8)).toEqual({ start: 14 * h, end: 14 * h + 30 });
+  });
+  it("stays in the day", () => {
+    expect(dragRange(23 * h, 26 * h)).toEqual({ start: 23 * h, end: 24 * h });
+    expect(dragRange(1 * h, -50)).toEqual({ start: 0, end: 1 * h + 30 });
+    expect(dragRange(24 * h, 24 * h)).toEqual({ start: 23 * h + 30, end: 24 * h });
+  });
+});
 
 describe("viewDays and shiftView", () => {
   it("shows a week from Monday, across months and years", () => {

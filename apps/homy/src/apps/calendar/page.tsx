@@ -334,9 +334,7 @@ export function CalendarPage() {
               items={items}
               onOpen={openItem}
               onDay={showDay}
-              onAdd={(day, time) =>
-                setOpen({ event: { starts_at: time ? `${day}T${time}` : day } })
-              }
+              onAdd={(starts_at, ends_at) => setOpen({ event: { starts_at, ends_at } })}
             />
           )}
         </section>
@@ -464,10 +462,12 @@ function defaultCalendar(
 }
 
 function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
-  // A new event only carries its day in `starts_at`, and its time when the member pointed at one.
+  // A new event only carries its day in `starts_at`, its time when the member pointed at one, and
+  // `ends_at` when they dragged over the hours.
   if (!ev.id) {
     const [day = isoDay(), time = "09:00"] = (ev.starts_at ?? isoDay()).split("T");
-    const end = anHourLater(`${day}T${time}`);
+    const [endDay, endTime] = ev.ends_at?.split("T") ?? [];
+    const end = endDay && endTime ? { date: endDay, time: endTime } : anHourLater(`${day}T${time}`);
     return {
       title: "",
       allDay: false,
