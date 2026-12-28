@@ -19,7 +19,6 @@ import {
   useCalendars,
   useCreateEvent,
   useDefaultSpace,
-  useDeleteEvent,
   useEvent,
   useImportIcs,
   useMe,
@@ -49,14 +48,6 @@ import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -82,6 +73,7 @@ import { useOpenParam } from "@/lib/open-param";
 import { useUserSettings } from "@/lib/user-settings";
 import { deviceStorage } from "@/platform/storage";
 import { CalendarList, CalendarPicker, CalendarSettingsSheet } from "./calendars";
+import { DeleteEventDialog } from "./delete-event";
 import { MonthView } from "./month";
 import { OccurrenceRow, timeOf } from "./occurrence";
 import { RemindersField } from "./reminders";
@@ -318,7 +310,15 @@ export function CalendarPage() {
             </Button>
           </div>
           {view === "month" ? (
-            <MonthView days={days} byDay={byDay} selected={selected} onSelect={setSelected} />
+            <MonthView
+              days={days}
+              byDay={byDay}
+              selected={selected}
+              onSelect={setSelected}
+              onOpen={openItem}
+              onDay={showDay}
+              onAdd={(day) => setOpen({ event: { starts_at: day } })}
+            />
           ) : view === "week" && !wide ? (
             <WeekList
               days={days}
@@ -519,7 +519,6 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   const existing = id ? loaded.data : undefined;
   const create = useCreateEvent();
   const update = useUpdateEvent();
-  const del = useDeleteEvent();
   const skip = useSkipOccurrence();
   const [confirm, setConfirm] = useState(false);
   const defaultSpace = useDefaultSpace();
@@ -855,38 +854,12 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
           </div>
         )}
 
-        <Dialog open={confirm} onOpenChange={setConfirm}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>
-                {t("calendar.deleteConfirm", { title: existing?.title ?? "" })}
-              </DialogTitle>
-              {recurring && <DialogDescription>{t("calendar.deleteSeriesHint")}</DialogDescription>}
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="ghost" className="rounded-full" onClick={() => setConfirm(false)}>
-                {t("calendar.cancel")}
-              </Button>
-              <Button
-                variant="destructive"
-                className="rounded-full"
-                disabled={del.isPending}
-                onClick={() =>
-                  existing &&
-                  del.mutate(existing.id, {
-                    onSuccess: () => {
-                      setConfirm(false);
-                      onClose();
-                    },
-                    onError,
-                  })
-                }
-              >
-                {t("calendar.delete")}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <DeleteEventDialog
+          open={confirm}
+          event={existing && { id: existing.id, title: existing.title, recurring }}
+          onClose={() => setConfirm(false)}
+          onDeleted={onClose}
+        />
       </SheetContent>
     </Sheet>
   );

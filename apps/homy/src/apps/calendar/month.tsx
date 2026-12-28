@@ -1,10 +1,20 @@
 import { isAllDay, isoDay, type Occurrence, parseDay } from "@homy/core";
+import { CalendarDays, Plus } from "lucide-react";
+import { type SyntheticEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ColorSquare, colorStyle } from "@/components/color-picker";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { SpaceIcon } from "@/components/space-look";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { DayNumber, kindIcon, timeOf, useWhere } from "./occurrence";
+import { DayNumber, kindIcon, timeOf, useOccurrenceActions, useWhere } from "./occurrence";
+
+type DayActions = {
+  onOpen: (o: Occurrence) => void;
+  /** Show the day alone. */
+  onDay: (day: string) => void;
+  onAdd: (day: string) => void;
+};
 
 /** Six weeks on one quiet surface: hairlines between the weeks, and the days carry the rest. */
 export function MonthView({
@@ -12,12 +22,13 @@ export function MonthView({
   byDay,
   selected,
   onSelect,
+  ...on
 }: {
   days: string[];
   byDay: Map<string, Occurrence[]>;
   selected: string;
   onSelect: (day: string) => void;
-}) {
+} & DayActions) {
   const { i18n } = useTranslation();
   const today = isoDay();
   return (
@@ -42,6 +53,7 @@ export function MonthView({
               isSelected={d === selected}
               items={byDay.get(d) ?? []}
               onSelect={() => onSelect(d)}
+              {...on}
             />
           </div>
         ))}
@@ -57,6 +69,9 @@ function DayCell({
   isSelected,
   items,
   onSelect,
+  onOpen,
+  onDay,
+  onAdd,
 }: {
   day: string;
   inMonth: boolean;
@@ -64,15 +79,35 @@ function DayCell({
   isSelected: boolean;
   items: Occurrence[];
   onSelect: () => void;
-}) {
+} & DayActions) {
   const { t, i18n } = useTranslation();
   const where = useWhere();
-  return (
+  const menu = useOccurrenceActions();
+  // The day is one button, with one menu: the item's where the pointer is on one, else the day's.
+  const [pointed, setPointed] = useState<Occurrence | null>(null);
+  const label = parseDay(day).toLocaleDateString(i18n.language, { dateStyle: "full" });
+  const point = (e: SyntheticEvent) => {
+    const id = (e.target as Element).closest<HTMLElement>("[data-occurrence]")?.dataset.occurrence;
+    setPointed(items.find((o) => o.id === id) ?? null);
+  };
+  const actions: ItemActions = pointed
+    ? menu.actions(pointed, () => onOpen(pointed))
+    : [
+        { label: t("calendar.new"), icon: Plus, onSelect: () => onAdd(day) },
+        {
+          label: t("calendar.openDay", { day: label }),
+          icon: CalendarDays,
+          onSelect: () => onDay(day),
+        },
+      ];
+  const cell = (
     <button
       type="button"
       data-arrow-item
       onClick={onSelect}
-      aria-label={parseDay(day).toLocaleDateString(i18n.language, { dateStyle: "full" })}
+      onPointerDownCapture={point}
+      onContextMenuCapture={point}
+      aria-label={label}
       aria-pressed={isSelected}
       className={cn(
         "focus-inset flex size-full min-h-16 flex-col items-stretch gap-1 rounded-row p-1 text-left transition-colors hover:bg-accent/60 sm:min-h-29 sm:p-1.5",
@@ -110,6 +145,7 @@ function DayCell({
             <Tooltip key={o.id}>
               <TooltipTrigger asChild>
                 <span
+                  data-occurrence={o.id}
                   style={colorStyle(o.color)}
                   className={cn(
                     "@container flex min-w-0 items-center gap-1.5 rounded-[0.25rem] px-1.5 py-0.5 text-[0.8125rem] leading-snug",
@@ -143,5 +179,11 @@ function DayCell({
         )}
       </span>
     </button>
+  );
+  return (
+    <>
+      <ItemMenu actions={actions}>{cell}</ItemMenu>
+      {menu.dialog}
+    </>
   );
 }

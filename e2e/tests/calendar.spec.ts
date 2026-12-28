@@ -354,3 +354,82 @@ test("on a phone the week is a list of days @mobile", async ({ browser }) => {
     expect(await sideways(page), name).toBe(0);
   }
 });
+
+// ---------------------------------------------------------------- context menus
+
+test("the month has context menus on its events and days", async ({ browser }) => {
+  const { owner } = await household();
+  const day = midMonth();
+  const at = (hour: number, plus = 0) => {
+    const d = new Date(`${day.iso}T00:00`);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus, hour);
+  };
+  await addEvent(owner, "Dentist", at(10), at(11));
+  await addEvent(owner, "Piano", at(17), at(18), { rrule: "FREQ=WEEKLY" });
+  const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/calendar");
+  const cell = dayCell(page, day.label);
+  const menu = page.getByRole("menu");
+  const item = (name: string) => menu.getByRole("menuitem", { name, exact: true });
+  const sheet = page.getByRole("dialog");
+
+  // An event opens from its menu.
+  await cell.getByText("Dentist").click({ button: "right" });
+  await item("Open").click();
+  await expect(sheet.getByLabel("Title")).toHaveValue("Dentist");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+
+  // Delete asks first; an event that doesn't repeat has nothing to skip.
+  await cell.getByText("Dentist").click({ button: "right" });
+  await expect(item("Skip this one")).toHaveCount(0);
+  await item("Delete").click();
+  const confirm = page.getByRole("dialog", { name: "Delete “Dentist”?" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(cell).toContainText("Dentist");
+  await cell.getByText("Dentist").click({ button: "right" });
+  await item("Delete").click();
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(cell).not.toContainText("Dentist");
+
+  // Skipping one occurrence keeps the others.
+  const next = dayCell(page, full(at(0, 7)));
+  await cell.getByText("Piano").click({ button: "right" });
+  await expect(item("Delete all")).toBeVisible();
+  await item("Skip this one").click();
+  await expect(cell).not.toContainText("Piano");
+  await expect(next).toContainText("Piano");
+
+  // The day's own menu, with the keyboard alone.
+  await cell.focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(item("New event")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sheet.locator('input[type="date"]').first()).toHaveValue(day.iso);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+
+  await cell.click({ button: "right", position: { x: 20, y: 20 } });
+  await item(`Show ${day.label}`).click();
+  await expect(view(page, "Day")).toHaveAttribute("aria-selected", "true");
+});
+
+test("an event the member is only invited to can't be deleted from its menu", async ({
+  browser,
+}) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const [ana] = members;
+  await addEvent(owner, "Board meeting", thisWeek(2, 10), thisWeek(2, 12), {
+    guests: [{ email: ana.email }],
+  });
+  const page = await signedIn(browser, ana, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/calendar");
+  await view(page, "Week").click();
+  await page
+    .getByTestId("time-grid")
+    .getByRole("button", { name: /Board meeting/ })
+    .click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Delete/ })).toHaveCount(0);
+});

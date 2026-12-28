@@ -1,11 +1,30 @@
-import { formatMoney, type Occurrence, useCalendars, useIsMarked, useSpaceOf } from "@homy/core";
-import { AlertTriangle, Cake, Expand, MapPin, Receipt, Repeat as RepeatIcon } from "lucide-react";
-import type { ReactElement } from "react";
+import {
+  formatMoney,
+  type Occurrence,
+  useCalendars,
+  useIsMarked,
+  useSkipOccurrence,
+  useSpaceOf,
+} from "@homy/core";
+import {
+  AlertTriangle,
+  Cake,
+  Expand,
+  MapPin,
+  Receipt,
+  Repeat as RepeatIcon,
+  SkipForward,
+  Trash2,
+} from "lucide-react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { ColorSquare } from "@/components/color-picker";
-import { ItemMenu } from "@/components/item-menu";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { SpaceMark, useSpaceCard, useSpaceName } from "@/components/spaces";
+import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { DeleteEventDialog } from "./delete-event";
 
 export function timeOf(iso: string, locale: string): string {
   return new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
@@ -57,7 +76,67 @@ export function useWhere() {
     return { calendar, space, words: [o.title, ...names].join(" · ") };
   };
 }
-/** The context menu of an item, wherever it shows: open it, and who sees it. */
+
+/**
+ * What a member can do to an item from its context menu: open it, skip it when it repeats, see who
+ * sees it, and delete it. Changes are only offered on events of a calendar they can write to.
+ */
+export function useOccurrenceActions(): {
+  actions: (o: Occurrence, onOpen?: () => void) => ItemActions;
+  dialog: ReactNode;
+} {
+  const { t } = useTranslation();
+  const card = useSpaceCard();
+  const calendars = useCalendars().data;
+  const skip = useSkipOccurrence();
+  const [deleting, setDeleting] = useState<Occurrence | null>(null);
+  return {
+    actions: (o, onOpen) => {
+      const calendar = calendars?.find((c) => c.id === o.calendar_id);
+      const mayChange =
+        !!onOpen && o.kind === "event" && !o.invited && !!calendar && !calendar.read_only;
+      return [
+        !!onOpen && { label: t("itemMenu.open"), icon: Expand, onSelect: onOpen },
+        mayChange &&
+          o.recurring && {
+            label: t("calendar.skip"),
+            icon: SkipForward,
+            disabled: skip.isPending,
+            onSelect: () =>
+              skip.mutate(
+                { id: o.ref_id, startsAt: o.starts_at },
+                {
+                  onSuccess: () => toast.success(t("calendar.skipped")),
+                  onError: (e) => toast.error(errorMessage(e, t)),
+                },
+              ),
+          },
+        card.action(o.space_id),
+        mayChange && {
+          label: o.recurring ? t("calendar.deleteSeries") : t("calendar.delete"),
+          icon: Trash2,
+          destructive: true,
+          separated: true,
+          onSelect: () => setDeleting(o),
+        },
+      ];
+    },
+    dialog: (
+      <>
+        {card.dialog}
+        {deleting && (
+          <DeleteEventDialog
+            open
+            event={{ id: deleting.ref_id, title: deleting.title, recurring: deleting.recurring }}
+            onClose={() => setDeleting(null)}
+          />
+        )}
+      </>
+    ),
+  };
+}
+
+/** The context menu of an item, wherever it shows. */
 export function OccurrenceMenu({
   o,
   onOpen,
@@ -67,19 +146,11 @@ export function OccurrenceMenu({
   onOpen?: () => void;
   children: ReactElement;
 }) {
-  const { t } = useTranslation();
-  const card = useSpaceCard();
+  const menu = useOccurrenceActions();
   return (
     <>
-      <ItemMenu
-        actions={[
-          !!onOpen && { label: t("itemMenu.open"), icon: Expand, onSelect: onOpen },
-          card.action(o.space_id),
-        ]}
-      >
-        {children}
-      </ItemMenu>
-      {card.dialog}
+      <ItemMenu actions={menu.actions(o, onOpen)}>{children}</ItemMenu>
+      {menu.dialog}
     </>
   );
 }
