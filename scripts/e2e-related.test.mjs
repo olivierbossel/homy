@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import { GUARDS, related } from "./e2e-related.mjs";
+import { GUARDS, inTests, related } from "./e2e-related.mjs";
 import { inBinary } from "./server-binary.mjs";
 
 const specs = readdirSync(new URL("../e2e/tests", import.meta.url))
@@ -68,4 +68,19 @@ test("a spec runs itself; documents, translations and unit tests run nothing", (
 test("the integration tests are not part of the API's binary", () => {
   assert.equal(inBinary("server/crates/homy-api/tests/it/photos.rs"), false);
   assert.equal(inBinary("server/crates/homy-api/src/main.rs"), true);
+});
+
+test("documents and other tests don't ask for a new run; code and end-to-end tests do", () => {
+  for (const f of [
+    "e2e/README.md",
+    "packages/core/src/files.test.ts",
+    "server/crates/a/tests/it/x.rs",
+  ])
+    assert.equal(inTests(f), false, f);
+  for (const f of [
+    "apps/homy/src/index.css",
+    "e2e/tests/inbox.spec.ts",
+    "server/crates/a/src/x.rs",
+  ])
+    assert.equal(inTests(f), true, f);
 });

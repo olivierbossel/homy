@@ -35,14 +35,13 @@ export function mainCheckout(root = ROOT) {
 /** Whether a file can change the binary: the integration tests can't. */
 export const inBinary = (path) => !/^server\/crates\/[^/]+\/tests\//.test(path);
 
-/** What the binary is made of: the compiler, its flags, and every file of `server/` as it is now. */
-export function serverKey(root = ROOT) {
+/** A key of the files git knows or would add under `paths`, as they are now. */
+export function filesKey(root, paths, keep, ...also) {
   const hash = createHash("sha256");
-  hash.update(execFileSync("rustc", ["-vV"], { cwd: join(root, "server") }));
-  hash.update(process.env.RUSTFLAGS ?? "");
-  const args = ["ls-files", "-coz", "--exclude-standard", "--", "server"];
+  for (const a of also) hash.update(a);
+  const args = ["ls-files", "-coz", "--exclude-standard", "--", ...paths];
   const listed = execFileSync("git", args, { cwd: root, maxBuffer: 1 << 26 }).toString();
-  for (const path of [...new Set(listed.split("\0"))].filter(Boolean).filter(inBinary).sort()) {
+  for (const path of [...new Set(listed.split("\0"))].filter(Boolean).filter(keep).sort()) {
     const file = join(root, path);
     if (!existsSync(file)) continue; // deleted, not committed yet
     hash.update(`${path}\0`).update(createHash("sha256").update(readFileSync(file)).digest());
@@ -50,16 +49,29 @@ export function serverKey(root = ROOT) {
   return hash.digest("hex").slice(0, 20);
 }
 
+/** What the binary is made of: the compiler, its flags, and the files of `server/`. */
+export const serverKey = (root = ROOT) =>
+  filesKey(
+    root,
+    ["server"],
+    inBinary,
+    execFileSync("rustc", ["-vV"], { cwd: join(root, "server") }),
+    process.env.RUSTFLAGS ?? "",
+  );
+
 /** The path of the API built from this checkout, built first when no checkout has built it yet. */
 export function serverBinary(root = ROOT) {
   const target = process.env.CARGO_TARGET_DIR ?? join(root, "server", "target");
   const built = join(target, "debug", NAME);
-  const build = () =>
+  const build = () => {
+    const seed = join(ROOT, "scripts", "server-target.mjs");
+    if (root === ROOT) execFileSync(process.execPath, [seed], { cwd: root, stdio: "inherit" });
     execFileSync(
       "cargo",
       ["build", "-q", "--manifest-path", join(root, "server", "Cargo.toml"), "-p", "homy-api"],
       { cwd: root, stdio: "inherit" },
     );
+  };
   if (process.env.CI) {
     build();
     return built;

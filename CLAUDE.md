@@ -52,7 +52,10 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
 - Keep the build small: debug builds carry line tables only (`server/Cargo.toml`), and the API's
   integration tests are one binary (`tests/it/`). Don't add debug info back or a new test binary.
 - The API's build is shared: `pnpm server` and the e2e tests reuse the binary of any checkout with the
-  same `server/` (`scripts/server-binary.mjs`), so a change of the app alone never compiles Rust.
+  same `server/` (`scripts/server-binary.mjs`), so a change of the app alone never compiles Rust. When
+  `server/` did change, a new worktree starts from the libraries another one compiled
+  (`scripts/server-target.mjs`, run by the `pnpm server*` scripts: use them, or run it before the
+  first `cargo` of a worktree) and only builds Homy's own crates.
 - Each worktree has its own `server/target` (5–25 GB): remove a worktree and its branch once merged.
 - Never delete data that can't be rebuilt: `.env`, `HOMY_DATA_DIR` (uploaded files), the Postgres
   volume, `TODO.md`, uncommitted work. Drop throwaway test databases (`homy_*_check`) when done.
@@ -110,10 +113,10 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
   member/permission cases the feature adds. Before committing, run
   `pnpm e2e:related`: it picks the spec files from what the branch changes, on its own ports and
   database (`--list` shows them and why; `pnpm e2e:related <name>…` runs others, e.g. the one that
-  failed). Add a spec by hand when the change reaches a flow it doesn't list. After a rebase, run it
+  failed). A spec that passed on the very same code isn't run again, in any checkout. Add a spec by hand when the change reaches a flow it doesn't list. After a rebase, run it
   again only if `main` changed the same area. Never wait for the whole suite: after merging,
-  start `pnpm e2e:full --due` in the background (at most one a day, on `main`, in its own checkout,
-  low priority) and go on. When it fails (`--status`), fixing it comes before the next feature. It
+  start `pnpm e2e:full --due` in the background (at most one a day and
+  only when the code changed, on `main`, in its own checkout, low priority) and go on. When it fails (`--status`), fixing it comes before the next feature. It
   also runs at release. For the server, run the tests of the area. Server integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
   `main.rs`) and unit tests are still required.
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in

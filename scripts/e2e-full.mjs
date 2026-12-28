@@ -1,6 +1,8 @@
 // `pnpm e2e:full`: every end-to-end test on `main` as it is now, in a checkout of its own and at low
 // priority, so that work goes on meanwhile. Start it in the background after a merge.
-//   pnpm e2e:full --due     only when `main` changed since the last full run, and that is a day old
+// It runs on this computer, and does nothing when the code is the one of the last full run.
+//   pnpm e2e:full --due     also nothing when the last full run is less than a day old
+//   pnpm e2e:full --force   whatever the last run was
 //   pnpm e2e:full --status  the last run, and what failed
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -14,6 +16,7 @@ import {
 } from "node:fs";
 import { constants, setPriority } from "node:os";
 import { join } from "node:path";
+import { codeKey } from "./e2e-related.mjs";
 import { mainCheckout } from "./server-binary.mjs";
 
 const DAY = 24 * 3600_000;
@@ -50,8 +53,10 @@ const removeCheckout = () => {
 
 async function run() {
   const commit = git("rev-parse", "main");
-  if (process.argv.includes("--due") && last) {
-    if (last.commit === commit) return console.log(`Nothing new on main.\n${describe(last)}`);
+  const force = process.argv.includes("--force");
+  if (!force && last?.commit === commit)
+    return console.log(`Nothing new on main.\n${describe(last)}`);
+  if (!force && last && process.argv.includes("--due")) {
     if (Date.now() - Date.parse(last.at) < DAY)
       return console.log(`Not due yet.\n${describe(last)}`);
   }
@@ -87,15 +92,21 @@ async function run() {
   try {
     removeCheckout(); // left by a run that was killed
     git("worktree", "add", "--detach", checkout, commit);
+    const key = codeKey(checkout);
+    if (!force && last?.key === key) {
+      writeFileSync(LAST, JSON.stringify({ ...last, commit }, null, 1));
+      return console.log(`Only documents changed on main.\n${describe(last)}`);
+    }
     const status =
       (await sh(["install", "--frozen-lockfile", "--prefer-offline"])) ||
-      (await sh(["e2e:related", "--all"]));
+      (await sh(["e2e:related", "--all", ...(force ? ["--force"] : [])]));
     if (stopped) return console.log("Stopped.");
     const failed = [
       ...readFileSync(LOG, "utf8").matchAll(/^ {4}(\[(?:desktop|mobile|admin)\] › .+)$/gm),
     ];
     const result = {
       commit,
+      key,
       at: new Date().toISOString(),
       minutes: Math.round((Date.now() - start) / 60_000),
       passed: status === 0,

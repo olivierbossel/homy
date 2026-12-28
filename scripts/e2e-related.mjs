@@ -3,15 +3,25 @@
 //   pnpm e2e:related --list        what would run, and why
 //   pnpm e2e:related               run it
 //   pnpm e2e:related inbox photos  these spec files instead (part of their name)
+//   pnpm e2e:related --force       also the ones that passed already on this very code
 //   pnpm e2e:related … -- --headed anything after `--` goes to Playwright
 //   pnpm e2e:related --all         every spec file, the same way
 // The whole suite runs in the background (`pnpm e2e:full`) and at release.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { filesKey, inBinary, mainCheckout, serverBinary } from "./server-binary.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "apps/homy/src/";
@@ -169,6 +179,35 @@ function changedFiles() {
   ].sort();
 }
 
+/** Whether a file can change what an end-to-end test sees: documents and other tests can't. */
+export const inTests = (path) =>
+  inBinary(path) && !/\.md$|\.test\.\w+$|^apps\/homy\/src-tauri\//.test(path);
+
+/** The code the end-to-end tests run on: they give the same result until it changes. */
+export const codeKey = (root = ROOT) =>
+  filesKey(
+    root,
+    ["apps/homy", "packages", "server", "e2e", "scripts/fakes", "package.json", "pnpm-lock.yaml"],
+    inTests,
+  );
+
+/** The spec files that passed, by code (the newest 50 versions), for every checkout. */
+function passedStore() {
+  const dir = join(mainCheckout(), "node_modules", ".cache", "homy-e2e");
+  const file = join(dir, "passed.json");
+  const read = () => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {});
+  return {
+    on: (key) => read()[key] ?? [],
+    add(key, specs) {
+      const { [key]: before = [], ...others } = read();
+      const kept = Object.entries(others).slice(-49);
+      mkdirSync(dir, { recursive: true });
+      const all = [...new Set([...before, ...specs])].sort();
+      writeFileSync(file, JSON.stringify(Object.fromEntries([...kept, [key, all]]), null, 1));
+    },
+  };
+}
+
 /** Free ports, all held until every one is found. */
 async function freePorts(n) {
   const servers = await Promise.all(
@@ -208,11 +247,17 @@ async function main() {
     for (const f of r.unknown) console.log(`No test named after ${f}: only the general ones run.`);
   }
   if (picked.size === 0) return console.log("Nothing this branch changes has end-to-end tests.");
+  const store = passedStore();
+  const key = codeKey();
+  if (!own.includes("--force") && extra.length === 0) {
+    const done = store.on(key).filter((s) => picked.delete(s));
+    if (done.length > 0) console.log(`Passed already on this code: ${done.join(", ")}.`);
+    if (picked.size === 0) return;
+  }
   for (const [s, why] of [...picked].sort()) console.log(`  ${s.padEnd(24)} ${why}`);
   console.log(`${picked.size} of ${all.length} spec files.`);
   if (list) return;
 
-  const { serverBinary, mainCheckout } = await import("./server-binary.mjs");
   const { loadEnv, psql } = await import("./dev-server.mjs");
   const envFile = join(mainCheckout(), ".env");
   const saved =
@@ -273,9 +318,14 @@ async function main() {
     const isAdmin = (s) => /admin$/.test(s);
     const normal = [...picked.keys()].filter((s) => !isAdmin(s));
     const admin = [...picked.keys()].filter(isAdmin);
-    if (normal.length > 0) status = await run(normal, ["desktop", "mobile"]);
+    // Kept only when nothing was edited meanwhile, and every test of the files ran.
+    const passed = (code, specs) => {
+      if (code === 0 && extra.length === 0 && codeKey() === key) store.add(key, specs);
+      return code;
+    };
+    if (normal.length > 0) status = passed(await run(normal, ["desktop", "mobile"]), normal);
     // They change the installation, so never next to the others.
-    if (admin.length > 0) status = (await run(admin, ["admin"])) || status;
+    if (admin.length > 0) status = passed(await run(admin, ["admin"]), admin) || status;
   } finally {
     psql(url, `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
     rmSync(data, { recursive: true, force: true });
