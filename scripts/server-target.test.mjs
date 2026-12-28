@@ -106,7 +106,7 @@ test("the closest checkout gives its build", { skip: off }, async (t) => {
   assert.deepEqual(readdirSync(join(fresh, "server/target/debug/build")), ["homy-near"]);
 });
 
-test("libraries that only another checkout built are taken too, never its Homy crates", {
+test("every library comes from the same checkout: those of two do not fit together", {
   skip: off,
 }, async (t) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "homy-target-")));
@@ -119,8 +119,11 @@ test("libraries that only another checkout built are taken too, never its Homy c
   for (const u of ["serde/one", "serde/two", "image/one", "homy-a/far"]) built(far, u);
   assert.equal(await seedTarget(fresh, [far, near]), true);
   const at = (n) => readdirSync(join(fresh, "server/target/debug/build", n)).sort();
-  assert.deepEqual(at("serde"), ["one", "two"]);
-  assert.deepEqual(at("image"), ["one"]);
+  assert.deepEqual(readdirSync(join(fresh, "server/target/debug/build")).sort(), [
+    "homy-a",
+    "serde",
+  ]);
+  assert.deepEqual(at("serde"), ["one"]);
   assert.deepEqual(at("homy-a"), ["near"]);
 });
 

@@ -9,6 +9,9 @@
 //     as it is there, never more;
 //   - any other file is dated now, whatever its date was: what uses it is built again;
 //   - what holds the path of its checkout (`env!("CARGO_MANIFEST_DIR")`) isn't copied.
+// Everything comes from one checkout. Libraries of two don't fit together: each was compiled against
+// its own checkout's copy of what it uses, and cargo, which sees them as up to date, then fails with
+// "can't find crate" until the target is deleted.
 import { execFile, execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -21,7 +24,7 @@ import {
   utimesSync,
 } from "node:fs";
 import { cpus } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -143,21 +146,6 @@ function donors(root, from) {
     .map(({ c }) => c);
 }
 
-/**
- * The libraries of `from` that `to` doesn't have, `[source, folder]`. A library is built once for
- * each set of features (the tests ask for others than the server), each in a folder of its own.
- */
-function missing(from, to) {
-  const out = [];
-  for (const name of readdirSync(from).filter(isLibrary)) {
-    if (!existsSync(join(to, name))) out.push([join(from, name), to]);
-    else if (!/-[0-9a-f]{16}$/.test(name))
-      for (const unit of readdirSync(join(from, name)))
-        if (!existsSync(join(to, name, unit))) out.push([join(from, name, unit), join(to, name)]);
-  }
-  return out;
-}
-
 /** Clones `[source, folder]` pairs, a few at a time. */
 async function clone(pairs) {
   const flags = process.platform === "darwin" ? ["-cRp"] : ["-Rp", "--reflink=auto"];
@@ -177,7 +165,7 @@ export async function seedTarget(root = ROOT, from = checkouts(root)) {
   if (process.env.CI || process.env.CARGO_TARGET_DIR || process.platform === "win32") return false;
   const debug = join(root, "server", "target", "debug");
   if (existsSync(join(debug, "build"))) return false;
-  const [donor, ...others] = donors(root, from);
+  const [donor] = donors(root, from);
   if (!donor) return false;
   const donorDebug = join(donor, "server", "target", "debug");
   const start = Date.now();
@@ -191,15 +179,6 @@ export async function seedTarget(root = ROOT, from = checkouts(root)) {
     dated = alignDates(root, donor);
     // A build that started meanwhile may have changed what was being copied.
     if (building(donorDebug)) return false;
-    for (const other of others) {
-      const theirs = join(other, "server", "target", "debug");
-      const pairs = missing(join(theirs, "build"), part);
-      await clone(pairs);
-      if (building(theirs))
-        // half-written ones may be among them
-        for (const [source, folder] of pairs)
-          rmSync(join(folder, basename(source)), { recursive: true, force: true });
-    }
     mkdirSync(debug, { recursive: true });
     renameSync(part, join(debug, "build"));
   } catch (e) {
