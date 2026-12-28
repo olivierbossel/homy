@@ -369,7 +369,8 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 - Once the checks pass, merge into the main branch without asking. Check that it holds your commits,
   then remove your worktree and its branch.
 - When a task takes time (more than a few minutes, or work left running in the background), report
-  how far it is with `**PROGRESS n%**` on its own line, such as `**PROGRESS 60%**`, and a few words on
+  how far it is with `**PROGRESS n% - task name**` on its own line, one line per task under way, such
+  as `**PROGRESS 60% - Photo blurs**`, and a few words on
   what is done and what is left. Do it when the long work starts, then about every 30 seconds until
   the end: while something runs in the background, wait for it 30 seconds at a time and report in
   between, instead of ending the turn in silence. Estimate `n` over the whole task, tests and merge included, and lower it
