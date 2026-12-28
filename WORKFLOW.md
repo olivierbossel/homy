@@ -368,13 +368,13 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 - When a check is slow, find out why and fix that. Don't skip it.
 - Once the checks pass, merge into the main branch without asking. Check that it holds your commits,
   then remove your worktree and its branch.
-- When a task takes time (more than a few minutes, or work left running in the background), report
-  how far it is with `**PROGRESS n% - task name**` on its own line, one line per task under way, such
-  as `**PROGRESS 60% - Photo blurs**`, and a few words on
-  what is done and what is left. Do it when the long work starts, then about every 30 seconds until
-  the end: while something runs in the background, wait for it 30 seconds at a time and report in
-  between, instead of ending the turn in silence. Estimate `n` over the whole task, tests and merge included, and lower it
-  if work is added. Never write 100%: `**TASK COMPLETED**` says it.
+- When something takes time (more than a few minutes, or left running in the background), report how
+  far it is with `**PROGRESS n% - what is running**` on its own line, one line for each thing under
+  way. After the dash, sum up in a few words the step that takes time, such as
+  `**PROGRESS 60% - Browser tests of the photo pages**`, not the name of the session's whole task;
+  `n` is how far that step is. Do it when the step starts, then about every 30 seconds until its end:
+  wait for it 30 seconds at a time and report in between, instead of ending the turn in silence. Add
+  a few words on what is left after it. Never write 100%: say that the step is done and go on.
 - End the message with the state of the work, each on its own line: `**MERGED SUCCESSFULLY**` after a
   checked merge, or `**WAITING FOR MERGE**` with what blocks it. Then `**TASK COMPLETED**`, in a
   worktree or not, only when everything asked is done, tested, committed and merged as needed: the
