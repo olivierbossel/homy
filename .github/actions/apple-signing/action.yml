@@ -1,0 +1,34 @@
+name: apple-signing
+description: Hands Apple's signing secrets to the Tauri build that follows, when there are any
+inputs:
+  certificate: { description: Developer ID certificate (.p12) in base64, default: "" }
+  certificate-password: { description: Its password, default: "" }
+  api-issuer: { description: App Store Connect issuer, default: "" }
+  api-key: { description: App Store Connect key id, default: "" }
+  api-key-content: { description: The key itself (.p8), default: "" }
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'macOS'
+      shell: bash
+      env:
+        CERTIFICATE: ${{ inputs.certificate }}
+        CERTIFICATE_PASSWORD: ${{ inputs.certificate-password }}
+        ISSUER: ${{ inputs.api-issuer }}
+        KEY: ${{ inputs.api-key }}
+        KEY_CONTENT: ${{ inputs.api-key-content }}
+      # Not set at all without a certificate: Tauri takes an empty one for a broken one.
+      run: |
+        case "$GITHUB_REF" in refs/heads/main | refs/tags/*) ;; *) echo "not signed: only main and releases are"; exit 0 ;; esac
+        if [ -z "$CERTIFICATE" ] || [ -z "$KEY_CONTENT" ]; then
+          echo "::warning::No Apple signing secrets: the macOS apps are not signed (docs/releasing.md)"
+          exit 0
+        fi
+        printf '%s' "$KEY_CONTENT" > "$RUNNER_TEMP/AuthKey_$KEY.p8"
+        {
+          echo "APPLE_CERTIFICATE=$CERTIFICATE"
+          echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"
+          echo "APPLE_API_ISSUER=$ISSUER"
+          echo "APPLE_API_KEY=$KEY"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey_$KEY.p8"
+        } >> "$GITHUB_ENV"

@@ -1,0 +1,110 @@
+name: android-app
+
+# The Homy app for Android: used on a phone and a tablet emulator, against the server of the same run.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: phone and tablet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tauri
+        with:
+          workspace: apps/homy/src-tauri
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          key: android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: the native tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.3.13750724" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+      - run: >-
+          apps/homy/src-tauri/gen/android/gradlew
+          -p apps/homy/src-tauri/plugins/homy-photos/android/jvm-tests test
+      - name: the app for the tests
+        run: |
+          pnpm --filter @homy/app tauri android build --ci --debug --apk --target x86_64 --features e2e
+          cp apps/homy/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk e2e.apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-x86_64-unknown-linux-gnu
+          path: server-binary
+      - run: |
+          (cd server-binary && tar -xzf homy-server-*.tar.gz)
+          echo "HOMY_SERVER_BIN=$(ls "$PWD"/server-binary/homy-server-*/homy-server)" >> "$GITHUB_ENV"
+          # The emulators need the processor's virtual machines.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: a phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          avd-name: phone
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node e2e/apps/homy.mjs android e2e.apk && mv app-android.png app-phone.png
+      - name: a tablet
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_tablet
+          avd-name: tablet
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node e2e/apps/homy.mjs android e2e.apk && mv app-android.png app-tablet.png
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-app-pictures
+          path: app-*.png
+          retention-days: 7
+      - name: the app as it ships
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          pnpm --filter @homy/app tauri android build --ci --apk --aab --target aarch64 armv7 x86_64
+          out=apps/homy/src-tauri/gen/android/app/build/outputs
+          version="$(node scripts/version.mjs)"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/key.jks"
+          else
+            echo "::warning::No Android key: the APK carries a test key made for this run (docs/releasing.md)"
+            KEYSTORE_PASSWORD=homy-test
+            keytool -genkeypair -keystore "$RUNNER_TEMP/key.jks" -storepass "$KEYSTORE_PASSWORD" -alias homy \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Homy test"
+          fi
+          export KEYSTORE_PASSWORD
+          mkdir -p dist
+          "$tools/zipalign" -p 4 "$(ls "$out"/apk/universal/release/*.apk)" aligned.apk
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/key.jks" --ks-pass env:KEYSTORE_PASSWORD \
+            --out "dist/homy-$version-android.apk" aligned.apk
+          "$tools/apksigner" verify "dist/homy-$version-android.apk"
+          cp "$(ls "$out"/bundle/universalRelease/*.aab)" "dist/homy-$version-android.aab"
+          # The Play Store takes only a signed one; the keystore holds one key.
+          alias="$(keytool -list -keystore "$RUNNER_TEMP/key.jks" -storepass:env KEYSTORE_PASSWORD \
+            | grep PrivateKeyEntry | head -1 | cut -d, -f1)"
+          jarsigner -keystore "$RUNNER_TEMP/key.jks" -storepass:env KEYSTORE_PASSWORD \
+            "dist/homy-$version-android.aab" "$alias" > /dev/null
+          jarsigner -verify "dist/homy-$version-android.aab" | grep "jar verified"
+          rm -f dist/*.idsig
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-app
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

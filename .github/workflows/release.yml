@@ -1,8 +1,8 @@
 name: release
 
-# On a v* tag: one self-contained homy-server per platform (built-in Postgres + pgvector and the
-# web app inside), checked by the smoke test, published with SHA256SUMS. Then the release's
-# upgrade fixture is proposed in a pull request.
+# On a v* tag: the server, Homy Server and the apps for every platform, built and tested by the same
+# workflows as every change (apps.yml), published with SHA256SUMS once all of them passed. Then the
+# release's upgrade fixture is proposed in a pull request. See docs/releasing.md.
 
 on:
   push:
@@ -27,12 +27,30 @@ jobs:
       - if: github.ref_type == 'tag'
         run: node scripts/version.mjs --tag "$GITHUB_REF_NAME"
 
-  binary:
+  server:
     needs: version
     uses: ./.github/workflows/server-binary.yml
+  server-app:
+    needs: server
+    uses: ./.github/workflows/server-app.yml
+    secrets: inherit
+  desktop-app:
+    needs: server
+    uses: ./.github/workflows/desktop-app.yml
+    secrets: inherit
+  ios-app:
+    needs: server
+    uses: ./.github/workflows/ios-app.yml
+    with:
+      testflight: ${{ github.ref_type == 'tag' }}
+    secrets: inherit
+  android-app:
+    needs: server
+    uses: ./.github/workflows/android-app.yml
+    secrets: inherit
 
   publish:
-    needs: binary
+    needs: [server, server-app, desktop-app, ios-app, android-app]
     # By hand, everything is built and tested, and nothing is published.
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -40,7 +58,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: server-*
+          pattern: "{server-*,desktop-app-*,android-app}"
           merge-multiple: true
       - run: cd dist && sha256sum * > SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes dist/*

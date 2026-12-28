@@ -12,6 +12,9 @@ on:
       - scripts/**
       - deploy/**
       - pnpm-lock.yaml
+      - e2e/apps/**
+      - .github/actions/**
+      - .github/workflows/*-app.yml
       - .github/workflows/apps.yml
       - .github/workflows/server-binary.yml
   pull_request:
@@ -32,3 +35,25 @@ permissions:
 jobs:
   server:
     uses: ./.github/workflows/server-binary.yml
+  # The apps are tested even when one system's server is missing (GitHub sometimes has no Mac free):
+  # only that system's fail.
+  server-app:
+    needs: server
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/server-app.yml
+    secrets: inherit
+  desktop-app:
+    needs: server
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/desktop-app.yml
+    secrets: inherit
+  ios-app:
+    needs: server
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/ios-app.yml
+    secrets: inherit
+  android-app:
+    needs: server
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/android-app.yml
+    secrets: inherit

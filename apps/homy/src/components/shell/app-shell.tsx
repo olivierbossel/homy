@@ -17,7 +17,7 @@ export function AppShell() {
   const { t } = useTranslation();
   const setOpen = usePalette((s) => s.setOpen);
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[1600px] gap-(--gutter) p-(--gutter) pt-[max(var(--gutter),env(safe-area-inset-top))] pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))]">
+    <div className="mx-auto flex min-h-dvh max-w-[1600px] gap-(--gutter) p-(--gutter) pt-(--edge-top) pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))]">
       <SkipLink />
       <NavPanel />
       <div className="min-w-0 flex-1">

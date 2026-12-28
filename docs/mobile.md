@@ -31,6 +31,10 @@ QR code of **Installation → Remote access**, by a link, or by its address (pla
 - The steps are in `packages/core/src/setup.ts` and `hooks/setup.ts`, and `apps/homy/src/routes/connect.tsx`.
 - The native side is `apps/homy/src-tauri/plugins/homy-discovery`: servers of the network
   (`NWBrowser` on iOS, `NsdManager` on Android, `mdns-sd` on desktops) and why one doesn't answer.
+- Android 17 keeps an app off the home network, its page included, until the member allows "nearby
+  devices" (`ACCESS_LOCAL_NETWORK`). The app asks when it looks for servers, when it checks a home
+  address, and when it opens with a server at home already saved. Without it, home addresses never
+  answer; public addresses and the tunnel work.
 - Links are `homy://connect?server=…&code=…&invite=…`. They never hold a session, and the app
   contacts nothing before the member confirms. To open one:
   `xcrun simctl openurl booted '<link>'` or `adb shell am start -d '<link>'`.
@@ -71,10 +75,17 @@ pnpm test:android-plugin:jvm # the same JUnit tests of Plan.kt on a plain JVM, n
 pnpm e2e -- phone-backup     # the Phone backup screen with the fake phone
 ```
 
-CI runs the iOS tests in their own `ios-plugin` workflow, and the Android tests of `Plan.kt` (on a
-plain JVM, `jvm-tests/`) in `android-plugin`, each only when that platform's plugin code changes.
-They don't block `ci`: macOS runners are often unavailable. Run either by hand from the Actions tab
-(workflow_dispatch) when needed.
+CI (`apps.yml`) runs both, then builds the app and uses it on an iPhone and an iPad simulator, and on
+an Android phone and tablet emulator: it opens, gets its server's address, signs in, shows Today, and is
+still signed in when it opens again. To do the same here, against a `homy-server` you built:
+
+```sh
+pnpm ios:build --debug --target aarch64-sim --features e2e
+HOMY_SERVER_BIN=<homy-server> node e2e/apps/homy.mjs ios \
+  apps/homy/src-tauri/gen/apple/build/arm64-sim/Homy.app <simulator id>
+```
+
+The `e2e` feature gives the tests a way into the page (`src-tauri/src/driver.rs`). Nothing that ships has it.
 
 ### Checklist on real devices
 

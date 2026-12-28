@@ -262,7 +262,9 @@
 /* The slim bar of a long page (components/page-bar.tsx) covers the top of the window: what gets
    focus scrolls clear of it, and sticky side panels stop under it. */
 :root {
-  --page-top: var(--gutter);
+  --edge-top: max(var(--gutter), env(safe-area-inset-top));
+  --edge-bottom: max(var(--gutter), env(safe-area-inset-bottom));
+  --page-top: var(--edge-top);
 }
 :root[data-page-bar] {
   --page-top: calc(max(0.5rem, env(safe-area-inset-top)) + 4.5rem);
@@ -274,7 +276,7 @@
     position: sticky;
     top: var(--page-top);
     align-self: start;
-    max-height: calc(100dvh - var(--page-top) - var(--gutter));
+    max-height: calc(100dvh - var(--page-top) - var(--edge-bottom));
     overflow-y: auto;
   }
 }

@@ -323,7 +323,14 @@ impl Server {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    use std::sync::mpsc;
+    use std::sync::{MutexGuard, PoisonError, mpsc};
+
+    /// One test at a time writes a program and starts it: Linux refuses to start a file that is still
+    /// open for writing, and a process that another test starts meanwhile holds it open for a moment.
+    fn alone() -> MutexGuard<'static, ()> {
+        static ONE: Mutex<()> = Mutex::new(());
+        ONE.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 
     /// A stand-in for homy-server: a shell script that speaks its lines.
     fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
@@ -359,6 +366,7 @@ echo a log >&2"#;
 
     #[test]
     fn it_starts_obeys_and_stops() {
+        let _alone = alone();
         let script = format!(
             r#"{READY}
 while read line; do case "$line" in
@@ -387,6 +395,7 @@ esac; done"#
 
     #[test]
     fn it_says_why_it_could_not_start() {
+        let _alone = alone();
         let (bin, config) = stand_in(
             "port",
             r#"echo '{"event":"failed","reason":"port","message":"taken"}'; exit 4"#,
@@ -400,6 +409,7 @@ esac; done"#
 
     #[test]
     fn a_crash_and_a_missing_program_are_failures() {
+        let _alone = alone();
         let (bin, config) = stand_in("crash", &format!("{READY}\nexit 9"));
         let (s, rx) = server();
         s.start(&bin, &config);

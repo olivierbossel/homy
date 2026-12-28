@@ -1,0 +1,38 @@
+name: tauri
+description: What it takes to build a Tauri app of this repository
+inputs:
+  workspace:
+    description: The app's Rust folder
+    required: true
+  targets:
+    description: More Rust targets, separated by commas
+    default: ""
+  key:
+    description: Sets this build's cache apart
+    default: app
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.targets }}
+        components: clippy, rustfmt
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ${{ inputs.workspace }}
+        key: ${{ inputs.key }}
+        save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci/') }}
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: pnpm
+    - if: runner.os == 'Linux'
+      shell: bash
+      # The web view, the tray, and a screen for the tests.
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+          librsvg2-dev libxdo-dev patchelf file xdg-utils xvfb dbus-x11
+    - shell: bash
+      run: pnpm install --frozen-lockfile

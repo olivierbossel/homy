@@ -1,0 +1,66 @@
+name: server-app
+
+# Homy Server, the app: made around the `homy-server` that this run built, then installed and used.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "deb,appimage" }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, bundles: "deb,appimage" }
+          - { os: macos-15, target: aarch64-apple-darwin, bundles: "app,dmg" }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc, bundles: nsis }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tauri
+        with:
+          workspace: apps/server/src-tauri
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-${{ matrix.target }}
+          path: server-binary
+      - name: the server of this run
+        run: |
+          cd server-binary
+          case "$RUNNER_OS" in
+            Windows) 7z x -bso0 homy-server-*.zip ;;
+            *) tar -xzf homy-server-*.tar.gz ;;
+          esac
+          cd ..
+          node scripts/server-app-binary.mjs server-binary/homy-server-*/homy-server* --target ${{ matrix.target }}
+      - uses: ./.github/actions/apple-signing
+        with:
+          certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          api-issuer: ${{ secrets.APPLE_API_ISSUER }}
+          api-key: ${{ secrets.APPLE_API_KEY }}
+          api-key-content: ${{ secrets.APPLE_API_KEY_CONTENT }}
+      - run: pnpm --filter @homy/server-app tauri build --ci --bundles ${{ matrix.bundles }}
+      - run: cargo test --release --manifest-path apps/server/src-tauri/Cargo.toml
+      - if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          cargo fmt --manifest-path apps/server/src-tauri/Cargo.toml --check
+          cargo clippy --release --manifest-path apps/server/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: installed and used
+        run: node e2e/apps/server-app.mjs apps/server/src-tauri/target/release/bundle
+      - name: collect
+        run: node scripts/collect-bundles.mjs apps/server/src-tauri/target/release/bundle homy-server-app ${{ matrix.target }} dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-app-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

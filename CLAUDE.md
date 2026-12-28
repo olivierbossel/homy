@@ -42,6 +42,8 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
   the data. `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
 - `pnpm server-app dev` runs Homy Server; first put a server beside it with
   `node scripts/server-app-binary.mjs <path to homy-server>`, or name one in `HOMY_SERVER_BIN`.
+- CI: `ci.yml` checks the code; `apps.yml` builds every target and tests it as installed (`e2e/apps/`).
+  A branch named `ci/…` runs `apps.yml` before it is merged. Releases: `docs/releasing.md`.
 - `pnpm server:lint`, `pnpm server:related` (the server tests of what the branch changes), `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Disk hygiene

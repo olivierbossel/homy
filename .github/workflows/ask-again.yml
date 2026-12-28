@@ -1,0 +1,41 @@
+name: ask-again
+
+# GitHub drops a job that found no free machine within 15 minutes, which is common for Macs. This asks
+# again for those jobs only: a job that ran and failed is never repeated.
+on:
+  workflow_run:
+    workflows: [apps, release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  again:
+    # About three hours of asking.
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 12
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - run: |
+          # A newer run took this one's place.
+          latest="$(gh run list --workflow "$WORKFLOW" --branch "$BRANCH" --limit 1 --json databaseId -q '.[0].databaseId')"
+          [ "$latest" = "$RUN" ] || { echo "run $latest is newer"; exit 0; }
+          jobs="$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" -q '.jobs[]
+            | [.conclusion, (.runner_name // ""), ([.steps[]? | select(.conclusion == "failure") | .name] | join(";"))] | @tsv')"
+          # A Mac app fails to download its server when that job is the one without a machine.
+          failed="$(grep '^failure' <<< "$jobs" | grep -v 'actions/download-artifact' || true)"
+          if [ -n "$failed" ]; then
+            echo "a job failed: it stays failed"
+            exit 0
+          fi
+          grep -q $'^cancelled\t\t' <<< "$jobs" || { echo "every job had a machine"; exit 0; }
+          gh run rerun "$RUN" --failed

@@ -1,3 +1,5 @@
+#[cfg(feature = "e2e")]
+mod driver;
 mod remote;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -25,6 +27,11 @@ pub fn run() {
         .plugin(tauri_plugin_homy_calendar::init())
         // Reach Homy from anywhere through its tunnel.
         .manage(remote::Tunnel::default())
+        .setup(|_app| {
+            #[cfg(feature = "e2e")]
+            driver::start(_app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             remote::remote_open,
             remote::remote_close

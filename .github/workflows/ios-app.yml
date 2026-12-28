@@ -1,0 +1,92 @@
+name: ios-app
+
+# The Homy app for iPhone and iPad: used on a simulator of each, against the server of the same run.
+# With Apple's secrets, a signed build goes to TestFlight (docs/releasing.md).
+on:
+  workflow_call:
+    inputs:
+      testflight:
+        description: Send a signed build to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: iPhone and iPad
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tauri
+        with:
+          workspace: apps/homy/src-tauri
+          targets: aarch64-apple-ios-sim
+          key: ios
+      - run: swift test --package-path apps/homy/src-tauri/plugins/homy-photos/ios/Core
+      - run: pnpm --filter @homy/app tauri ios build --ci --debug --target aarch64-sim --features e2e
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-aarch64-apple-darwin
+          path: server-binary
+      - name: set up, signed in, opened again
+        run: |
+          (cd server-binary && tar -xzf homy-server-*.tar.gz)
+          HOMY_SERVER_BIN="$(ls "$PWD"/server-binary/homy-server-*/homy-server)"
+          export HOMY_SERVER_BIN
+          app=apps/homy/src-tauri/gen/apple/build/arm64-sim/Homy.app
+          # The newest system of the runner, one of each kind.
+          for kind in iPhone iPad; do
+            id="$(xcrun simctl list devices available -j | jq -r --arg kind "$kind" \
+              '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>\\d+)-(?<b>\\d+)") // {a: "0", b: "0"} | [(.a | tonumber), (.b | tonumber)]) | reverse[].value[] | select(.name | startswith($kind))][0].udid')"
+            echo "$kind: $id"
+            node e2e/apps/homy.mjs ios "$app" "$id"
+            mv app-ios.png "app-$kind.png"
+            xcrun simctl shutdown "$id"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-app-pictures
+          path: app-*.png
+          retention-days: 7
+
+  testflight:
+    needs: test
+    if: inputs.testflight
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+    steps:
+      - id: signing
+        run: |
+          if [ -n "$APPLE_API_KEY_CONTENT" ] && [ -n "$IOS_CERTIFICATE" ] && [ -n "$IOS_MOBILE_PROVISION" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No Apple signing secrets: nothing goes to TestFlight (docs/releasing.md)"
+          fi
+      - if: steps.signing.outputs.ready
+        uses: actions/checkout@v4
+      - if: steps.signing.outputs.ready
+        uses: ./.github/actions/tauri
+        with:
+          workspace: apps/homy/src-tauri
+          targets: aarch64-apple-ios
+          key: ios-release
+      - if: steps.signing.outputs.ready
+        run: |
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+          printf '%s' "$APPLE_API_KEY_CONTENT" > "$APPLE_API_KEY_PATH"
+          pnpm --filter @homy/app tauri ios build --ci --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER"
+          mkdir -p ~/.appstoreconnect/private_keys && cp "$APPLE_API_KEY_PATH" ~/.appstoreconnect/private_keys/
+          xcrun altool --upload-app --type ios --file apps/homy/src-tauri/gen/apple/build/arm64/*.ipa \
+            --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"

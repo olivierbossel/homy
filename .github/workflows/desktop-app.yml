@@ -1,0 +1,94 @@
+name: desktop-app
+
+# The Homy app for computers: installed, then used against the server of the same run.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              os: ubuntu-22.04,
+              name: x86_64-unknown-linux-gnu,
+              server: x86_64-unknown-linux-gnu,
+              bundles: "deb,appimage",
+            }
+          - {
+              os: ubuntu-22.04-arm,
+              name: aarch64-unknown-linux-gnu,
+              server: aarch64-unknown-linux-gnu,
+              bundles: "deb,appimage",
+            }
+          # Apple silicon and Intel in one app.
+          - {
+              os: macos-15,
+              name: universal-apple-darwin,
+              server: aarch64-apple-darwin,
+              bundles: "app,dmg",
+              target: universal-apple-darwin,
+              rust: x86_64-apple-darwin,
+            }
+          - {
+              os: windows-2022,
+              name: x86_64-pc-windows-msvc,
+              server: x86_64-pc-windows-msvc,
+              bundles: nsis,
+            }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET_DIR: apps/homy/src-tauri/target${{ matrix.target && format('/{0}', matrix.target) || '' }}/release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tauri
+        with:
+          workspace: apps/homy/src-tauri
+          targets: ${{ matrix.rust }}
+      - uses: ./.github/actions/apple-signing
+        with:
+          certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          api-issuer: ${{ secrets.APPLE_API_ISSUER }}
+          api-key: ${{ secrets.APPLE_API_KEY }}
+          api-key-content: ${{ secrets.APPLE_API_KEY_CONTENT }}
+      - name: the app as it ships
+        run: pnpm --filter @homy/app tauri build --ci --bundles ${{ matrix.bundles }} ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+      - name: collect
+        run: node scripts/collect-bundles.mjs "$TARGET_DIR/bundle" homy ${{ matrix.name }} dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-app-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: installed and opened
+        run: node e2e/apps/opens.mjs "$TARGET_DIR/bundle" homy
+      # The same code with the tests' way into the page, which the shipped app doesn't have.
+      - name: the app for the tests
+        run: pnpm --filter @homy/app tauri build --ci --debug --no-bundle --features e2e
+      - run: cargo test --manifest-path apps/homy/src-tauri/Cargo.toml -p homy -p tauri-plugin-homy-discovery
+      - if: matrix.name == 'x86_64-unknown-linux-gnu'
+        run: |
+          cargo fmt --manifest-path apps/homy/src-tauri/Cargo.toml --check
+          cargo clippy --manifest-path apps/homy/src-tauri/Cargo.toml --all-targets --features e2e -- -D warnings
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-${{ matrix.server }}
+          path: server-binary
+      - name: set up, signed in, opened again
+        run: |
+          (cd server-binary && case "$RUNNER_OS" in Windows) 7z x -bso0 *.zip ;; *) tar -xzf homy-server-*.tar.gz ;; esac)
+          HOMY_SERVER_BIN="$(ls "$PWD"/server-binary/homy-server-*/homy-server*)"
+          if [ "$RUNNER_OS" = Windows ]; then HOMY_SERVER_BIN="$(cygpath -w "$HOMY_SERVER_BIN")"; fi
+          export HOMY_SERVER_BIN
+          ${{ runner.os == 'Linux' && 'dbus-run-session xvfb-run -a' || '' }} node e2e/apps/homy.mjs desktop apps/homy/src-tauri/target/debug/homy${{ runner.os == 'Windows' && '.exe' || '' }}
