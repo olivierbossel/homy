@@ -60,6 +60,7 @@
   --color-event-ink: var(--event-ink);
   --color-panel: var(--panel);
   --color-panel-strong: var(--panel-strong);
+  --radius-row: var(--row-radius);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -72,6 +73,10 @@
 /* Homy tokens: a calm cool ground, solid cards that carry the contrast, one warm accent. */
 :root {
   --radius: 0.625rem;
+  /* A panel's corners, and those of the rows inside it: the panel's less the 8px around them, so
+     that both curves share a center (DESIGN.md → Shapes). */
+  --panel-radius: 1rem;
+  --row-radius: calc(var(--panel-radius) - 0.5rem);
   /* Sizes (DESIGN.md → Layout). Controls: 44px for the main ones, a step smaller for the ones in
      bars, rows and menus; on a touch screen those grow to a finger's size (below). */
   --control: 2.75rem;
@@ -345,7 +350,7 @@
     background: var(--floating);
     border: 1px solid var(--floating-edge);
     box-shadow: var(--floating-shadow);
-    border-radius: 1rem;
+    border-radius: var(--panel-radius);
     backdrop-filter: blur(24px) saturate(1.4);
     -webkit-backdrop-filter: blur(24px) saturate(1.4);
   }

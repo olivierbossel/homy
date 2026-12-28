@@ -150,7 +150,7 @@ export function GuestsField({
                 },
               ]}
             >
-              <li className="flex min-h-11 items-center gap-3 rounded-xl px-3 hover:bg-muted/60">
+              <li className="flex min-h-11 items-center gap-3 rounded-row px-3 hover:bg-muted/60">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{g.name || g.email}</span>
                   {g.name && (
@@ -503,7 +503,7 @@ export function InvitationsPanel({ onOpen }: { onOpen: (ev: CalendarEvent) => vo
           const day = new Date(ev.starts_at);
           return (
             <ItemMenu key={ev.id} actions={actions}>
-              <li className="flex items-center gap-2 rounded-xl px-3 py-2 hover:bg-muted/60">
+              <li className="flex items-center gap-2 rounded-row px-3 py-2 hover:bg-muted/60">
                 <button
                   type="button"
                   className="min-w-0 flex-1 text-left"

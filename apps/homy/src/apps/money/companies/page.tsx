@@ -83,8 +83,8 @@ export function CompaniesPage() {
       <section className="panel p-2 sm:p-3">
         {list.isPending ? (
           <div className="grid gap-2 p-2">
-            <Skeleton className="h-12 rounded-xl" />
-            <Skeleton className="h-12 rounded-xl" />
+            <Skeleton className="h-12 rounded-row" />
+            <Skeleton className="h-12 rounded-row" />
           </div>
         ) : items.length === 0 ? (
           <div className="grid justify-items-center gap-2 px-6 py-12 text-center">
@@ -111,7 +111,7 @@ export function CompaniesPage() {
               return (
                 <li key={m.id} data-testid="company">
                   <ItemMenu actions={actions}>
-                    <div className="flex items-center gap-1 rounded-2xl pr-2 transition hover:bg-accent/60">
+                    <div className="flex items-center gap-1 rounded-row pr-2 transition hover:bg-accent/60">
                       <button
                         type="button"
                         onClick={() => setOpen(m.id)}

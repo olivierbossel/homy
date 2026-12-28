@@ -72,7 +72,7 @@ export function AppList({
             <li key={m.id}>
               <label
                 htmlFor={label}
-                className="flex items-center gap-4 rounded-2xl px-2 py-3 transition-colors has-[button:not(:disabled)]:cursor-pointer has-[button:not(:disabled)]:hover:bg-accent/50"
+                className="flex items-center gap-4 rounded-row px-2 py-3 transition-colors has-[button:not(:disabled)]:cursor-pointer has-[button:not(:disabled)]:hover:bg-accent/50"
               >
                 <span
                   className="tile size-10 shrink-0 transition-opacity data-[off]:opacity-45"

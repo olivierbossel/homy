@@ -16,7 +16,7 @@ export function CalendarToday() {
   return (
     <Link
       to="/calendar"
-      className="-mx-3 grid grid-cols-[minmax(0,1fr)] gap-0.5 rounded-2xl transition hover:bg-accent/50"
+      className="-mx-3 grid grid-cols-[minmax(0,1fr)] gap-0.5 rounded-row transition hover:bg-accent/50"
     >
       {items.slice(0, 5).map((o) => (
         <div key={o.id} className="@container">

@@ -346,7 +346,7 @@ export function ContactsPage() {
             {list.isLoading ? (
               <div className="grid gap-2 p-2">
                 {[0, 1, 2].map((i) => (
-                  <Skeleton key={i} className="h-14 rounded-2xl" />
+                  <Skeleton key={i} className="h-14 rounded-row" />
                 ))}
               </div>
             ) : items.length === 0 ? (
@@ -371,7 +371,7 @@ export function ContactsPage() {
                     <ul className="grid">
                       {cs.map((c) => (
                         <ItemMenu key={c.id} actions={contactActions(c)}>
-                          <li className="group flex items-center gap-1 rounded-2xl pr-1 transition hover:bg-accent">
+                          <li className="group flex items-center gap-1 rounded-row pr-1 transition hover:bg-accent">
                             <ContactRow
                               c={c}
                               book={manyBooks ? bookOf(c) : undefined}
@@ -457,7 +457,7 @@ function ContactRow({
     <button
       type="button"
       onClick={onOpen}
-      className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2.5 text-left"
+      className="flex min-w-0 flex-1 items-center gap-3 rounded-row px-3 py-2.5 text-left"
     >
       <Avatar c={c} />
       <span className="grid min-w-0 flex-1">

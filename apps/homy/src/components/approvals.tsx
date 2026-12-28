@@ -47,7 +47,7 @@ function ApprovalRow({ a }: { a: Approval }) {
       },
     );
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-2xl px-2 py-2.5">
+    <li className="flex flex-wrap items-center gap-3 rounded-row px-2 py-2.5">
       <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary">
         {thumb ? (
           <img src={thumb} alt="" className="size-full object-cover" />

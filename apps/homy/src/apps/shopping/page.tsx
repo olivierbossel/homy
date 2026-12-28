@@ -467,7 +467,7 @@ function ItemRow({ item, onEdit }: { item: ShoppingItem; onEdit: () => void }) {
   ];
   return (
     <ItemMenu actions={actions}>
-      <div className="flex items-center gap-1 rounded-2xl pr-2 transition hover:bg-accent/60">
+      <div className="flex items-center gap-1 rounded-row pr-2 transition hover:bg-accent/60">
         <button
           type="button"
           aria-pressed={item.checked}

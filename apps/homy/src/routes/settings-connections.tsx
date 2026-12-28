@@ -1069,7 +1069,7 @@ function BookPicker({ connection: c, onDone }: { connection: Connection; onDone:
           {(remote.data ?? []).map((b) => (
             <li
               key={b.remote_id}
-              className="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-accent"
+              className="flex items-center gap-3 rounded-row px-3 py-2 hover:bg-accent"
               data-testid="remote-book"
             >
               <BookUser className="size-4 shrink-0 text-muted-foreground" aria-hidden />

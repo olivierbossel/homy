@@ -119,7 +119,7 @@ export function IssuesPanel({ scope }: { scope: LogScope }) {
                 <li className="flex items-start gap-2 py-2">
                   <button
                     type="button"
-                    className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1 rounded-xl px-3 py-2 text-left hover:bg-accent/50"
+                    className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1 rounded-row px-3 py-2 text-left hover:bg-accent/50"
                     onClick={() => setOpen(i.id)}
                   >
                     <span className="flex flex-wrap items-center gap-2">
@@ -312,7 +312,7 @@ function Entries({
           <li key={e.id} className="py-1">
             <button
               type="button"
-              className="w-full rounded-xl px-3 py-2 hover:bg-accent/50"
+              className="w-full rounded-row px-3 py-2 hover:bg-accent/50"
               disabled={!e.trace_id}
               onClick={() => onOpen(e.trace_id ?? null)}
             >

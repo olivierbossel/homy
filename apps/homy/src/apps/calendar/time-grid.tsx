@@ -168,7 +168,7 @@ function DayHeading({
       onClick={() => onDay(day)}
       aria-label={t("calendar.openDay", { day: longDay(day, i18n.language) })}
       className={cn(
-        "focus-inset grid min-w-(--control-sm) justify-items-center gap-0.5 rounded-xl p-1.5 transition-colors hover:bg-accent/60",
+        "focus-inset grid min-w-(--control-sm) justify-items-center gap-0.5 rounded-row p-1.5 transition-colors hover:bg-accent/60",
         className,
       )}
     >

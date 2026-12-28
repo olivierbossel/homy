@@ -1127,7 +1127,7 @@ function Balances({ account }: { account: Account }) {
       {balances.length > 0 && (
         <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]" aria-label={t("accounts.balances")}>
           {balances.slice(0, 12).map((b) => (
-            <li key={b.id} className="flex items-center gap-3 rounded-2xl px-2 py-2">
+            <li key={b.id} className="flex items-center gap-3 rounded-row px-2 py-2">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm">{formatDate(b.as_of, i18n.language)}</span>
                 <span className="block text-xs text-muted-foreground">

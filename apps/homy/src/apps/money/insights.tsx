@@ -112,7 +112,7 @@ export function AlertsList({ limit, space = "all" }: { limit?: number; space?: S
               <button
                 type="button"
                 onClick={open}
-                className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl px-2 py-2.5 text-left transition-colors hover:bg-accent/60"
+                className="flex min-w-0 flex-1 items-start gap-3 rounded-row px-2 py-2.5 text-left transition-colors hover:bg-accent/60"
               >
                 <CircleAlert
                   className={cn(

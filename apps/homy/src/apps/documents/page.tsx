@@ -634,7 +634,7 @@ function FolderTree({
       <ul>{(children.get(null) ?? []).map((f) => node(f, 0))}</ul>
       <Button
         variant="ghost"
-        className="mt-1 h-(--control-sm) justify-start rounded-xl px-3 text-muted-foreground"
+        className="mt-1 h-(--control-sm) justify-start rounded-(--row-radius) px-3 text-muted-foreground"
         onClick={() => onNew(current)}
       >
         <FolderPlus />
@@ -673,7 +673,7 @@ function TreeRow({
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; moving stays reachable from the document's menu
     <div
       className={cn(
-        "flex items-center gap-1 rounded-xl pr-1 transition-colors",
+        "flex items-center gap-1 rounded-row pr-1 transition-colors",
         active ? "bg-primary text-primary-foreground" : "hover:bg-accent",
         over && "ring-2 ring-primary",
       )}
@@ -1025,7 +1025,7 @@ function TagManager({
               ) : (
                 <li
                   key={tc.tag}
-                  className="group flex items-center gap-2 rounded-2xl px-3 py-1.5 hover:bg-accent/50"
+                  className="group flex items-center gap-2 rounded-row px-3 py-1.5 hover:bg-accent/50"
                 >
                   <span className="min-w-0 flex-1 truncate">#{tc.tag}</span>
                   <span className="text-sm text-muted-foreground tabular-nums">

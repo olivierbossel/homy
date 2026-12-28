@@ -296,7 +296,7 @@ export function ToggleRow({
   return (
     <label
       htmlFor={id}
-      className="-mx-2 flex cursor-pointer items-center gap-4 rounded-2xl px-2 py-2.5 transition-colors hover:bg-accent/50"
+      className="-mx-2 flex cursor-pointer items-center gap-4 rounded-row px-2 py-2.5 transition-colors hover:bg-accent/50"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{label}</span>

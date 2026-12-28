@@ -168,7 +168,7 @@ function BookRow({
       <ItemMenu actions={actions}>
         <div
           className={cn(
-            "group flex items-center gap-1 rounded-2xl pr-1 transition hover:bg-accent",
+            "group flex items-center gap-1 rounded-row pr-1 transition hover:bg-accent",
             only === b.id && "bg-accent",
           )}
           data-testid="book-row"
@@ -178,7 +178,7 @@ function BookRow({
             onClick={toggle}
             aria-pressed={!b.hidden}
             aria-label={`${b.name}: ${b.hidden ? t("contacts.books.hidden") : t("contacts.books.shown")}`}
-            className="flex min-h-(--control-sm) min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
+            className="flex min-h-(--control-sm) min-w-0 flex-1 items-center gap-3 rounded-row px-3 py-2 text-left"
           >
             <span
               style={colorStyle(b.color)}

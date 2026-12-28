@@ -488,7 +488,7 @@ function WaitingGroup({
         type="button"
         aria-expanded={open}
         aria-label={t("jobs.showJobs", { name })}
-        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 text-left text-sm transition-colors hover:bg-accent"
+        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-row px-2 text-left text-sm transition-colors hover:bg-accent"
         onClick={() => setOpen(!open)}
       >
         <ChevronRight

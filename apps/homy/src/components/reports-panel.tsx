@@ -109,7 +109,7 @@ export function ReportsPanel({ scope }: { scope: LogScope }) {
                 <li className="flex items-start gap-2 py-2">
                   <button
                     type="button"
-                    className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1 rounded-xl px-3 py-2 text-left hover:bg-accent/50"
+                    className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1 rounded-row px-3 py-2 text-left hover:bg-accent/50"
                     onClick={() => setOpen(r.id)}
                   >
                     <span className="line-clamp-2 wrap-anywhere">{r.text}</span>

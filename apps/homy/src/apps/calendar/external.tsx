@@ -190,7 +190,7 @@ export function RemotePicker({
           {(remote.data ?? []).map((r) => (
             <li
               key={r.remote_id}
-              className="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-accent"
+              className="flex items-center gap-3 rounded-row px-3 py-2 hover:bg-accent"
               data-testid="remote-calendar"
             >
               <ColorSquare color={r.color} />

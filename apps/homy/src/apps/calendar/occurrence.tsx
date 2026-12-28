@@ -153,7 +153,7 @@ export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => voi
     </>
   );
   const cls =
-    "flex w-full flex-wrap items-start gap-x-3 @[22rem]:flex-nowrap rounded-2xl px-3 py-3 text-left";
+    "flex w-full flex-wrap items-start gap-x-3 @[22rem]:flex-nowrap rounded-row px-3 py-3 text-left";
   return (
     <OccurrenceMenu o={o} onOpen={onOpen}>
       {onOpen ? (

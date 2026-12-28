@@ -75,7 +75,7 @@ function DayCell({
       aria-label={parseDay(day).toLocaleDateString(i18n.language, { dateStyle: "full" })}
       aria-pressed={isSelected}
       className={cn(
-        "focus-inset flex size-full min-h-16 flex-col items-stretch gap-1 rounded-xl p-1 text-left transition-colors hover:bg-accent/60 sm:min-h-29 sm:p-1.5",
+        "focus-inset flex size-full min-h-16 flex-col items-stretch gap-1 rounded-row p-1 text-left transition-colors hover:bg-accent/60 sm:min-h-29 sm:p-1.5",
         isSelected && "bg-accent/70 hover:bg-accent",
       )}
     >

@@ -838,7 +838,7 @@ export function ShareDialog({ item, onClose }: { item: ShareItem; onClose: () =>
                   <label
                     key={m.user_id}
                     htmlFor={id}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-secondary/60"
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-row px-2 hover:bg-secondary/60"
                   >
                     <Checkbox
                       id={id}
@@ -942,7 +942,7 @@ export function CreateSpaceDialog({
               return (
                 <div
                   key={m.user_id}
-                  className="flex min-h-11 items-center gap-3 rounded-xl px-2 hover:bg-secondary/60"
+                  className="flex min-h-11 items-center gap-3 rounded-row px-2 hover:bg-secondary/60"
                 >
                   <Checkbox
                     id={id}

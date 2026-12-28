@@ -215,7 +215,7 @@ function ExpenseRow({ expense: e }: { expense: SharedExpense }) {
   ];
   return (
     <ItemMenu actions={actions}>
-      <li className="flex items-center gap-3 rounded-2xl px-2 py-2.5" aria-label={title}>
+      <li className="flex items-center gap-3 rounded-row px-2 py-2.5" aria-label={title}>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{title}</p>
           <p className="truncate text-xs text-muted-foreground">

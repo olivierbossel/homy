@@ -201,7 +201,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
     <li>
       <ItemMenu actions={actions}>
         <div
-          className="group flex items-center gap-1 rounded-2xl pr-1 transition hover:bg-accent"
+          className="group flex items-center gap-1 rounded-row pr-1 transition hover:bg-accent"
           data-testid="calendar-row"
         >
           <button
@@ -209,7 +209,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
             onClick={toggle}
             aria-pressed={!c.hidden}
             aria-label={`${c.name}: ${c.hidden ? t("calendar.calendars.hidden") : t("calendar.calendars.shown")}`}
-            className="flex min-h-(--control-sm) min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left"
+            className="flex min-h-(--control-sm) min-w-0 flex-1 items-center gap-3 rounded-row px-3 py-2 text-left"
           >
             <span
               style={colorStyle(c.color)}
