@@ -91,6 +91,17 @@ export function useArchiveChore() {
 }
 
 /** Tick (`done: true`) or untick a chore for this period. */
+/** Whether a member may tick a chore or take the tick back: a child only their own, until approved. */
+export function canTickChore(
+  chore: Schemas["Chore"],
+  me: string | undefined,
+  parent: boolean,
+): boolean {
+  const mine = !chore.assignee_id || chore.assignee_id === me;
+  const waiting = chore.done?.status === "pending" && chore.done.done_by === me;
+  return parent || (mine && (!chore.done || waiting));
+}
+
 export function useTickChore() {
   return useChoresMutation(async (api, { id, done }: { id: string; done: boolean }, today) => {
     const opts = { params: { path: { id }, query: { today } } };

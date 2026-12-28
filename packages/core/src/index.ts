@@ -49,6 +49,7 @@ export * from "./palette-search";
 export * from "./portability";
 export * from "./problems";
 export * from "./provider";
+export * from "./quick-add";
 export * from "./schemas";
 export * from "./session";
 export * from "./settings";

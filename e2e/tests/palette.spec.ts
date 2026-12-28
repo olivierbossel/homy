@@ -2,22 +2,20 @@ import { api, household, type Member } from "./helpers";
 import { current, field, option, palette, start, type } from "./palette";
 import { expect, test } from "./test";
 
-/** The command palette: ⌘P or ⌘K (Ctrl elsewhere), from any screen, with the keyboard alone. */
+/** The command palette: ⌘K (Ctrl+K elsewhere), from any screen, with the keyboard alone. */
 
-test("⌘P and ⌘K open and close it, and focus goes back", async ({ browser }) => {
+test("⌘K opens and closes it, and focus goes back", async ({ browser }) => {
   const { owner } = await household();
   const page = await start(browser, owner, "/contacts");
   const create = page.getByRole("button", { name: "New contact" });
   await create.focus();
-  for (const key of ["p", "k"]) {
-    await page.keyboard.press(`ControlOrMeta+${key}`);
-    await expect(field(page)).toBeFocused();
-    await page.keyboard.press(`ControlOrMeta+${key}`);
-    await expect(palette(page)).toHaveCount(0);
-    await expect(create).toBeFocused();
-  }
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(create).toBeFocused();
   // Before typing: what the page does, the places, what can be added, and Homy.
-  await page.keyboard.press("ControlOrMeta+p");
+  await page.keyboard.press("ControlOrMeta+k");
   await expect(current(page)).toContainText("New contact");
   await expect(option(page, /^Calendar$/)).toBeVisible();
   await expect(option(page, /^New event/)).toBeAttached();
@@ -91,6 +89,7 @@ test("switches spaces and households, and shows the shortcuts", async ({ browser
   const { owner } = await household();
   const page = await start(browser, owner);
   await type(page, "only family");
+  await expect(current(page)).toContainText("Show only Family");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Spaces shown: Family" })).toBeVisible();
   await type(page, "all spaces");

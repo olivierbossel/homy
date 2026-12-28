@@ -29,7 +29,13 @@ import { useSelectedSpaceIds, useSpaces } from "./spaces";
 export type FoundIn = AppId | "files";
 
 /** An item the palette found, as its app describes it. */
-export type Found = { id: string; title: string; spaceId?: string } & (
+export type Found = {
+  id: string;
+  title: string;
+  spaceId?: string;
+  /** Found by its content or a likeness, not by its title: never what Enter opens by default. */
+  loose?: boolean;
+} & (
   | { kind: "contact"; item: Contact }
   | { kind: "event"; item: Occurrence }
   | { kind: "photo"; item: Photo }
@@ -221,9 +227,12 @@ export function usePaletteSearch(
   });
 
   // The server also finds names that only look alike, for typing mistakes. Among every app they
-  // would come before what really holds the words, so they are kept for one app alone.
+  // would come before what really holds the words, so they are kept for one app alone. It also
+  // leaves out what answered the words before these, until the new answer comes.
   const holding = <T>(items: T[], text: (item: T) => string) =>
     only ? items : closest(items, query, text);
+
+  const loose = (title: string) => matchScore(title, query) === 0;
 
   const found = (app: FoundIn): Found[] => {
     switch (app) {
@@ -241,7 +250,7 @@ export function usePaletteSearch(
         }));
       }
       case "calendar":
-        return (events.data ?? []).map((item) => ({
+        return holding(events.data ?? [], (o) => `${o.title} ${o.location}`).map((item) => ({
           kind: "event",
           id: item.ref_id,
           title: item.title,
@@ -251,6 +260,7 @@ export function usePaletteSearch(
       case "documents":
         return (documents.data?.items ?? []).map((item) => ({
           kind: "document",
+          loose: loose(item.title),
           id: item.id,
           title: item.title,
           spaceId: item.space_id,
@@ -275,6 +285,7 @@ export function usePaletteSearch(
           ...(photos.isEnabled ? (photos.data?.items ?? []) : []).map(
             (item): Found => ({
               kind: "photo",
+              loose: loose(item.caption || item.filename),
               id: item.id,
               title: item.caption || item.filename,
               spaceId: item.space_id,
@@ -306,7 +317,10 @@ export function usePaletteSearch(
             title: item.name,
             item,
           })),
-          (transactions.data?.items ?? []).map((item) => ({
+          holding(
+            transactions.data?.items ?? [],
+            (x) => `${x.payee} ${x.description} ${x.notes}`,
+          ).map((item) => ({
             kind: "transaction",
             id: item.id,
             title: item.payee || item.description,

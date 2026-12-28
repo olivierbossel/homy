@@ -22,7 +22,7 @@ export function AskBar() {
         <span className="flex-1">{t("ask.placeholder")}</span>
         <KbdGroup aria-hidden>
           <Kbd>{MOD}</Kbd>
-          <Kbd>P</Kbd>
+          <Kbd>K</Kbd>
         </KbdGroup>
       </button>
       <Palette />

@@ -19,10 +19,8 @@ import {
   Download,
   Expand,
   FolderInput,
-  Mail,
   Merge,
   Pencil,
-  Phone,
   Plus,
   RefreshCw,
   Search,
@@ -58,6 +56,7 @@ import {
 } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { callAction, mailAction } from "@/lib/contact-actions";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
@@ -130,16 +129,8 @@ export function ContactsPage() {
         icon: Pencil,
         onSelect: () => setOpen({ id: c.id, edit: true }),
       },
-      !!phone && {
-        label: t("contacts.call"),
-        icon: Phone,
-        onSelect: () => window.open(`tel:${phone.replace(/[^\d+*#]/g, "")}`, "_self"),
-      },
-      !!email && {
-        label: t("contacts.email"),
-        icon: Mail,
-        onSelect: () => window.open(`mailto:${email}`, "_self"),
-      },
+      !!phone && callAction(t, phone),
+      !!email && mailAction(t, email),
       canEdit && {
         label: c.favorite ? t("contacts.unfavorite") : t("contacts.favorite"),
         icon: Star,

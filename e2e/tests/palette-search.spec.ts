@@ -161,7 +161,7 @@ test("shows a member only what is theirs, in the apps that are on", async ({ bro
   const page = await signedIn(browser, members[0] as Member, { language: "fr" });
   await page.goto("/");
   await expect(page.locator("main").getByRole("heading").first()).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+p");
+  await page.keyboard.press("ControlOrMeta+k");
   const dialog = page.getByRole("dialog", { name: "Recherche et commandes" });
   await expect(dialog.getByRole("combobox")).toBeFocused();
   await page.keyboard.type("zermatt");
@@ -189,6 +189,20 @@ test("Enter pressed before the apps answer waits for them", async ({ browser }) 
   await type(page, "xyzzy plugh");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Ask Homy" })).toBeVisible();
+});
+
+test("a look-alike found first gives way to what holds the words", async ({ browser }) => {
+  const { owner } = await household();
+  await fill(owner);
+  const page = await start(browser, owner);
+  // "Zermatt lease" looks like it, and the calendar takes its time.
+  await page.route("**/api/events/search?*", async (r) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await r.continue();
+  });
+  await type(page, "zermatt weekend");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/calendar/);
 });
 
 test("one app that fails doesn't stop the others", async ({ browser }) => {

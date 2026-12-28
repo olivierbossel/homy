@@ -3,7 +3,7 @@
 page offers still means finding the right button on the right page.
 
 ## What Changes
-- ⌘P opens the palette as ⌘K does (Ctrl on Windows and Linux). On a phone a search button in the header does.
+- ⌘K (Ctrl+K on Windows and Linux) opens one palette for everything. On a phone a search button in the header does.
 - It goes to every app, section and settings page the member has; does what the page on screen offers; adds an event, a
   contact, a bill, an album… from anywhere; switches space or household; reports a problem, lists the shortcuts and signs out.
 - Names match whatever their accents, by place ("money budget") or another word ("dark theme"). What the member
@@ -17,4 +17,3 @@ page offers still means finding the right button on the right page.
 - Specs: `app-shell`.
 - Code: `packages/core/src/palette.ts`, `components/shell/palette/`, app manifests (`create`), `useOpenParam` (words that
   do something), `PageHeader` (publishes its actions). No server change.
-- In a browser ⌘P no longer prints while Homy has focus; the browser's menu still does.

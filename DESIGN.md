@@ -349,7 +349,7 @@ My settings opened from an app are a right drawer with a clear overlay (no dim, 
 
 **Mobile dock** — a frosted pill fixed 12px from the bottom: Today, Inbox, the camera, one app (Calendar), Ask (ember spark), More, each with a short word under its icon. The active target has a Nav Fill with an Ink icon. More opens a bottom sheet with the household switcher (from two households), the space selector and a 3-column grid of painted module tiles.
 
-**Ask bar** — the always-present way to talk to Homy. A 48px frosted pill, bottom-centre over the main column, max 32rem wide: ember spark, "Ask Homy anything…", and a ⌘P kbd hint on a Hush chip. Opens the command palette; ⌘P and ⌘K (Ctrl elsewhere) toggle it anywhere.
+**Ask bar** — the always-present way to talk to Homy. A 48px frosted pill, bottom-centre over the main column, max 32rem wide: ember spark, "Ask Homy anything…", and a ⌘K kbd hint on a Hush chip. Opens the command palette; ⌘K (Ctrl+K elsewhere) toggles it anywhere.
 
 **Tabs** — shadcn Tabs on a 44px pill track (Soft Fill, Hairline ring, 4px padding); the active trigger is the ink pill.
 
@@ -384,7 +384,7 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - Opening another module moves focus to its page, so Tab continues there, not back in the sidebar.
 - `g` then a letter opens a module (`key` in its manifest: `g t` Today, `g i` Inbox, `g f` Files,
   `g m` Money, `g d` Documents, `g c` Calendar, `g o` Contacts, `g s` Shopping, `g p` Photos,
-  `g r` Chores), `g ,` Settings and `g h` Household settings. ⌘P or ⌘K (Ctrl elsewhere) opens the
+  `g r` Chores), `g ,` Settings and `g h` Household settings. ⌘K (Ctrl+K elsewhere) opens the
   command palette.
 - `?` lists the shortcuts. A page with shortcuts of its own (Files) marks its root
   `data-page-shortcuts` and shows its own list instead.
@@ -402,6 +402,10 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
   (`packages/core/src/palette-search.ts`), and where it opens in `palette/found.tsx`.
 - A page that shows one item at a time opens it from `?open=<id>` and calls `useRecentItem`, so the
   palette offers it again.
+- What can be done to an item without opening it is in `palette/actions.tsx`: ⌘Enter lists it, right
+  click and a long press too. It never deletes, and says what it did in a toast.
+- A line that adds something ("add milk", "dentist Tuesday 14:00", see `quick-add.ts`) says in full
+  what it will add before Enter, then offers Undo and Open. When it isn't sure, it offers nothing.
 
 **Every control**
 - Is a real `button`, `a` or form field, or a shadcn/Radix component. Never a `div` with `onClick`.

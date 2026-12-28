@@ -2,6 +2,7 @@ import {
   CHORE_REPEATS,
   type Chore,
   type ChoreRepeats,
+  canTickChore,
   formatDate,
   formatMoney,
   isoDay,
@@ -243,9 +244,7 @@ function ChoreRow({
   const me = useMe().data?.user.id;
   const tick = useTickChore();
   const status = chore.done?.status;
-  const mine = !chore.assignee_id || chore.assignee_id === me;
-  const canTick =
-    parent || (mine && (!status || (status === "pending" && chore.done?.done_by === me)));
+  const canTick = canTickChore(chore, me, parent);
 
   const archive = useArchiveChore();
   const toggle = () =>

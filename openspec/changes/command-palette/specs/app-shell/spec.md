@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Command palette
-⌘P and ⌘K (Ctrl+P and Ctrl+K on Windows and Linux) SHALL open and close the command palette on every signed-in screen; on
+⌘K (Ctrl+K on Windows and Linux) SHALL open and close the command palette on every signed-in screen; on
 a phone a search button in the header SHALL open it. Before the member types, it SHALL list what the page on screen
 offers, the apps that are on, and what can be added. Typing SHALL find, whatever case and accents, those and also the
 sections of apps, the settings pages the member has, their spaces and households, reporting a problem, the shortcuts and
@@ -10,7 +10,7 @@ do, what an app that is off does, or a page action that deletes. Everything SHAL
 once the palette has closed.
 
 #### Scenario: A part of an app
-- **WHEN** a member presses ⌘P, types "budg" and presses Enter
+- **WHEN** a member presses ⌘K, types "budg" and presses Enter
 - **THEN** Money › Budget opens with focus on the page
 
 #### Scenario: What the page does
@@ -52,7 +52,7 @@ in view when the list is taller than the window. An "Ask Homy" bar and the comma
 available on every screen.
 
 #### Scenario: Keyboard palette
-- **WHEN** a signed-in person presses ⌘P or ⌘K (Ctrl on Windows and Linux)
+- **WHEN** a signed-in person presses ⌘K (Ctrl+K on Windows and Linux)
 - **THEN** the command palette opens, ready to type in
 
 #### Scenario: Quiet sidebar

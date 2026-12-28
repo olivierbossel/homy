@@ -267,13 +267,7 @@ export function KeyboardShortcuts() {
     [[["Enter"], ["Space"]], "keyboard.activate"],
     [[["Esc"]], "keyboard.close"],
     [[["⇧", "F10"]], "keyboard.menu"],
-    [
-      [
-        [MOD, "P"],
-        [MOD, "K"],
-      ],
-      "keyboard.palette",
-    ],
+    [[[MOD, "K"]], "keyboard.palette"],
     [[["?"]], "keyboard.help"],
   ];
   const go: [string, string][] = [

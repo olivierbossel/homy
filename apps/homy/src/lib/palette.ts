@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-/** The command palette (⌘P, ⌘K): opened to find something, or from the Ask bar to ask first. */
+/** The command palette (⌘K): opened to find something, or from the Ask bar to ask first. */
 export const usePalette = create<{
   open: boolean;
   /** Ask Homy comes first. */

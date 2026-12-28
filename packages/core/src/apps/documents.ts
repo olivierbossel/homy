@@ -185,6 +185,15 @@ export function useDocumentFile(id: string | null, enabled = true) {
   });
 }
 
+/** A document's file, to save it. */
+export function useDownloadDocument() {
+  const api = useApi();
+  return async (id: string): Promise<Blob> =>
+    unwrap(
+      await api.GET("/api/documents/{id}/file", { params: { path: { id } }, parseAs: "blob" }),
+    ) as unknown as Blob;
+}
+
 export interface UploadInput {
   file: Blob;
   filename: string;
