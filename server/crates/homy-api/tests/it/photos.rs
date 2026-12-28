@@ -188,6 +188,13 @@ async fn timeline_thumbnails_and_albums(db: PgPool) {
     assert_eq!((s, ct.as_str()), (200, "image/jpeg"));
     let small = image::load_from_memory(&thumb).unwrap();
     assert_eq!((small.width(), small.height()), (288, 512));
+    // The browser keeps it: the grid shows the same photos again and again.
+    let req = Request::get(format!("/api/photos/{beach_id}/thumbnail"))
+        .header("authorization", format!("Bearer {t}"))
+        .body(Body::empty())
+        .unwrap();
+    let kept = tower::ServiceExt::oneshot(app.clone(), req).await.unwrap();
+    assert_eq!(kept.headers()["cache-control"], "private, max-age=3600");
     let (s, _, original) = get_raw(&app, &t, &format!("/api/photos/{beach_id}/file")).await;
     assert_eq!((s, original.len()), (200, beach.len()));
 

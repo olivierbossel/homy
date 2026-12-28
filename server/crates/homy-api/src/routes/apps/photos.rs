@@ -378,13 +378,17 @@ async fn photo_thumbnail(
     Ok(photo_response(f, false, fixed))
 }
 
-/// A file response; a stand-in for an image still being made is not cached.
+/// A file response, kept by the browser for an hour: the grid shows the same photos again and again.
+/// A stand-in for an image still being made is not cached.
 fn photo_response(f: FileContent, download: bool, fixed: bool) -> Response {
     let mut r = file_response(f, download);
-    if !fixed {
-        r.headers_mut()
-            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    }
+    let cache = if fixed {
+        "private, max-age=3600"
+    } else {
+        "no-store"
+    };
+    r.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     r
 }
 
