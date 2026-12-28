@@ -1,36 +1,22 @@
 // `node --test scripts`
 import assert from "node:assert/strict";
-import { argon2Sync } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { API_PORT, BOT_TOKEN } from "../dev/seed/config.ts";
 import { startHttp } from "./fakes/http.mjs";
-import {
-  caddySite,
-  hashPassword,
-  LIVE_API_PORT,
-  listening,
-  liveEnv,
-  liveSettings,
-} from "./live-server.mjs";
+import { caddySite, LIVE_API_PORT, listening, liveEnv, liveSettings } from "./live-server.mjs";
 
-const env = { HOMY_LIVE_URL: "https://homy.example.org/", HOMY_LIVE_PASSWORD: "long enough" };
+const env = { HOMY_LIVE_URL: "https://homy.example.org/" };
 
-test("live needs an https address and a password of its own", () => {
+test("live needs an https address", () => {
   assert.deepEqual(liveSettings(env), {
     url: "https://homy.example.org",
     host: "homy.example.org",
-    password: "long enough",
   });
   for (const url of [undefined, "homy.example.org", "http://a.b", "https://a.b/c", "https://a.b:1"])
     assert.throws(() => liveSettings({ ...env, HOMY_LIVE_URL: url }), /HOMY_LIVE_URL/);
-  for (const password of [undefined, "", "too short"])
-    assert.throws(
-      () => liveSettings({ ...env, HOMY_LIVE_PASSWORD: password }),
-      /HOMY_LIVE_PASSWORD/,
-    );
 });
 
 test("the API serves the web app and knows its address, and stays on this computer", () => {
@@ -53,21 +39,6 @@ test("only `pnpm live` starts it", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const users = Object.keys(scripts).filter((s) => scripts[s].includes("live-server.mjs"));
   assert.deepEqual(users, ["live"]);
-});
-
-test("a password is hashed the way the server reads it", () => {
-  const [, kind, version, params, salt, tag] = hashPassword("long enough").split("$");
-  assert.deepEqual([kind, version, params], ["argon2id", "v=19", "m=19456,t=2,p=1"]);
-  const again = argon2Sync("argon2id", {
-    message: "long enough",
-    nonce: Buffer.from(salt, "base64"),
-    memory: 19456,
-    passes: 2,
-    parallelism: 1,
-    tagLength: 32,
-  });
-  assert.equal(again.toString("base64").replace(/=+$/, ""), tag);
-  assert.notEqual(hashPassword("a"), hashPassword("a"));
 });
 
 const start = async (server) => {

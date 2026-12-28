@@ -4,15 +4,14 @@
 //
 //   internet -> your reverse proxy (HTTPS) -> this computer's Caddy, :8788 -> the API, 127.0.0.1:8789
 //
-// It is `pnpm server` with what the internet asks for: other passwords than those in git, a secret of
-// its own for the WhatsApp bridge, and the built web app, without the development tools.
+// It is `pnpm server` with what the internet asks for: a secret of its own for the WhatsApp bridge, and
+// the built web app, without the development tools. The accounts keep the passwords of the database.
 import { execFileSync, spawn } from "node:child_process";
-import { argon2Sync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import pg from "pg";
 
 /** What Caddy opens to the network. */
 export const PUBLIC_PORT = 8788;
@@ -28,7 +27,7 @@ const CADDY = {
   site: "/opt/homebrew/etc/caddy/sites/homy-live.caddy",
 };
 
-/** The address and the password from the environment, or an error that says what to write. */
+/** The address from the environment, or an error that says what to write. */
 export function liveSettings(env) {
   let url;
   try {
@@ -40,13 +39,7 @@ export function liveSettings(env) {
     throw new Error(
       "Set HOMY_LIVE_URL in .env, for example HOMY_LIVE_URL=https://homy.example.org",
     );
-  const password = env.HOMY_LIVE_PASSWORD ?? "";
-  if (password.length < MIN_PASSWORD)
-    throw new Error(
-      `Set HOMY_LIVE_PASSWORD in .env (${MIN_PASSWORD} characters or more): the development ` +
-        "accounts take it while Homy is open to the internet, since their own passwords are in git",
-    );
-  return { url: url.origin, host: url.hostname, password };
+  return { url: url.origin, host: url.hostname };
 }
 
 /** What the API gets on top of `pnpm server`'s environment. */
@@ -67,41 +60,6 @@ http://${host}:${PUBLIC_PORT} {
 	}
 }
 `;
-
-/** A password as the server stores it (argon2id, the defaults of `hash_password` in homy-core). */
-export function hashPassword(password) {
-  const nonce = randomBytes(16);
-  const [memory, passes, parallelism] = [19456, 2, 1];
-  const tag = argon2Sync("argon2id", {
-    message: password,
-    nonce,
-    memory,
-    passes,
-    parallelism,
-    tagLength: 32,
-  });
-  const b64 = (b) => b.toString("base64").replace(/=+$/, "");
-  return `$argon2id$v=19$m=${memory},t=${passes},p=${parallelism}$${b64(nonce)}$${b64(tag)}`;
-}
-
-/** Gives the accounts (email -> password) their passwords, all or none. */
-async function setPasswords(connectionString, accounts) {
-  const db = new pg.Client({ connectionString });
-  await db.connect();
-  try {
-    await db.query("BEGIN");
-    for (const [email, password] of accounts) {
-      const { rowCount } = await db.query(
-        "UPDATE users SET password_hash = $2 WHERE lower(email) = lower($1)",
-        [email, hashPassword(password)],
-      );
-      if (rowCount === 0) throw new Error(`There is no ${email} in the development data`);
-    }
-    await db.query("COMMIT");
-  } finally {
-    await db.end();
-  }
-}
 
 /** Whether something listens on a port of this computer. */
 export const listening = (port) =>
@@ -150,8 +108,7 @@ async function main() {
   // Read when dev/seed/config.ts loads, so before the imports below.
   process.env.DEV_API_PORT = String(LIVE_API_PORT);
   const config = await import("../dev/seed/config.ts");
-  const { USERS } = await import("../dev/seed/users.ts");
-  const { devDatabaseUrl, loadEnv, startDevServer } = await import("./dev-server.mjs");
+  const { loadEnv, startDevServer } = await import("./dev-server.mjs");
   const { ROOT, DATASET } = config;
 
   if (DATASET !== "dev") throw new Error("`pnpm live` serves the development data only");
@@ -171,19 +128,6 @@ async function main() {
         `Port ${port} is in use. \`pnpm server\` and \`pnpm live\` share their data: stop the other one first`,
       );
 
-  const database = devDatabaseUrl(env).toString();
-  const accounts = Object.values(USERS);
-  const protect = () =>
-    setPasswords(
-      database,
-      accounts.map((u) => [u.email, live.password]),
-    );
-  const unprotect = () =>
-    setPasswords(
-      database,
-      accounts.map((u) => [u.email, u.password]),
-    );
-
   let stopping = false;
   let web;
   let server;
@@ -195,9 +139,6 @@ async function main() {
     web?.kill("SIGTERM");
     if (server) {
       await server.child.stop();
-      await unprotect().catch((e) => {
-        console.error(`The accounts keep the live password: ${e.message}`);
-      });
       server.child.kill("SIGTERM"); // Already stopped: this only forgets its pid file.
     }
     process.exit(code);
@@ -225,11 +166,8 @@ async function main() {
   });
   while (!existsSync(join(webDir, "index.html"))) await new Promise((r) => setTimeout(r, 200));
 
-  await protect();
   server = startDevServer({
     extraEnv: liveEnv(live, webDir),
-    beforeStart: protect,
-    afterStop: unprotect,
     bridgeSecret: randomBytes(32).toString("hex"),
     telegram: { api: "https://api.telegram.org", simulated: config.BOT_TOKEN },
   });
@@ -254,7 +192,7 @@ async function main() {
       `  Your reverse proxy forwards to  ${lanAddresses()
         .map((a) => `http://${a}:${PUBLIC_PORT}`)
         .join("  or  ")}\n` +
-      `  Accounts                        those of dev/README.md, with HOMY_LIVE_PASSWORD\n` +
+      `  Accounts                        those of dev/README.md, with the same passwords\n` +
       "  A change to the web app shows after a reload.\n" +
       "  Enter: rebuild and restart the API.  Ctrl-C: close.\n",
   );

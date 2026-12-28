@@ -152,14 +152,11 @@ function apiProcess(run) {
 
 /**
  * Starts the fakes and the API; resolves with the API process. What `pnpm live` changes
- * (scripts/live-server.mjs): `extraEnv` for the API, `beforeStart` and `afterStop` around each run of
- * the API that a snapshot or a rebuild causes, the WhatsApp bridge's secret, and `telegram` (`startHttp`).
+ * (scripts/live-server.mjs): `extraEnv` for the API, the WhatsApp bridge's secret, and `telegram` (`startHttp`).
  */
 export function startDevServer({
   quiet = false,
   extraEnv = {},
-  beforeStart = async () => {},
-  afterStop = async () => {},
   bridgeSecret = BRIDGE_SECRET,
   telegram,
 } = {}) {
@@ -248,10 +245,8 @@ export function startDevServer({
   const api = apiProcess(() => spawn(binary, [], { cwd: ROOT, stdio: "inherit", env: serverEnv }));
   const pause = async () => {
     await api.stop();
-    await afterStop();
   };
   const resume = async () => {
-    await beforeStart();
     await api.restart();
   };
   const snapshots = createSnapshots({

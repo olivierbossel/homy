@@ -83,11 +83,10 @@ answers this computer and the development app only.
 a real Telegram bot or with an AI agent. The web app, the API, `/mcp` and `/dav` answer on one port. It
 only runs when you ask for it, and instead of `pnpm server`: they share the database and `data-dev/`.
 
-It needs macOS with Homebrew's Caddy, a reverse proxy with HTTPS in front, and two lines in `.env`:
+It needs macOS with Homebrew's Caddy, a reverse proxy with HTTPS in front, and one line in `.env`:
 
 ```sh
 HOMY_LIVE_URL=https://homy.example.org
-HOMY_LIVE_PASSWORD=…   # 10 characters or more, for the four accounts
 ```
 
 ```
@@ -100,8 +99,8 @@ the router, never 8788. The script adds its site to Caddy and takes it away when
 
 - **A change to the web app** is built by itself: reload the page. **Enter** builds the API again and
   restarts it; if it doesn't compile, the old one keeps running.
-- **Passwords**: the ones above are in git, so the accounts take `HOMY_LIVE_PASSWORD` while it runs, and
-  get theirs back when it stops. If it was killed, start and stop it once.
+- **Passwords** are those of the database, so the ones above. They are in git: change them in the app
+  if the address stays open.
 - **Telegram** is real for any bot but the seeded one: paste your bot's token in Household settings →
   Channels, then link your chat. Reseeding, or a snapshot, brings the simulated bot back.
 - **Mail and WhatsApp** stay simulated: the accounts' addresses are real.
