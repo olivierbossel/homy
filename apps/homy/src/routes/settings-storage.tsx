@@ -716,7 +716,9 @@ function LocationDialog({
           </div>
           <div className="flex items-start justify-between gap-4 rounded-2xl bg-secondary p-4">
             <div className="grid gap-1">
-              <Label htmlFor="storage-encrypt">{t("storage.encrypt")}</Label>
+              <Label variant="choice" htmlFor="storage-encrypt">
+                {t("storage.encrypt")}
+              </Label>
               <p className="text-xs text-muted-foreground">{t("storage.encryptHint")}</p>
             </div>
             <Switch id="storage-encrypt" checked={encrypted} onCheckedChange={setEncrypted} />
@@ -755,7 +757,9 @@ function PrivateSpaces({ on }: { on: boolean }) {
     <Section title={t("storage.privateTitle")} hint={t("storage.privateHint")}>
       <div className="grid gap-4">
         <div className="flex items-center justify-between gap-4">
-          <Label htmlFor="encrypt-private">{t("storage.privateSwitch")}</Label>
+          <Label variant="choice" htmlFor="encrypt-private">
+            {t("storage.privateSwitch")}
+          </Label>
           <Switch
             id="encrypt-private"
             checked={on}

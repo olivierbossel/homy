@@ -14,6 +14,7 @@ import { ChevronDown, FileText, Landmark, TriangleAlert, Upload } from "lucide-r
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -98,9 +99,7 @@ export function TaxesPage() {
         </h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="grid gap-2">
-            <label htmlFor={`${ids}-year`} className="text-sm font-medium">
-              {t("planning.tax.year")}
-            </label>
+            <Label htmlFor={`${ids}-year`}>{t("planning.tax.year")}</Label>
             <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
               <SelectTrigger id={`${ids}-year`} className="h-11 w-full rounded-xl">
                 <SelectValue />
@@ -115,9 +114,7 @@ export function TaxesPage() {
             </Select>
           </div>
           <div className="grid gap-2">
-            <label htmlFor={`${ids}-country`} className="text-sm font-medium">
-              {t("planning.tax.country")}
-            </label>
+            <Label htmlFor={`${ids}-country`}>{t("planning.tax.country")}</Label>
             <Select
               value={settings?.country ?? NONE}
               disabled={!admin}
@@ -138,9 +135,7 @@ export function TaxesPage() {
           </div>
           {country && country.regions.length > 0 && (
             <div className="grid gap-2">
-              <label htmlFor={`${ids}-region`} className="text-sm font-medium">
-                {t("planning.tax.region")}
-              </label>
+              <Label htmlFor={`${ids}-region`}>{t("planning.tax.region")}</Label>
               <Select
                 value={settings?.region ?? NONE}
                 disabled={!admin}

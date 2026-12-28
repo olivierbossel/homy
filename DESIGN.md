@@ -273,7 +273,7 @@ Each module has a painted radial wash `radial-gradient(120% 120% at 20% 10%, <li
 
 **The Wash Stays in the Tile Rule.** Module washes paint only the module tile (icon chip, More-sheet tile, empty-state tile). They never become panel backgrounds, headers or charts.
 
-**The Space Icon Rule.** The member's own items carry nothing: no icon, no dot, no color. An item from any other space (Family, Parents…) has that space's icon (`SpaceMark`: a gray line icon, 14px) right after its title, in every app, while several spaces are selected. With a single space selected there is nothing to tell apart, so no app shows any (`useIsMarked`). Always in that place, so it isn't read as one of the item's own icons. Hover or focus shows the space's name, the accessible name always has it (Mine included), and a click, or the item's menu, opens the card with who sees it. On a selected tab the icon takes the tab's text color (`text-current`); on a photo it is white on a dark shade. Where a space is named (sidebar, pickers, headings), the icon stands before the name and Mine is the word alone (the headings inside an app drop it too while one space is selected); a list keeps its names in line with an empty place (`SpaceIcon slot`). The icon on a soft disc (`SpaceBadge`) is for the space itself: settings and its card. **Spaces have no color.** Color says which calendar or address book: a small square (`ColorSquare`) in lists and in the month, a soft fill for what lasts the whole day and for the blocks of Day and Week. Their panel lists them under each space's name (`BySpace`) and is the legend; an event's row and tooltip name its calendar. A new calendar or book starts on the least used color, a new space on the least used icon. Pickers list Mine first.
+**The Space Icon Rule.** The member's own items carry nothing: no icon, no dot, no color. An item from any other space (Family, Parents…) has that space's icon (`SpaceMark`: a gray line icon, 14px) right after its title, in every app, while several spaces are selected. With a single space selected there is nothing to tell apart, so no app shows any (`useIsMarked`). Always in that place, so it isn't read as one of the item's own icons. Hover or focus shows the space's name, the accessible name always has it (Mine included), and a click, or the item's menu, opens the card with who sees it. On a selected tab the icon takes the tab's text color (`text-current`); on a photo it is white on a dark shade. Where a space is named (sidebar, pickers, headings), the icon stands before the name and Mine is the word alone (the headings inside an app drop it too while one space is selected); a list keeps its names in line with an empty place (`SpaceIcon slot`). The icon on a soft disc (`SpaceBadge`) is for the space itself: settings and its card. **Spaces have no color.** Color says which calendar or address book: a small square (`ColorSquare`) in lists and in the month, as light as the events with a slightly darker outline, a soft fill for what lasts the whole day and for the blocks of Day and Week. Their panel lists them under each space's name (`BySpace`) and is the legend; an event's row and tooltip name its calendar. A new calendar or book starts on the least used color, a new space on the least used icon. Pickers list Mine first.
 
 ## Typography
 
@@ -288,7 +288,7 @@ Large type is light and slightly tight; small type is regular or medium. Nothing
 - **Title Small** (500, 1.125rem, `text-base`): other panel headings.
 - **Nav** (400, 1rem): side-nav labels.
 - **Body** (400, 1rem, `text-sm`, max-width 65ch): panel copy, empty states, menu items.
-- **Label** (500, 0.875rem, `text-xs`): hints, roles, emails under names, badges, kbd hints.
+- **Label** (500, or 400 above a field, 0.875rem, `text-xs`): hints, roles, emails under names, badges, kbd hints.
 - **Numeral** (300, -0.03em, tabular): any large amount, count or day number, via the `.numeral` class at the size of the role it sits in.
 
 The scale is set once in `@theme`: `text-sm` is 16px and `text-xs` 14px, a step above Tailwind's.
@@ -339,6 +339,7 @@ My settings opened from an app are a right drawer with a clear overlay (no dim, 
 - **Sidebar rows:** 10px corners (pages, household, spaces, settings, account), all from `navRow`.
 - **Drawer:** 22px (`rounded-3xl`), all four corners.
 - **Inputs:** shadcn's `rounded-lg` corner (0.625rem); text fields are not pills.
+- **Field labels:** a caption above the field (`Label`): 14px, regular, Ink Soft, so that what the member typed stands out, not its name. The text beside a checkbox or a switch is content: 16px medium in Ink, `<Label variant="choice">`.
 - **Borders:** 1px, Hairline or Card Edge only.
 
 ## Components

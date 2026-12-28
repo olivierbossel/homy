@@ -156,7 +156,9 @@ export function ShareDialog({
             </div>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="share-download">{t("shares.allowDownload")}</Label>
+            <Label variant="choice" htmlFor="share-download">
+              {t("shares.allowDownload")}
+            </Label>
             <Switch id="share-download" checked={download} onCheckedChange={setDownload} />
           </div>
           <Button onClick={() => void create()} disabled={busy || !item}>

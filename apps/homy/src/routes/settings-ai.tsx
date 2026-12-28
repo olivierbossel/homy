@@ -679,7 +679,7 @@ function UseForDialog({
                 }
               />
               <div className="min-w-0">
-                <Label htmlFor={`${id}-${s.capability}`}>
+                <Label variant="choice" htmlFor={`${id}-${s.capability}`}>
                   {t(`ai.capabilities.${s.capability}`)}
                 </Label>
                 <p id={`${id}-${s.capability}-hint`} className="mt-1 text-sm text-muted-foreground">

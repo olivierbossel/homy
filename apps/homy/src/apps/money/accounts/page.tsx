@@ -771,7 +771,7 @@ function TransactionSheet({
               </p>
             )}
             {changedCategory && f.category && (f.payee || tx?.payee) && (
-              <Label className="mt-1 flex items-center gap-2 text-sm font-normal">
+              <Label variant="choice" className="mt-1 flex items-center gap-2 text-sm font-normal">
                 <Checkbox
                   checked={f.remember}
                   onCheckedChange={(v) => setF({ ...f, remember: v === true })}

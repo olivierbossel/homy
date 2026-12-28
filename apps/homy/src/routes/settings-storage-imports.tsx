@@ -155,7 +155,7 @@ function ImportCard({ item: i }: { item: StorageImport }) {
         </div>
       </div>
       <div className="flex items-center justify-between gap-4 border-t pt-3">
-        <Label htmlFor={toggleId} className="font-normal text-muted-foreground">
+        <Label variant="choice" htmlFor={toggleId} className="font-normal text-muted-foreground">
           {t("storage.importDeleteFiles")}
         </Label>
         <Switch
@@ -331,7 +331,7 @@ function ImportDialog({
                 </div>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <Label htmlFor="import-delete" className="font-normal">
+                <Label variant="choice" htmlFor="import-delete" className="font-normal">
                   {t("storage.importDeleteFiles")}
                 </Label>
                 <Switch id="import-delete" checked={deleteFiles} onCheckedChange={setDeleteFiles} />

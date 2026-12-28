@@ -286,9 +286,7 @@ function TelegramWizard({ connected, bot }: { connected: boolean; bot?: string }
               <p>{t("channels.tg.step3")}</p>
               <form className="flex flex-wrap items-end gap-3" onSubmit={submit}>
                 <div className="grid min-w-0 flex-1 gap-2">
-                  <Label htmlFor="tg-token" className="text-foreground">
-                    {t("channels.botToken")}
-                  </Label>
+                  <Label htmlFor="tg-token">{t("channels.botToken")}</Label>
                   <Input
                     id="tg-token"
                     value={token}
@@ -380,9 +378,7 @@ function WhatsappBridgeWizard() {
               }}
             >
               <div className="grid min-w-0 flex-1 gap-2">
-                <Label htmlFor="wa-phone" className="text-foreground">
-                  {t("channels.wa.phone")}
-                </Label>
+                <Label htmlFor="wa-phone">{t("channels.wa.phone")}</Label>
                 <Input
                   id="wa-phone"
                   type="tel"

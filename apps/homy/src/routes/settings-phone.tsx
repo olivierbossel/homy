@@ -212,7 +212,9 @@ function Toggle({
   return (
     <div className="flex items-start justify-between gap-4">
       <div>
-        <Label htmlFor={id}>{label}</Label>
+        <Label variant="choice" htmlFor={id}>
+          {label}
+        </Label>
         {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
@@ -356,7 +358,7 @@ function FolderRow({
   return (
     <li className="grid gap-3 rounded-xl px-3 py-3 ring-1 ring-border">
       <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={`${id}-on`} className="min-w-0 flex-1 cursor-pointer">
+        <Label variant="choice" htmlFor={`${id}-on`} className="min-w-0 flex-1 cursor-pointer">
           <span className="block truncate font-medium">{f.name}</span>
           <span className="block text-sm font-normal text-muted-foreground">
             {t("phone.items", { count: f.item_count ?? 0 })}

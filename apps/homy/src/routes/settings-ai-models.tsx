@@ -173,7 +173,9 @@ export function ModelPicker({
               aria-describedby={`${id}-others-hint`}
             />
             <div className="min-w-0">
-              <Label htmlFor={`${id}-others`}>{t("ai.language.others")}</Label>
+              <Label variant="choice" htmlFor={`${id}-others`}>
+                {t("ai.language.others")}
+              </Label>
               <p id={`${id}-others-hint`} className="mt-1 text-sm text-muted-foreground">
                 {t("ai.language.othersHint", {
                   uses: new Intl.ListFormat(i18n.language).format(

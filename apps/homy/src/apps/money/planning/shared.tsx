@@ -355,7 +355,11 @@ export function SharedExpenseDialog({ tx, onClose }: { tx?: Transaction; onClose
                     setLeft((l) => (on ? l.filter((u) => u !== m.user_id) : [...l, m.user_id]))
                   }
                 />
-                <Label htmlFor={`${ids}-split-${m.user_id}`} className="font-normal">
+                <Label
+                  variant="choice"
+                  htmlFor={`${ids}-split-${m.user_id}`}
+                  className="font-normal"
+                >
                   {m.name}
                 </Label>
               </div>

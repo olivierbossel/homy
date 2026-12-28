@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Group, Toggle } from "@/components/settings-fields";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 
 const KINDS = [
@@ -74,9 +75,9 @@ export function MoneyPreferencesPanel() {
           />
         ))}
         <div className="grid gap-2">
-          <label htmlFor={`${ids}-large`} className="text-sm font-medium">
+          <Label htmlFor={`${ids}-large`}>
             {t("insights.settings.large")} ({currency})
-          </label>
+          </Label>
           <Input
             id={`${ids}-large`}
             inputMode="decimal"

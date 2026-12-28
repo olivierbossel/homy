@@ -373,7 +373,9 @@ function InstanceSettingsPanel() {
       </div>
       <div className="flex items-start justify-between gap-4 sm:col-span-2">
         <div className="grid gap-1">
-          <Label htmlFor="private-networks">{t("admin.privateNetworks")}</Label>
+          <Label variant="choice" htmlFor="private-networks">
+            {t("admin.privateNetworks")}
+          </Label>
           <p className="text-sm text-muted-foreground">{t("admin.privateNetworksHint")}</p>
         </div>
         <Switch
@@ -518,7 +520,7 @@ function ProviderToggle({ provider: p }: { provider: ProviderSetting }) {
           {p.services.map((s) => {
             const on = p.enabled_services.includes(s);
             return (
-              <Label key={s} className="flex items-center gap-2 font-normal">
+              <Label variant="choice" key={s} className="flex items-center gap-2 font-normal">
                 <Checkbox
                   checked={on}
                   disabled={set.isPending || (on && p.enabled_services.length === 1)}

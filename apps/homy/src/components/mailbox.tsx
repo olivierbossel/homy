@@ -325,7 +325,7 @@ export function MonitorsEditor({
                 checked={!!m}
                 onCheckedChange={(c) => set(kind, c ? {} : null)}
               />
-              <Label htmlFor={`kind-${kind}`} className="grid gap-0.5">
+              <Label variant="choice" htmlFor={`kind-${kind}`} className="grid gap-0.5">
                 <span>{t(`mailboxes.kind_${kind}`)}</span>
                 <span className="font-normal text-muted-foreground">
                   {t(`mailboxes.kind_${kind}_hint`)}

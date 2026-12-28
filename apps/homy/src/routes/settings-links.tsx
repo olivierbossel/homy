@@ -38,7 +38,9 @@ export function LinksSettings() {
       {manager && (
         <div className="mb-4 flex items-center gap-3">
           <Switch id="links-everyone" checked={everyone} onCheckedChange={setEveryone} />
-          <Label htmlFor="links-everyone">{t("shares.everyone")}</Label>
+          <Label variant="choice" htmlFor="links-everyone">
+            {t("shares.everyone")}
+          </Label>
         </div>
       )}
       {links.isSuccess && list.length === 0 && (

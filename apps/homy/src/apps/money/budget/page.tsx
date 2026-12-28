@@ -776,7 +776,9 @@ function BudgetDialog({
           </div>
           <div className="flex items-start justify-between gap-4">
             <div className="grid gap-1">
-              <Label htmlFor={`${ids}-rollover`}>{t("budget.rollover")}</Label>
+              <Label variant="choice" htmlFor={`${ids}-rollover`}>
+                {t("budget.rollover")}
+              </Label>
               <p className="text-xs text-muted-foreground">{t("budget.rolloverHint")}</p>
             </div>
             <Switch id={`${ids}-rollover`} checked={rollover} onCheckedChange={setRollover} />
@@ -1082,7 +1084,9 @@ function ItemDialog({
           </div>
           <div className="flex items-start justify-between gap-4">
             <div className="grid gap-1">
-              <Label htmlFor={`${ids}-spread`}>{t("budget.costs.spread")}</Label>
+              <Label variant="choice" htmlFor={`${ids}-spread`}>
+                {t("budget.costs.spread")}
+              </Label>
               <p className="text-xs text-muted-foreground">{t("budget.costs.spreadHint")}</p>
             </div>
             <Switch id={`${ids}-spread`} checked={spread} onCheckedChange={setSpread} />

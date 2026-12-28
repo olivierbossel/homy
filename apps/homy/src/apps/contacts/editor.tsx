@@ -316,7 +316,9 @@ export function ContactForm({
               checked={!!f.favorite}
               onCheckedChange={(c) => set("favorite", c === true)}
             />
-            <Label htmlFor={`${ids}-fav`}>{t("contacts.favorite")}</Label>
+            <Label variant="choice" htmlFor={`${ids}-fav`}>
+              {t("contacts.favorite")}
+            </Label>
           </div>
         )}
 

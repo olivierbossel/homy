@@ -116,7 +116,9 @@ function Consent() {
           {rights.map((r) => (
             <div key={r.id} className="flex items-start gap-4">
               <div className="min-w-0 flex-1">
-                <Label htmlFor={`agent-${r.id}`}>{t(`agents.${r.id}`)}</Label>
+                <Label variant="choice" htmlFor={`agent-${r.id}`}>
+                  {t(`agents.${r.id}`)}
+                </Label>
                 <p
                   id={`agent-${r.id}-hint`}
                   className="mt-1 text-sm text-muted-foreground text-pretty"

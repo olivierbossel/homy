@@ -136,7 +136,11 @@ function ApiTokens() {
           <KeyRound /> {t("settings.createToken")}
         </Button>
         {mayLogs && (
-          <Label htmlFor="tlogs" className="flex min-h-11 basis-full items-center gap-3">
+          <Label
+            variant="choice"
+            htmlFor="tlogs"
+            className="flex min-h-11 basis-full items-center gap-3"
+          >
             <Switch id="tlogs" checked={logs} onCheckedChange={setLogs} />
             {t("agents.tokenLogs")}
           </Label>

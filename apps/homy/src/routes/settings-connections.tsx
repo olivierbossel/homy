@@ -462,7 +462,7 @@ function ServicesPicker({
               )
             }
           />
-          <Label htmlFor={`${id}-${s}`} className="grid gap-0.5">
+          <Label variant="choice" htmlFor={`${id}-${s}`} className="grid gap-0.5">
             <span>{t(`connections.service_${s}`)}</span>
             <span className="font-normal text-muted-foreground">
               {t(`connections.service_${s}_hint`)}

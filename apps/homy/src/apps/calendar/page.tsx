@@ -730,7 +730,9 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
                     checked={f.allDay}
                     onCheckedChange={(c) => setF({ ...f, allDay: c === true })}
                   />
-                  <Label htmlFor={`${ids}-allday`}>{t("calendar.allDay")}</Label>
+                  <Label variant="choice" htmlFor={`${ids}-allday`}>
+                    {t("calendar.allDay")}
+                  </Label>
                 </div>
                 {f.allDay ? (
                   <>
