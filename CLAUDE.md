@@ -104,10 +104,19 @@ What is particular to Homy:
 - Every feature ships with end-to-end tests in `e2e/` for the main flows a member goes through,
   including the member/permission cases it adds, and with server integration tests
   (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in `main.rs`) and unit tests.
-- When the work of a session (a feature, a fix…) is complete, end the last message with
-  `**JOB COMPLETED**` on a line of its own. Complete means that everything the user asked for is done,
-  tested, committed and merged into `main`, and the worktree and branch are removed. Never write it
-  while something is left, waiting or failing: say what is left instead.
+- Finish by yourself, without asking: test what needs testing, then merge into `main` as soon as the
+  checks pass. Rebase and solve conflicts yourself. After the merge, check that `main` holds your commits,
+  then remove the worktree and its branch.
+- Tell the user where the work stands with these exact lines, each on a line of its own at the end of
+  the message. The user clears the session on `**TASK COMPLETED**`, and only then:
+  - `**MERGED SUCCESSFULLY**`: the worktree's branch is in `main`, and you checked it.
+  - `**WAITING FOR MERGE**`: the work is ready but can't be merged. Say what blocks it and what is
+    needed, and merge once that is gone.
+  - `**TASK COMPLETED**`: always the last line, for any task, in a worktree or not. Everything the user
+    asked for is done, tested if it needs to be, committed and merged if it changed files, and nothing
+    is lost if the session is cleared. Never write it while something is left, waiting or failing, or
+    while a question to the user is open: say what is left instead. The daily `pnpm e2e:full --due`
+    doesn't hold it back: the next session reads its result with `pnpm e2e:full --status`.
 
 ## Conventions
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in

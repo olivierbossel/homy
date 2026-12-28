@@ -1,6 +1,6 @@
 # A fast and safe development workflow
 
-> **Last updated:** 2026-12-28 (small changes, how to build the related tests)\
+> **Last updated:** 2026-12-28 (agents merge by themselves and say when a task is completed)\
 > **Applies to:** any stack, with several people or AI agents on one machine\
 > **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
 > `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
@@ -366,6 +366,11 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 - Start one test run at a time in a worktree.
 - Never make a test pass by raising its timeout, retrying it or skipping it. Find the cause.
 - When a check is slow, find out why and fix that. Don't skip it.
-- Once merged, remove your worktree and its branch.
+- Once the checks pass, merge into the main branch without asking. Check that it holds your commits,
+  then remove your worktree and its branch.
+- End the message with the state of the work, each on its own line: `**MERGED SUCCESSFULLY**` after a
+  checked merge, or `**WAITING FOR MERGE**` with what blocks it. Then `**TASK COMPLETED**`, in a
+  worktree or not, only when everything asked is done, tested, committed and merged as needed: the
+  user clears the session on it. Never write it while something is left, waiting or failing.
 - Report what ran, what was skipped and why.
 ```
