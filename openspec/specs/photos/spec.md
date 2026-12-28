@@ -668,8 +668,9 @@ An open photo or video SHALL be shown alone over the dimmed page, as large as th
 cropping it. Share, details, download, remove from the album and delete SHALL be on its top right corner. A
 click beside the photo, Esc or a swipe down on a touch screen SHALL close it, and no close button SHALL be
 visible; screen readers SHALL have one. The arrows of the keyboard and of the photo, and a swipe left or
-right, SHALL go to the next and previous photo. Delete SHALL ask before
-deleting.
+right, SHALL go to the next and previous photo. The next
+photo SHALL come in from the right while the current one leaves to the left, and the previous one the other
+way round; with reduced motion the photo SHALL change at once. Delete SHALL ask before deleting.
 
 #### Scenario: A wide photo
 - **WHEN** a member opens a photo twice as wide as high in a 1200 × 800 window
@@ -690,6 +691,14 @@ deleting.
 #### Scenario: Delete, then a change of mind
 - **WHEN** a member presses Delete on an open photo, then Cancel
 - **THEN** the photo is kept and stays open
+
+#### Scenario: Next, then previous
+- **WHEN** a member presses the right arrow on an open photo, then the left arrow
+- **THEN** the next photo comes in from the right, then the first one comes back from the left
+
+#### Scenario: Reduced motion
+- **WHEN** a member whose system asks for less motion goes to the next photo
+- **THEN** it takes the place of the current one at once
 
 ### Requirement: Photos are a blur of themselves until loaded
 Each photo and video SHALL have a ThumbHash, made with its thumbnail and sent with it in every list; album, place and event covers SHALL have theirs. Until an image is loaded, the app SHALL show that blur in its place, then fade the image in over it (at once with reduced motion). Photos processed before this existed SHALL get theirs in the background when the server starts. When a photo's file changes, its ThumbHash SHALL be made again.
