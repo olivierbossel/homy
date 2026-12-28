@@ -352,6 +352,11 @@ test("a side panel stays in view, and scrolls by itself when it is too tall", as
   await page.goto("/settings");
   await expect(sections).toBeVisible();
   await stays(sections);
+
+  await page.goto("/calendar");
+  const side = page.getByTestId("calendar-side");
+  await expect(side.getByRole("button", { name: /^Personal/ })).toBeVisible();
+  await stays(side);
 });
 
 test("the address books stay beside the contacts", async ({ browser }) => {

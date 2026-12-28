@@ -1,16 +1,20 @@
 import {
+  addDays,
+  CALENDAR_VIEWS,
   type Calendar,
   type CalendarEvent,
+  type CalendarView,
   formatDate,
-  formatMoney,
   isoDay,
   type Occurrence,
   type Ownership,
+  parseDay,
   REPEATS,
   type Repeat,
   repeatOf,
   rruleOf,
   type Space,
+  shiftView,
   useCalendar,
   useCalendars,
   useCreateEvent,
@@ -18,30 +22,22 @@ import {
   useDeleteEvent,
   useEvent,
   useImportIcs,
-  useIsMarked,
   useMe,
   useOwnership,
   useRecentItem,
   useSkipOccurrence,
-  useSpaceOf,
   useUpdateEvent,
+  viewDays,
 } from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  AlertTriangle,
-  Cake,
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Download,
-  Expand,
   Loader2,
   Lock,
-  MapPin,
   Plus,
-  Receipt,
   RefreshCw,
-  Repeat as RepeatIcon,
   Settings2,
   SkipForward,
   Trash2,
@@ -49,12 +45,8 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ColorSquare, colorStyle } from "@/components/color-picker";
-import { ItemMenu } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
-import { SpaceIcon } from "@/components/space-look";
-import { SpaceMark, useSpaceCard, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -82,14 +74,16 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/errors";
-import { tileStyle } from "@/lib/modules";
+import { useMedia } from "@/lib/media";
 import { useOpenParam } from "@/lib/open-param";
 import { useUserSettings } from "@/lib/user-settings";
-import { cn } from "@/lib/utils";
+import { deviceStorage } from "@/platform/storage";
 import { CalendarList, CalendarPicker, CalendarSettingsSheet } from "./calendars";
+import { MonthView } from "./month";
+import { OccurrenceRow, timeOf } from "./occurrence";
 import { RemindersField } from "./reminders";
 import {
   AnswerButtons,
@@ -100,36 +94,7 @@ import {
   myInvite,
 } from "./scheduling";
 import { DeviceOffer, SyncDialog } from "./sync";
-
-// ---------------------------------------------------------------- date helpers (local days)
-
-function parseDay(day: string): Date {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1);
-}
-
-function addDays(day: string, n: number): string {
-  const d = parseDay(day);
-  d.setDate(d.getDate() + n);
-  return isoDay(d);
-}
-
-/** The 42 days (6 weeks, Monday first) shown for the month containing `day`. */
-function monthGrid(day: string): string[] {
-  const first = parseDay(`${day.slice(0, 7)}-01`);
-  const offset = (first.getDay() + 6) % 7;
-  const start = isoDay(new Date(first.getFullYear(), first.getMonth(), 1 - offset));
-  return Array.from({ length: 42 }, (_, i) => addDays(start, i));
-}
-
-function shiftMonthDay(day: string, n: number): string {
-  const d = parseDay(day);
-  return isoDay(new Date(d.getFullYear(), d.getMonth() + n, 1));
-}
-
-function timeOf(iso: string, locale: string): string {
-  return new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-}
+import { TimeGrid, WeekList } from "./time-grid";
 
 function localParts(iso: string): { date: string; time: string } {
   const d = new Date(iso);
@@ -137,11 +102,50 @@ function localParts(iso: string): { date: string; time: string } {
   return { date: isoDay(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
 }
 
-/** Days an item covers, clamped to the visible grid. */
-function coveredDays(o: Occurrence): string[] {
-  const out: string[] = [];
-  for (let d = o.date; d <= o.end_date && out.length < 42; d = addDays(d, 1)) out.push(d);
-  return out;
+/** An hour after a day and time (`YYYY-MM-DDTHH:MM`), on the clock. */
+function anHourLater(at: string): { date: string; time: string } {
+  const d = new Date(at);
+  d.setHours(d.getHours() + 1);
+  return localParts(d.toISOString());
+}
+
+const VIEW_KEY = "homy.calendar.view";
+
+/** The view this device last used; the month at first. */
+function useView(): [CalendarView, (v: CalendarView) => void] {
+  const [view, setView] = useState(() => {
+    const kept = deviceStorage.getItem(VIEW_KEY);
+    return CALENDAR_VIEWS.find((v) => v === kept) ?? "month";
+  });
+  return [
+    view,
+    (v) => {
+      deviceStorage.setItem(VIEW_KEY, v);
+      setView(v);
+    },
+  ];
+}
+
+/** What the view shows, in words: a month, a week from its first to its last day, or a day. */
+function periodLabel(view: CalendarView, days: string[], day: string, locale: string): string {
+  if (view === "month")
+    return parseDay(day).toLocaleDateString(locale, { month: "long", year: "numeric" });
+  const first = days[0] ?? day;
+  const last = days[days.length - 1] ?? day;
+  // The year only when it isn't this one.
+  const thisYear = isoDay().slice(0, 4);
+  const year = [first, last].every((d) => d.startsWith(thisYear)) ? undefined : "numeric";
+  if (view === "week")
+    return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year }).formatRange(
+      parseDay(first),
+      parseDay(last),
+    );
+  return parseDay(day).toLocaleDateString(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year,
+  });
 }
 
 // ---------------------------------------------------------------- page
@@ -176,23 +180,21 @@ export function CalendarPage() {
     ? (calendars.data?.find((c) => c.id === settingsOf.id) ?? null)
     : null;
 
-  const grid = useMemo(() => monthGrid(selected), [selected]);
-  const from = grid[0] ?? today;
-  const to = grid[41] ?? today;
-  const range = useCalendar(from, to);
-  const month = selected.slice(0, 7);
+  const [view, setView] = useView();
+  const days = useMemo(() => viewDays(view, selected), [view, selected]);
+  const range = useCalendar(days[0] ?? today, days[days.length - 1] ?? today);
+  const items = range.data ?? [];
+  // Seven columns of hours need room: a phone, or a small window beside the panel, has a list.
+  const wide = useMedia("(min-width: 48rem) and (max-width: 63.99rem), (min-width: 80rem)");
 
   const byDay = useMemo(() => {
     const map = new Map<string, Occurrence[]>();
-    for (const o of range.data ?? []) {
-      for (const d of coveredDays(o)) {
-        const list = map.get(d) ?? [];
-        list.push(o);
-        map.set(d, list);
-      }
+    for (const d of days) {
+      const list = (range.data ?? []).filter((o) => o.date <= d && o.end_date >= d);
+      if (list.length > 0) map.set(d, list);
     }
     return map;
-  }, [range.data]);
+  }, [range.data, days]);
 
   const openItem = (o: Occurrence) => {
     if (o.kind === "invoice") navigate({ to: "/money/bills" });
@@ -211,19 +213,30 @@ export function CalendarPage() {
       },
     );
 
-  const monthLabel = parseDay(selected).toLocaleDateString(i18n.language, {
-    month: "long",
-    year: "numeric",
-  });
-  const weekdays = grid
-    .slice(0, 7)
-    .map((d) => parseDay(d).toLocaleDateString(i18n.language, { weekday: "short" }));
+  const label = periodLabel(view, days, selected, i18n.language);
+  const showsToday =
+    view === "month" ? selected.slice(0, 7) === today.slice(0, 7) : days.includes(today);
+  const showDay = (day: string) => {
+    setSelected(day);
+    setView("day");
+  };
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <PageHeader
         title={t("nav.calendar")}
-        place={monthLabel}
+        beside={
+          <Tabs value={view} onValueChange={(v) => setView(v as CalendarView)}>
+            <TabsList aria-label={t("calendar.view")}>
+              {CALENDAR_VIEWS.map((v) => (
+                <TabsTrigger key={v} value={v}>
+                  {t(`calendar.views.${v}`)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        }
+        place={label}
         main={{
           label: t("calendar.new"),
           shortLabel: t("calendar.newShort"),
@@ -266,14 +279,17 @@ export function CalendarPage() {
         />
       </PageHeader>
 
-      <div className="grid gap-(--gutter) lg:grid-cols-[1.7fr_1fr]">
-        <section className="panel p-3 sm:p-5">
-          <div className="mb-3 flex items-center gap-2 px-2">
-            <span className="tile size-10 [&_svg]:size-4" style={tileStyle("calendar")}>
-              <CalendarDays strokeWidth={1.75} />
-            </span>
-            <h2 className="flex-1 text-lg font-medium first-letter:uppercase">{monthLabel}</h2>
-            {month !== today.slice(0, 7) && (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_23rem]">
+        <section className="panel self-start p-2 pt-3 sm:p-5" aria-labelledby="cal-period">
+          <div className="mb-4 flex items-center gap-1 pl-2 sm:pl-3">
+            <h2
+              id="cal-period"
+              aria-live="polite"
+              className="min-w-0 flex-1 text-lg font-medium sm:text-xl text-balance first-letter:uppercase"
+            >
+              {label}
+            </h2>
+            {!showsToday && (
               <Button
                 variant="ghost"
                 className="h-(--control-sm) rounded-full px-4"
@@ -286,8 +302,8 @@ export function CalendarPage() {
               variant="ghost"
               size="icon"
               className="size-(--control-sm) rounded-full"
-              onClick={() => setSelected(shiftMonthDay(selected, -1))}
-              aria-label={t("calendar.prev")}
+              onClick={() => setSelected(shiftView(view, selected, -1))}
+              aria-label={t(`calendar.prev.${view}`)}
             >
               <ChevronLeft />
             </Button>
@@ -295,35 +311,41 @@ export function CalendarPage() {
               variant="ghost"
               size="icon"
               className="size-(--control-sm) rounded-full"
-              onClick={() => setSelected(shiftMonthDay(selected, 1))}
-              aria-label={t("calendar.next")}
+              onClick={() => setSelected(shiftView(view, selected, 1))}
+              aria-label={t(`calendar.next.${view}`)}
             >
               <ChevronRight />
             </Button>
           </div>
-          <div className="grid grid-cols-7 text-center text-xs text-muted-foreground">
-            {weekdays.map((w) => (
-              <div key={w} className="pb-2 first-letter:uppercase">
-                {w}
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7 gap-px overflow-hidden rounded-2xl bg-border ring-1 ring-border">
-            {grid.map((d) => (
-              <DayCell
-                key={d}
-                day={d}
-                inMonth={d.startsWith(month)}
-                isToday={d === today}
-                isSelected={d === selected}
-                items={byDay.get(d) ?? []}
-                onSelect={() => setSelected(d)}
-              />
-            ))}
-          </div>
+          {view === "month" ? (
+            <MonthView days={days} byDay={byDay} selected={selected} onSelect={setSelected} />
+          ) : view === "week" && !wide ? (
+            <WeekList
+              days={days}
+              items={items}
+              loading={range.isLoading}
+              onOpen={openItem}
+              onDay={showDay}
+            />
+          ) : (
+            <TimeGrid
+              key={view}
+              days={days}
+              items={items}
+              onOpen={openItem}
+              onDay={showDay}
+              onAdd={(day, time) =>
+                setOpen({ event: { starts_at: time ? `${day}T${time}` : day } })
+              }
+            />
+          )}
         </section>
 
-        <div className="grid content-start gap-4">
+        {/* Stays beside the calendar, clear of the page bar; taller than the window, it scrolls. */}
+        <div
+          data-testid="calendar-side"
+          className="side-panel moves-with-bar grid grid-cols-[minmax(0,1fr)] content-start gap-4 lg:rounded-[1.5rem]"
+        >
           <DeviceOffer />
           <InvitationsPanel
             onOpen={(ev) => {
@@ -331,13 +353,16 @@ export function CalendarPage() {
               setOpen({ event: { id: ev.id } });
             }}
           />
-          <DayAgenda
-            day={selected}
-            items={byDay.get(selected) ?? []}
-            loading={range.isLoading}
-            onOpen={openItem}
-            onAdd={() => setOpen({ event: { starts_at: selected } })}
-          />
+          {/* The other views show the days in full already. */}
+          {view === "month" && (
+            <DayAgenda
+              day={selected}
+              items={byDay.get(selected) ?? []}
+              loading={range.isLoading}
+              onOpen={openItem}
+              onAdd={() => setOpen({ event: { starts_at: selected } })}
+            />
+          )}
           <CalendarList
             onSettings={setSettingsOf}
             onImport={(c) => {
@@ -352,215 +377,6 @@ export function CalendarPage() {
       <CalendarSettingsSheet c={settings} onClose={() => setSettingsOf(null)} />
       <SyncDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
     </div>
-  );
-}
-
-function kindIcon(kind: string) {
-  if (kind === "invoice") return <Receipt className="size-3.5 shrink-0" />;
-  if (kind === "renewal") return <RepeatIcon className="size-3.5 shrink-0" />;
-  if (kind === "birthday") return <Cake className="size-3.5 shrink-0" />;
-  if (kind === "cancel_by")
-    return <AlertTriangle className="size-3.5 shrink-0 text-warning-foreground" />;
-  return null;
-}
-
-/** An item's calendar and its space, when that is marked. */
-function useWhere() {
-  const calendars = useCalendars().data;
-  const of = useSpaceOf();
-  const isMarked = useIsMarked();
-  const nameOf = useSpaceName();
-  return (o: Occurrence) => {
-    const marked = isMarked(o.space_id) ? of(o.space_id).space : undefined;
-    return {
-      calendar: calendars?.find((c) => c.id === o.calendar_id)?.name,
-      space: marked,
-      spaceName: marked && nameOf(marked),
-    };
-  };
-}
-
-function DayCell({
-  day,
-  inMonth,
-  isToday,
-  isSelected,
-  items,
-  onSelect,
-}: {
-  day: string;
-  inMonth: boolean;
-  isToday: boolean;
-  isSelected: boolean;
-  items: Occurrence[];
-  onSelect: () => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const shown = items.slice(0, 3);
-  const where = useWhere();
-  const label = parseDay(day).toLocaleDateString(i18n.language, { dateStyle: "full" });
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-label={label}
-      aria-pressed={isSelected}
-      className={cn(
-        "flex min-h-16 flex-col items-stretch gap-1 bg-card p-1.5 text-left transition hover:bg-accent sm:min-h-28",
-        !inMonth && "bg-muted/40 text-muted-foreground",
-        isSelected && "ring-2 ring-foreground/60 ring-inset",
-      )}
-    >
-      <span
-        className={cn(
-          "grid size-7 place-items-center self-start rounded-full text-sm tabular-nums",
-          isToday && "bg-primary font-medium text-primary-foreground",
-        )}
-      >
-        {Number(day.slice(8))}
-      </span>
-      {/* Phones: one dot per item. */}
-      {items.length > 0 && (
-        <span className="flex flex-wrap gap-0.5 px-1 sm:hidden" aria-hidden>
-          {items.slice(0, 4).map((o) => (
-            <span
-              key={o.id}
-              style={colorStyle(o.color)}
-              className={cn(
-                "size-1.5",
-                o.kind === "event" ? "rounded-[2px]" : "rounded-full",
-                o.kind === "event"
-                  ? "bg-(--cal-ink)"
-                  : o.kind === "cancel_by"
-                    ? "bg-warning"
-                    : "bg-muted-foreground",
-              )}
-            />
-          ))}
-        </span>
-      )}
-      <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
-        {shown.map((o) => {
-          const at = where(o);
-          // A calendar often has its space's name: say it once.
-          const names = new Set([at.calendar, at.spaceName].filter(Boolean));
-          return (
-            <Tooltip key={o.id}>
-              <TooltipTrigger asChild>
-                <span
-                  style={colorStyle(o.color)}
-                  className={cn(
-                    "@container flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs",
-                    o.kind === "event" ? "bg-(--cal-bg) text-foreground" : "text-muted-foreground",
-                  )}
-                >
-                  {kindIcon(o.kind)}
-                  {o.kind === "event" && !o.all_day && (
-                    // A narrow day keeps the title: the time is in the day's own list.
-                    <span className="hidden shrink-0 tabular-nums text-muted-foreground @[7rem]:inline">
-                      {timeOf(o.starts_at, i18n.language)}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1 truncate">{o.title}</span>
-                  <SpaceIcon space={at.space} className="size-3" />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{[o.title, ...names].join(" · ")}</TooltipContent>
-            </Tooltip>
-          );
-        })}
-        {items.length > 3 && (
-          <span className="px-1.5 text-xs text-muted-foreground">
-            {t("calendar.more", { count: items.length - 3 })}
-          </span>
-        )}
-      </span>
-    </button>
-  );
-}
-
-export function OccurrenceRow({ o, onOpen }: { o: Occurrence; onOpen?: () => void }) {
-  const { t, i18n } = useTranslation();
-  const card = useSpaceCard();
-  const where = useWhere()(o);
-  const when = o.all_day
-    ? t("calendar.allDay")
-    : `${timeOf(o.starts_at, i18n.language)} – ${timeOf(o.ends_at, i18n.language)}`;
-  const body = (
-    <>
-      <span className="w-28 shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground">
-        {o.kind === "event" ? (
-          when
-        ) : (
-          <span className="inline-flex items-center gap-1.5">
-            {kindIcon(o.kind)}
-            <span className="sr-only">{t(`calendar.kinds.${o.kind}`)}</span>
-          </span>
-        )}
-      </span>
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="flex items-center gap-1.5 truncate font-medium">
-          {o.kind === "event" && <ColorSquare color={o.color ?? ""} />}
-          <span className="truncate">{o.title}</span>
-          <SpaceMark still spaceId={o.space_id} />
-          {o.recurring && o.kind === "event" && (
-            <RepeatIcon
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-label={t("calendar.repeat")}
-            />
-          )}
-        </span>
-        {o.kind !== "event" ? (
-          <span
-            className={cn(
-              "text-sm text-muted-foreground",
-              o.kind === "cancel_by" && "text-warning-foreground",
-            )}
-          >
-            {o.kind === "birthday" && o.age != null
-              ? t("contacts.turns", { age: o.age })
-              : t(`calendar.kinds.${o.kind}`)}
-          </span>
-        ) : (
-          (where.calendar || o.location) && (
-            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
-              {where.calendar && <span className="max-w-full truncate">{where.calendar}</span>}
-              {o.location && (
-                <span className="flex min-w-0 items-center gap-1">
-                  <MapPin className="size-3.5 shrink-0" />
-                  <span className="truncate">{o.location}</span>
-                </span>
-              )}
-            </span>
-          )
-        )}
-      </span>
-      {o.amount_minor != null && o.currency && (
-        <span className="numeral shrink-0 tabular-nums">
-          {formatMoney(o.amount_minor, o.currency, i18n.language)}
-        </span>
-      )}
-    </>
-  );
-  const cls = "flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left";
-  return (
-    <>
-      <ItemMenu
-        actions={[
-          !!onOpen && { label: t("itemMenu.open"), icon: Expand, onSelect: onOpen },
-          card.action(o.space_id),
-        ]}
-      >
-        {onOpen ? (
-          <button type="button" onClick={onOpen} className={cn(cls, "transition hover:bg-accent")}>
-            {body}
-          </button>
-        ) : (
-          <div className={cls}>{body}</div>
-        )}
-      </ItemMenu>
-      {card.dialog}
-    </>
   );
 }
 
@@ -604,7 +420,7 @@ function DayAgenda({
       ) : (
         <ul className="grid gap-1">
           {items.map((o) => (
-            <li key={o.id}>
+            <li key={o.id} className="@container">
               <OccurrenceRow o={o} onOpen={() => onOpen(o)} />
             </li>
           ))}
@@ -648,16 +464,17 @@ function defaultCalendar(
 }
 
 function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
-  // A new event only carries the selected day in `starts_at`.
+  // A new event only carries its day in `starts_at`, and its time when the member pointed at one.
   if (!ev.id) {
-    const day = ev.starts_at ?? isoDay();
+    const [day = isoDay(), time = "09:00"] = (ev.starts_at ?? isoDay()).split("T");
+    const end = anHourLater(`${day}T${time}`);
     return {
       title: "",
       allDay: false,
       startDate: day,
-      startTime: "09:00",
-      endDate: day,
-      endTime: "10:00",
+      startTime: time,
+      endDate: end.date,
+      endTime: end.time,
       repeat: "none",
       location: "",
       notes: "",
@@ -797,8 +614,10 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
 
   const setStart = (e: { target: { value: string } }) => {
     const v = e.target.value;
-    // biome-ignore lint/complexity/useMathMinMax: comparing ISO date strings
-    setF({ ...f, startDate: v, endDate: f.endDate < v ? v : f.endDate });
+    if (!v || !f.startDate) return setF({ ...f, startDate: v });
+    // The end moves along: another day doesn't make the event longer.
+    const days = Math.round((+parseDay(v) - +parseDay(f.startDate)) / 86_400_000);
+    setF({ ...f, startDate: v, endDate: addDays(f.endDate || f.startDate, days) });
   };
 
   const input = (key: keyof Form, label: string, props: React.ComponentProps<"input"> = {}) => (

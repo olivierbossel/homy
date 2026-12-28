@@ -1,4 +1,5 @@
-import { household, signedIn } from "./helpers";
+import { sideways, smallControls } from "./comfort";
+import { api, household, type Member, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** The 15th of the current month, as `YYYY-MM-DD` and as the month grid labels its cell. */
@@ -25,6 +26,8 @@ test("create an event, see it in the month, edit it and delete it", async ({ bro
   const sheet = page.getByRole("dialog");
   await sheet.getByLabel("Title").fill("Dentist");
   await sheet.locator('input[type="date"]').first().fill(day.iso);
+  // The end moves with the start: still one day.
+  await expect(sheet.locator('input[type="date"]').last()).toHaveValue(day.iso);
   await sheet.locator('input[type="time"][aria-label="Starts"]').fill("14:30");
   await sheet.locator('input[type="time"][aria-label="Ends"]').fill("15:15");
   await sheet.getByLabel("Location").fill("Rue du Lac 4");
@@ -86,4 +89,182 @@ test("a Family event is in every member's calendar", async ({ browser }) => {
   await expect(row).toBeVisible();
   // It wears the Family badge.
   await expect(row.getByRole("img", { name: /^Family · Everyone/ })).toBeVisible();
+});
+
+// ---------------------------------------------------------------- day and week
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const full = (d: Date) => d.toLocaleDateString("en", { dateStyle: "full" });
+const view = (page: Page, name: "Day" | "Week" | "Month") => page.getByRole("tab", { name });
+
+/** Day `i` (0 is Monday) of this week, at an hour. */
+function thisWeek(i: number, hour = 0, minute = 0): Date {
+  const d = new Date();
+  const monday = d.getDate() - ((d.getDay() + 6) % 7);
+  return new Date(d.getFullYear(), d.getMonth(), monday + i, hour, minute);
+}
+
+async function addEvent(member: Member, title: string, from: Date, to: Date, more = {}) {
+  const r = await api("POST", "/api/events", member.token, {
+    title,
+    starts_at: from.toISOString(),
+    ends_at: to.toISOString(),
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    space: "mine",
+    ...more,
+  });
+  expect(r.status, JSON.stringify(r.json)).toBe(201);
+}
+
+test("the week and the day show events at their hours", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  await addEvent(owner, "Dentist", thisWeek(1, 10), thisWeek(1, 11), { space: "family" });
+  await addEvent(owner, "Call the bank", thisWeek(1, 10, 30), thisWeek(1, 11, 30));
+  await addEvent(owner, "Lunch", thisWeek(2, 12), thisWeek(2, 13));
+  await addEvent(owner, "Ski camp", thisWeek(2), thisWeek(5), { all_day: true });
+  const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/calendar");
+  await view(page, "Week").click();
+
+  const block = (name: string) => page.getByTestId("time-grid").getByRole("button", { name });
+  const box = async (name: string) => {
+    const b = await block(name).boundingBox();
+    if (!b) throw new Error(`${name} is not shown`);
+    return b;
+  };
+  await expect(block("Dentist")).toBeInViewport();
+  const [dentist, bank, lunch, camp] = [
+    await box("Dentist"),
+    await box("Call the bank"),
+    await box("Lunch"),
+    await box("Ski camp"),
+  ];
+  // Half an hour later is lower, beside the event it overlaps; the next day is to the right.
+  expect(bank.y).toBeGreaterThan(dentist.y);
+  expect(bank.x).toBeGreaterThanOrEqual(dentist.x + dentist.width);
+  expect(lunch.x).toBeGreaterThanOrEqual(bank.x + bank.width);
+  expect(lunch.width).toBeGreaterThan(dentist.width * 1.8);
+  // The camp is one piece over its three days, above the hours.
+  expect(camp.width).toBeGreaterThan(lunch.width * 2.8);
+  expect(camp.y + camp.height).toBeLessThanOrEqual(dentist.y);
+
+  // One click opens an event.
+  await block("Dentist").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByLabel("Title")).toHaveValue("Dentist");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+
+  // A right click has its menu.
+  await block("Lunch").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open" }).click();
+  await expect(sheet.getByLabel("Title")).toHaveValue("Lunch");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+
+  // Another week, and back.
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(block("Dentist")).toHaveCount(0);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(block("Dentist")).toBeVisible();
+
+  // A day of the week opens alone; the arrows go day by day.
+  await page.getByRole("button", { name: `Show ${full(thisWeek(1))}` }).click();
+  await expect(view(page, "Day")).toHaveAttribute("aria-selected", "true");
+  await expect(block("Dentist")).toBeVisible();
+  await expect(block("Lunch")).toHaveCount(0);
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect(block("Lunch")).toBeVisible();
+  await expect(block("Ski camp")).toBeVisible();
+
+  // The device remembers the view.
+  await page.reload();
+  await expect(view(page, "Day")).toHaveAttribute("aria-selected", "true");
+
+  // Another member sees what is shared at its hour, not the rest.
+  const [ana] = members;
+  const anaPage = await signedIn(browser, ana, { viewport: { width: 1440, height: 900 } });
+  await anaPage.goto("/calendar");
+  await view(anaPage, "Week").click();
+  const hers = anaPage.getByTestId("time-grid");
+  await expect(hers.getByRole("button", { name: "Dentist" })).toBeVisible();
+  await expect(hers.getByRole("button", { name: "Call the bank" })).toHaveCount(0);
+});
+
+test("free time adds an event then", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/calendar");
+  await view(page, "Week").click();
+  const thursday = thisWeek(3);
+  const free = page.getByRole("button", { name: `New event on ${full(thursday)}` });
+  const height = (await free.boundingBox())?.height ?? 0;
+  await free.click({ position: { x: 20, y: (height / 24) * 14 + 4 } });
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.locator('input[type="date"]').first()).toHaveValue(iso(thursday));
+  await expect(sheet.locator('input[type="time"][aria-label="Starts"]')).toHaveValue("14:00");
+  await expect(sheet.locator('input[type="time"][aria-label="Ends"]')).toHaveValue("15:00");
+  await sheet.getByLabel("Title").fill("Haircut");
+  await sheet.getByRole("button", { name: "Add event" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(
+    page.getByTestId("time-grid").getByRole("button", { name: "Haircut" }),
+  ).toBeVisible();
+});
+
+test("the views work with the keyboard alone", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/calendar");
+  // In the month, arrows go from day to day.
+  const mid = midMonth();
+  await dayCell(page, mid.label).focus();
+  await page.keyboard.press("ArrowRight");
+  const next = new Date(new Date().getFullYear(), new Date().getMonth(), 16);
+  await expect(dayCell(page, full(next))).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dayCell(page, full(next))).toHaveAttribute("aria-pressed", "true");
+
+  await view(page, "Month").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(view(page, "Week")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowLeft");
+  await expect(view(page, "Day")).toHaveAttribute("aria-selected", "true");
+
+  // The free time of the day opens a new event at 9.
+  await page.getByRole("button", { name: `New event on ${full(next)}` }).focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.locator('input[type="date"]').first()).toHaveValue(iso(next));
+  await expect(sheet.locator('input[type="time"][aria-label="Starts"]')).toHaveValue("09:00");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+});
+
+test("on a phone the week is a list of days @mobile", async ({ browser }) => {
+  const { owner } = await household();
+  await addEvent(owner, "Dentist", thisWeek(1, 10), thisWeek(1, 10, 30));
+  const page = await signedIn(browser, owner, {
+    viewport: { width: 360, height: 740 },
+    touch: true,
+  });
+  await page.goto("/calendar");
+  for (const name of ["Month", "Week", "Day"] as const) {
+    await view(page, name).click();
+    await expect(view(page, name)).toHaveAttribute("aria-selected", "true");
+    if (name === "Week") {
+      const list = page.getByTestId("week-list");
+      await expect(list.getByRole("button", { name: /Dentist/ })).toBeVisible();
+      await list.getByRole("button", { name: `Show ${full(thisWeek(1))}` }).click();
+      await expect(
+        page.getByTestId("time-grid").getByRole("button", { name: "Dentist" }),
+      ).toBeVisible();
+      expect(await smallControls(page)).toEqual([]);
+      await view(page, "Week").click();
+      await expect(list).toBeVisible();
+    }
+    expect(await smallControls(page), name).toEqual([]);
+    expect(await sideways(page), name).toBe(0);
+  }
 });
