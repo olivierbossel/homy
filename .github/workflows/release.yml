@@ -16,7 +16,19 @@ permissions:
   id-token: write
 
 jobs:
+  # The tag and every file agree on the version.
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: github.ref_type == 'tag'
+        run: node scripts/version.mjs --tag "$GITHUB_REF_NAME"
+
   binary:
+    needs: version
     strategy:
       fail-fast: false
       matrix:

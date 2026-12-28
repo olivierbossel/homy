@@ -16,7 +16,7 @@ import {
   useSetUserAdmin,
   useUpdateInstanceSettings,
 } from "@homy/core";
-import { Navigate, useSearch } from "@tanstack/react-router";
+import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { Loader2, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -62,7 +62,9 @@ export const adminSearch = (s: Record<string, unknown>): { tab?: Tab } => {
 export function AdminPage() {
   const { t } = useTranslation();
   const me = useMe();
+  // The address holds the tab, so a tab chosen while the page still opens is kept.
   const { tab }: { tab?: Tab } = useSearch({ strict: false });
+  const navigate = useNavigate();
   if (me.data && !me.data.is_admin) return <Navigate to="/" />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
@@ -70,7 +72,13 @@ export function AdminPage() {
         <h1 className="text-4xl font-light tracking-tight">{t("admin.title")}</h1>
         <p className="mt-2 max-w-prose text-sm text-muted-foreground">{t("admin.hint")}</p>
       </div>
-      <Tabs key={tab} defaultValue={tab ?? "households"} className="min-w-0 gap-4">
+      <Tabs
+        value={tab ?? "households"}
+        onValueChange={(k) =>
+          void navigate({ to: "/admin", search: { tab: k as Tab }, replace: true })
+        }
+        className="min-w-0 gap-4"
+      >
         <TabsList className="w-fit max-w-full justify-start overflow-x-auto rounded-full bg-secondary p-1 ring-1 ring-border [scrollbar-width:none]">
           {TABS.map((k) => (
             <TabsTrigger key={k} value={k} className="shrink-0">

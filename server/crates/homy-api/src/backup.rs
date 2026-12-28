@@ -240,11 +240,35 @@ fn add_tree<W: std::io::Write>(
         if kind.is_dir() {
             tar.append_dir(&rel, &path)?;
             add_tree(tar, &path, &rel, skip, false)?;
+        } else if kind.is_file() {
+            add_file(tar, &path, &rel)?;
         } else {
-            // Files and symlinks (kept as links).
+            // Symlinks, kept as links.
             tar.append_path_with_name(&path, &rel)?;
         }
     }
+    Ok(())
+}
+
+/// Add a file as long as it is now. The server may be running: a file that grows meanwhile is cut
+/// there, one that shrinks is filled with zeros, and one deleted since it was listed is left out.
+/// (`tar` itself writes a broken archive, or gives up, when a file changes under it.)
+fn add_file<W: std::io::Write>(
+    tar: &mut tar::Builder<W>,
+    path: &Path,
+    rel: &Path,
+) -> Result<(), BackupError> {
+    use std::io::Read;
+    let file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    let meta = file.metadata()?;
+    let mut header = tar::Header::new_gnu();
+    header.set_metadata(&meta);
+    let exact = file.chain(std::io::repeat(0)).take(meta.len());
+    tar.append_data(&mut header, rel, exact)?;
     Ok(())
 }
 
@@ -483,6 +507,48 @@ mod tests {
             "changed"
         );
         assert!(data.join("postgres/data/PG_VERSION").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The server may write while it is backed up.
+    #[test]
+    fn a_file_that_grows_during_the_backup_does_not_break_it() {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let root = std::env::temp_dir().join(format!("homy-grow-{}", uuid::Uuid::now_v7()));
+        fs::create_dir_all(&root).unwrap();
+        let log = root.join("a.log");
+        fs::write(&log, "start").unwrap();
+        fs::write(root.join("b.txt"), "after").unwrap();
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let mut f = fs::OpenOptions::new().append(true).open(&log).unwrap();
+                while !stop.load(Ordering::Relaxed) {
+                    f.write_all(&[b'x'; 512]).unwrap();
+                }
+            });
+            let result = std::panic::catch_unwind(|| {
+                for _ in 0..100 {
+                    let mut tar = tar::Builder::new(Vec::new());
+                    add_tree(&mut tar, &root, Path::new(""), &[], true).unwrap();
+                    let bytes = tar.into_inner().unwrap();
+                    let mut names = Vec::new();
+                    for e in tar::Archive::new(&bytes[..]).entries().unwrap() {
+                        let mut e = e.unwrap();
+                        names.push(e.path().unwrap().display().to_string());
+                        let mut content = String::new();
+                        e.read_to_string(&mut content).unwrap();
+                        if names.last().unwrap() == "b.txt" {
+                            assert_eq!(content, "after");
+                        }
+                    }
+                    assert_eq!(names, ["a.log", "b.txt"]);
+                }
+            });
+            stop.store(true, Ordering::Relaxed);
+            result.unwrap();
+        });
         fs::remove_dir_all(&root).unwrap();
     }
 }

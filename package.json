@@ -25,6 +25,7 @@
     "clean": "node scripts/clean.mjs",
     "clean:check": "node scripts/clean.mjs --check",
     "clean:all": "node scripts/clean.mjs --all",
+    "release:version": "node scripts/version.mjs",
     "deps:check": "node scripts/deps.mjs",
     "gen:api": "pnpm --filter @homy/api-client gen",
     "server": "node scripts/clean.mjs --auto && node scripts/dev-server.mjs",

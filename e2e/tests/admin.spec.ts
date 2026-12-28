@@ -51,6 +51,19 @@ test("the admin sees households and users, and deletes a household", async ({ br
   expect((await api("GET", "/api/me", owner.token)).json.current_household_id).toBeNull();
 });
 
+test("the address keeps the tab the admin chose", async ({ browser }) => {
+  const page = await signedIn(browser, adminMember());
+  await page.goto("/admin?tab=logs");
+  await expect(page.getByRole("tab", { name: "Logs" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Households" }).click();
+  await expect(page).toHaveURL(/tab=households/);
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Households" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
 test("the admin sees the server's version and database", async ({ browser }) => {
   const page = await signedIn(browser, adminMember());
   await page.goto("/admin");
