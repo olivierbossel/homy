@@ -38,6 +38,7 @@ test("what every page uses asks for the tests that walk every page", () => {
   has(pick(["apps/homy/src/index.css"]), ...GUARDS);
   has(pick(["apps/homy/src/components/ui/sheet.tsx"]), "drawers", ...GUARDS);
   has(pick(["pnpm-lock.yaml"]), "auth", ...GUARDS);
+  has(pick(["apps/homy/src/router.tsx"]), "auth", "households");
 });
 
 test("a component asks for the pages that use it", () => {
