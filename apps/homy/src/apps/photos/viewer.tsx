@@ -6,7 +6,6 @@ import {
   type Photo,
   type PhotoList,
   type PhotoPreferences,
-  useDeletePhoto,
   useDownloadPhoto,
   usePhotoImage,
   useRemoveFromAlbum,
@@ -69,6 +68,7 @@ export function PhotoViewer({
   prefs,
   onIndex,
   onClose,
+  onDelete,
   onPerson,
 }: {
   photos: PhotoList;
@@ -78,6 +78,8 @@ export function PhotoViewer({
   prefs?: PhotoPreferences;
   onIndex: (i: number) => void;
   onClose: () => void;
+  /** Asks first, over the photo. */
+  onDelete: (id: string) => void;
   onPerson: (personId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -110,7 +112,6 @@ export function PhotoViewer({
         ? real.ratio
         : 4 / 3;
 
-  const del = useDeletePhoto();
   const remove = useRemoveFromAlbum();
   const [sharing, setSharing] = useState<Photo | null>(null);
   const go = (d: number) => {
@@ -301,7 +302,7 @@ export function PhotoViewer({
                   <OverPhoto
                     icon={Trash2}
                     label={t("photos.delete")}
-                    onClick={() => del.mutate(photo.id, { onSuccess: onClose, onError })}
+                    onClick={() => onDelete(photo.id)}
                   />
                 </div>
               )}

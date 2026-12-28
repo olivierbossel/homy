@@ -415,10 +415,15 @@ export function PhotosPage() {
       return next;
     });
 
+  // The viewer's button, which has the focus again when the member keeps the photo.
+  const deleteButton = useRef<Element | null>(null);
   const deleteConfirmed = async () => {
     for (const id of deleting ?? []) {
       try {
         await del.mutateAsync(id);
+        // Deleted from the viewer: nothing left to show there.
+        setOpenIndex(null);
+        setAlone(null);
       } catch (err) {
         toast.error(errorMessage(err, t));
       }
@@ -1008,6 +1013,10 @@ export function PhotosPage() {
           setOpenIndex(null);
           setAlone(null);
         }}
+        onDelete={(id) => {
+          deleteButton.current = document.activeElement;
+          setDeleting([id]);
+        }}
         onPerson={(id) => {
           const p = people.find((x) => x.id === id);
           if (!p) return;
@@ -1043,7 +1052,13 @@ export function PhotosPage() {
       <CompressDialog item={compressing} onClose={() => setCompressing(null)} />
       {share.dialog}
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent
+          className="sm:max-w-sm"
+          onCloseAutoFocus={() => {
+            if (deleteButton.current instanceof HTMLElement) deleteButton.current.focus();
+            deleteButton.current = null;
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t("photos.deleteConfirm", { count: deleting?.length ?? 0 })}</DialogTitle>
             <DialogDescription className="sr-only">{t("photos.delete")}</DialogDescription>

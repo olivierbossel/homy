@@ -164,3 +164,26 @@ test("on a phone a swipe left or right turns to another photo @mobile", async ({
   await name("tall.png");
   await expect(viewer(page)).toBeVisible();
 });
+
+test("the viewer asks before it deletes a photo, with the keyboard", async ({ browser }) => {
+  const { owner } = await household();
+  await add(owner, "wide.png", 400, 200);
+  const page = await signedIn(browser, owner);
+  await open(page);
+  const bin = viewer(page).getByRole("button", { name: "Delete" });
+  const ask = page.getByRole("dialog", { name: "Delete this photo?" });
+  await bin.focus();
+  await page.keyboard.press("Enter");
+  await expect(ask).toBeVisible();
+  // Esc keeps the photo, and the viewer with it.
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(viewer(page)).toBeVisible();
+  await expect(bin).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await ask.getByRole("button", { name: "Delete" }).press("Enter");
+  await expect(ask).toHaveCount(0);
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(page.getByText("No photos yet")).toBeVisible();
+});
