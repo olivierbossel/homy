@@ -124,7 +124,7 @@ export function useAddFiles(options: Options): {
     element: (
       <>
         {dragging && !open && (
-          <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-[1.75rem] border-2 border-dashed border-primary/40 bg-background/70 backdrop-blur-sm">
+          <div className="pointer-events-none fixed inset-3 z-40 grid place-items-center rounded-[1.5rem] border-2 border-dashed border-primary/40 bg-background/70 backdrop-blur-sm">
             <p className="flex items-center gap-2 text-lg font-medium">
               <Upload className="size-5" aria-hidden />
               {options.dropLabel}

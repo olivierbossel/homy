@@ -67,11 +67,11 @@ typography:
     letterSpacing: "-0.03em"
     fontFeature: "\"tnum\" 1"
 rounded:
-  sm: "0.6rem"
-  md: "0.8rem"
-  lg: "1rem"
-  tile: "0.875rem"
-  panel: "1.5rem"
+  sm: "0.4875rem"
+  md: "0.65rem"
+  lg: "0.8125rem"
+  tile: "0.75rem"
+  panel: "1.25rem"
   nav: "0.75rem"
   pill: "9999px"
 spacing:
@@ -162,7 +162,7 @@ Every module (Inbox, Invoices, Subscriptions, Budget, Accounts, Documents, Calen
 
 **Key Characteristics:**
 - Bare navigation: no surface of its own, its current page on a soft neutral fill.
-- Solid cards (near-white, 1px hairline edge, small shadow, 24px corners) on a calm ground: the contrast is in the content.
+- Solid cards (near-white, 1px hairline edge, small shadow, 20px corners) on a calm ground: the contrast is in the content.
 - Ink pill = the current selection inside a page (tabs, sections, folders) and the primary buttons.
 - One warm ember accent, reserved for what needs attention.
 - Each module owns one painted two-tone wash, shown only in its small tile.
@@ -329,19 +329,19 @@ My settings opened from an app are a right drawer with a clear overlay (no dim, 
 
 ## Shapes
 
-- **Panels:** 24px corners.
+- **Panels:** 20px corners.
 - **Pills:** fully round for every selection and action inside a page, and for the dock and Ask bar: primary buttons, tabs and the tab list, icon buttons, badges.
-- **Module tiles:** 14px corners (soft squares, not circles), 36px in a panel header, 48px for a lead panel or the More sheet, 56px in an empty state.
+- **Module tiles:** 12px corners (soft squares, not circles), 36px in a panel header, 48px for a lead panel or the More sheet, 56px in an empty state.
 - **Sidebar rows:** 12px corners (pages, household, spaces, settings, account), all from `navRow`.
-- **Drawer:** 24px, all four corners.
-- **Inputs:** shadcn's base corner (0.8rem); text fields are not pills.
+- **Drawer:** 29px (`rounded-3xl`), all four corners.
+- **Inputs:** shadcn's `rounded-lg` corner (0.8125rem); text fields are not pills.
 - **Borders:** 1px, Hairline or Card Edge only.
 
 ## Components
 
-**Panel** — the card every module puts its content on. Card fill, Card Edge 1px, Card lift shadow, 24px radius, `--panel-pad` inside. Header row: module tile, title, and a ghost round "open" link (ArrowUpRight) at the far end.
+**Panel** — the card every module puts its content on. Card fill, Card Edge 1px, Card lift shadow, 20px radius, `--panel-pad` inside. Header row: module tile, title, and a ghost round "open" link (ArrowUpRight) at the far end.
 
-**Module tile** — a painted chip that tells you which module you are in. `--tile-<id>` wash, Tile Ink icon (lucide, 1.75 stroke), Tile lift shadow, 14px radius.
+**Module tile** — a painted chip that tells you which module you are in. `--tile-<id>` wash, Tile Ink icon (lucide, 1.75 stroke), Tile lift shadow, 12px radius.
 
 **Primary button (ink pill)** — the one action per panel. Ink Pill fill, Paper text, 44px tall (`size="sm"`, 40px, inside panels), 20px horizontal padding, body size at 500, optional 16px leading icon. Hover: 90% opacity (or primary/80 on the shadcn Button). Focus: the Focus outline (below). Disabled: 50% opacity. Use shadcn `Button` as is: it is a pill by default.
 
@@ -381,7 +381,7 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - Menu items and options show focus with their Hush highlight, not an outline.
 - An input group draws the outline around the whole group.
 - Shape the focusable element itself: a round icon button is `rounded-full`, not a square
-  button around a round icon. A control with no radius of its own gets 12px corners while focused.
+  button around a round icon. A control with no radius of its own gets 10px corners while focused.
 
 **Navigation**
 - "Skip to content" is the first Tab stop on every screen. It moves focus to `main`.
@@ -430,7 +430,7 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** build every module surface from `.panel` (Card, 24px corners, Card lift shadow) on the Ground.
+- **Do** build every module surface from `.panel` (Card, 20px corners, Card lift shadow) on the Ground.
 - **Do** keep the navigation bare and quieter than the page beside it.
 - **Do** mark the current selection inside a page with the ink pill (oklch(0.19 0.01 260)), and use it for the single primary action of a panel.
 - **Do** keep Ember (oklch(0.64 0.2 35)) for what needs attention: due and overdue bills, items to review, copy-now notices, focus rings.

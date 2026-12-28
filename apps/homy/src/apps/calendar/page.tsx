@@ -344,7 +344,7 @@ export function CalendarPage() {
         {/* Stays beside the calendar, clear of the page bar; taller than the window, it scrolls. */}
         <div
           data-testid="calendar-side"
-          className="side-panel moves-with-bar grid grid-cols-[minmax(0,1fr)] content-start gap-4 lg:rounded-[1.5rem]"
+          className="side-panel moves-with-bar grid grid-cols-[minmax(0,1fr)] content-start gap-4 lg:rounded-[1.25rem]"
         >
           <DeviceOffer />
           <InvitationsPanel

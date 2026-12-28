@@ -215,7 +215,7 @@ function CalendarRow({ c, onSettings, onImport }: { c: Calendar } & Actions) {
               style={colorStyle(c.color)}
               aria-hidden
               className={cn(
-                "grid size-4 shrink-0 place-items-center rounded-[5px] ring-[1.5px] ring-(--cal-ink) ring-inset",
+                "grid size-4 shrink-0 place-items-center rounded-[4px] ring-[1.5px] ring-(--cal-ink) ring-inset",
                 !c.hidden && "bg-(--cal-ink)",
               )}
             />
