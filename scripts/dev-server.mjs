@@ -26,6 +26,7 @@ import { createDev, emptyState } from "./fakes/dev.mjs";
 import { startHttp } from "./fakes/http.mjs";
 import { startImap } from "./fakes/imap.mjs";
 import { startSmtp } from "./fakes/smtp.mjs";
+import { serverBinary } from "./server-binary.mjs";
 
 /** The repository's .env, under what the shell already set. */
 export function loadEnv() {
@@ -101,8 +102,8 @@ function apiProcess(run) {
   const listeners = [];
   const alive = () => child && child.exitCode === null && child.signalCode === null;
   const api = {
-    start(again = false) {
-      child = run(again);
+    start() {
+      child = run();
       child.on("exit", (code) => {
         if (!held) for (const l of listeners) l(code);
       });
@@ -127,7 +128,7 @@ function apiProcess(run) {
     },
     /** Starts it after a `stop`, and waits until it answers. */
     async restart() {
-      api.start(true);
+      api.start();
       const end = Date.now() + 5 * 60_000;
       for (;;) {
         // Still held: the fakes stay up, so another snapshot can be restored.
@@ -154,6 +155,7 @@ export function startDevServer({ quiet = false } = {}) {
   const env = loadEnv();
   const url = devDatabaseUrl(env);
   ensureDatabase(url);
+  const binary = serverBinary();
   mkdirSync(join(DATA_DIR, "storages"), { recursive: true });
 
   // The fakes' state, filled by `load` and written by `save`. Restoring a snapshot loads it again,
@@ -227,27 +229,8 @@ export function startDevServer({ quiet = false } = {}) {
     HOMY_SMTP_FROM: "Homy dev <homy@dev.homy>",
     RUST_LOG: quiet ? "warn" : (env.RUST_LOG ?? "info,homy=debug"),
   };
-  const built = join(
-    env.CARGO_TARGET_DIR ?? join(ROOT, "server", "target"),
-    "debug",
-    process.platform === "win32" ? "homy-server.exe" : "homy-server",
-  );
-  const cargo = [
-    "run",
-    "-q",
-    "--manifest-path",
-    join(ROOT, "server", "Cargo.toml"),
-    "-p",
-    "homy-api",
-  ];
   // After a snapshot, the server built at start runs again: no build, whatever is being edited.
-  const api = apiProcess((again) =>
-    spawn(...(again && existsSync(built) ? [built, []] : ["cargo", cargo]), {
-      cwd: ROOT,
-      stdio: "inherit",
-      env: serverEnv,
-    }),
-  );
+  const api = apiProcess(() => spawn(binary, [], { cwd: ROOT, stdio: "inherit", env: serverEnv }));
   const snapshots = createSnapshots({
     url,
     dataDir: DATA_DIR,

@@ -51,6 +51,8 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
   stops OrbStack, and with it Postgres for every session.
 - Keep the build small: debug builds carry line tables only (`server/Cargo.toml`), and the API's
   integration tests are one binary (`tests/it/`). Don't add debug info back or a new test binary.
+- The API's build is shared: `pnpm server` and the e2e tests reuse the binary of any checkout with the
+  same `server/` (`scripts/server-binary.mjs`), so a change of the app alone never compiles Rust.
 - Each worktree has its own `server/target` (5–25 GB): remove a worktree and its branch once merged.
 - Never delete data that can't be rebuilt: `.env`, `HOMY_DATA_DIR` (uploaded files), the Postgres
   volume, `TODO.md`, uncommitted work. Drop throwaway test databases (`homy_*_check`) when done.
@@ -100,13 +102,19 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 - Each feature is an openspec change (`openspec/changes/<id>`): proposal, design, specs, tasks.
   Implement, run `openspec validate --strict <id>`, commit (conventional commit), then
   `openspec archive <id> -y`.
+- Quick and safe: checks never hold up the work. Run what the change can break, side by side where
+  the parts are independent, and leave the rest to the background. When a check is slow, find out why
+  and fix that (a build that could be shared, tests that don't relate) rather than wait or skip it.
 - Every feature ships with end-to-end tests in `e2e/` (Playwright, real API + app, see
   `e2e/README.md`): cover the main flows a member goes through in the UI, including the
-  member/permission cases the feature adds. Before committing, run the tests
-  related to the change, not the whole suite: the spec files of the pages and flows it touches
-  (`pnpm --filter @homy/e2e exec playwright test tests/<file>.spec.ts`), and for the server the
-  tests of the area. Run all of `pnpm e2e` only when a change can break any page (dependencies, auth,
-  the shell, shared data hooks, migrations of shared tables). Server integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
+  member/permission cases the feature adds. Before committing, run
+  `pnpm e2e:related`: it picks the spec files from what the branch changes, on its own ports and
+  database (`--list` shows them and why; `pnpm e2e:related <name>…` runs others, e.g. the one that
+  failed). Add a spec by hand when the change reaches a flow it doesn't list. After a rebase, run it
+  again only if `main` changed the same area. Never wait for the whole suite: after merging,
+  start `pnpm e2e:full --due` in the background (at most one a day, on `main`, in its own checkout,
+  low priority) and go on. When it fails (`--status`), fixing it comes before the next feature. It
+  also runs at release. For the server, run the tests of the area. Server integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
   `main.rs`) and unit tests are still required.
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in
   `index.ts`) and checks that `pnpm dev:seed` still runs.
@@ -126,8 +134,8 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
   `e2e/tests/comfortable-ui.spec.ts`, which measures every control.
 - Long pages (DESIGN.md → Long pages): the tools follow the member. Every page starts with
   `PageHeader` (`components/page-bar.tsx`), which turns into a slim bar once scrolled away; never
-  write a page header by hand, never cap a list silently. A new page joins the list in
-  `e2e/tests/long-pages.spec.ts`.
+  write a page header by hand, never cap a list silently. A panel beside the content is
+  sticky (`side-panel moves-with-bar`). A new page joins the list in `e2e/tests/long-pages.spec.ts`.
 - Motion (DESIGN.md → Motion): nothing jumps. Every element that appears, leaves, turns or changes
   place has a transition, with the shared timing (`moves`, `moves-with-bar`, `useLeaving`), and none
   with reduced motion.

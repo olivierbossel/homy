@@ -20,6 +20,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "node --test 'scripts/**/*.test.mjs' && pnpm -r --filter '!@homy/e2e' test",
     "e2e": "node scripts/clean.mjs --auto && pnpm --filter @homy/e2e test",
+    "e2e:related": "node scripts/e2e-related.mjs",
+    "e2e:full": "node scripts/e2e-full.mjs",
     "clean": "node scripts/clean.mjs",
     "clean:check": "node scripts/clean.mjs --check",
     "clean:all": "node scripts/clean.mjs --all",

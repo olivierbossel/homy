@@ -1,0 +1,93 @@
+// The API's debug build, shared by every checkout: worktrees with the same `server/` run the same
+// binary instead of compiling it again (about 10 minutes from scratch). Used by `pnpm server` and
+// the e2e tests. Kept in the main checkout's node_modules/.cache/homy-server, the newest few.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const NAME = process.platform === "win32" ? "homy-server.exe" : "homy-server";
+const KEEP = 5;
+
+/** The main checkout, also from a worktree (which has no .env of its own). */
+export function mainCheckout(root = ROOT) {
+  try {
+    const args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    return dirname(execFileSync("git", args, { cwd: root }).toString().trim());
+  } catch {
+    return root;
+  }
+}
+
+/** Whether a file can change the binary: the integration tests can't. */
+export const inBinary = (path) => !/^server\/crates\/[^/]+\/tests\//.test(path);
+
+/** What the binary is made of: the compiler, its flags, and every file of `server/` as it is now. */
+export function serverKey(root = ROOT) {
+  const hash = createHash("sha256");
+  hash.update(execFileSync("rustc", ["-vV"], { cwd: join(root, "server") }));
+  hash.update(process.env.RUSTFLAGS ?? "");
+  const args = ["ls-files", "-coz", "--exclude-standard", "--", "server"];
+  const listed = execFileSync("git", args, { cwd: root, maxBuffer: 1 << 26 }).toString();
+  for (const path of [...new Set(listed.split("\0"))].filter(Boolean).filter(inBinary).sort()) {
+    const file = join(root, path);
+    if (!existsSync(file)) continue; // deleted, not committed yet
+    hash.update(`${path}\0`).update(createHash("sha256").update(readFileSync(file)).digest());
+  }
+  return hash.digest("hex").slice(0, 20);
+}
+
+/** The path of the API built from this checkout, built first when no checkout has built it yet. */
+export function serverBinary(root = ROOT) {
+  const target = process.env.CARGO_TARGET_DIR ?? join(root, "server", "target");
+  const built = join(target, "debug", NAME);
+  const build = () =>
+    execFileSync(
+      "cargo",
+      ["build", "-q", "--manifest-path", join(root, "server", "Cargo.toml"), "-p", "homy-api"],
+      { cwd: root, stdio: "inherit" },
+    );
+  if (process.env.CI) {
+    build();
+    return built;
+  }
+  const cache = join(mainCheckout(root), "node_modules", ".cache", "homy-server");
+  const key = serverKey(root);
+  const kept = join(cache, key, NAME);
+  if (existsSync(kept)) {
+    const now = new Date();
+    utimesSync(join(cache, key), now, now);
+    return kept;
+  }
+  console.log("Building the API (this version of server/ has no build yet)…");
+  build();
+  // Edited while it compiled: the build may be of either version, so nobody else gets it.
+  if (serverKey(root) !== key) return built;
+  const part = join(cache, `.${key}-${process.pid}`);
+  mkdirSync(part, { recursive: true });
+  copyFileSync(built, join(part, NAME), constants.COPYFILE_FICLONE);
+  try {
+    renameSync(part, join(cache, key));
+  } catch {
+    rmSync(part, { recursive: true, force: true }); // another checkout was first
+  }
+  const all = readdirSync(cache)
+    .filter((d) => !d.startsWith("."))
+    .map((d) => ({ d, at: statSync(join(cache, d)).mtimeMs }))
+    .sort((a, b) => b.at - a.at);
+  for (const { d } of all.slice(KEEP)) rmSync(join(cache, d), { recursive: true, force: true });
+  return kept;
+}

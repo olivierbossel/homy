@@ -8,6 +8,7 @@ import { createDev, emptyState } from "../../scripts/fakes/dev.mjs";
 import { startHttp } from "../../scripts/fakes/http.mjs";
 import { startImap } from "../../scripts/fakes/imap.mjs";
 import { startSmtp } from "../../scripts/fakes/smtp.mjs";
+import { serverBinary } from "../../scripts/server-binary.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const env = { ...process.env };
@@ -107,8 +108,9 @@ const catalogFile = join(dataDir, "catalog.json");
 writeFileSync(catalogFile, JSON.stringify(catalog));
 
 const child = spawn(
-  "cargo",
-  ["run", "-q", "--manifest-path", join(root, "server", "Cargo.toml"), "-p", "homy-api"],
+  // Built once for every checkout with the same `server/`.
+  process.env.E2E_SERVER ?? serverBinary(),
+  [],
   {
     cwd: root,
     stdio: "inherit",

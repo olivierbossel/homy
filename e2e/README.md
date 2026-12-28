@@ -5,7 +5,9 @@ Playwright drives the real app against a real API. Every feature adds its flows 
 
 ```sh
 docker compose up -d db   # Postgres
-pnpm e2e                  # starts the API (port 8790, database homy_e2e) and the app if needed
+pnpm e2e:related          # the tests of what the branch changes, on its own ports and database
+pnpm e2e:full --due       # everything on main, in the background; --status shows the last run
+pnpm e2e                  # everything (at release): starts the API (port 8790, database homy_e2e) and the app if needed
 pnpm e2e -- --ui          # interactive
 pnpm e2e -- --project=mobile
 E2E_WORKERS=4 pnpm e2e    # more workers (default 2: one API serves them all)

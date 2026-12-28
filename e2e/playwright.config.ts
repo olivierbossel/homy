@@ -56,7 +56,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: "pnpm --dir .. dev",
+      command: `pnpm --dir ../apps/homy exec vite --port ${new URL(APP_URL).port || 7420} --strictPort`,
       // Pages without a session (a visitor's share link) have no saved server address.
       // The Dev button stays hidden, except for the tests that turn it on (dev-tools.spec.ts).
       env: {
