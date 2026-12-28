@@ -348,6 +348,8 @@ export const fr: Messages = {
       "Quelque chose répond, mais ce n’est pas un serveur Homy. Vérifiez l’adresse et le port.",
     problem_certificate:
       "Le certificat du serveur n’est pas valide : la connexion n’est pas sûre. Renouvelez-le sur le serveur, ou utilisez son adresse sur votre réseau.",
+    problem_network_off:
+      "Homy ne peut pas utiliser votre réseau. Autorisez les appareils à proximité pour Homy dans les réglages de cet appareil.",
     problem_insecure:
       "Cette adresse est hors de chez vous et sans chiffrement : votre mot de passe pourrait être lu en chemin. Utilisez https, ou un code d’appairage.",
     problem_too_old:

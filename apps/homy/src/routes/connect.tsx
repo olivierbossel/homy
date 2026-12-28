@@ -252,6 +252,8 @@ function Find({ setup, badLink }: { setup: Setup; badLink: boolean }) {
                   </li>
                 ))}
               </ul>
+            ) : found.data === null ? (
+              <FieldError message={t("setup.problem_network_off")} />
             ) : (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 shrink-0 animate-spin" />

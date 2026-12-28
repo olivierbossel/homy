@@ -11,6 +11,39 @@ declare global {
 const call = <T>(command: string, args?: Record<string, unknown>) =>
   invoke<T>(`plugin:homy-discovery|${command}`, args);
 
+/**
+ * Whether the app may reach `url`, or the home network at all. Since Android 17 the member decides;
+ * `ask` lets the system put the question, which it does twice at most.
+ */
+async function mayUse(url?: string, ask = true): Promise<{ allowed: boolean; asked: boolean }> {
+  if (!/android/i.test(navigator.userAgent)) return { allowed: true, asked: false };
+  return call("network", { url, ask });
+}
+
+/**
+ * Opened with a server at home and no permission: the phone moved to Android 17 after the setup.
+ * Returns whether the member has just allowed it, so that what failed is tried again.
+ */
+export async function allowSavedServer(url: string): Promise<boolean> {
+  if (!("__TAURI_INTERNALS__" in window)) return false;
+  const { allowed, asked } = await mayUse(url);
+  return allowed && asked;
+}
+
+/** The list looks every few seconds, and must not ask as often. */
+let askedToLook = false;
+async function find(): Promise<FoundServer[] | null> {
+  const ask = !askedToLook;
+  askedToLook = true;
+  if (!(await mayUse(undefined, ask)).allowed) return null;
+  return (await call<{ servers: FoundServer[] }>("find")).servers;
+}
+
+async function probe(url: string): Promise<ProbeAnswer> {
+  if (!(await mayUse(url)).allowed) return { kind: "network_off" };
+  return call<ProbeAnswer>("probe", { url });
+}
+
 const isPhone = () => /android|iphone|ipad/i.test(navigator.userAgent) || isIpad();
 /** An iPad says it is a Mac, but has a touch screen. */
 const isIpad = () => /macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
@@ -20,8 +53,8 @@ export function detectSetup(): SetupAdapter | undefined {
   if (window.__HOMY_FAKE_SETUP__) return window.__HOMY_FAKE_SETUP__;
   if (!("__TAURI_INTERNALS__" in window)) return undefined;
   return {
-    find: async () => (await call<{ servers: FoundServer[] }>("find")).servers,
-    probe: (url) => call<ProbeAnswer>("probe", { url }),
+    find,
+    probe,
     scan: isPhone() ? scan : undefined,
     onLink,
   };

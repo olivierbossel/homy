@@ -14,6 +14,8 @@ declare global {
 
 interface Native {
   servers?: { id: string; name: string; version: string; urls: string[] }[];
+  /** The system keeps the app off the home network. */
+  networkOff?: boolean;
   /** What the camera reads; null: closed; "denied": no permission. */
   scans?: string | null;
   /** What addresses answer, instead of asking them. */
@@ -27,7 +29,7 @@ async function native(page: Page, options: Native) {
   await page.addInitScript((o: Native) => {
     window.probed = [];
     (window as unknown as Record<string, unknown>).__HOMY_FAKE_SETUP__ = {
-      find: async () => o.servers ?? [],
+      find: async () => (o.networkOff ? null : (o.servers ?? [])),
       scan:
         o.scans === undefined
           ? undefined
@@ -37,6 +39,7 @@ async function native(page: Page, options: Native) {
             },
       probe: async (url: string) => {
         window.probed?.push(url);
+        if (o.networkOff) return { kind: "network_off" };
         if (o.answers && url in o.answers) return o.answers[url];
         try {
           const r = await fetch(`${url}/api/health`);
@@ -188,6 +191,17 @@ test("without the camera, the other ways stay", async ({ browser }) => {
   await page.getByRole("button", { name: "Scan a QR code" }).click();
   await expect(page.getByRole("alert")).toHaveText(/may not use the camera/);
   await expect(address(page)).toBeEnabled();
+});
+
+test("kept off the home network, the app says how to allow it", async ({ browser }) => {
+  const page = await fresh(browser, { networkOff: true });
+  await have(page).click();
+  const why = page.getByRole("alert").filter({ hasText: /may not use your home network/ });
+  await expect(why).toHaveCount(1);
+  await address(page).fill("192.168.1.20");
+  await next(page).click();
+  await expect(why).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
 test("a link contacts nothing before the member says yes", async ({ browser }) => {

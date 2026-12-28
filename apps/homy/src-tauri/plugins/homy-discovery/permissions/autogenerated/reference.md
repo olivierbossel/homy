@@ -5,6 +5,7 @@ Find the Homy servers of the home network, and check that one answers.
 #### This default permission set includes the following:
 
 - `allow-find`
+- `allow-network`
 - `allow-probe`
 
 ## Permission Table
@@ -38,6 +39,32 @@ Enables the find command without any pre-configured scope.
 <td>
 
 Denies the find command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`homy-discovery:allow-network`
+
+</td>
+<td>
+
+Enables the network command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`homy-discovery:deny-network`
+
+</td>
+<td>
+
+Denies the network command without any pre-configured scope.
 
 </td>
 </tr>

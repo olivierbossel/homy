@@ -30,6 +30,8 @@ export type SetupProblem =
   | "not_homy"
   /** Its certificate isn't valid. */
   | "certificate"
+  /** The system keeps the app off the home network until the member allows it. */
+  | "network_off"
   /** Plain http outside the home. */
   | "insecure"
   /** Homy, but older than this app can use. */
@@ -45,12 +47,13 @@ export type SetupProblem =
 export type ProbeAnswer =
   | { kind: "answer"; status: number; body: unknown }
   | { kind: "unreachable" }
-  | { kind: "certificate" };
+  | { kind: "certificate" }
+  | { kind: "network_off" };
 
 /** What the installed apps can do that a browser can't. */
 export interface SetupAdapter {
-  /** The Homy servers of the home network, found within a few seconds. */
-  find?(): Promise<FoundServer[]>;
+  /** The Homy servers of the home network, found within a few seconds; null when the app may not look. */
+  find?(): Promise<FoundServer[] | null>;
   /** Scans a QR code; null when the member closed the camera. */
   scan?(): Promise<string | null>;
   /** Asks `url` for `/api/health`, and says why when it can't. */
@@ -192,6 +195,7 @@ export async function fetchProbe(url: string, timeoutMs = 6000): Promise<ProbeAn
 const TELLING: SetupProblem[] = [
   "invalid",
   "unreachable",
+  "network_off",
   "not_homy",
   "certificate",
   "insecure",

@@ -307,6 +307,18 @@
           "markdownDescription": "Denies the find command without any pre-configured scope."
         },
         {
+          "description": "Enables the network command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-network",
+          "markdownDescription": "Enables the network command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the network command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-network",
+          "markdownDescription": "Denies the network command without any pre-configured scope."
+        },
+        {
           "description": "Enables the probe command without any pre-configured scope.",
           "type": "string",
           "const": "allow-probe",
@@ -319,10 +331,10 @@
           "markdownDescription": "Denies the probe command without any pre-configured scope."
         },
         {
-          "description": "Find the Homy servers of the home network, and check that one answers.\n#### This default permission set includes:\n\n- `allow-find`\n- `allow-probe`",
+          "description": "Find the Homy servers of the home network, and check that one answers.\n#### This default permission set includes:\n\n- `allow-find`\n- `allow-network`\n- `allow-probe`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Find the Homy servers of the home network, and check that one answers.\n#### This default permission set includes:\n\n- `allow-find`\n- `allow-probe`"
+          "markdownDescription": "Find the Homy servers of the home network, and check that one answers.\n#### This default permission set includes:\n\n- `allow-find`\n- `allow-network`\n- `allow-probe`"
         }
       ]
     }

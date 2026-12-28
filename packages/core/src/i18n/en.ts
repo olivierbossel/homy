@@ -340,6 +340,8 @@ export const en = {
       "Something answers there, but it isn't a Homy server. Check the address and the port.",
     problem_certificate:
       "The server's certificate isn't valid, so the connection isn't safe. Renew it on the server, or use its address on your home network.",
+    problem_network_off:
+      "Homy may not use your home network. Allow nearby devices for Homy in this device's settings.",
     problem_insecure:
       "This address is outside your home and has no encryption: your password could be read on the way. Use https, or a pairing code.",
     problem_too_old: "This Homy server is too old for this app. Update the server, then try again.",

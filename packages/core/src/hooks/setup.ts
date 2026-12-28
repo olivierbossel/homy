@@ -28,7 +28,7 @@ export function useFoundServers(enabled: boolean) {
     // A server that stops leaves the list at the next look.
     refetchInterval: 4000,
     gcTime: 0,
-    queryFn: async () => (await find?.()) ?? [],
+    queryFn: async () => (find ? await find() : []),
   });
 }
 

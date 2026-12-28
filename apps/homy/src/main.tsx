@@ -1,5 +1,6 @@
 import {
   CalendarDeviceProvider,
+  connectRemote,
   HomyProvider,
   initI18n,
   PhoneBackupProvider,
@@ -7,6 +8,7 @@ import {
   useHomy,
   usePhoneBackupSession,
   useRememberRemote,
+  useSession,
 } from "@homy/core";
 import { RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense, useEffect } from "react";
@@ -25,7 +27,7 @@ import { detectCalendarDevice } from "@/platform/calendar-device";
 import { detectPhone } from "@/platform/phone-backup";
 import { problems } from "@/platform/problems";
 import { detectRemote, watchNetwork } from "@/platform/remote";
-import { detectSetup } from "@/platform/setup";
+import { allowSavedServer, detectSetup } from "@/platform/setup";
 import { webStorage } from "@/platform/storage";
 import { router } from "@/router";
 import "./index.css";
@@ -71,9 +73,20 @@ const simulated = import.meta.env.DEV
 
 /** Keeps the server's pairing code, and switches between its address and tunnel as needed. */
 function RemoteSession() {
-  const { session } = useHomy();
+  const { session, queryClient } = useHomy();
+  const saved = useSession((s) => (s.hydrated && s.token ? s.serverUrl : null));
   useRememberRemote(!!remote);
   useEffect(() => watchNetwork(session, remote), [session]);
+  useEffect(() => {
+    if (!saved) return;
+    void allowSavedServer(saved).then(async (now) => {
+      if (!now) return;
+      await connectRemote(session, remote);
+      // The first requests would wait for an answer that never comes, and keep new ones back.
+      await queryClient.cancelQueries();
+      await queryClient.invalidateQueries();
+    });
+  }, [saved, session, queryClient]);
   useEffect(() => phoneOffer.watch(session), [session]);
   return null;
 }
