@@ -27,7 +27,14 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { type ComponentProps, type TouchEvent, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type TouchEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { openEditor } from "@/components/editor/store";
@@ -59,6 +66,8 @@ import { PhotoInsights } from "./insights";
 /** How far a finger takes the photo down to close it, or aside for another one. */
 const CLOSE_AT = 100;
 const TURN_AT = 60;
+/** How long one photo takes to give its place to another, in ms: `--move-in`, and a frame or two. */
+const TURN_MS = 340;
 
 /**
  * The open photo: nothing but the photo, as large as the window lets it be, over the dimmed page.
@@ -102,30 +111,29 @@ export function PhotoViewer({
   const photo = open ? current : last;
 
   const full = usePhotoImage(photo?.id ?? null, false, photo && photoVersion(photo));
-  const thumb = usePhotoImage(photo?.id ?? null, true, photo && photoVersion(photo));
-  const blob = full.data ?? thumb.data;
-  const poster = useObjectUrl(photo?.kind === "video" ? blob : undefined);
-  const moving = photo?.kind === "video" || photo?.kind === "live";
-  const stream = useVideoUrl(moving && photo ? photo.id : null);
   // The size the file really has, for photos whose size Homy doesn't know.
-  const [real, setReal] = useState<{ id: string; ratio: number } | null>(null);
-  const measured = (width: number, height: number) => {
-    if (photo && width && height) setReal({ id: photo.id, ratio: width / height });
-  };
-  const ratio =
-    photo?.width && photo.height
-      ? photo.width / photo.height
-      : photo && real?.id === photo.id
-        ? real.ratio
-        : 4 / 3;
+  const [real, setReal] = useState<Record<string, number>>({});
+  const ratioOf = (p?: Photo) =>
+    p?.width && p.height ? p.width / p.height : ((p && real[p.id]) ?? 4 / 3);
+  const ratio = ratioOf(photo);
+  const turn = useTurn(photo, index);
+  // Always in the same order, whichever leaves: an element that changes place in the page would
+  // start its motion again, and stop its video.
+  const layers = turn.leaving
+    ? [turn.leaving, photo].sort((a, b) => (a?.id ?? "").localeCompare(b?.id ?? ""))
+    : [photo];
 
   const canEdit = useCanEditPhoto();
   const remove = useRemoveFromAlbum();
   const [sharing, setSharing] = useState<Photo | null>(null);
-  const go = (d: number) => {
+  // A finger already moves the photo: the next one follows it, from the edge of the frame.
+  const [swiped, setSwiped] = useState(false);
+  const go = (d: number, bySwipe = false) => {
     if (index == null) return;
     const next = index + d;
-    if (next >= 0 && next < photos.total) onIndex(next);
+    if (next < 0 || next >= photos.total) return;
+    setSwiped(bySwipe);
+    onIndex(next);
   };
   const onError = (e: unknown) => toast.error(errorMessage(e, t));
   const when = photo
@@ -163,7 +171,7 @@ export function PhotoViewer({
   const frame = useRef<HTMLDivElement>(null);
   const swipe = useSwipe(frame, {
     onClose,
-    onTurn: go,
+    onTurn: (d) => go(d, true),
     has: (d) => index != null && index + d >= 0 && index + d < photos.total,
   });
 
@@ -213,52 +221,38 @@ export function PhotoViewer({
             <div
               ref={frame}
               data-testid="photo-frame"
-              className="relative overflow-hidden bg-white/5 md:rounded-2xl"
-              style={{ width: `min(100cqw, 100cqh * ${ratio})`, aspectRatio: ratio }}
+              data-turning={turn.leaving ? "" : undefined}
+              className="photo-frame relative isolate overflow-hidden bg-white/5 md:rounded-2xl"
+              style={
+                {
+                  ...sized(ratio),
+                  "--turn": turn.way,
+                  "--turn-by": swiped ? "100cqw" : "4rem",
+                } as CSSProperties
+              }
             >
-              {photo?.kind === "video" ? (
-                stream.data ? (
-                  <video
-                    key={photo.id}
-                    src={stream.data}
-                    poster={poster}
-                    controls
-                    autoPlay
-                    muted={!prefs?.video_sound}
-                    playsInline
-                    onLoadedMetadata={(e) =>
-                      measured(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
-                    }
-                    className="size-full object-contain"
-                  />
-                ) : stream.isError ? (
-                  <p className="grid size-full place-items-center bg-neutral-900 p-6 text-center text-sm text-white/80">
-                    {t("photos.cantPlay")}
-                  </p>
-                ) : (
-                  <>
-                    <PhotoPicture key={photo.id} blob={blob} hash={photo.thumbhash} />
-                    <Waiting />
-                  </>
-                )
-              ) : photo?.kind === "live" && blob ? (
-                <LivePhoto
-                  key={photo.id}
-                  still={blob}
-                  hash={photo.thumbhash}
-                  motion={stream.data}
-                  mode={prefs?.live ?? "hover"}
-                />
-              ) : (
-                <PhotoPicture
-                  key={photo?.id}
-                  blob={blob}
-                  hash={photo?.thumbhash}
-                  fallback={<Waiting />}
-                  onLoad={(img) => full.data && measured(img.naturalWidth, img.naturalHeight)}
-                  className="object-contain"
-                />
-              )}
+              {layers.map((p) => {
+                const leaving = !!p && p === turn.leaving;
+                return (
+                  <div
+                    // The same element while it shows and while it leaves: it moves on from where it is.
+                    key={p?.id ?? "waiting"}
+                    data-testid="photo-layer"
+                    data-leaving={leaving || undefined}
+                    data-entering={(!leaving && !!turn.leaving) || undefined}
+                    inert={leaving}
+                    className="photo-layer moves"
+                    style={sized(ratioOf(p))}
+                  >
+                    <Shown
+                      photo={p}
+                      leaving={leaving}
+                      prefs={prefs}
+                      onMeasure={(r) => p && setReal((all) => ({ ...all, [p.id]: r }))}
+                    />
+                  </div>
+                );
+              })}
               {index != null && index > 0 && (
                 <OverPhoto
                   icon={ChevronLeft}
@@ -374,6 +368,122 @@ export function PhotoViewer({
   );
 }
 
+/** As large as the window lets a photo of this shape be. */
+const sized = (ratio: number): CSSProperties => ({
+  width: `min(100cqw, 100cqh * ${ratio})`,
+  height: `min(100cqh, 100cqw / ${ratio})`,
+});
+
+/**
+ * The photo that gives its place to another one, for as long as that takes, and which way: 1 to the
+ * next, -1 to the previous, 0 when the photo changed in its place (the one before was deleted).
+ * Nothing leaves when the viewer opens or closes, nor with reduced motion.
+ */
+function useTurn(photo: Photo | undefined, index: number | null) {
+  const still = useMedia("(prefers-reduced-motion: reduce)");
+  const [seen, setSeen] = useState({ photo, index });
+  const [turn, setTurn] = useState<{ leaving: Photo | null; way: number }>({
+    leaving: null,
+    way: 0,
+  });
+  if (photo !== seen.photo || index !== seen.index) {
+    setSeen({ photo, index });
+    if (index == null || seen.index == null) setTurn({ leaving: null, way: 0 });
+    else if (seen.photo && photo?.id !== seen.photo.id)
+      setTurn({ leaving: seen.photo, way: Math.sign(index - seen.index) });
+    // Back before it was gone.
+    else if (photo && photo.id === turn.leaving?.id) setTurn({ leaving: null, way: 0 });
+  }
+  const { leaving } = turn;
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setTurn((now) => ({ ...now, leaving: null })), TURN_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  return still ? { leaving: null, way: 0 } : turn;
+}
+
+/** The photo itself, or the video, in its place in the frame. */
+function Shown({
+  photo,
+  leaving,
+  prefs,
+  onMeasure,
+}: {
+  photo: Photo | undefined;
+  leaving: boolean;
+  prefs?: PhotoPreferences;
+  onMeasure: (ratio: number) => void;
+}) {
+  const { t } = useTranslation();
+  const full = usePhotoImage(photo?.id ?? null, false, photo && photoVersion(photo));
+  const thumb = usePhotoImage(photo?.id ?? null, true, photo && photoVersion(photo));
+  const blob = full.data ?? thumb.data;
+  const poster = useObjectUrl(photo?.kind === "video" ? blob : undefined);
+  const moving = photo?.kind === "video" || photo?.kind === "live";
+  const stream = useVideoUrl(moving && photo ? photo.id : null);
+  const measured = (width: number, height: number) => {
+    if (width && height) onMeasure(width / height);
+  };
+  // A video that leaves is silent at once, and plays again if the member comes back to it.
+  const video = useRef<HTMLVideoElement>(null);
+  const left = useRef(false);
+  useEffect(() => {
+    if (leaving) video.current?.pause();
+    else if (left.current) void video.current?.play().catch(() => {});
+    left.current = leaving;
+  }, [leaving]);
+
+  if (photo?.kind === "video") {
+    if (stream.data)
+      return (
+        <video
+          ref={video}
+          src={stream.data}
+          poster={poster}
+          controls
+          autoPlay
+          muted={!prefs?.video_sound}
+          playsInline
+          onLoadedMetadata={(e) =>
+            measured(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
+          }
+          className="size-full object-contain"
+        />
+      );
+    if (stream.isError)
+      return (
+        <p className="grid size-full place-items-center bg-neutral-900 p-6 text-center text-sm text-white/80">
+          {t("photos.cantPlay")}
+        </p>
+      );
+    return (
+      <>
+        <PhotoPicture blob={blob} hash={photo.thumbhash} />
+        <Waiting />
+      </>
+    );
+  }
+  if (photo?.kind === "live" && blob)
+    return (
+      <LivePhoto
+        still={blob}
+        hash={photo.thumbhash}
+        motion={stream.data}
+        mode={prefs?.live ?? "hover"}
+      />
+    );
+  return (
+    <PhotoPicture
+      blob={blob}
+      hash={photo?.thumbhash}
+      fallback={<Waiting />}
+      onLoad={(img) => full.data && measured(img.naturalWidth, img.naturalHeight)}
+      className="object-contain"
+    />
+  );
+}
+
 const Waiting = () => (
   <div className="absolute inset-0 grid place-items-center text-white">
     <Loader2 className="size-6 animate-spin opacity-60" />
@@ -458,7 +568,7 @@ function PhotoDetails({
 
 /**
  * The photo follows a finger: down closes it, left and right turn to the next and the previous one,
- * which comes in from that side. Not far enough, it goes back to its place.
+ * which comes in from that side (`photo-layer`). Not far enough, it goes back to its place.
  */
 function useSwipe(
   frame: React.RefObject<HTMLElement | null>,
@@ -483,9 +593,7 @@ function useSwipe(
   const turn = (d: 1 | -1) => {
     from.current = null;
     onTurn(d);
-    put((d * window.innerWidth) / 3, 0);
-    // Placed at its side first, then on its way in.
-    frame.current?.getBoundingClientRect();
+    // The frame comes back while one photo pushes the other out of it.
     put(0, 0, true);
   };
   return {

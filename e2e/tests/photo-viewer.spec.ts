@@ -166,6 +166,86 @@ test("on a phone a swipe left or right turns to another photo @mobile", async ({
   await expect(viewer(page)).toBeVisible();
 });
 
+test("the photo comes in from the side it was on, with the keyboard", async ({ browser }) => {
+  const { owner } = await household();
+  await add(owner, "wide.png", 400, 200);
+  await add(owner, "tall.png", 200, 400);
+  const page = await signedIn(browser, owner, { viewport: { width: 1200, height: 800 } });
+  await open(page);
+  await box(page);
+  /** Presses a key and stops the motion at its start: how far each photo is from the middle. */
+  const turn = (key: string) =>
+    page.evaluate(async (key) => {
+      const frame = document.querySelector<HTMLElement>("[data-testid=photo-frame]");
+      if (!frame) throw new Error("no frame");
+      frame.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      const leaving = () => frame.querySelector("[data-testid=photo-layer][data-leaving]");
+      while (!leaving()) await new Promise((r) => setTimeout(r));
+      // The one that leaves first; in the page they are in any order.
+      const layers = ["[data-leaving]", ":not([data-leaving])"].flatMap((which) => [
+        ...frame.querySelectorAll(`[data-testid=photo-layer]${which}`),
+      ]);
+      const middle = (e: Element) => {
+        const b = e.getBoundingClientRect();
+        return b.x + b.width / 2;
+      };
+      const at = (time: number) => {
+        for (const l of layers)
+          for (const a of l.getAnimations()) {
+            a.pause();
+            a.currentTime = time;
+          }
+        return layers.map((l) => Math.round(middle(l) - middle(frame)));
+      };
+      const [, comes] = at(0);
+      const [leaves] = at(199);
+      for (const l of layers) for (const a of l.getAnimations()) a.play();
+      return { comes, leaves };
+    }, key);
+
+  const next = await turn("ArrowRight");
+  expect(next.comes).toBeGreaterThan(50);
+  expect(next.leaves).toBeLessThan(-50);
+  await expect(page.getByTestId("photo-layer")).toHaveCount(1);
+  await expect(viewer(page)).toHaveAccessibleDescription("wide.png");
+
+  const previous = await turn("ArrowLeft");
+  expect(previous.comes).toBeLessThan(-50);
+  expect(previous.leaves).toBeGreaterThan(50);
+  await expect(page.getByTestId("photo-layer")).toHaveCount(1);
+  await expect(viewer(page)).toHaveAccessibleDescription("tall.png");
+
+  // Next and back at once: the photo turns around on its way, its element never leaves the page.
+  const kept = await page.evaluate(async () => {
+    const frame = document.querySelector<HTMLElement>("[data-testid=photo-frame]");
+    const first = frame?.querySelector("[data-testid=photo-layer]");
+    if (!frame || !first) throw new Error("no photo");
+    let moved = false;
+    const watch = new MutationObserver((all) => {
+      for (const m of all) if ([...m.removedNodes].includes(first)) moved = true;
+    });
+    watch.observe(frame, { childList: true });
+    const press = (key: string) =>
+      frame.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    press("ArrowRight");
+    while (!first.hasAttribute("data-leaving")) await new Promise((r) => setTimeout(r));
+    press("ArrowLeft");
+    while (first.hasAttribute("data-leaving")) await new Promise((r) => setTimeout(r));
+    await new Promise((r) => setTimeout(r));
+    return !moved && first.isConnected;
+  });
+  expect(kept).toBe(true);
+  await expect(page.getByTestId("photo-layer")).toHaveCount(1);
+  await expect(viewer(page)).toHaveAccessibleDescription("tall.png");
+
+  // Nothing moves for a member who asked for less motion.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer(page)).toHaveAccessibleDescription("wide.png");
+  await expect(page.getByTestId("photo-layer")).toHaveCount(1);
+  expect((await box(page)).width).toBeCloseTo(1152, 0);
+});
+
 test("the viewer asks before it deletes a photo, with the keyboard", async ({ browser }) => {
   const { owner } = await household();
   await add(owner, "wide.png", 400, 200);

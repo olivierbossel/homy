@@ -53,7 +53,10 @@ test("a photo is a blur of itself until it is loaded, in the grid and open", asy
   await page.unrouteAll({ behavior: "wait" });
   release = await holdImages(page);
   await page.goto(`/photos?open=${ids[0]}`);
-  const frame = page.getByTestId("photo-frame");
+  // Not the photo that leaves.
+  const frame = page
+    .getByTestId("photo-frame")
+    .locator("[data-testid=photo-layer]:not([data-leaving])");
   await expect(frame.getByTestId("photo-blur")).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await expect(frame.getByTestId("photo-blur")).toBeVisible();

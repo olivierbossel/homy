@@ -513,6 +513,35 @@
   }
 }
 
+/* From one open photo to another: the old one leaves by the side the new one doesn't come from
+   (`--turn`: 1 next, -1 previous, 0 in place), and the frame takes the new one's shape on the way. */
+.photo-layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+.photo-layer[data-leaving] {
+  z-index: -1;
+  translate: calc(-50% - var(--turn) * var(--turn-by)) -50%;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photo-layer[data-entering] {
+    @starting-style {
+      translate: calc(-50% + var(--turn) * var(--turn-by)) -50%;
+      opacity: 0;
+    }
+  }
+  .photo-frame[data-turning] {
+    transition:
+      width var(--move-in),
+      height var(--move-in),
+      translate var(--move-in),
+      opacity var(--move-in);
+  }
+}
+
 /* The soft fill of the active nav item glides to the selected module. */
 @media (prefers-reduced-motion: no-preference) {
   .nav-pill {

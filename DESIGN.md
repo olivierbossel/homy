@@ -230,8 +230,11 @@ eye can follow it.
    same timing: `moves-with-bar`. A drawer that makes its neighbour smaller opens with `makes-room`.
 4. Chevrons and other turning icons have `transition-transform`. Menus, dialogs and sheets have
    their motion from shadcn/ui.
-5. With `prefers-reduced-motion`, everything is in its place at once.
-6. Never animate what a member is waiting for: lists filtered, sorted or loaded, pages opened and
+5. Going to the next or the previous one shows which way: the new one comes in from the side it was on,
+   a short way (4rem), while the old one leaves by the other side and fades. Under a finger, it goes
+   the whole way with it. See the photo viewer (`photo-layer`).
+6. With `prefers-reduced-motion`, everything is in its place at once.
+7. Never animate what a member is waiting for: lists filtered, sorted or loaded, pages opened and
    content scrolled past are there at once.
 
 ## Colors
