@@ -47,3 +47,21 @@ test("every drawer floats, with space around it @mobile", async ({ browser }) =>
     await floats(page);
   });
 });
+
+test("a drawer has its own slim scrollbar", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner, { viewport: { width: 1280, height: 600 } });
+  await page.goto("/contacts?open=new");
+  const drawer = page.locator("[data-slot=sheet-content][data-state=open]");
+  await expect(drawer).toBeVisible();
+  const bars = await drawer.evaluate((el) =>
+    [el, ...el.querySelectorAll("*")]
+      .filter((e) => e.scrollHeight > e.clientHeight + 1)
+      .filter((e) => ["auto", "scroll"].includes(getComputedStyle(e).overflowY))
+      .map((e) => ({
+        width: getComputedStyle(e, "::-webkit-scrollbar").width,
+        track: getComputedStyle(e, "::-webkit-scrollbar-track").backgroundColor,
+      })),
+  );
+  expect(bars).toEqual([{ width: "12px", track: "rgba(0, 0, 0, 0)" }]);
+});

@@ -283,6 +283,41 @@
   ::selection {
     background: var(--brand-soft);
   }
+  /* The scrollbar of a drawer (DESIGN.md → Drawers): a slim thumb without a track, which stops
+     before the round corners. Touch screens keep their own. Setting `scrollbar-width` or `scrollbar-color` where this works
+     would turn it off. */
+  @media (pointer: fine) {
+    [data-slot="sheet-content"],
+    [data-slot="sheet-content"] * {
+      &::-webkit-scrollbar {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      &::-webkit-scrollbar-track {
+        background: transparent;
+        margin-block: 1.25rem;
+      }
+      &::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+      &::-webkit-scrollbar-thumb {
+        border: 0.25rem solid transparent;
+        border-radius: 999px;
+        background: color-mix(in oklab, var(--foreground) 20%, transparent) content-box;
+      }
+      &::-webkit-scrollbar-thumb:hover,
+      &::-webkit-scrollbar-thumb:active {
+        background-color: color-mix(in oklab, var(--foreground) 40%, transparent);
+      }
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    [data-slot="sheet-content"],
+    [data-slot="sheet-content"] * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;
+    }
+  }
 }
 
 @layer components {

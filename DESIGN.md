@@ -310,7 +310,7 @@ explicit smaller size.
 
 Three levels: the ground (with the navigation on it), solid cards for the content, and frosted bars that float over it. There is no second tier for regular content. Popovers, dialogs and sheets use the opaque popover surface with shadcn's own shadow. 
 
-**The Floating Drawer Rule.** Every drawer floats, whatever side it comes from: 12px of the page around it (more where the device keeps an edge for itself), four round corners, never flush with the edge of the window. `SheetContent` (`components/ui/sheet.tsx`) does it: give it a `side` and a `size` (sm to 2xl), never a width, a position or corners of its own. A drawer that stands beside its content instead of over it (the details of a photo) has the same margins and corners. `e2e/tests/drawers.spec.ts` measures them.
+**The Floating Drawer Rule.** Every drawer floats, whatever side it comes from: 12px of the page around it (more where the device keeps an edge for itself), four round corners, never flush with the edge of the window. `SheetContent` (`components/ui/sheet.tsx`) does it: give it a `side` and a `size` (sm to 2xl), never a width, a position or corners of its own. A drawer that stands beside its content instead of over it (the details of a photo) has the same margins and corners. `e2e/tests/drawers.spec.ts` measures them. Its scrollbar is a slim thumb in soft ink without a track, clear of the round corners; `index.css` gives it to whatever scrolls in a drawer.
 
 My settings opened from an app are a right drawer with a clear overlay (no dim, no blur): the app stays in view and shows what each setting changes.
 
