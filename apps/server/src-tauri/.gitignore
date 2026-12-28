@@ -1,0 +1,4 @@
+/target/
+/gen/schemas
+# homy-server, put here by scripts/server-app-binary.mjs.
+/binaries/

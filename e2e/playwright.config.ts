@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 /** The app (Vite) and a dedicated API with its own database; see README.md. */
 export const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:7420";
+/** The window of Homy Server (Vite), whose native side the tests play. */
+export const SERVER_APP_URL = process.env.E2E_SERVER_APP_URL ?? "http://localhost:7430";
 export const API_URL = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8790"}`;
 /** The fake Telegram Bot API that `scripts/start-api.mjs` runs next to the API. */
 export const TELEGRAM_URL = `http://127.0.0.1:${process.env.E2E_TELEGRAM_PORT ?? "8791"}`;
@@ -65,6 +67,12 @@ export default defineConfig({
         VITE_HOMY_DEV_TOOLS: "off",
       },
       url: APP_URL,
+      timeout: 120_000,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `pnpm --dir ../apps/server exec vite --port ${new URL(SERVER_APP_URL).port || 7430} --strictPort`,
+      url: SERVER_APP_URL,
       timeout: 120_000,
       reuseExistingServer: !process.env.CI,
     },

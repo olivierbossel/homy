@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["vite/client"],
+    "paths": { "@/*": ["../homy/src/*"] }
+  },
+  "include": ["src", "../homy/src/vite-env.d.ts"]
+}

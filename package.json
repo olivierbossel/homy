@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm --filter @homy/app dev",
     "tauri": "pnpm --filter @homy/app tauri",
+    "server-app": "pnpm --filter @homy/server-app tauri",
     "ios:dev": "pnpm --filter @homy/app tauri ios dev",
     "ios:build": "pnpm --filter @homy/app tauri ios build",
     "android:dev": "pnpm --filter @homy/app tauri android dev",

@@ -1,5 +1,9 @@
 # Self-hosting Homy
 
+There are three ways to run it: the **Homy Server app** for a computer you sit at
+([Install the Homy Server app](#install-the-homy-server-app)), the program alone for a machine without
+a screen, or Docker.
+
 Homy is one program, `homy-server`, with its database and the web app inside. Download it, run
 it, open the page. A Raspberry Pi 4/5, a NAS, a small VPS, an old laptop or a Mac mini are all
 enough. If you prefer containers, the same server also runs with Docker next to a PostgreSQL
@@ -14,6 +18,25 @@ container ([Install with Docker](#install-with-docker)).
 - Disk space for your documents and photos, plus room for a database backup before each update.
 - Optional, for some media: `heif-convert` (iPhone HEIC photos), `ffmpeg` (videos), `pdftoppm`
   (PDF previews).
+
+## Install the Homy Server app
+
+For a Mac, a Windows PC or a Linux desktop, without a terminal. Download it from the releases page
+(`.dmg` for macOS, `.exe` for Windows, `.deb` or `.AppImage` for Linux), install it and open it. It asks where to
+keep the data, which port to use, who can connect, and whether to start with the computer, then opens
+the browser to create your household.
+
+- **Closing the window leaves Homy running**, with an icon in the menu bar or tray. **Quit and stop
+  Homy**, in that icon's menu, stops it.
+- The window shows a QR code and the addresses for the apps. **More** holds the options, the logs,
+  backups and restoring one.
+- It runs while you are logged in, and the computer has to stay awake: turn its automatic sleep off.
+  For a machine that nobody logs in to, use the single binary as a service instead.
+- It holds the same `homy-server` and uses the same `homy.toml` as below, so everything on this page
+  applies. Choosing another data folder uses that folder; nothing is moved. To move your data, quit
+  Homy, move the folder yourself, then choose it in the options.
+
+On macOS and Windows, the first start shows the same messages as the single binary below.
 
 ## Install the single binary
 

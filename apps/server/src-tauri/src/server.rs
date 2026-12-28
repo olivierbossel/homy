@@ -1,0 +1,410 @@
+//! The life of `homy-server`, run with `serve --managed` (homy-api's `managed.rs`): one JSON object
+//! a line, events on its stdout, commands on its stdin, logs on its stderr. It stops when its
+//! stdin closes, so it never outlives this app.
+
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+const LOG_LINES: usize = 2000;
+/// Requests in progress end, then the database writes what it holds.
+const STOP: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    #[default]
+    Stopped,
+    Starting,
+    Running,
+    Stopping,
+    Failed,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Tunnel {
+    pub running: bool,
+    pub ticket: Option<String>,
+    pub connected: bool,
+    pub error: Option<String>,
+}
+
+/// How the server is, as the window shows it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Status {
+    pub phase: Phase,
+    pub version: Option<String>,
+    pub name: Option<String>,
+    pub port: Option<u16>,
+    pub addresses: Vec<String>,
+    pub first_run: bool,
+    pub tunnel: Tunnel,
+    /// Why it failed: a word of the server (`port`, `space`…), or `crashed`, `missing`.
+    pub reason: Option<String>,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+enum Event {
+    Starting {
+        version: String,
+    },
+    Ready {
+        version: String,
+        name: String,
+        port: u16,
+        addresses: Vec<String>,
+        first_run: bool,
+    },
+    Tunnel(Tunnel),
+    Backup {
+        file: PathBuf,
+        error: Option<String>,
+    },
+    Failed {
+        reason: String,
+        message: String,
+    },
+    Stopping,
+    /// Of a newer server.
+    #[serde(other)]
+    Other,
+}
+
+/// What the app hears about the server.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum News {
+    Status(Status),
+    Backup {
+        file: PathBuf,
+        error: Option<String>,
+    },
+}
+
+type Hear = dyn Fn(News) + Send + Sync;
+
+#[derive(Default)]
+struct Inner {
+    status: Status,
+    /// Which run the threads belong to: what an earlier one says late is not about this one.
+    run: u64,
+    child: Option<Child>,
+    stdin: Option<ChildStdin>,
+    logs: VecDeque<String>,
+}
+
+#[derive(Clone)]
+pub struct Server {
+    inner: Arc<(Mutex<Inner>, Condvar)>,
+    hear: Arc<Hear>,
+}
+
+impl Server {
+    pub fn new(hear: impl Fn(News) + Send + Sync + 'static) -> Server {
+        Server {
+            inner: Arc::default(),
+            hear: Arc::new(hear),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn status(&self) -> Status {
+        self.lock().status.clone()
+    }
+
+    pub fn logs(&self) -> Vec<String> {
+        self.lock().logs.iter().cloned().collect()
+    }
+
+    fn change(&self, run: u64, f: impl FnOnce(&mut Status)) {
+        let mut inner = self.lock();
+        if inner.run != run {
+            return;
+        }
+        let before = inner.status.clone();
+        f(&mut inner.status);
+        if inner.status != before {
+            let now = inner.status.clone();
+            drop(inner);
+            self.inner.1.notify_all();
+            (self.hear)(News::Status(now));
+        }
+    }
+
+    /// Starts it unless it runs. How it goes comes as news.
+    pub fn start(&self, binary: &Path, config: &Path) {
+        let mut inner = self.lock();
+        if inner.child.is_some() {
+            return;
+        }
+        inner.run += 1;
+        let run = inner.run;
+        inner.logs.clear();
+        inner.status = Status {
+            phase: Phase::Starting,
+            ..Default::default()
+        };
+        let mut command = Command::new(binary);
+        command
+            .args(["serve", "--managed", "--config"])
+            .arg(config)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        // A `.env` in the folder the app was opened from isn't this server's.
+        if let Some(dir) = config.parent() {
+            command.current_dir(dir);
+        }
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
+        );
+        let mut child = match command.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                drop(inner);
+                self.change(run, |s| {
+                    s.phase = Phase::Failed;
+                    s.reason = Some("missing".into());
+                    s.message = Some(e.to_string());
+                });
+                return;
+            }
+        };
+        let (out, err) = (child.stdout.take(), child.stderr.take());
+        inner.stdin = child.stdin.take();
+        inner.child = Some(child);
+        let now = inner.status.clone();
+        drop(inner);
+        (self.hear)(News::Status(now));
+
+        let me = self.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(err.unwrap()).lines().map_while(Result::ok) {
+                let mut inner = me.lock();
+                if inner.logs.len() == LOG_LINES {
+                    inner.logs.pop_front();
+                }
+                inner.logs.push_back(line);
+            }
+        });
+        let me = self.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(out.unwrap()).lines().map_while(Result::ok) {
+                if let Ok(event) = serde_json::from_str(&line) {
+                    me.on(run, event);
+                }
+            }
+            // Its stdout closes when it ends.
+            me.ended(run);
+        });
+    }
+
+    fn on(&self, run: u64, event: Event) {
+        match event {
+            Event::Starting { version } => self.change(run, |s| s.version = Some(version)),
+            Event::Ready {
+                version,
+                name,
+                port,
+                addresses,
+                first_run,
+            } => self.change(run, |s| {
+                // Told to stop while it was starting.
+                if s.phase == Phase::Starting {
+                    s.phase = Phase::Running;
+                }
+                s.version = Some(version);
+                s.name = Some(name);
+                s.port = Some(port);
+                s.addresses = addresses;
+                s.first_run = first_run;
+            }),
+            Event::Tunnel(t) => self.change(run, |s| s.tunnel = t),
+            Event::Backup { file, error } => (self.hear)(News::Backup { file, error }),
+            Event::Failed { reason, message } => self.change(run, |s| {
+                s.reason = Some(reason);
+                s.message = Some(message);
+            }),
+            Event::Stopping => self.change(run, |s| s.phase = Phase::Stopping),
+            Event::Other => {}
+        }
+    }
+
+    fn ended(&self, run: u64) {
+        let child = {
+            let mut inner = self.lock();
+            if inner.run != run {
+                return;
+            }
+            inner.stdin = None;
+            inner.child.take()
+        };
+        let code = child.and_then(|mut c| c.wait().ok());
+        self.change(run, |s| {
+            let asked = s.phase == Phase::Stopping && s.reason.is_none();
+            let version = s.version.take();
+            if asked {
+                *s = Status {
+                    version,
+                    ..Default::default()
+                };
+                return;
+            }
+            let why = code.map(|c| c.to_string()).unwrap_or_default();
+            *s = Status {
+                phase: Phase::Failed,
+                version,
+                reason: Some(s.reason.take().unwrap_or_else(|| "crashed".into())),
+                message: Some(s.message.take().unwrap_or(why)),
+                ..Default::default()
+            };
+        });
+    }
+
+    fn tell(&self, command: serde_json::Value) -> Result<(), String> {
+        let mut inner = self.lock();
+        let stdin = inner.stdin.as_mut().ok_or("the server isn't running")?;
+        writeln!(stdin, "{command}")
+            .and_then(|()| stdin.flush())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn set_tunnel(&self, on: bool) -> Result<(), String> {
+        self.tell(serde_json::json!({"command": "tunnel", "on": on}))
+    }
+
+    pub fn backup(&self, file: &Path) -> Result<(), String> {
+        self.tell(serde_json::json!({"command": "backup", "file": file}))
+    }
+
+    /// Stops it and waits until it has. A server that doesn't answer is ended: its database
+    /// recovers at the next start.
+    pub fn stop(&self) {
+        let run = self.lock().run;
+        if self.lock().child.is_none() {
+            // A failure that was seen, or nothing: the next start begins afresh.
+            return;
+        }
+        self.change(run, |s| s.phase = Phase::Stopping);
+        let _ = self.tell(serde_json::json!({"command": "stop"}));
+        self.lock().stdin = None;
+        let end = Instant::now() + STOP;
+        let mut inner = self.lock();
+        while inner.run == run && !matches!(inner.status.phase, Phase::Stopped | Phase::Failed) {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                if let Some(child) = inner.child.as_mut() {
+                    let _ = child.kill();
+                }
+                return;
+            }
+            inner = self
+                .inner
+                .1
+                .wait_timeout(inner, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc;
+
+    /// A stand-in for homy-server: a shell script that speaks its lines.
+    fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
+        let d = std::env::temp_dir().join(format!("homy-run-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let bin = d.join("homy-server");
+        std::fs::write(&bin, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (bin, d.join("homy.toml"))
+    }
+
+    fn server() -> (Server, mpsc::Receiver<News>) {
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let s = Server::new(move |n| drop(tx.lock().unwrap().send(n)));
+        (s, rx)
+    }
+
+    fn until(rx: &mpsc::Receiver<News>, phase: Phase) -> Status {
+        loop {
+            match rx.recv_timeout(Duration::from_secs(10)).expect("no news") {
+                News::Status(s) if s.phase == phase => return s,
+                _ => {}
+            }
+        }
+    }
+
+    const READY: &str = r#"echo '{"event":"starting","version":"1.2.3"}'
+echo '{"event":"ready","version":"1.2.3","name":"Maison","port":8787,"addresses":["http://localhost:8787"],"data_dir":"/d","first_run":true}'
+echo '{"event":"of tomorrow"}'
+echo a log >&2"#;
+
+    #[test]
+    fn it_starts_obeys_and_stops() {
+        let script = format!(
+            r#"{READY}
+while read line; do case "$line" in
+  *backup*) echo '{{"event":"backup","file":"/b.tar.gz","error":null}}';;
+  *stop*) echo '{{"event":"stopping"}}'; exit 0;;
+esac; done"#
+        );
+        let (bin, config) = stand_in("life", &script);
+        let (s, rx) = server();
+        s.start(&bin, &config);
+        let ready = until(&rx, Phase::Running);
+        assert_eq!(ready.name.as_deref(), Some("Maison"));
+        assert!(ready.first_run);
+        s.backup(Path::new("/b.tar.gz")).unwrap();
+        let done = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(matches!(done, News::Backup { error: None, .. }), "{done:?}");
+        s.stop();
+        assert_eq!(s.status().phase, Phase::Stopped);
+        assert_eq!(s.logs(), ["a log"]);
+        assert!(s.set_tunnel(true).is_err());
+        // And again: nothing of the first run is left.
+        s.start(&bin, &config);
+        until(&rx, Phase::Running);
+        s.stop();
+    }
+
+    #[test]
+    fn it_says_why_it_could_not_start() {
+        let (bin, config) = stand_in(
+            "port",
+            r#"echo '{"event":"failed","reason":"port","message":"taken"}'; exit 4"#,
+        );
+        let (s, rx) = server();
+        s.start(&bin, &config);
+        let failed = until(&rx, Phase::Failed);
+        assert_eq!(failed.reason.as_deref(), Some("port"));
+        assert_eq!(failed.message.as_deref(), Some("taken"));
+    }
+
+    #[test]
+    fn a_crash_and_a_missing_program_are_failures() {
+        let (bin, config) = stand_in("crash", &format!("{READY}\nexit 9"));
+        let (s, rx) = server();
+        s.start(&bin, &config);
+        assert_eq!(until(&rx, Phase::Failed).reason.as_deref(), Some("crashed"));
+        s.start(Path::new("/nowhere/homy-server"), &config);
+        assert_eq!(until(&rx, Phase::Failed).reason.as_deref(), Some("missing"));
+    }
+}

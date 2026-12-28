@@ -28,6 +28,8 @@ const OUTPUTS = [
   "apps/homy/dist",
   "apps/homy/dist-maps",
   "apps/homy/src-tauri/target",
+  "apps/server/dist",
+  "apps/server/src-tauri/target",
   "node_modules/.vite",
   "apps/homy/node_modules/.vite",
   "e2e/test-results",
@@ -174,6 +176,8 @@ if (mode === "all") {
     "apps/homy/dist",
     "apps/homy/dist-maps",
     "apps/homy/src-tauri/target",
+    "apps/server/dist",
+    "apps/server/src-tauri/target",
     "apps/homy/node_modules/.vite",
   ]) {
     remove(join(root, p));

@@ -17,6 +17,9 @@ from the app or from Telegram and WhatsApp. It covers:
 
 ## Run it
 
+On a Mac, a Windows PC or a Linux desktop, install the **Homy Server** app: it asks a few questions and
+runs everything. On a server, use the single `homy-server` program or Docker:
+
 ```bash
 cd deploy && cp .env.example .env   # set POSTGRES_PASSWORD
 docker compose up -d --build        # then open http://<server>:8787
@@ -31,6 +34,7 @@ See [docs/self-hosting.md](docs/self-hosting.md) for AI, HTTPS, backups and upgr
   app, MCP at `/mcp`, and the Telegram and WhatsApp channels.
 - `apps/homy/`: the app, in React, Tailwind and shadcn/ui, packaged with Tauri 2 for desktop,
   iOS and Android ([MOBILE.md](apps/homy/MOBILE.md)).
+- `apps/server/`: Homy Server, the app that runs the server on a computer without a terminal.
 - `packages/core/`: shared React logic (hooks, i18n in EN and FR), ready for a React Native app.
 - `integrations/openclaw/`: an optional skill for existing OpenClaw agents.
 - `apps/site/`: the website and documentation, [homy.space](https://homy.space).

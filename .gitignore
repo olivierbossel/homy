@@ -32,7 +32,7 @@ target/
 !.vscode/extensions.json
 
 # tauri
-apps/homy/src-tauri/gen/schemas/
+apps/*/src-tauri/gen/schemas/
 
 # impeccable runtime artifacts
 .impeccable/review/

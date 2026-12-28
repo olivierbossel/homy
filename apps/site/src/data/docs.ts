@@ -27,12 +27,17 @@ export const pages: DocPage[] = [
     id: "install",
     group: "Self-host",
     title: "Install Homy",
-    description: "What you need, and how to run Homy with one program or with Docker.",
+    description: "What you need, and how to run Homy with an app, one program or Docker.",
     sources: [
       {
         file: GUIDE,
         intro: true,
-        sections: ["Requirements", "Install the single binary", "Install with Docker"],
+        sections: [
+          "Requirements",
+          "Install the Homy Server app",
+          "Install the single binary",
+          "Install with Docker",
+        ],
       },
     ],
   },

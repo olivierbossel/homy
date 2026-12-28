@@ -100,6 +100,8 @@ export function related(files, specs, pagesOf = () => []) {
       return;
     if (/^(package\.json|pnpm-lock\.yaml|scripts\/|e2e\/)|Cargo\.(toml|lock)$/.test(file))
       return add([...GUARDS, "auth"], why);
+    if (/^apps\/server\/(src|public)\/|^apps\/server\/[^/]+$/.test(file))
+      return add(["server-app"], why);
     if (!/^(apps\/homy\/src|packages|server)\//.test(file)) return;
 
     const app = file.match(/(?:^|\/)apps\/(?!homy\/)([\w-]+?)(?:\.\w+$|\/)/)?.[1];
@@ -352,7 +354,7 @@ async function main() {
   url.pathname = `/${db}`;
   const data = mkdtempSync(join(tmpdir(), "homy-e2e-"));
   const binary = serverBinary();
-  const [api, telegram, imap, smtp, app] = await freePorts(5);
+  const [api, telegram, imap, smtp, app, serverApp] = await freePorts(6);
   const env = {
     ...process.env,
     E2E_SERVER: binary,
@@ -363,6 +365,7 @@ async function main() {
     E2E_IMAP_PORT: String(imap),
     E2E_SMTP_PORT: String(smtp),
     E2E_APP_URL: `http://localhost:${app}`,
+    E2E_SERVER_APP_URL: `http://localhost:${serverApp}`,
     E2E_WORKERS: process.env.E2E_WORKERS ?? "3",
   };
   let child;

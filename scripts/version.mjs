@@ -26,6 +26,10 @@ export const PLACES = [
   ["apps/homy/src-tauri/gen/apple/project.yml", /(CFBundleVersion: ")([^"]+)(")/],
   ["apps/homy/src-tauri/gen/apple/homy_iOS/Info.plist", plist("CFBundleShortVersionString")],
   ["apps/homy/src-tauri/gen/apple/homy_iOS/Info.plist", plist("CFBundleVersion")],
+  ["apps/server/package.json", json],
+  ["apps/server/src-tauri/Cargo.toml", cargo],
+  ["apps/server/src-tauri/Cargo.lock", lock],
+  ["apps/server/src-tauri/tauri.conf.json", json],
   ["packages/api-client/package.json", json],
   ["packages/core/package.json", json],
 ];

@@ -6,6 +6,9 @@ Self-hostable household platform. See `openspec/config.yaml` for the stack and c
 ## Layout
 - `server/` Rust workspace (Axum + sqlx + Postgres/pgvector). Entry: `crates/homy-api`.
 - `apps/homy/` Tauri 2 + React 19 + Tailwind v4 app (desktop + mobile).
+- `apps/server/` Homy Server: a Tauri app that runs `homy-server serve --managed` (tray, first steps,
+  options, logs, backups). Its window takes its components from `apps/homy/src` (`@`), its strings are
+  `serverApp` in `packages/core`, and `homy.toml` is shared with `homy-server setup`.
 - `packages/api-client/` generated TS client (`pnpm gen:api` after changing server routes).
 - `packages/core/` platform-agnostic React logic (session, TanStack Query hooks, zod schemas, money/date
   formatting, EN/FR i18n). No DOM/Tauri APIs (lint-enforced) so a React Native app can reuse it.
@@ -37,12 +40,14 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
   real services). On the development data the app has a **Dev** button (`apps/homy/src/dev`):
   simulated WhatsApp, Telegram and mail, "Open a tab as…" any member, outages, and snapshots of
   the data. `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
+- `pnpm server-app dev` runs Homy Server; first put a server beside it with
+  `node scripts/server-app-binary.mjs <path to homy-server>`, or name one in `HOMY_SERVER_BIN`.
 - `pnpm server:lint`, `pnpm server:related` (the server tests of what the branch changes), `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Disk hygiene
 Keep the checkout small: build outputs and caches are thrown away regularly, never committed.
 - Rebuildable, safe to delete at any time: `server/target/` (Rust builds, grows by GBs a day:
-  each change relinks the test binaries and keeps the old ones), `apps/homy/dist/`, `apps/homy/src-tauri/target/`,
+  each change relinks the test binaries and keeps the old ones), `apps/homy/dist/`, `apps/*/src-tauri/target/`,
   `e2e/test-results/`, `e2e/playwright-report/`, `e2e/.data/` (e2e uploads), `data-dev/` (rebuilt by
   `pnpm dev:seed`, but `pnpm clean` leaves it alone; the user's snapshots of it are in
   `data-dev-snapshots/`, not rebuildable), `.impeccable/review/`
