@@ -1,6 +1,6 @@
 # A fast and safe development workflow
 
-> **Last updated:** 2026-12-28 (a copied build comes from one worktree only)\
+> **Last updated:** 2026-12-28 (agents report the progress of long tasks)\
 > **Applies to:** any stack, with several people or AI agents on one machine\
 > **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
 > `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
@@ -129,8 +129,8 @@ wrong code. After the copy:
 - don't copy outputs that contain the path of their checkout (in Rust, `env!("CARGO_MANIFEST_DIR")`);
 - don't copy while the other worktree is building.
 
-Copy everything from one worktree, never libraries from several: each library is compiled against its
-own worktree's copy of what it uses, and a mix fails with errors such as "can't find crate".
+Tests often build external libraries with other options than the application does. Take the library
+builds that the closest worktree lacks from the others: they don't depend on the project's sources.
 
 Write a test for the trap: different content, older date, and check that the new code runs.
 
