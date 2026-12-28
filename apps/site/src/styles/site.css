@@ -1,0 +1,349 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is([data-theme="dark"] *));
+
+@theme inline {
+  --font-sans: "Geist Variable", "Geist fallback", system-ui, sans-serif;
+  --color-background: var(--ground);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-danger: var(--danger);
+  --color-soft: var(--soft);
+}
+
+@font-face {
+  font-family: "Geist fallback";
+  src: local("Arial");
+  size-adjust: 104%;
+}
+
+/* The app's tokens (apps/homy/src/index.css, DESIGN.md). */
+:root {
+  color-scheme: light;
+  --ground: oklch(0.935 0.005 255);
+  --glow-warm: oklch(0.86 0.09 45 / 26%);
+  --glow-cool: oklch(0.85 0.06 290 / 20%);
+  --panel: oklch(1 0 0);
+  --panel-edge: oklch(0.2 0.01 260 / 9%);
+  --panel-shadow: 0 1px 2px oklch(0.3 0.02 260 / 5%);
+  --shot-shadow: 0 1px 2px oklch(0.3 0.02 260 / 6%), 0 32px 64px -32px oklch(0.3 0.03 260 / 32%);
+  --floating: oklch(1 0 0 / 82%);
+  --floating-edge: oklch(0.2 0.01 260 / 12%);
+  --floating-shadow:
+    0 1px 1px oklch(0.3 0.02 260 / 4%), 0 12px 32px -12px oklch(0.3 0.03 260 / 18%);
+  --foreground: oklch(0.2 0.01 260);
+  --muted: oklch(0.92 0.005 255);
+  --muted-foreground: oklch(0.45 0.012 260);
+  --soft: oklch(0.2 0.01 260 / 6%);
+  --border: oklch(0.2 0.01 260 / 11%);
+  --primary: oklch(0.19 0.01 260);
+  --primary-foreground: oklch(0.99 0 0);
+  --brand: oklch(0.64 0.2 35);
+  --brand-soft: oklch(0.64 0.2 35 / 14%);
+  /* The accent dark enough to read as text. */
+  --brand-text: oklch(0.51 0.17 35);
+  --danger: oklch(0.5 0.2 27);
+  --tile-ink: oklch(0.22 0.02 40);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: oklch(0.17 0.008 260);
+  --glow-warm: oklch(0.45 0.12 40 / 18%);
+  --glow-cool: oklch(0.4 0.08 280 / 14%);
+  --panel: oklch(0.222 0.009 260);
+  --panel-edge: oklch(1 0 0 / 11%);
+  --panel-shadow: 0 1px 2px oklch(0 0 0 / 30%);
+  --shot-shadow: 0 1px 2px oklch(0 0 0 / 30%), 0 32px 64px -32px oklch(0 0 0 / 80%);
+  --floating: oklch(0.24 0.008 260 / 84%);
+  --floating-edge: oklch(1 0 0 / 14%);
+  --floating-shadow: 0 1px 1px oklch(0 0 0 / 30%), 0 16px 40px -16px oklch(0 0 0 / 60%);
+  --foreground: oklch(0.96 0.003 260);
+  --muted: oklch(0.27 0.008 260);
+  --muted-foreground: oklch(0.73 0.01 260);
+  --soft: oklch(1 0 0 / 8%);
+  --border: oklch(1 0 0 / 11%);
+  --primary: oklch(0.96 0.003 260);
+  --primary-foreground: oklch(0.19 0.01 260);
+  --brand: oklch(0.68 0.19 38);
+  --brand-soft: oklch(0.68 0.19 38 / 20%);
+  --brand-text: oklch(0.76 0.14 42);
+  --danger: oklch(0.74 0.16 25);
+  --tile-ink: oklch(0.2 0.02 40);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply font-sans antialiased;
+    font-feature-settings:
+      "tnum" 1,
+      "cv11" 1;
+    scroll-padding-top: 6.5rem;
+  }
+  body {
+    @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(70rem 42rem at 100% -8rem, var(--glow-warm), transparent 62%),
+      radial-gradient(56rem 40rem at -10% 34rem, var(--glow-cool), transparent 62%);
+    background-repeat: no-repeat;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 3px solid var(--brand);
+    outline-offset: 3px;
+    border-radius: 0.375rem;
+  }
+  button,
+  summary,
+  label:has(input) {
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  ::selection {
+    background: var(--brand-soft);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-[1240px] px-5 sm:px-8;
+  }
+  .panel {
+    @apply rounded-2xl bg-panel;
+    border: 1px solid var(--panel-edge);
+    box-shadow: var(--panel-shadow);
+  }
+  .floating {
+    background: var(--floating);
+    border: 1px solid var(--floating-edge);
+    box-shadow: var(--floating-shadow);
+    backdrop-filter: blur(20px) saturate(1.4);
+  }
+  .display {
+    @apply font-light tracking-[-0.035em];
+    font-size: clamp(2.5rem, 1.55rem + 4vw, 4.75rem);
+    line-height: 1.02;
+  }
+  .headline {
+    @apply font-light tracking-[-0.03em];
+    font-size: clamp(2rem, 1.5rem + 2vw, 3.25rem);
+    line-height: 1.08;
+  }
+  .lead {
+    @apply text-lg leading-relaxed text-muted-foreground sm:text-xl sm:leading-relaxed;
+  }
+  .btn {
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-base font-medium whitespace-nowrap transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98];
+  }
+  .btn-lg {
+    @apply h-13 px-7 text-lg;
+  }
+  .btn-primary {
+    @apply bg-primary text-primary-foreground hover:opacity-85;
+  }
+  .btn-secondary {
+    @apply bg-soft text-foreground hover:bg-[color-mix(in_oklch,var(--foreground)_12%,transparent)];
+  }
+  .btn-ghost {
+    @apply text-muted-foreground hover:bg-soft hover:text-foreground;
+  }
+  .icon-btn {
+    @apply grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-soft hover:text-foreground;
+  }
+  .link {
+    @apply underline decoration-[color-mix(in_oklch,currentColor_35%,transparent)] underline-offset-4 transition-colors hover:decoration-current;
+  }
+  .nav-item {
+    @apply flex min-h-11 items-center gap-3 rounded-[0.625rem] px-3.5 text-muted-foreground transition-colors hover:bg-soft hover:text-foreground;
+  }
+  .nav-item[aria-current="page"] {
+    @apply bg-soft font-medium text-foreground;
+  }
+  .input {
+    @apply h-11 w-full rounded-xl border bg-panel px-4 text-base text-foreground placeholder:text-muted-foreground;
+  }
+  .kbd {
+    @apply inline-block min-w-5 rounded-md bg-soft px-1.5 text-center font-sans text-xs leading-5 font-medium text-muted-foreground;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-soft px-3 py-1 text-sm font-medium;
+  }
+  .tile {
+    @apply grid shrink-0 place-items-center rounded-[0.625rem];
+    color: var(--tile-ink);
+    box-shadow: 0 2px 6px oklch(0.3 0.03 260 / 12%);
+  }
+  /* A screenshot, and its dark twin: the page's theme picks one. */
+  .shot {
+    @apply overflow-hidden rounded-2xl;
+    outline: 1px solid var(--panel-edge);
+    box-shadow: var(--shot-shadow);
+  }
+  .only-dark,
+  [data-theme="dark"] .only-light {
+    display: none !important;
+  }
+  [data-theme="dark"] .only-dark {
+    display: block !important;
+  }
+}
+
+/* Documentation text. */
+@layer components {
+  .prose {
+    @apply max-w-[72ch] text-[1.0625rem] leading-[1.7];
+  }
+  .prose > * + * {
+    margin-top: 1.1em;
+  }
+  .prose :is(h2, h3, h4) {
+    @apply tracking-tight;
+    scroll-margin-top: 6.5rem;
+  }
+  .prose h2 {
+    @apply text-[1.75rem] leading-tight font-normal;
+    margin-top: 2.2em;
+  }
+  .prose h3 {
+    @apply text-xl font-medium;
+    margin-top: 2em;
+  }
+  .prose h4 {
+    @apply text-lg font-medium;
+  }
+  .prose :is(h2, h3, h4) + * {
+    margin-top: 0.7em;
+  }
+  .prose ul {
+    @apply list-disc pl-6;
+  }
+  .prose ol {
+    @apply list-decimal pl-6;
+  }
+  .prose li + li {
+    margin-top: 0.5em;
+  }
+  .prose li > :is(ul, ol, pre, p, .code-box) {
+    margin-top: 0.6em;
+  }
+  .prose li::marker {
+    color: var(--muted-foreground);
+  }
+  .prose a:not([class]) {
+    @apply underline decoration-brand underline-offset-4 hover:text-brand-text;
+  }
+  .prose strong {
+    @apply font-semibold;
+  }
+  .prose :not(pre) > code,
+  .ref-text code {
+    @apply rounded-md bg-soft px-1.5 py-0.5 font-mono text-[0.875em] break-words;
+  }
+  .code-box {
+    @apply flex items-start gap-1 rounded-xl p-1.5;
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    box-shadow: var(--panel-shadow);
+  }
+  .code-box pre,
+  .prose > pre {
+    @apply min-w-0 flex-1 overflow-x-auto rounded-lg p-3 font-mono text-[0.9rem] leading-relaxed;
+    background: var(--panel) !important;
+  }
+  .prose blockquote {
+    @apply rounded-xl bg-soft px-5 py-4;
+  }
+  .prose hr {
+    @apply my-10;
+  }
+  .prose .table-scroll {
+    @apply max-w-full overflow-x-auto;
+  }
+  .prose table {
+    @apply w-full border-collapse text-base;
+  }
+  .prose :is(th, td) {
+    @apply border-b py-2.5 pr-5 text-left align-top;
+  }
+  .prose th {
+    @apply font-medium text-muted-foreground;
+  }
+  .prose td:first-child code {
+    overflow-wrap: anywhere;
+  }
+  [data-theme="dark"] .astro-code,
+  [data-theme="dark"] .astro-code span {
+    color: var(--shiki-dark) !important;
+  }
+
+  /* The API reference. */
+  .ref-text a {
+    @apply underline decoration-brand underline-offset-4;
+  }
+  .ref-text p + p {
+    @apply mt-2;
+  }
+  .ref-table {
+    @apply w-full text-[0.95rem];
+  }
+  .ref-table th {
+    @apply border-b py-2.5 pr-4 text-left align-top font-medium text-muted-foreground;
+  }
+  .ref-table td {
+    @apply border-b py-2.5 pr-4 align-top;
+  }
+  .ref-table td:last-child {
+    @apply min-w-[16rem];
+  }
+  .ref-h3 {
+    @apply mt-7 mb-2 font-medium;
+  }
+  .ref-type a {
+    @apply underline decoration-brand underline-offset-2;
+  }
+  .method {
+    @apply inline-block font-mono text-xs font-semibold;
+  }
+  .api-nav-link {
+    @apply flex items-baseline gap-2 rounded-lg px-2 py-2 text-muted-foreground transition-colors hover:bg-soft hover:text-foreground;
+  }
+  .api-nav-link[aria-current] {
+    @apply bg-soft text-foreground;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}

@@ -1,0 +1,89 @@
+---
+import CopyCode from "../components/api/CopyCode.astro";
+import Icon from "../components/Icon.astro";
+import { latest, serverFiles } from "../data/releases";
+import { REPO } from "../data/site";
+import Base from "../layouts/Base.astro";
+
+const release = await latest();
+const files = release ? serverFiles(release) : [];
+const docker = `git clone ${REPO} homy && cd homy/deploy
+cp .env.example .env
+# In .env, set POSTGRES_PASSWORD to a long random text
+docker compose up -d --build`;
+const soon = [
+  {
+    icon: "Smartphone",
+    name: "iPhone, iPad and Android",
+    text: "The apps exist and are being tested. They aren’t in the stores yet.",
+  },
+  {
+    icon: "Laptop",
+    name: "Mac, Windows and Linux",
+    text: "The desktop app comes with the first release.",
+  },
+  ...(files.length
+    ? []
+    : [
+        {
+          icon: "Server",
+          name: "The server as a single file",
+          text: "Download it, run it, open the page. Without Docker.",
+        },
+      ]),
+];
+---
+<Base title="Get Homy" description="Install Homy on your own server, then open it in any browser.">
+  <div class="wrap pt-16 sm:pt-20">
+    <h1 class="display max-w-[48rem]">Get Homy</h1>
+    <p class="lead mt-6 max-w-[42rem]">One person in the family installs Homy on a computer that stays on. Everyone else opens it in a browser and joins with an invitation.</p>
+    {!files.length && <p class="mt-6 max-w-[42rem] text-lg"><strong class="font-medium">Homy is young.</strong> There is no finished release yet, so installing it takes some comfort with a terminal. Keep backups, and tell us what breaks.</p>}
+
+    {files.length > 0 && (
+      <section class="mt-16" aria-labelledby="server">
+        <h2 id="server" class="headline">The server</h2>
+        <p class="lead mt-4">Version {release!.tag_name.replace(/^v/, "")}. <a href={release!.html_url} class="link">What’s new</a></p>
+        <ul class="panel mt-8 divide-y">
+          {files.map((f) => (
+            <li class="flex flex-wrap items-center justify-between gap-4 p-6 sm:px-9">
+              <div><p class="text-lg font-medium">{f.label}</p><p class="text-muted-foreground">{f.hint} · {Math.round(f.asset.size / 1e6)} MB</p></div>
+              <a href={f.asset.browser_download_url} class="btn btn-primary"><Icon name="Download" />Download<span class="sr-only"> for {f.label}</span></a>
+            </li>
+          ))}
+        </ul>
+        <p class="mt-5"><a href="/docs/install/#install-the-single-binary" class="link">How to run it</a></p>
+      </section>
+    )}
+
+    <section class="mt-16 grid gap-x-16 gap-y-8 sm:mt-20 lg:grid-cols-[1fr_1.25fr]" aria-labelledby="docker">
+      <div>
+        <h2 id="docker" class="headline">With Docker</h2>
+        <p class="lead mt-4">On Linux, a Mac, or a NAS that runs containers. The first start builds Homy, which takes a while.</p>
+        <a href="/docs/install/" class="btn btn-secondary mt-7">The full guide</a>
+      </div>
+      <div>
+        <CopyCode html={docker} label="Copy the Docker commands" />
+        <p class="mt-5 text-lg">Then open <code class="rounded-md bg-soft px-1.5 py-0.5 font-mono text-[0.9em]">http://your-server:8787</code>. The first person to sign up creates the household and invites the others.</p>
+      </div>
+    </section>
+
+    <section class="mt-24 sm:mt-32" aria-labelledby="need">
+      <h2 id="need" class="headline">What you need</h2>
+      <dl class="panel mt-8 grid gap-x-12 px-6 py-3 sm:px-9 md:grid-cols-3">
+        {[
+          ["A computer that stays on", "A Raspberry Pi 4 or 5, a NAS, an old laptop, a Mac mini or a small rented server."],
+          ["1 GB of memory", "Or about 12 GB or more to also run a language model at home."],
+          ["Room for your photos", "On its own disk, on a NAS, or on storage you rent."],
+        ].map(([t, d]) => <div class="py-6"><dt class="text-lg font-medium">{t}</dt><dd class="mt-1.5 text-muted-foreground">{d}</dd></div>)}
+      </dl>
+    </section>
+
+    <section class="mt-24 sm:mt-32" aria-labelledby="soon">
+      <h2 id="soon" class="headline">Coming</h2>
+      <ul class="mt-8 divide-y border-y">
+        {soon.map((s) => <li class="grid gap-x-8 gap-y-1 py-6 sm:grid-cols-[20rem_1fr]"><h3 class="flex items-center gap-3 text-lg font-medium"><Icon name={s.icon} />{s.name}</h3><p class="text-lg text-muted-foreground">{s.text}</p></li>)}
+      </ul>
+      <p class="mt-6 text-muted-foreground">Until then, Homy works in the browser of every phone and computer. To hear about the first release, <a href={REPO} class="link text-foreground">watch the project on GitHub</a>.</p>
+    </section>
+  </div>
+</Base>

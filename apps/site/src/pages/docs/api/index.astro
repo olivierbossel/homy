@@ -1,0 +1,26 @@
+---
+import ApiNav from "../../../components/api/ApiNav.astro";
+import DocsLayout from "../../../components/DocsLayout.astro";
+import { features, GROUPS, readDocument } from "../../../lib/openapi";
+
+const doc = readDocument();
+const all = features(doc);
+const count = all.reduce((n, f) => n + f.operations.length, 0);
+---
+<DocsLayout title="API reference" description={`${count} endpoints in ${all.length} areas, each with its parameters, its answers and a curl command.`} navLabel="API reference">
+  <ApiNav slot="nav" features={all} />
+  <ApiNav slot="nav-wide" features={all} />
+  <p class="prose">New to the API? Start with <a href="/docs/api-guide/">Use the API</a>: tokens, households, errors and a first request. This reference is for Homy {doc.info.version}. Your own server describes its version at <code>/api/openapi.json</code>.</p>
+  {GROUPS.map((g) => (
+    <section class="mt-14">
+      <h2 class="text-2xl font-light tracking-tight">{g}</h2>
+      <ul class="panel mt-4 divide-y overflow-hidden">
+        {all.filter((f) => f.group === g).map((f) => (
+          <li><a href={`/docs/api/${f.slug}/`} data-feature-card class="grid gap-x-6 px-6 py-3.5 transition-colors hover:bg-soft sm:grid-cols-[12rem_1fr_auto] sm:items-baseline">
+            <span class="font-medium">{f.name}</span><span class="text-muted-foreground">{f.blurb}</span><span class="text-sm text-muted-foreground">{f.operations.length}<span class="sr-only"> endpoints</span></span>
+          </a></li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</DocsLayout>

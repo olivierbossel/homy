@@ -94,7 +94,10 @@ export function related(files, specs, pagesOf = () => []) {
       );
     }
     // Checked by lint, types, unit and server tests, or not part of what runs.
-    if (/\.(md|test\.\w+)$|^(openspec|dev|docs|\.github)\/|\/tests\/|\/i18n\//.test(file)) return;
+    if (
+      /\.(md|test\.\w+)$|^(openspec|dev|docs|\.github|apps\/site)\/|\/tests\/|\/i18n\//.test(file)
+    )
+      return;
     if (/^(package\.json|pnpm-lock\.yaml|scripts\/|e2e\/)|Cargo\.(toml|lock)$/.test(file))
       return add([...GUARDS, "auth"], why);
     if (!/^(apps\/homy\/src|packages|server)\//.test(file)) return;

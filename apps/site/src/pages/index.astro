@@ -1,0 +1,145 @@
+---
+import AppSwitch from "../components/AppSwitch.astro";
+import BillStory from "../components/BillStory.astro";
+import Icon from "../components/Icon.astro";
+import Phone from "../components/Phone.astro";
+import Shot from "../components/Shot.astro";
+import SponsorThanks from "../components/SponsorThanks.astro";
+import { TAGLINE } from "../data/site";
+import Base from "../layouts/Base.astro";
+
+const spaces = [
+  {
+    icon: "Lock",
+    name: "Mine",
+    who: "Only Emma",
+    things: "Her work contract, Mia’s birthday present",
+  },
+  {
+    icon: "Heart",
+    name: "Parents",
+    who: "Emma and Tom",
+    things: "The savings plan, the school letters",
+  },
+  {
+    icon: "Users",
+    name: "Family",
+    who: "Emma, Tom, Leo and Mia",
+    things: "The bills, the calendar, the holiday photos",
+  },
+];
+const yours = [
+  {
+    title: "It runs at home",
+    text: "On a Raspberry Pi, a NAS, an old laptop or a small rented server. Your papers and photos stay there.",
+  },
+  {
+    title: "Faces stay home too",
+    text: "Homy recognises people in photos on your own server only, and anyone can opt out.",
+  },
+  {
+    title: "AI is your choice",
+    text: "Run it on your server, use an online service with your own key, or leave it off.",
+  },
+  {
+    title: "No lock-in",
+    text: "Your files are plain files in readable folders. Export everything whenever you like.",
+  },
+];
+---
+<Base title="Homy" description="Homy reads your bills, files your papers, keeps the family calendar and looks after your photos. Free, open source, and on your own server.">
+  <section class="wrap pt-16 sm:pt-24">
+    <div class="max-w-[56rem]">
+      <h1 class="display">{TAGLINE}</h1>
+      <p class="lead mt-7 max-w-[40rem]">Homy reads the bills, files the papers, keeps the calendar and looks after the photos. It runs on your own server, so all of it stays yours.</p>
+      <div class="mt-9 flex flex-wrap gap-3">
+        <a href="/download/" class="btn btn-primary btn-lg">Get Homy</a>
+        <a href="/features/" class="btn btn-secondary btn-lg">See what it does</a>
+      </div>
+    </div>
+    <Shot name="today" eager alt="The Today screen: two bills to pay, the day’s events, a bill to review, and what the family still has to buy" class="mt-20 max-sm:hidden" />
+    <Phone shot="phone-today" alt="The Today screen on a phone: two bills to pay, and what needs you" class="mx-auto mt-14 sm:hidden" />
+  </section>
+
+  <section class="wrap mt-32 sm:mt-44" aria-labelledby="story">
+    <div class="mb-14 max-w-[44rem] sm:mb-20">
+      <h2 id="story" class="headline">Take a photo of a bill. That’s your part done.</h2>
+      <p class="lead mt-5">Homy finds who sent it, how much and by when. You check it once, and it goes everywhere it’s needed.</p>
+    </div>
+    <BillStory />
+  </section>
+
+  <section class="wrap mt-32 sm:mt-44" aria-labelledby="apps">
+    <div class="mb-12 flex max-w-[44rem] flex-col gap-5">
+      <h2 id="apps" class="headline">Seven apps that know about each other</h2>
+      <p class="lead">Turn on the ones you want. The rest stay out of the way.</p>
+    </div>
+    <AppSwitch />
+  </section>
+
+  <section class="wrap mt-32 grid items-center gap-12 sm:mt-44 lg:grid-cols-[1fr_27rem] lg:gap-24" aria-labelledby="ask">
+    <div>
+      <h2 id="ask" class="headline">Ask, and it’s done</h2>
+      <p class="lead mt-5">Type it, say it, or send it from Telegram or WhatsApp. Homy answers from your household’s own data, and can add, find or plan things for you.</p>
+      <a href="/features/assistant/" class="link mt-6 inline-flex min-h-11 items-center gap-2 font-medium">More about the assistant<Icon name="ArrowRight" class="size-4" /></a>
+    </div>
+    <Shot name="conversation" class="mx-auto w-full max-w-[27rem]" alt="Emma asks what is left to buy, then adds lemons and olive oil to the groceries" sizes="(min-width: 480px) 432px, 100vw" />
+  </section>
+
+  <section class="mt-32 overflow-hidden sm:mt-44" aria-labelledby="phone">
+    <div class="wrap grid items-center gap-12 lg:grid-cols-[1.35fr_1fr] lg:gap-16">
+      <div class="flex items-start justify-center gap-4 max-lg:order-2 sm:gap-6">
+        <Phone shot="phone-calendar" alt="The calendar on a phone" class="mt-16 max-sm:hidden" />
+        <Phone shot="phone-shopping" alt="The groceries on a phone, with a camera button to scan a bill" />
+        <Phone shot="phone-photos" alt="The family’s photos on a phone" class="mt-16" />
+      </div>
+      <div>
+        <h2 id="phone" class="headline">In every pocket</h2>
+        <p class="lead mt-5">Scan a letter in the hallway, tick off the milk in the shop, and let your phone send its photos home while you sleep.</p>
+        <a href="/features/photos/" class="link mt-6 inline-flex min-h-11 items-center gap-2 font-medium">How photos get home<Icon name="ArrowRight" class="size-4" /></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap mt-32 sm:mt-44" aria-labelledby="spaces">
+    <div class="max-w-[44rem]">
+      <h2 id="spaces" class="headline">Shared when you want. Private until then.</h2>
+      <p class="lead mt-5">Everything lives in a space. Yours comes first, so nothing is shared by accident.</p>
+    </div>
+    <div class="panel mt-12 divide-y">
+      {spaces.map((s) => (
+        <div class="grid gap-x-8 gap-y-1 px-6 py-6 sm:grid-cols-[13rem_15rem_1fr] sm:items-baseline sm:px-9 sm:py-8">
+          <h3 class="flex items-center gap-3 text-2xl font-light tracking-tight"><Icon name={s.icon} class="size-5 self-center" />{s.name}</h3>
+          <p class="font-medium">{s.who}</p>
+          <p class="text-muted-foreground">{s.things}</p>
+        </div>
+      ))}
+    </div>
+    <a href="/features/spaces/" class="link mt-6 inline-flex min-h-11 items-center gap-2 font-medium">More about family and spaces<Icon name="ArrowRight" class="size-4" /></a>
+  </section>
+
+  <section class="wrap mt-32 grid gap-12 sm:mt-44 lg:grid-cols-[1fr_1.5fr] lg:gap-20" aria-labelledby="yours">
+    <div class="lg:sticky lg:top-32 lg:self-start">
+      <h2 id="yours" class="headline">Your home, your server, your data</h2>
+      <p class="lead mt-5">No subscription, no ads, and no company reading along.</p>
+      <a href="/docs/install/" class="btn btn-secondary mt-8">How to install it</a>
+    </div>
+    <dl class="divide-y border-y">
+      {yours.map((y) => <div class="py-7"><dt class="text-xl font-medium">{y.title}</dt><dd class="mt-2 max-w-[54ch] text-lg text-muted-foreground">{y.text}</dd></div>)}
+    </dl>
+  </section>
+
+  <section class="wrap mt-32 sm:mt-44" aria-labelledby="free">
+    <div class="panel grid items-center gap-10 p-8 sm:p-14 lg:grid-cols-[1.3fr_1fr]">
+      <div>
+        <h2 id="free" class="headline">Free, for every family</h2>
+        <p class="lead mt-5 max-w-[34rem]">Homy is open source and has no paid version. Donations keep it going.</p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href="/donate/" class="btn btn-primary btn-lg"><Icon name="Heart" />Support Homy</a>
+          <a href="/download/" class="btn btn-secondary btn-lg">Get Homy</a>
+        </div>
+      </div>
+      <SponsorThanks />
+    </div>
+  </section>
+</Base>

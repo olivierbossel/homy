@@ -65,7 +65,7 @@ extensions instead of the built-in database. The server then never starts its ow
 ## Install with Docker
 
 ```bash
-git clone <your copy of homy> homy && cd homy/deploy
+git clone https://github.com/olivierbossel/homy && cd homy/deploy
 cp .env.example .env
 # Edit .env: set POSTGRES_PASSWORD to a long random string, e.g.
 #   openssl rand -base64 32

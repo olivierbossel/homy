@@ -1,0 +1,21 @@
+---
+// A phone screenshot in a plain bezel.
+import Shot from "./Shot.astro";
+
+interface Props {
+  shot: string;
+  alt: string;
+  class?: string;
+}
+const { shot, alt, class: extra } = Astro.props;
+---
+<div class:list={["w-full max-w-[300px] rounded-[2.9rem] bg-[oklch(0.2_0.01_260)] p-2.5 shadow-[var(--shot-shadow)] ring-1 ring-[var(--panel-edge)] dark-bezel", extra]}>
+  <Shot name={shot} {alt} class="rounded-[2.3rem] shadow-none outline-none" sizes="300px" />
+</div>
+<style>
+  /* A dark phone on a dark page needs an edge. */
+  :global([data-theme="dark"]) .dark-bezel {
+    background: oklch(0.27 0.01 260);
+    --tw-ring-color: oklch(1 0 0 / 22%);
+  }
+</style>

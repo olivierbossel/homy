@@ -1,0 +1,99 @@
+---
+// A bill's journey: the paper, what Homy read on it, and where each thing went. The marks sit on
+// the words the server's own model really found (scripts/screenshots.mjs writes bill.json).
+import { Image } from "astro:assets";
+import bill from "../data/bill.json";
+import { shot } from "../lib/shots";
+import Tile from "./Tile.astro";
+
+const marks = [
+  { ...bill.from, label: "From" },
+  { ...bill.person, label: "For" },
+  { ...bill.due, label: "Pay by" },
+  { ...bill.amount, label: "Amount", shown: `CHF ${bill.amount.text}` },
+];
+const day = bill.due.text.replace(/ \d{4}$/, "");
+const places = [
+  { id: "money", title: `CHF ${bill.amount.text} to pay`, text: `Lakeside Dental, due ${day}` },
+  { id: "calendar", title: `${day}, on the calendar`, text: "Beside everything else that week" },
+  {
+    id: "documents",
+    title: "The bill, in the Health folder",
+    text: "Found by any word on the page",
+  },
+] as const;
+---
+<div class="story grid items-center gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] xl:gap-x-20" data-story>
+  <div class="paper relative mx-auto w-full max-w-[24rem]">
+    <Image src={shot("bill")} alt="A dentist’s bill for Leo Baker, of 148 francs" widths={[480, 800, 1200]} sizes="24rem" class="block w-full rounded-lg" />
+    {marks.map((m, i) => (
+      <span aria-hidden="true" class="mark" style={`left:${m.at[0]! - 1}%; top:${m.at[1]! - 0.35}%; width:${m.at[2]! + 2}%; height:${m.at[3]! + 0.7}%; --i:${i}`} />
+    ))}
+  </div>
+  <div>
+    <dl class="grid grid-cols-2 gap-x-6 gap-y-6 xl:grid-cols-4">
+      {marks.map((m, i) => (
+        <div class="read" style={`--i:${i}`}>
+          <dt class="text-muted-foreground">{m.label}</dt>
+          <dd class="mt-0.5 text-lg font-medium xl:text-xl">{"shown" in m ? m.shown : m.text}</dd>
+        </div>
+      ))}
+    </dl>
+    <ol class="panel mt-10 divide-y">
+      {places.map((p, i) => (
+        <li class="place flex items-center gap-4 p-5 sm:gap-5 sm:px-7" style={`--i:${i + 5}`}>
+          <Tile id={p.id} size="lg" />
+          <div><p class="text-lg font-medium">{p.title}</p><p class="text-muted-foreground">{p.text}</p></div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</div>
+<style>
+  .paper {
+    filter: drop-shadow(0 1px 1px oklch(0.3 0.02 260 / 12%)) drop-shadow(0 28px 32px oklch(0.3 0.03 260 / 16%));
+  }
+  .mark {
+    position: absolute;
+    border-radius: 5px;
+    background: oklch(0.72 0.19 45 / 30%);
+    mix-blend-mode: multiply;
+    transform-origin: left;
+  }
+  /* The marker goes over each word, then the word shows as read, then the three places receive it. */
+  @media (prefers-reduced-motion: no-preference) {
+    .mark,
+    .read,
+    .place {
+      transition: 480ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      transition-property: transform, opacity;
+      transition-delay: calc(var(--i) * 260ms);
+    }
+    .read {
+      transition-delay: calc(var(--i) * 260ms + 200ms);
+    }
+    .story[data-waiting] .mark {
+      transform: scaleX(0);
+    }
+    .story[data-waiting] .read,
+    .story[data-waiting] .place {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+</style>
+<script>
+  const story = document.querySelector<HTMLElement>("[data-story]");
+  // Everything shows without JavaScript; with it, the story waits until it is in view.
+  if (story && story.getBoundingClientRect().top > innerHeight) {
+    story.dataset.waiting = "";
+    new IntersectionObserver(
+      (entries, seen) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        seen.disconnect();
+        delete story.dataset.waiting;
+      },
+      { rootMargin: "0px 0px -30% 0px" },
+    ).observe(story);
+  }
+</script>

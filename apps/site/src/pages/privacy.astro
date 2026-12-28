@@ -1,0 +1,23 @@
+---
+import { REPO, SPONSORS } from "../data/site";
+import Text from "../layouts/Text.astro";
+---
+<Text title="Privacy" description="This website doesn’t track you. Your Homy sends nothing to us.">
+  <h2>This website</h2>
+  <p>There are no cookies, no analytics and no advertising here. Your browser remembers two things, on your device only: whether you chose the light or dark look, and your last searches in the documentation. Neither is sent to us.</p>
+  <p>The site is hosted by Cloudflare. Like any host, it sees the address your request comes from and keeps technical logs for a short time to run and protect its service. Its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a> says how.</p>
+  <h2>Supporters</h2>
+  <p>The home page and the donate page show the names and pictures of people who sponsor us publicly on GitHub. The pictures load from GitHub, which then sees your internet address. To be taken off the list, make your sponsorship private on GitHub.</p>
+  <p>Donations happen on <a href={SPONSORS}>GitHub Sponsors</a>. We learn who gave and how much, never how you paid. GitHub’s <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> applies there.</p>
+  <h2>Your own Homy</h2>
+  <p>Homy runs on your server. It has no account with us, and sends us no statistics and no reports. We couldn’t see your household’s data if we wanted to.</p>
+  <p>Your server does contact others for what you ask of it:</p>
+  <ul>
+    <li>On first start, it downloads the small AI models it uses, unless you turn that off.</li>
+    <li>If you connect an online service, such as an AI provider, a calendar, a mailbox, Telegram or WhatsApp, it exchanges with that service what the feature needs.</li>
+    <li>If you turn on the built-in tunnel, a relay may pass traffic along between your app and your server. It is encrypted from end to end, so the relay can’t read it.</li>
+  </ul>
+  <h2>Questions</h2>
+  <p>Ask in <a href={`${REPO}/issues`}>an issue on GitHub</a>. It is public, so leave private details out.</p>
+  <p>Last changed on 28 December 2026.</p>
+</Text>

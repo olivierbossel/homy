@@ -1,0 +1,62 @@
+---
+// The API section's sidebar: the overview, then each feature, opening to its endpoints.
+import { type Feature, GROUPS } from "../../lib/openapi";
+import Icon from "../Icon.astro";
+import Method from "./Method.astro";
+
+interface Props {
+  features: Feature[];
+  /** The feature shown, or none on the overview. */
+  current?: string;
+}
+const { features, current } = Astro.props;
+// Long paths wrap after a slash rather than mid-word.
+const breakable = (path: string) =>
+  path.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\//g, "<wbr>/");
+const sections = GROUPS.map((label) => ({
+  label,
+  features: features.filter((f) => f.group === label),
+}));
+---
+<nav aria-label="API reference" class="api-nav text-[0.95rem]" data-api-nav>
+  <a href="/docs/api/" class="nav-item min-h-10 py-1.5" aria-current={current ? undefined : 'page'}>API overview</a>
+  {sections.map((s) => (
+    <div class="mt-5">
+      <p class="px-3.5 pb-1 font-medium">{s.label}</p>
+      {s.features.map((f) => (
+        <details open={f.slug === current} class="group/feature">
+          <summary class:list={['nav-item cursor-pointer list-none justify-between py-2', f.slug === current && 'font-medium text-foreground']}>
+            <span>{f.name}</span>
+            <span class="flex items-center gap-1.5 text-sm text-muted-foreground">{f.operations.length}<Icon name="ChevronDown" class="size-3.5 transition-transform group-open/feature:rotate-180" /></span>
+          </summary>
+          <ul class="mb-2 ml-3 border-l pl-2">
+            <li><a href={`/docs/api/${f.slug}/`} class="api-nav-link" aria-current={f.slug === current ? 'page' : undefined}>All {f.operations.length} endpoints</a></li>
+            {f.operations.map((op) => (
+              <li>
+                <a href={`/docs/api/${f.slug}/#${op.id}`} class="api-nav-link" title={op.summary || undefined}>
+                  <Method method={op.method} class="w-12 shrink-0 text-[0.7rem]" />
+                  <span class="min-w-0 font-mono text-xs [overflow-wrap:anywhere]" set:html={breakable(op.path.replace(/^\/api(?=\/)/, ''))} />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+    </div>
+  ))}
+</nav>
+
+<script>
+  // Marks the endpoint the address points to, so the sidebar says where you are.
+  const mark = () => {
+    for (const nav of document.querySelectorAll('[data-api-nav]')) {
+      for (const a of nav.querySelectorAll<HTMLAnchorElement>('a[href*="#"]')) {
+        const here = a.pathname === location.pathname && a.hash === location.hash
+        if (here) a.setAttribute('aria-current', 'location')
+        else a.removeAttribute('aria-current')
+      }
+    }
+  }
+  mark()
+  addEventListener('hashchange', mark)
+</script>

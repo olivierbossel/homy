@@ -1,0 +1,16 @@
+---
+// A command with a Copy button, beside the code so it never covers it. It shows with JavaScript.
+import Icon from "../Icon.astro";
+
+interface Props {
+  /** The command as HTML. */
+  html: string;
+  /** What the button copies, for screen readers. */
+  label: string;
+}
+const { html, label } = Astro.props;
+---
+<div class="code-box"><pre tabindex="0"><code set:html={html} /></pre><button type="button" class="icon-btn" data-copy aria-label={label} hidden><span data-idle><Icon name="Copy" /></span><span data-done hidden><Icon name="Check" /></span></button></div>
+<script>
+  import "../../lib/copy";
+</script>

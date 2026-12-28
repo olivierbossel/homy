@@ -25,7 +25,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # The website's build asks GitHub for the latest release.
       - run: pnpm test
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   server:
     runs-on: ubuntu-latest

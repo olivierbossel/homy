@@ -1,0 +1,185 @@
+---
+// One feature (an OpenAPI tag) of the API: each endpoint's specification, then the schemas they use.
+import ApiNav from "../../../components/api/ApiNav.astro";
+import CopyCode from "../../../components/api/CopyCode.astro";
+import Fields from "../../../components/api/Fields.astro";
+import Method from "../../../components/api/Method.astro";
+import DocsLayout from "../../../components/DocsLayout.astro";
+import {
+  curlHtml,
+  type Entry,
+  facts,
+  features,
+  readDocument,
+  reason,
+  referenced,
+  rows,
+  type Schema,
+  schemaAnchor,
+  textHtml,
+  typeHtml,
+  values,
+} from "../../../lib/openapi";
+
+export function getStaticPaths() {
+  const doc = readDocument();
+  const all = features(doc);
+  return all.map((feature) => ({ params: { feature: feature.slug }, props: { feature, all } }));
+}
+
+const { feature, all } = Astro.props;
+const doc = readDocument();
+// Errors are described once, in the guide.
+const link = (name: string) =>
+  name === "ErrorBody" ? "/docs/api-guide/#errors" : `#${schemaAnchor(name)}`;
+const schemas = referenced(
+  doc,
+  feature.operations.map((op) => [
+    op.parameters,
+    op.body?.schema,
+    op.responses.map((r) => r.schema),
+  ]),
+  new Set(["ErrorBody", "ErrorDetail"]),
+);
+const success = (op: Entry) => op.responses.filter((r) => Number(r.status) < 400);
+const errors = (op: Entry) => op.responses.filter((r) => Number(r.status) >= 400);
+const isRef = (s?: Schema) => !!s && (!!s.$ref || !!s.items?.$ref);
+const paramFacts = (s?: Schema) =>
+  s ? [...(values(s).length ? [`One of ${values(s).join(", ")}`] : []), ...facts(s)] : [];
+---
+<DocsLayout title={feature.name} description={feature.blurb} navLabel="API reference">
+  <ApiNav slot="nav" features={all} current={feature.slug} />
+  <ApiNav slot="nav-wide" features={all} current={feature.slug} />
+
+  <p class="ref-text max-w-[72ch] leading-relaxed">
+    Each endpoint needs a <a href="/docs/api-guide/#make-your-first-request">token</a>, unless it says that it doesn’t. <a href="/docs/api-guide/#errors">Errors</a> all have the same shape.
+  </p>
+
+  <nav aria-label={`${feature.name} endpoints`} class="mt-8 max-w-[72ch]">
+    <ul class="panel divide-y px-2">
+      {feature.operations.map((op) => (
+        <li>
+          <a href={`#${op.id}`} class="flex gap-3 rounded-md px-3 py-2.5 transition-colors hover:bg-soft">
+            <Method method={op.method} class="w-14 shrink-0" />
+            <span class="min-w-0">
+              <span class="block font-mono break-all text-foreground">{op.path.replace(/^\/api/, '')}</span>
+              {op.summary && <span class="mt-0.5 block text-muted-foreground">{op.summary.split(/(?<=\.)\s/)[0]}</span>}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+
+  <div class="mt-12 space-y-6">
+    {feature.operations.map((op) => (
+      <section id={op.id} aria-labelledby={`${op.id}-title`} data-operation class="panel scroll-mt-28 p-5 sm:p-7">
+        <h2 id={`${op.id}-title`} class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base font-semibold">
+          <Method method={op.method} />
+          <a href={`#${op.id}`} class="font-mono font-normal break-all text-foreground hover:text-brand-text">{op.path}</a>
+        </h2>
+        {op.public && <p class="chip mt-3">No token needed</p>}
+        {op.summary && <div class="ref-text mt-4 max-w-[72ch] text-foreground" set:html={textHtml(op.summary)} />}
+        {op.description && <div class="ref-text mt-2 max-w-[72ch] text-sm text-muted-foreground" set:html={textHtml(op.description)} />}
+
+        {op.parameters.length > 0 && (
+          <>
+            <h3 class="ref-h3">Parameters</h3>
+            <div class="overflow-x-auto">
+              <table class="ref-table" aria-label="Parameters">
+                <thead><tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+                <tbody>
+                  {op.parameters.map((p) => (
+                    <tr>
+                      <th scope="row" class="font-mono font-normal whitespace-nowrap text-foreground">{p.name}{p.required && <span class="ml-2 font-sans text-sm text-brand-text">required</span>}</th>
+                      <td class="text-muted-foreground">{p.in}</td>
+                      <td class="font-mono text-muted-foreground ref-type" set:html={typeHtml(p.schema, link)} />
+                      <td class="ref-text">
+                        {p.description && <Fragment set:html={textHtml(p.description)} />}
+                        {paramFacts(p.schema).length > 0 && <p class="text-muted-foreground">{paramFacts(p.schema).join(' · ')}</p>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {op.body && (
+          <>
+            <h3 class="ref-h3">Request body</h3>
+            <p class="text-sm text-muted-foreground"><code class="font-mono text-foreground">{op.body.mime}</code>{op.body.schema && <>, <span class="font-mono text-foreground ref-type" set:html={typeHtml(op.body.schema, link)} /></>}{!op.body.required && ', optional'}</p>
+            {rows(doc, op.body.schema, link).length > 0 && <div class="mt-3"><Fields rows={rows(doc, op.body.schema, link)} label="Request body fields" /></div>}
+          </>
+        )}
+
+        <h3 class="ref-h3">Responses</h3>
+        <dl class="space-y-3 text-sm">
+          {success(op).map((r) => (
+            <div>
+              <dt class="flex flex-wrap items-baseline gap-x-2"><span class="font-mono font-semibold text-foreground">{r.status}</span><span class="text-muted-foreground">{reason(r.status)}</span></dt>
+              <dd class="mt-1">
+                {r.description && r.description !== reason(r.status) && <div class="ref-text text-foreground" set:html={textHtml(r.description)} />}
+                {r.schema && <p class="text-muted-foreground">{r.mime && <code class="font-mono">{r.mime}</code>}{r.mime && ', '}<span class="font-mono text-foreground ref-type" set:html={typeHtml(r.schema, link)} /></p>}
+                {!r.schema && r.mime && <p class="text-muted-foreground"><code class="font-mono">{r.mime}</code></p>}
+                {r.schema && rows(doc, r.schema, link).length > 0 && (
+                  isRef(r.schema) ? (
+                    <details class="mt-2">
+                      <summary class="link cursor-pointer">Fields</summary>
+                      <div class="mt-2"><Fields rows={rows(doc, r.schema, link)} label={`${r.status} response fields`} /></div>
+                    </details>
+                  ) : <div class="mt-2"><Fields rows={rows(doc, r.schema, link)} label={`${r.status} response fields`} /></div>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        {errors(op).length > 0 && (
+          <>
+            <h3 class="ref-h3">Errors</h3>
+            <ul class="space-y-1 text-sm">
+              {errors(op).map((r) => (
+                <li class="flex flex-wrap items-baseline gap-x-2">
+                  <span class="font-mono font-semibold text-foreground">{r.status}</span>
+                  <span class="text-muted-foreground">{reason(r.status)}{r.description && r.description !== reason(r.status) && <>: <span class="text-foreground">{r.description}</span></>}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        <h3 class="ref-h3">Example</h3>
+        <CopyCode html={curlHtml(doc, op)} label={`Copy the curl command for ${op.method} ${op.path}`} />
+      </section>
+    ))}
+  </div>
+
+  {schemas.length > 0 && (
+    <section aria-labelledby="schemas" class="mt-16">
+      <h2 id="schemas" class="text-2xl font-light tracking-tight">Schemas</h2>
+      <p class="mt-2 max-w-[72ch] text-muted-foreground">The objects these endpoints take and return, by name.</p>
+      <div class="mt-6 space-y-6">
+        {schemas.map((name) => {
+          const schema = doc.components.schemas[name]!
+          const fields = rows(doc, { $ref: `#/components/schemas/${name}` }, link)
+          return (
+            <section id={schemaAnchor(name)} aria-labelledby={`${schemaAnchor(name)}-title`} class="panel scroll-mt-28 p-5 sm:p-7">
+              <h3 id={`${schemaAnchor(name)}-title`} class="font-mono text-base font-semibold">{name}</h3>
+              {schema.description && <div class="ref-text mt-2 max-w-[72ch] text-sm text-muted-foreground" set:html={textHtml(schema.description)} />}
+              {fields.length > 0 ? (
+                <div class="mt-4"><Fields rows={fields} label={`${name} fields`} /></div>
+              ) : (
+                <p class="mt-2 text-sm text-muted-foreground">
+                  <span class="font-mono text-foreground ref-type" set:html={typeHtml({ ...schema, description: undefined }, link)} />
+                  {values(schema).length > 0 && <>: one of {values(schema).map((v, i) => <>{i > 0 && ', '}<code class="font-mono text-foreground">{v}</code></>)}</>}
+                </p>
+              )}
+            </section>
+          )
+        })}
+      </div>
+    </section>
+  )}
+</DocsLayout>

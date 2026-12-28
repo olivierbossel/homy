@@ -1,0 +1,15 @@
+---
+import { REPO } from "../data/site";
+import Text from "../layouts/Text.astro";
+---
+<Text title="Legal notice" description="Who runs this website, and the terms Homy comes with.">
+  <h2>Who runs this website</h2>
+  <p>Olivier Bossel, Switzerland, for Element-3-Labs.</p>
+  <p>Contact: <a href={`${REPO}/issues`}>open an issue on GitHub</a>.</p>
+  <h2>Homy’s licence</h2>
+  <p>Homy is free software under the <a href={`${REPO}/blob/main/LICENSE`}>Apache License 2.0</a>. You may use, change and share it, also in a business. It comes as it is, without warranty: you run it, and you keep the backups.</p>
+  <h2>This website</h2>
+  <p>We take care with what we write but can’t promise it is complete or current. We aren’t responsible for the sites we link to.</p>
+  <h2>Names</h2>
+  <p>Telegram, WhatsApp, Google, Microsoft, Apple, Claude, ChatGPT and other names belong to their owners. We mention them to say what Homy works with. None of them is affiliated with Homy or endorses it.</p>
+</Text>

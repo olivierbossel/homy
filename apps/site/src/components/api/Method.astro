@@ -1,0 +1,10 @@
+---
+// An HTTP method as a label: the word carries it, the colour only helps scanning.
+interface Props {
+  method: string;
+  class?: string;
+}
+const { method, class: extra = "" } = Astro.props;
+const tone: Record<string, string> = { POST: "text-brand-text", DELETE: "text-danger" };
+---
+<span class:list={['method', tone[method] ?? 'text-foreground', extra]}>{method}</span>

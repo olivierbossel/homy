@@ -1,0 +1,83 @@
+---
+import { GROUPS, pages } from "../data/docs";
+import { REPO } from "../data/site";
+import Base from "../layouts/Base.astro";
+import Icon from "./Icon.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  /** The files the page is made from, for "Edit". */
+  sources?: string[];
+  navLabel?: string;
+  /** Headings for "On this page". */
+  headings?: { depth: number; slug: string; text: string }[];
+}
+const { title, description, sources = [], navLabel = "Documentation", headings = [] } = Astro.props;
+const ownNav = Astro.slots.has("nav");
+const path = Astro.url.pathname;
+const url = (id: string) => `/docs/${id}/`;
+const links = pages.map((p) => ({ href: url(p.id), label: p.title, group: p.group }));
+// The API reference sits in the menu after the API guide.
+links.splice(links.findIndex((l) => l.href === url("api-guide")) + 1, 0, {
+  href: "/docs/api/",
+  label: "API reference",
+  group: "Build on it",
+});
+const at = links.findIndex((l) => l.href === path);
+const [before, after] = [at > 0 ? links[at - 1] : undefined, at >= 0 ? links[at + 1] : undefined];
+const toc = headings.filter((h) => h.depth === 2);
+---
+<Base title={`${title} · Docs`} {description}>
+  <div class:list={["wrap grid grid-cols-[minmax(0,1fr)] gap-10 pt-12 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-14", toc.length > 1 && "xl:grid-cols-[15rem_minmax(0,1fr)_13rem]"]}>
+    <details class="group lg:hidden">
+      <summary class="panel flex h-12 list-none items-center justify-between px-5 font-medium">{navLabel}<Icon name="ChevronDown" class="size-5 transition-transform group-open:rotate-180" /></summary>
+      <div class="panel mt-2 p-3"><slot name="nav"><Fragment set:html="" /></slot>
+        {!ownNav && <nav aria-label="Documentation">{GROUPS.map((g) => <div class="pb-4"><p class="px-3.5 pb-1 font-medium">{g}</p>{links.filter((l) => l.group === g).map((l) => <a href={l.href} class="nav-item" aria-current={l.href === path ? "page" : undefined}>{l.label}</a>)}</div>)}</nav>}
+      </div>
+    </details>
+    <div class="side sticky top-28 -ml-3.5 hidden max-h-[calc(100dvh-8rem)] self-start overflow-y-auto pb-6 lg:block">
+      <slot name="nav-wide" />
+      {!ownNav && <nav aria-label="Documentation">{GROUPS.map((g) => <div class="pb-6"><p class="px-3.5 pb-1 font-medium">{g}</p>{links.filter((l) => l.group === g).map((l) => <a href={l.href} class="nav-item min-h-10 py-1.5" aria-current={l.href === path ? "page" : undefined}>{l.label}</a>)}</div>)}</nav>}
+    </div>
+    <article class="min-w-0">
+      <h1 class="headline">{title}</h1>
+      <p class="lead mt-4 max-w-[60ch]">{description}</p>
+      <div class="mt-12"><slot /></div>
+      {sources.length > 0 && (
+        <p class="mt-14 flex flex-wrap gap-x-6 text-muted-foreground">
+          {sources.map((s) => <a href={`${REPO}/edit/main/${s}`} class="link inline-flex min-h-11 items-center gap-2"><Icon name="Pencil" class="size-4" />Edit {sources.length > 1 ? s.split("/").at(-1) : "this page"}</a>)}
+        </p>
+      )}
+      {(before || after) && (
+        <nav aria-label="Pages" class="mt-6 grid max-w-[72ch] gap-3 sm:grid-cols-2">
+          {before && <a href={before.href} class="panel block p-5 transition-colors hover:bg-soft"><span class="block text-muted-foreground">Before</span><span class="font-medium">{before.label}</span></a>}
+          {after && <a href={after.href} class="panel block p-5 transition-colors hover:bg-soft sm:col-start-2 sm:text-right"><span class="block text-muted-foreground">Next</span><span class="font-medium">{after.label}</span></a>}
+        </nav>
+      )}
+    </article>
+    {toc.length > 1 && (
+      <nav aria-label="On this page" class="sticky top-28 hidden max-h-[calc(100dvh-8rem)] self-start overflow-y-auto text-[0.95rem] xl:block">
+        <p class="pb-1 font-medium">On this page</p>
+        {toc.map((h) => <a href={`#${h.slug}`} class="block py-1.5 text-muted-foreground transition-colors hover:text-foreground">{h.text}</a>)}
+      </nav>
+    )}
+  </div>
+</Base>
+<style>
+  .side {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+</style>
+<template id="copy"><button type="button" class="icon-btn" data-copy aria-label="Copy the code" hidden><span data-idle><Icon name="Copy" /></span><span data-done hidden><Icon name="Check" /></span></button></template>
+<script>
+  const copy = document.getElementById("copy") as HTMLTemplateElement;
+  for (const pre of document.querySelectorAll<HTMLElement>(".prose pre")) {
+    const box = document.createElement("div");
+    box.className = "code-box";
+    pre.replaceWith(box);
+    box.append(pre, copy.content.cloneNode(true));
+  }
+  await import("../lib/copy");
+</script>

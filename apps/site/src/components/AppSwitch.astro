@@ -1,0 +1,75 @@
+---
+// The seven apps: pick one, see its screen. Tabs with the arrow keys; every link works without them.
+import { apps } from "../data/features";
+import Icon from "./Icon.astro";
+import Shot from "./Shot.astro";
+import Tile from "./Tile.astro";
+
+const lines: Record<string, string> = {
+  money: "What’s due, what’s left, and what’s coming.",
+  documents: "Scanned, filed, and found again.",
+  calendar: "Everyone’s plans, on every device.",
+  contacts: "One address book for the family.",
+  shopping: "One list, sorted by aisle.",
+  photos: "Every photo, safe at home.",
+  chores: "Who does what, and pocket money.",
+};
+---
+<div class="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-10" data-switch>
+  <div role="tablist" aria-label="The apps" aria-orientation="vertical" class="tabs flex gap-1 overflow-x-auto p-1 max-lg:-mx-5 max-lg:px-5 lg:flex-col">
+    {apps.map((a, i) => (
+      <button type="button" role="tab" id={`tab-${a.id}`} aria-controls={`app-${a.id}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}
+        class="group flex shrink-0 items-center gap-3.5 rounded-xl p-2.5 text-left transition-colors hover:bg-soft aria-selected:bg-soft lg:w-full">
+        <Tile id={a.id} />
+        <span class="pr-2"><span class="block font-medium">{a.name}</span><span class="block text-[0.95rem] text-muted-foreground max-lg:hidden">{lines[a.id]}</span></span>
+      </button>
+    ))}
+  </div>
+  <div class="min-w-0">
+    {apps.map((a, i) => (
+      <div role="tabpanel" id={`app-${a.id}`} aria-labelledby={`tab-${a.id}`} class="app-panel" hidden={i > 0}>
+        <Shot {...a.shot} zoom="phone" sizes="(min-width: 1240px) 840px, 100vw" />
+        <p class="mt-6 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2">
+          <span class="max-w-[52ch] text-muted-foreground lg:hidden">{lines[a.id]}</span>
+          <a href={`/features/${a.id}/`} class="link inline-flex min-h-11 items-center gap-2 font-medium">More about {a.name}<Icon name="ArrowRight" class="size-4" /></a>
+        </p>
+      </div>
+    ))}
+  </div>
+</div>
+<style>
+  .tabs {
+    scrollbar-width: none;
+  }
+  .app-panel:not([hidden]) {
+    animation: app-in 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  @keyframes app-in {
+    from {
+      opacity: 0.2;
+    }
+  }
+</style>
+<script>
+  for (const box of document.querySelectorAll("[data-switch]")) {
+    const tabs = [...box.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const pick = (tab: HTMLButtonElement, focus = false) => {
+      for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute("aria-controls")!)!.hidden = !on;
+      }
+      if (focus) tab.focus();
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => pick(tab));
+      tab.addEventListener("keydown", (e) => {
+        const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: -1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        pick(tabs.at(to % tabs.length)!, true);
+      });
+    });
+  }
+</script>

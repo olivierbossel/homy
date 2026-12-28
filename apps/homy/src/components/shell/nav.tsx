@@ -11,6 +11,7 @@ import {
   Camera,
   Check,
   ChevronsUpDown,
+  HeartHandshake,
   House,
   KeyRound,
   LogOut,
@@ -43,6 +44,8 @@ import { type ModuleDef, tileStyle } from "@/lib/modules";
 import { useAssistant } from "@/lib/palette";
 import { useSendFiles } from "@/lib/send-files";
 import { cn } from "@/lib/utils";
+import { openLink } from "@/platform/open-link";
+import { platform } from "@/platform/os";
 import { JobsLink, useJobsState } from "./jobs-indicator";
 import { navMarkRow, navRow } from "./nav-row";
 
@@ -183,6 +186,8 @@ export function HouseholdSwitcher() {
   );
 }
 
+const DONATE = "https://homy.space/donate/";
+
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const me = useMe().data;
   // Problems on the server that need an installation admin.
@@ -191,6 +196,9 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"new" | "join" | null>(null);
   if (!me) return null;
+  // For adults of the household. The app stores don't allow a link to donations in phone apps.
+  const os = platform();
+  const donates = (me.policy?.profile ?? "adult") === "adult" && os !== "ios" && os !== "android";
   return (
     <>
       <DropdownMenu>
@@ -260,6 +268,11 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           <DropdownMenuItem onSelect={() => reportProblem()}>
             <MessageSquareWarning /> {t("report.title")}
           </DropdownMenuItem>
+          {donates && (
+            <DropdownMenuItem onSelect={() => void openLink(DONATE)}>
+              <HeartHandshake /> {t("nav.donate")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => logout.mutate()}>
             <LogOut /> {t("auth.signOut")}

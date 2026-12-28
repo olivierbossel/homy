@@ -12,7 +12,11 @@ Self-hostable household platform. See `openspec/config.yaml` for the stack and c
   Put every new data hook and string here; the app only holds routing, UI and platform adapters.
 - `integrations/openclaw/` OpenClaw skill for Telegram/WhatsApp agents.
 - `openspec/` specs and change proposals.
-- `dev/` development data (the Bossel household), replayed through the API by `pnpm dev:seed`.
+- `apps/site/` homy.space: the public website and documentation (Astro, on Cloudflare Pages). It splits
+  `docs/*.md` into pages (a new `##` heading needs its page in `src/data/docs.ts`, or the build fails) and
+  makes the API reference from `openapi.json`. See `apps/site/README.md`.
+- `dev/` development data (the Bossel household), replayed through the API by `pnpm dev:seed`;
+  `dev/demo/` is an invented family, for the website's screenshots.
 
 ## Core and apps
 Homy is a core (auth, households, Today, Inbox, files, AI, assistant/MCP, channels, settings) plus

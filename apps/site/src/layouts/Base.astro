@@ -1,0 +1,199 @@
+---
+import "../styles/site.css";
+import { Image } from "astro:assets";
+import logo from "../assets/logo.png";
+import Icon from "../components/Icon.astro";
+import Search from "../components/Search.astro";
+import Tile from "../components/Tile.astro";
+import { features } from "../data/features";
+import { REPO, TAGLINE } from "../data/site";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Keeps the page out of search results (the 404). */
+  noindex?: boolean;
+}
+const { title, description, noindex } = Astro.props;
+const path = Astro.url.pathname;
+const url = new URL(path, Astro.site).href;
+const pageTitle = title === "Homy" ? `Homy: ${TAGLINE.toLowerCase()}` : `${title} · Homy`;
+const image = new URL("/og.jpg", Astro.site).href;
+const menu = [
+  { href: "/docs/", label: "Docs" },
+  { href: "/donate/", label: "Donate" },
+];
+const current = (href: string) => (path.startsWith(href) ? "page" : undefined);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#e8eaed" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/png" href="/favicon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={url} />}
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:site_name" content="Homy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={url} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={`Homy: ${TAGLINE.toLowerCase()}`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>
+      // The visitor's choice, else their system's, before the first paint.
+      (() => {
+        const root = document.documentElement;
+        const dark = matchMedia("(prefers-color-scheme: dark)");
+        const apply = () => {
+          let kept = null;
+          try { kept = localStorage.getItem("homy-theme"); } catch {}
+          root.dataset.theme = kept === "dark" || kept === "light" ? kept : dark.matches ? "dark" : "light";
+        };
+        apply();
+        dark.addEventListener("change", apply);
+      })();
+    </script>
+  </head>
+  <body class="flex min-h-dvh flex-col">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-5 focus:left-5 focus:z-60 focus:rounded-full focus:bg-panel focus:px-5 focus:py-3">Skip to content</a>
+
+    <header class="sticky top-3 z-50 mt-3 px-3">
+      <div class="floating mx-auto flex h-16 max-w-[1240px] items-center gap-1 rounded-full pr-2.5 pl-5">
+        <a href="/" class="mr-3 flex shrink-0 items-center gap-2.5 text-xl font-medium tracking-tight sm:mr-6">
+          <Image src={logo} alt="" width={64} height={64} class="size-8" />Homy
+        </a>
+        <nav aria-label="Main" class="hidden items-center gap-1 md:flex">
+          <div class="relative" data-menu>
+            <button type="button" class="nav-item rounded-full" aria-expanded="false" aria-controls="features-menu" aria-current={current("/features/")}>
+              Features<Icon name="ChevronDown" class="size-4 transition-transform duration-200 [[aria-expanded=true]>&]:rotate-180" />
+            </button>
+            <div id="features-menu" class="menu floating absolute top-full left-0 mt-4 w-[42rem] rounded-2xl bg-panel p-3" hidden>
+              <ul class="grid grid-cols-2 gap-0.5">
+                {features.map((f) => (
+                  <li>
+                    <a href={`/features/${f.id}/`} class="nav-item items-center py-2" aria-current={current(`/features/${f.id}/`)}>
+                      <Tile id={f.id} size="sm" />
+                      <span><span class="block font-medium text-foreground">{f.name}</span><span class="block text-sm">{f.blurb}</span></span>
+                    </a>
+                  </li>
+                ))}
+                <li class="flex"><a href="/features/" class="nav-item w-full font-medium text-foreground">Everything Homy does<Icon name="ArrowRight" class="size-4" /></a></li>
+              </ul>
+            </div>
+          </div>
+          {menu.map((m) => <a href={m.href} class="nav-item rounded-full" aria-current={current(m.href)}>{m.label}</a>)}
+        </nav>
+        <div class="ml-auto flex items-center gap-0.5">
+          <button type="button" class="icon-btn" aria-label="Search" data-palette><Icon name="Search" /></button>
+          <button type="button" class="icon-btn" aria-label="Dark mode" aria-pressed="false" data-theme-switch>
+            <span class="only-light"><Icon name="Moon" /></span><span class="only-dark"><Icon name="Sun" /></span>
+          </button>
+          <a href="/download/" class="btn btn-primary ml-1.5 max-md:hidden" aria-current={current("/download/")}>Get Homy</a>
+          <button type="button" class="icon-btn md:hidden" aria-label="Menu" aria-expanded="false" aria-controls="phone-menu" data-phone-menu>
+            <Icon name="Menu" class="size-5 [[aria-expanded=true]>&]:hidden" /><Icon name="X" class="hidden size-5 [[aria-expanded=true]>&]:block" />
+          </button>
+        </div>
+      </div>
+      <nav id="phone-menu" aria-label="Main" class="menu floating mx-auto mt-2 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain rounded-2xl bg-panel p-3 md:hidden" hidden>
+        <a href="/features/" class="nav-item font-medium text-foreground" aria-current={path === "/features/" ? "page" : undefined}>Features</a>
+        <ul class="grid grid-cols-2 gap-0.5 pb-2">
+          {features.map((f) => <li><a href={`/features/${f.id}/`} class="nav-item gap-2.5 px-2.5" aria-current={current(`/features/${f.id}/`)}><Tile id={f.id} size="sm" />{f.name}</a></li>)}
+        </ul>
+        <div class="border-t pt-2">
+          {menu.map((m) => <a href={m.href} class="nav-item font-medium text-foreground" aria-current={current(m.href)}>{m.label}</a>)}
+          <a href="/download/" class="btn btn-primary mt-2 w-full">Get Homy</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1" class="flex-1 outline-none"><slot /></main>
+
+    <footer class="mt-28 border-t">
+      <div class="wrap grid grid-cols-2 gap-x-8 gap-y-10 py-16 sm:grid-cols-3 lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]">
+        <div class="col-span-full max-w-xs lg:col-span-1">
+          <p class="flex items-center gap-2.5 text-xl font-medium"><Image src={logo} alt="" width={64} height={64} class="size-8" />Homy</p>
+          <p class="mt-3 text-muted-foreground">Free and open source, under the Apache 2.0 licence. Made by Element-3-Labs.</p>
+        </div>
+        {[
+          { label: "Apps", links: features.filter((f) => f.app).map((f) => ({ href: `/features/${f.id}/`, label: f.name })) },
+          { label: "Always there", links: [...features.filter((f) => !f.app).map((f) => ({ href: `/features/${f.id}/`, label: f.name })), { href: "/features/", label: "All features" }] },
+          { label: "Get started", links: [{ href: "/download/", label: "Get Homy" }, { href: "/docs/", label: "Documentation" }, { href: "/docs/api/", label: "API reference" }, { href: "/docs/contribute/", label: "Contribute" }] },
+          { label: "Project", links: [{ href: "/donate/", label: "Donate" }, { href: REPO, label: "Source code" }, { href: `${REPO}/issues`, label: "Report a problem" }, { href: "/credits/", label: "Credits" }] },
+        ].map((col) => (
+          <nav aria-label={col.label}>
+            <p class="font-medium">{col.label}</p>
+            <ul class="mt-2">{col.links.map((l) => <li><a href={l.href} class="inline-flex min-h-9 items-center text-muted-foreground transition-colors hover:text-foreground">{l.label}</a></li>)}</ul>
+          </nav>
+        ))}
+      </div>
+      <div class="wrap flex flex-wrap items-center gap-x-6 gap-y-2 border-t py-6 text-sm text-muted-foreground">
+        <a href="/privacy/" class="link">Privacy</a>
+        <a href="/legal/" class="link">Legal notice</a>
+        <p class="sm:ml-auto">The Bakers, the family in the screenshots, are made up.</p>
+      </div>
+    </footer>
+    <Search />
+
+    <script>
+      const root = document.documentElement;
+      const themeSwitch = document.querySelector<HTMLButtonElement>("[data-theme-switch]")!;
+      const show = () => themeSwitch.setAttribute("aria-pressed", String(root.dataset.theme === "dark"));
+      show();
+      new MutationObserver(show).observe(root, { attributeFilter: ["data-theme"] });
+      themeSwitch.addEventListener("click", () => {
+        const next = root.dataset.theme === "dark" ? "light" : "dark";
+        root.dataset.theme = next;
+        try {
+          localStorage.setItem("homy-theme", next);
+        } catch {
+          // Storage off: the choice lasts until the page closes.
+        }
+      });
+
+      // The Features menu and the phone's menu: a click or Escape closes what is open.
+      const openers = document.querySelectorAll<HTMLButtonElement>("[aria-controls='features-menu'], [data-phone-menu]");
+      const panel = (b: HTMLButtonElement) => document.getElementById(b.getAttribute("aria-controls")!)!;
+      const set = (b: HTMLButtonElement, open: boolean) => {
+        b.setAttribute("aria-expanded", String(open));
+        panel(b).hidden = !open;
+      };
+      for (const b of openers) b.addEventListener("click", () => set(b, b.getAttribute("aria-expanded") !== "true"));
+      document.addEventListener("click", (e) => {
+        for (const b of openers) if (!b.contains(e.target as Node) && !panel(b).contains(e.target as Node)) set(b, false);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        for (const b of openers)
+          if (b.getAttribute("aria-expanded") === "true") {
+            set(b, false);
+            b.focus();
+          }
+      });
+      for (const b of openers)
+        panel(b).addEventListener("focusout", (e) => {
+          const to = e.relatedTarget as Node | null;
+          if (to && !panel(b).contains(to) && to !== b) set(b, false);
+        });
+    </script>
+  </body>
+</html>
+<style>
+  .menu:not([hidden]) {
+    animation: menu-in 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+</style>

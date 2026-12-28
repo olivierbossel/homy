@@ -4,3 +4,7 @@ packages:
   - "integrations/*"
   - "e2e"
   - "dev"
+# Packages allowed to run their install script: the website's bundler and Cloudflare's local runtime.
+allowBuilds:
+  esbuild: true
+  workerd: true

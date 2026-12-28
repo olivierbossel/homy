@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const fr: Messages = {
   app: { name: "Homy" },
   nav: {
+    donate: "Soutenir Homy",
     backToTop: "Revenir en haut",
     closeSearch: "Fermer la recherche",
     options: "Options",

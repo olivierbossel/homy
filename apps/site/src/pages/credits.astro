@@ -1,0 +1,68 @@
+---
+import Text from "../layouts/Text.astro";
+
+const groups = [
+  {
+    title: "Inside Homy",
+    items: [
+      [
+        "PostgreSQL",
+        "https://www.postgresql.org",
+        "PostgreSQL Licence",
+        "the database, with pgvector to search by meaning",
+      ],
+      ["ONNX Runtime", "https://onnxruntime.ai", "MIT", "runs the small models on your server"],
+      ["Axum", "https://github.com/tokio-rs/axum", "MIT", "the web server, with Tokio and sqlx"],
+      ["Tauri", "https://tauri.app", "MIT or Apache 2.0", "the desktop and phone apps"],
+      ["React", "https://react.dev", "MIT", "the interface, with TanStack, Tailwind and shadcn/ui"],
+      ["iroh", "https://www.iroh.computer", "MIT or Apache 2.0", "the tunnel to your server"],
+      ["Lucide", "https://lucide.dev", "ISC", "the icons, here and in the app"],
+      [
+        "Geist",
+        "https://vercel.com/font",
+        "SIL Open Font Licence",
+        "the typeface, here and in the app",
+      ],
+    ],
+  },
+  {
+    title: "Models your server can download",
+    items: [
+      ["TinyCLIP", "https://github.com/wkcn/TinyCLIP", "MIT", "what a photo shows"],
+      ["PaddleOCR", "https://github.com/PaddlePaddle/PaddleOCR", "Apache 2.0", "text in scans"],
+      [
+        "Multilingual E5",
+        "https://huggingface.co/intfloat/multilingual-e5-small",
+        "MIT",
+        "search in documents",
+      ],
+      ["Whisper", "https://huggingface.co/openai/whisper-small", "Apache 2.0", "speech"],
+      [
+        "InsightFace",
+        "https://github.com/deepinsight/insightface",
+        "non-commercial use only",
+        "faces. Delete these models if Homy serves a business",
+      ],
+      [
+        "llama.cpp",
+        "https://github.com/ggml-org/llama.cpp",
+        "MIT",
+        "runs the language model you choose",
+      ],
+    ],
+  },
+];
+---
+<Text title="Credits" description="Homy stands on the work of many people who gave it away.">
+  {groups.map((g) => (
+    <>
+      <h2>{g.title}</h2>
+      <ul>{g.items.map(([name, url, licence, what]) => <li><a href={url}>{name}</a>: {what} ({licence})</li>)}</ul>
+    </>
+  ))}
+  <p>And hundreds of smaller libraries. Their exact versions are in the repository’s lockfiles.</p>
+  <h2>The town list</h2>
+  <p>Homy names the places in photos with <a href="https://www.geonames.org">GeoNames</a>, under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+  <h2>The photos in the screenshots</h2>
+  <p>They come from photographers on <a href="https://unsplash.com">Unsplash</a>, through <a href="https://picsum.photos">Lorem Picsum</a>, under the <a href="https://unsplash.com/license">Unsplash License</a>. The Bakers, their bills and the companies that send them are invented.</p>
+</Text>

@@ -1,5 +1,7 @@
 # Homy
 
+**[homy.space](https://homy.space)**: what it does, how to install it, and the documentation.
+
 A self-hostable home for your household's everyday admin, with an AI assistant you can reach
 from the app or from Telegram and WhatsApp. It covers:
 
@@ -31,6 +33,13 @@ See [docs/self-hosting.md](docs/self-hosting.md) for AI, HTTPS, backups and upgr
   iOS and Android ([MOBILE.md](apps/homy/MOBILE.md)).
 - `packages/core/`: shared React logic (hooks, i18n in EN and FR), ready for a React Native app.
 - `integrations/openclaw/`: an optional skill for existing OpenClaw agents.
+- `apps/site/`: the website and documentation, [homy.space](https://homy.space).
 - `openspec/`: one spec per capability, and the change history.
 
-Development: see `CLAUDE.md` (`docker compose up -d db`, `pnpm server`, `pnpm dev`).
+To help, see [CONTRIBUTING.md](CONTRIBUTING.md). Development: see `CLAUDE.md` (`docker compose up -d db`, `pnpm server`, `pnpm dev`).
+
+## Support and licence
+
+Homy is free. [A donation](https://homy.space/donate/) helps to keep it going.
+
+[Apache License 2.0](LICENSE).

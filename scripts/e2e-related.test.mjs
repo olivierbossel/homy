@@ -65,6 +65,9 @@ test("what every page uses asks for the tests that walk every page", () => {
   has(pick(["apps/homy/src/router.tsx"]), "auth", "households");
 });
 
+test("the website and the demo data ask for nothing: the app has none of them", () =>
+  assert.deepEqual(pick(["apps/site/src/pages/index.astro", "dev/demo/index.ts"]), []));
+
 test("a component asks for the pages that use it", () => {
   const p = pick(["apps/homy/src/components/picker.tsx"], () => ["apps/homy/src/routes/inbox.tsx"]);
   has(p, "inbox");

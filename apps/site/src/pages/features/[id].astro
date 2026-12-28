@@ -1,0 +1,76 @@
+---
+import Icon from "../../components/Icon.astro";
+import Phone from "../../components/Phone.astro";
+import Shot from "../../components/Shot.astro";
+import Tile from "../../components/Tile.astro";
+import { features } from "../../data/features";
+import Base from "../../layouts/Base.astro";
+
+export const getStaticPaths = () =>
+  features.map((f, i) => ({
+    params: { id: f.id },
+    props: { feature: f, next: features[(i + 1) % features.length]! },
+  }));
+const { feature: f, next } = Astro.props;
+// Sections with a picture get a row of their own; the ones made of words sit together.
+const rows = f.sections.reduce<(typeof f.sections)[]>((all, s) => {
+  const last = all.at(-1);
+  if (!s.shot && !s.phone && last && !last[0]!.shot && !last[0]!.phone) last.push(s);
+  else all.push([s]);
+  return all;
+}, []);
+let flip = false;
+---
+<Base title={f.name} description={f.lead}>
+  <div class="wrap pt-16 sm:pt-20">
+    <div class="max-w-[54rem]">
+      <p class="flex items-center gap-4 text-xl font-medium"><Tile id={f.id} size="lg" />{f.name}</p>
+      <h1 class="display mt-8">{f.title}</h1>
+      <p class="lead mt-6 max-w-[42rem]">{f.lead}</p>
+    </div>
+    <Shot {...f.shot} eager zoom={f.id === "assistant" ? false : "phone"} class="mt-14 sm:mt-16" />
+
+    {rows.map((row) => {
+      const [s] = row as [(typeof row)[number]];
+      if (!s.shot && !s.phone)
+        return (
+          <div class="mt-24 grid gap-x-16 gap-y-14 sm:mt-32 lg:grid-cols-2">
+            {row.map((w) => (
+              <section>
+                <h2 class="text-[1.75rem] leading-tight font-light tracking-tight sm:text-3xl">{w.title}</h2>
+                <p class="mt-4 max-w-[36rem] text-lg leading-relaxed text-muted-foreground">{w.text}</p>
+                {w.points && <ul class="mt-5 space-y-2.5">{w.points.map((p) => <li class="flex gap-3"><Icon name="Check" class="mt-0.5 size-5 shrink-0" />{p}</li>)}</ul>}
+              </section>
+            ))}
+          </div>
+        );
+      flip = !flip;
+      return (
+        <section class:list={["mt-24 grid items-center gap-10 sm:mt-32 lg:gap-16", flip ? "lg:grid-cols-[1fr_1.45fr]" : "lg:grid-cols-[1.45fr_1fr]"]}>
+          <div>
+            <h2 class="headline">{s.title}</h2>
+            <p class="lead mt-5">{s.text}</p>
+            {s.points && <ul class="mt-6 space-y-2.5">{s.points.map((p) => <li class="flex gap-3"><Icon name="Check" class="mt-0.5 size-5 shrink-0" />{p}</li>)}</ul>}
+          </div>
+          <div class:list={[!flip && "lg:order-first"]}>
+            {s.shot && <Shot {...s.shot} zoom sizes="(min-width: 1024px) 700px, 100vw" />}
+            {s.phone && <Phone shot={s.phone.name} alt={s.phone.alt} class="mx-auto" />}
+          </div>
+        </section>
+      );
+    })}
+
+    <section class="mt-24 sm:mt-32" aria-labelledby="also">
+      <h2 id="also" class="headline">And also</h2>
+      <ul class="panel mt-8 grid gap-x-12 px-6 py-3 sm:px-9 md:grid-cols-2">
+        {f.also.map((a) => <li class="flex gap-3 border-b py-4 text-lg last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"><Icon name="Check" class="mt-1 size-5 shrink-0" />{a}</li>)}
+      </ul>
+    </section>
+
+    <a href={`/features/${next.id}/`} class="mt-20 flex items-center gap-5 rounded-2xl p-5 transition-colors hover:bg-soft sm:p-8">
+      <Tile id={next.id} size="lg" />
+      <span class="min-w-0"><span class="block text-muted-foreground">Next</span><span class="block text-2xl font-light tracking-tight">{next.name}: {next.blurb.charAt(0).toLowerCase() + next.blurb.slice(1)}</span></span>
+      <Icon name="ArrowRight" class="ml-auto size-6 shrink-0" />
+    </a>
+  </div>
+</Base>

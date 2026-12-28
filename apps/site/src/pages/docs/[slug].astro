@@ -1,0 +1,29 @@
+---
+import { getCollection } from "astro:content";
+import DocsLayout from "../../components/DocsLayout.astro";
+import { pages } from "../../data/docs";
+
+export async function getStaticPaths() {
+  return (await getCollection("docs")).map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+const { entry } = Astro.props;
+const sources = [...new Set(pages.find((p) => p.id === entry.id)!.sources.map((s) => s.file))];
+const headings = (entry.rendered?.metadata?.headings ?? []) as {
+  depth: number;
+  slug: string;
+  text: string;
+}[];
+// Tables scroll inside the page on a phone.
+const html = (entry.rendered?.html ?? "")
+  .replaceAll(
+    "<table>",
+    '<div class="table-scroll" tabindex="0" role="region" aria-label="Table"><table>',
+  )
+  .replaceAll("</table>", "</table></div>");
+---
+<DocsLayout title={entry.data.title} description={entry.data.description} {sources} {headings}>
+  <div class="prose"><Fragment set:html={html} /></div>
+</DocsLayout>

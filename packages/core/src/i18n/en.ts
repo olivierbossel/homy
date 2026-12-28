@@ -1,6 +1,7 @@
 export const en = {
   app: { name: "Homy" },
   nav: {
+    donate: "Support Homy",
     backToTop: "Back to top",
     closeSearch: "Close search",
     options: "Options",

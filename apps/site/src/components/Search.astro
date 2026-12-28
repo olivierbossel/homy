@@ -1,0 +1,269 @@
+---
+// Search the site: ⌘K / Ctrl+K, "/" or the header's Search button. A native modal <dialog> with a
+// combobox over a listbox. The index (/search.json, pages/search.json.ts) loads on first use.
+import Icon from "./Icon.astro";
+---
+<dialog id="palette" aria-label="Search the site"
+  class="palette floating m-auto mt-[12vh] flex-col overflow-hidden rounded-2xl bg-panel p-0 text-foreground backdrop:bg-[oklch(0.2_0.01_260/0.35)] open:flex
+    w-[min(40rem,calc(100vw-1.5rem))] max-h-[min(34rem,76dvh)]
+    max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0">
+  <div class="flex shrink-0 items-center gap-3 border-b pr-3 pl-4">
+    <Icon name="Search" class="size-5 shrink-0 text-muted-foreground" />
+    <input id="palette-input" type="text" role="combobox" aria-label="Search pages, docs and the API" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"
+      autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Search pages, docs and the API"
+      class="h-14 min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-foreground/70 focus-visible:outline-none" />
+    <button type="button" class="btn btn-ghost h-8 shrink-0 px-2" aria-label="Close" data-close>
+      <kbd class="kbd max-sm:hidden">Esc</kbd><Icon name="X" class="size-5 sm:hidden" />
+    </button>
+  </div>
+  <div id="palette-list" role="listbox" aria-label="Results" class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"></div>
+  <p id="palette-status" role="status" class="sr-only"></p>
+  <div aria-hidden="true" class="hidden shrink-0 items-center gap-4 border-t px-4 py-2.5 text-sm text-muted-foreground sm:flex">
+    <span><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> Move</span>
+    <span><kbd class="kbd">↵</kbd> Open</span>
+    <span><kbd class="kbd"><span data-mod>⌘</span>↵</kbd> New tab</span>
+    <span class="ml-auto"><kbd class="kbd">Esc</kbd> Close</span>
+  </div>
+</dialog>
+
+<script>
+  import { type Entry, type Group, type Index, KINDS, expand, highlights, keyOf, search } from '../lib/search'
+
+  const dialog = document.getElementById('palette') as HTMLDialogElement
+  const input = document.getElementById('palette-input') as HTMLInputElement
+  const list = document.getElementById('palette-list')!
+  const status = document.getElementById('palette-status')!
+  const closeButton = dialog.querySelector<HTMLButtonElement>('[data-close]')!
+
+  // ⌘ on Apple devices, Ctrl elsewhere, in every hint and on the buttons that open it.
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
+  const mac = /mac|iphone|ipad|ipod/i.test(nav.userAgentData?.platform || navigator.platform)
+  for (const el of document.querySelectorAll('[data-mod]')) el.textContent = mac ? '⌘' : 'Ctrl '
+  for (const el of document.querySelectorAll('[data-palette]')) el.setAttribute('aria-keyshortcuts', mac ? 'Meta+K /' : 'Control+K /')
+
+  const SUGGESTED = ['/download/|Get Homy', '/features/|Everything Homy does', '/docs/install/|Install Homy', '/docs/|Documentation', '/docs/api/|API reference'];
+  const RECENT = 'homy-search'
+  const TONE: Record<string, string> = { POST: 'text-brand-text', DELETE: 'text-danger' }
+
+  let index: { icons: Record<string, string>; entries: Entry[] } | null = null
+  let loading: Promise<void> | null = null
+  let failed = false
+  let shown: Entry[] = []
+  let active = 0
+  let opener: HTMLElement | null = null
+
+  const load = () =>
+    (loading ??= fetch('/search.json')
+      .then((r) => (r.ok ? (r.json() as Promise<Index>) : Promise.reject(new Error(String(r.status)))))
+      .then((data) => {
+        index = { icons: data.icons, entries: expand(data.entries) }
+        failed = false
+      })
+      .catch(() => {
+        failed = true
+        loading = null
+      })
+      .finally(() => dialog.open && render()))
+
+  const recent = (): string[] => {
+    try {
+      const keys = JSON.parse(localStorage.getItem(RECENT) ?? '[]')
+      return Array.isArray(keys) ? keys.filter((k) => typeof k === 'string') : []
+    } catch {
+      return []
+    }
+  }
+  const remember = (e: Entry) => {
+    try {
+      localStorage.setItem(RECENT, JSON.stringify([keyOf(e), ...recent().filter((k) => k !== keyOf(e))].slice(0, 5)))
+    } catch {
+      // Storage off (private mode): nothing to remember.
+    }
+  }
+
+  const el = (tag: string, cls = '', text = '') => {
+    const node = document.createElement(tag)
+    if (cls) node.className = cls
+    if (text) node.textContent = text
+    return node
+  }
+  const icon = (name: string) => {
+    const span = el('span', 'grid size-8 shrink-0 place-items-center rounded-md bg-soft text-foreground')
+    span.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4">${index?.icons[name] ?? ''}</svg>`
+    return span
+  }
+  /** The title, the query's words marked. */
+  const marked = (text: string, query: string) => {
+    const span = el('span', 'block truncate text-foreground')
+    let at = 0
+    for (const [start, end] of highlights(text, query)) {
+      span.append(text.slice(at, start), el('mark', 'bg-transparent font-semibold text-brand-text', text.slice(start, end)))
+      at = end
+    }
+    span.append(text.slice(at))
+    return span
+  }
+
+  function option(e: Entry, query: string) {
+    const n = shown.push(e) - 1
+    const row = el('div', 'group flex cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 text-muted-foreground aria-selected:bg-soft')
+    row.id = `palette-option-${n}`
+    row.setAttribute('role', 'option')
+    row.setAttribute('aria-selected', 'false')
+    row.dataset.index = String(n)
+    const kind = { page: 'Page', doc: 'Docs', api: 'API' }[e.k]
+    row.append(e.m ? el('span', `w-8 shrink-0 text-center method text-[0.65rem] ${TONE[e.m] ?? 'text-foreground'}`, e.m) : icon(e.i ?? KINDS.find((k) => k.kind === e.k)!.icon))
+    const text = el('span', 'min-w-0 flex-1')
+    text.append(marked(e.t, query))
+    if (e.c) text.append(el('span', `block truncate text-sm ${e.m ? 'font-mono text-xs' : ''}`, e.c))
+    row.append(text, el('span', 'sr-only', `, ${kind}`))
+    const enter = el('span', 'kbd invisible shrink-0 group-aria-selected:visible max-sm:hidden', '↵')
+    enter.setAttribute('aria-hidden', 'true')
+    row.append(enter)
+    return row
+  }
+
+  function group(label: string, entries: Entry[], query: string, n: number) {
+    const box = el('div', n ? 'mt-1' : '')
+    box.setAttribute('role', 'group')
+    box.setAttribute('aria-labelledby', `palette-group-${n}`)
+    const head = el('div', 'px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground', label)
+    head.id = `palette-group-${n}`
+    head.setAttribute('role', 'presentation')
+    box.append(head, ...entries.map((e) => option(e, query)))
+    return box
+  }
+
+  function render() {
+    const query = input.value.trim()
+    shown = []
+    list.replaceChildren()
+    if (!index) {
+      list.append(el('p', 'px-3 py-8 text-center text-sm text-muted-foreground', failed ? 'The search couldn’t load. Check your connection, then try again.' : 'Loading…'))
+      status.textContent = failed ? 'The search couldn’t load.' : ''
+      return setActive(-1)
+    }
+    const entries = index.entries
+    const find = (key: string) => entries.find((e) => keyOf(e) === key)
+    let groups: Group[]
+    if (query) groups = search(entries, query)
+    else {
+      const picked = recent().map(find).filter((e): e is Entry => !!e)
+      const suggested = SUGGESTED.map(find).filter((e): e is Entry => !!e && !picked.includes(e))
+      groups = [...(picked.length ? [{ kind: 'page' as const, label: 'Recent', entries: picked }] : []), { kind: 'page', label: 'Suggested', entries: suggested }]
+    }
+    groups.forEach((g, i) => list.append(group(g.label, g.entries, query, i)))
+    if (!shown.length) {
+      const empty = el('p', 'px-3 pt-8 pb-4 text-center text-sm text-muted-foreground')
+      empty.append('No results for “', el('span', 'text-foreground', query), '”.')
+      list.append(empty, group('Try the documentation', [find('/docs/|Documentation')!], '', groups.length))
+      status.textContent = `No results for ${query}.`
+    } else status.textContent = query ? `${shown.length} ${shown.length === 1 ? 'result' : 'results'}` : ''
+    setActive(0)
+  }
+
+  function setActive(n: number) {
+    list.querySelector('[aria-selected="true"]')?.setAttribute('aria-selected', 'false')
+    active = n
+    const row = n >= 0 ? document.getElementById(`palette-option-${n}`) : null
+    if (!row) return input.removeAttribute('aria-activedescendant')
+    row.setAttribute('aria-selected', 'true')
+    input.setAttribute('aria-activedescendant', row.id)
+    row.scrollIntoView({ block: 'nearest' })
+  }
+
+  /** Goes to the entry, here or in a new tab. */
+  function choose(e: Entry, newTab: boolean) {
+    remember(e)
+    if (!e.u) return
+    if (newTab) {
+      window.open(e.u, '_blank', 'noopener')
+      return dialog.close()
+    }
+    opener = null
+    dialog.close()
+    location.assign(e.u)
+  }
+
+  function open() {
+    if (dialog.open) return
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    input.value = ''
+    dialog.showModal()
+    input.focus()
+    render()
+    if (!index) load()
+  }
+
+  dialog.addEventListener('close', () => {
+    opener?.focus({ preventScroll: true })
+    opener = null
+  })
+  closeButton.addEventListener('click', () => dialog.close())
+  // A click on the dimmed area (the dialog itself, outside its box) closes it.
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close()
+  })
+
+  input.addEventListener('input', render)
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (shown.length) setActive((active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length)
+    } else if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault()
+      const row = document.getElementById(`palette-option-${active}`)
+      if (!row) return
+      if (e.metaKey || e.ctrlKey) choose(shown[active]!, true)
+      else row.click()
+    }
+  })
+  // Focus stays in the dialog: Tab goes between the field and Close.
+  dialog.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return
+    e.preventDefault()
+    ;(document.activeElement === input ? closeButton : input).focus()
+  })
+
+  list.addEventListener('pointermove', (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[role="option"]')
+    if (row && Number(row.dataset.index) !== active) setActive(Number(row.dataset.index))
+  })
+  list.addEventListener('click', (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[role="option"]')
+    if (row) choose(shown[Number(row.dataset.index)]!, e.metaKey || e.ctrlKey)
+  })
+  list.addEventListener('auxclick', (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[role="option"]')
+    if (row && e.button === 1) choose(shown[Number(row.dataset.index)]!, true)
+  })
+  // Keep the field focused when an option is pressed.
+  list.addEventListener('mousedown', (e) => e.preventDefault())
+
+  for (const b of document.querySelectorAll<HTMLElement>('[data-palette]')) {
+    b.addEventListener('click', open)
+    b.addEventListener('pointerenter', load, { once: true })
+  }
+  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      if (dialog.open) dialog.close()
+      else open()
+    } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target) && !dialog.open) {
+      e.preventDefault()
+      open()
+    }
+  })
+</script>
+<style>
+  .palette[open] {
+    animation: palette-in 140ms ease-out;
+  }
+  @keyframes palette-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+</style>

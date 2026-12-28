@@ -1,0 +1,14 @@
+---
+// A Lucide icon by its name, drawn into the page at build time (the app's own icon set).
+import * as lucide from "lucide-static";
+
+interface Props {
+  name: string;
+  class?: string;
+}
+const { name, class: extra = "size-5" } = Astro.props;
+const svg = (lucide as unknown as Record<string, string>)[name];
+if (!svg) throw new Error(`no Lucide icon named ${name}`);
+const inner = svg.slice(svg.indexOf(">", svg.indexOf("<svg")) + 1, svg.lastIndexOf("</svg>"));
+---
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class={extra} set:html={inner} />

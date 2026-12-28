@@ -1,0 +1,40 @@
+---
+// A schema's fields as a table: nested fields indented under their parent, component schemas as links.
+import { type Row, textHtml } from "../../lib/openapi";
+
+interface Props {
+  rows: Row[];
+  /** Names the table for screen readers. */
+  label: string;
+}
+const { rows, label } = Astro.props;
+// `list[].name` → `list[].` (muted) and `name`; a variant's `type: "say"` keeps its value whole.
+const split = (name: string) => {
+  const i = name.split(": ")[0]!.lastIndexOf(".");
+  return [name.slice(0, i + 1), name.slice(i + 1)];
+};
+---
+<div class="overflow-x-auto">
+  <table class="ref-table" aria-label={label}>
+    <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+    <tbody>
+      {rows.map((r) => {
+        const [parent, own] = split(r.name)
+        return (
+          <tr class:list={[r.variant && 'bg-soft']}>
+            <th scope="row" class="font-mono font-normal whitespace-nowrap" style={r.depth ? `padding-left: ${r.depth}rem` : undefined}>
+              {parent && <span class="text-muted-foreground">{parent}</span>}<span class:list={[!r.variant && 'text-foreground']}>{own}</span>
+              {r.required && <span class="ml-2 font-sans text-sm text-brand-text">required</span>}
+            </th>
+            <td class="font-mono text-muted-foreground ref-type" set:html={r.type} />
+            <td class="ref-text">
+              {r.description && <Fragment set:html={textHtml(r.description)} />}
+              {r.values.length > 0 && <p class="text-muted-foreground">One of {r.values.map((v, i) => <>{i > 0 && ', '}<code>{v}</code></>)}</p>}
+              {r.facts.length > 0 && <p class="text-muted-foreground">{r.facts.join(' · ')}</p>}
+            </td>
+          </tr>
+        )
+      })}
+    </tbody>
+  </table>
+</div>

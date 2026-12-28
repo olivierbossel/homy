@@ -153,3 +153,10 @@ them once and keep them for the next seeds. When some can't be downloaded, the s
 #### Scenario: No network
 - **WHEN** `pnpm dev:seed` runs without a network on a computer that never seeded
 - **THEN** it warns that the library photos are missing, and everything else is there
+
+### Requirement: Demo family
+The development data SHALL include an invented English-speaking family, for public screenshots, in a database, folder and port of its own.
+
+#### Scenario: Seeding the demo family
+- **WHEN** a developer runs `pnpm dev:seed` with `HOMY_DEV_DATASET=demo`
+- **THEN** the demo family is rebuilt and the usual development data is untouched

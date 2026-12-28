@@ -1,0 +1,129 @@
+---
+import Icon from "../../components/Icon.astro";
+import { SPONSORS } from "../../data/site";
+import Base from "../../layouts/Base.astro";
+
+const presets = [5, 10, 25, 50];
+const frequencies = [
+  { value: "one-time", label: "One time" },
+  { value: "recurring", label: "Monthly" },
+];
+const choice =
+  "btn btn-secondary w-full px-0 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-brand";
+---
+<Base title="Donate" description="Homy is free for every family. Support it with a one-time or monthly donation of any amount, through GitHub Sponsors.">
+  <div class="wrap grid grid-cols-[minmax(0,1fr)] gap-14 pt-16 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:gap-24">
+    <section aria-labelledby="donate-title">
+      <h1 id="donate-title" class="display">Support Homy</h1>
+      <p class="lead mt-6 max-w-[34rem]">Homy is free and stays free. Your donation pays for the time to build it, phones to test it on, and app store fees. Give what feels right.</p>
+
+      <form id="donate-form" action={`${SPONSORS}/sponsorships`} method="get" class="panel mt-10 space-y-7 p-6 sm:p-9" novalidate>
+        <fieldset>
+          <legend class="mb-3 text-lg font-medium">How often</legend>
+          <div class="grid grid-cols-2 gap-2">
+            {frequencies.map((f) => (
+              <label class="relative"><input type="radio" name="frequency" value={f.value} checked={f.value === "one-time"} class="peer sr-only" /><span class={choice}>{f.label}</span></label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend class="mb-3 text-lg font-medium">Amount, in US dollars</legend>
+          <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {presets.map((p) => (
+              <label class="relative"><input type="radio" name="amount" value={p} checked={p === 10} class="peer sr-only" /><span class={choice}>{p}</span></label>
+            ))}
+            <label class="relative"><input type="radio" name="amount" value="other" class="peer sr-only" /><span class={choice}>Other</span></label>
+          </div>
+          <div id="other" class="mt-3" hidden>
+            <label for="custom" class="mb-1.5 block">Your amount</label>
+            <input id="custom" inputmode="numeric" autocomplete="off" placeholder="15" aria-describedby="donate-error" class="input" />
+          </div>
+        </fieldset>
+        <p id="donate-error" role="alert" class="text-danger empty:hidden"></p>
+        <div>
+          <button type="submit" class="btn btn-primary btn-lg w-full">Continue on GitHub Sponsors<Icon name="ArrowRight" /></button>
+          <p id="monthly-hint" class="mt-3 text-center text-muted-foreground" hidden>Charged every month. Change or cancel it anytime on GitHub.</p>
+        </div>
+        <p class="text-[0.95rem] text-muted-foreground">You need a GitHub account. GitHub takes the payment, so we never see your card, and there you choose whether your name is shown. Amounts never are.</p>
+      </form>
+    </section>
+
+    <div class="lg:pt-6">
+      <section aria-labelledby="where">
+        <h2 id="where" class="text-3xl font-light tracking-tight">Where it goes</h2>
+        <p class="mt-4 text-lg leading-relaxed text-muted-foreground">To Element-3-Labs, the small team that makes Homy and <a href="https://lithium.stream" class="link text-foreground">Lithium</a>, a media app that is free too. A donation supports both.</p>
+      </section>
+      <section aria-labelledby="board-title" class="mt-14">
+        <h2 id="board-title" class="text-3xl font-light tracking-tight">Supporters</h2>
+        <p class="mt-4 text-lg text-muted-foreground">Everyone who helps keep both projects free. Thank you.</p>
+        <p id="board-status" role="status" class="mt-6 text-muted-foreground">Loading the supporters…</p>
+        <ol id="board-list" class="mt-6 grid gap-1 sm:grid-cols-2" hidden></ol>
+        <p id="board-private" class="mt-4 text-muted-foreground" hidden></p>
+        <noscript><p class="mt-4 text-muted-foreground">Turn on JavaScript to see the supporters here.</p></noscript>
+        <a href={SPONSORS} class="link mt-5 inline-flex min-h-11 items-center">Element-3-Labs on GitHub Sponsors</a>
+      </section>
+      <section aria-labelledby="otherways" class="mt-14">
+        <h2 id="otherways" class="text-3xl font-light tracking-tight">Other ways to help</h2>
+        <p class="mt-4 text-lg leading-relaxed text-muted-foreground">Tell another family about Homy, report what doesn’t work, or <a href="/docs/contribute/" class="link text-foreground">lend a hand</a>.</p>
+      </section>
+    </div>
+  </div>
+  <script>
+    import { checkout } from "../../lib/donate";
+    import type { Board } from "../../lib/thanks";
+
+    const form = document.getElementById("donate-form") as HTMLFormElement;
+    const error = document.getElementById("donate-error")!;
+    const custom = document.getElementById("custom") as HTMLInputElement;
+    const picked = (name: string) => (form.querySelector(`input[name="${name}"]:checked`) as HTMLInputElement).value;
+    const update = () => {
+      document.getElementById("monthly-hint")!.hidden = picked("frequency") !== "recurring";
+      document.getElementById("other")!.hidden = picked("amount") !== "other";
+    };
+    form.addEventListener("change", (e) => {
+      error.textContent = "";
+      update();
+      // Choosing "Other" with a pointer goes straight to the field; the arrow keys keep their place.
+      if ((e.target as HTMLInputElement).value === "other" && !(e.target as HTMLElement).matches(":focus-visible")) custom.focus();
+    });
+    // The browser may bring back earlier choices when the visitor comes back from GitHub.
+    addEventListener("pageshow", update);
+    custom.addEventListener("input", () => custom.removeAttribute("aria-invalid"));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const url = checkout(form.action, picked("frequency"), picked("amount") === "other" ? custom.value : picked("amount"));
+      if (url) return location.assign(url);
+      error.textContent = "Enter a whole amount in dollars, 1 or more.";
+      custom.setAttribute("aria-invalid", "true");
+      custom.focus();
+    });
+
+    const status = document.getElementById("board-status")!;
+    const list = document.getElementById("board-list")!;
+    fetch("/api/board")
+      .then((r) => (r.ok ? (r.json() as Promise<Board>) : Promise.reject(r.status)))
+      .then((board) => {
+        for (const s of board.supporters) {
+          const a = document.createElement("a");
+          if (s.url.startsWith("https://github.com/")) a.href = s.url;
+          a.className = "flex min-h-12 items-center gap-3 rounded-xl px-2 transition-colors hover:bg-soft";
+          const img = Object.assign(document.createElement("img"), { alt: "", width: 32, height: 32, loading: "lazy", referrerPolicy: "no-referrer", className: "size-8 shrink-0 rounded-full bg-soft" });
+          if (s.avatar.startsWith("https://")) img.src = `${s.avatar}${s.avatar.includes("?") ? "&" : "?"}s=64`;
+          a.append(img, Object.assign(document.createElement("span"), { textContent: s.name, className: "truncate" }));
+          const li = document.createElement("li");
+          li.append(a);
+          list.append(li);
+        }
+        const n = board.private;
+        const more = document.getElementById("board-private")!;
+        more.textContent = n ? `${board.supporters.length ? "And" : "Thank you to"} ${n} private supporter${n === 1 ? "" : "s"}.` : "";
+        more.hidden = !n;
+        list.hidden = !board.supporters.length;
+        status.textContent = board.supporters.length || n ? "" : "Nobody yet. Be the first.";
+        status.hidden = !status.textContent;
+      })
+      .catch(() => {
+        status.textContent = "The list isn’t available right now. GitHub shows the public supporters.";
+      });
+  </script>
+</Base>

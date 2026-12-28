@@ -503,3 +503,14 @@ SHALL fit the window, and scroll inside when its content is longer.
 #### Scenario: More on a phone
 - **WHEN** a member opens More on a phone
 - **THEN** its drawer stands off the bottom and both sides of the screen
+
+### Requirement: Support Homy
+The account menu SHALL offer "Support Homy", which opens the website's donate page in the browser. It SHALL NOT be offered to children or guests, nor in the iOS and Android apps.
+
+#### Scenario: An adult
+- **WHEN** an adult opens their account menu on a computer or in a browser and chooses "Support Homy"
+- **THEN** the donate page opens in the browser
+
+#### Scenario: A child or a guest
+- **WHEN** a child or a guest opens their account menu
+- **THEN** "Support Homy" isn't there

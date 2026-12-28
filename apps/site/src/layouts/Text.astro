@@ -1,0 +1,16 @@
+---
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+---
+<Base {title} {description}>
+  <div class="wrap pt-16 sm:pt-20">
+    <h1 class="display">{title}</h1>
+    <p class="lead mt-6 max-w-[40rem]">{description}</p>
+    <div class="prose mt-12 text-lg"><slot /></div>
+  </div>
+</Base>

@@ -1,0 +1,41 @@
+---
+import Icon from "../../components/Icon.astro";
+import { GROUPS, pages } from "../../data/docs";
+import Base from "../../layouts/Base.astro";
+
+const about = {
+  "Self-host": "Run Homy at home or on a rented server, and look after it.",
+  "Build on it": "Connect your scripts, your tools and your AI agents.",
+  Contribute: "Understand the code, change it, and send it back.",
+};
+const all = [...pages.map((p) => ({ ...p, href: `/docs/${p.id}/` }))];
+all.splice(all.findIndex((p) => p.id === "api-guide") + 1, 0, {
+  id: "api",
+  group: "Build on it",
+  title: "API reference",
+  description: "Every endpoint, by area, with its parameters and a curl command.",
+  sources: [],
+  href: "/docs/api/",
+});
+---
+<Base title="Documentation" description="Install Homy, connect it to your tools, or help build it.">
+  <div class="wrap pt-16 sm:pt-20">
+    <h1 class="display">Documentation</h1>
+    <p class="lead mt-6 max-w-[40rem]">Install Homy, connect it to your tools, or help build it.</p>
+    <button type="button" data-palette class="panel mt-9 flex h-14 w-full max-w-[36rem] items-center gap-3 px-5 text-lg text-muted-foreground transition-colors hover:text-foreground">
+      <Icon name="Search" />Search the documentation<kbd class="kbd ml-auto max-sm:hidden" aria-hidden="true"><span data-mod>⌘</span>K</kbd>
+    </button>
+    {GROUPS.map((g) => (
+      <section class="mt-20 grid gap-x-14 gap-y-6 lg:grid-cols-[17rem_1fr]" aria-labelledby={g.replaceAll(" ", "-")}>
+        <div class="lg:sticky lg:top-28 lg:self-start"><h2 id={g.replaceAll(" ", "-")} class="text-3xl font-light tracking-tight">{g}</h2><p class="mt-2 text-muted-foreground">{about[g]}</p></div>
+        <ul class="panel divide-y overflow-hidden">
+          {all.filter((p) => p.group === g).map((p) => (
+            <li><a href={p.href} class="group grid gap-x-6 px-6 py-4 transition-colors hover:bg-soft sm:grid-cols-[15rem_1fr_auto] sm:items-baseline">
+              <span class="font-medium">{p.title}</span><span class="text-muted-foreground">{p.description}</span><Icon name="ArrowRight" class="size-4 self-center text-muted-foreground max-sm:hidden" />
+            </a></li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>

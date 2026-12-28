@@ -1,0 +1,60 @@
+---
+// A screenshot of the real app, in the page's theme. The hidden twin is lazy, so it isn't loaded.
+import { Image } from "astro:assets";
+import { shot } from "../lib/shots";
+
+interface Props {
+  name: string;
+  alt: string;
+  class?: string;
+  /** Only the page, without the app's sidebar, for smaller places. `phone`: on phones only. */
+  zoom?: boolean | "phone";
+  /** Crop to this aspect ratio, keeping `focus` (CSS object-position). */
+  crop?: string;
+  focus?: string;
+  eager?: boolean;
+  sizes?: string;
+}
+const {
+  name,
+  alt,
+  class: extra,
+  zoom = false,
+  crop,
+  focus = "left top",
+  eager = false,
+  sizes = "(min-width: 1240px) 1180px, 100vw",
+} = Astro.props;
+const twins = [
+  { src: shot(name), theme: "only-light" },
+  { src: shot(`${name}-dark`), theme: "only-dark" },
+];
+const style = crop ? `aspect-ratio: ${crop}; object-position: ${focus}` : undefined;
+---
+<div class:list={["shot", zoom && "zoom", zoom === "phone" && "zoom-phone", extra]}>
+  {twins.map((t) => (
+    <Image src={t.src} {alt} widths={[480, 800, 1200, 1800, 2720]} {sizes} {style} quality={82}
+      loading={eager && t.theme === "only-light" ? "eager" : "lazy"} fetchpriority={eager && t.theme === "only-light" ? "high" : "auto"}
+      class:list={["block w-full", crop ? "object-cover" : "h-auto", t.theme]} />
+  ))}
+</div>
+<style>
+  /* The app's sidebar is 310 of a shot's 1360 pixels. */
+  .zoom {
+    aspect-ratio: 1050 / 656;
+  }
+  .zoom :global(img) {
+    width: calc(1360 / 1050 * 100%);
+    max-width: none;
+    margin-left: calc(-310 / 1050 * 100%);
+  }
+  @media (min-width: 40rem) {
+    .zoom-phone {
+      aspect-ratio: auto;
+    }
+    .zoom-phone :global(img) {
+      width: 100%;
+      margin-left: 0;
+    }
+  }
+</style>

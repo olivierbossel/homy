@@ -1,0 +1,33 @@
+---
+// Thanks one public supporter, picked at random on each visit. Hidden until there is one.
+---
+<div data-thanks class="flex items-center gap-5" hidden>
+  <img data-avatar alt="" width="64" height="64" referrerpolicy="no-referrer" class="size-16 shrink-0 rounded-full bg-soft" />
+  <div class="min-w-0">
+    <p class="text-muted-foreground">Thank you</p>
+    <p class="text-2xl font-light tracking-tight"><a data-name class="link"></a></p>
+    <p data-line class="mt-1 text-muted-foreground"></p>
+  </div>
+</div>
+<script>
+  import { type Board, pickSponsor, thanksLine } from "../lib/thanks";
+
+  const box = document.querySelector<HTMLElement>("[data-thanks]");
+  if (box)
+    fetch("/api/board")
+      .then((r) => (r.ok ? (r.json() as Promise<Board>) : Promise.reject(r.status)))
+      .then((board) => {
+        const s = pickSponsor(board);
+        if (!s) return;
+        const name = box.querySelector<HTMLAnchorElement>("[data-name]")!;
+        name.textContent = s.name;
+        if (s.url.startsWith("https://github.com/")) name.href = s.url;
+        const avatar = box.querySelector<HTMLImageElement>("[data-avatar]")!;
+        if (s.avatar.startsWith("https://")) avatar.src = `${s.avatar}${s.avatar.includes("?") ? "&" : "?"}s=128`;
+        else avatar.hidden = true;
+        box.querySelector("[data-line]")!.textContent = thanksLine(board);
+        box.hidden = false;
+      })
+      // Nobody to thank by name today: the block stays hidden.
+      .catch(() => {});
+</script>
