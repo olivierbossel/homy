@@ -99,6 +99,34 @@ test("g and a letter open a module; ? lists the shortcuts", async ({ browser }) 
   await expect(files.getByText("Go to", { exact: true })).toHaveCount(0);
 });
 
+test("a click on a tab shows no outline; the arrows do", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner);
+  await page.goto("/calendar");
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+
+  // The first click on the page, then from one tab to another.
+  for (const name of ["Week", "Day"]) {
+    await tab(name).click();
+    await expect(tab(name)).toBeFocused();
+    expect(await focused(page)).toMatchObject({ label: name, outline: false });
+  }
+
+  // From the clicked tab, the keyboard shows where it is again.
+  await page.keyboard.press("ArrowRight");
+  await expect(tab("Week")).toBeFocused();
+  expect(await focused(page)).toMatchObject({ label: "Week", outline: true });
+
+  // And a click after the keyboard hides it.
+  await tab("Day").click();
+  await expect(tab("Day")).toBeFocused();
+  expect(await focused(page)).toMatchObject({ label: "Day", outline: false });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(tab("Day")).toBeFocused();
+  expect(await focused(page)).toMatchObject({ label: "Day", outline: true });
+});
+
 test("Shift+F10 opens the actions of the item that has focus", async ({ browser }) => {
   const { owner } = await household();
   const page = await signedIn(browser, owner);

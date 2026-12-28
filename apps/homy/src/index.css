@@ -432,6 +432,8 @@
  * - Rows inside a panel or a clipped grid add `.focus-inset` so the outline stays visible.
  * - Menu items and options show focus with their highlight, not an outline.
  * - An input group draws the outline around the group, not around its inner field.
+ * - A clicked tab gets its focus from code, which looks like the keyboard: components/ui/tabs.tsx
+ *   marks it with `data-pointer-focus`.
  */
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -447,7 +449,8 @@
   [role="menuitemradio"],
   [role="option"],
   [data-slot="input-group-control"],
-  [data-slot="command-input"]
+  [data-slot="command-input"],
+  [data-pointer-focus]
 ):focus-visible {
   outline: none;
 }

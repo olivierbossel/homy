@@ -48,6 +48,24 @@ function TabsList({
   );
 }
 
+/**
+ * Radix focuses a clicked tab from code, which browsers take for keyboard focus. The clicked tab
+ * carries `data-pointer-focus`, which hides the outline (index.css), until a key is pressed or
+ * focus leaves it. Capture handlers, so that they run before Radix's own.
+ */
+const pointerFocus = {
+  onMouseDownCapture: (e: React.MouseEvent<HTMLElement>) => {
+    e.currentTarget.dataset.pointerFocus = "";
+  },
+  onKeyDownCapture: (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) delete e.currentTarget.dataset.pointerFocus;
+  },
+  onBlurCapture: (e: React.FocusEvent<HTMLElement>) => {
+    // Still the active element: the window lost focus, not the tab.
+    if (document.activeElement !== e.currentTarget) delete e.currentTarget.dataset.pointerFocus;
+  },
+};
+
 function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
@@ -60,6 +78,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
         "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100",
         className,
       )}
+      {...pointerFocus}
       {...props}
     />
   );
