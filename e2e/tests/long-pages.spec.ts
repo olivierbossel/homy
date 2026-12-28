@@ -1,6 +1,6 @@
 import { sideways, smallControls } from "./comfort";
-import { api, household, type Member, signedIn } from "./helpers";
-import { expect, type Page, test } from "./test";
+import { api, household, type Member, signedIn, upload } from "./helpers";
+import { expect, type Locator, type Page, test } from "./test";
 
 /** Every page with a bar: its title, and the main action it shows (nothing to add on some). */
 const PAGES = [
@@ -305,4 +305,51 @@ test("the folders of Documents move with the bar", async ({ browser }) => {
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await folders.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+});
+
+test("a side panel stays in view, and scrolls by itself when it is too tall", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  for (let i = 0; i < 6; i++) {
+    const r = await upload("/api/inbox", owner.token, {
+      name: `letter-${i}.txt`,
+      type: "text/plain",
+      bytes: Buffer.from(`letter ${i}`),
+    });
+    expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
+  }
+  const page = await signedIn(browser, owner);
+  const stays = async (panel: Locator) => {
+    // Long content beside it.
+    await page.addStyleTag({
+      content: "main .grid:has(> * > .side-panel, > .side-panel) { min-height: 350vh }",
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await scrollTo(page, 900);
+    await expect(panel).toBeInViewport({ ratio: 1 });
+    const under = (await bar(page).count()) ? await bar(page).boundingBox() : null;
+    await expect
+      .poll(async () => (await panel.boundingBox())?.y ?? 0)
+      .toBeGreaterThanOrEqual(under ? under.y + under.height : 0);
+    // Taller than the window: its last item is within reach, without the page moving.
+    await page.setViewportSize({ width: 1280, height: 320 });
+    await scrollTo(page, 900);
+    // Its height moves to the new window: let it land before looking for the last item.
+    await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const at = await top(page);
+    const last = panel.getByRole(panel === sections ? "link" : "button").last();
+    await last.focus();
+    await expect(last).toBeInViewport({ ratio: 0.9 });
+    expect(await top(page)).toBe(at);
+  };
+  const sections = page.getByRole("navigation", { name: "Settings", exact: true });
+
+  await page.goto("/inbox");
+  const queue = page.locator("main ul.side-panel");
+  await expect(queue.getByRole("listitem").or(queue.getByRole("button")).first()).toBeVisible();
+  await stays(queue);
+  await page.goto("/settings");
+  await expect(sections).toBeVisible();
+  await stays(sections);
 });

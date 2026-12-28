@@ -79,7 +79,7 @@ export function SettingsLayout({ group }: { group: SettingsGroup }) {
         <p className="mt-2 text-sm text-muted-foreground">{hint}</p>
       </header>
       <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-        <aside className={cn("lg:sticky lg:top-(--gutter) lg:block", !atIndex && "hidden")}>
+        <aside className={cn("lg:block lg:self-stretch", !atIndex && "hidden")}>
           <SettingsNav group={group} label={title} />
         </aside>
         <div className={cn("min-w-0", atIndex && "hidden lg:block")}>
@@ -123,7 +123,7 @@ function SettingsNav({ group, label }: { group: SettingsGroup; label: string }) 
   const core = sections.filter((s) => s in CORE[group]);
   const apps = sections.filter((s) => !(s in CORE[group]));
   return (
-    <nav aria-label={label} className="panel p-3">
+    <nav aria-label={label} className="panel side-panel moves-with-bar p-3">
       <ul className="grid gap-0.5">
         {core.map((s) => {
           const def = CORE[group][s];

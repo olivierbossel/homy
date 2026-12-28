@@ -206,6 +206,9 @@ measures the sizes on every page; a new page joins the list in `comfortable-ui.s
    can pass a few hundred items, it also offers a jump (to a date, a letter…).
 5. The bar never covers what has keyboard focus: `--page-top` is the free top of the window, which
    controls keep as a scroll margin and sticky side panels stop under.
+6. **Side panels stay.** From 1024px, a panel beside the content (folders, address books, calendars, the
+   Inbox list, the settings sections) is sticky: it stops under the bar, and scrolls by itself when it is
+   taller than the window. The class `side-panel` does it, with `moves-with-bar`.
 
 What makes room for the bar (a sticky side panel) moves in step with it: `moves-with-bar`.
 

@@ -199,7 +199,7 @@ export function InboxPage() {
       ) : (
         <div className="grid gap-(--gutter) lg:grid-cols-[minmax(18rem,24rem)_1fr]">
           <ul
-            className="panel focus-inset h-fit divide-y divide-border/60 overflow-hidden"
+            className="panel side-panel moves-with-bar focus-inset h-fit divide-y divide-border/60 overflow-x-hidden"
             data-arrow-nav="rows"
           >
             {items.map((item) => (

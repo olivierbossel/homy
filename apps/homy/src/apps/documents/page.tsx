@@ -313,7 +313,7 @@ export function DocumentsPage() {
         {showTree && (
           <nav
             aria-label={t("docs.folders")}
-            className="panel moves-with-bar sticky top-(--page-top) hidden max-h-[calc(100dvh-var(--page-top)-var(--gutter))] overflow-y-auto p-3 lg:block"
+            className="panel side-panel moves-with-bar hidden p-3 lg:block"
           >
             {tree()}
           </nav>

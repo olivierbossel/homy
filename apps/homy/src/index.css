@@ -251,6 +251,17 @@
 :root[data-page-bar] {
   --page-top: calc(max(0.5rem, env(safe-area-inset-top)) + 4.5rem);
 }
+/* A panel beside the content (folders, a list, settings) stays in view while the content scrolls, and
+   scrolls by itself when it is taller than the window. On a phone it is part of the page. */
+@media (min-width: 64rem) {
+  .side-panel {
+    position: sticky;
+    top: var(--page-top);
+    align-self: start;
+    max-height: calc(100dvh - var(--page-top) - var(--gutter));
+    overflow-y: auto;
+  }
+}
 /* A margin on the page's controls, not a padding on the page: the bar's own buttons would scroll it. */
 :root[data-page-bar]
   main
