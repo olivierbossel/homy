@@ -14,6 +14,7 @@ import { SpacePicker } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -185,7 +186,8 @@ function AddFiles({
   const ready = files.length > 0 && !!target;
   return (
     <DialogContent
-      className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto sm:max-w-lg"
+      size="lg"
+      className="gap-5"
       onOpenAutoFocus={(e) => {
         // Opened by a drop or a paste, the files are there: what is left is to confirm.
         if (!ready) return;
@@ -197,68 +199,72 @@ function AddFiles({
         <DialogTitle className="text-lg">{title}</DialogTitle>
         <DialogDescription className="sr-only">{t("addFiles.drop")}</DialogDescription>
       </DialogHeader>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept={accept}
-        className="sr-only"
-        tabIndex={-1}
-        aria-label={title}
-        data-testid="add-files"
-        onChange={(e) => {
-          if (e.target.files) onFiles(e.target.files);
-          e.target.value = "";
-        }}
-      />
-      {files.length > 0 && (
-        <ul
-          aria-label={t("addFiles.files")}
-          className="-mx-1 grid max-h-64 gap-1 overflow-y-auto px-1"
-        >
-          {files.map((f) => (
-            <FileRow
-              key={`${f.name} ${f.size} ${f.lastModified}`}
-              file={f}
-              onRemove={() => {
-                onRemove(f);
-                chooseRef.current?.focus();
-              }}
-            />
-          ))}
-        </ul>
-      )}
-      <div
-        className={cn(
-          "grid justify-items-center rounded-2xl border-2 border-dashed text-center transition-colors",
-          files.length ? "p-2" : "gap-3 px-6 py-10",
-          dragging && "border-primary/50 bg-accent",
+      <DialogBody>
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept={accept}
+          className="sr-only"
+          tabIndex={-1}
+          aria-label={title}
+          data-testid="add-files"
+          onChange={(e) => {
+            if (e.target.files) onFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        {files.length > 0 && (
+          <ul
+            aria-label={t("addFiles.files")}
+            className="-mx-1 grid max-h-64 gap-1 overflow-y-auto px-1"
+          >
+            {files.map((f) => (
+              <FileRow
+                key={`${f.name} ${f.size} ${f.lastModified}`}
+                file={f}
+                onRemove={() => {
+                  onRemove(f);
+                  chooseRef.current?.focus();
+                }}
+              />
+            ))}
+          </ul>
         )}
-      >
-        {files.length === 0 && (
-          <>
-            <Upload className="size-6 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-            {/* Nothing to drop or paste with a finger. */}
-            <p className="text-sm text-pretty text-muted-foreground pointer-coarse:hidden">
-              {t("addFiles.drop")}
-            </p>
-          </>
-        )}
-        <Button
-          ref={chooseRef}
-          type="button"
-          variant={files.length ? "ghost" : "outline"}
-          className={cn("rounded-full px-5", files.length ? "h-(--control-sm)" : "h-11")}
-          onClick={() => inputRef.current?.click()}
+        <div
+          className={cn(
+            "grid justify-items-center rounded-2xl border-2 border-dashed text-center transition-colors",
+            files.length ? "p-2" : "gap-3 px-6 py-10",
+            dragging && "border-primary/50 bg-accent",
+          )}
         >
-          {files.length > 0 && <Plus />}
-          {t(files.length ? "addFiles.more" : "addFiles.choose")}
-        </Button>
-      </div>
-      <SpacePicker value={target ?? "mine"} onChange={setPicked} />
-      {into && (
-        <p className="-mt-2 text-xs text-muted-foreground">{t("addFiles.into", { name: into })}</p>
-      )}
+          {files.length === 0 && (
+            <>
+              <Upload className="size-6 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+              {/* Nothing to drop or paste with a finger. */}
+              <p className="text-sm text-pretty text-muted-foreground pointer-coarse:hidden">
+                {t("addFiles.drop")}
+              </p>
+            </>
+          )}
+          <Button
+            ref={chooseRef}
+            type="button"
+            variant={files.length ? "ghost" : "outline"}
+            className={cn("rounded-full px-5", files.length ? "h-(--control-sm)" : "h-11")}
+            onClick={() => inputRef.current?.click()}
+          >
+            {files.length > 0 && <Plus />}
+            {t(files.length ? "addFiles.more" : "addFiles.choose")}
+          </Button>
+        </div>
+        <SpacePicker value={target ?? "mine"} onChange={setPicked} />
+        {into && (
+          <p className="-mt-2 text-xs text-muted-foreground">
+            {t("addFiles.into", { name: into })}
+          </p>
+        )}
+      </DialogBody>
       <DialogFooter>
         <Button
           ref={confirmRef}

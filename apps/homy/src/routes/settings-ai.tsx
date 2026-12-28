@@ -282,7 +282,7 @@ function PhotoAnalysis({ canEdit, isOwner }: { canEdit: boolean; isOwner: boolea
         </div>
       )}
       <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("ai.deleteFacesTitle")}</DialogTitle>
             <DialogDescription>{t("ai.deleteFacesHint")}</DialogDescription>
@@ -659,7 +659,7 @@ function UseForDialog({
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{t("ai.useFor.title", { name: provider.name })}</DialogTitle>
           <DialogDescription>{t("ai.useFor.hint")}</DialogDescription>
@@ -909,7 +909,7 @@ function ProviderDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>
             {provider ? t("ai.editProvider", { name: provider.name }) : t("ai.addProvider")}

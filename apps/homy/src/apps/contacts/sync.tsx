@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -37,17 +38,19 @@ export function SyncDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const { t } = useTranslation();
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{t("contacts.sync.title")}</DialogTitle>
           <DialogDescription>{t("contacts.sync.description")}</DialogDescription>
         </DialogHeader>
-        {open && (
-          <>
-            <ThisDeviceSection />
-            <DevicesSection />
-          </>
-        )}
+        <DialogBody>
+          {open && (
+            <>
+              <ThisDeviceSection />
+              <DevicesSection />
+            </>
+          )}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

@@ -114,6 +114,8 @@ export function related(files, specs, pagesOf = () => []) {
         const pages = /^components\/(?!ui\/|shell\/)/.test(inside) ? pagesOf(file) : [];
         if (pages.length > 0 && pages.length <= 4) for (const p of pages) visit(p, `${why} → ${p}`);
         else add(GUARDS, why);
+        if (inside === "components/ui/dialog.tsx") add(["modals", "drawers"], why);
+        if (inside === "components/ui/sheet.tsx") add(["drawers"], why);
       }
     } else if (found.length === 0) {
       add([...GUARDS, "auth"], why);

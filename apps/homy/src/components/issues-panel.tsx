@@ -14,11 +14,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
-import { TraceSheet, Words } from "@/components/logs-panel";
+import { TraceDialog, Words } from "@/components/logs-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -175,7 +176,7 @@ function IssueDialog({
   return (
     <>
       <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
+        <DialogContent size="2xl">
           <DialogHeader>
             <DialogTitle className="wrap-anywhere">{d?.issue.event ?? "…"}</DialogTitle>
             <DialogDescription>
@@ -187,107 +188,109 @@ function IssueDialog({
               {d?.issue.fixed_in && ` · ${t("logs.issues.fixedIn", { version: d.issue.fixed_in })}`}
             </DialogDescription>
           </DialogHeader>
-          {detail.error && (
-            <p role="alert" className="text-sm text-destructive">
-              {errorMessage(detail.error, t)}
-            </p>
-          )}
-          {!d && !detail.error && <Skeleton className="h-24" />}
-          {d && (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-              <div className="flex flex-wrap gap-2">
-                {actionsOf(d.issue).map(
-                  (a) =>
-                    a && (
-                      <Button
-                        key={a.label}
-                        variant="outline"
-                        className="rounded-full"
-                        disabled={update.isPending}
-                        onClick={a.onSelect}
-                      >
-                        {a.icon && <a.icon />} {a.label}
-                      </Button>
-                    ),
-                )}
-                <Button
-                  variant="outline"
-                  className="rounded-full"
-                  disabled={d.examples.length === 0}
-                  onClick={() => copy([...d.changes, ...d.examples])}
-                >
-                  <Bot /> {t("logs.copyForAgent")}
-                </Button>
-              </div>
-              {scope === "instance" && d.issue.status === "open" && version && (
-                <p className="text-sm text-muted-foreground">
-                  {t("logs.issues.markFixedHint", { version })}
-                </p>
-              )}
-              <Entries
-                title={t("logs.issues.examples")}
-                scope={scope}
-                entries={d.examples}
-                onOpen={setTrace}
-              />
-              <Entries
-                title={t("logs.issues.changes")}
-                scope={scope}
-                entries={d.changes}
-                onOpen={setTrace}
-              />
-              {scope === "instance" && (
-                <div className="grid gap-3">
-                  <h3 className="font-medium">{t("logs.issues.notes")}</h3>
-                  <ul className="grid gap-3" aria-label={t("logs.issues.notes")}>
-                    {d.notes.map((n) => (
-                      <li key={n.id} className="rounded-xl bg-secondary p-3">
-                        <p className="wrap-anywhere whitespace-pre-wrap">{n.text}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {n.by_agent
-                            ? t("logs.issues.byAgent", { name: n.user_name ?? "?" })
-                            : n.user_name}{" "}
-                          · {formatDate(n.at, i18n.language)}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                  <form
-                    className="grid gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!note.trim()) return;
-                      update.mutate(
-                        { id: d.issue.id, note },
-                        {
-                          onSuccess: () => setNote(""),
-                          onError: (err) => toast.error(errorMessage(err, t)),
-                        },
-                      );
-                    }}
+          <DialogBody>
+            {detail.error && (
+              <p role="alert" className="text-sm text-destructive">
+                {errorMessage(detail.error, t)}
+              </p>
+            )}
+            {!d && !detail.error && <Skeleton className="h-24" />}
+            {d && (
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+                <div className="flex flex-wrap gap-2">
+                  {actionsOf(d.issue).map(
+                    (a) =>
+                      a && (
+                        <Button
+                          key={a.label}
+                          variant="outline"
+                          className="rounded-full"
+                          disabled={update.isPending}
+                          onClick={a.onSelect}
+                        >
+                          {a.icon && <a.icon />} {a.label}
+                        </Button>
+                      ),
+                  )}
+                  <Button
+                    variant="outline"
+                    className="rounded-full"
+                    disabled={d.examples.length === 0}
+                    onClick={() => copy([...d.changes, ...d.examples])}
                   >
-                    <Label htmlFor="issue-note">{t("logs.issues.note")}</Label>
-                    <Textarea
-                      id="issue-note"
-                      value={note}
-                      maxLength={4000}
-                      onChange={(e) => setNote(e.target.value)}
-                    />
-                    <Button
-                      type="submit"
-                      className="w-fit rounded-full px-5"
-                      disabled={!note.trim() || update.isPending}
-                    >
-                      {t("logs.issues.noteSave")}
-                    </Button>
-                  </form>
+                    <Bot /> {t("logs.copyForAgent")}
+                  </Button>
                 </div>
-              )}
-            </div>
-          )}
+                {scope === "instance" && d.issue.status === "open" && version && (
+                  <p className="text-sm text-muted-foreground">
+                    {t("logs.issues.markFixedHint", { version })}
+                  </p>
+                )}
+                <Entries
+                  title={t("logs.issues.examples")}
+                  scope={scope}
+                  entries={d.examples}
+                  onOpen={setTrace}
+                />
+                <Entries
+                  title={t("logs.issues.changes")}
+                  scope={scope}
+                  entries={d.changes}
+                  onOpen={setTrace}
+                />
+                {scope === "instance" && (
+                  <div className="grid gap-3">
+                    <h3 className="font-medium">{t("logs.issues.notes")}</h3>
+                    <ul className="grid gap-3" aria-label={t("logs.issues.notes")}>
+                      {d.notes.map((n) => (
+                        <li key={n.id} className="rounded-xl bg-secondary p-3">
+                          <p className="wrap-anywhere whitespace-pre-wrap">{n.text}</p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {n.by_agent
+                              ? t("logs.issues.byAgent", { name: n.user_name ?? "?" })
+                              : n.user_name}{" "}
+                            · {formatDate(n.at, i18n.language)}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                    <form
+                      className="grid gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!note.trim()) return;
+                        update.mutate(
+                          { id: d.issue.id, note },
+                          {
+                            onSuccess: () => setNote(""),
+                            onError: (err) => toast.error(errorMessage(err, t)),
+                          },
+                        );
+                      }}
+                    >
+                      <Label htmlFor="issue-note">{t("logs.issues.note")}</Label>
+                      <Textarea
+                        id="issue-note"
+                        value={note}
+                        maxLength={4000}
+                        onChange={(e) => setNote(e.target.value)}
+                      />
+                      <Button
+                        type="submit"
+                        className="w-fit rounded-full px-5"
+                        disabled={!note.trim() || update.isPending}
+                      >
+                        {t("logs.issues.noteSave")}
+                      </Button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            )}
+          </DialogBody>
         </DialogContent>
       </Dialog>
-      <TraceSheet scope={scope} id={trace} onClose={() => setTrace(null)} onCopy={copy} />
+      <TraceDialog scope={scope} id={trace} onClose={() => setTrace(null)} onCopy={copy} />
     </>
   );
 }

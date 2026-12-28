@@ -167,7 +167,8 @@ export function PhotoViewer({
       <DialogContent
         showCloseButton={false}
         overlayClassName="bg-black/60"
-        className="inset-0 flex h-dvh max-w-none translate-x-0 translate-y-0 gap-0 rounded-none bg-transparent p-0 ring-0 sm:max-w-none"
+        size="full"
+        className="flex"
         onOpenAutoFocus={(e) => {
           // The photo first, with no button singled out. The arrows work from here.
           e.preventDefault();

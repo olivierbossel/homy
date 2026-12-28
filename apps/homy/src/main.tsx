@@ -16,6 +16,7 @@ import { AppBoundary } from "@/components/crash-screen";
 import { ReportProblemDialog } from "@/components/report-problem";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { watchKeyboard } from "@/lib/keyboard-inset";
 import { initialLanguage, saveLanguage } from "@/lib/language";
 import { offerReports } from "@/lib/report-toast";
 import { initTheme } from "@/lib/theme";
@@ -28,6 +29,7 @@ import { router } from "@/router";
 import "./index.css";
 
 initTheme();
+watchKeyboard();
 const language = initialLanguage();
 saveLanguage(language);
 const i18n = initI18n(language);

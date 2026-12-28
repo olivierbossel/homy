@@ -54,7 +54,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { callAction, mailAction } from "@/lib/contact-actions";
 import { errorMessage } from "@/lib/errors";
@@ -62,7 +61,7 @@ import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./avatar";
-import { BookList, BookSettingsSheet, useWritableBooks } from "./books";
+import { BookList, BookSettingsDialog, useWritableBooks } from "./books";
 import { ContactCard } from "./card";
 import { ContactForm } from "./editor";
 import { DuplicatesDialog } from "./merge";
@@ -403,12 +402,12 @@ export function ContactsPage() {
         />
       </div>
 
-      <ContactSheet open={open} setOpen={setOpen} bookId={only} onShare={setSharing} />
+      <ContactDialog open={open} setOpen={setOpen} bookId={only} onShare={setSharing} />
       <ShareDialog contact={sharing} onClose={() => setSharing(null)} />
       {card.dialog}
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
       <SyncDialog open={syncing} onClose={() => setSyncing(false)} />
-      <BookSettingsSheet b={settingsBook} onClose={() => setSettings(null)} />
+      <BookSettingsDialog b={settingsBook} onClose={() => setSettings(null)} />
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent>
           <DialogHeader>
@@ -473,7 +472,7 @@ function ContactRow({
   );
 }
 
-function ContactSheet({
+function ContactDialog({
   open,
   setOpen,
   bookId,
@@ -494,17 +493,17 @@ function ContactSheet({
   const readOnly = !!c && !!books?.find((b) => b.id === c.address_book_id)?.read_only;
 
   return (
-    <Sheet open={!!open} onOpenChange={(o) => !o && close()}>
-      <SheetContent size="xl" className="gap-0 overflow-y-auto">
+    <Dialog open={!!open} onOpenChange={(o) => !o && close()}>
+      <DialogContent size="xl">
         {open?.edit ? (
           <>
-            <div className="px-6 pt-6 pb-2">
-              <SheetTitle className="pr-10 text-xl font-medium">
+            <DialogHeader>
+              <DialogTitle className="pr-8 text-xl leading-tight font-medium">
                 {c ? c.name : t("contacts.new")}
-              </SheetTitle>
-            </div>
+              </DialogTitle>
+            </DialogHeader>
             {id && !c ? (
-              <Skeleton className="mx-6 h-64 rounded-2xl" />
+              <Skeleton className="h-64 rounded-2xl" />
             ) : (
               <ContactForm
                 key={c?.id ?? "new"}
@@ -515,8 +514,8 @@ function ContactSheet({
             )}
           </>
         ) : !c ? (
-          <div className="grid gap-4 p-6">
-            <SheetTitle className="sr-only">…</SheetTitle>
+          <div className="grid gap-4">
+            <DialogTitle className="sr-only">…</DialogTitle>
             <Skeleton className="h-14 w-2/3 rounded-2xl" />
             <Skeleton className="h-40 rounded-2xl" />
           </div>
@@ -529,7 +528,7 @@ function ContactSheet({
             onOpen={(other) => setOpen({ id: other, edit: false })}
           />
         )}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

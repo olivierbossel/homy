@@ -191,7 +191,8 @@ export function Scanner({
       <DialogContent
         data-testid="scanner"
         showCloseButton={false}
-        className="flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 rounded-none border-0 bg-neutral-950 p-0 text-neutral-50 sm:max-w-none"
+        size="full"
+        className="flex flex-col bg-neutral-950 text-neutral-50"
       >
         <header className="flex items-center gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <Button

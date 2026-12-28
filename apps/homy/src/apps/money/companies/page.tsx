@@ -19,6 +19,7 @@ import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-me
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -34,13 +35,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
@@ -152,7 +146,7 @@ export function CompaniesPage() {
           </ul>
         )}
       </section>
-      <CompanySheet id={open} onClose={() => setOpen(undefined)} onMerge={(m) => setMerging(m)} />
+      <CompanyDialog id={open} onClose={() => setOpen(undefined)} onMerge={(m) => setMerging(m)} />
       <MergeDialog
         key={merging?.id}
         from={merging}
@@ -164,7 +158,7 @@ export function CompaniesPage() {
   );
 }
 
-function CompanySheet({
+function CompanyDialog({
   id,
   onClose,
   onMerge,
@@ -196,25 +190,27 @@ function CompanySheet({
     );
 
   return (
-    <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="xl" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <SheetTitle className="pr-10 text-xl font-medium">{d?.merchant.name ?? "…"}</SheetTitle>
-          <SheetDescription>
+    <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="xl">
+        <DialogHeader>
+          <DialogTitle className="pr-8 text-xl leading-tight font-medium">
+            {d?.merchant.name ?? "…"}
+          </DialogTitle>
+          <DialogDescription>
             {d && d.merchant.spent_minor > 0
               ? t("companies.spentYear", {
                   amount: formatMoney(d.merchant.spent_minor, d.merchant.currency, i18n.language),
                 })
               : t("companies.nothingSpent")}
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
         {!d ? (
-          <div className="grid gap-3 p-6">
+          <div className="grid gap-3">
             <Skeleton className="h-24 rounded-xl" />
             <Skeleton className="h-40 rounded-xl" />
           </div>
         ) : (
-          <div className="grid gap-6 p-6">
+          <DialogBody>
             {d.merchant.spent_minor > 0 && (
               <figure className="grid gap-2">
                 <div
@@ -354,10 +350,10 @@ function CompanySheet({
               <Combine />
               {t("companies.merge")}
             </Button>
-          </div>
+          </DialogBody>
         )}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 

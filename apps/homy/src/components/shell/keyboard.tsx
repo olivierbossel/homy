@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { useModules } from "@/apps";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -277,41 +278,43 @@ export function KeyboardShortcuts() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{t("keyboard.title")}</DialogTitle>
           <DialogDescription>{t("keyboard.hint")}</DialogDescription>
         </DialogHeader>
-        <dl className="grid gap-2 text-sm">
-          {general.map(([combos, label]) => (
-            <div key={label} className="flex items-center justify-between gap-4">
-              <dt>{t(label)}</dt>
-              <dd className="flex flex-wrap justify-end gap-1.5">
-                {combos.map((combo) => (
-                  <KbdGroup key={combo.join("+")}>
-                    {combo.map((k) => (
-                      <Kbd key={k}>{k}</Kbd>
-                    ))}
+        <DialogBody>
+          <dl className="grid gap-2 text-sm">
+            {general.map(([combos, label]) => (
+              <div key={label} className="flex items-center justify-between gap-4">
+                <dt>{t(label)}</dt>
+                <dd className="flex flex-wrap justify-end gap-1.5">
+                  {combos.map((combo) => (
+                    <KbdGroup key={combo.join("+")}>
+                      {combo.map((k) => (
+                        <Kbd key={k}>{k}</Kbd>
+                      ))}
+                    </KbdGroup>
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <h3 className="mt-2 text-sm font-medium">{t("keyboard.goTo")}</h3>
+          <dl className="grid gap-2 text-sm">
+            {go.map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between gap-4">
+                <dt>{t(label)}</dt>
+                <dd>
+                  <KbdGroup>
+                    <Kbd>G</Kbd>
+                    <Kbd>{key.toUpperCase()}</Kbd>
                   </KbdGroup>
-                ))}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <h3 className="mt-2 text-sm font-medium">{t("keyboard.goTo")}</h3>
-        <dl className="grid gap-2 text-sm">
-          {go.map(([key, label]) => (
-            <div key={key} className="flex items-center justify-between gap-4">
-              <dt>{t(label)}</dt>
-              <dd>
-                <KbdGroup>
-                  <Kbd>G</Kbd>
-                  <Kbd>{key.toUpperCase()}</Kbd>
-                </KbdGroup>
-              </dd>
-            </div>
-          ))}
-        </dl>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

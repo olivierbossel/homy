@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -201,13 +202,13 @@ export function ModelCompare({
           {t("models.compare.open")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl">
+      <DialogContent size="3xl">
         <DialogHeader>
           <DialogTitle>{t("models.compare.title", { group: title })}</DialogTitle>
           <DialogDescription>{t("models.compare.hint")}</DialogDescription>
         </DialogHeader>
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the keyboard scrolls it */}
-        <div className="-mx-2 max-h-[65dvh] overflow-y-auto px-2 text-sm" tabIndex={0}>
+        {/* The keyboard scrolls it. */}
+        <DialogBody className="text-sm" tabIndex={0}>
           <table className="hidden w-full table-fixed sm:table">
             <thead>
               <tr className="border-b">
@@ -254,7 +255,7 @@ export function ModelCompare({
             ))}
           </div>
           {NOTES[group] && <p className="mt-5 text-muted-foreground">{t(NOTES[group])}</p>}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

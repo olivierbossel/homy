@@ -46,7 +46,7 @@ export function MountDialog({ open, onClose }: { open: boolean; onClose: () => v
         }
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{t("mount.title")}</DialogTitle>
           <DialogDescription>{t("mount.hint")}</DialogDescription>

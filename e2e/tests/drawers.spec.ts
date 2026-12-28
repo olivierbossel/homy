@@ -1,4 +1,4 @@
-import { api, household, pageOption, signedIn } from "./helpers";
+import { household, pageOption, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** The space around the open drawer: 12px or more on every side (DESIGN.md → Drawers). */
@@ -20,16 +20,8 @@ async function floats(page: Page) {
 
 test("every drawer floats, with space around it @mobile", async ({ browser }) => {
   const { owner } = await household();
-  const made = await api("POST", "/api/contacts", owner.token, { name: "Garage Moser" });
-  expect(made.status, JSON.stringify(made.json)).toBeLessThan(300);
   const page = await signedIn(browser, owner);
 
-  await test.step("a contact", async () => {
-    await page.goto("/contacts");
-    await page.getByText("Garage Moser").click();
-    await floats(page);
-    await page.keyboard.press("Escape");
-  });
   await test.step("my settings", async () => {
     await page.goto("/photos");
     await pageOption(page, "Photos settings");
@@ -48,13 +40,13 @@ test("every drawer floats, with space around it @mobile", async ({ browser }) =>
   });
 });
 
-test("a drawer has its own slim scrollbar", async ({ browser }) => {
+test("a modal has its own slim scrollbar", async ({ browser }) => {
   const { owner } = await household();
   const page = await signedIn(browser, owner, { viewport: { width: 1280, height: 600 } });
   await page.goto("/contacts?open=new");
-  const drawer = page.locator("[data-slot=sheet-content][data-state=open]");
-  await expect(drawer).toBeVisible();
-  const bars = await drawer.evaluate((el) =>
+  const modal = page.locator("[data-slot=dialog-content][data-state=open]");
+  await expect(modal).toBeVisible();
+  const bars = await modal.evaluate((el) =>
     [el, ...el.querySelectorAll("*")]
       .filter((e) => e.scrollHeight > e.clientHeight + 1)
       .filter((e) => ["auto", "scroll"].includes(getComputedStyle(e).overflowY))

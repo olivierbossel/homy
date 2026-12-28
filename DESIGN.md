@@ -315,6 +315,8 @@ explicit smaller size.
 
 Three levels: the ground (with the navigation on it), solid cards for the content, and frosted bars that float over it. There is no second tier for regular content. Popovers, dialogs and sheets use the opaque popover surface with shadcn's own shadow. 
 
+**The Modal Rule.** What a member opens to read or edit (an event, a contact, an invoice, a document, a form) is a modal over the content. A drawer is only for what is used alongside the page: the assistant, my settings opened from an app, the details of a photo, and on a phone More and the folders. `DialogContent` (`components/ui/dialog.tsx`) places it: centred on the page's column, not on the window; on a phone, a sheet that floats 12px from the bottom, above the keyboard. Give it a `size` (sm to 3xl, `full` for a photo), never a width, a height or a position. From `lg` up it hangs from a fixed top, so that it only grows downwards. What may be long goes in a `DialogBody`: it scrolls, and the title and the `DialogFooter` stay in view. An item's buttons are `DialogActions`: one row, Delete on the left (an icon on a phone) and Save last. `e2e/tests/modals.spec.ts` measures it.
+
 **The Floating Drawer Rule.** Every drawer floats, whatever side it comes from: 12px of the page around it (more where the device keeps an edge for itself), four round corners, never flush with the edge of the window. `SheetContent` (`components/ui/sheet.tsx`) does it: give it a `side` and a `size` (sm to 2xl), never a width, a position or corners of its own. A drawer that stands beside its content instead of over it (the details of a photo) has the same margins and corners. `e2e/tests/drawers.spec.ts` measures them. Its scrollbar stays clear of the round corners.
 
 My settings opened from an app are a right drawer with a clear overlay (no dim, no blur): the app stays in view and shows what each setting changes.
@@ -337,7 +339,7 @@ My settings opened from an app are a right drawer with a clear overlay (no dim, 
 - **Pills:** fully round for every selection and action inside a page, and for the dock and Ask bar: primary buttons, tabs and the tab list, icon buttons, badges.
 - **Module tiles:** 10px corners (soft squares, not circles), 36px in a panel header, 48px for a lead panel or the More sheet, 56px in an empty state.
 - **Sidebar rows:** 10px corners (pages, household, spaces, settings, account), all from `navRow`.
-- **Drawer:** 22px (`rounded-3xl`), all four corners.
+- **Modal, drawer:** 22px (`rounded-3xl`), all four corners.
 - **Inputs:** shadcn's `rounded-lg` corner (0.625rem); text fields are not pills.
 - **Field labels:** a caption above the field (`Label`): 14px, regular, Ink Soft, so that what the member typed stands out, not its name. The text beside a checkbox or a switch is content: 16px medium in Ink, `<Label variant="choice">`.
 - **Borders:** 1px, Hairline or Card Edge only.

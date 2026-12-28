@@ -45,7 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
-import { MemberSheet, Meter } from "./settings-member";
+import { MemberDialog, Meter } from "./settings-member";
 import { FormerSpaces } from "./settings-spaces";
 import { CopyField, ReadOnlyNote, Section } from "./settings-ui";
 
@@ -451,7 +451,7 @@ export function MembersSettings() {
           )}
         </Section>
       )}
-      <MemberSheet member={open} onClose={() => setOpen(null)} />
+      <MemberDialog member={open} onClose={() => setOpen(null)} />
     </div>
   );
 }

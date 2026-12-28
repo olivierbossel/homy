@@ -67,7 +67,7 @@ export function ShareDialog({
 
   return (
     <Dialog open={!!contact} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("contacts.share.title", { name: contact?.name ?? "" })}</DialogTitle>
           <DialogDescription>{t("contacts.share.hint")}</DialogDescription>

@@ -121,7 +121,7 @@ export function ShareDialog({
         }
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{t("shares.title", { name: item?.name })}</DialogTitle>
           <DialogDescription>{t("shares.hint")}</DialogDescription>

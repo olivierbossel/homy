@@ -82,7 +82,8 @@ export function FolderField({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          className="flex h-[85dvh] flex-col sm:h-[34rem] sm:max-h-[85dvh] sm:max-w-lg"
+          size="lg"
+          className="h-[85dvh] sm:h-[34rem] [&>.flex-1]:shrink"
           onEscapeKeyDown={(e) => {
             // Escape leaves the naming of a new folder first.
             if ((e.target as HTMLElement).closest?.("[data-naming]")) e.preventDefault();

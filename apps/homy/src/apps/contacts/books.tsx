@@ -36,6 +36,7 @@ import { AddingTo, BySpace, SpacePicker, useBySpace, useSpaceName } from "@/comp
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -53,13 +54,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -324,7 +318,7 @@ function NewBookDialog({ open, onClose }: { open: boolean; onClose: () => void }
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{t("contacts.books.new")}</DialogTitle>
           <DialogDescription>{t("contacts.books.newHint")}</DialogDescription>
@@ -370,7 +364,7 @@ function NewBookDialog({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
-export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClose: () => void }) {
+export function BookSettingsDialog({ b, onClose }: { b: AddressBook | null; onClose: () => void }) {
   const { t } = useTranslation();
   const spaceWord = useSpaceWord();
   const ids = useId();
@@ -391,21 +385,21 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
     });
 
   return (
-    <Sheet open={!!b} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="md" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <SheetTitle className="flex items-center gap-2 pr-8 text-xl font-medium">
+    <Dialog open={!!b} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 pr-8 text-xl leading-tight font-medium">
             {b && <ColorSquare color={b.color} className="size-3" />}
             {b?.name}
-          </SheetTitle>
-          <SheetDescription>
+          </DialogTitle>
+          <DialogDescription>
             {b?.is_default
               ? t("contacts.books.defaultHint")
               : b && t("contacts.count", { count: b.count })}
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
         {b && (
-          <div className="grid gap-6 px-6 pb-8">
+          <DialogBody>
             {!canEdit && (
               <p className="text-sm text-muted-foreground">
                 {t("contacts.books.familyOnlyAdmins")}
@@ -469,7 +463,7 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
                 {t("contacts.books.delete")}
               </Button>
             )}
-          </div>
+          </DialogBody>
         )}
         <DeleteBookDialog
           b={deleting ? b : null}
@@ -478,8 +472,8 @@ export function BookSettingsSheet({ b, onClose }: { b: AddressBook | null; onClo
             onClose();
           }}
         />
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 

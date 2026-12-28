@@ -34,6 +34,8 @@ import { SpaceMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogActions,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -49,13 +51,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -202,7 +197,7 @@ export function SubscriptionsPage() {
       )}
 
       {share.dialog}
-      <SubscriptionSheet draft={open} currency={main} onClose={() => setOpen(null)} />
+      <SubscriptionDialog draft={open} currency={main} onClose={() => setOpen(null)} />
     </div>
   );
 }
@@ -329,7 +324,7 @@ function Suggestions({
 const toMajor = (minor: number, currency: string) =>
   (minor / 10 ** currencyDigits(currency)).toFixed(currencyDigits(currency));
 
-function SubscriptionSheet({
+function SubscriptionDialog({
   draft,
   currency,
   onClose,
@@ -437,14 +432,14 @@ function SubscriptionSheet({
   );
 
   return (
-    <Sheet open={!!draft} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="xl" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <SheetTitle className="pr-10 text-xl font-medium">
+    <Dialog open={!!draft} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="xl">
+        <DialogHeader>
+          <DialogTitle className="pr-8 text-xl leading-tight font-medium">
             {existing ? existing.name : t("subs.new")}
-          </SheetTitle>
+          </DialogTitle>
           {existing && (
-            <SheetDescription className="text-foreground">
+            <DialogDescription className="text-foreground">
               <span className="numeral text-3xl tabular-nums">
                 {formatMoney(existing.monthly_minor, existing.currency, i18n.language)}
               </span>
@@ -458,11 +453,11 @@ function SubscriptionSheet({
                     ` · ${t("subs.cancelBy", { date: formatDate(existing.cancel_by, i18n.language) })}`}
                 </span>
               )}
-            </SheetDescription>
+            </DialogDescription>
           )}
-        </SheetHeader>
+        </DialogHeader>
 
-        <div className="grid gap-6 px-6 pb-8">
+        <DialogBody>
           {existing && (
             <div className="flex flex-wrap gap-2">
               {existing.status === "active" ? (
@@ -498,6 +493,7 @@ function SubscriptionSheet({
           )}
 
           <form
+            id={`${ids}-form`}
             className="grid grid-cols-2 gap-4"
             onSubmit={(e) => {
               e.preventDefault();
@@ -519,7 +515,7 @@ function SubscriptionSheet({
                 value={f.interval}
                 onValueChange={(v) => setF({ ...f, interval: v as SubscriptionInterval })}
               >
-                <SelectTrigger id={`${ids}-interval`} className="w-full">
+                <SelectTrigger id={`${ids}-interval`} className="w-full min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -566,29 +562,30 @@ function SubscriptionSheet({
                 <SourceDocumentLink target="subscription" id={existing.id} />
               </div>
             )}
-            <div className="flex flex-wrap gap-2 col-span-2">
-              <Button
-                type="submit"
-                className="h-11 rounded-full px-6"
-                disabled={create.isPending || update.isPending}
-              >
-                {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
-                {existing ? t("subs.save") : t("subs.create")}
-              </Button>
-              {existing && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="ml-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
-                  onClick={() => setConfirm(true)}
-                >
-                  <Trash2 />
-                  {t("subs.delete")}
-                </Button>
-              )}
-            </div>
           </form>
-        </div>
+        </DialogBody>
+        <DialogActions>
+          {existing && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+              onClick={() => setConfirm(true)}
+            >
+              <Trash2 />
+              <span className="max-sm:sr-only">{t("subs.delete")}</span>
+            </Button>
+          )}
+          <Button
+            type="submit"
+            form={`${ids}-form`}
+            className="h-11 rounded-full px-6"
+            disabled={create.isPending || update.isPending}
+          >
+            {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
+            {existing ? t("subs.save") : t("subs.create")}
+          </Button>
+        </DialogActions>
 
         <Dialog open={confirm} onOpenChange={setConfirm}>
           <DialogContent>
@@ -621,7 +618,7 @@ function SubscriptionSheet({
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -267,7 +268,7 @@ export function DateDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[80dvh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-md"
+        size="md"
         onCloseAutoFocus={(e) => {
           if (picked.current == null) return;
           // Focus goes to the first photo of the month, not back to the button.
@@ -280,7 +281,7 @@ export function DateDialog({
           <DialogTitle>{t("photos.goToDate")}</DialogTitle>
           <DialogDescription className="sr-only">{t("photos.goToDateHint")}</DialogDescription>
         </DialogHeader>
-        <div className="-mx-2 grid content-start gap-5 overflow-y-auto px-2 pb-1">
+        <DialogBody className="gap-5">
           {timelineDates(photos.sections).map(({ year, months }) => (
             <section key={year} aria-label={year}>
               <h3 className="numeral mb-2 text-xl">{year}</h3>
@@ -306,7 +307,7 @@ export function DateDialog({
               </ul>
             </section>
           ))}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

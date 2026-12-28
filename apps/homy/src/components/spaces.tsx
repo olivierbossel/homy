@@ -643,7 +643,7 @@ export function useSpaceCard(): {
     },
     dialog: open && (
       <Dialog open onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-3">
               <SpaceBadge space={open.space} />

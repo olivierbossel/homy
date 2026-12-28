@@ -38,7 +38,7 @@ import { toast } from "sonner";
 import { ColorSquare } from "@/components/color-picker";
 import { SpaceMark } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
-import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar } from "./avatar";
 import { useLabelText } from "./editor";
@@ -106,11 +106,11 @@ export function ContactCard({
 
   return (
     <>
-      <SheetHeader className="pb-4">
+      <DialogHeader>
         <div className="flex items-center gap-4 pr-8">
           <Avatar c={c} size="lg" />
           <div className="grid min-w-0">
-            <SheetTitle className="flex items-center gap-2 text-xl font-medium">
+            <DialogTitle className="flex items-center gap-2 text-xl font-medium">
               <span className="truncate">{c.name}</span>
               {c.favorite && (
                 <Star
@@ -118,11 +118,11 @@ export function ContactCard({
                   aria-label={t("contacts.favorite")}
                 />
               )}
-            </SheetTitle>
-            <SheetDescription className="truncate">
+            </DialogTitle>
+            <DialogDescription className="truncate">
               {subtitle ||
                 (c.kind === "organization" ? t("contacts.organization") : t("contacts.person"))}
-            </SheetDescription>
+            </DialogDescription>
             {book && (
               <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <ColorSquare color={book.color} className="size-2" />
@@ -133,8 +133,8 @@ export function ContactCard({
             )}
           </div>
         </div>
-      </SheetHeader>
-      <div className="grid gap-6 px-6 pt-2 pb-8">
+      </DialogHeader>
+      <DialogBody>
         <div className="flex flex-wrap gap-2">
           {phone && (
             <Button asChild variant="outline" className="h-11 rounded-full px-5">
@@ -324,7 +324,7 @@ export function ContactCard({
         </dl>
 
         <Activity id={c.id} />
-      </div>
+      </DialogBody>
     </>
   );
 }

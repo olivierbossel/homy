@@ -164,7 +164,7 @@ export function AlbumDialog({
   };
   return (
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>
             {state?.mode === "edit"
@@ -272,7 +272,7 @@ export function FileDialog({
   };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("photos.moveTitle", { count: photoIds?.length ?? 0 })}</DialogTitle>
           <DialogDescription>{t("photos.moveHint")}</DialogDescription>

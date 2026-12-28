@@ -48,6 +48,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -217,40 +218,44 @@ export function ConnectionsSettings() {
       )}
       {picking?.calendar_account_id && (
         <Dialog open onOpenChange={(o) => !o && setPicking(null)}>
-          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+          <DialogContent size="xl">
             <DialogHeader>
               <DialogTitle>{t("connections.pickCalendars")}</DialogTitle>
               <DialogDescription>{t("connections.pickCalendarsHint")}</DialogDescription>
             </DialogHeader>
-            <RemotePicker
-              account={
-                {
-                  id: picking.calendar_account_id,
-                  provider: picking.provider,
-                  display: picking.account,
-                  status: picking.status,
-                  created_at: picking.created_at,
-                } as CalendarAccount
-              }
-              onDone={() => {
-                const c = picking;
-                setPicking(null);
-                if (c.services.includes("contacts") && contactsOn) setPickingBooks(c);
-              }}
-            />
+            <DialogBody>
+              <RemotePicker
+                account={
+                  {
+                    id: picking.calendar_account_id,
+                    provider: picking.provider,
+                    display: picking.account,
+                    status: picking.status,
+                    created_at: picking.created_at,
+                  } as CalendarAccount
+                }
+                onDone={() => {
+                  const c = picking;
+                  setPicking(null);
+                  if (c.services.includes("contacts") && contactsOn) setPickingBooks(c);
+                }}
+              />
+            </DialogBody>
           </DialogContent>
         </Dialog>
       )}
       {pickingBooks && (
         <Dialog open onOpenChange={(o) => !o && setPickingBooks(null)}>
-          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+          <DialogContent size="xl">
             <DialogHeader>
               <DialogTitle>{t("connections.pickBooks")}</DialogTitle>
               <DialogDescription>
                 {t("connections.pickBooksHint", { account: pickingBooks.account })}
               </DialogDescription>
             </DialogHeader>
-            <BookPicker connection={pickingBooks} onDone={() => setPickingBooks(null)} />
+            <DialogBody>
+              <BookPicker connection={pickingBooks} onDone={() => setPickingBooks(null)} />
+            </DialogBody>
           </DialogContent>
         </Dialog>
       )}
@@ -568,43 +573,45 @@ function ConnectDialog({
   }, [open]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>{provider ? provider.name : t("connections.connectTitle")}</DialogTitle>
           <DialogDescription>
             {provider ? t("connections.hint") : t("connections.chooseProvider")}
           </DialogDescription>
         </DialogHeader>
-        {provider ? (
-          <ConnectForm
-            key={provider.id}
-            provider={provider}
-            known={known}
-            onBack={() => setProvider(null)}
-            onWaiting={onWaiting}
-            onConnected={onConnected}
-          />
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {providers.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors hover:bg-secondary"
-                  onClick={() => setProvider(p)}
-                >
-                  <ProviderMark name={p.name} />
-                  <span className="grid gap-0.5">
-                    <span className="font-medium">{p.name}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {p.services.map((s) => t(`connections.service_${s}`)).join(" · ")}
+        <DialogBody>
+          {provider ? (
+            <ConnectForm
+              key={provider.id}
+              provider={provider}
+              known={known}
+              onBack={() => setProvider(null)}
+              onWaiting={onWaiting}
+              onConnected={onConnected}
+            />
+          ) : (
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {providers.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors hover:bg-secondary"
+                    onClick={() => setProvider(p)}
+                  >
+                    <ProviderMark name={p.name} />
+                    <span className="grid gap-0.5">
+                      <span className="font-medium">{p.name}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {p.services.map((s) => t(`connections.service_${s}`)).join(" · ")}
+                      </span>
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );
@@ -995,40 +1002,42 @@ function ManageDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle className="truncate">
             {t("connections.manageTitle", { account: c.account })}
           </DialogTitle>
           <DialogDescription>{c.name}</DialogDescription>
         </DialogHeader>
-        <form id={`${id}-manage`} className="grid gap-5" onSubmit={save}>
-          <ServicesPicker offered={choices} value={services} onChange={setServices} />
-          {services.includes("mail") && <AccessPicker value={access} onChange={setAccess} />}
-          {addingMail && kinds.length > 0 && (
-            <MonitorsEditor kinds={kinds} value={monitors} onChange={setMonitors} />
-          )}
-          {oauth ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 w-fit rounded-full"
-              onClick={() => signInAgain(c)}
-            >
-              <LogIn />
-              {t("connections.signInAgain")}
-            </Button>
-          ) : (
-            <Field
-              id={`${id}-pw`}
-              label={t("connections.newPassword")}
-              type="password"
-              value={password}
-              onChange={setPassword}
-              hint={t("connections.newPasswordHint")}
-            />
-          )}
-        </form>
+        <DialogBody>
+          <form id={`${id}-manage`} className="grid gap-5" onSubmit={save}>
+            <ServicesPicker offered={choices} value={services} onChange={setServices} />
+            {services.includes("mail") && <AccessPicker value={access} onChange={setAccess} />}
+            {addingMail && kinds.length > 0 && (
+              <MonitorsEditor kinds={kinds} value={monitors} onChange={setMonitors} />
+            )}
+            {oauth ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 w-fit rounded-full"
+                onClick={() => signInAgain(c)}
+              >
+                <LogIn />
+                {t("connections.signInAgain")}
+              </Button>
+            ) : (
+              <Field
+                id={`${id}-pw`}
+                label={t("connections.newPassword")}
+                type="password"
+                value={password}
+                onChange={setPassword}
+                hint={t("connections.newPasswordHint")}
+              />
+            )}
+          </form>
+        </DialogBody>
         <DialogFooter>
           <Button
             type="submit"

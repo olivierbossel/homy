@@ -10,6 +10,8 @@ import { DayNumber, kindIcon, timeOf, useOccurrenceActions, useWhere } from "./o
 
 type DayActions = {
   onOpen: (o: Occurrence) => void;
+  /** A new event on a day. */
+  onAdd: (day: string) => void;
   /** The menu of a day. */
   dayActions: (day: string) => ItemActions;
 };
@@ -68,6 +70,7 @@ function DayCell({
   items,
   onSelect,
   onOpen,
+  onAdd,
   dayActions,
 }: {
   day: string;
@@ -95,6 +98,7 @@ function DayCell({
       type="button"
       data-arrow-item
       onClick={onSelect}
+      onDoubleClick={() => (pointed ? onOpen(pointed) : onAdd(day))}
       onPointerDownCapture={point}
       onContextMenuCapture={point}
       aria-label={label}

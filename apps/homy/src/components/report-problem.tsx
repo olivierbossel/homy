@@ -55,7 +55,6 @@ export function ReportProblemDialog() {
       }}
     >
       <DialogContent
-        className="max-h-[90dvh] overflow-y-auto"
         onOpenAutoFocus={() => {
           const el = document.activeElement as HTMLElement | null;
           // Opened from the member's menu, which closes: focus goes back to its button.

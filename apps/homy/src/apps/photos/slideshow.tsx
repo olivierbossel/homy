@@ -55,7 +55,8 @@ export function Slideshow({
       <DialogContent
         aria-label={t("slideshow.title")}
         aria-describedby={undefined}
-        className="grid h-dvh max-w-none grid-rows-[minmax(0,1fr)_auto] gap-3 rounded-none border-0 bg-black p-3 text-white sm:max-w-none [&_[data-slot=dialog-close]]:text-white [&_[data-slot=dialog-close]]:hover:bg-white/10"
+        size="full"
+        className="grid grid-rows-[minmax(0,1fr)_auto] gap-3 bg-black p-3 text-white [&_[data-slot=dialog-close]]:text-white [&_[data-slot=dialog-close]]:hover:bg-white/10"
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft") go(-1);
           if (e.key === "ArrowRight") go(1);

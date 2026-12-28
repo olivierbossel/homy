@@ -1083,7 +1083,6 @@ export function PhotosPage() {
       {share.dialog}
       <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent
-          className="sm:max-w-sm"
           onCloseAutoFocus={() => {
             if (deleteButton.current instanceof HTMLElement) deleteButton.current.focus();
             deleteButton.current = null;

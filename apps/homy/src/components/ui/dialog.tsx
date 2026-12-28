@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import type * as React from "react";
+import * as React from "react";
 import { Button } from "@/components/ui/button";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -38,27 +38,87 @@ function DialogOverlay({
   );
 }
 
+/** How wide a dialog may get. It never gets wider than the page's own column. */
+const WIDTHS = {
+  sm: "sm:[--dialog-width:24rem]",
+  md: "sm:[--dialog-width:28rem]",
+  lg: "sm:[--dialog-width:32rem]",
+  xl: "sm:[--dialog-width:36rem]",
+  "2xl": "sm:[--dialog-width:42rem]",
+  "3xl": "sm:[--dialog-width:48rem]",
+};
+
+/** The sizes of an item or a long form: they hang from a fixed top, so they only grow downwards. */
+const HANGING = ["lg", "xl", "2xl", "3xl"];
+
+/** What had the focus when the dialog opened, noted before a field of the dialog takes it. */
+function Opener({ of }: { of: React.RefObject<HTMLElement | null> }) {
+  const [opener] = React.useState(() => {
+    const el = document.activeElement as HTMLElement | null;
+    // Opened from a menu, which closes: the focus goes back to the button of that menu.
+    const button = el?.closest("[role=menu]")?.getAttribute("aria-labelledby");
+    return button ? document.getElementById(button) : el;
+  });
+  React.useEffect(() => {
+    of.current = opener;
+  }, [of, opener]);
+  return null;
+}
+
+/**
+ * A dialog, over the content (DESIGN.md → The Modal Rule): centred on the page's column, not on the
+ * window; on a phone, a sheet that floats at the bottom, above the keyboard. Give it a `size`, never a
+ * width, a height or a position. What may be long goes in a `DialogBody`, which scrolls between the
+ * title and the footer.
+ */
 function DialogContent({
   className,
   children,
+  size = "sm",
   showCloseButton = true,
   overlayClassName,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  /** `full` fills the window: a photo, the scanner. */
+  size?: keyof typeof WIDTHS | "full";
   showCloseButton?: boolean;
   overlayClassName?: string;
 }) {
+  const opener = React.useRef<HTMLElement | null>(null);
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-3xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed z-50 text-sm outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none",
+          size === "full"
+            ? "inset-0 h-dvh w-screen duration-100"
+            : [
+                "flex flex-col gap-6 overflow-y-auto rounded-3xl bg-popover p-6 text-popover-foreground ring-1 ring-foreground/10 [&>:not([data-slot=dialog-body])]:shrink-0",
+                "max-sm:inset-x-3 max-sm:bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+var(--keyboard,0px))] max-sm:max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)-var(--keyboard,0px))] max-sm:duration-200 max-sm:data-open:slide-in-from-bottom-10 max-sm:data-closed:slide-out-to-bottom-10",
+                "sm:left-[calc(50%+var(--content-shift)-var(--removed-body-scroll-bar-size,0px)/2)] sm:w-[min(var(--dialog-width),calc(100vw-2*var(--content-shift)-3rem))] sm:-translate-x-1/2 sm:duration-100 sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95",
+                HANGING.includes(size)
+                  ? "sm:top-[8dvh] sm:max-h-[84dvh]"
+                  : "sm:top-1/2 sm:max-h-[calc(100dvh-4rem)] sm:-translate-y-1/2",
+                WIDTHS[size],
+              ],
           className,
         )}
+        onCloseAutoFocus={(e) => {
+          onCloseAutoFocus?.(e);
+          const el = opener.current;
+          if (e.defaultPrevented || !el?.isConnected || el === document.body) return;
+          // Radix only knows the way back to a `DialogTrigger`.
+          e.preventDefault();
+          el.dataset.focusReturns = "";
+          el.focus({ preventScroll: true });
+          delete el.dataset.focusReturns;
+        }}
         {...props}
       >
+        <Opener of={opener} />
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
@@ -70,6 +130,30 @@ function DialogContent({
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
+  );
+}
+
+/** The buttons of an item, on one row even on a phone: Delete on the left (an icon there), Save last. */
+function DialogActions({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <DialogFooter
+      className={cn("flex-row items-center justify-end max-sm:py-4", className)}
+      {...props}
+    />
+  );
+}
+
+/** The part of a dialog that scrolls when it is long; the title and the footer stay in view. */
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn(
+        "relative -mx-6 -mt-3 -mb-6 grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto px-6 pt-3 pb-6",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 
@@ -134,6 +218,8 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogActions,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

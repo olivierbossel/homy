@@ -47,6 +47,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -662,89 +663,91 @@ function LocationDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>{location ? location.name : t("storage.add")}</DialogTitle>
           <DialogDescription>{t(`storage.kindHint_${kind}`)}</DialogDescription>
         </DialogHeader>
-        <form className="grid gap-4" onSubmit={submit}>
-          {!location && (
-            <fieldset className="flex flex-wrap gap-2">
-              <legend className="sr-only">{t("storage.add")}</legend>
-              {kinds.map((k) => {
-                const Icon = KIND_ICONS[k];
-                return (
-                  <Button
-                    key={k}
-                    type="button"
-                    variant={k === kind ? "default" : "outline"}
-                    aria-pressed={k === kind}
-                    className="rounded-full"
-                    onClick={() => setKind(k)}
-                  >
-                    <Icon aria-hidden /> {t(`storage.kind_${k}`)}
-                  </Button>
-                );
-              })}
-            </fieldset>
-          )}
-          <div className="grid gap-2">
-            <Label htmlFor="storage-name">{t("storage.name")}</Label>
-            <Input
-              id="storage-name"
-              value={name}
-              placeholder={t("storage.namePlaceholder")}
-              onChange={(e) => setName(e.target.value)}
-              className="h-11 rounded-xl"
-            />
-          </div>
-          {kindFields[kind]}
-          <div className="grid gap-2">
-            <Label htmlFor="storage-root">{t("storage.root")}</Label>
-            <FolderField
-              id="storage-root"
-              value={root}
-              onChange={(path) => setRoot(path || "/")}
-              onType={setRoot}
-              source={storageFolders}
-              topName={name.trim() || t(`storage.kind_${kind}`)}
-              disabled={(location?.files ?? 0) > 0}
-              browseDisabled={REQUIRED_FIELDS[kind].some((k) => !fields[k]?.trim())}
-              inputClassName="h-11 rounded-xl"
-            />
-            <p className="text-xs text-muted-foreground">{t("storage.rootHint")}</p>
-          </div>
-          <div className="flex items-start justify-between gap-4 rounded-2xl bg-secondary p-4">
-            <div className="grid gap-1">
-              <Label variant="choice" htmlFor="storage-encrypt">
-                {t("storage.encrypt")}
-              </Label>
-              <p className="text-xs text-muted-foreground">{t("storage.encryptHint")}</p>
+        <DialogBody>
+          <form className="grid gap-4" onSubmit={submit}>
+            {!location && (
+              <fieldset className="flex flex-wrap gap-2">
+                <legend className="sr-only">{t("storage.add")}</legend>
+                {kinds.map((k) => {
+                  const Icon = KIND_ICONS[k];
+                  return (
+                    <Button
+                      key={k}
+                      type="button"
+                      variant={k === kind ? "default" : "outline"}
+                      aria-pressed={k === kind}
+                      className="rounded-full"
+                      onClick={() => setKind(k)}
+                    >
+                      <Icon aria-hidden /> {t(`storage.kind_${k}`)}
+                    </Button>
+                  );
+                })}
+              </fieldset>
+            )}
+            <div className="grid gap-2">
+              <Label htmlFor="storage-name">{t("storage.name")}</Label>
+              <Input
+                id="storage-name"
+                value={name}
+                placeholder={t("storage.namePlaceholder")}
+                onChange={(e) => setName(e.target.value)}
+                className="h-11 rounded-xl"
+              />
             </div>
-            <Switch id="storage-encrypt" checked={encrypted} onCheckedChange={setEncrypted} />
-          </div>
-          <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy || !!location}
-              className={cn(location && "hidden")}
-              onClick={() =>
-                test.mutate(body(), {
-                  onSuccess: () => toast.success(t("storage.testOk")),
-                  onError: (err) => toast.error(errorMessage(err, t)),
-                })
-              }
-            >
-              {test.isPending && <Loader2 className="animate-spin" />}
-              {t("storage.test")}
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
-              {location ? t("storage.save") : t("storage.connect")}
-            </Button>
-          </DialogFooter>
-        </form>
+            {kindFields[kind]}
+            <div className="grid gap-2">
+              <Label htmlFor="storage-root">{t("storage.root")}</Label>
+              <FolderField
+                id="storage-root"
+                value={root}
+                onChange={(path) => setRoot(path || "/")}
+                onType={setRoot}
+                source={storageFolders}
+                topName={name.trim() || t(`storage.kind_${kind}`)}
+                disabled={(location?.files ?? 0) > 0}
+                browseDisabled={REQUIRED_FIELDS[kind].some((k) => !fields[k]?.trim())}
+                inputClassName="h-11 rounded-xl"
+              />
+              <p className="text-xs text-muted-foreground">{t("storage.rootHint")}</p>
+            </div>
+            <div className="flex items-start justify-between gap-4 rounded-2xl bg-secondary p-4">
+              <div className="grid gap-1">
+                <Label variant="choice" htmlFor="storage-encrypt">
+                  {t("storage.encrypt")}
+                </Label>
+                <p className="text-xs text-muted-foreground">{t("storage.encryptHint")}</p>
+              </div>
+              <Switch id="storage-encrypt" checked={encrypted} onCheckedChange={setEncrypted} />
+            </div>
+            <DialogFooter className="gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy || !!location}
+                className={cn(location && "hidden")}
+                onClick={() =>
+                  test.mutate(body(), {
+                    onSuccess: () => toast.success(t("storage.testOk")),
+                    onError: (err) => toast.error(errorMessage(err, t)),
+                  })
+                }
+              >
+                {test.isPending && <Loader2 className="animate-spin" />}
+                {t("storage.test")}
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
+                {location ? t("storage.save") : t("storage.connect")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

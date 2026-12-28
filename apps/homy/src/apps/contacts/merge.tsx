@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -29,24 +30,26 @@ export function DuplicatesDialog({ open, onClose }: { open: boolean; onClose: ()
   const groups = dups.data ?? [];
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent size="3xl">
         <DialogHeader>
           <DialogTitle>{t("contacts.merge.title")}</DialogTitle>
           <DialogDescription>{t("contacts.merge.hint")}</DialogDescription>
         </DialogHeader>
-        {dups.isLoading ? (
-          <Skeleton className="h-40 rounded-2xl" />
-        ) : groups.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            {t("contacts.merge.none")}
-          </p>
-        ) : (
-          <div className="grid gap-4">
-            {groups.map((g) => (
-              <MergeGroup key={g.contacts.map((c) => c.id).join()} group={g} />
-            ))}
-          </div>
-        )}
+        <DialogBody>
+          {dups.isLoading ? (
+            <Skeleton className="h-40 rounded-2xl" />
+          ) : groups.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {t("contacts.merge.none")}
+            </p>
+          ) : (
+            <div className="grid gap-4">
+              {groups.map((g) => (
+                <MergeGroup key={g.contacts.map((c) => c.id).join()} group={g} />
+              ))}
+            </div>
+          )}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

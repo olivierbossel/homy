@@ -90,7 +90,7 @@ export function ModelPicker({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        className="sm:max-w-xl"
+        size="xl"
         // Just after the comparison opens, Radix still sends Escape here: it closes that one first.
         onEscapeKeyDown={(e) => {
           if (!comparing) return;

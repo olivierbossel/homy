@@ -17,6 +17,14 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { initials } from "@/components/shell/nav";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -26,13 +34,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { UsageBar } from "@/components/usage-bar";
@@ -46,7 +47,7 @@ const SCANS = [20, 50, 200] as const;
 const GUEST_APPS: AppId[] = ["calendar", "shopping"];
 
 /** Owner only: what one member may use, with their usage this month. */
-export function MemberSheet({
+export function MemberDialog({
   member,
   onClose,
 }: {
@@ -55,25 +56,27 @@ export function MemberSheet({
 }) {
   const { t } = useTranslation();
   return (
-    <Sheet open={!!member} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent size="md" className="gap-0 overflow-y-auto">
+    <Dialog open={!!member} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="md">
         {member && (
           <>
-            <SheetHeader className="flex-row items-center gap-3 border-b border-border p-6">
+            <DialogHeader className="flex-row items-center gap-3 pr-8">
               <Avatar className="size-11">
                 <AvatarFallback>{initials(member.name)}</AvatarFallback>
               </Avatar>
               <div className="min-w-0">
-                <SheetTitle className="truncate text-lg font-medium">{member.name}</SheetTitle>
-                <SheetDescription className="truncate">{member.email}</SheetDescription>
+                <DialogTitle className="truncate text-lg font-medium">{member.name}</DialogTitle>
+                <DialogDescription className="truncate">{member.email}</DialogDescription>
               </div>
-            </SheetHeader>
-            <MemberControls userId={member.user_id} />
+            </DialogHeader>
+            <DialogBody>
+              <MemberControls userId={member.user_id} />
+            </DialogBody>
           </>
         )}
         {!member && <span className="sr-only">{t("members.manage")}</span>}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -87,7 +90,7 @@ function MemberControls({ userId }: { userId: string }) {
   const p = policy.data;
   if (!p) {
     return (
-      <div className="grid gap-4 p-6">
+      <div className="grid gap-4">
         <Skeleton className="h-10 rounded-xl" />
         <Skeleton className="h-40 rounded-xl" />
       </div>
@@ -105,7 +108,7 @@ function MemberControls({ userId }: { userId: string }) {
   const appsOn = offerable.filter((a) => !p.disabled_apps.includes(a));
 
   return (
-    <div className="grid gap-8 p-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
       <Block title={t("members.profile")}>
         <div className="grid grid-cols-3 gap-1 rounded-full bg-secondary p-1 ring-1 ring-border">
           {(["adult", "child", "guest"] as const).map((profile) => (

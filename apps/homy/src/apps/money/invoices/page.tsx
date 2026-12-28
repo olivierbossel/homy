@@ -44,6 +44,8 @@ import { SpaceMark, SpacePicker, useShareAction } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogActions,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -52,13 +54,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -302,7 +297,7 @@ export function InvoicesPage() {
       </section>
 
       {share.dialog}
-      <InvoiceSheet
+      <InvoiceDialog
         invoice={open === "new" ? null : open}
         isNew={open === "new"}
         currency={mainCurrency}
@@ -337,7 +332,7 @@ function CopyButton({ value }: { value: string }) {
 const toMajor = (minor: number, currency: string) =>
   (minor / 10 ** currencyDigits(currency)).toFixed(currencyDigits(currency));
 
-function InvoiceSheet({
+function InvoiceDialog({
   invoice,
   isNew,
   currency,
@@ -444,20 +439,20 @@ function InvoiceSheet({
   );
 
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="xl" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <SheetTitle className="pr-10 text-xl font-medium">
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="xl">
+        <DialogHeader>
+          <DialogTitle className="pr-8 text-xl leading-tight font-medium">
             {current ? current.payee : t("invoices.new")}
-          </SheetTitle>
+          </DialogTitle>
           {current && (
-            <SheetDescription className="numeral text-3xl text-foreground tabular-nums">
+            <DialogDescription className="numeral text-3xl text-foreground tabular-nums">
               {formatMoney(current.amount_minor, current.currency, i18n.language)}
-            </SheetDescription>
+            </DialogDescription>
           )}
-        </SheetHeader>
+        </DialogHeader>
 
-        <div className="grid gap-6 px-6 pb-8">
+        <DialogBody>
           {current && (
             <div className="flex flex-wrap gap-2">
               {current.status === "open" ? (
@@ -502,6 +497,7 @@ function InvoiceSheet({
           )}
 
           <form
+            id={`${ids}-form`}
             className="grid gap-4 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
@@ -554,28 +550,6 @@ function InvoiceSheet({
             {!current && (
               <SpacePicker value={space} onChange={setSpace} className="sm:col-span-2" />
             )}
-            <div className="flex flex-wrap gap-2 sm:col-span-2">
-              <Button
-                type="submit"
-                variant={current ? "outline" : "default"}
-                className="h-11 rounded-full px-6"
-                disabled={create.isPending || update.isPending}
-              >
-                {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
-                {current ? t("invoices.save") : t("invoices.create")}
-              </Button>
-              {current && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="ml-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
-                  onClick={() => setConfirm(true)}
-                >
-                  <Trash2 />
-                  {t("invoices.delete")}
-                </Button>
-              )}
-            </div>
           </form>
 
           {current?.document_id && (
@@ -600,7 +574,30 @@ function InvoiceSheet({
               )}
             </div>
           )}
-        </div>
+        </DialogBody>
+        <DialogActions>
+          {current && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+              onClick={() => setConfirm(true)}
+            >
+              <Trash2 />
+              <span className="max-sm:sr-only">{t("invoices.delete")}</span>
+            </Button>
+          )}
+          <Button
+            type="submit"
+            form={`${ids}-form`}
+            variant={current ? "outline" : "default"}
+            className="h-11 rounded-full px-6"
+            disabled={create.isPending || update.isPending}
+          >
+            {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
+            {current ? t("invoices.save") : t("invoices.create")}
+          </Button>
+        </DialogActions>
 
         <Dialog open={confirm} onOpenChange={setConfirm}>
           <DialogContent>
@@ -633,7 +630,7 @@ function InvoiceSheet({
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }

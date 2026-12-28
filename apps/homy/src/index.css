@@ -240,6 +240,16 @@
     --gutter: 1.5rem;
   }
 }
+/* From the middle of the window to the middle of the page's own column: dialogs are centred on it
+   (components/ui/dialog.tsx). Half the sidebar (w-68) and the space beside it, when there is one. */
+:root {
+  --content-shift: 0px;
+}
+@media (min-width: 64rem) {
+  :root:has([data-nav-panel]) {
+    --content-shift: calc((17rem + var(--gutter)) / 2);
+  }
+}
 /* Touch screens: every control and row is at least 44px, the ones inside a chip 40px. */
 @media (any-pointer: coarse) {
   :root {
@@ -328,7 +338,8 @@
     /* Clear of the round corners of a drawer or a dialog. */
     [data-slot="sheet-content"],
     [data-slot="sheet-content"] *,
-    [data-slot="dialog-content"] {
+    [data-slot="dialog-content"],
+    [data-slot="dialog-body"] {
       &::-webkit-scrollbar-track {
         margin-block: 1.25rem;
       }

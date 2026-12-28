@@ -593,7 +593,7 @@ function ItemDialog({ item, onClose }: { item: ShoppingItem | null; onClose: () 
 
   return (
     <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{item?.name}</DialogTitle>
           <DialogDescription className="sr-only">{t("shopping.item")}</DialogDescription>
@@ -714,7 +714,7 @@ function ListNameDialog({
   };
   return (
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>
             {state?.mode === "rename" ? t("shopping.rename") : t("shopping.newList")}

@@ -273,7 +273,7 @@ export function CompressDialog({
   const compress = useCompressPhoto();
   return (
     <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle className="break-words">
             {t("itemMenu.compressTitle", { name: item?.name ?? "" })}

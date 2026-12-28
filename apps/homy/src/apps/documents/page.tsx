@@ -68,6 +68,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogActions,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -475,7 +477,7 @@ export function DocumentsPage() {
         </SheetContent>
       </Sheet>
 
-      <DocumentSheet
+      <DocumentDialog
         id={openId}
         translate={translating}
         onClose={() => {
@@ -928,131 +930,133 @@ function TagManager({
   const done = { onError: (err: unknown) => toast.error(errorMessage(err, t)) };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("docs.manageTags")}</DialogTitle>
           <DialogDescription>{t("docs.manageTagsHint")}</DialogDescription>
         </DialogHeader>
-        {tags.length === 0 ? (
-          <p className="py-6 text-center text-muted-foreground">{t("docs.noTags")}</p>
-        ) : (
-          <ul className="grid gap-1">
-            {tags.map((tc) =>
-              editing?.tag === tc.tag ? (
-                <li key={tc.tag}>
-                  <form
-                    className="grid gap-2 rounded-2xl bg-secondary/60 p-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!target || target === tc.tag) return setEditing(null);
-                      rename.mutate(
-                        { tag: tc.tag, name: target },
-                        {
+        <DialogBody>
+          {tags.length === 0 ? (
+            <p className="py-6 text-center text-muted-foreground">{t("docs.noTags")}</p>
+          ) : (
+            <ul className="grid gap-1">
+              {tags.map((tc) =>
+                editing?.tag === tc.tag ? (
+                  <li key={tc.tag}>
+                    <form
+                      className="grid gap-2 rounded-2xl bg-secondary/60 p-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!target || target === tc.tag) return setEditing(null);
+                        rename.mutate(
+                          { tag: tc.tag, name: target },
+                          {
+                            ...done,
+                            onSuccess: () => {
+                              onRenamed(tc.tag, target);
+                              setEditing(null);
+                            },
+                          },
+                        );
+                      }}
+                    >
+                      <Input
+                        autoFocus
+                        aria-label={t("docs.tagName")}
+                        value={editing.name}
+                        onChange={(e) => setEditing({ tag: tc.tag, name: e.target.value })}
+                        className="h-(--control-sm) rounded-xl bg-background"
+                      />
+                      {merges && (
+                        <p className="px-1 text-sm text-muted-foreground">
+                          {t("docs.mergeHint", { from: tc.tag, to: target })}
+                        </p>
+                      )}
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="rounded-full"
+                          onClick={() => setEditing(null)}
+                        >
+                          {t("docs.cancel")}
+                        </Button>
+                        <Button
+                          type="submit"
+                          className="rounded-full"
+                          disabled={!target || rename.isPending}
+                        >
+                          {merges ? t("docs.merge") : t("docs.rename")}
+                        </Button>
+                      </div>
+                    </form>
+                  </li>
+                ) : deleting === tc.tag ? (
+                  <li
+                    key={tc.tag}
+                    className="flex items-center gap-2 rounded-2xl bg-destructive/10 px-3 py-2"
+                  >
+                    <span className="min-w-0 flex-1 text-sm">
+                      {t("docs.deleteTagConfirm", { tag: tc.tag, count: tc.count })}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="rounded-full"
+                      onClick={() => setDeleting(null)}
+                    >
+                      {t("docs.cancel")}
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      className="rounded-full"
+                      disabled={remove.isPending}
+                      onClick={() =>
+                        remove.mutate(tc.tag, {
                           ...done,
                           onSuccess: () => {
-                            onRenamed(tc.tag, target);
-                            setEditing(null);
+                            onDeleted(tc.tag);
+                            setDeleting(null);
                           },
-                        },
-                      );
-                    }}
+                        })
+                      }
+                    >
+                      {t("docs.removeTag")}
+                    </Button>
+                  </li>
+                ) : (
+                  <li
+                    key={tc.tag}
+                    className="group flex items-center gap-2 rounded-row px-3 py-1.5 hover:bg-accent/50"
                   >
-                    <Input
-                      autoFocus
-                      aria-label={t("docs.tagName")}
-                      value={editing.name}
-                      onChange={(e) => setEditing({ tag: tc.tag, name: e.target.value })}
-                      className="h-(--control-sm) rounded-xl bg-background"
-                    />
-                    {merges && (
-                      <p className="px-1 text-sm text-muted-foreground">
-                        {t("docs.mergeHint", { from: tc.tag, to: target })}
-                      </p>
-                    )}
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="rounded-full"
-                        onClick={() => setEditing(null)}
-                      >
-                        {t("docs.cancel")}
-                      </Button>
-                      <Button
-                        type="submit"
-                        className="rounded-full"
-                        disabled={!target || rename.isPending}
-                      >
-                        {merges ? t("docs.merge") : t("docs.rename")}
-                      </Button>
-                    </div>
-                  </form>
-                </li>
-              ) : deleting === tc.tag ? (
-                <li
-                  key={tc.tag}
-                  className="flex items-center gap-2 rounded-2xl bg-destructive/10 px-3 py-2"
-                >
-                  <span className="min-w-0 flex-1 text-sm">
-                    {t("docs.deleteTagConfirm", { tag: tc.tag, count: tc.count })}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="rounded-full"
-                    onClick={() => setDeleting(null)}
-                  >
-                    {t("docs.cancel")}
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    className="rounded-full"
-                    disabled={remove.isPending}
-                    onClick={() =>
-                      remove.mutate(tc.tag, {
-                        ...done,
-                        onSuccess: () => {
-                          onDeleted(tc.tag);
-                          setDeleting(null);
-                        },
-                      })
-                    }
-                  >
-                    {t("docs.removeTag")}
-                  </Button>
-                </li>
-              ) : (
-                <li
-                  key={tc.tag}
-                  className="group flex items-center gap-2 rounded-row px-3 py-1.5 hover:bg-accent/50"
-                >
-                  <span className="min-w-0 flex-1 truncate">#{tc.tag}</span>
-                  <span className="text-sm text-muted-foreground tabular-nums">
-                    {t("docs.count", { count: tc.count })}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="rounded-full"
-                    onClick={() => setEditing({ tag: tc.tag, name: tc.tag })}
-                  >
-                    {t("docs.rename")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-(--control-sm) rounded-full text-muted-foreground"
-                    aria-label={t("docs.removeTagNamed", { tag: tc.tag })}
-                    onClick={() => setDeleting(tc.tag)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </li>
-              ),
-            )}
-          </ul>
-        )}
+                    <span className="min-w-0 flex-1 truncate">#{tc.tag}</span>
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {t("docs.count", { count: tc.count })}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="rounded-full"
+                      onClick={() => setEditing({ tag: tc.tag, name: tc.tag })}
+                    >
+                      {t("docs.rename")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-(--control-sm) rounded-full text-muted-foreground"
+                      aria-label={t("docs.removeTagNamed", { tag: tc.tag })}
+                      onClick={() => setDeleting(tc.tag)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </li>
+                ),
+              )}
+            </ul>
+          )}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );
@@ -1073,7 +1077,7 @@ function Preview({ id, mime, text }: { id: string; mime: string; text: string })
   return <FilePreview blob={file.data} mime={mime} />;
 }
 
-function DocumentSheet({
+function DocumentDialog({
   id,
   translate,
   onClose,
@@ -1132,201 +1136,210 @@ function DocumentSheet({
   };
 
   return (
-    <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="2xl" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <SheetTitle className="pr-10 text-xl font-medium">{d?.title ?? "…"}</SheetTitle>
-          <SheetDescription>
+    <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="2xl">
+        <DialogHeader>
+          <DialogTitle className="pr-8 text-xl leading-tight font-medium">
+            {d?.title ?? "…"}
+          </DialogTitle>
+          <DialogDescription>
             {d ? `${d.filename} · ${formatBytes(d.size_bytes, i18n.language)}` : ""}
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
         {d && (
-          <div className="grid gap-6 px-6 pb-8">
-            <Preview id={d.id} mime={d.mime} text={d.content_text} />
-            <DocumentTranslation key={d.id} doc={d} start={translate} />
+          <>
+            <DialogBody>
+              <Preview id={d.id} mime={d.mime} text={d.content_text} />
+              <DocumentTranslation key={d.id} doc={d} start={translate} />
 
-            {d.auto_filed && d.folder_id && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-secondary/60 px-4 py-3 text-sm">
-                <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium">
-                    {t("docs.filedIn", { path: folderPath(folders, d.folder_id) })}
+              {d.auto_filed && d.folder_id && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-secondary/60 px-4 py-3 text-sm">
+                  <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">
+                      {t("docs.filedIn", { path: folderPath(folders, d.folder_id) })}
+                    </span>
+                    <span className="block text-muted-foreground">{t("docs.filedBy")}</span>
                   </span>
-                  <span className="block text-muted-foreground">{t("docs.filedBy")}</span>
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="rounded-full"
-                  disabled={unfile.isPending}
-                  onClick={() => {
-                    const path = folderPath(folders, d.folder_id);
-                    unfile.mutate(d.id, {
-                      onSuccess: () => toast.success(t("docs.unfiled", { path })),
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-full"
+                    disabled={unfile.isPending}
+                    onClick={() => {
+                      const path = folderPath(folders, d.folder_id);
+                      unfile.mutate(d.id, {
+                        onSuccess: () => toast.success(t("docs.unfiled", { path })),
+                        onError: (err) => toast.error(errorMessage(err, t)),
+                      });
+                    }}
+                  >
+                    {t("docs.undoFiling")}
+                  </Button>
+                </div>
+              )}
+
+              <DocumentEntries documentId={d.id} />
+
+              <form
+                id={`${ids}-form`}
+                className="grid gap-4 sm:grid-cols-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  update.mutate(
+                    {
+                      id: d.id,
+                      title: form.title,
+                      kind: form.kind,
+                      doc_date: form.doc_date || null,
+                      folder_id: form.folder_id || null,
+                      tags: form.tags.split(","),
+                      notes: form.notes,
+                      ...(form.space !==
+                        (d.awaiting_approval ? "family" : spaceWord(d.space_id)) && {
+                        space: form.space,
+                      }),
+                    },
+                    {
+                      onSuccess: (doc) =>
+                        toast.success(
+                          doc.awaiting_approval && !d.awaiting_approval
+                            ? t("spaces.askedToShare")
+                            : t("settings.saved"),
+                        ),
                       onError: (err) => toast.error(errorMessage(err, t)),
-                    });
-                  }}
-                >
-                  {t("docs.undoFiling")}
-                </Button>
-              </div>
-            )}
-
-            <DocumentEntries documentId={d.id} />
-
-            <form
-              className="grid gap-4 sm:grid-cols-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                update.mutate(
-                  {
-                    id: d.id,
-                    title: form.title,
-                    kind: form.kind,
-                    doc_date: form.doc_date || null,
-                    folder_id: form.folder_id || null,
-                    tags: form.tags.split(","),
-                    notes: form.notes,
-                    ...(form.space !== (d.awaiting_approval ? "family" : spaceWord(d.space_id)) && {
-                      space: form.space,
-                    }),
-                  },
-                  {
-                    onSuccess: (doc) =>
-                      toast.success(
-                        doc.awaiting_approval && !d.awaiting_approval
-                          ? t("spaces.askedToShare")
-                          : t("settings.saved"),
-                      ),
-                    onError: (err) => toast.error(errorMessage(err, t)),
-                  },
-                );
-              }}
-            >
-              <div className="grid gap-2 sm:col-span-2">
-                <Label htmlFor={`${ids}-title`}>{t("docs.title")}</Label>
-                <Input
-                  id={`${ids}-title`}
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  className="h-11 rounded-xl"
+                    },
+                  );
+                }}
+              >
+                <div className="grid gap-2 sm:col-span-2">
+                  <Label htmlFor={`${ids}-title`}>{t("docs.title")}</Label>
+                  <Input
+                    id={`${ids}-title`}
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+                <SpacePicker
+                  className="sm:col-span-2"
+                  value={form.space}
+                  onChange={(space) => setForm({ ...form, space })}
                 />
-              </div>
-              <SpacePicker
-                className="sm:col-span-2"
-                value={form.space}
-                onChange={(space) => setForm({ ...form, space })}
-              />
-              <div className="grid gap-2">
-                <Label htmlFor={`${ids}-kind`}>{t("docs.kind")}</Label>
-                <Select
-                  value={form.kind}
-                  onValueChange={(v) => setForm({ ...form, kind: v as DocumentKind })}
-                >
-                  <SelectTrigger id={`${ids}-kind`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {documentKinds.map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {t(`kinds.${k}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${ids}-date`}>{t("docs.date")}</Label>
-                <Input
-                  id={`${ids}-date`}
-                  type="date"
-                  value={form.doc_date}
-                  onChange={(e) => setForm({ ...form, doc_date: e.target.value })}
-                  className="h-11 rounded-xl"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${ids}-folder`}>{t("docs.folder")}</Label>
-                <Select
-                  value={form.folder_id || "none"}
-                  onValueChange={(v) => setForm({ ...form, folder_id: v === "none" ? "" : v })}
-                >
-                  <SelectTrigger id={`${ids}-folder`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">{t("docs.noFolder")}</SelectItem>
-                    {folders
-                      .map((f) => ({ id: f.id, path: folderPath(folders, f.id) }))
-                      .sort((a, b) =>
-                        a.path.localeCompare(b.path, i18n.language, { numeric: true }),
-                      )
-                      .map((f) => (
-                        <SelectItem key={f.id} value={f.id}>
-                          {f.path}
+                <div className="grid gap-2">
+                  <Label htmlFor={`${ids}-kind`}>{t("docs.kind")}</Label>
+                  <Select
+                    value={form.kind}
+                    onValueChange={(v) => setForm({ ...form, kind: v as DocumentKind })}
+                  >
+                    <SelectTrigger id={`${ids}-kind`} className="w-full min-w-0">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {documentKinds.map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {t(`kinds.${k}`)}
                         </SelectItem>
                       ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${ids}-tags`}>{t("docs.tags")}</Label>
-                <Input
-                  id={`${ids}-tags`}
-                  value={form.tags}
-                  placeholder={t("docs.tagsHint")}
-                  onChange={(e) => setForm({ ...form, tags: e.target.value })}
-                  className="h-11 rounded-xl"
-                />
-              </div>
-              <div className="grid gap-2 sm:col-span-2">
-                <Label htmlFor={`${ids}-notes`}>{t("docs.notes")}</Label>
-                <Textarea
-                  id={`${ids}-notes`}
-                  value={form.notes}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  className="min-h-20 rounded-xl"
-                />
-              </div>
-              <div className="flex flex-wrap gap-2 sm:col-span-2">
-                <Button
-                  type="submit"
-                  className="h-11 rounded-full px-6"
-                  disabled={update.isPending}
-                >
-                  {update.isPending && <Loader2 className="animate-spin" />}
-                  {t("settings.save")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 rounded-full px-5"
-                  onClick={download}
-                >
-                  <Download />
-                  {t("docs.download")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="ml-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
-                  onClick={() => setConfirm(true)}
-                >
-                  <Trash2 />
-                  {t("docs.delete")}
-                </Button>
-              </div>
-            </form>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor={`${ids}-date`}>{t("docs.date")}</Label>
+                  <Input
+                    id={`${ids}-date`}
+                    type="date"
+                    value={form.doc_date}
+                    onChange={(e) => setForm({ ...form, doc_date: e.target.value })}
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor={`${ids}-folder`}>{t("docs.folder")}</Label>
+                  <Select
+                    value={form.folder_id || "none"}
+                    onValueChange={(v) => setForm({ ...form, folder_id: v === "none" ? "" : v })}
+                  >
+                    <SelectTrigger id={`${ids}-folder`} className="w-full min-w-0">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t("docs.noFolder")}</SelectItem>
+                      {folders
+                        .map((f) => ({ id: f.id, path: folderPath(folders, f.id) }))
+                        .sort((a, b) =>
+                          a.path.localeCompare(b.path, i18n.language, { numeric: true }),
+                        )
+                        .map((f) => (
+                          <SelectItem key={f.id} value={f.id}>
+                            {f.path}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor={`${ids}-tags`}>{t("docs.tags")}</Label>
+                  <Input
+                    id={`${ids}-tags`}
+                    value={form.tags}
+                    placeholder={t("docs.tagsHint")}
+                    onChange={(e) => setForm({ ...form, tags: e.target.value })}
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+                <div className="grid gap-2 sm:col-span-2">
+                  <Label htmlFor={`${ids}-notes`}>{t("docs.notes")}</Label>
+                  <Textarea
+                    id={`${ids}-notes`}
+                    value={form.notes}
+                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                    className="min-h-20 rounded-xl"
+                  />
+                </div>
+              </form>
 
-            {d.mime !== "text/plain" && (
-              <details className="group rounded-2xl bg-secondary/60 p-4">
-                <summary className="text-sm font-medium">{t("docs.text")}</summary>
-                <p className="mt-3 max-h-64 overflow-auto text-sm whitespace-pre-wrap text-muted-foreground">
-                  {d.status === "pending" ? t("docs.reading") : d.content_text || t("docs.noText")}
-                </p>
-              </details>
-            )}
-          </div>
+              {d.mime !== "text/plain" && (
+                <details className="group rounded-2xl bg-secondary/60 p-4">
+                  <summary className="text-sm font-medium">{t("docs.text")}</summary>
+                  <p className="mt-3 max-h-64 overflow-auto text-sm whitespace-pre-wrap text-muted-foreground">
+                    {d.status === "pending"
+                      ? t("docs.reading")
+                      : d.content_text || t("docs.noText")}
+                  </p>
+                </details>
+              )}
+            </DialogBody>
+            <DialogActions>
+              <Button
+                type="button"
+                variant="ghost"
+                className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+                onClick={() => setConfirm(true)}
+              >
+                <Trash2 />
+                <span className="max-sm:sr-only">{t("docs.delete")}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-full px-5"
+                onClick={download}
+              >
+                <Download />
+                <span className="max-sm:sr-only">{t("docs.download")}</span>
+              </Button>
+              <Button
+                type="submit"
+                form={`${ids}-form`}
+                className="h-11 rounded-full px-6"
+                disabled={update.isPending}
+              >
+                {update.isPending && <Loader2 className="animate-spin" />}
+                {t("settings.save")}
+              </Button>
+            </DialogActions>
+          </>
         )}
         <Dialog open={confirm} onOpenChange={setConfirm}>
           <DialogContent>
@@ -1358,8 +1371,8 @@ function DocumentSheet({
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 

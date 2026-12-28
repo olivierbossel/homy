@@ -28,6 +28,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogActions,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -230,204 +232,219 @@ export function ContactForm({
   );
 
   return (
-    <form
-      className="grid gap-6 px-6 pt-2 pb-8"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      {/* Photo */}
-      <div className="flex items-center gap-4">
-        <Avatar
-          c={{
-            id: contact?.id,
-            name:
-              f.kind === "person"
-                ? [f.given_name, f.family_name].filter(Boolean).join(" ") || "?"
-                : f.name || "?",
-            kind: f.kind,
-            photo_etag: dropPhoto ? null : contact?.photo_etag,
+    <>
+      <DialogBody>
+        <form
+          id={`${ids}-form`}
+          className="grid gap-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
           }}
-          size="xl"
-          preview={preview}
-        />
-        <div className="flex flex-wrap gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*,.heic,.heif"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                setPhotoFile(file);
-                setDropPhoto(false);
-              }
-              e.target.value = "";
-            }}
+        >
+          {/* Photo */}
+          <div className="flex items-center gap-4">
+            <Avatar
+              c={{
+                id: contact?.id,
+                name:
+                  f.kind === "person"
+                    ? [f.given_name, f.family_name].filter(Boolean).join(" ") || "?"
+                    : f.name || "?",
+                kind: f.kind,
+                photo_etag: dropPhoto ? null : contact?.photo_etag,
+              }}
+              size="xl"
+              preview={preview}
+            />
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*,.heic,.heif"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    setPhotoFile(file);
+                    setDropPhoto(false);
+                  }
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="h-(--control-sm) rounded-full px-4"
+                onClick={() => fileRef.current?.click()}
+              >
+                <Camera />
+                {contact?.photo_etag || photo
+                  ? t("contacts.photo.change")
+                  : t("contacts.photo.add")}
+              </Button>
+              {(photo || (contact?.photo_etag && !dropPhoto)) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-(--control-sm) rounded-full px-4"
+                  onClick={() => {
+                    setPhotoFile(null);
+                    setDropPhoto(true);
+                  }}
+                >
+                  <X />
+                  {t("contacts.photo.remove")}
+                </Button>
+              )}
+              <p className="w-full text-xs text-muted-foreground">{t("contacts.photo.hint")}</p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid content-start gap-2">
+              <Label htmlFor={`${ids}-kind`}>{t("contacts.kind")}</Label>
+              <Select value={f.kind} onValueChange={(v) => set("kind", v)}>
+                <SelectTrigger id={`${ids}-kind`} className="w-full min-w-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="person">{t("contacts.person")}</SelectItem>
+                  <SelectItem value="organization">{t("contacts.organization")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {!contact ? (
+              <BookPicker value={book} onChange={setBook} />
+            ) : (
+              <div className="flex items-end gap-2 pb-3">
+                <Checkbox
+                  id={`${ids}-fav`}
+                  checked={!!f.favorite}
+                  onCheckedChange={(c) => set("favorite", c === true)}
+                />
+                <Label variant="choice" htmlFor={`${ids}-fav`}>
+                  {t("contacts.favorite")}
+                </Label>
+              </div>
+            )}
+
+            {f.kind === "person" ? (
+              <>
+                {more && text("prefix", t("contacts.fields.prefix"))}
+                {text("given_name", t("contacts.fields.given"), { autoFocus: !contact })}
+                {more && text("middle_name", t("contacts.fields.middle"))}
+                {text("family_name", t("contacts.fields.family"))}
+                {more && text("suffix", t("contacts.fields.suffix"))}
+                {more && text("nickname", t("contacts.fields.nickname"))}
+                {more && text("phonetic_given", t("contacts.fields.phoneticGiven"))}
+                {more && text("phonetic_family", t("contacts.fields.phoneticFamily"))}
+                <button
+                  type="button"
+                  className="flex min-h-(--control-sm) items-center gap-1 text-sm text-muted-foreground hover:text-foreground sm:col-span-2"
+                  aria-expanded={more}
+                  onClick={() => setMore(!more)}
+                >
+                  <ChevronDown
+                    className={cn("size-4 transition-transform", more && "rotate-180")}
+                  />
+                  {more ? t("contacts.fields.fewerNames") : t("contacts.fields.moreNames")}
+                </button>
+                {text("organization", t("contacts.organizationField"))}
+                {text("job_title", t("contacts.fields.jobTitle"))}
+                {text("department", t("contacts.fields.department"))}
+              </>
+            ) : (
+              <>
+                <div className="sm:col-span-2">
+                  {text("name", t("contacts.name"), { autoFocus: !contact })}
+                </div>
+                {text("department", t("contacts.fields.department"))}
+              </>
+            )}
+          </div>
+
+          <LabeledRows
+            title={t("contacts.phones")}
+            kind="phones"
+            items={f.phones}
+            onChange={(v) => set("phones", v)}
+            input={{ type: "tel", inputMode: "tel" }}
           />
+          <LabeledRows
+            title={t("contacts.emails")}
+            kind="emails"
+            items={f.emails}
+            onChange={(v) => set("emails", v)}
+            input={{ type: "email", inputMode: "email" }}
+          />
+          <AddressRows items={f.addresses} onChange={(v) => set("addresses", v)} />
+          <LabeledRows
+            title={t("contacts.fields.urls")}
+            kind="urls"
+            items={f.urls}
+            onChange={(v) => set("urls", v)}
+            input={{ type: "url", inputMode: "url", placeholder: "https://" }}
+          />
+          <ProfileRows items={f.profiles} onChange={(v) => set("profiles", v)} />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {text("birthday", t("contacts.birthday"), { type: "date" })}
+          </div>
+          <DateRows items={f.dates} onChange={(v) => set("dates", v)} />
+          <RelatedRows items={f.related} onChange={(v) => set("related", v)} />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid content-start gap-2">
+              <Label htmlFor={`${ids}-member`}>{t("contacts.member.label")}</Label>
+              <Select
+                value={f.user_id ?? "none"}
+                onValueChange={(v) => set("user_id", v === "none" ? null : v)}
+              >
+                <SelectTrigger id={`${ids}-member`} className="w-full min-w-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t("contacts.member.none")}</SelectItem>
+                  {members.map((m) => (
+                    <SelectItem
+                      key={m.user_id}
+                      value={m.user_id}
+                      disabled={taken.has(m.user_id) && m.user_id !== f.user_id}
+                    >
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">{t("contacts.member.hint")}</p>
+            </div>
+            <TagsField value={f.tags} onChange={(v) => set("tags", v)} />
+          </div>
+
+          <div className="grid content-start gap-2">
+            <Label htmlFor={`${ids}-notes`}>{t("contacts.notes")}</Label>
+            <Textarea
+              id={`${ids}-notes`}
+              value={f.notes ?? ""}
+              onChange={(e) => set("notes", e.target.value)}
+              className="min-h-20 rounded-xl"
+            />
+          </div>
+        </form>
+      </DialogBody>
+      <DialogActions>
+        {contact && (
           <Button
             type="button"
-            variant="outline"
-            className="h-(--control-sm) rounded-full px-4"
-            onClick={() => fileRef.current?.click()}
+            variant="ghost"
+            className="h-11 rounded-full px-4 mr-auto text-destructive hover:text-destructive"
+            onClick={() => setConfirm(true)}
           >
-            <Camera />
-            {contact?.photo_etag || photo ? t("contacts.photo.change") : t("contacts.photo.add")}
+            <Trash2 />
+            <span className="max-sm:sr-only">{t("contacts.delete")}</span>
           </Button>
-          {(photo || (contact?.photo_etag && !dropPhoto)) && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-(--control-sm) rounded-full px-4"
-              onClick={() => {
-                setPhotoFile(null);
-                setDropPhoto(true);
-              }}
-            >
-              <X />
-              {t("contacts.photo.remove")}
-            </Button>
-          )}
-          <p className="w-full text-xs text-muted-foreground">{t("contacts.photo.hint")}</p>
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid content-start gap-2">
-          <Label htmlFor={`${ids}-kind`}>{t("contacts.kind")}</Label>
-          <Select value={f.kind} onValueChange={(v) => set("kind", v)}>
-            <SelectTrigger id={`${ids}-kind`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="person">{t("contacts.person")}</SelectItem>
-              <SelectItem value="organization">{t("contacts.organization")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        {!contact ? (
-          <BookPicker value={book} onChange={setBook} />
-        ) : (
-          <div className="flex items-end gap-2 pb-3">
-            <Checkbox
-              id={`${ids}-fav`}
-              checked={!!f.favorite}
-              onCheckedChange={(c) => set("favorite", c === true)}
-            />
-            <Label variant="choice" htmlFor={`${ids}-fav`}>
-              {t("contacts.favorite")}
-            </Label>
-          </div>
         )}
-
-        {f.kind === "person" ? (
-          <>
-            {more && text("prefix", t("contacts.fields.prefix"))}
-            {text("given_name", t("contacts.fields.given"), { autoFocus: !contact })}
-            {more && text("middle_name", t("contacts.fields.middle"))}
-            {text("family_name", t("contacts.fields.family"))}
-            {more && text("suffix", t("contacts.fields.suffix"))}
-            {more && text("nickname", t("contacts.fields.nickname"))}
-            {more && text("phonetic_given", t("contacts.fields.phoneticGiven"))}
-            {more && text("phonetic_family", t("contacts.fields.phoneticFamily"))}
-            <button
-              type="button"
-              className="flex min-h-(--control-sm) items-center gap-1 text-sm text-muted-foreground hover:text-foreground sm:col-span-2"
-              aria-expanded={more}
-              onClick={() => setMore(!more)}
-            >
-              <ChevronDown className={cn("size-4 transition-transform", more && "rotate-180")} />
-              {more ? t("contacts.fields.fewerNames") : t("contacts.fields.moreNames")}
-            </button>
-            {text("organization", t("contacts.organizationField"))}
-            {text("job_title", t("contacts.fields.jobTitle"))}
-            {text("department", t("contacts.fields.department"))}
-          </>
-        ) : (
-          <>
-            <div className="sm:col-span-2">
-              {text("name", t("contacts.name"), { autoFocus: !contact })}
-            </div>
-            {text("department", t("contacts.fields.department"))}
-          </>
-        )}
-      </div>
-
-      <LabeledRows
-        title={t("contacts.phones")}
-        kind="phones"
-        items={f.phones}
-        onChange={(v) => set("phones", v)}
-        input={{ type: "tel", inputMode: "tel" }}
-      />
-      <LabeledRows
-        title={t("contacts.emails")}
-        kind="emails"
-        items={f.emails}
-        onChange={(v) => set("emails", v)}
-        input={{ type: "email", inputMode: "email" }}
-      />
-      <AddressRows items={f.addresses} onChange={(v) => set("addresses", v)} />
-      <LabeledRows
-        title={t("contacts.fields.urls")}
-        kind="urls"
-        items={f.urls}
-        onChange={(v) => set("urls", v)}
-        input={{ type: "url", inputMode: "url", placeholder: "https://" }}
-      />
-      <ProfileRows items={f.profiles} onChange={(v) => set("profiles", v)} />
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        {text("birthday", t("contacts.birthday"), { type: "date" })}
-      </div>
-      <DateRows items={f.dates} onChange={(v) => set("dates", v)} />
-      <RelatedRows items={f.related} onChange={(v) => set("related", v)} />
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid content-start gap-2">
-          <Label htmlFor={`${ids}-member`}>{t("contacts.member.label")}</Label>
-          <Select
-            value={f.user_id ?? "none"}
-            onValueChange={(v) => set("user_id", v === "none" ? null : v)}
-          >
-            <SelectTrigger id={`${ids}-member`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">{t("contacts.member.none")}</SelectItem>
-              {members.map((m) => (
-                <SelectItem
-                  key={m.user_id}
-                  value={m.user_id}
-                  disabled={taken.has(m.user_id) && m.user_id !== f.user_id}
-                >
-                  {m.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">{t("contacts.member.hint")}</p>
-        </div>
-        <TagsField value={f.tags} onChange={(v) => set("tags", v)} />
-      </div>
-
-      <div className="grid content-start gap-2">
-        <Label htmlFor={`${ids}-notes`}>{t("contacts.notes")}</Label>
-        <Textarea
-          id={`${ids}-notes`}
-          value={f.notes ?? ""}
-          onChange={(e) => set("notes", e.target.value)}
-          className="min-h-20 rounded-xl"
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" className="h-11 rounded-full px-6" disabled={busy}>
-          {busy && <Loader2 className="animate-spin" />}
-          {contact ? t("contacts.save") : t("contacts.create")}
-        </Button>
         <Button
           type="button"
           variant="ghost"
@@ -436,18 +453,16 @@ export function ContactForm({
         >
           {t("contacts.cancel")}
         </Button>
-        {contact && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="ml-auto h-11 rounded-full px-5 text-destructive hover:text-destructive"
-            onClick={() => setConfirm(true)}
-          >
-            <Trash2 />
-            {t("contacts.delete")}
-          </Button>
-        )}
-      </div>
+        <Button
+          type="submit"
+          form={`${ids}-form`}
+          className="h-11 rounded-full px-6"
+          disabled={busy}
+        >
+          {busy && <Loader2 className="animate-spin" />}
+          {contact ? t("contacts.save") : t("contacts.create")}
+        </Button>
+      </DialogActions>
 
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent>
@@ -478,7 +493,7 @@ export function ContactForm({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </form>
+    </>
   );
 }
 

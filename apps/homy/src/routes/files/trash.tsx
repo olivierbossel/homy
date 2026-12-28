@@ -195,7 +195,7 @@ export function TrashView({
         )}
       </div>
       <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>
               {confirm?.ids

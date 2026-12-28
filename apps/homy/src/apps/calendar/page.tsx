@@ -48,6 +48,15 @@ import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -57,13 +66,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -72,7 +74,7 @@ import { useMedia } from "@/lib/media";
 import { useOpenParam } from "@/lib/open-param";
 import { useUserSettings } from "@/lib/user-settings";
 import { deviceStorage } from "@/platform/storage";
-import { CalendarList, CalendarPicker, CalendarSettingsSheet } from "./calendars";
+import { CalendarList, CalendarPicker, CalendarSettingsDialog } from "./calendars";
 import { DeleteEventDialog } from "./delete-event";
 import {
   type NewAt,
@@ -345,6 +347,7 @@ export function CalendarPage() {
                 selected={selected}
                 onSelect={setSelected}
                 onOpen={openItem}
+                onAdd={(day) => setOpen({ event: { starts_at: day } })}
                 dayActions={freeActions}
               />
             ) : view === "week" && !wide ? (
@@ -401,8 +404,8 @@ export function CalendarPage() {
           </div>
         </div>
 
-        <EventSheet open={open} onClose={() => setOpen(null)} />
-        <CalendarSettingsSheet c={settings} onClose={() => setSettingsOf(null)} />
+        <EventDialog open={open} onClose={() => setOpen(null)} />
+        <CalendarSettingsDialog c={settings} onClose={() => setSettingsOf(null)} />
         <SyncDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
       </div>
     </DuplicateContext>
@@ -554,7 +557,7 @@ function occurrenceOf(ev: CalendarEvent): Occurrence {
   };
 }
 
-function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
+function EventDialog({ open, onClose }: { open: Open; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const ids = useId();
   const id = open?.event?.id ?? null;
@@ -708,13 +711,13 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   const locked = readOnly || invited;
 
   return (
-    <Sheet open={!!open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="xl" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <div className="flex min-h-(--control-sm) items-center gap-2 pr-10">
-            <SheetTitle className="min-w-0 text-xl font-medium">
+    <Dialog open={!!open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="xl">
+        <DialogHeader>
+          <div className="flex min-h-(--control-sm) items-center gap-2 pr-8">
+            <DialogTitle className="min-w-0 text-xl leading-tight font-medium">
               {id ? (existing?.title ?? "…") : t("calendar.new")}
-            </SheetTitle>
+            </DialogTitle>
             {existing && (
               <ItemMenuButton
                 actions={eventActions(occ ?? occurrenceOf(existing))}
@@ -724,202 +727,215 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
             )}
           </div>
           {occ && (
-            <SheetDescription>
+            <DialogDescription>
               {formatDate(occ.date, i18n.language)}
               {!occ.all_day && ` · ${timeOf(occ.starts_at, i18n.language)}`}
-            </SheetDescription>
+            </DialogDescription>
           )}
-        </SheetHeader>
+        </DialogHeader>
 
         {id && !existing ? (
           <div className="px-6 pb-8">
             <Skeleton className="h-64 rounded-2xl" />
           </div>
         ) : (
-          <div className="grid gap-6 px-6 pb-8">
-            {readOnly && (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Lock className="size-4 shrink-0" aria-hidden />
-                {t("calendar.external.readOnlyEvent")}
-              </p>
-            )}
-            {existing && invite && (
-              <div className="grid gap-2">
-                <p className="text-sm text-muted-foreground">
-                  {existing.organizer_name || existing.organizer_email
-                    ? t("calendar.invitations.invitedBy", {
-                        name: existing.organizer_name || existing.organizer_email,
-                      })
-                    : t("calendar.guests.going")}
+          <>
+            <DialogBody>
+              {readOnly && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Lock className="size-4 shrink-0" aria-hidden />
+                  {t("calendar.external.readOnlyEvent")}
                 </p>
-                <AnswerButtons id={existing.id} current={invite.partstat as GuestRow["partstat"]} />
-              </div>
-            )}
-            {recurring && occ && !locked && (
-              <Button
-                variant="outline"
-                className="h-11 w-fit rounded-full px-5"
-                disabled={skip.isPending}
-                onClick={() =>
-                  existing &&
-                  skip.mutate(
-                    { id: existing.id, startsAt: occ.starts_at },
-                    {
-                      onSuccess: () => {
-                        toast.success(t("calendar.skipped"));
-                        onClose();
-                      },
-                      onError,
-                    },
-                  )
-                }
-              >
-                <SkipForward />
-                {t("calendar.skip")}
-              </Button>
-            )}
-
-            <form
-              className="grid grid-cols-2 gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit();
-              }}
-            >
-              <fieldset disabled={locked} className="contents">
-                <div className="col-span-2">
-                  {input("title", t("calendar.title"), { autoFocus: !id })}
-                </div>
-                <div className="col-span-2 flex items-center gap-2">
-                  <Checkbox
-                    id={`${ids}-allday`}
-                    checked={f.allDay}
-                    onCheckedChange={(c) => setF({ ...f, allDay: c === true })}
+              )}
+              {existing && invite && (
+                <div className="grid gap-2">
+                  <p className="text-sm text-muted-foreground">
+                    {existing.organizer_name || existing.organizer_email
+                      ? t("calendar.invitations.invitedBy", {
+                          name: existing.organizer_name || existing.organizer_email,
+                        })
+                      : t("calendar.guests.going")}
+                  </p>
+                  <AnswerButtons
+                    id={existing.id}
+                    current={invite.partstat as GuestRow["partstat"]}
                   />
-                  <Label variant="choice" htmlFor={`${ids}-allday`}>
-                    {t("calendar.allDay")}
-                  </Label>
-                </div>
-                {f.allDay ? (
-                  <>
-                    {input("startDate", t("calendar.date"), { type: "date", onChange: setStart })}
-                    {input("endDate", t("calendar.endDate"), { type: "date", min: f.startDate })}
-                  </>
-                ) : (
-                  <>
-                    <DateTime
-                      id={`${ids}-start`}
-                      label={t("calendar.starts")}
-                      date={f.startDate}
-                      time={f.startTime}
-                      onDate={(v) => setStart({ target: { value: v } })}
-                      onTime={(v) => setF({ ...f, startTime: v })}
-                    />
-                    <DateTime
-                      id={`${ids}-end`}
-                      label={t("calendar.ends")}
-                      date={f.endDate}
-                      min={f.startDate}
-                      time={f.endTime}
-                      onDate={(v) => setF({ ...f, endDate: v })}
-                      onTime={(v) => setF({ ...f, endTime: v })}
-                    />
-                  </>
-                )}
-                <div className="col-span-2 grid content-start gap-2">
-                  <Label htmlFor={`${ids}-repeat`}>{t("calendar.repeat")}</Label>
-                  <Select
-                    value={f.repeat}
-                    onValueChange={(v) => setF({ ...f, repeat: v as Form["repeat"] })}
-                  >
-                    <SelectTrigger id={`${ids}-repeat`} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {REPEATS.map((r) => (
-                        <SelectItem key={r} value={r}>
-                          {t(`calendar.repeats.${r}`)}
-                        </SelectItem>
-                      ))}
-                      {f.repeat === "custom" && (
-                        <SelectItem value="custom">{t("calendar.repeats.custom")}</SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
-                  {recurring && (
-                    <p className="text-xs text-muted-foreground">{t("calendar.seriesHint")}</p>
-                  )}
-                </div>
-                <div className="col-span-2">{input("location", t("calendar.location"))}</div>
-                {(!locked || f.meetingUrl) && (
-                  <MeetingField
-                    className="col-span-2"
-                    value={f.meetingUrl}
-                    onChange={(meetingUrl) => setF((prev) => ({ ...prev, meetingUrl }))}
-                    title={f.title}
-                    startsAt={existing?.starts_at}
-                    endsAt={existing?.ends_at}
-                  />
-                )}
-                {!invited && (
-                  <CalendarPicker
-                    className="col-span-2"
-                    value={f.calendarId}
-                    onChange={(calendarId) => setF({ ...f, calendarId })}
-                  />
-                )}
-                {(!locked || f.guests.length > 0) && (
-                  <GuestsField
-                    className="col-span-2"
-                    value={f.guests}
-                    organizer={existing?.organizer_email ?? myEmail}
-                    readOnly={locked}
-                    onChange={(guests) => setF((prev) => ({ ...prev, guests }))}
-                  />
-                )}
-                {!invited && (
-                  <RemindersField
-                    className="col-span-2"
-                    value={
-                      f.reminders ??
-                      cals?.find((c) => c.id === f.calendarId)?.default_reminders ??
-                      []
-                    }
-                    onChange={(reminders) => setF({ ...f, reminders })}
-                  />
-                )}
-                <div className="col-span-2 grid gap-2">
-                  <Label htmlFor={`${ids}-notes`}>{t("calendar.notes")}</Label>
-                  <Textarea
-                    id={`${ids}-notes`}
-                    value={f.notes}
-                    onChange={(e) => setF({ ...f, notes: e.target.value })}
-                    className="min-h-16 rounded-xl"
-                  />
-                </div>
-              </fieldset>
-              {id && <SourceDocumentLink target="event" id={id} />}
-              {!locked && (
-                <div className="col-span-2 flex flex-wrap gap-2">
-                  <Button type="submit" className="h-11 rounded-full px-6" disabled={busy}>
-                    {busy && <Loader2 className="animate-spin" />}
-                    {id ? t("calendar.save") : t("calendar.create")}
-                  </Button>
-                  {existing && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="h-11 rounded-full px-5 text-destructive hover:text-destructive"
-                      onClick={() => setConfirm(true)}
-                    >
-                      <Trash2 />
-                      {recurring ? t("calendar.deleteSeries") : t("calendar.delete")}
-                    </Button>
-                  )}
                 </div>
               )}
-            </form>
-          </div>
+              {recurring && occ && !locked && (
+                <Button
+                  variant="outline"
+                  className="h-11 w-fit rounded-full px-5"
+                  disabled={skip.isPending}
+                  onClick={() =>
+                    existing &&
+                    skip.mutate(
+                      { id: existing.id, startsAt: occ.starts_at },
+                      {
+                        onSuccess: () => {
+                          toast.success(t("calendar.skipped"));
+                          onClose();
+                        },
+                        onError,
+                      },
+                    )
+                  }
+                >
+                  <SkipForward />
+                  {t("calendar.skip")}
+                </Button>
+              )}
+
+              <form
+                id={`${ids}-form`}
+                className="grid grid-cols-2 gap-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submit();
+                }}
+              >
+                <fieldset disabled={locked} className="contents">
+                  <div className="col-span-2">
+                    {input("title", t("calendar.title"), { autoFocus: !id })}
+                  </div>
+                  <div className="col-span-2 flex items-center gap-2">
+                    <Checkbox
+                      id={`${ids}-allday`}
+                      checked={f.allDay}
+                      onCheckedChange={(c) => setF({ ...f, allDay: c === true })}
+                    />
+                    <Label variant="choice" htmlFor={`${ids}-allday`}>
+                      {t("calendar.allDay")}
+                    </Label>
+                  </div>
+                  {f.allDay ? (
+                    <>
+                      {input("startDate", t("calendar.date"), { type: "date", onChange: setStart })}
+                      {input("endDate", t("calendar.endDate"), { type: "date", min: f.startDate })}
+                    </>
+                  ) : (
+                    <>
+                      <DateTime
+                        id={`${ids}-start`}
+                        label={t("calendar.starts")}
+                        date={f.startDate}
+                        time={f.startTime}
+                        onDate={(v) => setStart({ target: { value: v } })}
+                        onTime={(v) => setF({ ...f, startTime: v })}
+                      />
+                      <DateTime
+                        id={`${ids}-end`}
+                        label={t("calendar.ends")}
+                        date={f.endDate}
+                        min={f.startDate}
+                        time={f.endTime}
+                        onDate={(v) => setF({ ...f, endDate: v })}
+                        onTime={(v) => setF({ ...f, endTime: v })}
+                      />
+                    </>
+                  )}
+                  <div className="col-span-2 grid content-start gap-2">
+                    <Label htmlFor={`${ids}-repeat`}>{t("calendar.repeat")}</Label>
+                    <Select
+                      value={f.repeat}
+                      onValueChange={(v) => setF({ ...f, repeat: v as Form["repeat"] })}
+                    >
+                      <SelectTrigger id={`${ids}-repeat`} className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {REPEATS.map((r) => (
+                          <SelectItem key={r} value={r}>
+                            {t(`calendar.repeats.${r}`)}
+                          </SelectItem>
+                        ))}
+                        {f.repeat === "custom" && (
+                          <SelectItem value="custom">{t("calendar.repeats.custom")}</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                    {recurring && (
+                      <p className="text-xs text-muted-foreground">{t("calendar.seriesHint")}</p>
+                    )}
+                  </div>
+                  <div className="col-span-2">{input("location", t("calendar.location"))}</div>
+                  {(!locked || f.meetingUrl) && (
+                    <MeetingField
+                      className="col-span-2"
+                      value={f.meetingUrl}
+                      onChange={(meetingUrl) => setF((prev) => ({ ...prev, meetingUrl }))}
+                      title={f.title}
+                      startsAt={existing?.starts_at}
+                      endsAt={existing?.ends_at}
+                    />
+                  )}
+                  {!invited && (
+                    <CalendarPicker
+                      className="col-span-2"
+                      value={f.calendarId}
+                      onChange={(calendarId) => setF({ ...f, calendarId })}
+                    />
+                  )}
+                  {(!locked || f.guests.length > 0) && (
+                    <GuestsField
+                      className="col-span-2"
+                      value={f.guests}
+                      organizer={existing?.organizer_email ?? myEmail}
+                      readOnly={locked}
+                      onChange={(guests) => setF((prev) => ({ ...prev, guests }))}
+                    />
+                  )}
+                  {!invited && (
+                    <RemindersField
+                      className="col-span-2"
+                      value={
+                        f.reminders ??
+                        cals?.find((c) => c.id === f.calendarId)?.default_reminders ??
+                        []
+                      }
+                      onChange={(reminders) => setF({ ...f, reminders })}
+                    />
+                  )}
+                  <div className="col-span-2 grid gap-2">
+                    <Label htmlFor={`${ids}-notes`}>{t("calendar.notes")}</Label>
+                    <Textarea
+                      id={`${ids}-notes`}
+                      value={f.notes}
+                      onChange={(e) => setF({ ...f, notes: e.target.value })}
+                      className="min-h-16 rounded-xl"
+                    />
+                  </div>
+                </fieldset>
+                {id && <SourceDocumentLink target="event" id={id} />}
+              </form>
+            </DialogBody>
+            {!locked && (
+              <DialogActions>
+                {existing && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+                    onClick={() => setConfirm(true)}
+                  >
+                    <Trash2 />
+                    <span className="max-sm:sr-only">
+                      {recurring ? t("calendar.deleteSeries") : t("calendar.delete")}
+                    </span>
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  form={`${ids}-form`}
+                  className="h-11 rounded-full px-6"
+                  disabled={busy}
+                >
+                  {busy && <Loader2 className="animate-spin" />}
+                  {id ? t("calendar.save") : t("calendar.create")}
+                </Button>
+              </DialogActions>
+            )}
+          </>
         )}
 
         <DeleteEventDialog
@@ -928,8 +944,8 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
           onClose={() => setConfirm(false)}
           onDeleted={onClose}
         />
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 

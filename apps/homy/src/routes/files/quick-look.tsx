@@ -53,7 +53,7 @@ export function QuickLook({
   return (
     <Dialog open={!!file} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        className="sm:max-w-3xl"
+        size="3xl"
         onKeyDown={(e) => {
           if (e.key === "ArrowRight") {
             e.preventDefault();

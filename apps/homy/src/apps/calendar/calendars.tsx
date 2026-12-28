@@ -41,6 +41,7 @@ import { AddingTo, BySpace, SpacePicker, useBySpace, useSpaceName } from "@/comp
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -58,13 +59,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -394,7 +388,7 @@ function NewCalendarDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>
             {account
@@ -472,7 +466,13 @@ function NewCalendarDialog({
 
 // ---------------------------------------------------------------- settings
 
-export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onClose: () => void }) {
+export function CalendarSettingsDialog({
+  c,
+  onClose,
+}: {
+  c: Calendar | null;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const ids = useId();
   const manager = useCanManageFamilyCalendars();
@@ -495,14 +495,14 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
     });
 
   return (
-    <Sheet open={!!c} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="md" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <SheetTitle className="flex items-center gap-2 pr-8 text-xl font-medium">
+    <Dialog open={!!c} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 pr-8 text-xl leading-tight font-medium">
             {c && <ColorSquare color={c.color} className="size-3" />}
             {c?.name}
-          </SheetTitle>
-          <SheetDescription>
+          </DialogTitle>
+          <DialogDescription>
             {c?.is_default
               ? t("calendar.calendars.defaultHint")
               : c &&
@@ -512,10 +512,10 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
                 ]
                   .filter(Boolean)
                   .join(" · ")}
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
         {c && (
-          <div className="grid gap-6 px-6 pb-8">
+          <DialogBody>
             {!canEdit && (
               <p className="text-sm text-muted-foreground">
                 {t("calendar.calendars.familyOnlyAdmins")}
@@ -589,7 +589,7 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
                 {t("calendar.calendars.delete")}
               </Button>
             )}
-          </div>
+          </DialogBody>
         )}
         <DeleteCalendarDialog
           c={deleting ? c : null}
@@ -598,8 +598,8 @@ export function CalendarSettingsSheet({ c, onClose }: { c: Calendar | null; onCl
             onClose();
           }}
         />
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 

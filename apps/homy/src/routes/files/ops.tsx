@@ -351,7 +351,7 @@ function NameDialog({
   const name = value.trim();
   return (
     <Dialog open={!!ask} onOpenChange={(o) => !o && onClose(null)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent size="md">
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -399,7 +399,7 @@ function ConflictDialog({
   const names = ask?.names ?? [];
   return (
     <Dialog open={!!ask} onOpenChange={(o) => !o && onClose(null)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{t("files.conflictTitle", { count: names.length })}</DialogTitle>
           <DialogDescription>{t("files.conflictBody", { count: names.length })}</DialogDescription>

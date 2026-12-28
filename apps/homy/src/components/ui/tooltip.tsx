@@ -19,8 +19,22 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
 }
 
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+function TooltipTrigger({
+  onFocus,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onFocus={(e) => {
+        onFocus?.(e);
+        // The focus came back from a dialog that closed (ui/dialog.tsx): nobody asked for the
+        // tooltip, and it would take the next Escape.
+        if ("focusReturns" in e.currentTarget.dataset) e.preventDefault();
+      }}
+      {...props}
+    />
+  );
 }
 
 function TooltipContent({

@@ -284,7 +284,7 @@ export function NameDialog({ person, onClose }: { person: Person | null; onClose
   };
   return (
     <Dialog open={!!person} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>
             {person?.name ? t("photos.renamePerson") : t("photos.namePerson")}
@@ -345,7 +345,7 @@ export function MergeDialog({
   const others = people.filter((p) => p.id !== person?.id);
   return (
     <Dialog open={!!person} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{t("photos.mergeTitle")}</DialogTitle>
           <DialogDescription>{t("photos.mergeHint")}</DialogDescription>
@@ -863,7 +863,7 @@ export function AddPersonDialog({
   };
   return (
     <Dialog open={!!photoId} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("photos.whoIsIt")}</DialogTitle>
           <DialogDescription>{t("photos.addPersonHint")}</DialogDescription>

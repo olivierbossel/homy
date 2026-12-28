@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -254,26 +255,28 @@ function EditMailbox({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle className="truncate">
             {t("mailboxes.editTitle", { address: m.address })}
           </DialogTitle>
         </DialogHeader>
-        <form id={`edit-${m.id}`} className="grid gap-5" onSubmit={save}>
-          <MonitorsEditor kinds={kinds} value={monitors} onChange={setMonitors} />
-          <div className="grid gap-1.5">
-            <Label htmlFor={`folder-${m.id}`}>{t("mailboxes.folder")}</Label>
-            <FolderField
-              id={`folder-${m.id}`}
-              value={folder}
-              onChange={setFolder}
-              source={folders}
-              topName={m.address}
-              inputClassName="h-11 rounded-xl"
-            />
-          </div>
-        </form>
+        <DialogBody>
+          <form id={`edit-${m.id}`} className="grid gap-5" onSubmit={save}>
+            <MonitorsEditor kinds={kinds} value={monitors} onChange={setMonitors} />
+            <div className="grid gap-1.5">
+              <Label htmlFor={`folder-${m.id}`}>{t("mailboxes.folder")}</Label>
+              <FolderField
+                id={`folder-${m.id}`}
+                value={folder}
+                onChange={setFolder}
+                source={folders}
+                topName={m.address}
+                inputClassName="h-11 rounded-xl"
+              />
+            </div>
+          </form>
+        </DialogBody>
         <DialogFooter>
           <Button
             type="submit"

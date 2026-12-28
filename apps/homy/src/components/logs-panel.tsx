@@ -20,6 +20,14 @@ import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-me
 import { focusMain } from "@/components/shell/keyboard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -28,13 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -256,7 +257,7 @@ export function LogsPanel({ scope }: { scope: LogScope }) {
           {t("logs.older")}
         </Button>
       )}
-      <TraceSheet scope={scope} id={trace} onClose={() => setTrace(null)} onCopy={copy} />
+      <TraceDialog scope={scope} id={trace} onClose={() => setTrace(null)} onCopy={copy} />
     </div>
   );
 }
@@ -380,7 +381,7 @@ function Row({
   );
 }
 
-export function TraceSheet({
+export function TraceDialog({
   scope,
   id,
   onClose,
@@ -396,10 +397,9 @@ export function TraceSheet({
   const entries = trace.data ?? [];
   const opener = useRef<HTMLElement | null>(null);
   return (
-    <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent
+    <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
         size="xl"
-        className="overflow-y-auto"
         onOpenAutoFocus={() => {
           const el = document.activeElement as HTMLElement | null;
           // Opened from an entry's "…" menu, which closes: focus goes back to its button.
@@ -413,11 +413,11 @@ export function TraceSheet({
           else focusMain();
         }}
       >
-        <SheetHeader>
-          <SheetTitle>{t("logs.trace")}</SheetTitle>
-          <SheetDescription>{t("logs.traceHint")}</SheetDescription>
-        </SheetHeader>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6">
+        <DialogHeader>
+          <DialogTitle>{t("logs.trace")}</DialogTitle>
+          <DialogDescription>{t("logs.traceHint")}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="gap-4">
           <code className="font-mono text-xs break-all text-muted-foreground">{id}</code>
           <Button
             variant="outline"
@@ -451,8 +451,8 @@ export function TraceSheet({
               </li>
             ))}
           </ol>
-        </div>
-      </SheetContent>
-    </Sheet>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }

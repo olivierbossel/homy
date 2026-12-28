@@ -56,6 +56,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogActions,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -73,13 +75,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
@@ -199,7 +194,7 @@ export function AccountsPage() {
       )}
 
       {share.dialog}
-      <AccountSheet
+      <AccountDialog
         account={editing === "new" ? null : editing}
         open={editing !== null}
         currency={main}
@@ -464,7 +459,7 @@ function Transactions({
         </div>
       )}
 
-      <TransactionSheet
+      <TransactionDialog
         tx={open === "new" ? null : open}
         isNew={open === "new"}
         accounts={accounts}
@@ -604,7 +599,7 @@ function TransactionRow({
   );
 }
 
-function TransactionSheet({
+function TransactionDialog({
   tx,
   isNew,
   accounts,
@@ -694,14 +689,14 @@ function TransactionSheet({
   };
 
   return (
-    <Sheet open={!!tx || isNew} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="lg" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <SheetTitle className="pr-10 text-xl font-medium">
+    <Dialog open={!!tx || isNew} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle className="pr-8 text-xl leading-tight font-medium">
             {tx ? tx.payee || tx.description : t("accounts.addTransaction")}
-          </SheetTitle>
+          </DialogTitle>
           {tx && (
-            <SheetDescription className="text-foreground">
+            <DialogDescription className="text-foreground">
               <span className="numeral text-3xl tabular-nums">
                 {signedMoney(tx.amount_minor, tx.currency, i18n.language)}
               </span>
@@ -709,141 +704,148 @@ function TransactionSheet({
                 {formatDate(tx.booked_on, i18n.language)} ·{" "}
                 {accounts.find((a) => a.id === tx.account_id)?.name}
               </span>
-            </SheetDescription>
+            </DialogDescription>
           )}
-        </SheetHeader>
-        <form
-          className="grid gap-4 px-6 pt-2 pb-8"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          {tx?.description && (
-            <div className="rounded-2xl bg-secondary/70 p-3">
-              <p className="text-xs text-muted-foreground">{t("accounts.description")}</p>
-              <p className="mt-0.5 font-mono text-xs break-words">{tx.description}</p>
-            </div>
-          )}
-          {tx?.transfer_id && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <ArrowLeftRight className="size-4" /> {t("accounts.transfer")}
-            </p>
-          )}
-          {isNew && (
-            <div className="grid gap-2">
-              <Label htmlFor={`${ids}-acc`}>{t("money.section.accounts")}</Label>
-              <Select value={f.account} onValueChange={(v) => setF({ ...f, account: v })}>
-                <SelectTrigger id={`${ids}-acc`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-          <div className="grid gap-2">
-            <Label htmlFor={`${ids}-payee`}>{t("accounts.payee")}</Label>
-            <Input
-              id={`${ids}-payee`}
-              value={f.payee}
-              onChange={(e) => setF({ ...f, payee: e.target.value })}
-              className="h-11 rounded-xl"
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor={`${ids}-cat`}>{t("accounts.category")}</Label>
-            <CategorySelect
-              id={`${ids}-cat`}
-              value={f.category}
-              categories={categories}
-              className="w-full"
-              onChange={(category) => setF({ ...f, category })}
-            />
-            {tx?.categorized_by && !changedCategory && (
-              <p className="text-xs text-muted-foreground">
-                {t(`accounts.by.${tx.categorized_by}`)}
+        </DialogHeader>
+        <DialogBody>
+          <form
+            id={`${ids}-form`}
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            {tx?.description && (
+              <div className="rounded-2xl bg-secondary/70 p-3">
+                <p className="text-xs text-muted-foreground">{t("accounts.description")}</p>
+                <p className="mt-0.5 font-mono text-xs break-words">{tx.description}</p>
+              </div>
+            )}
+            {tx?.transfer_id && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <ArrowLeftRight className="size-4" /> {t("accounts.transfer")}
               </p>
             )}
-            {changedCategory && f.category && (f.payee || tx?.payee) && (
-              <Label variant="choice" className="mt-1 flex items-center gap-2 text-sm font-normal">
-                <Checkbox
-                  checked={f.remember}
-                  onCheckedChange={(v) => setF({ ...f, remember: v === true })}
-                />
-                {t("accounts.remember", { payee: f.payee || tx?.payee })}
-              </Label>
+            {isNew && (
+              <div className="grid gap-2">
+                <Label htmlFor={`${ids}-acc`}>{t("money.section.accounts")}</Label>
+                <Select value={f.account} onValueChange={(v) => setF({ ...f, account: v })}>
+                  <SelectTrigger id={`${ids}-acc`} className="w-full min-w-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accounts.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             )}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-2">
-              <Label htmlFor={`${ids}-date`}>{t("accounts.date")}</Label>
+              <Label htmlFor={`${ids}-payee`}>{t("accounts.payee")}</Label>
               <Input
-                id={`${ids}-date`}
-                type="date"
-                value={f.date}
-                onChange={(e) => setF({ ...f, date: e.target.value })}
+                id={`${ids}-payee`}
+                value={f.payee}
+                onChange={(e) => setF({ ...f, payee: e.target.value })}
                 className="h-11 rounded-xl"
               />
             </div>
-            <div className="grid content-start gap-2">
-              <Label htmlFor={`${ids}-amount`}>{t("accounts.amount")}</Label>
-              <Input
-                id={`${ids}-amount`}
-                inputMode="decimal"
-                value={f.amount}
-                placeholder="-0.00"
-                onChange={(e) => setF({ ...f, amount: e.target.value })}
-                className="h-11 rounded-xl"
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-cat`}>{t("accounts.category")}</Label>
+              <CategorySelect
+                id={`${ids}-cat`}
+                value={f.category}
+                categories={categories}
+                className="w-full"
+                onChange={(category) => setF({ ...f, category })}
+              />
+              {tx?.categorized_by && !changedCategory && (
+                <p className="text-xs text-muted-foreground">
+                  {t(`accounts.by.${tx.categorized_by}`)}
+                </p>
+              )}
+              {changedCategory && f.category && (f.payee || tx?.payee) && (
+                <Label
+                  variant="choice"
+                  className="mt-1 flex items-center gap-2 text-sm font-normal"
+                >
+                  <Checkbox
+                    checked={f.remember}
+                    onCheckedChange={(v) => setF({ ...f, remember: v === true })}
+                  />
+                  {t("accounts.remember", { payee: f.payee || tx?.payee })}
+                </Label>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-2">
+                <Label htmlFor={`${ids}-date`}>{t("accounts.date")}</Label>
+                <Input
+                  id={`${ids}-date`}
+                  type="date"
+                  value={f.date}
+                  onChange={(e) => setF({ ...f, date: e.target.value })}
+                  className="h-11 rounded-xl"
+                />
+              </div>
+              <div className="grid content-start gap-2">
+                <Label htmlFor={`${ids}-amount`}>{t("accounts.amount")}</Label>
+                <Input
+                  id={`${ids}-amount`}
+                  inputMode="decimal"
+                  value={f.amount}
+                  placeholder="-0.00"
+                  onChange={(e) => setF({ ...f, amount: e.target.value })}
+                  className="h-11 rounded-xl"
+                />
+              </div>
+            </div>
+            <p className="-mt-2 text-xs text-muted-foreground">{t("accounts.amountHint")}</p>
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-notes`}>{t("accounts.notes")}</Label>
+              <Textarea
+                id={`${ids}-notes`}
+                value={f.notes}
+                onChange={(e) => setF({ ...f, notes: e.target.value })}
+                className="min-h-16 rounded-xl"
               />
             </div>
-          </div>
-          <p className="-mt-2 text-xs text-muted-foreground">{t("accounts.amountHint")}</p>
-          <div className="grid gap-2">
-            <Label htmlFor={`${ids}-notes`}>{t("accounts.notes")}</Label>
-            <Textarea
-              id={`${ids}-notes`}
-              value={f.notes}
-              onChange={(e) => setF({ ...f, notes: e.target.value })}
-              className="min-h-16 rounded-xl"
-            />
-          </div>
-          {tx && <SourceDocumentLink target="expense" id={tx.id} />}
-          <div className="flex flex-wrap gap-2">
+            {tx && <SourceDocumentLink target="expense" id={tx.id} />}
+          </form>
+        </DialogBody>
+        <DialogActions>
+          {tx && (
             <Button
-              type="submit"
-              className="h-11 rounded-full px-6"
-              disabled={create.isPending || update.isPending}
+              type="button"
+              variant="ghost"
+              className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+              onClick={() => del.mutate(tx.id, { onSuccess: onClose, onError })}
             >
-              {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
-              {t("accounts.save")}
+              <Trash2 />
+              <span className="max-sm:sr-only">{t("invoices.delete")}</span>
             </Button>
-            {tx && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="ml-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
-                onClick={() => del.mutate(tx.id, { onSuccess: onClose, onError })}
-              >
-                <Trash2 />
-                {t("invoices.delete")}
-              </Button>
-            )}
-          </div>
-        </form>
-      </SheetContent>
-    </Sheet>
+          )}
+          <Button
+            type="submit"
+            form={`${ids}-form`}
+            className="h-11 rounded-full px-6"
+            disabled={create.isPending || update.isPending}
+          >
+            {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
+            {t("accounts.save")}
+          </Button>
+        </DialogActions>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 // ------------------------------------------------------------------ accounts
 
-function AccountSheet({
+function AccountDialog({
   account,
   open,
   currency,
@@ -920,101 +922,108 @@ function AccountSheet({
   );
 
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent size="lg" className="gap-0 overflow-y-auto">
-        <SheetHeader className="pb-4">
-          <SheetTitle className="pr-10 text-xl font-medium">
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle className="pr-8 text-xl leading-tight font-medium">
             {account ? account.name : t("accounts.new")}
-          </SheetTitle>
-          <SheetDescription className="sr-only">{t("accounts.new")}</SheetDescription>
-        </SheetHeader>
-        <form
-          className="grid grid-cols-2 gap-4 px-6 pt-2 pb-8"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <div className="col-span-2">
-            {field("name", t("accounts.name"), { autoFocus: !account })}
-          </div>
-          <div className="grid content-start gap-2">
-            <Label htmlFor={`${ids}-kind`}>{t("accounts.kind")}</Label>
-            <Select value={f.kind} onValueChange={(v) => setF({ ...f, kind: v as AccountKind })}>
-              <SelectTrigger id={`${ids}-kind`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {accountKinds.map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {t(`accounts.kinds.${k}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {field("institution", t("accounts.institution"))}
-          <div className="col-span-2">
-            {field("iban", t("accounts.iban"), { className: "h-11 rounded-xl font-mono text-sm" })}
-          </div>
-          {!account &&
-            field("balance", t("accounts.currentBalance"), {
-              inputMode: "decimal",
-              placeholder: "0.00",
+          </DialogTitle>
+          <DialogDescription className="sr-only">{t("accounts.new")}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <form
+            id={`${ids}-form`}
+            className="grid grid-cols-2 gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <div className="col-span-2">
+              {field("name", t("accounts.name"), { autoFocus: !account })}
+            </div>
+            <div className="grid content-start gap-2">
+              <Label htmlFor={`${ids}-kind`}>{t("accounts.kind")}</Label>
+              <Select value={f.kind} onValueChange={(v) => setF({ ...f, kind: v as AccountKind })}>
+                <SelectTrigger id={`${ids}-kind`} className="w-full min-w-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {accountKinds.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {t(`accounts.kinds.${k}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {field("institution", t("accounts.institution"))}
+            <div className="col-span-2">
+              {field("iban", t("accounts.iban"), {
+                className: "h-11 rounded-xl font-mono text-sm",
+              })}
+            </div>
+            {!account &&
+              field("balance", t("accounts.currentBalance"), {
+                inputMode: "decimal",
+                placeholder: "0.00",
+              })}
+            {field("currency", t("accounts.currency"), {
+              maxLength: 3,
+              disabled: !!account,
+              className: "h-11 rounded-xl uppercase",
             })}
-          {field("currency", t("accounts.currency"), {
-            maxLength: 3,
-            disabled: !!account,
-            className: "h-11 rounded-xl uppercase",
-          })}
-          {!account && (
-            <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
-              {t("accounts.balanceHint")}
-            </p>
-          )}
-          <SpacePicker
-            className="col-span-2"
-            value={f.space}
-            onChange={(space) => setF({ ...f, space })}
-          />
-          <div className="col-span-2 flex flex-wrap gap-2">
+            {!account && (
+              <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
+                {t("accounts.balanceHint")}
+              </p>
+            )}
+            <SpacePicker
+              className="col-span-2"
+              value={f.space}
+              onChange={(space) => setF({ ...f, space })}
+            />
+          </form>
+          {account && <Balances account={account} />}
+        </DialogBody>
+        <DialogActions>
+          {account && (
             <Button
-              type="submit"
-              className="h-11 rounded-full px-6"
-              disabled={create.isPending || update.isPending}
+              type="button"
+              variant="ghost"
+              className="mr-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
+              onClick={() => setConfirm(true)}
             >
-              {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
-              {account ? t("accounts.save") : t("accounts.create")}
+              <Trash2 />
+              <span className="max-sm:sr-only">{t("accounts.delete")}</span>
             </Button>
-            {account && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 rounded-full px-5"
-                onClick={() =>
-                  update.mutate(
-                    { id: account.id, archived: !account.archived },
-                    { onSuccess: onClose, onError },
-                  )
-                }
-              >
-                {account.archived ? t("accounts.unarchive") : t("accounts.archive")}
-              </Button>
-            )}
-            {account && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="ml-auto h-11 rounded-full px-4 text-destructive hover:text-destructive"
-                onClick={() => setConfirm(true)}
-              >
-                <Trash2 />
-                <span className="max-sm:sr-only">{t("accounts.delete")}</span>
-              </Button>
-            )}
-          </div>
-        </form>
-        {account && <Balances account={account} />}
+          )}
+
+          {account && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 rounded-full px-5"
+              onClick={() =>
+                update.mutate(
+                  { id: account.id, archived: !account.archived },
+                  { onSuccess: onClose, onError },
+                )
+              }
+            >
+              {account.archived ? t("accounts.unarchive") : t("accounts.archive")}
+            </Button>
+          )}
+          <Button
+            type="submit"
+            form={`${ids}-form`}
+            className="h-11 rounded-full px-6"
+            disabled={create.isPending || update.isPending}
+          >
+            {(create.isPending || update.isPending) && <Loader2 className="animate-spin" />}
+            {account ? t("accounts.save") : t("accounts.create")}
+          </Button>
+        </DialogActions>
         <Dialog open={confirm} onOpenChange={setConfirm}>
           <DialogContent>
             <DialogHeader>
@@ -1050,8 +1059,8 @@ function AccountSheet({
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1085,13 +1094,13 @@ function Balances({ account }: { account: Account }) {
     );
   };
   return (
-    <section className="grid gap-3 border-t border-border/60 px-6 pt-6 pb-8">
+    <section className="grid gap-3 border-t border-border/60 pt-6">
       <div>
         <h3 className="font-medium">{t("accounts.balances")}</h3>
         <p className="text-sm text-muted-foreground">{t("accounts.balancesHint")}</p>
       </div>
       <form
-        className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2"
+        className="grid grid-cols-2 items-end gap-2 max-sm:[&>button]:col-span-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -1217,7 +1226,7 @@ function ImportDialog({
         <div className="grid gap-2">
           <Label htmlFor={`${ids}-acc`}>{t("money.section.accounts")}</Label>
           <Select value={account} onValueChange={setAccount}>
-            <SelectTrigger id={`${ids}-acc`} className="w-full">
+            <SelectTrigger id={`${ids}-acc`} className="w-full min-w-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

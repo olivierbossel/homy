@@ -88,7 +88,8 @@ export function Palette() {
       <Dialog open={open} onOpenChange={(o) => setOpen(o)}>
         <DialogContent
           showCloseButton={false}
-          className="top-[max(1rem,env(safe-area-inset-top))] translate-y-0 gap-0 overflow-hidden rounded-xl! p-0 sm:top-[18vh] sm:max-w-xl"
+          size="xl"
+          className="max-sm:top-[max(1rem,env(safe-area-inset-top))] max-sm:bottom-auto sm:top-[18vh] sm:translate-y-0 gap-0 overflow-hidden rounded-xl! p-0"
           onEscapeKeyDown={(e) => {
             if (!back.current) return;
             e.preventDefault();

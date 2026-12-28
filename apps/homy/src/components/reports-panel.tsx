@@ -18,6 +18,7 @@ import { Words } from "@/components/logs-panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -156,7 +157,7 @@ function ReportDialog({
   };
   return (
     <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
+      <DialogContent size="2xl">
         <DialogHeader>
           <DialogTitle>{t("logs.reports.title")}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
@@ -174,65 +175,67 @@ function ReportDialog({
                 .join(" · ")}
           </DialogDescription>
         </DialogHeader>
-        {detail.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {errorMessage(detail.error, t)}
-          </p>
-        )}
-        {!d && !detail.error && <Skeleton className="h-24" />}
-        {d && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-            <p className="rounded-xl bg-secondary p-3 wrap-anywhere whitespace-pre-wrap">
-              {d.report.text}
+        <DialogBody>
+          {detail.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {errorMessage(detail.error, t)}
             </p>
-            <div className="flex flex-wrap gap-2">
-              {actionsOf(d.report).map(
-                (a) =>
-                  a && (
-                    <Button
-                      key={a.label}
-                      variant="outline"
-                      className="rounded-full"
-                      disabled={a.disabled}
-                      onClick={a.onSelect}
-                    >
-                      {a.icon && <a.icon />} {a.label}
-                    </Button>
-                  ),
-              )}
-              <Button variant="outline" className="rounded-full" onClick={copy}>
-                <Bot /> {t("logs.copyForAgent")}
-              </Button>
-            </div>
-            {d.issues.length > 0 && (
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-                <h3 className="font-medium">{t("logs.reports.issues")}</h3>
-                <ul className="grid gap-2" aria-label={t("logs.reports.issues")}>
-                  {d.issues.map((i) => (
-                    <li key={i.id} className="wrap-anywhere" lang="en">
-                      <code className="font-mono text-xs text-muted-foreground">{i.event}</code>{" "}
-                      {i.message ?? i.place ?? i.code}
-                    </li>
-                  ))}
-                </ul>
+          )}
+          {!d && !detail.error && <Skeleton className="h-24" />}
+          {d && (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+              <p className="rounded-xl bg-secondary p-3 wrap-anywhere whitespace-pre-wrap">
+                {d.report.text}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {actionsOf(d.report).map(
+                  (a) =>
+                    a && (
+                      <Button
+                        key={a.label}
+                        variant="outline"
+                        className="rounded-full"
+                        disabled={a.disabled}
+                        onClick={a.onSelect}
+                      >
+                        {a.icon && <a.icon />} {a.label}
+                      </Button>
+                    ),
+                )}
+                <Button variant="outline" className="rounded-full" onClick={copy}>
+                  <Bot /> {t("logs.copyForAgent")}
+                </Button>
               </div>
-            )}
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-              <h3 className="font-medium">{t("logs.reports.before")}</h3>
-              {d.entries.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("logs.reports.beforeEmpty")}</p>
-              ) : (
-                <ol className="grid gap-3" aria-label={t("logs.reports.before")}>
-                  {(d.entries as LogEntry[]).map((e) => (
-                    <li key={e.id}>
-                      <Words entry={e} scope={scope} />
-                    </li>
-                  ))}
-                </ol>
+              {d.issues.length > 0 && (
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+                  <h3 className="font-medium">{t("logs.reports.issues")}</h3>
+                  <ul className="grid gap-2" aria-label={t("logs.reports.issues")}>
+                    {d.issues.map((i) => (
+                      <li key={i.id} className="wrap-anywhere" lang="en">
+                        <code className="font-mono text-xs text-muted-foreground">{i.event}</code>{" "}
+                        {i.message ?? i.place ?? i.code}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+                <h3 className="font-medium">{t("logs.reports.before")}</h3>
+                {d.entries.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("logs.reports.beforeEmpty")}</p>
+                ) : (
+                  <ol className="grid gap-3" aria-label={t("logs.reports.before")}>
+                    {(d.entries as LogEntry[]).map((e) => (
+                      <li key={e.id}>
+                        <Words entry={e} scope={scope} />
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

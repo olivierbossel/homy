@@ -359,6 +359,43 @@ test("on a phone the week is a list of days @mobile", async ({ browser }) => {
 
 // ---------------------------------------------------------------- context menus
 
+test("in the month, a double-click adds an event on the day, or opens the event", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  const month = new Date().toLocaleDateString("sv").slice(0, 7);
+  const made = await api("POST", "/api/events", owner.token, {
+    title: "Dentist",
+    starts_at: `${month}-14T12:00:00Z`,
+    ends_at: `${month}-14T13:00:00Z`,
+    tz: "UTC",
+  });
+  expect(made.status).toBe(201);
+  const page = await signedIn(browser, owner);
+  await page.goto("/calendar");
+  const day = (d: string) =>
+    page.getByRole("button", {
+      name: new Date(`${d}T12:00:00`).toLocaleDateString("en", { dateStyle: "full" }),
+      exact: true,
+    });
+  const modal = page.getByRole("dialog");
+
+  await day(`${month}-15`).dblclick();
+  await expect(modal.getByRole("heading", { name: "New event" })).toBeVisible();
+  await expect(modal.getByLabel("Starts").first()).toHaveValue(`${month}-15`);
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+
+  await day(`${month}-14`).getByText("Dentist").dblclick();
+  await expect(modal.getByRole("heading", { name: "Dentist" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // One click only selects the day.
+  await day(`${month}-16`).click();
+  await expect(day(`${month}-16`)).toHaveAttribute("aria-pressed", "true");
+  await expect(modal).toHaveCount(0);
+});
+
 test("the month has context menus on its events and days", async ({ browser }) => {
   const { owner } = await household();
   const day = midMonth();
