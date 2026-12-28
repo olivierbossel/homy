@@ -39,6 +39,7 @@ function pdfPages(pdf: Buffer) {
 }
 
 test("scan two pages, fix one, and save them as one PDF", async ({ browser }) => {
+  test.slow(); // three waits for the server's work on images, each long on a busy computer
   const { owner } = await household();
   const page = await signedIn(browser, owner);
   const dialog = await openScanner(page);

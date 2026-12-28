@@ -53,10 +53,15 @@ function Protected() {
 function Shell() {
   const me = useMe();
   const household = useCurrentHousehold();
+  const chosen = useSession((s) => !!s.householdId);
   // A household I'm no longer in is forgotten, and the server opens another one.
   const { stale } = useHouseholdSync();
   const path = useRouterState({ select: (s) => s.location.pathname });
   if (stale) return null;
+  // The first open on a device: `/me` says which household opens. A page shown before that would load
+  // everything without one, then again, closing whatever the member opened meanwhile.
+  if (!chosen && (me.isPending || (me.data?.current_household_id && !me.isPlaceholderData)))
+    return null;
   // A member who can't open the household any more (a guest past their last day).
   if (me.error instanceof ApiError && me.error.status === 403) {
     return <AccessEnded message={me.error.message} />;

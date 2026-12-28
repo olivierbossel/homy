@@ -170,3 +170,33 @@ test("switching households on a phone", async ({ browser }) => {
   await expect(switcher(page, "Keller")).toBeVisible();
   await expect(page.getByRole("link", { name: "Money" })).toBeVisible();
 });
+
+test("the first open waits for the household, then loads the page once", async ({ browser }) => {
+  const { owner } = await household();
+  await upload("/api/inbox", owner.token, {
+    name: "flyer.txt",
+    type: "text/plain",
+    bytes: "A flyer",
+  });
+  // Signed in, no household chosen on this device yet: the server says which one opens.
+  const page = await signedIn(browser, owner);
+  const without: string[] = [];
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (/^\/api\/(inbox|spaces|households\/current)/.test(path) && r.method() === "GET")
+      if (!r.headers()["x-household-id"]) without.push(path);
+  });
+  await page.route("**/api/me", async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.goto("/inbox");
+  const flyer = page.getByRole("listitem").filter({ hasText: "flyer.txt" });
+  await flyer.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  // Nothing loads again behind the menu, which would close it.
+  await page.waitForTimeout(2000);
+  await expect(menu).toBeVisible();
+  expect(without).toEqual([]);
+});
