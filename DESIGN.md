@@ -333,9 +333,9 @@ My settings opened from an app are a right drawer with a clear overlay (no dim, 
 ## Shapes
 
 - **Panels:** 16px corners.
+- **Rows inside a panel** (the fill on hover or selection): 8px corners, `rounded-row`: the panel's corners less the space around the row, never rounder than the panel that holds them.
 - **Pills:** fully round for every selection and action inside a page, and for the dock and Ask bar: primary buttons, tabs and the tab list, icon buttons, badges.
 - **Module tiles:** 10px corners (soft squares, not circles), 36px in a panel header, 48px for a lead panel or the More sheet, 56px in an empty state.
-- **Rows inside a panel** (the fill on hover or selection): 8px corners, `rounded-row`: the panel's corners less the space around the row, never rounder than the panel that holds them.
 - **Sidebar rows:** 10px corners (pages, household, spaces, settings, account), all from `navRow`.
 - **Drawer:** 22px (`rounded-3xl`), all four corners.
 - **Inputs:** shadcn's `rounded-lg` corner (0.625rem); text fields are not pills.

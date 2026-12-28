@@ -348,7 +348,7 @@
     background: var(--panel);
     border: 1px solid var(--panel-edge);
     box-shadow: var(--panel-shadow);
-    border-radius: 1rem;
+    border-radius: var(--panel-radius);
     isolation: isolate;
   }
   /* Frosted bar that floats over the content (Ask bar, dock). */
@@ -356,7 +356,7 @@
     background: var(--floating);
     border: 1px solid var(--floating-edge);
     box-shadow: var(--floating-shadow);
-    border-radius: var(--panel-radius);
+    border-radius: 1rem;
     backdrop-filter: blur(24px) saturate(1.4);
     -webkit-backdrop-filter: blur(24px) saturate(1.4);
   }
