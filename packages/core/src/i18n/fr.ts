@@ -3663,6 +3663,8 @@ export const fr: Messages = {
     timeline: "Toutes les photos",
     albums: "Albums",
     newAlbum: "Nouvel album",
+    searchAlbums: "Rechercher un album",
+    noAlbumFound: "Aucun album de ce nom.",
     albumName: "Nom de l'album",
     renameAlbum: "Renommer l'album",
     deleteAlbum: "Supprimer l'album",
@@ -3878,7 +3880,7 @@ export const fr: Messages = {
     details: "Afficher les détails",
     detailsButton: "Détails",
     detailsHint:
-      "Personnes, lieu et description sous une photo dans la visionneuse. Désactivé, ils sont derrière un bouton.",
+      "Ouvrir les photos avec un volet à droite : date, personnes, lieu et description. Désactivé, un bouton l'ouvre. Sur un téléphone, il attend toujours le bouton.",
     media: "Photos et vidéos",
     live: "Animer les Live Photos",
     liveHint: "Quand le mouvement d’une Live Photo se joue.",

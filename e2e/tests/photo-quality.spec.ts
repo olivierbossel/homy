@@ -1,4 +1,13 @@
-import { aiUse, api, household, type Member, pngOf, signedIn, upload } from "./helpers";
+import {
+  aiUse,
+  api,
+  household,
+  type Member,
+  pngOf,
+  showDetails,
+  signedIn,
+  upload,
+} from "./helpers";
 import { analysed, openPhotos } from "./photo-helpers";
 import { expect, test } from "./test";
 
@@ -77,6 +86,7 @@ test("without a face model, members say who is in a photo", async ({ browser }) 
   await openPhotos(page);
   // A new name, with the keyboard.
   await page.getByRole("list").getByRole("button").first().click();
+  await showDetails(page);
   const addPerson = page.getByRole("button", { name: "Add a person" });
   await addPerson.focus();
   await page.keyboard.press("Enter");
@@ -126,6 +136,7 @@ test("only admins name people when the household says so", async ({ browser }) =
     await openPhotos(page);
     await page.getByRole("list").getByRole("button").first().click();
     await expect(page.getByRole("dialog").getByRole("button", { name: "Download" })).toBeVisible();
+    await showDetails(page);
     await expect(page.getByRole("button", { name: "Add a person" })).toHaveCount(count);
   }
 });

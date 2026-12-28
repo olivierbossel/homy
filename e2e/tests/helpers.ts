@@ -484,3 +484,21 @@ export async function pageOption(page: Page, name: string) {
   await page.getByRole("button", { name: "Options", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
+
+/** Open the drawer of the open photo that says when, where and who. */
+export const showDetails = (page: Page) =>
+  page.getByRole("dialog").getByRole("button", { name: "Details" }).click();
+
+/** The button of Photos that shows the open album and opens the list of albums. */
+export const albumPicker = (page: Page) =>
+  page
+    .locator("main")
+    .getByRole("button", { name: /^Album: / })
+    .last();
+
+/** Open an album in Photos, or "All photos". */
+export async function pickAlbum(page: Page, name: string) {
+  await albumPicker(page).click();
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+  await expect(page.getByRole("listbox", { name: "Albums" })).toHaveCount(0);
+}

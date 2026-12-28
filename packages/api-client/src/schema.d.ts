@@ -10378,8 +10378,8 @@ export interface components {
             /** @default null */
             default_space: null | components["schemas"]["PhotoSpace"];
             /**
-             * @description Show the details under a photo in the viewer (else behind a button).
-             * @default true
+             * @description Open the viewer with the details drawer beside the photo (else a button opens it).
+             * @default false
              */
             details: boolean;
             /** @default original */

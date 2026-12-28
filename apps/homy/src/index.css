@@ -328,7 +328,8 @@
 
 /* What appears, leaves or changes place moves there (DESIGN.md → Motion): quick to come, quicker to
    leave. `moves` is for what comes and goes (`data-leaving` with `useLeaving`), `moves-with-bar`
-   for what makes room for the page bar, in step with it. */
+   for what makes room for the page bar, in step with it, `makes-room` for a drawer beside what it
+   makes smaller. */
 :root {
   --move-in: 300ms cubic-bezier(0.16, 1, 0.3, 1);
   --move-out: 200ms ease-in;
@@ -351,6 +352,12 @@
   }
   :root[data-page-bar] .moves-with-bar {
     --move: var(--move-in);
+  }
+  .makes-room {
+    transition: width var(--move-in);
+  }
+  .makes-room[data-leaving] {
+    transition: width var(--move-out);
   }
 }
 

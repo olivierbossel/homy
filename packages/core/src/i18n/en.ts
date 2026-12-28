@@ -3577,6 +3577,8 @@ export const en = {
     timeline: "All photos",
     albums: "Albums",
     newAlbum: "New album",
+    searchAlbums: "Search albums",
+    noAlbumFound: "No album with this name.",
     albumName: "Album name",
     renameAlbum: "Rename album",
     deleteAlbum: "Delete album",
@@ -3787,7 +3789,7 @@ export const en = {
     details: "Show photo details",
     detailsButton: "Details",
     detailsHint:
-      "People, place and description under a photo in the viewer. Off, they're behind a button.",
+      "Open photos with a drawer on the right: date, people, place and description. Off, a button opens it. On a phone, it always waits for the button.",
     media: "Photos and videos",
     live: "Live Photos move",
     liveHint: "When the motion of a Live Photo plays.",

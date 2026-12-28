@@ -1,4 +1,4 @@
-import { addFiles, api, household, type Member, png, signedIn } from "./helpers";
+import { addFiles, api, household, type Member, pickAlbum, png, signedIn } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 const image = (name: string, rgb: [number, number, number] = [220, 140, 60]) => ({
@@ -127,7 +127,7 @@ test("in a Family album or folder, the window starts in Family and says where", 
   };
 
   await page.goto("/photos");
-  await page.getByRole("button", { name: /^Zermatt/ }).click();
+  await pickAlbum(page, "Zermatt");
   await page.getByRole("button", { name: "Add photos" }).first().click();
   await starts(windowOf(page), "Zermatt");
   await addFiles(page, image("peak.png"));
@@ -137,7 +137,7 @@ test("in a Family album or folder, the window starts in Family and says where", 
   await page.goto("/documents");
   await page
     .getByRole("navigation", { name: "Folders" })
-    .getByRole("button", { name: "House", exact: true })
+    .getByRole("button", { name: /^House/ })
     .click();
   await page.getByRole("button", { name: "Upload" }).first().click();
   await starts(windowOf(page, "Upload"), "House");
@@ -169,7 +169,7 @@ test("@mobile photos fit a phone: no sideways scroll, the window too", async ({ 
     await api("POST", "/api/albums", owner.token, { name });
   const page = await signedIn(browser, owner, { viewport: { width: 412, height: 900 } });
   await page.goto("/photos");
-  await expect(page.getByRole("button", { name: /^Zermatt/ })).toBeAttached();
+  await expect(page.getByRole("button", { name: "Album: All photos" })).toBeVisible();
   const fits = () =>
     page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

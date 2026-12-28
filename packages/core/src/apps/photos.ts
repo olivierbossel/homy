@@ -6,6 +6,7 @@ import { useIsGuest } from "../hooks/members";
 import { useApi, useSession } from "../provider";
 import { baseUrl } from "../session";
 import type { Space, SpaceFilter } from "../spaces";
+import { searchWords } from "../tokens";
 import { useAppEnabled } from "./index";
 
 export type Photo = Schemas["Photo"];
@@ -379,6 +380,25 @@ export function albumOptions(albums: Album[]): { album: Album; path: string; dep
   return out;
 }
 
+/**
+ * The albums with every word of `query` at the start of a word of their path, whatever its case and
+ * accents: first those whose own name starts with it, then those it is in the name of, then the
+ * albums inside them.
+ */
+export function findAlbums(albums: Album[], query: string): ReturnType<typeof albumOptions> {
+  const options = albumOptions(albums);
+  const q = searchWords(query).trimEnd();
+  if (!q) return options;
+  const asked = q.trim().split(" ");
+  const has = (text: string) => asked.every((w) => searchWords(text).includes(` ${w}`));
+  const rank = (name: string) => (searchWords(name).startsWith(q) ? 0 : has(name) ? 1 : 2);
+  return options
+    .filter((o) => has(o.path))
+    .map((o) => ({ o, rank: rank(o.album.name) }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ o }) => o);
+}
+
 /** Ready-made filing patterns. */
 export const ALBUM_PATTERNS = ["%year", "%year/%month", "%year/%month_name", "%year/%month/%day"];
 
@@ -413,15 +433,15 @@ export function photoSection(p: Photo, grouping: "day" | "month" | "year"): stri
   return `${y}-${m}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** A section's title, such as "12 May 2026", "May 2026" or "2026". */
-export function sectionLabel(key: string, locale: string): string {
+/** A section's title, such as "12 May 2026", "May 2026" or "2026"; `short` is for a phone's bar. */
+export function sectionLabel(key: string, locale: string, short = false): string {
   const [y, m, d] = key.split("-").map(Number);
   if (m === undefined) return String(y);
   const date = new Date(y ?? 2000, m - 1, d ?? 1);
   return date.toLocaleDateString(locale, {
     year: "numeric",
-    month: "long",
-    ...(d !== undefined ? { day: "numeric", weekday: "long" } : {}),
+    month: short ? "short" : "long",
+    ...(d !== undefined ? { day: "numeric", weekday: short ? undefined : "long" } : {}),
   });
 }
 

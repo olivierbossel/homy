@@ -4,6 +4,7 @@ import {
   household,
   type Member,
   png,
+  showDetails,
   signedIn,
   spaceSelector,
   switchSpace,
@@ -153,6 +154,7 @@ test("a photo wears the icon of its space, unless it is mine", async ({ browser 
   await shared.click();
   const box = page.getByRole("dialog");
   await expect(box.getByText("Private")).toHaveCount(0);
+  await showDetails(page);
   await box.getByRole("button", { name: /^Parents · Shared with/ }).focus();
   await page.keyboard.press("Enter");
   const card = page.getByRole("dialog", { name: "Parents" });

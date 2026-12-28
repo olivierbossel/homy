@@ -5,11 +5,14 @@ import { join } from "node:path";
 import {
   addFiles,
   admin,
+  albumPicker,
   api,
   household,
   pageOption,
+  pickAlbum,
   png,
   STORAGE_ROOTS,
+  showDetails,
   signedIn,
   toggleSpace,
   upload,
@@ -74,6 +77,7 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   await thumb.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("img")).toBeVisible();
+  await showDetails(page);
   await expect(dialog.getByText("320 × 240")).toBeVisible();
   await dialog.getByRole("button", { name: "Share…" }).click();
   const share = page.getByRole("dialog", { name: /Who can see/ });
@@ -99,14 +103,14 @@ test("add a photo, make it private and put it in an album", async ({ browser }) 
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("heading", { name: "Summer" })).toBeVisible();
   await expect(page.getByText("No photos here.")).toBeVisible();
-  await page.getByRole("button", { name: "All photos" }).click();
+  await pickAlbum(page, "All photos");
   await page.getByRole("button", { name: "Select" }).click();
   await page.getByRole("button", { name: /^Added / }).click();
   await expect(page.getByText("1 selected")).toBeVisible();
   await page.getByRole("button", { name: "Add to album" }).click();
   await page.getByRole("menuitem", { name: "Summer" }).click();
   await expect(page.getByText("Added to Summer")).toBeVisible();
-  await page.getByRole("button", { name: /^Summer/ }).click();
+  await pickAlbum(page, "Summer");
   await expect(page.getByText("1 photo", { exact: true })).toBeVisible();
 });
 
@@ -199,6 +203,7 @@ test("an iPhone HEIC photo is shown, and downloads as the original", async ({ br
   await expect(thumb.locator("img")).toBeVisible();
   await thumb.click();
   const dialog = page.getByRole("dialog");
+  await showDetails(page);
   await expect(dialog.getByText("96 × 64")).toBeVisible();
   // The browser can show it: the server sends a JPEG.
   await expect
@@ -314,7 +319,6 @@ test("nest albums and file photos into them by date", async ({ browser }) => {
   const page = await signedIn(browser, owner);
   await page.goto("/photos");
   await expect(page.getByRole("button", { name: /^Taken / })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Ana's secret/ })).toHaveCount(0);
 
   // Trips, then Lisbon inside it.
   await pageOption(page, "New album");
@@ -322,19 +326,23 @@ test("nest albums and file photos into them by date", async ({ browser }) => {
   await page.getByRole("button", { name: "Family", exact: true }).click();
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
-  await page.getByRole("button", { name: "Trips", exact: true }).last().click();
+  await page.getByRole("button", { name: "Actions for Trips" }).click();
   await page.getByRole("menuitem", { name: "New sub-album" }).click();
   const dialog = page.getByRole("dialog", { name: "New sub-album" });
   await expect(dialog.getByLabel("In album")).toHaveText("Trips");
   await dialog.getByLabel("Album name").fill("Lisbon");
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("heading", { name: "Lisbon" })).toBeVisible();
+  await albumPicker(page).click();
+  await expect(page.getByRole("option", { name: /^Lisbon/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Ana's secret/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   const path = page.getByRole("navigation", { name: "Album path" });
   await path.getByRole("button", { name: "Trips" }).click();
   await expect(page.getByRole("region", { name: "Sub-albums" }).getByText("Lisbon")).toBeVisible();
 
   // The photo, filed into Trips by year and month.
-  await page.getByRole("button", { name: "All photos" }).first().click();
+  await pickAlbum(page, "All photos");
   await page.getByRole("button", { name: "Select" }).click();
   await page.getByRole("button", { name: /^Taken / }).click();
   await page.getByRole("button", { name: "Move to album" }).click();
@@ -348,16 +356,14 @@ test("nest albums and file photos into them by date", async ({ browser }) => {
   await expect(page.getByText("1 photo moved")).toBeVisible();
 
   // Trips › 2025 › 05 holds it, in the app and on the storage.
-  await page
-    .getByRole("button", { name: /^Trips/ })
-    .first()
-    .click();
+  await pickAlbum(page, "Trips");
   const subs = page.getByRole("region", { name: "Sub-albums" });
   await subs.getByRole("button", { name: /^2025/ }).click();
   await subs.getByRole("button", { name: /^05/ }).click();
   await expect(page.getByRole("heading", { name: "05" })).toBeVisible();
   await expect(page.getByText("1 photo", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Taken / }).click();
+  await showDetails(page);
   await expect(page.getByRole("dialog").getByText(/Trips › 2025 › 05/)).toBeVisible();
   await expect
     .poll(() => existsSync(join(dir, "Homy/shared/Photos/Trips/2025/05/tram.jpg")), {
@@ -368,7 +374,8 @@ test("nest albums and file photos into them by date", async ({ browser }) => {
   // Ana sees her own album.
   const anaPage = await signedIn(browser, ana);
   await anaPage.goto("/photos");
-  await expect(anaPage.getByRole("button", { name: /Ana's secret/ })).toBeVisible();
+  await pickAlbum(anaPage, "Ana's secret");
+  await expect(anaPage.getByRole("heading", { level: 1, name: "Ana's secret" })).toBeVisible();
 });
 
 /** A 2-second test clip made with ffmpeg, or `null` without it. */

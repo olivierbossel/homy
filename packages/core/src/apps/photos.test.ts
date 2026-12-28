@@ -3,6 +3,7 @@ import {
   type Album,
   albumOptions,
   albumTrail,
+  findAlbums,
   formatDuration,
   isPhotoFile,
   pairLivePhotos,
@@ -43,6 +44,20 @@ describe("album tree", () => {
       "Trips › 2026 › 12",
       "Orphan",
     ]);
+  });
+
+  it("finds albums by the words of their path, their own name first", () => {
+    const many = [
+      album("i", "Italie"),
+      album("g1", "Été en Grèce", "i"),
+      album("g", "Grèce"),
+      album("n", "Naxos", "g"),
+    ];
+    const names = (q: string) => findAlbums(many, q).map((o) => o.album.name);
+    expect(names(" ")).toEqual(["Italie", "Été en Grèce", "Grèce", "Naxos"]);
+    expect(names("grece")).toEqual(["Grèce", "Été en Grèce", "Naxos"]);
+    expect(names("nax GRE")).toEqual(["Naxos"]);
+    expect(names("rece")).toEqual([]);
   });
 });
 

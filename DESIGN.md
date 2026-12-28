@@ -199,7 +199,7 @@ measures the sizes on every page; a new page joins the list in `comfortable-ui.s
    the header returns (no movement with reduced motion). A page with a header of its own markup has no bar.
 2. **One row, never two.** Tabs, chips and filters stay at the top of the page; the bar only names
    the place and the active filters. When a page has sections or lists, the place opens a menu of
-   them (`PlaceMenu`).
+   them (`PlaceMenu`), or the page's own picker (albums in Photos).
 3. **Selection stays in reach.** While items are picked, the bar shows how to stop; what to do with
    them stays in the floating bar at the bottom.
 4. **No end you can't reach.** A long collection loads as it scrolls, without a silent limit. When it
@@ -223,7 +223,7 @@ eye can follow it.
    `useLeaving` (`lib/motion.ts`) keeps it on the page while it leaves, `inert`: out of use before
    out of sight.
 3. What moves because something else does (a side panel under the page bar) moves with it, with the
-   same timing: `moves-with-bar`.
+   same timing: `moves-with-bar`. A drawer that makes its neighbour smaller opens with `makes-room`.
 4. Chevrons and other turning icons have `transition-transform`. Menus, dialogs and sheets have
    their motion from shadcn/ui.
 5. With `prefers-reduced-motion`, everything is in its place at once.
@@ -299,7 +299,9 @@ explicit smaller size.
 - **Main column:** 128px bottom padding so the Ask bar and dock never cover content.
 - **Today grid:** a greeting block (16px top on mobile, 40px on desktop, 24px below), then panels in a `--gutter` grid; at ≥1280px two columns at 1.4fr / 1fr, the lead panel spanning two rows on the left.
 - **Panel padding:** `--panel-pad`: 20px on phones, 28px from 640px. List rows line up with it.
-- **Toolbars:** above a grid of pictures (Photos), the filters are a slim toolbar on the page itself, not a panel: views, search and Select on one row, albums on a second row that scrolls sideways. The content starts as high as it can.
+- **Toolbars:** above a grid of pictures (Photos), the filters are a slim toolbar on the page itself, not a panel: views, search and Select on one row, the album picker on a second one. The content starts as high as it can.
+- **Long lists to choose from** (albums): one button with the current choice, that opens a searchable list (`AlbumPicker`), never a row of chips that scrolls sideways. The page bar has the same button.
+- **An open photo** (`PhotoViewer`): the photo alone, as large as the window lets it be, over the dimmed page: no panel, no margins of its own, no close button (a click beside it, Esc, a swipe down; a swipe aside for another photo). Its actions are round buttons on its top right corner; its details are in a drawer on the right that makes it smaller, and covers it only on a phone.
 - **Adding files:** in Photos and Documents, always from the add window (`useAddFiles`): choose, drop or paste, then pick the space and confirm. Never send a file before its space is shown.
 - **Rhythm:** 4px base. Nav items and controls 44px tall; see Simple first for the smaller ones.
 - **Breakpoints:** Tailwind defaults (sm 640, lg 1024, xl 1280). The shell switches at lg.

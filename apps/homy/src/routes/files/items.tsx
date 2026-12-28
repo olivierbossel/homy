@@ -14,10 +14,11 @@ import {
   type LucideIcon,
   Users,
 } from "lucide-react";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "@/components/file-preview";
 import { SpaceIcon } from "@/components/space-look";
+import { useSeen } from "@/lib/seen";
 import { cn } from "@/lib/utils";
 
 const TYPE_ICON: Record<ReturnType<typeof filesType>, LucideIcon> = {
@@ -57,29 +58,6 @@ export function useKindLabel() {
     item.type === "folder"
       ? t(`files.kind_${item.kind}`)
       : t(`files.type_${filesType(item.mime, item.name)}`);
-}
-
-/** True once the element has been on screen: thumbnails load as they scroll into view. */
-function useSeen<T extends Element>() {
-  const ref = useRef<T>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || seen) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setSeen(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setSeen(true);
-      },
-      { rootMargin: "200px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [seen]);
-  return [ref, seen] as const;
 }
 
 /** A file's thumbnail when it has one, else its icon. */

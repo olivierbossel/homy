@@ -19,13 +19,13 @@ export function tokenAt(text: string, caret: number): TokenRange | null {
 }
 
 /** The words of a text, each after a space, without case or accents. */
-const words = (s: string) =>
+export const searchWords = (s: string) =>
   ` ${s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()}`.replace(/[^\p{L}\p{N}]+/gu, " ");
 
 /** The tokens with the query at the start of a word of their name or label, whatever its case and accents. */
 export function filterTokens(tokens: readonly Token[], query: string): Token[] {
-  const q = words(query).trimEnd();
-  return tokens.filter((x) => words(x.name).includes(q) || words(x.label).includes(q));
+  const q = searchWords(query).trimEnd();
+  return tokens.filter((x) => searchWords(x.name).includes(q) || searchWords(x.label).includes(q));
 }
 
 /** Write a token over the range; the caret goes right after it. */

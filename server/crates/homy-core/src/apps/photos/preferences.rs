@@ -75,7 +75,7 @@ pub struct PhotoPreferences {
     pub start_view: StartView,
     /// Leave screenshots and photos of documents out of the timeline.
     pub hide_documents: bool,
-    /// Show the details under a photo in the viewer (else behind a button).
+    /// Open the viewer with the details drawer beside the photo (else a button opens it).
     pub details: bool,
     pub live: LivePlay,
     /// Videos start with sound (else muted).
@@ -105,7 +105,7 @@ impl Default for PhotoPreferences {
             oldest_first: false,
             start_view: StartView::All,
             hide_documents: false,
-            details: true,
+            details: false,
             live: LivePlay::Hover,
             video_sound: false,
             download: DownloadFormat::Original,

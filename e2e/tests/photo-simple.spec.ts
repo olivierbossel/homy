@@ -1,4 +1,13 @@
-import { aiUse, api, household, type Member, pngOf, signedIn, upload } from "./helpers";
+import {
+  aiUse,
+  api,
+  household,
+  type Member,
+  pngOf,
+  showDetails,
+  signedIn,
+  upload,
+} from "./helpers";
 import { addPhoto, analysed, BLUE, openPhotos } from "./photo-helpers";
 import { expect, type Locator, type Page, test } from "./test";
 
@@ -71,6 +80,7 @@ test("without AI, photos that look like documents wait for the member's choice",
   const at = photos.findIndex((p) => p.filename === "letter.png");
   await page.locator("main").getByRole("list").last().getByRole("button").nth(at).click();
   const lightbox = page.getByRole("dialog");
+  await showDetails(page);
   await expect(lightbox.getByText("This looks like a document.")).toBeVisible();
   await lightbox.getByRole("button", { name: "Keep as photo" }).click();
   await expect(lightbox.getByText("This looks like a document.")).toHaveCount(0);

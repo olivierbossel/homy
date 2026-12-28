@@ -13,14 +13,12 @@ import {
   type Photo,
   type PhotoEvent,
   type PhotoList,
-  type PhotoPreferences,
   type PhotoSearch,
   pairLivePhotos,
   photoSection,
   type Space,
   sectionLabel,
   subAlbums,
-  topAlbums,
   useAddToAlbum,
   useAiSettings,
   useAlbumFromSearch,
@@ -46,16 +44,13 @@ import {
   usePhotoSettings,
   usePhotoSupport,
   usePhotoTimeline,
-  useRemoveFromAlbum,
   useSpaceOf,
   useUploadPhoto,
-  useVideoUrl,
 } from "@homy/core";
 import { cn } from "cn";
 import {
   CalendarSearch,
   Check,
-  ChevronLeft,
   ChevronRight,
   Clock,
   Download,
@@ -64,17 +59,13 @@ import {
   FolderInput,
   FolderPlus,
   Images,
-  Info,
   ListChecks,
-  Loader2,
   Lock,
-  MoreHorizontal,
   Pencil,
   Play,
   Radio,
   Search,
   Settings2,
-  Share2,
   Shrink,
   Trash2,
   Upload,
@@ -87,17 +78,10 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useAddFiles, useSpaceInside } from "@/components/add-files-dialog";
 import { useObjectUrl } from "@/components/file-preview";
-import { type ItemActions, ItemMenu } from "@/components/item-menu";
+import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
 import { PageHeader, PlaceButton } from "@/components/page-bar";
 import { SpaceIcon } from "@/components/space-look";
-import {
-  ShareDialog,
-  SpaceMark,
-  useAudience,
-  useShareAction,
-  useSpaceLabel,
-  useSpaceName,
-} from "@/components/spaces";
+import { useAudience, useShareAction, useSpaceLabel, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -117,10 +101,12 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
+import { useMedia } from "@/lib/media";
 import { tileStyle } from "@/lib/modules";
 import { useLeaving } from "@/lib/motion";
 import { useOpenParam } from "@/lib/open-param";
 import { useUserSettings } from "@/lib/user-settings";
+import { AlbumPicker } from "./album-picker";
 import { AlbumDialog, type AlbumDialogState, AlbumTile, FileDialog } from "./albums";
 import { CompressDialog } from "./compression";
 import {
@@ -133,12 +119,12 @@ import {
   eventLabel,
   PeopleView,
   PersonActions,
-  PhotoInsights,
   PlacesView,
   personName,
 } from "./insights";
 import { Slideshow } from "./slideshow";
 import { DateDialog, Timeline, type TimelineHandle, useGrid } from "./timeline";
+import { PhotoViewer } from "./viewer";
 
 const VIEWS = [
   "photos",
@@ -172,6 +158,7 @@ function useDebounced<T>(value: T, ms: number): T {
 
 export function PhotosPage() {
   const userSettings = useUserSettings();
+  const phone = !useMedia("(min-width: 48rem)");
   const { t, i18n } = useTranslation();
   const [albumId, setAlbumId] = useState<string | undefined>();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -239,7 +226,8 @@ export function PhotosPage() {
   const people = usePeople(true).data ?? [];
   const createAlbum = useCreateAlbum();
   const albumFrom = useAlbumFromSearch();
-  const albums = useAlbums().data ?? [];
+  const albumList = useAlbums();
+  const albums = albumList.data ?? [];
   const upload = useUploadPhoto();
   const attachMotion = useAttachMotion();
   const support = usePhotoSupport().data;
@@ -505,8 +493,8 @@ export function PhotosPage() {
   };
 
   // What an album's context menu offers.
-  const albumActions = (a: Album): ItemActions => [
-    { label: t("itemMenu.open"), icon: Expand, onSelect: () => setAlbumId(a.id) },
+  const albumActions = (a: Album, open?: () => void): ItemActions => [
+    open && { label: t("itemMenu.open"), icon: Expand, onSelect: open },
     {
       label: t("photos.editAlbum"),
       icon: Pencil,
@@ -537,6 +525,17 @@ export function PhotosPage() {
   ];
 
   const filtered = !!albumId;
+  // Nothing to choose from before the first album.
+  const choosing =
+    view === "photos" && !searching && (albumList.isPending || albums.length > 0 || filtered);
+  const picker = {
+    albums,
+    value: albumId,
+    onChange: setAlbumId,
+    onNew: () => setAlbumDialog({ mode: "new", parentId: null }),
+    actions: albumActions,
+  };
+  const at = placeKey && !q && shown.total > 0 ? sectionLabel(placeKey, i18n.language) : "";
 
   return (
     <div className="relative grid gap-(--gutter)" {...adding.dropProps}>
@@ -582,15 +581,27 @@ export function PhotosPage() {
           )
         }
         place={
-          view === "photos" && placeKey && !q && shown.total > 0 ? (
-            <PlaceButton
-              label={[title !== t("nav.photos") && title, sectionLabel(placeKey, i18n.language)]
-                .filter(Boolean)
-                .join(" · ")}
-              aria-label={`${t("photos.goToDate")}: ${sectionLabel(placeKey, i18n.language)}`}
-              aria-haspopup="dialog"
-              onClick={() => setPickingDate(true)}
+          choosing && phone ? (
+            // One button for both: Options goes to a date.
+            <AlbumPicker
+              bar
+              {...picker}
+              place={at && sectionLabel(placeKey, i18n.language, true)}
             />
+          ) : view === "photos" && (at || choosing) ? (
+            <>
+              {choosing && <AlbumPicker bar {...picker} />}
+              {at && (
+                <PlaceButton
+                  label={[!choosing && title !== t("nav.photos") && title, at]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  aria-label={`${t("photos.goToDate")}: ${at}`}
+                  aria-haspopup="dialog"
+                  onClick={() => setPickingDate(true)}
+                />
+              )}
+            </>
           ) : view === "photos" ? (
             title
           ) : (
@@ -781,57 +792,16 @@ export function PhotosPage() {
             )}
           </div>
         )}
-        {view === "photos" && !searching && (
-          <nav
-            aria-label={t("photos.albums")}
-            // The padding leaves room for the focus outline, which scrolling would cut.
-            className="relative -m-1 flex items-center gap-2 overflow-x-auto p-1 [scrollbar-width:thin]"
-          >
-            <Chip active={!albumId} onClick={() => setAlbumId(undefined)}>
-              {t("photos.timeline")}
-            </Chip>
-            {topAlbums(albums).map((a) => (
-              <ItemMenu key={a.id} actions={albumActions(a)}>
-                <span className="contents">
-                  <Chip active={a.id === trail[0]?.id} onClick={() => setAlbumId(a.id)}>
-                    {a.name}
-                    <SpaceMark still spaceId={a.space_id} className="text-current opacity-70" />
-                    {(a.photo_count > 0 || a.album_count === 0) && (
-                      <span className="tabular-nums opacity-60">{a.photo_count}</span>
-                    )}
-                  </Chip>
-                </span>
-              </ItemMenu>
-            ))}
+        {choosing && (
+          <div className="flex min-w-0 items-center gap-1">
+            <AlbumPicker {...picker} />
             {album && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-(--control-sm) shrink-0 rounded-full"
-                    aria-label={album.name}
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onSelect={() => setAlbumDialog({ mode: "edit", album })}>
-                    {t("photos.editAlbum")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => setAlbumDialog({ mode: "new", parentId: album.id })}
-                  >
-                    {t("photos.newSubAlbum")}
-                  </DropdownMenuItem>
-                  <DeleteAlbumItem
-                    album={album}
-                    onDeleted={() => setAlbumId(album.parent_id ?? undefined)}
-                  />
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <ItemMenuButton
+                actions={albumActions(album)}
+                label={t("itemMenu.actions", { name: album.name })}
+              />
             )}
-          </nav>
+          </div>
         )}
       </div>
 
@@ -870,7 +840,7 @@ export function PhotosPage() {
               className="grid grid-cols-2 gap-3 px-1 sm:grid-cols-3 lg:grid-cols-5"
             >
               {children.map((a) => (
-                <ItemMenu key={a.id} actions={albumActions(a)}>
+                <ItemMenu key={a.id} actions={albumActions(a, () => setAlbumId(a.id))}>
                   <div>
                     <AlbumTile album={a} onOpen={() => setAlbumId(a.id)} />
                   </div>
@@ -1027,7 +997,7 @@ export function PhotosPage() {
         onOpenChange={setPickingDate}
         onPick={(i) => timelineRef.current?.goTo(i)}
       />
-      <Lightbox
+      <PhotoViewer
         photos={alone ? loadedPhotos([alone], []) : shown}
         index={alone ? 0 : openIndex}
         album={album}
@@ -1094,30 +1064,6 @@ export function PhotosPage() {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "inline-flex h-(--control-sm) shrink-0 items-center gap-2 rounded-full px-4 text-sm whitespace-nowrap transition-colors",
-        active ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
-      )}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -1240,327 +1186,5 @@ function Thumb({
         </span>
       )}
     </button>
-  );
-}
-
-function Lightbox({
-  photos,
-  index,
-  album,
-  albums,
-  prefs,
-  onIndex,
-  onClose,
-  onPerson,
-}: {
-  photos: PhotoList;
-  index: number | null;
-  album?: Album;
-  albums: Album[];
-  prefs?: PhotoPreferences;
-  onIndex: (i: number) => void;
-  onClose: () => void;
-  onPerson: (personId: string) => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const photo = index != null ? photos.photoAt(index) : undefined;
-  const full = usePhotoImage(photo?.id ?? null, false, photo?.status);
-  const thumb = usePhotoImage(photo?.id ?? null, true, photo?.status);
-  const url = useObjectUrl(full.data ?? thumb.data);
-  const moving = photo?.kind === "video" || photo?.kind === "live";
-  const stream = useVideoUrl(moving && photo ? photo.id : null);
-  const del = useDeletePhoto();
-  const remove = useRemoveFromAlbum();
-  const [sharing, setSharing] = useState<Photo | null>(null);
-  const go = (d: number) => {
-    if (index == null) return;
-    const next = index + d;
-    if (next >= 0 && next < photos.total) onIndex(next);
-  };
-  const onError = (e: unknown) => toast.error(errorMessage(e, t));
-  const when = photo
-    ? new Date(photo.taken_at ?? photo.created_at).toLocaleString(i18n.language, {
-        dateStyle: "long",
-        timeStyle: photo.taken_at ? "short" : undefined,
-      })
-    : "";
-
-  const [details, setDetails] = useState(prefs?.details ?? true);
-  useEffect(() => setDetails(prefs?.details ?? true), [prefs?.details]);
-  const fetchFile = useDownloadPhoto();
-  const download = async () => {
-    if (!photo) return;
-    try {
-      const compatible = prefs?.download === "compatible";
-      const blob = await fetchFile(photo.id, compatible);
-      const href = URL.createObjectURL(blob);
-      const name = compatible ? downloadName(photo.filename, blob.type) : photo.filename;
-      Object.assign(document.createElement("a"), { href, download: name }).click();
-      setTimeout(() => URL.revokeObjectURL(href), 1000);
-    } catch (e) {
-      onError(e);
-    }
-  };
-
-  return (
-    <Dialog open={index != null && index < photos.total} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        className="grid h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] grid-rows-[minmax(0,1fr)_auto] gap-3 bg-neutral-950 p-3 text-white ring-white/10 sm:max-w-[calc(100%-4rem)] lg:max-w-6xl [&_[data-slot=dialog-close]]:text-white [&_[data-slot=dialog-close]]:hover:bg-white/10"
-        onKeyDown={(e) => {
-          // Not the arrows of a dialog or a card opened from here.
-          if (!e.currentTarget.contains(e.target as Node)) return;
-          if (e.key === "ArrowLeft") go(-1);
-          if (e.key === "ArrowRight") go(1);
-        }}
-      >
-        <DialogTitle className="sr-only">
-          {photo?.taken_at ? t("photos.taken", { date: when }) : t("photos.added", { date: when })}
-        </DialogTitle>
-        <DialogDescription className="sr-only">{photo?.filename}</DialogDescription>
-        <div className="relative grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center">
-          {photo?.kind === "video" ? (
-            stream.data ? (
-              <video
-                key={photo.id}
-                src={stream.data}
-                poster={url}
-                controls
-                autoPlay
-                muted={!prefs?.video_sound}
-                playsInline
-                className="max-h-full max-w-full rounded-lg"
-              />
-            ) : stream.isError ? (
-              <p className="max-w-sm text-center text-sm text-white/70">{t("photos.cantPlay")}</p>
-            ) : (
-              <Loader2 className="size-6 animate-spin opacity-60" />
-            )
-          ) : photo?.kind === "live" && url ? (
-            <LivePhoto
-              key={photo.id}
-              still={url}
-              motion={stream.data}
-              mode={prefs?.live ?? "hover"}
-            />
-          ) : url ? (
-            <img src={url} alt="" className="max-h-full max-w-full rounded-lg object-contain" />
-          ) : (
-            <Loader2 className="size-6 animate-spin opacity-60" />
-          )}
-          {index != null && index > 0 && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute top-1/2 left-1 size-11 -translate-y-1/2 rounded-full bg-black/40 text-white hover:bg-black/60 hover:text-white"
-              onClick={() => go(-1)}
-              aria-label={t("photos.previous")}
-            >
-              <ChevronLeft />
-            </Button>
-          )}
-          {index != null && index < photos.total - 1 && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute top-1/2 right-1 size-11 -translate-y-1/2 rounded-full bg-black/40 text-white hover:bg-black/60 hover:text-white"
-              onClick={() => go(1)}
-              aria-label={t("photos.next")}
-            >
-              <ChevronRight />
-            </Button>
-          )}
-        </div>
-        {photo && (
-          <div className="grid gap-2">
-            {details && <PhotoInsights photo={photo} onPerson={onPerson} />}
-            <div className="flex flex-wrap items-center gap-2 px-1">
-              <div className="mr-auto min-w-0">
-                <p className="text-sm">
-                  {photo.taken_at
-                    ? t("photos.taken", { date: when })
-                    : t("photos.added", { date: when })}
-                </p>
-                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-white/60">
-                  <SpaceMark
-                    name
-                    spaceId={photo.space_id}
-                    item={
-                      photo.awaiting_approval
-                        ? undefined
-                        : { kind: "photo", id: photo.id, name: photo.filename }
-                    }
-                    className="text-white/80 hover:bg-white/10 hover:text-white"
-                  />
-                  {[
-                    photo.awaiting_approval && t("spaces.awaiting"),
-                    photo.width && photo.height && `${photo.width} × ${photo.height}`,
-                    photo.kind === "video" &&
-                      photo.duration_ms != null &&
-                      formatDuration(photo.duration_ms),
-                    photo.home_album_id &&
-                      albumTrail(albums, photo.home_album_id)
-                        .map((a) => a.name)
-                        .join(" › "),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-              {!photo.awaiting_approval && (
-                <Button
-                  variant="ghost"
-                  className="h-(--control-sm) rounded-full px-4 text-white hover:bg-white/10 hover:text-white"
-                  onClick={() => setSharing(photo)}
-                >
-                  <Share2 />
-                  {t("spaces.share")}
-                </Button>
-              )}
-              {album && (
-                <Button
-                  variant="ghost"
-                  className="h-(--control-sm) rounded-full px-4 text-white hover:bg-white/10 hover:text-white"
-                  onClick={() =>
-                    remove.mutate(
-                      { id: album.id, photo_id: photo.id },
-                      { onSuccess: onClose, onError },
-                    )
-                  }
-                >
-                  {t("photos.removeFromAlbum")}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-(--control-sm) rounded-full text-white hover:bg-white/10 hover:text-white aria-pressed:bg-white/15"
-                onClick={() => setDetails((d) => !d)}
-                aria-pressed={details}
-                aria-label={t("photoPrefs.detailsButton")}
-              >
-                <Info />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-(--control-sm) rounded-full text-white hover:bg-white/10 hover:text-white"
-                onClick={download}
-                disabled={!full.data && !full.isError}
-                aria-label={t("photos.download")}
-              >
-                <Download />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-(--control-sm) rounded-full text-red-300 hover:bg-white/10 hover:text-red-200"
-                onClick={() => del.mutate(photo.id, { onSuccess: onClose, onError })}
-                aria-label={t("photos.delete")}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          </div>
-        )}
-        {sharing && (
-          <ShareDialog
-            item={{
-              kind: "photo",
-              id: sharing.id,
-              name: sharing.filename,
-              spaceId: sharing.space_id,
-            }}
-            onClose={() => setSharing(null)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** A Live Photo: the still, with its motion played on hover or press (as the member chose), or
- * with the Live button. */
-function LivePhoto({
-  still,
-  motion,
-  mode,
-}: {
-  still: string;
-  motion?: string;
-  mode: PhotoPreferences["live"];
-}) {
-  const { t } = useTranslation();
-  const ref = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const play = () => {
-    const v = ref.current;
-    if (!v) return;
-    v.currentTime = 0;
-    void v.play().catch(() => setPlaying(false));
-    setPlaying(true);
-  };
-  const stop = () => {
-    ref.current?.pause();
-    setPlaying(false);
-  };
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: hover and press preview; the Live button is the accessible path
-    <div
-      className="absolute inset-0"
-      onMouseEnter={mode === "hover" ? play : undefined}
-      onMouseLeave={mode === "hover" ? stop : undefined}
-      onMouseDown={mode === "press" ? play : undefined}
-      onMouseUp={mode === "press" ? stop : undefined}
-      onTouchStart={mode !== "never" ? play : undefined}
-      onTouchEnd={mode !== "never" ? stop : undefined}
-    >
-      <img src={still} alt="" className="size-full object-contain" />
-      {motion && (
-        <video
-          ref={ref}
-          src={motion}
-          muted
-          playsInline
-          preload="auto"
-          onEnded={stop}
-          className={cn(
-            "pointer-events-none absolute inset-0 size-full object-contain transition-opacity duration-200",
-            playing ? "opacity-100" : "opacity-0",
-          )}
-        />
-      )}
-      <button
-        type="button"
-        onClick={() => (playing ? stop() : play())}
-        aria-pressed={playing}
-        aria-label={t("photos.playLive")}
-        disabled={!motion}
-        className="absolute top-2 left-2 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium tracking-wide text-white uppercase backdrop-blur-sm hover:bg-black/70 disabled:opacity-60"
-      >
-        <Radio className="size-3.5" aria-hidden />
-        {t("photos.live")}
-      </button>
-    </div>
-  );
-}
-
-function DeleteAlbumItem({ album, onDeleted }: { album: Album; onDeleted: () => void }) {
-  const { t } = useTranslation();
-  const del = useDeleteAlbum();
-  return (
-    <DropdownMenuItem
-      variant="destructive"
-      onSelect={() =>
-        del.mutate(album.id, {
-          onSuccess: () => {
-            onDeleted();
-            toast.success(t("photos.deleteAlbumHint"));
-          },
-          onError: (e) => toast.error(errorMessage(e, t)),
-        })
-      }
-    >
-      {t("photos.deleteAlbum")}
-    </DropdownMenuItem>
   );
 }

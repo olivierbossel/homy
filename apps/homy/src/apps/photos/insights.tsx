@@ -920,7 +920,7 @@ export function AddPersonDialog({
   );
 }
 
-/** Where a photo was taken, what it shows and who is in it, under the lightbox. */
+/** Where a photo was taken, what it shows and who is in it, in the viewer's drawer. */
 export function PhotoInsights({
   photo,
   onPerson,
@@ -960,14 +960,14 @@ export function PhotoInsights({
   )
     return null;
   return (
-    <div className="grid gap-2 px-1 text-sm">
-      {caption && <p className="text-white/85">{caption}</p>}
+    <div className="grid gap-3 text-sm">
+      {caption && <p>{caption}</p>}
       {suggest && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-white/85">{t("photos.looksLikeDocument")}</span>
+          <span>{t("photos.looksLikeDocument")}</span>
           <Button
             size="sm"
-            className="rounded-full bg-white text-black hover:bg-white/85"
+            className="rounded-full"
             disabled={busy}
             onClick={() => send(photo.id, true)}
           >
@@ -976,7 +976,7 @@ export function PhotoInsights({
           <Button
             size="sm"
             variant="ghost"
-            className="rounded-full text-white hover:bg-white/10 hover:text-white"
+            className="rounded-full"
             disabled={busy}
             onClick={() => send(photo.id, false)}
           >
@@ -986,24 +986,25 @@ export function PhotoInsights({
       )}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         {place && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">
+          <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1">
             <MapPin className="size-3" aria-hidden />
             {place}
           </span>
         )}
         {photo.document_kind && (
-          <span className="rounded-full bg-white/10 px-2.5 py-1">
+          <span className="rounded-full bg-secondary px-2.5 py-1">
             {t(`photos.documentKinds.${photo.document_kind}`)}
           </span>
         )}
         {faces.map((f) => (
           <span
             key={f.id}
-            className="inline-flex items-center rounded-full bg-white/10 pr-1 hover:bg-white/15"
+            data-compact
+            className="inline-flex h-(--control-xs) items-center rounded-full bg-secondary hover:bg-accent"
           >
             <button
               type="button"
-              className="inline-flex items-center gap-1 rounded-full py-1 pl-2.5"
+              className="inline-flex h-full min-w-(--control-xs) items-center gap-1 rounded-full pl-3"
               onClick={() => f.person_id && onPerson(f.person_id)}
             >
               <UserRound className="size-3" aria-hidden />
@@ -1012,7 +1013,7 @@ export function PhotoInsights({
             {canManage && (
               <button
                 type="button"
-                className="ml-1 rounded-full px-1.5 py-1 text-white/60 hover:text-white"
+                className="h-full min-w-(--control-xs) rounded-full text-muted-foreground hover:text-foreground"
                 aria-label={t("photos.notThisPerson", {
                   name: personName(t, { name: f.person_name }),
                 })}
@@ -1038,7 +1039,8 @@ export function PhotoInsights({
         {canAdd && (
           <button
             type="button"
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-white/70 ring-1 ring-white/20 ring-inset hover:bg-white/10 hover:text-white"
+            data-compact
+            className="inline-flex h-(--control-xs) items-center gap-1 rounded-full px-3 text-muted-foreground ring-1 ring-border ring-inset hover:bg-accent hover:text-foreground"
             onClick={() => setAdding(true)}
           >
             <UserPlus className="size-3" aria-hidden />
@@ -1046,7 +1048,7 @@ export function PhotoInsights({
           </button>
         )}
         {tags.map((tag) => (
-          <span key={tag} className="rounded-full bg-white/5 px-2.5 py-1 text-white/70">
+          <span key={tag} className="rounded-full bg-secondary px-2.5 py-1 text-muted-foreground">
             {t(`photoTags.${tag}`, { defaultValue: tag })}
           </span>
         ))}

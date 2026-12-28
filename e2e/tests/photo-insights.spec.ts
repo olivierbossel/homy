@@ -1,4 +1,4 @@
-import { aiUse, api, household, pngOf, signedIn, upload } from "./helpers";
+import { aiUse, api, household, pngOf, showDetails, signedIn, upload } from "./helpers";
 import {
   addPhoto,
   analysed,
@@ -45,6 +45,7 @@ test("a member names the people Homy recognised, finds their photos and merges t
   // The lightbox says who is in the photo.
   await page.getByRole("list").getByRole("button").first().click();
   const lightbox = page.getByRole("dialog");
+  await showDetails(page);
   await expect(lightbox.getByRole("button", { name: "Léa", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Clear search" }).click();
@@ -110,6 +111,7 @@ test("a provider describes photos; search finds them by what they show, in Frenc
     await expect(page.getByText("1 photo found")).toBeVisible();
     await page.getByRole("list").getByRole("button").first().click();
     const lightbox = page.getByRole("dialog");
+    await showDetails(page);
     await expect(lightbox.getByText("A dog running on the beach.")).toBeVisible();
     await expect(lightbox.getByText("Dog", { exact: true })).toBeVisible();
     await expect(lightbox.getByText("Beach", { exact: true })).toBeVisible();
