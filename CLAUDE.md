@@ -104,6 +104,10 @@ What is particular to Homy:
 - Every feature ships with end-to-end tests in `e2e/` for the main flows a member goes through,
   including the member/permission cases it adds, and with server integration tests
   (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in `main.rs`) and unit tests.
+- When the work of a session (a feature, a fix…) is complete, end the last message with
+  `**JOB COMPLETED**` on a line of its own. Complete means that everything the user asked for is done,
+  tested, committed and merged into `main`, and the worktree and branch are removed. Never write it
+  while something is left, waiting or failing: say what is left instead.
 
 ## Conventions
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in
