@@ -6,13 +6,16 @@ const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).sli
 
 /** A fresh browser with no session, pointed at the e2e server through the Connect screen. */
 async function connected(browser: Browser): Promise<Page> {
+  // A server where nobody has an account opens the account form instead (setup.spec.ts).
+  await household();
   const ctx = await browser.newContext();
   await ctx.addInitScript(() => localStorage.setItem("homy.language", "en"));
   const page = await ctx.newPage();
   await page.goto("/connect");
-  await expect(page.getByText("Connect to your Homy")).toBeVisible();
-  await page.getByLabel("Server address").fill(API_URL);
-  await page.getByRole("button", { name: "Connect" }).click();
+  await page.getByRole("button", { name: /^I have a Homy server/ }).click();
+  await page.getByLabel("Address or pairing code").fill(API_URL);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Yes, connect" }).click();
   await expect(page.getByText("Welcome back")).toBeVisible();
   return page;
 }

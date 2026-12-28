@@ -1,0 +1,19 @@
+[package]
+name = "tauri-plugin-homy-discovery"
+version = "0.1.0"
+description = "Finds the Homy servers of the home network, and says why one doesn't answer"
+edition = "2024"
+links = "tauri-plugin-homy-discovery"
+
+[dependencies]
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+mdns-sd = "0.23"
+reqwest = { version = "0.13", features = ["json"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

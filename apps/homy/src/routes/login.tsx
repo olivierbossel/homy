@@ -76,6 +76,7 @@ export function LoginPage({ stay = false }: { stay?: boolean }) {
           </Link>
           <Link
             to="/connect"
+            search={{ step: "find" }}
             className="flex min-h-(--control-sm) items-center text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             {t("auth.changeServer")}

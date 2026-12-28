@@ -1,0 +1,11 @@
+.DS_Store
+/.tauri
+/target
+Cargo.lock
+# Native build outputs.
+/android/build
+/android/.tauri
+/ios/.build
+/ios/.tauri
+/ios/Core/.build
+/ios/Core/.swiftpm

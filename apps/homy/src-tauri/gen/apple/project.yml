@@ -82,6 +82,9 @@ targets:
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework
       - sdk: Security.framework
+      # The tunnel reads the network's settings.
+      - sdk: SystemConfiguration.framework
+      - sdk: libresolv.tbd
       - sdk: UIKit.framework
       - sdk: WebKit.framework
     preBuildScripts:

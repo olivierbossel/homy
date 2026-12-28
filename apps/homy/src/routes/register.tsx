@@ -6,7 +6,7 @@ import {
   useServerHealth,
   useSession,
 } from "@homy/core";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,12 +22,14 @@ export function RegisterPage() {
   const { t } = useTranslation();
   const register = useRegister();
   const navigate = useNavigate();
+  const { invite } = useSearch({ strict: false }) as { invite?: string };
   const [form, setForm] = useState<RegisterForm>({
     name: "",
     email: "",
     password: "",
     household_name: "",
-    invite_code: "",
+    // From the link or QR code that set the app up.
+    invite_code: invite ?? "",
   });
   const [issues, setIssues] = useState<Partial<Record<Field, string>>>({});
   const server = useSession(baseUrl);

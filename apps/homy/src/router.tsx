@@ -4,6 +4,7 @@ import {
   useHouseholdSync,
   useIsGuest,
   useMe,
+  usePhoneAdapter,
   useSession,
 } from "@homy/core";
 import {
@@ -22,9 +23,10 @@ import { AccessEnded } from "@/components/access-ended";
 import { AppRoute } from "@/components/app-off";
 import { CrashScreen } from "@/components/crash-screen";
 import { AppShell } from "@/components/shell/app-shell";
+import { usePhoneOfferDue } from "@/lib/phone-offer";
 import { AdminPage, adminSearch } from "@/routes/admin";
 import { AuthorizePage } from "@/routes/authorize";
-import { ConnectPage } from "@/routes/connect";
+import { ConnectPage, connectSearch } from "@/routes/connect";
 import { FilesPage, filesSearch } from "@/routes/files";
 import { InboxPage } from "@/routes/inbox";
 import { JobsPage } from "@/routes/jobs";
@@ -34,6 +36,7 @@ import { RegisterPage } from "@/routes/register";
 import { SettingsIndex, SettingsLayout, SettingsSectionPage } from "@/routes/settings";
 import { PreferencesSync } from "@/routes/settings-account";
 import { SetupAppsPage } from "@/routes/setup-apps";
+import { SetupPhonePage } from "@/routes/setup-phone";
 import { SharePage } from "@/routes/share-page";
 import { TodayPage } from "@/routes/today";
 
@@ -57,6 +60,9 @@ function Shell() {
   // A household I'm no longer in is forgotten, and the server opens another one.
   const { stale } = useHouseholdSync();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const phone = !!usePhoneAdapter();
+  const offerPhone = usePhoneOfferDue();
+  const guest = useIsGuest();
   if (stale) return null;
   // The first open on a device: `/me` says which household opens. A page shown before that would load
   // everything without one, then again, closing whatever the member opened meanwhile.
@@ -79,6 +85,8 @@ function Shell() {
   const page =
     household && !household.apps_setup_done && household.role === "owner" ? (
       <SetupAppsPage />
+    ) : phone && offerPhone && !guest ? (
+      <SetupPhonePage />
     ) : (
       <AppShell />
     );
@@ -205,6 +213,13 @@ const routeTree = root.addChildren([
     ),
   ]),
   sharedLink,
+  // Signed in or not: Settings → Change server runs the same steps.
+  createRoute({
+    getParentRoute: () => root,
+    path: "/connect",
+    component: ConnectPage,
+    validateSearch: connectSearch,
+  }),
   // Where AI agents send a member to be allowed.
   createRoute({ getParentRoute: () => root, path: "/authorize", component: AuthorizePage }),
   // Development only, never in a build (src/dev).
@@ -218,9 +233,15 @@ const routeTree = root.addChildren([
       ]
     : []),
   pub.addChildren([
-    createRoute({ getParentRoute: () => pub, path: "/connect", component: ConnectPage }),
     createRoute({ getParentRoute: () => pub, path: "/login", component: LoginPage }),
-    createRoute({ getParentRoute: () => pub, path: "/register", component: RegisterPage }),
+    createRoute({
+      getParentRoute: () => pub,
+      path: "/register",
+      component: RegisterPage,
+      validateSearch: (s: Record<string, unknown>): { invite?: string } => ({
+        invite: typeof s.invite === "string" ? s.invite : undefined,
+      }),
+    }),
   ]),
 ]);
 

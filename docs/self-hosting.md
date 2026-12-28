@@ -91,8 +91,8 @@ nothing to open: finding the server on the home network (mDNS, 5353) and the tun
 
 ### Found by the apps
 
-The server announces itself on the home network (`_homy._tcp`) with its name, version and a random
-id, never the name of a household. `--discovery off` stops it. Networks that separate their devices
+The server announces itself on the home network (`_homy._tcp`) with its name, port, version and a
+random id, never the name of a household. `--discovery off` stops it. Networks that separate their devices
 (guest Wi-Fi, some mesh systems) block it: type the address in the app instead.
 
 ### Run it as a service
@@ -297,8 +297,8 @@ anywhere: directly when they can (even through most routers), through a relay ot
 open ports or set up a domain.
 
 - **Pairing:** apps signed in at home learn the pairing code by themselves and use it once they
-  leave your network. To connect a new app from outside, scan or paste the pairing code shown in
-  Remote access on the app's Connect screen.
+  leave your network. To connect a new app from outside, scan the QR code shown in Remote access, or
+  paste its pairing code in the app's first screens.
 - **Relays:** by default, the free public relays run by n0, the makers of iroh. They pass
   traffic along only when a direct connection fails. Traffic is end-to-end encrypted between the
   app and your server, so a relay can't read it. They are shared and limited in bandwidth: for

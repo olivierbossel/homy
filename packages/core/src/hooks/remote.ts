@@ -22,7 +22,10 @@ export function useUpdateRemoteAccess() {
   return useMutation({
     mutationFn: async (body: Schemas["UpdateRemoteSettings"]) =>
       unwrap(await api.PATCH("/api/instance/remote", { body })),
-    onSuccess: (data) => qc.setQueryData(keys.instance("remote"), data),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.instance("remote"), data);
+      return qc.invalidateQueries({ queryKey: ["remote", "connect-info"] });
+    },
   });
 }
 

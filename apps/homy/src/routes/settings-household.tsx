@@ -4,6 +4,7 @@ import {
   GB,
   isoDay,
   type Schemas,
+  useAppLink,
   useCreateInvite,
   useCurrentHousehold,
   useDeleteHousehold,
@@ -445,6 +446,7 @@ export function MembersSettings() {
                 })}
               </p>
               <CopyField value={invite.data.code} />
+              <InviteLink code={invite.data.code} />
               <p className="mt-3 text-sm text-muted-foreground">{t("channels.inviteHint")}</p>
               <WelcomeMessage code={invite.data.code} />
             </div>
@@ -453,6 +455,19 @@ export function MembersSettings() {
       )}
       <MemberDialog member={open} onClose={() => setOpen(null)} />
     </div>
+  );
+}
+
+/** The same invitation as a link that sets the Homy app up. */
+function InviteLink({ code }: { code: string }) {
+  const { t } = useTranslation();
+  const link = useAppLink(code);
+  if (!link) return null;
+  return (
+    <>
+      <p className="mt-3 text-sm text-muted-foreground">{t("setup.appLink")}</p>
+      <CopyField value={link} />
+    </>
   );
 }
 

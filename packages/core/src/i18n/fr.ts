@@ -311,13 +311,78 @@ export const fr: Messages = {
       chores: "Tâches",
     },
   },
+  setup: {
+    welcomeTitle: "Bienvenue dans Homy",
+    welcomeHint:
+      "Homy garde la vie de votre foyer sur un ordinateur à vous : le serveur. Cette app s’y connecte.",
+    have: "J’ai un serveur Homy",
+    haveHint: "À la maison, ou quelqu’un m’a invité.",
+    none: "Je n’en ai pas encore",
+    noneHint: "Voir ce qu’il faut.",
+    noneTitle: "Homy a besoin d’un serveur",
+    noneBody:
+      "C’est un programme qui tourne sur un ordinateur qui reste allumé : un Mac, un PC, un petit serveur ou un NAS. Vos données y restent.",
+    noneStep1: "Installez le serveur Homy sur cet ordinateur.",
+    noneStep2: "Choisissez où il garde vos données, et créez votre foyer.",
+    noneStep3: "Revenez ici : cette app le trouve sur votre réseau.",
+    noneGuide: "Comment l’installer",
+    installed: "Il est installé : continuer",
+    back: "Retour",
+    findTitle: "Trouver votre Homy",
+    nearby: "Sur ce réseau",
+    looking: "Recherche de serveurs sur votre réseau…",
+    nobody: "Aucun pour l’instant. Cet appareil est-il sur le même réseau que le serveur ?",
+    scan: "Scanner un QR code",
+    scanHint: "Il est dans Installation → Accès à distance, sur le serveur.",
+    scanning: "Visez le QR code avec l’appareil photo",
+    stopScan: "Annuler",
+    cameraOff:
+      "Homy ne peut pas utiliser l’appareil photo. Autorisez-le dans les réglages de l’appareil, ou saisissez l’adresse.",
+    address: "Adresse ou code d’appairage",
+    addressHint: "Comme 192.168.1.20, homy.example.org, ou le code d’Accès à distance.",
+    next: "Continuer",
+    checking: "Vérification du serveur…",
+    problem_unreachable:
+      "Rien ne répond à cette adresse. Vérifiez que le serveur est allumé et que cet appareil est sur le même réseau.",
+    problem_not_homy:
+      "Quelque chose répond, mais ce n’est pas un serveur Homy. Vérifiez l’adresse et le port.",
+    problem_certificate:
+      "Le certificat du serveur n’est pas valide : la connexion n’est pas sûre. Renouvelez-le sur le serveur, ou utilisez son adresse sur votre réseau.",
+    problem_insecure:
+      "Cette adresse est hors de chez vous et sans chiffrement : votre mot de passe pourrait être lu en chemin. Utilisez https, ou un code d’appairage.",
+    problem_too_old:
+      "Ce serveur Homy est trop ancien pour cette app. Mettez le serveur à jour, puis réessayez.",
+    problem_tunnel:
+      "Impossible de joindre Homy avec ce code d’appairage. Vérifiez que le serveur est allumé et son tunnel activé.",
+    problem_apps_only:
+      "Les codes d’appairage fonctionnent dans les apps Homy de bureau et mobiles. Dans un navigateur, saisissez l’adresse de Homy.",
+    problem_invalid: "Ce n’est ni une adresse, ni un code d’appairage, ni un lien Homy.",
+    tryAgain: "Réessayer",
+    linkTitle: "Se connecter à ce serveur ?",
+    linkHint:
+      "Un lien demande à cette app de se connecter ici. Continuez seulement si vous faites confiance à sa provenance.",
+    linkCode: "Avec un code d’appairage",
+    linkBad: "Ce lien est incomplet. Demandez-en un autre, ou trouvez votre serveur ici.",
+    confirmTitle: "Est-ce votre Homy ?",
+    server: "Nom",
+    unnamed: "Homy",
+    where: "Adresse",
+    how: "Connexion",
+    direct: "Directe",
+    version: "Version",
+    signsOut: "Vous serez déconnecté du serveur que vous utilisez maintenant.",
+    confirm: "Oui, me connecter",
+    other: "En choisir un autre",
+    phoneTitle: "Sauvegarder les photos de ce téléphone ?",
+    phoneHint:
+      "Homy peut copier vos photos et vidéos sur votre serveur, sans rien faire. Vous choisissez lesquelles, et pouvez changer à tout moment dans Réglages.",
+    phoneYes: "Régler la sauvegarde",
+    phoneNo: "Pas maintenant",
+    serverRow: "Serveur",
+    serverRowHint: "Le serveur Homy auquel cette app est connectée.",
+    appLink: "Avec l’app Homy, ce lien fait tout :",
+  },
   auth: {
-    serverTitle: "Connectez-vous à votre Homy",
-    serverHint: "Saisissez l'adresse du serveur Homy de votre foyer.",
-    serverUrl: "Adresse du serveur",
-    connect: "Se connecter",
-    serverOk: "Connecté à Homy {{version}}",
-    serverFail: "Aucun serveur Homy joignable à cette adresse.",
     changeServer: "Changer de serveur",
     loginTitle: "Bon retour",
     registerTitle: "Créer votre compte",
@@ -4277,7 +4342,8 @@ export const fr: Messages = {
       qr: "Code d’appairage en QR code",
       pairTitle: "Connecter une app",
       pairStep1: "Ouvrez l’app Homy sur votre téléphone ou votre ordinateur.",
-      pairStep2: "Sur l’écran de connexion, scannez ce code ou collez-le à la place d’une adresse.",
+      pairStep2:
+        "Dans ses premiers écrans, scannez ce code. Sur un ordinateur, collez plutôt le code d’appairage.",
       pairStep3:
         "Les apps déjà connectées à la maison le récupèrent d’elles-mêmes, et s’en servent dès qu’elles quittent votre réseau.",
       code: "Code d’appairage",
@@ -4351,13 +4417,6 @@ export const fr: Messages = {
       tailscale: "Donne à Homy une adresse en ts.net, joignable depuis internet.",
     },
     connect: {
-      orCode:
-        "Ou collez le code d’appairage d’Installation → Accès à distance pour joindre Homy de partout.",
-      pairing: "Connexion par le tunnel…",
-      failed:
-        "Impossible de joindre Homy avec ce code d’appairage. Vérifiez que le tunnel est activé, puis réessayez.",
-      appsOnly:
-        "Les codes d’appairage fonctionnent dans les apps Homy de bureau et mobiles. Dans un navigateur, saisissez l’adresse de Homy.",
       viaTunnel: "Par le tunnel",
     },
   },

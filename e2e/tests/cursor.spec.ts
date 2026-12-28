@@ -1,28 +1,6 @@
+import { withoutPointer } from "./comfort";
 import { household, signedIn, upload } from "./helpers";
-import { expect, type Page, test } from "./test";
-
-/** What a member can click on the page but doesn't show the pointer cursor, as text. */
-async function withoutPointer(page: Page) {
-  return page.evaluate(() => {
-    const controls =
-      "a[href], button, summary, select, [role=button], [role=tab], [role=switch], [role=checkbox], [role=radio], [role=option], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]";
-    const off = ":disabled, [aria-disabled=true], [data-disabled]:not([data-disabled=false])";
-    const wrong: string[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>(controls)) {
-      const box = el.getBoundingClientRect();
-      if (!box.width || !box.height || el.closest(off) || el.matches(".cursor-grab")) continue;
-      // The control and what is in it: a child with a cursor of its own would hide the pointer.
-      for (const x of [el, ...el.querySelectorAll<HTMLElement>("*")]) {
-        const cursor = getComputedStyle(x).cursor;
-        if (cursor !== "pointer") {
-          wrong.push(`${el.tagName} "${el.ariaLabel || el.textContent?.trim()}": ${cursor}`);
-          break;
-        }
-      }
-    }
-    return wrong;
-  });
-}
+import { expect, test } from "./test";
 
 test("everything clickable shows the pointer cursor, on every page", async ({ browser }) => {
   test.setTimeout(90_000);

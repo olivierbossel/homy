@@ -303,13 +303,77 @@ export const en = {
       chores: "Chores",
     },
   },
+  setup: {
+    welcomeTitle: "Welcome to Homy",
+    welcomeHint:
+      "Homy keeps your household's life on a computer of yours: the server. This app connects to it.",
+    have: "I have a Homy server",
+    haveHint: "At home, or someone invited me.",
+    none: "I don't have one yet",
+    noneHint: "See what it takes.",
+    noneTitle: "Homy needs a server",
+    noneBody:
+      "It is a program that runs on a computer that stays on: a Mac, a PC, a small server or a NAS. Your data stays there.",
+    noneStep1: "Install the Homy server on that computer.",
+    noneStep2: "Choose where it keeps your data, and create your household.",
+    noneStep3: "Come back here: this app finds it on your network.",
+    noneGuide: "How to install it",
+    installed: "It's installed: continue",
+    back: "Back",
+    findTitle: "Find your Homy",
+    nearby: "On this network",
+    looking: "Looking for servers on your network…",
+    nobody: "None found yet. Is this device on the same network as the server?",
+    scan: "Scan a QR code",
+    scanHint: "It is in Installation → Remote access on the server.",
+    scanning: "Point the camera at the QR code",
+    stopScan: "Cancel",
+    cameraOff:
+      "Homy may not use the camera. Allow it in this device's settings, or enter the address.",
+    address: "Address or pairing code",
+    addressHint: "Like 192.168.1.20, homy.example.org, or the code from Remote access.",
+    next: "Continue",
+    checking: "Checking the server…",
+    problem_unreachable:
+      "Nothing answers there. Check that the server is on, and that this device is on the same network.",
+    problem_not_homy:
+      "Something answers there, but it isn't a Homy server. Check the address and the port.",
+    problem_certificate:
+      "The server's certificate isn't valid, so the connection isn't safe. Renew it on the server, or use its address on your home network.",
+    problem_insecure:
+      "This address is outside your home and has no encryption: your password could be read on the way. Use https, or a pairing code.",
+    problem_too_old: "This Homy server is too old for this app. Update the server, then try again.",
+    problem_tunnel:
+      "Can't reach Homy with this pairing code. Check that the server is on and its tunnel is turned on.",
+    problem_apps_only:
+      "Pairing codes work in the Homy desktop and mobile apps. In a browser, enter Homy's address.",
+    problem_invalid: "This isn't an address, a pairing code or a Homy link.",
+    tryAgain: "Try again",
+    linkTitle: "Connect to this server?",
+    linkHint:
+      "A link asks this app to connect here. Continue only if you trust where it comes from.",
+    linkCode: "With a pairing code",
+    linkBad: "This link isn't complete. Ask for a new one, or find your server here.",
+    confirmTitle: "Is this your Homy?",
+    server: "Name",
+    unnamed: "Homy",
+    where: "Address",
+    how: "Connection",
+    direct: "Direct",
+    version: "Version",
+    signsOut: "You will be signed out of the server you use now.",
+    confirm: "Yes, connect",
+    other: "Choose another",
+    phoneTitle: "Back up this phone's photos?",
+    phoneHint:
+      "Homy can copy your photos and videos to your server by itself. You choose what, and can change it any time in Settings.",
+    phoneYes: "Set up Phone backup",
+    phoneNo: "Not now",
+    serverRow: "Server",
+    serverRowHint: "The Homy server this app is connected to.",
+    appLink: "With the Homy app, this link does everything:",
+  },
   auth: {
-    serverTitle: "Connect to your Homy",
-    serverHint: "Enter the address of your household's Homy server.",
-    serverUrl: "Server address",
-    connect: "Connect",
-    serverOk: "Connected to Homy {{version}}",
-    serverFail: "Can't reach a Homy server at this address.",
     changeServer: "Change server",
     loginTitle: "Welcome back",
     registerTitle: "Create your account",
@@ -4181,7 +4245,8 @@ export const en = {
       qr: "Pairing code as a QR code",
       pairTitle: "Connect an app",
       pairStep1: "Open the Homy app on your phone or computer.",
-      pairStep2: "On the Connect screen, scan this code or paste it instead of an address.",
+      pairStep2:
+        "On its first screens, scan this code. On a computer, paste the pairing code instead.",
       pairStep3:
         "Apps already signed in at home pick it up by themselves, and use it once they leave your network.",
       code: "Pairing code",
@@ -4254,13 +4319,6 @@ export const en = {
       tailscale: "Gives Homy an address under ts.net, reachable from the internet.",
     },
     connect: {
-      orCode:
-        "Or paste the pairing code from Installation → Remote access to reach Homy from anywhere.",
-      pairing: "Connecting through the tunnel…",
-      failed:
-        "Can't reach Homy with this pairing code. Check that the tunnel is on, then try again.",
-      appsOnly:
-        "Pairing codes work in the Homy desktop and mobile apps. In a browser, enter Homy's address.",
       viaTunnel: "Through the tunnel",
     },
   },

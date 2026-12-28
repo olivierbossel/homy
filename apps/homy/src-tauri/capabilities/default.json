@@ -3,5 +3,12 @@
   "identifier": "default",
   "description": "Capability for the main window",
   "windows": ["main"],
-  "permissions": ["core:default", "opener:default", "homy-photos:default", "homy-calendar:default"]
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "homy-photos:default",
+    "homy-calendar:default",
+    "homy-discovery:default",
+    "deep-link:default"
+  ]
 }

@@ -94,3 +94,11 @@ on a 360px-wide screen. The camera button, the dock's main action, keeps its ico
 #### Scenario: A small phone in French
 - **WHEN** a member uses Homy in French on a 360px-wide phone
 - **THEN** each word in the dock is fully visible
+
+### Requirement: Phone backup offered once
+After the first sign-in on a phone or tablet, the app SHALL offer to turn on Phone backup, and SHALL let the person skip
+it. It SHALL offer it once per device.
+
+#### Scenario: Not now
+- **WHEN** a person skips the offer
+- **THEN** Today opens, and signing in again on this phone doesn't offer it again

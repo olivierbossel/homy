@@ -5,6 +5,7 @@ import { useStore } from "zustand";
 import { connectRemote, type RemoteAdapter } from "./hooks/remote";
 import type { Problems } from "./problems";
 import { baseUrl, createSessionStore, type SessionStore } from "./session";
+import type { SetupAdapter } from "./setup";
 import type { KeyValueStorage } from "./storage";
 
 interface HomyContextValue {
@@ -17,6 +18,8 @@ interface HomyContextValue {
   problems: Problems;
   /** Opens the server's tunnel (desktop and mobile apps); absent in a browser. */
   remote?: RemoteAdapter;
+  /** Finds servers, scans codes (installed apps); absent in a browser. */
+  setup?: SetupAdapter;
 }
 
 const HomyContext = createContext<HomyContextValue | null>(null);
@@ -29,6 +32,8 @@ export interface HomyProviderProps {
   fetch?: typeof globalThis.fetch;
   /** Opens the server's tunnel, so the app reaches it away from home. */
   remote?: RemoteAdapter;
+  /** How an installed app finds and checks a server. */
+  setup?: SetupAdapter;
   children: ReactNode;
 }
 
@@ -38,6 +43,7 @@ export function HomyProvider({
   defaultServerUrl,
   fetch,
   remote,
+  setup,
   children,
 }: HomyProviderProps) {
   const [session] = useState(() =>
@@ -95,8 +101,8 @@ export function HomyProvider({
   );
 
   const value = useMemo(
-    () => ({ api, session, queryClient, storage, problems, remote }),
-    [api, session, queryClient, storage, problems, remote],
+    () => ({ api, session, queryClient, storage, problems, remote, setup }),
+    [api, session, queryClient, storage, problems, remote, setup],
   );
   return (
     <HomyContext.Provider value={value}>

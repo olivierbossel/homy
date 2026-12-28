@@ -30,7 +30,14 @@ fn service(bind: SocketAddr, name: &str, id: &str) -> Result<ServiceInfo, mdns_s
         ip => ip.to_string(),
     };
     let version = env!("CARGO_PKG_VERSION");
-    let properties = [("id", id), ("version", version), ("name", name)];
+    // The port too: iOS gives these without a second lookup (the app's homy-discovery plugin).
+    let port = bind.port().to_string();
+    let properties = [
+        ("id", id),
+        ("version", version),
+        ("name", name),
+        ("port", port.as_str()),
+    ];
     let info = ServiceInfo::new(
         SERVICE,
         &label(name),
@@ -120,7 +127,7 @@ mod tests {
         assert_eq!(info.get_port(), 8787);
         let mut keys: Vec<_> = info.get_properties().iter().map(|p| p.key()).collect();
         keys.sort();
-        assert_eq!(keys, ["id", "name", "version"]);
+        assert_eq!(keys, ["id", "name", "port", "version"]);
         assert!(info.is_addr_auto());
     }
 }

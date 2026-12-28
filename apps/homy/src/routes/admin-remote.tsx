@@ -3,6 +3,7 @@ import {
   hostOf,
   nginxConfig,
   type Schemas,
+  useAppLink,
   useRemoteAccess,
   useRemoteCheck,
   useUpdateRemoteAccess,
@@ -198,15 +199,16 @@ function TunnelPanel({ data }: { data: Overview }) {
   const { save, pending } = useSave();
   const [relayUrl, setRelayUrl] = useState(settings.relay_url ?? "");
   const [customOpen, setCustomOpen] = useState(settings.relay_mode === "custom");
+  const link = useAppLink(undefined, tunnel.ticket ?? null);
   const [qr, setQr] = useState<string | null>(null);
 
   useEffect(() => {
     setQr(null);
-    if (!tunnel.ticket) return;
-    QRCode.toString(tunnel.ticket, { type: "svg", margin: 1, errorCorrectionLevel: "L" })
+    if (!tunnel.ticket || !link) return;
+    QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "L" })
       .then(setQr)
       .catch(() => setQr(null));
-  }, [tunnel.ticket]);
+  }, [tunnel.ticket, link]);
 
   const relayValue = customOpen ? "custom" : settings.relay_mode;
   const status = !tunnel.running

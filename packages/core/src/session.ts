@@ -20,6 +20,8 @@ export interface SessionState {
 export interface SessionActions {
   hydrate(): Promise<void>;
   setServerUrl(url: string): void;
+  /** Goes to a server chosen in the setup, forgetting how the previous one was reached. */
+  setServer(to: Pick<SessionState, "serverUrl" | "remoteTicket" | "tunnelUrl">): void;
   signIn(token: string): void;
   setHousehold(id: string | null): void;
   setRemoteTicket(ticket: string | null): void;
@@ -71,6 +73,10 @@ export function createSessionStore(storage: KeyValueStorage, defaults: Partial<S
       },
       setServerUrl(url) {
         set({ serverUrl: normalizeServerUrl(url) });
+        persist();
+      },
+      setServer(to) {
+        set(to);
         persist();
       },
       setRemoteTicket(remoteTicket) {

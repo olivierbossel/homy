@@ -613,3 +613,20 @@ main:focus-visible,
 [data-focus-target]:focus-visible {
   outline: none;
 }
+
+/* Scanning a QR code: the phone's camera is behind the page, which steps aside for it. */
+.scan-frame {
+  display: none;
+}
+/* biome-ignore-start lint/complexity/noImportantStyles: over the theme's own background */
+html.scanning,
+html.scanning body {
+  background: transparent !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: over the theme's own background */
+html.scanning body > :not(.scan-frame) {
+  visibility: hidden;
+}
+html.scanning .scan-frame {
+  display: flex;
+}

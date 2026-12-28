@@ -10,6 +10,8 @@
 		2E3B887279A26D631E79910A /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FD86CBDD01118D7BCB7A5D45 /* UIKit.framework */; };
 		6AC6FA386DEF6AFA42FA049F /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = FF31FB53F014BE3370B99772 /* main.mm */; };
 		6DCD62476589FAEFE45EFF86 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7DA727B09D596B78A258E9C0 /* Security.framework */; };
+		5C0F16A75C0F16A75C0F16A2 /* SystemConfiguration.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0F16A75C0F16A75C0F16A1 /* SystemConfiguration.framework */; };
+		5C0F16A75C0F16A75C0F16A4 /* libresolv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C0F16A75C0F16A75C0F16A3 /* libresolv.tbd */; };
 		6E9720B72092B9756F6C65FD /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9610D6926E9B9EEC02ED99E2 /* Metal.framework */; };
 		767F188290A440F5209C6495 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E5B016BE43C15E840FFB8172 /* Assets.xcassets */; };
 		870124A71B1F4E897209C147 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = C60EC3835C7A5B2008D2525E /* assets */; };
@@ -28,6 +30,8 @@
 		39C93DF923B9C1EAE86CF6C6 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		6A525CD564CFDDB58060C3BF /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		7DA727B09D596B78A258E9C0 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		5C0F16A75C0F16A75C0F16A1 /* SystemConfiguration.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SystemConfiguration.framework; path = System/Library/Frameworks/SystemConfiguration.framework; sourceTree = SDKROOT; };
+		5C0F16A75C0F16A75C0F16A3 /* libresolv.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libresolv.tbd; path = usr/lib/libresolv.tbd; sourceTree = SDKROOT; };
 		8518255B7D4F2B0636FEE70B /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		8BCE294920C674CC7BC16C36 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		9610D6926E9B9EEC02ED99E2 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
@@ -53,6 +57,8 @@
 				A200C61BED516888F42D9AB0 /* MetalKit.framework in Frameworks */,
 				A8C954CAD465B6D8B188C1BA /* QuartzCore.framework in Frameworks */,
 				6DCD62476589FAEFE45EFF86 /* Security.framework in Frameworks */,
+				5C0F16A75C0F16A75C0F16A2 /* SystemConfiguration.framework in Frameworks */,
+				5C0F16A75C0F16A75C0F16A4 /* libresolv.tbd in Frameworks */,
 				2E3B887279A26D631E79910A /* UIKit.framework in Frameworks */,
 				8FC928014A56D1A4A3679A16 /* WebKit.framework in Frameworks */,
 			);
@@ -94,6 +100,8 @@
 				8BCE294920C674CC7BC16C36 /* MetalKit.framework */,
 				8518255B7D4F2B0636FEE70B /* QuartzCore.framework */,
 				7DA727B09D596B78A258E9C0 /* Security.framework */,
+				5C0F16A75C0F16A75C0F16A1 /* SystemConfiguration.framework */,
+				5C0F16A75C0F16A75C0F16A3 /* libresolv.tbd */,
 				FD86CBDD01118D7BCB7A5D45 /* UIKit.framework */,
 				39C93DF923B9C1EAE86CF6C6 /* WebKit.framework */,
 			);
@@ -339,7 +347,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = ch.homy.app;
-				PRODUCT_NAME = Homy;
+				PRODUCT_NAME = "Homy";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
@@ -426,7 +434,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = ch.homy.app;
-				PRODUCT_NAME = Homy;
+				PRODUCT_NAME = "Homy";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;

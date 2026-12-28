@@ -18,12 +18,14 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { watchKeyboard } from "@/lib/keyboard-inset";
 import { initialLanguage, saveLanguage } from "@/lib/language";
+import { phoneOffer } from "@/lib/phone-offer";
 import { offerReports } from "@/lib/report-toast";
 import { initTheme } from "@/lib/theme";
 import { detectCalendarDevice } from "@/platform/calendar-device";
 import { detectPhone } from "@/platform/phone-backup";
 import { problems } from "@/platform/problems";
 import { detectRemote, watchNetwork } from "@/platform/remote";
+import { detectSetup } from "@/platform/setup";
 import { webStorage } from "@/platform/storage";
 import { router } from "@/router";
 import "./index.css";
@@ -54,6 +56,9 @@ function CalendarDeviceSession() {
 }
 
 const remote = detectRemote();
+const setup = detectSetup();
+// A `homy://connect` link opens the setup, which asks before it does anything.
+setup?.onLink?.((link) => void router.navigate({ to: "/connect", search: { link } }));
 
 /** Development only, never in a build: simulated devices and members (src/dev). */
 const DevTools = import.meta.env.DEV ? lazy(() => import("@/dev/tools")) : null;
@@ -69,6 +74,7 @@ function RemoteSession() {
   const { session } = useHomy();
   useRememberRemote(!!remote);
   useEffect(() => watchNetwork(session, remote), [session]);
+  useEffect(() => phoneOffer.watch(session), [session]);
   return null;
 }
 
@@ -85,6 +91,7 @@ void Promise.all([detectPhone(), detectCalendarDevice(), simulated]).then(
             problems={problems}
             defaultServerUrl={defaultServer}
             remote={remote}
+            setup={setup}
           >
             <RemoteSession />
             <PhoneBackupProvider adapter={phone}>

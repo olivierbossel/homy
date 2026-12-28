@@ -4,5 +4,16 @@
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Homy listens when you click the microphone, to write down what you ask the assistant.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Homy looks for your Homy server on your home network, and connects to it.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_homy._tcp</string>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

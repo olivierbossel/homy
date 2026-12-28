@@ -21,8 +21,20 @@ pnpm ios:build               # release builds
 pnpm android:build
 ```
 
-The app asks for the Homy server's address the first time. A server on the home network can use
-plain `http://192.168.x.y:8787`.
+## Setting the app up
+
+The first time, the app goes step by step: language, finding the server, checking it, confirming it,
+signing in, then an offer to turn on Phone backup. The server is found on the home network, by the
+QR code of **Installation → Remote access**, by a link, or by its address (plain
+`http://192.168.x.y:8787` works at home; elsewhere it must be `https`, or a pairing code).
+
+- The steps are in `packages/core/src/setup.ts` and `hooks/setup.ts`, and `apps/homy/src/routes/connect.tsx`.
+- The native side is `apps/homy/src-tauri/plugins/homy-discovery`: servers of the network
+  (`NWBrowser` on iOS, `NsdManager` on Android, `mdns-sd` on desktops) and why one doesn't answer.
+- Links are `homy://connect?server=…&code=…&invite=…`. They never hold a session, and the app
+  contacts nothing before the member confirms. To open one:
+  `xcrun simctl openurl booted '<link>'` or `adb shell am start -d '<link>'`.
+- `e2e/tests/setup.spec.ts` plays the native side in the web build.
 
 ## Phone backup
 
@@ -67,6 +79,11 @@ They don't block `ci`: macOS runners are often unavailable. Run either by hand f
 ### Checklist on real devices
 
 Run it on an iPhone, an iPad and an Android phone before a release.
+
+0. **Setup.** Install the app on a phone that never had it. iOS asks for the local network: allow it,
+   and the server shows in the list. Start again (Settings → Change server) with the QR code of Remote
+   access at home, then on mobile data: it connects through the tunnel. Refuse the camera, then the
+   local network: the address still works, and the app says why the camera doesn't open.
 
 1. **First backup.** Settings → Phone backup → Allow access → Turn on. Keep the app open and the
    phone charging. The count goes up to the number of photos in Recents/Camera; Photos in Homy

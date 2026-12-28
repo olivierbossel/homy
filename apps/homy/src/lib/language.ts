@@ -1,6 +1,8 @@
 import { type Language, pickLanguage } from "@homy/core";
 import { deviceStorage } from "@/platform/storage";
 
+export const LANGUAGE_LABELS: Record<Language, string> = { en: "English", fr: "Français" };
+
 const KEY = "homy.language";
 
 export function initialLanguage(): Language {
