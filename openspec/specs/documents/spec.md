@@ -489,3 +489,11 @@ again after an edit.
 #### Scenario: Crop a receipt
 - **WHEN** a member crops the photo of a receipt in Documents and saves
 - **THEN** the document shows the cropped receipt, and the search uses its new text
+
+### Requirement: Edit the PDF of a document
+Members who can edit a document SHALL edit its PDF as in Files. Its text SHALL be read again after an edit, and
+a signed or changed PDF SHALL NOT be made again from its scan.
+
+#### Scenario: Sign a lease
+- **WHEN** a member signs the PDF of a document and saves
+- **THEN** the document keeps its title, folder and tags, and holds the signed PDF

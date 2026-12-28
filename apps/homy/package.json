@@ -12,6 +12,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-css": "^6.3.1",
     "@codemirror/lang-html": "^6.4.12",
@@ -44,6 +45,7 @@
     "cn": "^0.5.2",
     "i18next": "^27.2.16",
     "lucide-react": "^1.94.0",
+    "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",
     "radix-ui": "^1.9.1",
     "react": "^19.1.0",

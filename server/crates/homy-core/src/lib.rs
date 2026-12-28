@@ -39,6 +39,7 @@ pub mod reading_rules;
 pub mod remote;
 pub mod scan;
 pub mod secret;
+pub mod signatures;
 pub mod spaces;
 pub mod storage;
 pub mod uploads;

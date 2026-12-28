@@ -11185,6 +11185,93 @@
         }
       }
     },
+    "/api/me/signatures": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "My signatures.",
+        "operationId": "my_signatures",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Signature"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Keep a signature. At most 5.",
+        "operationId": "add_signature",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Drawing"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signature"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/me/signatures/{id}": {
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Forget a signature.",
+        "operationId": "delete_signature",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/me/usage": {
       "get": {
         "tags": [
@@ -21488,6 +21575,37 @@
           "compatible"
         ]
       },
+      "Drawing": {
+        "type": "object",
+        "description": "Lines drawn with a finger, a pen or a mouse.",
+        "required": [
+          "width",
+          "height",
+          "strokes"
+        ],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "float"
+          },
+          "strokes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "One line each: x and y of its points, one after the other."
+          },
+          "width": {
+            "type": "number",
+            "format": "float",
+            "description": "The size of the drawing, in the units of the points."
+          }
+        }
+      },
       "DuplicateGroup": {
         "type": "object",
         "required": [
@@ -31186,6 +31304,27 @@
           "url": {
             "type": "string",
             "description": "The provider's sign-in page, to open in the browser."
+          }
+        }
+      },
+      "Signature": {
+        "type": "object",
+        "required": [
+          "id",
+          "drawing",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "drawing": {
+            "$ref": "#/components/schemas/Drawing"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

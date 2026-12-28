@@ -429,6 +429,9 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - Pictures (`picture-editor.tsx`): the picture on black in the middle, its tools under it, one group at a time
   (Crop, Light). The frame and its corners move with the arrow keys, further with Shift. Sliders are the shadcn
   `Slider`, with their name and value above.
+- PDFs (`pdf-editor.tsx`): the pages on gray, the tools under them. A tool is picked, then the page pressed; with
+  the keyboard it puts its mark in the middle of the page on screen. What is selected replaces the tools with
+  its own (words, color, size, remove). Esc lets go of the tool or the mark before it closes the editor.
 
 **Every control**
 - Is a real `button`, `a` or form field, or a shadcn/Radix component. Never a `div` with `onClick`.

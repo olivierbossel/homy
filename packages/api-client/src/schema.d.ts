@@ -4087,6 +4087,41 @@ export interface paths {
         patch: operations["update_my_preferences"];
         trace?: never;
     };
+    "/api/me/signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My signatures. */
+        get: operations["my_signatures"];
+        put?: never;
+        /** Keep a signature. At most 5. */
+        post: operations["add_signature"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/signatures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget a signature. */
+        delete: operations["delete_signature"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/usage": {
         parameters: {
             query?: never;
@@ -7941,6 +7976,18 @@ export interface components {
          * @enum {string}
          */
         DownloadFormat: "original" | "compatible";
+        /** @description Lines drawn with a finger, a pen or a mouse. */
+        Drawing: {
+            /** Format: float */
+            height: number;
+            /** @description One line each: x and y of its points, one after the other. */
+            strokes: number[][];
+            /**
+             * Format: float
+             * @description The size of the drawing, in the units of the points.
+             */
+            width: number;
+        };
         DuplicateGroup: {
             /** @description Best first: the largest image, then the sharpest, then the largest file. */
             photos: components["schemas"]["Photo"][];
@@ -11563,6 +11610,13 @@ export interface components {
         SignInUrl: {
             /** @description The provider's sign-in page, to open in the browser. */
             url: string;
+        };
+        Signature: {
+            /** Format: date-time */
+            created_at: string;
+            drawing: components["schemas"]["Drawing"];
+            /** Format: uuid */
+            id: string;
         };
         /** @enum {string} */
         Signup: "open" | "invite_only";
@@ -20966,6 +21020,85 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Preferences"];
                 };
+            };
+        };
+    };
+    my_signatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Signature"][];
+                };
+            };
+        };
+    };
+    add_signature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Drawing"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Signature"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_signature: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

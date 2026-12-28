@@ -71,6 +71,7 @@ mod problem_reports;
 mod remote;
 mod shared_spaces;
 mod shopping;
+mod signatures;
 mod space_looks;
 mod space_view;
 mod spaces;

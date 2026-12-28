@@ -20,6 +20,7 @@ pub mod oauth;
 pub mod portability;
 pub mod remote;
 pub mod share;
+pub mod signatures;
 pub mod spaces;
 pub mod storage;
 pub mod upload;
