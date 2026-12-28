@@ -353,3 +353,32 @@ test("a side panel stays in view, and scrolls by itself when it is too tall", as
   await expect(sections).toBeVisible();
   await stays(sections);
 });
+
+test("the address books stay beside the contacts", async ({ browser }) => {
+  const { owner } = await household();
+  await manyContacts(owner);
+  const page = await signedIn(browser, owner);
+  await page.goto("/contacts");
+  await expect(page.getByText("A0 Keller")).toBeVisible();
+  const books = page.getByRole("region", { name: "Address books" });
+  await scrollTo(page, 1200);
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  // Whole in the window, clear of the bar.
+  await expect(books).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(async () => {
+      const [a, b] = [await bar(page).boundingBox(), await books.boundingBox()];
+      return !!a && !!b && b.y >= a.y + a.height;
+    })
+    .toBe(true);
+
+  // Taller than the window: it scrolls by itself, down to its last control.
+  await page.setViewportSize({ width: 1280, height: 260 });
+  await scrollTo(page, 1200);
+  // Its height moves with the bar: let it settle.
+  await books.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
+  expect(await books.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  const last = books.getByRole("button").last();
+  await last.focus();
+  await expect(last).toBeInViewport({ ratio: 1 });
+});

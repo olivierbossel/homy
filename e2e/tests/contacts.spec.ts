@@ -44,7 +44,8 @@ test("add a contact, find it, open it, edit it and delete it", async ({ browser 
   await expect(sheet.getByText("doctor", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
-  await expect(page.getByText("2 contacts")).toBeVisible();
+  // The count is under the title.
+  await expect(page.locator("main header").first().getByText("2 contacts")).toBeVisible();
 
   // Search by name, by email, and with no match.
   const search = page.getByRole("textbox", { name: "Search name, email, phone…" });

@@ -90,7 +90,10 @@ export function BookList(actions: BookActions) {
   const shown = (books.data ?? []).filter((b) => shownSpaces.has(b.space_id));
 
   return (
-    <section className="panel grid gap-3 p-(--panel-pad) lg:self-start" aria-labelledby="book-list">
+    <section
+      className="panel side-panel moves-with-bar grid gap-3 p-(--panel-pad)"
+      aria-labelledby="book-list"
+    >
       <div className="flex items-center justify-between gap-2 px-3">
         <h2 id="book-list" className="text-lg font-medium">
           {t("contacts.books.title")}

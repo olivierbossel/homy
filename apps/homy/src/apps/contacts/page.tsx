@@ -220,6 +220,13 @@ export function ContactsPage() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <PageHeader
         title={t("nav.contacts")}
+        subtitle={
+          list.data && (
+            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              {t("contacts.count", { count: items.length })}
+            </p>
+          )
+        }
         place={[t("nav.contacts"), group, favorites && t("contacts.favorites"), onlyBook?.name]
           .filter(Boolean)
           .join(" · ")}
@@ -382,9 +389,6 @@ export function ContactsPage() {
                     </ul>
                   </div>
                 ))}
-                <p className="px-4 pb-2 text-xs text-muted-foreground">
-                  {t("contacts.count", { count: items.length })}
-                </p>
               </div>
             )}
           </section>
