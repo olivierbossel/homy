@@ -1,0 +1,5 @@
+# The same bytes on every system. On Windows, git would write other line endings: the migrations built
+# into the server would get other checksums, and a backup made on a Mac would be refused there.
+* text=auto eol=lf
+*.cmd -text
+*.bat -text
