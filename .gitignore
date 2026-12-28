@@ -16,6 +16,9 @@ target/
 /data-dev/
 /data-dev.restoring/
 /data-dev-snapshots/
+/data-dev-demo/
+/data-dev-demo.restoring/
+/data-dev-demo-snapshots/
 /dev/.cache/
 /e2e/.data/
 /e2e/test-results/

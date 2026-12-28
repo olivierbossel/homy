@@ -1,7 +1,7 @@
 // The years of photos behind the recent ones: trips and weekends over four years, enough for the
 // timeline, "Go to date", events and places to have something to show. Every picture is a
 // different one, so they don't end up in Photos → Duplicates.
-import type { Seed } from "../context.ts";
+import type { Member, Seed } from "../context.ts";
 import type { Row } from "../lib/api.ts";
 import { atDate } from "../lib/dates.ts";
 import { withExif } from "../lib/exif.ts";
@@ -14,7 +14,7 @@ interface Outing {
   /** Days from the seed day. */
   day: number;
   at: Place;
-  by: UserKey;
+  by: Exclude<UserKey, "fanny">;
   /** In the member's own Space when not set. */
   family?: true;
   /** A Family album of them. */
@@ -106,8 +106,14 @@ function shotsOf(o: Outing) {
   });
 }
 
-/** Uploads the library as its members; returns how many photos and albums it added. */
-export default async function library(seed: Pick<Seed, "users" | "warn">) {
+/**
+ * Uploads the library as its members; returns how many photos and albums it added. `albumName` gives
+ * the albums other names (dev/demo is in English).
+ */
+export default async function library(
+  seed: { users: Record<Outing["by"], Pick<Member, "api">>; warn: Seed["warn"] },
+  albumName: (name: string) => string = (name) => name,
+) {
   const shots = OUTINGS.flatMap(shotsOf);
   const got = await pictures(shots.map((s) => s.id));
   if (got.size < shots.length)
@@ -129,7 +135,10 @@ export default async function library(seed: Pick<Seed, "users" | "warn">) {
     const photo_ids = o.shots.flatMap((id) => ids.get(id) ?? []);
     if (!o.album || !photo_ids.length) continue;
     const { api } = seed.users[o.by];
-    const album = await api.post<Row>("/api/albums", { name: o.album, space: "family" });
+    const album = await api.post<Row>("/api/albums", {
+      name: albumName(o.album),
+      space: "family",
+    });
     await api.post(`/api/albums/${album.id}/photos`, { photo_ids });
     albums++;
   }

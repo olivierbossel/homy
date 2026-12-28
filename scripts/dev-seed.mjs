@@ -8,6 +8,7 @@ import {
   API_PORT,
   API_URL,
   DATA_DIR,
+  DATASET,
   DEV_DB,
   FAKES_PORT,
   IMAP_PORT,
@@ -115,7 +116,9 @@ for (;;) {
 await mail;
 
 try {
-  const { seed } = await import("../dev/seed/index.ts");
+  const { seed } = await import(
+    DATASET === "demo" ? "../dev/demo/index.ts" : "../dev/seed/index.ts"
+  );
   await seed({ apiUrl: API_URL, seededAt });
   // The app's Dev button goes back to it in seconds.
   await snapshots.save("seeded", { replace: true });

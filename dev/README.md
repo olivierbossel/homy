@@ -128,3 +128,15 @@ Changes made in the app are lost at the next seed. To keep something, add it to 
   `data-dev-snapshots/`, databases named `homy_dev_snap_<name>`. Delete them from the Dev button,
   which removes both. A snapshot from a newer version may not open on an older checkout.
 - Nothing in `dev/` is part of the server, the app or the Docker image.
+
+## The demo family
+
+`dev/demo/` holds the Bakers, an invented English-speaking family, for the website's screenshots. It uses
+the same helpers with a database (`homy_dev_demo`), folder (`data-dev-demo/`) and port (8887) of its own,
+so the development data stays as it is:
+
+```sh
+HOMY_DEV_DATASET=demo pnpm dev:seed
+```
+
+See `apps/site/README.md` for how the screenshots are taken.
