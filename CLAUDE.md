@@ -51,14 +51,6 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
   stops OrbStack, and with it Postgres for every session.
 - Keep the build small: debug builds carry line tables only (`server/Cargo.toml`), and the API's
   integration tests are one binary (`tests/it/`). Don't add debug info back or a new test binary.
-- The API's build is shared: `pnpm server` and the e2e tests reuse the binary of any checkout with the
-  same `server/` (`scripts/server-binary.mjs`), so a change of the app alone never compiles Rust. When
-  `server/` did change, a new worktree starts from the build of the closest checkout, Homy's crates included
-  (`scripts/server-target.mjs`, run by the `pnpm server*` scripts: use them, or run it before the
-  first `cargo` of a worktree) and only builds the crates that differ and those that use them.
-- Builds and test runs of all worktrees take turns, two at a time (`scripts/heavy.mjs`, `HOMY_HEAVY`):
-  start them with the `pnpm` scripts, and let one that waits wait.
-- Each worktree has its own `server/target` (5–25 GB): remove a worktree and its branch once merged.
 - Never delete data that can't be rebuilt: `.env`, `HOMY_DATA_DIR` (uploaded files), the Postgres
   volume, `TODO.md`, uncommitted work. Drop throwaway test databases (`homy_*_check`) when done.
 - Keep screenshots, logs and scratch files in the session scratchpad, not in the repo.
@@ -98,32 +90,22 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 - Item code that finds an item's space by itself sets it: `homy_logs::set(|d| d.space_id = Some(id))`.
 
 ## Workflow
-- **One worktree per agent session.** Each session works in its own worktree
-  (`.claude/worktrees/<name>`, on its own branch made from `main`) and commits there. No session
-  owns `main` or works in the main checkout: never edit files there, never leave uncommitted work
-  in it. Once the work is committed and tested, rebase the branch on `main` (retest if `main`
-  moved) and fast-forward `main` to it from the main checkout: `git merge --ff-only <branch>`.
-  Then remove the worktree and its branch (see Disk hygiene).
+Read `WORKFLOW.md` before your first change and follow it ("One worktree per task" and "Rules for
+agents" above all): worktrees and merging, which tests run and when, shared builds, the queue.
+What is particular to Homy:
+- Worktrees go in `.claude/worktrees/<name>`, on a branch made from `main`.
+- `test:related` is `pnpm e2e:related` for the app and `pnpm server:related` for the server;
+  `test:full` is `pnpm e2e:full`, which covers both. Details in `e2e/README.md`.
+- Start builds with the `pnpm server*` scripts; before a bare `cargo` in a new worktree, run
+  `node scripts/server-target.mjs`.
 - Each feature is an openspec change (`openspec/changes/<id>`): proposal, design, specs, tasks.
   Implement, run `openspec validate --strict <id>`, commit (conventional commit), then
   `openspec archive <id> -y`.
-- Quick and safe: checks never hold up the work. Run what the change can break, side by side where
-  the parts are independent, and leave the rest to the background. When a check is slow, find out why
-  and fix that (a build that could be shared, tests that don't relate) rather than wait or skip it.
-- Every feature ships with end-to-end tests in `e2e/` (Playwright, real API + app, see
-  `e2e/README.md`): cover the main flows a member goes through in the UI, including the
-  member/permission cases the feature adds. Before committing, run
-  `pnpm e2e:related`: it picks the spec files from what the branch changes, on its own ports and
-  database (`--list` shows them and why; `pnpm e2e:related <name>…` runs others, e.g. the one that
-  failed). A spec that passed isn't run
-  again, in any checkout, until something it is about changes; after a failure, only what failed runs. Add a spec by hand when the change reaches a flow it doesn't list. After a rebase, run it
-  again: only what `main` changed in its areas runs. Never wait for the whole suite: after merging,
-  start `pnpm e2e:full --due` in the background (at most one a day and
-  only when the code changed, on `main`, in its own checkout, low priority) and go on. When it fails (`--status`), fixing it comes before the next feature. It
-  also runs at release. For the server, `pnpm server:related` does the same
-  with the crates' unit tests and the areas of the integration tests; the daily full run covers all of
-  them too. Server integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
-  `main.rs`) and unit tests are still required.
+- Every feature ships with end-to-end tests in `e2e/` for the main flows a member goes through,
+  including the member/permission cases it adds, and with server integration tests
+  (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in `main.rs`) and unit tests.
+
+## Conventions
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in
   `index.ts`) and checks that `pnpm dev:seed` still runs.
 - All data is household-scoped: always filter by `household_id` from the auth context.
