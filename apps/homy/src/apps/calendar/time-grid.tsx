@@ -215,7 +215,7 @@ function DayColumn({
       >
         <span
           aria-hidden
-          className="absolute inset-x-0.5 hidden h-[calc(var(--hour)/2)] items-center gap-1 rounded-[0.4375rem] bg-accent px-1.5 text-[0.75rem] text-muted-foreground tabular-nums pointer-fine:group-hover:flex"
+          className="absolute inset-x-0.5 hidden h-[calc(var(--hour)/2)] items-center gap-1 rounded-[0.375rem] bg-accent px-1.5 text-[0.75rem] text-muted-foreground tabular-nums pointer-fine:group-hover:flex"
           style={{ top: `calc(var(--hour) * ${slot / 60})` }}
         >
           <Plus className="size-3.5 shrink-0" />
@@ -328,7 +328,7 @@ function Block({
             onClick={onOpen}
             style={colorStyle(o.color)}
             className={cn(
-              "focus-inset @container relative flex min-w-0 items-center gap-1.5 rounded-[0.4375rem] px-1.5 text-left text-[0.8125rem] leading-snug transition-colors",
+              "focus-inset @container relative flex min-w-0 items-center gap-1.5 rounded-[0.375rem] px-1.5 text-left text-[0.8125rem] leading-snug transition-colors",
               o.kind === "event"
                 ? "bg-(--cal-bg) hover:bg-[color-mix(in_oklch,var(--cal-bg),var(--cal-ink)_14%)]"
                 : "bg-secondary hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_6%)]",

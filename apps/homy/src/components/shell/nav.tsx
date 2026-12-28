@@ -92,7 +92,7 @@ export function NavPanel() {
       >
         <span
           aria-hidden="true"
-          className="nav-pill absolute inset-x-0 top-0 h-(--nav-row) rounded-[0.75rem] bg-sidebar-accent"
+          className="nav-pill absolute inset-x-0 top-0 h-(--nav-row) rounded-[0.625rem] bg-sidebar-accent"
           style={{
             transform: `translateY(calc(${Math.max(active, 0)} * (var(--nav-row) + 0.125rem)))`,
             opacity: active < 0 ? 0 : 1,

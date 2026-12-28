@@ -112,7 +112,7 @@ function DayCell({
                 <span
                   style={colorStyle(o.color)}
                   className={cn(
-                    "@container flex min-w-0 items-center gap-1.5 rounded-[0.3125rem] px-1.5 py-0.5 text-[0.8125rem] leading-snug",
+                    "@container flex min-w-0 items-center gap-1.5 rounded-[0.25rem] px-1.5 py-0.5 text-[0.8125rem] leading-snug",
                     // Only what fills the day fills its line; the rest is a word with its color.
                     filled && "bg-(--cal-bg)",
                     !event && "text-muted-foreground",
