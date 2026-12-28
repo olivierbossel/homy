@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { staleUnits } from "./stale-builds.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const mode = process.argv.includes("--all")
@@ -119,12 +120,14 @@ function checkouts() {
 /** Whether cargo is building in this target right now (it keeps its lock file open). */
 function building(target) {
   for (const profile of ["debug", "release"]) {
-    const lock = join(target, profile, ".cargo-lock");
-    if (!existsSync(lock)) continue;
-    try {
-      if (execFileSync("lsof", ["-t", lock]).toString().trim()) return true;
-    } catch {
-      // lsof exits 1 when no process has it open.
+    for (const name of [".cargo-lock", ".cargo-build-lock"]) {
+      const lock = join(target, profile, name);
+      if (!existsSync(lock)) continue;
+      try {
+        if (execFileSync("lsof", ["-t", lock]).toString().trim()) return true;
+      } catch {
+        // lsof exits 1 when no process has it open.
+      }
     }
   }
   return false;
@@ -137,6 +140,7 @@ function cleanCheckout(dir) {
     for (const profile of ["debug", "release"]) {
       remove(join(target, profile, "incremental"));
       staleBinaries(join(target, profile, "deps"));
+      for (const unit of staleUnits(join(target, profile, "build"))) remove(unit);
     }
   }
   for (const p of ["e2e/test-results", "e2e/playwright-report", "node_modules/.vite"]) {

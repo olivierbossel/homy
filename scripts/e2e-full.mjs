@@ -1,4 +1,4 @@
-// `pnpm e2e:full`: every end-to-end test on `main` as it is now, in a checkout of its own and at low
+// `pnpm e2e:full`: every end-to-end test and every server test on `main` as it is now, in a checkout of its own and at low
 // priority, so that work goes on meanwhile. Start it in the background after a merge.
 // It runs on this computer, and does nothing when the code is the one of the last full run.
 //   pnpm e2e:full --due     also nothing when the last full run is less than a day old
@@ -78,7 +78,8 @@ async function run() {
       child = spawn("pnpm", args, {
         cwd: checkout,
         stdio: ["ignore", log, log],
-        env: { E2E_WORKERS: "2", ...process.env },
+        // Low priority already: it takes no place from the sessions at work (heavy.mjs).
+        env: { E2E_WORKERS: "2", ...process.env, HOMY_HEAVY: "0" },
       });
       child.on("error", () => resolve(1));
       child.on("exit", (code) => resolve(code ?? 1));
@@ -97,12 +98,17 @@ async function run() {
       writeFileSync(LAST, JSON.stringify({ ...last, commit }, null, 1));
       return console.log(`Only documents changed on main.\n${describe(last)}`);
     }
-    const status =
-      (await sh(["install", "--frozen-lockfile", "--prefer-offline"])) ||
-      (await sh(["e2e:related", "--all", ...(force ? ["--force"] : [])]));
+    const all = ["--all", ...(force ? ["--force"] : [])];
+    let status = await sh(["install", "--frozen-lockfile", "--prefer-offline"]);
+    if (status === 0) {
+      const server = await sh(["server:related", ...all]);
+      status = (await sh(["e2e:related", ...all])) || server;
+    }
     if (stopped) return console.log("Stopped.");
     const failed = [
-      ...readFileSync(LOG, "utf8").matchAll(/^ {4}(\[(?:desktop|mobile|admin)\] › .+)$/gm),
+      ...readFileSync(LOG, "utf8").matchAll(
+        /^(?: {4}(?=\[(?:desktop|mobile|admin)\] › )|(?=test \S+ .*\.\.\. FAILED$))(.+)$/gm,
+      ),
     ];
     const result = {
       commit,

@@ -35,19 +35,29 @@ export function mainCheckout(root = ROOT) {
 /** Whether a file can change the binary: the integration tests can't. */
 export const inBinary = (path) => !/^server\/crates\/[^/]+\/tests\//.test(path);
 
-/** A key of the files git knows or would add under `paths`, as they are now. */
-export function filesKey(root, paths, keep, ...also) {
-  const hash = createHash("sha256");
-  for (const a of also) hash.update(a);
+/** The files git knows or would add under `paths`, as they are now: `{ path: hash }`, sorted. */
+export function filesNow(root, paths, keep) {
   const args = ["ls-files", "-coz", "--exclude-standard", "--", ...paths];
   const listed = execFileSync("git", args, { cwd: root, maxBuffer: 1 << 26 }).toString();
+  const files = {};
   for (const path of [...new Set(listed.split("\0"))].filter(Boolean).filter(keep).sort()) {
     const file = join(root, path);
     if (!existsSync(file)) continue; // deleted, not committed yet
-    hash.update(`${path}\0`).update(createHash("sha256").update(readFileSync(file)).digest());
+    files[path] = createHash("sha256").update(readFileSync(file)).digest("hex");
   }
+  return files;
+}
+
+/** One key for these files. */
+export function keyOf(files, ...also) {
+  const hash = createHash("sha256");
+  for (const a of also) hash.update(a);
+  for (const [path, h] of Object.entries(files))
+    hash.update(`${path}\0`).update(Buffer.from(h, "hex"));
   return hash.digest("hex").slice(0, 20);
 }
+
+export const filesKey = (root, paths, keep, ...also) => keyOf(filesNow(root, paths, keep), ...also);
 
 /** What the binary is made of: the compiler, its flags, and the files of `server/`. */
 export const serverKey = (root = ROOT) =>

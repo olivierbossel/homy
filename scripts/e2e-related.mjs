@@ -3,25 +3,19 @@
 //   pnpm e2e:related --list        what would run, and why
 //   pnpm e2e:related               run it
 //   pnpm e2e:related inbox photos  these spec files instead (part of their name)
-//   pnpm e2e:related --force       also the ones that passed already on this very code
+//   pnpm e2e:related --force       also the ones that passed and that no change since is about
 //   pnpm e2e:related … -- --headed anything after `--` goes to Playwright
 //   pnpm e2e:related --all         every spec file, the same way
 // The whole suite runs in the background (`pnpm e2e:full`) and at release.
 import { execFileSync, spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { filesKey, inBinary, mainCheckout, serverBinary } from "./server-binary.mjs";
+import { heavy } from "./heavy.mjs";
+import { passedTests } from "./passed-tests.mjs";
+import { filesNow, inBinary, keyOf, mainCheckout, serverBinary } from "./server-binary.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "apps/homy/src/";
@@ -51,7 +45,7 @@ const ALIAS = {
   report: ["problem"],
 };
 /** Words that say nothing about the area. */
-const VAGUE = new Set(
+export const VAGUE = new Set(
   "page today manifest index mod tool lib main src app route helper test type util item list view sync device link ui".split(
     " ",
   ),
@@ -59,7 +53,7 @@ const VAGUE = new Set(
 
 const singular = (w) =>
   w.endsWith("ies") ? `${w.slice(0, -3)}y` : w.length > 3 ? w.replace(/s$/, "") : w;
-const words = (name) =>
+export const words = (name) =>
   name
     .replace(/\.[a-z.]+$/, "")
     .split(/[-_/]/)
@@ -67,7 +61,7 @@ const words = (name) =>
     .filter((w) => w && !/^\d+$/.test(w));
 
 /** Specs about these words. In an area with many, those of the file's own subject and the main one. */
-function about(area, own, specs) {
+export function about(area, own, specs) {
   const wide = new Set([...area, ...area.flatMap((w) => ALIAS[w] ?? [])]);
   const found = specs.filter((s) =>
     words(s).some((w, i) => wide.has(w) && (i === 0 || w !== "setting")),
@@ -168,7 +162,7 @@ function pageFinder() {
   };
 }
 
-function changedFiles() {
+export function changedFiles() {
   const git = (...a) =>
     execFileSync("git", a, { cwd: ROOT }).toString().split("\n").filter(Boolean);
   const base = process.env.E2E_BASE ?? "main";
@@ -186,28 +180,33 @@ export const inTests = (path) =>
   inBinary(path) && !/\.md$|\.test\.\w+$|^apps\/homy\/src-tauri\//.test(path);
 
 /** The code the end-to-end tests run on: they give the same result until it changes. */
-export const codeKey = (root = ROOT) =>
-  filesKey(
+const codeNow = (root = ROOT) =>
+  filesNow(
     root,
     ["apps/homy", "packages", "server", "e2e", "scripts/fakes", "package.json", "pnpm-lock.yaml"],
     inTests,
   );
+export const codeKey = (root = ROOT) => keyOf(codeNow(root));
 
-/** The spec files that passed, by code (the newest 50 versions), for every checkout. */
-function passedStore() {
-  const dir = join(mainCheckout(), "node_modules", ".cache", "homy-e2e");
-  const file = join(dir, "passed.json");
-  const read = () => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {});
-  return {
-    on: (key) => read()[key] ?? [],
-    add(key, specs) {
-      const { [key]: before = [], ...others } = read();
-      const kept = Object.entries(others).slice(-49);
-      mkdirSync(dir, { recursive: true });
-      const all = [...new Set([...before, ...specs])].sort();
-      writeFileSync(file, JSON.stringify(Object.fromEntries([...kept, [key, all]]), null, 1));
-    },
+/**
+ * The spec files of a Playwright JSON report whose every test ran and passed, whatever the others
+ * did. One that needed a retry, or that a stopped run never reached, doesn't count.
+ */
+export function passedIn(report, specs) {
+  if (report.errors?.length > 0) return [];
+  const ok = new Map();
+  const visit = (suite) => {
+    for (const { file, tests } of suite.specs ?? [])
+      for (const t of tests) {
+        const name = basename(file).replace(/\.spec\.ts$/, "");
+        const good =
+          t.status === "expected" || (t.status === "skipped" && t.expectedStatus === "skipped");
+        ok.set(name, (ok.get(name) ?? true) && good);
+      }
+    for (const s of suite.suites ?? []) visit(s);
   };
+  for (const s of report.suites ?? []) visit(s);
+  return specs.filter((s) => ok.get(s));
 }
 
 /** Free ports, all held until every one is found. */
@@ -249,17 +248,27 @@ async function main() {
     for (const f of r.unknown) console.log(`No test named after ${f}: only the general ones run.`);
   }
   if (picked.size === 0) return console.log("Nothing this branch changes has end-to-end tests.");
-  const store = passedStore();
-  const key = codeKey();
+  const store = passedTests("e2e", codeNow());
   if (!own.includes("--force") && extra.length === 0) {
-    const done = store.on(key).filter((s) => picked.delete(s));
-    if (done.length > 0) console.log(`Passed already on this code: ${done.join(", ")}.`);
+    // What was asked for by name, and the whole suite, only skip what passed on this very code: the
+    // whole suite is there to catch what the choice by file names misses.
+    const exact = own.includes("--all") || names.length > 0;
+    const pages = exact ? null : pageFinder();
+    const picks = (changed) => {
+      const r = related(changed, all, pages);
+      return r.unknown.length > 0 ? null : new Set(r.specs.keys());
+    };
+    const done = exact ? store.same([...picked.keys()]) : store.still([...picked.keys()], picks);
+    for (const s of done) picked.delete(s);
+    if (done.length > 0)
+      console.log(`Passed already, and nothing they are about changed since: ${done.join(", ")}.`);
     if (picked.size === 0) return;
   }
   for (const [s, why] of [...picked].sort()) console.log(`  ${s.padEnd(24)} ${why}`);
   console.log(`${picked.size} of ${all.length} spec files.`);
   if (list) return;
 
+  const free = await heavy();
   const { loadEnv, psql } = await import("./dev-server.mjs");
   const envFile = join(mainCheckout(), ".env");
   const saved =
@@ -294,8 +303,10 @@ async function main() {
       child.on("error", () => resolve(1));
       child.on("exit", (code) => resolve(code ?? 1));
     });
-  const run = (specs, projects) =>
-    start(
+  const report = join(data, "report.json");
+  const run = async (specs, projects) => {
+    rmSync(report, { force: true });
+    const code = await start(
       "pnpm",
       [
         "exec",
@@ -304,10 +315,19 @@ async function main() {
         ...specs.map((s) => `tests/${s}.spec.ts`),
         ...projects.map((p) => `--project=${p}`),
         "--no-deps",
-        ...extra,
+        ...(extra.length === 0 ? ["--reporter=list,json"] : extra),
       ],
-      { cwd: join(ROOT, "e2e"), stdio: "inherit", env },
+      {
+        cwd: join(ROOT, "e2e"),
+        stdio: "inherit",
+        env: { ...env, PLAYWRIGHT_JSON_OUTPUT_FILE: report },
+      },
     );
+    // Those that passed are kept even when others failed, unless the code was edited meanwhile.
+    if (extra.length === 0 && !stopped && existsSync(report) && codeKey() === store.key)
+      store.add(passedIn(JSON.parse(readFileSync(report, "utf8")), specs));
+    return code;
+  };
   let status = 0;
   // Let Playwright stop its servers, then clean up.
   for (const sig of ["SIGINT", "SIGTERM"])
@@ -320,17 +340,13 @@ async function main() {
     const isAdmin = (s) => /admin$/.test(s);
     const normal = [...picked.keys()].filter((s) => !isAdmin(s));
     const admin = [...picked.keys()].filter(isAdmin);
-    // Kept only when nothing was edited meanwhile, and every test of the files ran.
-    const passed = (code, specs) => {
-      if (code === 0 && extra.length === 0 && codeKey() === key) store.add(key, specs);
-      return code;
-    };
-    if (normal.length > 0) status = passed(await run(normal, ["desktop", "mobile"]), normal);
+    if (normal.length > 0) status = await run(normal, ["desktop", "mobile"]);
     // They change the installation, so never next to the others.
-    if (admin.length > 0) status = passed(await run(admin, ["admin"]), admin) || status;
+    if (admin.length > 0) status = (await run(admin, ["admin"])) || status;
   } finally {
     psql(url, `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
     rmSync(data, { recursive: true, force: true });
+    free();
   }
   process.exitCode = status;
 }

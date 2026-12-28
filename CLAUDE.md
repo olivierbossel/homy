@@ -33,7 +33,7 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
   real services). On the development data the app has a **Dev** button (`apps/homy/src/dev`):
   simulated WhatsApp, Telegram and mail, "Open a tab as…" any member, outages, and snapshots of
   the data. `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
-- `pnpm server:lint`, `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
+- `pnpm server:lint`, `pnpm server:related` (the server tests of what the branch changes), `pnpm server:test`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e`.
 
 ## Disk hygiene
 Keep the checkout small: build outputs and caches are thrown away regularly, never committed.
@@ -53,9 +53,11 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
   integration tests are one binary (`tests/it/`). Don't add debug info back or a new test binary.
 - The API's build is shared: `pnpm server` and the e2e tests reuse the binary of any checkout with the
   same `server/` (`scripts/server-binary.mjs`), so a change of the app alone never compiles Rust. When
-  `server/` did change, a new worktree starts from the libraries another one compiled
+  `server/` did change, a new worktree starts from the build of the closest checkout, Homy's crates included
   (`scripts/server-target.mjs`, run by the `pnpm server*` scripts: use them, or run it before the
-  first `cargo` of a worktree) and only builds Homy's own crates.
+  first `cargo` of a worktree) and only builds the crates that differ and those that use them.
+- Builds and test runs of all worktrees take turns, two at a time (`scripts/heavy.mjs`, `HOMY_HEAVY`):
+  start them with the `pnpm` scripts, and let one that waits wait.
 - Each worktree has its own `server/target` (5–25 GB): remove a worktree and its branch once merged.
 - Never delete data that can't be rebuilt: `.env`, `HOMY_DATA_DIR` (uploaded files), the Postgres
   volume, `TODO.md`, uncommitted work. Drop throwaway test databases (`homy_*_check`) when done.
@@ -113,11 +115,14 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
   member/permission cases the feature adds. Before committing, run
   `pnpm e2e:related`: it picks the spec files from what the branch changes, on its own ports and
   database (`--list` shows them and why; `pnpm e2e:related <name>…` runs others, e.g. the one that
-  failed). A spec that passed on the very same code isn't run again, in any checkout. Add a spec by hand when the change reaches a flow it doesn't list. After a rebase, run it
-  again only if `main` changed the same area. Never wait for the whole suite: after merging,
+  failed). A spec that passed isn't run
+  again, in any checkout, until something it is about changes; after a failure, only what failed runs. Add a spec by hand when the change reaches a flow it doesn't list. After a rebase, run it
+  again: only what `main` changed in its areas runs. Never wait for the whole suite: after merging,
   start `pnpm e2e:full --due` in the background (at most one a day and
   only when the code changed, on `main`, in its own checkout, low priority) and go on. When it fails (`--status`), fixing it comes before the next feature. It
-  also runs at release. For the server, run the tests of the area. Server integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
+  also runs at release. For the server, `pnpm server:related` does the same
+  with the crates' unit tests and the areas of the integration tests; the daily full run covers all of
+  them too. Server integration tests (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in
   `main.rs`) and unit tests are still required.
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in
   `index.ts`) and checks that `pnpm dev:seed` still runs.
