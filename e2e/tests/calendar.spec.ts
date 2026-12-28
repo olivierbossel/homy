@@ -124,6 +124,8 @@ test("the week and the day show events at their hours", async ({ browser }) => {
   await addEvent(owner, "Lunch", thisWeek(2, 12), thisWeek(2, 13));
   await addEvent(owner, "Ski camp", thisWeek(2), thisWeek(5), { all_day: true });
   const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  // Later in the day the hours open further down, past the events of the morning.
+  await page.clock.setFixedTime(new Date(new Date().setHours(9, 0, 0, 0)));
   await page.goto("/calendar");
   await view(page, "Week").click();
 

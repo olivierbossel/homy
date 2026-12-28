@@ -176,6 +176,9 @@ test("the viewer asks before it deletes a photo, with the keyboard", async ({ br
   await bin.focus();
   await page.keyboard.press("Enter");
   await expect(ask).toBeVisible();
+  // It hears the keyboard a moment after it shows: wait until it has finished opening.
+  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await ask.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   // Esc keeps the photo, and the viewer with it.
   await page.keyboard.press("Escape");
   await expect(ask).toHaveCount(0);
