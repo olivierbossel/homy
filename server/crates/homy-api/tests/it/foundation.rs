@@ -9,6 +9,9 @@ async fn health_is_ok(db: PgPool) {
     assert_eq!(r.status, 200);
     assert_eq!(r.json["status"], "ok");
     assert_eq!(r.json["database"], "ok");
+    // An app knows it is Homy; the computer's name isn't told to whoever asks.
+    assert_eq!(r.json["app"], "homy");
+    assert!(r.json["name"].is_null());
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]

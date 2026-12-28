@@ -11,11 +11,16 @@ tokio.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-libc = "0.2"
 sha2 = "0.10"
 flate2 = "1"
 tar = "0.4"
 rand = "0.8"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
 
 [features]
 # Bundle Postgres (+ pgvector) into the binary: set HOMY_PG_ARCHIVE to the runtime tar.gz at

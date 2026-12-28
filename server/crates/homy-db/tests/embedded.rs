@@ -13,7 +13,7 @@ fn runtime() -> Option<Runtime> {
 }
 
 fn temp() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("homy-embedded-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("homy é {}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -40,14 +40,16 @@ async fn the_built_in_database_lives_with_the_server() {
             .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
+    // Never on the network: a socket, or this computer only where there are none (Windows).
+    let listens = if cfg!(windows) { "127.0.0.1" } else { "" };
     let conf = std::fs::read_to_string(layout.data.join("homy.conf")).unwrap();
-    assert!(conf.contains("listen_addresses = ''"));
+    assert!(conf.contains(&format!("listen_addresses = '{listens}'")));
     let pool = homy_db::connect_with(pg.options()).await.unwrap();
     let tcp: String = sqlx::query_scalar("SHOW listen_addresses")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(tcp, "");
+    assert_eq!(tcp, listens);
     for ext in ["pgcrypto", "pg_trgm", "vector"] {
         sqlx::query(&format!("CREATE EXTENSION IF NOT EXISTS {ext}"))
             .execute(&pool)

@@ -1,12 +1,13 @@
-//! The built-in database: Homy runs its own Postgres in `HOMY_DATA_DIR/postgres`, reachable only
-//! through a Unix socket, started and stopped with the server.
+//! The built-in database: Homy runs its own Postgres in `HOMY_DATA_DIR/postgres`, started and
+//! stopped with the server. Only this computer reaches it: through a Unix socket, or on Windows,
+//! where sqlx has none, through a free port of 127.0.0.1.
 //!
 //! Layout of `HOMY_DATA_DIR/postgres/`:
 //! - `runtime/<sha256>/`: the Postgres programs (`bin/`, `lib/`, `share/`), unpacked from the
 //!   archive inside the binary;
 //! - `data/`: the database cluster, with `homy.conf` (rewritten on each start) and an optional
 //!   `custom.conf` for operators;
-//! - `run/`: the socket; `log/postgres.log`; `password` (0600).
+//! - `run/`: the socket (on Windows the `port`); `log/postgres.log`; `password` (0600).
 //!
 //! `HOMY_DATA_DIR/homy.lock` is held by the running server, whatever its database.
 
@@ -83,21 +84,22 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn bin(&self, program: &str) -> PathBuf {
-        self.root.join("bin").join(program)
+        let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+        self.root.join("bin").join(name)
     }
 
     /// The runtime to use for `data_dir`: `HOMY_PG_RUNTIME` when set (development, tests),
     /// otherwise the archive built into the binary, unpacked once.
     pub fn resolve(data_dir: &Path) -> Result<Runtime, EmbeddedError> {
         if let Some(dir) = std::env::var_os("HOMY_PG_RUNTIME").filter(|v| !v.is_empty()) {
-            let root = PathBuf::from(dir);
-            if !root.join("bin/postgres").exists() {
+            let runtime = Runtime { root: dir.into() };
+            if !runtime.bin("postgres").exists() {
                 return Err(EmbeddedError::Runtime(format!(
                     "HOMY_PG_RUNTIME={} has no bin/postgres",
-                    root.display()
+                    runtime.root.display()
                 )));
             }
-            return Ok(Runtime { root });
+            return Ok(runtime);
         }
         match bundled::ARCHIVE {
             Some(bytes) => unpack(bytes, &Layout::new(data_dir).root.join("runtime")),
@@ -142,16 +144,34 @@ pub fn unpack(bytes: &[u8], dir: &Path) -> Result<Runtime, EmbeddedError> {
     archive
         .unpack(&partial)
         .map_err(|e| EmbeddedError::Runtime(format!("cannot unpack: {e}")))?;
-    if !partial.join("bin/postgres").exists() {
+    let unpacked = Runtime {
+        root: partial.clone(),
+    };
+    if !unpacked.bin("postgres").exists() {
         return Err(EmbeddedError::Runtime(
             "the archive has no bin/postgres".into(),
         ));
     }
     File::create(partial.join(".complete"))?;
     let _ = fs::remove_dir_all(&root);
-    fs::rename(&partial, &root)?;
+    rename_dir(&partial, &root)?;
     tracing::info!(path = %root.display(), "Postgres runtime unpacked");
     Ok(Runtime { root })
+}
+
+/// Rename a folder just made. On Windows, an antivirus reading its new files refuses it for a
+/// moment.
+fn rename_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = if cfg!(windows) { 50 } else { 0 };
+    loop {
+        match fs::rename(from, to) {
+            Err(e) if tries > 0 && e.kind() == std::io::ErrorKind::PermissionDenied => {
+                tries -= 1;
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            done => return done,
+        }
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -162,7 +182,7 @@ fn hex(bytes: &[u8]) -> String {
 pub struct Embedded {
     runtime: Runtime,
     data: PathBuf,
-    socket_dir: PathBuf,
+    reach: Reach,
     log: PathBuf,
     password: String,
     stopping: Arc<AtomicBool>,
@@ -174,7 +194,7 @@ impl std::fmt::Debug for Embedded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Embedded")
             .field("data", &self.data)
-            .field("socket_dir", &self.socket_dir)
+            .field("reach", &self.reach)
             .finish_non_exhaustive()
     }
 }
@@ -225,23 +245,11 @@ pub fn try_lock(path: &Path) -> Result<Option<File>, EmbeddedError> {
             path: path.to_path_buf(),
             source,
         })?;
-    if flock(&file) {
-        Ok(Some(file))
-    } else {
-        Ok(None)
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(e)) => Err(e.into()),
     }
-}
-
-#[cfg(unix)]
-fn flock(file: &File) -> bool {
-    use std::os::fd::AsRawFd;
-    // SAFETY: a valid open descriptor.
-    unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
-}
-
-#[cfg(not(unix))]
-fn flock(_file: &File) -> bool {
-    true
 }
 
 fn writable(dir: &Path) -> Result<(), EmbeddedError> {
@@ -274,21 +282,93 @@ pub fn attach(data_dir: &Path) -> Result<(PgConnectOptions, Target), EmbeddedErr
         .map_err(|e| EmbeddedError::Runtime(format!("cannot read the password file: {e}")))?
         .trim()
         .to_string();
-    let socket_dir = socket_dir(&layout);
-    let options = PgConnectOptions::new()
-        .socket(&socket_dir)
-        .port(PORT)
-        .username(USER)
-        .password(&password)
-        .database(DATABASE);
-    let target = Target {
-        host: socket_dir.display().to_string(),
-        port: PORT,
-        user: USER.into(),
-        password: Some(password),
-        database: DATABASE.into(),
-    };
-    Ok((options, target))
+    let reach = Reach::running(&layout)?;
+    Ok((reach.options(&password), reach.target(password)))
+}
+
+/// How the server and its programs reach the built-in Postgres.
+#[derive(Debug, Clone)]
+enum Reach {
+    /// A socket in this folder, which only its owner can open.
+    #[cfg_attr(windows, allow(dead_code))]
+    Socket(PathBuf),
+    /// A port of 127.0.0.1.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Loopback(u16),
+}
+
+impl Reach {
+    /// For a Postgres about to start.
+    fn prepare(layout: &Layout) -> Result<Reach, EmbeddedError> {
+        if cfg!(windows) {
+            make_private_dir(&layout.run)?;
+            // Free now. Another program could take it before Postgres does: it then fails to
+            // start, and the next start picks another.
+            let port = std::net::TcpListener::bind("127.0.0.1:0")?
+                .local_addr()?
+                .port();
+            fs::write(layout.run.join("port"), port.to_string())?;
+            return Ok(Reach::Loopback(port));
+        }
+        let dir = socket_dir(layout);
+        make_private_dir(&dir)?;
+        Ok(Reach::Socket(dir))
+    }
+
+    /// For the Postgres that runs.
+    fn running(layout: &Layout) -> Result<Reach, EmbeddedError> {
+        if !cfg!(windows) {
+            return Ok(Reach::Socket(socket_dir(layout)));
+        }
+        fs::read_to_string(layout.run.join("port"))
+            .ok()
+            .and_then(|p| p.trim().parse().ok())
+            .map(Reach::Loopback)
+            .ok_or_else(|| EmbeddedError::Runtime("cannot read the database's port".into()))
+    }
+
+    fn options(&self, password: &str) -> PgConnectOptions {
+        let o = PgConnectOptions::new()
+            .username(USER)
+            .password(password)
+            .database(DATABASE);
+        match self {
+            Reach::Socket(dir) => o.socket(dir).port(PORT),
+            Reach::Loopback(port) => o.host("127.0.0.1").port(*port),
+        }
+    }
+
+    fn target(&self, password: String) -> Target {
+        let (host, port) = match self {
+            Reach::Socket(dir) => (dir.display().to_string(), PORT),
+            Reach::Loopback(port) => ("127.0.0.1".into(), *port),
+        };
+        Target {
+            host,
+            port,
+            user: USER.into(),
+            password: Some(password),
+            database: DATABASE.into(),
+        }
+    }
+
+    /// The lines of `homy.conf` that say where Postgres listens.
+    fn conf(&self) -> String {
+        match self {
+            Reach::Socket(dir) => format!(
+                "listen_addresses = ''\n\
+                 port = {PORT}\n\
+                 unix_socket_directories = '{}'\n\
+                 unix_socket_permissions = 0700\n",
+                dir.display().to_string().replace('\'', "''")
+            ),
+            Reach::Loopback(port) => format!(
+                "listen_addresses = '127.0.0.1'\n\
+                 port = {port}\n\
+                 unix_socket_directories = ''\n"
+            ),
+        }
+    }
 }
 
 /// The folder for the socket: `run/`, or a short folder under the temp dir when the socket path
@@ -338,8 +418,7 @@ impl Embedded {
                 free_mb: free / 1024 / 1024,
             });
         }
-        let socket_dir = socket_dir(&layout);
-        make_private_dir(&socket_dir)?;
+        make_private_dir(&layout.root)?;
         let log = layout.log_dir.join("postgres.log");
 
         if !layout.exists() {
@@ -356,12 +435,10 @@ impl Embedded {
             .map_err(|e| EmbeddedError::Runtime(format!("cannot read the password file: {e}")))?
             .trim()
             .to_string();
-        write_conf(&layout, &socket_dir)?;
-
-        let pg = Embedded {
+        let mut pg = Embedded {
             runtime,
             data: layout.data.clone(),
-            socket_dir,
+            reach: Reach::Loopback(0),
             log,
             password,
             stopping: Arc::new(AtomicBool::new(false)),
@@ -374,6 +451,8 @@ impl Embedded {
             tracing::warn!("stopping a Postgres left running by an earlier server");
             pg.pg_ctl(&["stop", "-m", "fast", "-w", "-t", "120"])?;
         }
+        pg.reach = Reach::prepare(&layout)?;
+        write_conf(&layout, &pg.reach)?;
         // Crash recovery may replay WAL for a while.
         pg.pg_ctl(&[
             "start",
@@ -437,25 +516,14 @@ impl Embedded {
         }
     }
 
-    /// Connection options for Homy's database, over the socket.
+    /// Connection options for Homy's database.
     pub fn options(&self) -> PgConnectOptions {
-        PgConnectOptions::new()
-            .socket(&self.socket_dir)
-            .port(PORT)
-            .username(USER)
-            .password(&self.password)
-            .database(DATABASE)
+        self.reach.options(&self.password)
     }
 
     /// The database as the client programs reach it.
     pub fn target(&self) -> Target {
-        Target {
-            host: self.socket_dir.display().to_string(),
-            port: PORT,
-            user: USER.into(),
-            password: Some(self.password.clone()),
-            database: DATABASE.into(),
-        }
+        self.reach.target(self.password.clone())
     }
 
     /// The client programs of the runtime.
@@ -514,19 +582,34 @@ fn postmaster_alive(pid_file: &Path) -> bool {
     let Some(pid) = text
         .lines()
         .next()
-        .and_then(|l| l.trim().parse::<i32>().ok())
+        .and_then(|l| l.trim().parse::<u32>().ok())
     else {
         return false;
     };
-    #[cfg(unix)]
-    {
-        // SAFETY: signal 0 only checks that the process exists.
-        unsafe { libc::kill(pid, 0) == 0 }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = pid;
-        true
+    process_alive(pid)
+}
+
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    // SAFETY: signal 0 only checks that the process exists.
+    unsafe { libc::kill(pid as i32, 0) == 0 }
+}
+
+#[cfg(windows)]
+fn process_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+    };
+    // SAFETY: the handle is checked, used once and closed. A process is signalled once it ended.
+    unsafe {
+        let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if process.is_null() {
+            return false;
+        }
+        let alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+        CloseHandle(process);
+        alive
     }
 }
 
@@ -537,7 +620,26 @@ fn make_private_dir(dir: &Path) -> Result<(), EmbeddedError> {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
+    #[cfg(windows)]
+    only_owner(dir)?;
     Ok(())
+}
+
+/// Leave `dir`, and what is made in it, to the user running Homy and the system: a folder
+/// outside the user's profile can be read by every account of the computer.
+#[cfg(windows)]
+fn only_owner(dir: &Path) -> Result<(), EmbeddedError> {
+    let var = |k| std::env::var(k).unwrap_or_default();
+    let mut cmd = Command::new("icacls");
+    cmd.arg(dir)
+        .args(["/inheritance:r", "/grant:r"])
+        .arg(format!(
+            "{}\\{}:(OI)(CI)F",
+            var("USERDOMAIN"),
+            var("USERNAME")
+        ))
+        .args(["/grant:r", "*S-1-5-18:(OI)(CI)F"]);
+    run(cmd, "icacls", dir)
 }
 
 fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
@@ -573,7 +675,11 @@ fn initdb(runtime: &Runtime, layout: &Layout, log: &Path) -> Result<(), Embedded
             "-U",
             USER,
             "--auth-local=scram-sha-256",
-            "--auth-host=reject",
+            if cfg!(windows) {
+                "--auth-host=scram-sha-256"
+            } else {
+                "--auth-host=reject"
+            },
             "--encoding=UTF8",
             "--no-locale",
         ])
@@ -588,24 +694,23 @@ fn initdb(runtime: &Runtime, layout: &Layout, log: &Path) -> Result<(), Embedded
         "\n# Homy\ninclude_if_exists = 'homy.conf'\ninclude_if_exists = 'custom.conf'"
     )?;
     write_private(&layout.password, &password)?;
-    fs::rename(&tmp, &layout.data)?;
+    // Windows renames no folder with an open file in it.
+    drop(f);
+    rename_dir(&tmp, &layout.data)?;
     tracing::info!(path = %layout.data.display(), "built-in database created");
     Ok(())
 }
 
-fn write_conf(layout: &Layout, socket_dir: &Path) -> Result<(), EmbeddedError> {
-    let socket = socket_dir.display().to_string().replace('\'', "''");
+fn write_conf(layout: &Layout, reach: &Reach) -> Result<(), EmbeddedError> {
     let conf = format!(
         "# Written by Homy on each start: put your own settings in custom.conf.\n\
-         listen_addresses = ''\n\
-         port = {PORT}\n\
-         unix_socket_directories = '{socket}'\n\
-         unix_socket_permissions = 0700\n\
+         {}\
          max_connections = 40\n\
          shared_buffers = 128MB\n\
          fsync = on\n\
          full_page_writes = on\n\
-         logging_collector = off\n"
+         logging_collector = off\n",
+        reach.conf()
     );
     fs::write(layout.data.join("homy.conf"), conf)?;
     Ok(())
@@ -630,7 +735,13 @@ fn run(mut cmd: Command, program: &'static str, log: &Path) -> Result<(), Embedd
             });
         }
     }
-    let out = cmd.output().map_err(|e| EmbeddedError::Failed {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // No console: no window opens, and a Ctrl-C there doesn't reach it.
+        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    }
+    let out = output(&mut cmd).map_err(|e| EmbeddedError::Failed {
         program,
         message: e.to_string(),
         log: log.to_path_buf(),
@@ -649,11 +760,43 @@ fn run(mut cmd: Command, program: &'static str, log: &Path) -> Result<(), Embedd
     })
 }
 
+#[cfg(not(windows))]
+fn output(cmd: &mut Command) -> std::io::Result<std::process::Output> {
+    cmd.output()
+}
+
+/// The Postgres that `pg_ctl start` leaves running inherits its output. A pipe would then never
+/// close, and we would wait for ever: files don't have that problem.
+#[cfg(windows)]
+fn output(cmd: &mut Command) -> std::io::Result<std::process::Output> {
+    use std::sync::atomic::AtomicU32;
+    static N: AtomicU32 = AtomicU32::new(0);
+    let base = std::env::temp_dir().join(format!(
+        "homy-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let (out, err) = (base.with_extension("out"), base.with_extension("err"));
+    let status = cmd
+        .stdout(File::create(&out)?)
+        .stderr(File::create(&err)?)
+        .status()?;
+    let result = std::process::Output {
+        status,
+        stdout: fs::read(&out)?,
+        stderr: fs::read(&err)?,
+    };
+    let _ = fs::remove_file(out);
+    let _ = fs::remove_file(err);
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    #[cfg(unix)]
     fn long_paths_get_a_short_socket_folder() {
         let short = Layout::new(Path::new("/srv/homy"));
         assert_eq!(socket_dir(&short), PathBuf::from("/srv/homy/postgres/run"));
@@ -692,7 +835,12 @@ mod tests {
             h.set_size(2);
             h.set_mode(0o755);
             h.set_cksum();
-            tar.append_data(&mut h, "bin/postgres", &b"#!"[..]).unwrap();
+            tar.append_data(
+                &mut h,
+                format!("bin/postgres{}", std::env::consts::EXE_SUFFIX),
+                &b"#!"[..],
+            )
+            .unwrap();
             tar.into_inner().unwrap().finish().unwrap();
         }
         let a = unpack(&buf, &dir).unwrap();

@@ -13,6 +13,8 @@ export HOMY_DATA_DIR="$data" HOMY_BIND="127.0.0.1:$port" HOMY_ALLOW_SIGNUP=true
 # Empty, not unset: the server reads a `.env` in its folder or any parent, and never lets it
 # override a variable that is already set. Run from the data folder too, away from any `.env`.
 export DATABASE_URL=""
+# Nor the settings of a Homy installed on this computer.
+export HOMY_CONFIG=""
 unset HOMY_PG_RUNTIME
 cd "$data"
 log="$data/server.log"
@@ -48,6 +50,11 @@ start
 curl -fsS "http://127.0.0.1:$port/" | grep -i "<!doctype html" >/dev/null || { echo "web app not served" >&2; exit 1; }
 curl -fsS -X POST "http://127.0.0.1:$port/api/auth/register" -H 'content-type: application/json' \
   -d '{"email":"smoke@example.com","name":"smoke","password":"correct horse battery","household_name":"Smoke"}' >/dev/null
+# One port for the network, whatever else runs inside the computer.
+if command -v lsof >/dev/null; then
+  others="$(lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN | awk 'NR > 1 { print $9 }' | grep -vE "^(127\.0\.0\.1|\[::1\]):|:$port\$" || true)"
+  [ -z "$others" ] || { echo "another port is open to the network: $others" >&2; exit 1; }
+fi
 if "$bin" >>"$log" 2>&1; then echo "a second server started on the same folder" >&2; exit 1; fi
 "$bin" backup "$data/out/backup.tar.gz"
 tar -tzf "$data/out/backup.tar.gz" | grep db.dump >/dev/null

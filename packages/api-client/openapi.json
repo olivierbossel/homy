@@ -22756,6 +22756,7 @@
       "Health": {
         "type": "object",
         "required": [
+          "app",
           "status",
           "version",
           "database",
@@ -22763,12 +22764,23 @@
           "first_run"
         ],
         "properties": {
+          "app": {
+            "type": "string",
+            "description": "Always `homy`: tells an app that this is a Homy server, not another program."
+          },
           "database": {
             "type": "string"
           },
           "first_run": {
             "type": "boolean",
             "description": "No account exists yet: the first one to register sets the server up."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What its owner calls this server, when they chose a name (`HOMY_NAME`)."
           },
           "signup": {
             "$ref": "#/components/schemas/Signup",

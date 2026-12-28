@@ -1,0 +1,34 @@
+name: apps
+
+# Everything a household installs, on every platform, built and tested as it ships.
+# Branches named ci/… run it before they are merged.
+on:
+  push:
+    branches: [main, "ci/**"]
+    paths: &paths
+      - server/**
+      - apps/**
+      - packages/**
+      - scripts/**
+      - deploy/**
+      - pnpm-lock.yaml
+      - .github/workflows/apps.yml
+      - .github/workflows/server-binary.yml
+  pull_request:
+    paths: *paths
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  attestations: write
+  id-token: write
+
+jobs:
+  server:
+    uses: ./.github/workflows/server-binary.yml

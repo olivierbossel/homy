@@ -8455,9 +8455,13 @@ export interface components {
             unsupported?: string | null;
         };
         Health: {
+            /** @description Always `homy`: tells an app that this is a Homy server, not another program. */
+            app: string;
             database: string;
             /** @description No account exists yet: the first one to register sets the server up. */
             first_run: boolean;
+            /** @description What its owner calls this server, when they chose a name (`HOMY_NAME`). */
+            name?: string | null;
             /** @description Whether anyone can create an account, or only with an invite code. */
             signup: components["schemas"]["Signup"];
             status: string;

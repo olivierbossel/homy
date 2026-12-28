@@ -5,7 +5,11 @@ use utoipa::ToSchema;
 
 #[derive(Serialize, ToSchema)]
 pub struct Health {
+    /// Always `homy`: tells an app that this is a Homy server, not another program.
+    pub app: &'static str,
     pub status: &'static str,
+    /// What its owner calls this server, when they chose a name (`HOMY_NAME`).
+    pub name: Option<String>,
     pub version: &'static str,
     pub database: &'static str,
     /// Whether anyone can create an account, or only with an invite code.
@@ -39,6 +43,8 @@ pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>)
     (
         status,
         Json(Health {
+            app: "homy",
+            name: state.config.name.clone(),
             status: if db_ok { "ok" } else { "degraded" },
             version: env!("CARGO_PKG_VERSION"),
             database: if db_ok { "ok" } else { "unreachable" },

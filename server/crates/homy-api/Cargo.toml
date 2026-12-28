@@ -46,6 +46,10 @@ quick-xml = "0.42"
 tar = "0.4"
 flate2 = "1"
 rust-embed = { version = "8", optional = true, features = ["mime-guess"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "display", "serde", "std"] }
+mdns-sd = "0.23.1"
+if-addrs = "0.16.0"
+gethostname = "1.1.0"
 
 [dev-dependencies]
 age = "0.13"

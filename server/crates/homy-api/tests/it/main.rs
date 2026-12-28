@@ -53,6 +53,7 @@ mod local_language;
 mod log_issues;
 mod logs;
 mod mailboxes;
+mod managed;
 mod members;
 mod merchants;
 mod mine_first;

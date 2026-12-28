@@ -2,9 +2,13 @@
 
 pub mod backup;
 pub mod config;
+pub mod discovery;
 pub mod extract;
+pub mod managed;
+pub mod options;
 pub mod remote;
 pub mod routes;
+pub mod setup;
 pub mod state;
 pub mod trace;
 #[cfg(feature = "embed-web")]

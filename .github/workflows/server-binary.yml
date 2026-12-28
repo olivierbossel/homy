@@ -1,0 +1,115 @@
+name: server-binary
+
+# The self-contained homy-server of each platform (built-in Postgres + pgvector and the web app
+# inside), tested as a household would run it. Used by `apps` on every change and by `release`.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  attestations: write
+  id-token: write
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # glibc 2.35: runs on current Debian, Ubuntu, Fedora, RHEL 9 and Raspberry Pi OS.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          # No Intel Macs: ONNX Runtime has no build for them since 1.24.
+          - { os: macos-15, target: aarch64-apple-darwin }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      # Runs on macOS 14 too, whatever the runner has.
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      # Windows runners have no NASM: aws-lc brings its own objects.
+      AWS_LC_SYS_PREBUILT_NASM: "1"
+      EXE: ${{ startsWith(matrix.os, 'windows') && '.exe' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+          key: release-binary
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci/') }}
+      - id: pg
+        uses: actions/cache@v4
+        with:
+          path: pg-runtime.tar.gz
+          key: pg-runtime-${{ matrix.target }}-${{ hashFiles('deploy/postgres-runtime.env', 'scripts/build-pg-runtime.*') }}
+      - if: steps.pg.outputs.cache-hit != 'true' && runner.os != 'Windows'
+        run: scripts/build-pg-runtime.sh ${{ matrix.target }} pg-runtime.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.pg.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/build-pg-runtime.ps1 ${{ matrix.target }} pg-runtime.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Not `tar -C`: on Windows, it doesn't understand D:\a\_temp.
+      # A space and an accent, as in the folders of many people.
+      - run: mkdir -p "$RUNNER_TEMP/pg é" && (cd "$RUNNER_TEMP/pg é" && tar -xzf -) < pg-runtime.tar.gz
+      - run: cargo test --release --manifest-path server/Cargo.toml -p homy-db
+        env:
+          HOMY_PG_RUNTIME: ${{ runner.temp }}/pg é
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @homy/app build
+      - if: runner.os == 'Linux'
+        run: scripts/fetch-onnxruntime.sh ${{ matrix.target }} libonnxruntime.so
+      - run: cargo build --release --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web${{ runner.os == 'Linux' && ',bundled-onnx' || '' }}
+        env:
+          HOMY_ONNXRUNTIME_LIB: ${{ github.workspace }}/libonnxruntime.so
+          HOMY_COMMIT: ${{ github.sha }}
+          HOMY_PG_ARCHIVE: ${{ github.workspace }}/pg-runtime.tar.gz
+      - if: runner.os != 'Windows'
+        run: scripts/smoke-binary.sh server/target/release/homy-server
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/smoke-binary.ps1 server/target/release/homy-server.exe
+      - name: pack
+        run: |
+          version="$(node scripts/version.mjs)"
+          name="homy-server-$version-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          cp "server/target/release/homy-server$EXE" "dist/$name/"
+          cp LICENSE* "dist/$name/" 2>/dev/null || true
+          case "$RUNNER_OS" in
+            Linux) cp deploy/homy.service "dist/$name/" ;;
+            macOS) cp deploy/ch.homy.server.plist "dist/$name/" ;;
+          esac
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd dist && 7z a -bso0 "$name.zip" "$name")
+          else
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+          fi
+          rm -r "dist/$name"
+          # Once: to read the stack of a crash in the app (docs/debugging.md).
+          if [ "${{ matrix.target }}" = x86_64-unknown-linux-gnu ]; then
+            tar -C apps/homy -czf "dist/homy-web-source-maps-$version.tar.gz" dist-maps
+          fi
+      - if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

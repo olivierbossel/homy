@@ -1,51 +1,131 @@
-use homy_api::{app, config::Config, state::AppState};
+use homy_api::{
+    app,
+    config::Config,
+    managed::{Event, Reason, tell},
+    options::{Args, OPTIONS, Settings},
+    state::AppState,
+};
 use std::sync::Arc;
 use tracing_subscriber::{
     EnvFilter, Layer, filter::LevelFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt,
 };
 
-const USAGE: &str = "usage: homy-server [serve | backup <file> | restore <file> [--replace] | version | openapi | healthcheck]";
+const COMMANDS: &str = "\
+usage: homy-server [command] [options]
+
+  serve [--managed]          run the server (what it does without a command)
+  setup                      choose the settings, step by step
+  backup <file>              back up the database and the files
+  restore <file> [--replace] put a backup back
+  healthcheck                whether the server of this computer answers
+  version, openapi, help
+
+options (also in homy.toml; the command line wins, then the environment):
+  --config <file>            another homy.toml
+";
+
+fn usage() -> String {
+    let mut text = COMMANDS.to_string();
+    for o in OPTIONS {
+        text += &format!("  --{:<24} {}\n", o.name, o.help);
+    }
+    text
+}
+
+/// Wrong command line or settings.
+fn refuse(managed: bool, code: i32, message: &str) -> ! {
+    if managed {
+        tell(&Event::Failed {
+            reason: Reason::Settings,
+            message: message.into(),
+        });
+    }
+    eprintln!("error: {message}");
+    std::process::exit(code);
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let command = args.first().map(String::as_str).unwrap_or("serve");
+    let args = match Args::parse(std::env::args().skip(1)) {
+        Ok(a) => a,
+        Err(e) => refuse(false, 64, &e.to_string()),
+    };
+    let managed = args.has("managed");
+    let command = match args.words.first().map(String::as_str) {
+        _ if args.has("help") => "help",
+        _ if args.has("version") => "version",
+        Some("-h") => "help",
+        Some("-V") => "version",
+        Some(c) => c,
+        None => "serve",
+    };
     // `homy-server openapi` prints the OpenAPI document (used to generate the TS client).
     match command {
         "openapi" => {
             println!("{}", serde_json::to_string_pretty(&homy_api::openapi())?);
             return Ok(());
         }
-        "version" | "--version" | "-V" => {
+        "version" => {
             println!("homy-server {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
-        "help" | "--help" | "-h" => {
-            println!("{USAGE}");
+        "help" => {
+            print!("{}", usage());
             return Ok(());
         }
         _ => {}
     }
     let _ = dotenvy::dotenv();
+    let settings = match Settings::load(&args, |k: &str| std::env::var(k).ok()) {
+        Ok(s) => s,
+        Err(e) if command == "setup" => refuse(false, 2, &e.to_string()),
+        Err(e) => refuse(managed, 2, &e.to_string()),
+    };
+    if let Err(e) = settings.check() {
+        refuse(managed, 2, &e.to_string());
+    }
+    if command == "setup" {
+        return setup(&args, settings.path.as_deref());
+    }
     // `homy-server healthcheck` exits 0 when the local server answers /api/health (Docker).
     if command == "healthcheck" {
-        std::process::exit(if healthcheck().await { 0 } else { 1 });
+        let port = settings
+            .get("HOMY_BIND")
+            .and_then(|b| b.rsplit(':').next().and_then(|p| p.parse().ok()))
+            .unwrap_or(8787);
+        std::process::exit(if healthcheck(port).await { 0 } else { 1 });
     }
-    let console = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,homy=debug".into());
-    tracing_subscriber::registry()
-        .with(fmt::layer().with_filter(console))
-        .with(homy_logs::Capture.with_filter(LevelFilter::DEBUG))
-        .init();
-
-    let config = match Config::from_env() {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::error!("{e}");
-            std::process::exit(2);
+    let console = settings
+        .get("RUST_LOG")
+        .and_then(|v| EnvFilter::try_new(v).ok())
+        .unwrap_or_else(|| "info,homy=debug".into());
+    // A program reads stdout when it runs the server: logs go beside it.
+    let writer = move || -> Box<dyn std::io::Write> {
+        if managed {
+            Box::new(std::io::stderr())
+        } else {
+            Box::new(std::io::stdout())
         }
     };
-    match (command, args.get(1)) {
-        ("serve", _) => serve(config).await,
+    tracing_subscriber::registry()
+        .with(
+            fmt::layer()
+                .with_ansi(!managed)
+                .with_writer(writer)
+                .with_filter(console),
+        )
+        .with(homy_logs::Capture.with_filter(LevelFilter::DEBUG))
+        .init();
+    if let Some(path) = &settings.path {
+        tracing::info!("settings from {}", path.display());
+    }
+
+    let config = match Config::from_lookup(|k| settings.get(k)) {
+        Ok(c) => c,
+        Err(e) => refuse(managed, 2, &e.to_string()),
+    };
+    match (command, args.words.get(1)) {
+        ("serve", None) => serve(config, managed).await,
         ("backup", Some(file)) => {
             match homy_api::backup::backup(&config, std::path::Path::new(file)).await {
                 Ok(m) => {
@@ -62,7 +142,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         ("restore", Some(file)) => {
-            let replace = args.iter().any(|a| a == "--replace");
+            let replace = args.has("replace");
             match homy_api::backup::restore(&config, std::path::Path::new(file), replace).await {
                 Ok(r) => {
                     println!("restored {file}");
@@ -76,9 +156,64 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         _ => {
-            eprintln!("{USAGE}");
+            eprint!("{}", usage());
             std::process::exit(64);
         }
+    }
+}
+
+fn setup(args: &Args, found: Option<&std::path::Path>) -> anyhow::Result<()> {
+    let path = args
+        .config
+        .clone()
+        .or_else(|| found.map(Into::into))
+        .or_else(homy_api::options::default_file)
+        .ok_or_else(|| anyhow::anyhow!("say where to write the settings with --config"))?;
+    let current = homy_api::options::File::read(&path)?.unwrap_or_default();
+    let data_dir = path.with_file_name("data");
+    let file = homy_api::setup::ask(
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout(),
+        &current,
+        &data_dir,
+    )?;
+    file.write(&path)?;
+    println!("\nSaved in {}.", path.display());
+    println!("Start Homy with `homy-server`.");
+    Ok(())
+}
+
+/// The server can't start: says why, to the program that runs it too.
+fn give_up(managed: bool, reason: Reason, code: i32, message: &str) -> ! {
+    tracing::error!("{message}");
+    if managed {
+        tell(&Event::Failed {
+            reason,
+            message: message.into(),
+        });
+    }
+    std::process::exit(code);
+}
+
+/// Whether another program has the port. Asked before the database starts, to say it at once.
+async fn port_problem(bind: std::net::SocketAddr) -> Option<String> {
+    let e = tokio::net::TcpListener::bind(bind).await.err()?;
+    Some(match e.kind() {
+        std::io::ErrorKind::AddrInUse => format!(
+            "port {} is taken by another program. Stop it, or choose another port with --port",
+            bind.port()
+        ),
+        _ => format!("cannot listen on {bind}: {e}"),
+    })
+}
+
+fn reason_of(e: &homy_db::OpenError) -> Reason {
+    use homy_db::embedded::EmbeddedError as E;
+    match e {
+        homy_db::OpenError::Embedded(E::Locked(_)) => Reason::Locked,
+        homy_db::OpenError::Embedded(E::NotWritable { .. }) => Reason::Folder,
+        homy_db::OpenError::Embedded(E::Full { .. }) => Reason::Space,
+        _ => Reason::Database,
     }
 }
 
@@ -88,18 +223,28 @@ fn fail(message: &str) -> anyhow::Result<()> {
     std::process::exit(1);
 }
 
-async fn serve(config: Config) -> anyhow::Result<()> {
+async fn serve(config: Config, managed: bool) -> anyhow::Result<()> {
+    // Listened to from the start: the program may give up while the database opens.
+    let commands = managed.then(homy_api::managed::commands);
+    if managed {
+        tell(&Event::Starting {
+            version: env!("CARGO_PKG_VERSION"),
+        });
+    }
     // From the first line on: what is logged before the database opens is written after.
     let logs = homy_logs::Logs::new();
     homy_logs::set_global(&logs);
     homy_logs::catch_panics();
-    std::fs::create_dir_all(&config.data_dir)?;
+    if let Some(problem) = port_problem(config.bind).await {
+        give_up(managed, Reason::Port, 4, &problem);
+    }
+    if let Err(e) = std::fs::create_dir_all(&config.data_dir) {
+        let message = format!("cannot make {}: {e}", config.data_dir.display());
+        give_up(managed, Reason::Folder, 2, &message);
+    }
     let opened = match homy_db::open(config.database_url.as_deref(), &config.data_dir).await {
         Ok(o) => o,
-        Err(e) => {
-            tracing::error!("{e}");
-            std::process::exit(2);
-        }
+        Err(e) => give_up(managed, reason_of(&e), 2, &e.to_string()),
     };
     let _watch = opened.embedded.as_ref().map(|pg| pg.watch());
     let policy = homy_db::update::BackupPolicy {
@@ -115,10 +260,9 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         }
         Ok(_) => {}
         Err(e) => {
-            tracing::error!("{e}");
             opened.pool.close().await;
             drop(opened);
-            std::process::exit(3);
+            give_up(managed, Reason::Update, 3, &e.to_string());
         }
     }
     let db = opened.pool.clone();
@@ -232,9 +376,39 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let router = app(state.clone());
     // Remote access: the admin's public address, and the tunnel when it is on.
     homy_api::routes::remote::start(&state).await;
+    let name = state
+        .config
+        .name
+        .clone()
+        .unwrap_or_else(homy_api::discovery::computer_name);
+    let announced = announce(&state.config, &name);
+    if managed {
+        let first_run = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM users)")
+            .fetch_one(&state.db)
+            .await?;
+        tell(&Event::Ready {
+            version: env!("CARGO_PKG_VERSION"),
+            name,
+            port: bind.port(),
+            addresses: homy_api::managed::addresses(bind),
+            data_dir: state.config.data_dir.clone(),
+            first_run,
+        });
+    }
+    let orders = state.clone();
+    let stop = async move {
+        match commands {
+            Some(c) => tokio::select! {
+                _ = shutdown() => {},
+                _ = homy_api::managed::obey(c, orders) => {},
+            },
+            None => shutdown().await,
+        }
+    };
     let served = axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown())
+        .with_graceful_shutdown(stop)
         .await;
+    drop(announced);
     // Stop the background work, close connections, then stop the built-in database (dropping
     // it runs `pg_ctl stop`).
     for task in &background {
@@ -257,12 +431,22 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn healthcheck() -> bool {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let port = std::env::var("HOMY_BIND")
+/// Let the apps find the server on the home network. It works without: an address does too.
+fn announce(config: &Config, name: &str) -> Option<homy_api::discovery::Announced> {
+    use homy_api::discovery;
+    if !config.discovery || !discovery::makes_sense(config.bind.ip()) {
+        return None;
+    }
+    let id = discovery::server_id(&config.data_dir)
+        .map_err(|e| tracing::warn!("cannot keep the server's id: {e}"))
+        .ok()?;
+    discovery::announce(config.bind, name, &id)
+        .map_err(|e| tracing::warn!("cannot announce the server on the network: {e}"))
         .ok()
-        .and_then(|b| b.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()))
-        .unwrap_or(8787);
+}
+
+async fn healthcheck(port: u16) -> bool {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let attempt = async {
         let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await

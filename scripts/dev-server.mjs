@@ -215,6 +215,9 @@ export function startDevServer({ quiet = false } = {}) {
   const serverEnv = {
     ...apiEnv,
     HOMY_BIND: `127.0.0.1:${API_PORT}`,
+    // An installed Homy's settings and name on the network aren't this server's.
+    HOMY_CONFIG: "",
+    HOMY_DISCOVERY: "off",
     HOMY_DATA_DIR: DATA_DIR,
     HOMY_ADMIN_EMAILS: "olivier.bossel@gmail.com",
     // The dev accounts' passwords are short (dev/seed/users.ts).

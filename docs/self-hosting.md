@@ -8,7 +8,7 @@ container ([Install with Docker](#install-with-docker)).
 ## Requirements
 
 - Linux (x86-64 or arm64, glibc 2.35 or newer: Debian 12, Ubuntu 22.04, Fedora, RHEL 9,
-  Raspberry Pi OS 12) or macOS on Apple silicon. Docker: `linux/amd64` or `linux/arm64`.
+  Raspberry Pi OS 12), macOS 14 or newer on Apple silicon, or Windows 10/11 on x86-64. Docker: `linux/amd64` or `linux/arm64`.
 - About 1 GB of RAM, with online AI or without. To run a language model on the server itself, 16 GB or
   more ([Language models on this server](#language-models-on-this-server)).
 - Disk space for your documents and photos, plus room for a database backup before each update.
@@ -17,17 +17,20 @@ container ([Install with Docker](#install-with-docker)).
 
 ## Install the single binary
 
-Download `homy-server-<version>-<platform>.tar.gz` and `SHA256SUMS` from the releases page, then:
+Download `homy-server-<version>-<platform>.tar.gz` (`.zip` for Windows) and `SHA256SUMS` from the
+releases page, then:
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS     # macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
 tar -xzf homy-server-*.tar.gz && cd homy-server-*/
-HOMY_DATA_DIR=./homy-data ./homy-server
+./homy-server setup      # asks where to keep the data, the port, who can connect…
+./homy-server
 ```
 
 Open **http://<your-server>:8787**. On first start Homy creates its database in
-`HOMY_DATA_DIR/postgres/`. That database has no network port: only Homy reaches it, through a
-socket in that folder, with a generated password stored next to it (readable by its owner only).
+`HOMY_DATA_DIR/postgres/`. That database can't be reached from the network: only Homy uses it, through
+a socket in that folder (on Windows, a port that only this computer can connect to), with a
+generated password stored next to it (readable by its owner only).
 Everything Homy keeps is in `HOMY_DATA_DIR`: the database, the files, the server key and the
 backups made before updates.
 
@@ -36,6 +39,61 @@ at a time; a second one stops with a message.
 
 On macOS, a downloaded program is blocked until you allow it:
 `xattr -d com.apple.quarantine homy-server`.
+
+On Windows, unpack the `.zip` and run the same commands in PowerShell, from that folder:
+
+```powershell
+.\homy-server.exe setup
+.\homy-server.exe
+```
+
+The first start may show two Windows messages: SmartScreen, because the program isn't signed (**More
+info → Run anyway**), and the firewall, where you allow **private networks**. Language models don't
+run on a Windows server yet; the small models (search, faces, text in photos) do.
+
+### Options
+
+`homy-server setup` asks the questions and writes the answers to `homy.toml`. Run it again to change
+them, then restart the server. Every option can also be given on the command line or in the
+environment. The first place that has one wins: command line, environment (and `.env`),
+`homy.toml`, default.
+
+| Option | Variable | Default | |
+| --- | --- | --- | --- |
+| `--data-dir` | `HOMY_DATA_DIR` | `./data` | The folder Homy keeps everything in. |
+| `--port` | `HOMY_BIND` | `8787` | The one port for browsers and apps. |
+| `--listen` | `HOMY_BIND` | `network` | Who can connect: `network`, `computer` (only this one), or an address. |
+| `--name` | `HOMY_NAME` | the computer's name | What the apps call this server. |
+| `--discovery` | `HOMY_DISCOVERY` | `on` | Let the apps find it on the home network. |
+| `--tunnel` | `HOMY_REMOTE_TUNNEL` | `off` | Let the apps reach it from anywhere, until an admin sets it. |
+| `--public-url` | `HOMY_PUBLIC_URL` | none | Its address on the internet, until an admin sets it. |
+| `--database-url` | `DATABASE_URL` | built in | Your own PostgreSQL. |
+| `--update-backups` | `HOMY_UPDATE_BACKUPS` | `5` | Database backups kept before updates. |
+
+`homy.toml` is in `~/.config/homy/` on Linux, `~/Library/Application Support/Homy/` on macOS and
+`%APPDATA%\Homy\` on Windows. `--config <file>` or `HOMY_CONFIG` names another one. It holds the
+options by name, and any other variable of the [reference](#configuration-reference) under `[env]`:
+
+```toml
+data-dir = "/srv/homy"
+port = 8787
+listen = "network"
+
+[env]
+HOMY_SMTP_URL = "smtps://user:password@smtp.example.com:465"
+```
+
+### One port
+
+Browsers, the apps, files, calendar sync and assistants all use the one port, 8787 unless you choose
+another. It is the only one to allow in a firewall or to forward. Two optional features use UDP, with
+nothing to open: finding the server on the home network (mDNS, 5353) and the tunnel.
+
+### Found by the apps
+
+The server announces itself on the home network (`_homy._tcp`) with its name, version and a random
+id, never the name of a household. `--discovery off` stops it. Networks that separate their devices
+(guest Wi-Fi, some mesh systems) block it: type the address in the app instead.
 
 ### Run it as a service
 
@@ -80,6 +138,9 @@ One installation can host several households, each with its own apps, members, f
 People create or join one from the household switcher. Admins manage the installation from
 **Installation** in the user menu: they see every household and user (sizes and counts, never what's
 inside), choose who can sign up and who can create households, and can delete a household.
+
+Docker's own network doesn't pass announcements on, so the apps don't find this server by themselves:
+type its address in the app. On Linux, `network_mode: host` for the `homy` service makes it visible.
 
 To use a prebuilt image instead of building on the server, set `HOMY_IMAGE` in `.env`, for
 example `ghcr.io/<owner>/homy:1.0`. The image is published by `.github/workflows/docker.yml` on
@@ -590,7 +651,10 @@ Each release is tested against databases made by every earlier release.
 | `HOMY_PG_BIN` | the bundled ones, then `PATH` | Folder with `pg_dump` and `pg_restore`, for backups of your own PostgreSQL. |
 | `HOMY_PG_RUNTIME` | the bundled one | A Postgres folder (`bin/`, `lib/`, `share/`) to use as the built-in database (development). |
 | `HOMY_PORT` | `8787` | Host port (compose). |
-| `HOMY_BIND` | `0.0.0.0:8787` | Listen address inside the container. |
+| `HOMY_BIND` | `0.0.0.0:8787` | Address and port to listen on (inside the container with Docker). |
+| `HOMY_CONFIG` | the system's settings folder | Path of `homy.toml` (see [Options](#options)); empty: none. |
+| `HOMY_NAME` | the computer's name | What the apps call this server. |
+| `HOMY_DISCOVERY` | `on` | `off`: don't announce the server on the home network. |
 | `HOMY_DATA_DIR` | `/data` | Local files and runtime data. Phone backups wait in `uploads/` while they arrive (deleted when taken, or after 24 hours). Document scans in progress keep their photos in `scans/` (deleted when saved, or 24 hours after their last change). Downloaded models are in `models/`. |
 | `HOMY_WEB_DIR` | `/app/web` (Docker), built in (binary) | Built web app to serve instead of the one inside the binary. |
 | `HOMY_ALLOWED_ORIGINS` | the app origins | Extra origins allowed to call the API (CORS). |

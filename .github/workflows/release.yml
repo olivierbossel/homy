@@ -29,75 +29,20 @@ jobs:
 
   binary:
     needs: version
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # glibc 2.35: runs on current Debian, Ubuntu, Fedora, RHEL 9 and Raspberry Pi OS.
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
-          # No Intel Macs: ONNX Runtime has no build for them since 1.24.
-          - { os: macos-14, target: aarch64-apple-darwin }
-    runs-on: ${{ matrix.os }}
-    env:
-      CARGO_TERM_COLOR: always
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - id: pg
-        uses: actions/cache@v4
-        with:
-          path: pg-runtime.tar.gz
-          key: pg-runtime-${{ matrix.target }}-${{ hashFiles('deploy/postgres-runtime.env', 'scripts/build-pg-runtime.sh') }}
-      - if: steps.pg.outputs.cache-hit != 'true'
-        run: scripts/build-pg-runtime.sh ${{ matrix.target }} pg-runtime.tar.gz
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @homy/app build
-      - if: runner.os == 'Linux'
-        run: scripts/fetch-onnxruntime.sh ${{ matrix.target }} libonnxruntime.so
-      - run: cargo build --release --manifest-path server/Cargo.toml -p homy-api --features embedded-db,embed-web${{ runner.os == 'Linux' && ',bundled-onnx' || '' }}
-        env:
-          HOMY_ONNXRUNTIME_LIB: ${{ github.workspace }}/libonnxruntime.so
-          HOMY_COMMIT: ${{ github.sha }}
-          HOMY_PG_ARCHIVE: ${{ github.workspace }}/pg-runtime.tar.gz
-      - run: scripts/smoke-binary.sh server/target/release/homy-server
-      - name: pack
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          name="homy-server-$version-${{ matrix.target }}"
-          mkdir -p "dist/$name"
-          cp server/target/release/homy-server "dist/$name/"
-          cp LICENSE* "dist/$name/" 2>/dev/null || true
-          cp deploy/homy.service deploy/ch.homy.server.plist "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          # Once: to read the stack of a crash in the app (docs/debugging.md).
-          if [ "${{ matrix.target }}" = x86_64-unknown-linux-gnu ]; then
-            tar -C apps/homy -czf "dist/homy-web-source-maps-$version.tar.gz" dist-maps
-          fi
-      - uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: dist/*.tar.gz
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.target }}
-          path: dist/*.tar.gz
+    uses: ./.github/workflows/server-binary.yml
 
   publish:
     needs: binary
+    # By hand, everything is built and tested, and nothing is published.
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: server-*
           merge-multiple: true
-      - run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+      - run: cd dist && sha256sum * > SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes dist/*
         env:
           GH_TOKEN: ${{ github.token }}

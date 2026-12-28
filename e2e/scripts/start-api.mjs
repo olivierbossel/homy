@@ -118,6 +118,9 @@ const child = spawn(
       ...env,
       DATABASE_URL: url.toString(),
       HOMY_BIND: `127.0.0.1:${apiPort}`,
+      // An installed Homy's settings and name on the network aren't this server's.
+      HOMY_CONFIG: "",
+      HOMY_DISCOVERY: "off",
       HOMY_DATA_DIR: dataDir,
       HOMY_ALLOWED_ORIGINS: appUrl,
       HOMY_ALLOW_SIGNUP: "true",

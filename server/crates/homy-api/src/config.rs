@@ -11,6 +11,11 @@ pub struct Config {
     /// `HOMY_UPDATE_BACKUPS`: how many pre-update backups to keep (default 5, 0 turns them off).
     pub update_backups: usize,
     pub bind: SocketAddr,
+    /// `HOMY_NAME`: what the apps call this server. Unset: the computer's name, said on the home
+    /// network only.
+    pub name: Option<String>,
+    /// `HOMY_DISCOVERY` (default on): announce the server on the home network.
+    pub discovery: bool,
     pub allowed_origins: Vec<String>,
     pub data_dir: PathBuf,
     /// Allow registration without an invite once a first user exists.
@@ -73,10 +78,6 @@ pub enum ConfigError {
 }
 
 impl Config {
-    pub fn from_env() -> Result<Self, ConfigError> {
-        Self::from_lookup(|k| std::env::var(k).ok())
-    }
-
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let database_url = get("DATABASE_URL").filter(|v| !v.trim().is_empty());
         let update_backups = match get("HOMY_UPDATE_BACKUPS") {
@@ -189,6 +190,9 @@ impl Config {
             database_url,
             update_backups,
             bind,
+            name: non_empty("HOMY_NAME"),
+            discovery: get("HOMY_DISCOVERY").and_then(|v| crate::options::switch(&v))
+                != Some(false),
             allowed_origins,
             data_dir,
             allow_signup,
@@ -234,10 +238,8 @@ impl Config {
             remote: homy_core::remote::RemoteDefaults {
                 public_url: non_empty("HOMY_PUBLIC_URL")
                     .map(|u| u.trim_end_matches('/').to_string()),
-                tunnel_enabled: matches!(
-                    get("HOMY_REMOTE_TUNNEL").as_deref().map(str::trim),
-                    Some("on" | "true" | "1")
-                ),
+                tunnel_enabled: get("HOMY_REMOTE_TUNNEL").and_then(|v| crate::options::switch(&v))
+                    == Some(true),
                 relay_mode: match non_empty("HOMY_IROH_RELAY").as_deref() {
                     None => homy_core::remote::RelayMode::Default,
                     Some("off" | "none" | "disabled") => homy_core::remote::RelayMode::Disabled,

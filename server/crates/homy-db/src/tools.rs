@@ -121,9 +121,10 @@ impl PgTools {
     }
 
     fn program(&self, name: &'static str) -> Result<PathBuf, ToolError> {
+        let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
         match &self.bin {
             Some(dir) => {
-                let p = dir.join(name);
+                let p = dir.join(&file);
                 if p.is_file() {
                     Ok(p)
                 } else {
@@ -133,7 +134,7 @@ impl PgTools {
             None => std::env::var_os("PATH")
                 .and_then(|paths| {
                     std::env::split_paths(&paths)
-                        .map(|d| d.join(name))
+                        .map(|d| d.join(&file))
                         .find(|p| p.is_file())
                 })
                 .ok_or(ToolError::Missing(name)),
