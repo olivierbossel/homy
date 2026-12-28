@@ -7,11 +7,14 @@ import {
   formatBytes,
   inFilesArea,
   parentFilesPath,
+  useDefaultSpace,
   useFilesDownload,
   useFilesFavorites,
   useFilesRecents,
   useFilesSearch,
   useFilesTouch,
+  useFilesTree,
+  useSpaceByWord,
 } from "@homy/core";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -185,9 +188,13 @@ export function FilesPage() {
     [navigate],
   );
 
+  // With one space shown there is nothing to choose at the top: Files opens in it.
+  const spaces = useFilesTree("").data?.folders ?? [];
+  const top = spaces.length === 1 ? (spaces[0]?.path ?? "") : "";
   const p1 = usePane(
     "1",
     filesPlace(search.path),
+    top,
     useCallback((p: string) => setSearch({ path: p }), [setSearch]),
     search.view,
     (v) => setSearch({ view: v }),
@@ -195,6 +202,7 @@ export function FilesPage() {
   const p2 = usePane(
     "2",
     filesPlace(search.path2),
+    top,
     useCallback((p: string) => setSearch({ path2: p }), [setSearch]),
     search.view2,
     (v) => setSearch({ view2: v }),
@@ -260,7 +268,9 @@ export function FilesPage() {
   useEffect(() => {
     if (!search.q) setText("");
   }, [search.q]);
+  const openMade = useRef(false);
   const actions = useFileActions((paths) => {
+    if (openMade.current && paths[0]) return focusedPane.reveal(paths[0]);
     // Land on what was made or moved, when it is in the pane's folder.
     const here = paths.filter((p) => parentFilesPath(p) === focusedPane.path);
     if (here.length) focusedPane.setSelected(here);
@@ -268,6 +278,19 @@ export function FilesPage() {
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const [uploadTo, setUploadTo] = useState("");
+  const usual = useSpaceByWord()(useDefaultSpace());
+  /** Where new things go: the folder on screen, or, from the list of spaces, the space new items
+   * go to everywhere (Mine). `null` where the member may not add. */
+  const addTo = (pane: Pane): string | null => {
+    if (pane.path) return pane.tree.data?.can_edit ? pane.path : null;
+    return usual?.role === "edit" ? `${usual.folder}/Files` : null;
+  };
+  /** Add from a pane; from the list of spaces, open where it went. */
+  const adding = async (pane: Pane, run: () => Promise<unknown>) => {
+    openMade.current = !pane.path;
+    await run();
+    openMade.current = false;
+  };
   const pickUpload = (folder: string, whole: boolean) => {
     setUploadTo(folder);
     (whole ? folderInput : filesInput).current?.click();
@@ -397,6 +420,7 @@ export function FilesPage() {
       const pane = id === "1" ? p1 : p2;
       // Only the folder on screen says whether it takes new things.
       const writable = path === pane.path && !!pane.tree.data?.can_edit;
+      const target = path === pane.path ? addTo(pane) : null;
       return [
         { label: t("itemMenu.open"), icon: Expand, onSelect: () => pane.go(path) },
         desktop && {
@@ -404,11 +428,11 @@ export function FilesPage() {
           icon: Columns2,
           onSelect: () => openInOther(id, path),
         },
-        writable && {
+        target !== null && {
           label: t("files.newFolder"),
           icon: FolderPlus,
           separated: true,
-          onSelect: () => void actions.newFolder(path),
+          onSelect: () => void adding(pane, () => actions.newFolder(target)),
         },
         writable && {
           label: actions.clipboard
@@ -418,15 +442,15 @@ export function FilesPage() {
           disabled: !actions.clipboard || actions.busy,
           onSelect: () => void actions.paste(path),
         },
-        writable && {
+        target !== null && {
           label: t("files.uploadFiles"),
           icon: Upload,
-          onSelect: () => pickUpload(path, false),
+          onSelect: () => pickUpload(target, false),
         },
-        writable && {
+        target !== null && {
           label: t("files.uploadFolder"),
           icon: FolderUp,
-          onSelect: () => pickUpload(path, true),
+          onSelect: () => pickUpload(target, true),
         },
         {
           label: path ? t("files.downloadFolder") : t("files.downloadAll"),
@@ -646,6 +670,7 @@ export function FilesPage() {
     />
   );
   const summary = focusedPane.tree.data;
+  const addHere = addTo(focusedPane);
   const selectedCount = focusedPane.selected.length;
 
   /** Keys of a pane that change files (Cmd-C, Cmd-X, Cmd-V, F2, Delete…). */
@@ -654,6 +679,7 @@ export function FilesPage() {
     const items = pane.selection;
     const paths = items.map((i) => i.path);
     const writable = !!pane.tree.data?.can_edit;
+    const target = addTo(pane);
     switch (key) {
       case "copy":
         if (paths.length) actions.copy(paths);
@@ -673,7 +699,7 @@ export function FilesPage() {
         if (paths.length && items.every(changeable)) void actions.trash(paths);
         return;
       case "newFolder":
-        if (writable) void actions.newFolder(pane.path);
+        if (target !== null) void adding(pane, () => actions.newFolder(target));
         return;
       case "undo":
         void actions.undo();
@@ -812,7 +838,7 @@ export function FilesPage() {
           selecting
             ? { label: t("files.doneSelecting"), icon: CheckSquare, onSelect: toggleSelecting }
             : !mode &&
-              !!summary?.can_edit && {
+              addHere !== null && {
                 label: t("files.add"),
                 icon: Plus,
                 disabled: actions.busy,
@@ -820,17 +846,17 @@ export function FilesPage() {
                   {
                     label: t("files.uploadFiles"),
                     icon: Upload,
-                    onSelect: () => pickUpload(focusedPane.path, false),
+                    onSelect: () => pickUpload(addHere, false),
                   },
                   {
                     label: t("files.uploadFolder"),
                     icon: FolderUp,
-                    onSelect: () => pickUpload(focusedPane.path, true),
+                    onSelect: () => pickUpload(addHere, true),
                   },
                   {
                     label: t("files.newFolder"),
                     icon: FolderPlus,
-                    onSelect: () => void actions.newFolder(focusedPane.path),
+                    onSelect: () => void adding(focusedPane, () => actions.newFolder(addHere)),
                   },
                 ],
               }
@@ -990,7 +1016,8 @@ export function FilesPage() {
         multiple
         hidden
         onChange={(e) => {
-          void actions.upload(uploadTo, pickedFiles(e.target.files));
+          const files = pickedFiles(e.target.files);
+          void adding(focusedPane, () => actions.upload(uploadTo, files));
           e.target.value = "";
         }}
       />
@@ -1001,7 +1028,8 @@ export function FilesPage() {
         // A folder picker, supported by every current browser.
         webkitdirectory=""
         onChange={(e) => {
-          void actions.upload(uploadTo, pickedFiles(e.target.files));
+          const files = pickedFiles(e.target.files);
+          void adding(focusedPane, () => actions.upload(uploadTo, files));
           e.target.value = "";
         }}
       />

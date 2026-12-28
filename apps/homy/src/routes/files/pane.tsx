@@ -452,7 +452,7 @@ function PaneBar({
           {
             label: t("files.up"),
             icon: ArrowUpToLine,
-            disabled: !pane.path,
+            disabled: pane.top,
             separated: true,
             onSelect: pane.up,
           },

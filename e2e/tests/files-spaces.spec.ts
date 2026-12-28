@@ -148,3 +148,43 @@ test("Files shows only files, not what is in the other apps", async ({ browser }
   await expect(option(page, /^garden plan\.txt/)).toBeVisible();
   await expect(pane(page).getByRole("option")).toHaveCount(1);
 });
+
+test("new things from the top go in Mine, and one space alone opens by itself", async ({
+  browser,
+}) => {
+  const { owner } = await household([]);
+  await put(owner.token, "shared/Files", "keys.txt");
+  const page = await signedIn(browser, owner);
+  await page.goto("/files");
+  await expect(option(page, /^Family/)).toBeVisible();
+
+  // Both spaces: a new folder goes in Mine, which opens with it selected. By the keyboard.
+  await page.getByRole("button", { name: "Add", exact: true }).press("Enter");
+  await page.getByRole("menuitem", { name: "New folder" }).press("Enter");
+  await page.getByRole("textbox", { name: "Folder name" }).fill("Plans");
+  await page.keyboard.press("Enter");
+  await expect(option(page, /^Plans/)).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/path=Nora/);
+
+  // Family alone: Files opens in it, and takes new folders there, from the background's menu too.
+  await page.goto("/files");
+  await toggleSpace(page, "Mine");
+  await expect(option(page, /^keys\.txt/)).toBeVisible();
+  await expect(crumbs(page).getByRole("button", { name: "Family", exact: true })).toBeVisible();
+  await pane(page).click({ button: "right", position: { x: 300, y: 300 } });
+  await page.getByRole("menuitem", { name: "New folder" }).click();
+  await page.getByRole("textbox", { name: "Folder name" }).fill("House");
+  await page.keyboard.press("Enter");
+  await expect(option(page, /^House/)).toBeVisible();
+  const family = await api("GET", "/api/files/tree?path=shared/Files", owner.token);
+  expect(family.json.folders.map((f: { name: string }) => f.name)).toEqual(["House"]);
+
+  // In a folder, going up ends at Family.
+  await option(page, /^House/).click();
+  await expect(pane(page).getByText("This folder is empty.")).toBeVisible();
+  await pane(page).focus();
+  await page.keyboard.press("Backspace");
+  await expect(option(page, /^House/)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Backspace");
+  await expect(option(page, /^keys\.txt/)).toBeVisible();
+});

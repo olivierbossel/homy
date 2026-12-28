@@ -46,6 +46,8 @@ const NONE: Selection = { selected: [], anchor: null, cursor: null };
 
 export interface Pane {
   path: string;
+  /** Nothing is above this folder. */
+  top: boolean;
   /** Go to a folder (adds to this pane's history). */
   go: (path: string) => void;
   back: () => void;
@@ -76,15 +78,18 @@ export interface Pane {
 /**
  * One explorer pane: where it is, its own back/forward history, view, sort and selection.
  * `path` and `view` live in the URL (so a pane can be linked to); `onPath`/`onView` write them.
+ * `top` is where the way up ends: `""`, or the only space shown.
  */
 export function usePane(
   id: "1" | "2",
-  path: string,
+  urlPath: string,
+  top: string,
   onPath: (p: string) => void,
   urlView: FilesView | undefined,
   onView: (v: FilesView) => void,
   enabled = true,
 ): Pane {
+  const path = urlPath || top;
   const [history, setHistory] = useState<{ stack: string[]; at: number }>({
     stack: [path],
     at: 0,
@@ -119,12 +124,13 @@ export function usePane(
 
   const order = useMemo(() => items.map((i) => i.path), [items]);
   const go = useCallback(
-    (p: string) => {
+    (to: string) => {
+      const p = to || top;
       if (p === path) return;
       setHistory((h) => ({ stack: [...h.stack.slice(0, h.at + 1), p], at: h.at + 1 }));
       onPath(p);
     },
-    [path, onPath],
+    [path, top, onPath],
   );
   const move = (step: number) => {
     const at = history.at + step;
@@ -136,6 +142,7 @@ export function usePane(
 
   return {
     path,
+    top: path === top,
     go,
     back: () => move(-1),
     forward: () => move(1),
@@ -151,7 +158,7 @@ export function usePane(
       go(parent);
     },
     up: () => {
-      if (!path) return;
+      if (path === top) return;
       landOn.current = path;
       go(parentFilesPath(path));
     },

@@ -284,8 +284,6 @@ test("a child's Files offers Add only where they may add", async ({ browser }) =
   const leo = members[1] as Member;
   const page = await signedIn(browser, leo);
   await page.goto("/files");
-  await expect(file(page, "Family")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
   await file(page, "Mine").click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "New folder" })).toBeVisible();
