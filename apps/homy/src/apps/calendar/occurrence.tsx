@@ -1,22 +1,31 @@
 import {
+  type CopiedEvent,
   formatMoney,
   type Occurrence,
   useCalendars,
+  useCopyEvent,
   useIsMarked,
+  useReadEvent,
   useSkipOccurrence,
   useSpaceOf,
+  useUpdateEvent,
 } from "@homy/core";
 import {
   AlertTriangle,
   Cake,
+  CalendarSync,
+  Copy,
+  CopyPlus,
   Expand,
+  ExternalLink,
   MapPin,
   Receipt,
   Repeat as RepeatIcon,
   SkipForward,
   Trash2,
+  Video,
 } from "lucide-react";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { createContext, type ReactElement, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorSquare } from "@/components/color-picker";
@@ -24,7 +33,9 @@ import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { SpaceMark, useSpaceCard, useSpaceName } from "@/components/spaces";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { openLink } from "@/platform/open-link";
 import { DeleteEventDialog } from "./delete-event";
+import { useCalendarActions, useWritableCalendars } from "./free-time-menu";
 
 export function timeOf(iso: string, locale: string): string {
   return new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
@@ -77,9 +88,64 @@ export function useWhere() {
   };
 }
 
+/** Opens the form of a new event filled like another; only where there is such a form. */
+export const DuplicateContext = createContext<((copy: CopiedEvent) => void) | null>(null);
+
+/** Where an event's place leads: its own link, or a search on the map. */
+function placeUrl(location: string): { url: string; link: boolean } | null {
+  const place = location.trim();
+  if (!place) return null;
+  if (/^https?:\/\/\S+$/i.test(place)) return { url: place, link: true };
+  return {
+    url: `https://www.openstreetmap.org/search?query=${encodeURIComponent(place)}`,
+    link: false,
+  };
+}
+
+/** Join an event, see where it is, and take it to another day: what changes nothing to it. */
+export function useEventActions(): (o: Occurrence) => ItemActions {
+  const { t } = useTranslation();
+  const onDuplicate = useContext(DuplicateContext);
+  const copy = useCopyEvent();
+  const read = useReadEvent();
+  const onError = (e: unknown) => toast.error(errorMessage(e, t));
+  return (o) => {
+    if (o.kind !== "event") return [];
+    const { meeting_url: meeting } = o;
+    const place = placeUrl(o.location);
+    return [
+      !!meeting && {
+        label: t("calendar.menu.join"),
+        icon: Video,
+        onSelect: () => void openLink(meeting),
+      },
+      place && {
+        label: place.link ? t("calendar.menu.openPlace") : t("calendar.menu.map"),
+        icon: place.link ? ExternalLink : MapPin,
+        onSelect: () => void openLink(place.url),
+      },
+      !!onDuplicate && {
+        label: t("calendar.menu.duplicate"),
+        icon: CopyPlus,
+        onSelect: () => read.mutate(o, { onSuccess: onDuplicate, onError }),
+      },
+      {
+        label: t("calendar.menu.copy"),
+        icon: Copy,
+        onSelect: () =>
+          copy.mutate(o, {
+            onSuccess: () => toast.success(t("calendar.menu.copied", { title: o.title })),
+            onError,
+          }),
+      },
+    ];
+  };
+}
+
 /**
- * What a member can do to an item from its context menu: open it, skip it when it repeats, see who
- * sees it, and delete it. Changes are only offered on events of a calendar they can write to.
+ * What a member can do to an item from its context menu: open it, join it, take it elsewhere, skip it
+ * when it repeats, see who sees it, and delete it. Changes are only offered on events of a calendar
+ * they can write to.
  */
 export function useOccurrenceActions(): {
   actions: (o: Occurrence, onOpen?: () => void) => ItemActions;
@@ -89,14 +155,40 @@ export function useOccurrenceActions(): {
   const card = useSpaceCard();
   const calendars = useCalendars().data;
   const skip = useSkipOccurrence();
+  const update = useUpdateEvent();
+  const writable = useWritableCalendars();
+  const actionsOf = useCalendarActions();
+  const eventActions = useEventActions();
   const [deleting, setDeleting] = useState<Occurrence | null>(null);
   return {
     actions: (o, onOpen) => {
       const calendar = calendars?.find((c) => c.id === o.calendar_id);
       const mayChange =
         !!onOpen && o.kind === "event" && !o.invited && !!calendar && !calendar.read_only;
+      const others = writable.filter((c) => c.id !== o.calendar_id);
       return [
         !!onOpen && { label: t("itemMenu.open"), icon: Expand, onSelect: onOpen },
+        ...eventActions(o),
+        mayChange &&
+          writable.length > others.length &&
+          others.length > 0 &&
+          !o.detached && {
+            label: t("calendar.menu.moveTo"),
+            icon: CalendarSync,
+            disabled: update.isPending,
+            items: actionsOf(others, (c) => ({
+              label: c.name,
+              color: c.color,
+              onSelect: () =>
+                update.mutate(
+                  { id: o.ref_id, calendar_id: c.id },
+                  {
+                    onSuccess: () => toast.success(t("calendar.menu.moved", { calendar: c.name })),
+                    onError: (e) => toast.error(errorMessage(e, t)),
+                  },
+                ),
+            })),
+          },
         mayChange &&
           o.recurring && {
             label: t("calendar.skip"),

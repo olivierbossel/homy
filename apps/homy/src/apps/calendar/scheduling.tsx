@@ -49,19 +49,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
+import { openLink } from "@/platform/open-link";
 import { useOAuthSignIn } from "./external";
 
 /** A guest as the editor holds them: an answer once the server knows them. */
 export type GuestRow = NewGuest & { partstat?: Partstat; user_id?: string | null };
-
-const inTauri = () => "__TAURI_INTERNALS__" in window;
-
-async function openLink(url: string) {
-  if (inTauri()) {
-    const { openUrl } = await import("@tauri-apps/plugin-opener");
-    await openUrl(url);
-  } else window.open(url, "_blank", "noopener,noreferrer");
-}
 
 function PartstatBadge({ value }: { value?: Partstat }) {
   const { t } = useTranslation();

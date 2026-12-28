@@ -405,7 +405,7 @@ test("the month has context menus on its events and days", async ({ browser }) =
   // The day's own menu, with the keyboard alone.
   await cell.focus();
   await page.keyboard.press("Shift+F10");
-  await expect(item("New event")).toBeFocused();
+  await expect(item("New event in Personal")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(sheet.locator('input[type="date"]').first()).toHaveValue(day.iso);
   await page.keyboard.press("Escape");
@@ -434,4 +434,253 @@ test("an event the member is only invited to can't be deleted from its menu", as
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /Delete/ })).toHaveCount(0);
+});
+
+/** The free time of a day in the week or the day, with 14:00 in the middle of the hours. */
+async function freeTime(page: Page, day: Date) {
+  const free = page.getByRole("button", { name: `New event on ${full(day)}` });
+  await free.evaluate((el) => {
+    const pane = el.closest("[data-hours]");
+    if (pane) pane.scrollTop = (el.clientHeight / 24) * 14 - pane.clientHeight / 2;
+  });
+  const height = (await free.boundingBox())?.height ?? 0;
+  /** A point in the free time, at an hour. */
+  const at = (hour: number) => ({ x: 20, y: (height / 24) * hour + 4 });
+  return { free, at };
+}
+
+const menuItem = (page: Page, name: string | RegExp) =>
+  page.getByRole("menuitem", { name, exact: true });
+
+test("free time has a menu: a new event in a calendar, all day, other views, calendars", async ({
+  browser,
+}) => {
+  const { owner } = await household();
+  const work = await api("POST", "/api/calendars", owner.token, {
+    name: "Work",
+    color: "amber",
+    space: "mine",
+  });
+  expect(work.status).toBe(201);
+  const wednesday = thisWeek(2);
+  const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/calendar");
+  await view(page, "Week").click();
+  const { free, at } = await freeTime(page, wednesday);
+  const menu = page.getByRole("menu").first();
+  const sheet = page.getByRole("dialog");
+  const starts = sheet.locator('input[type="time"][aria-label="Starts"]');
+
+  // The calendars by space, at the half hour pointed at.
+  await free.click({ button: "right", position: at(14.5) });
+  await expect(menu.getByText("Family", { exact: true })).toBeVisible();
+  await expect(menuItem(page, "New event in Personal")).toBeVisible();
+  await expect(menuItem(page, "New event in Family")).toBeVisible();
+  await expect(menuItem(page, /^Paste/)).toHaveCount(0);
+  await expect(menuItem(page, "Show the week")).toHaveCount(0);
+  // The mark stays on the time while the menu is open.
+  await expect(free).toContainText("02:30 PM");
+  await menuItem(page, "New event in Work").click();
+  await expect(sheet.locator('input[type="date"]').first()).toHaveValue(iso(wednesday));
+  await expect(starts).toHaveValue("14:30");
+  await expect(sheet.getByRole("combobox", { name: "Calendar" })).toHaveText(/Work/);
+  await sheet.getByLabel("Title").fill("Stand-up");
+  await sheet.getByRole("button", { name: "Add event" }).click();
+  await expect(sheet).toBeHidden();
+  const standUp = page.getByTestId("time-grid").getByRole("button", { name: /Stand-up/ });
+  await expect(standUp).toBeVisible();
+
+  // A click beside the menu only closes it.
+  await free.click({ button: "right", position: at(12) });
+  await expect(menu).toBeVisible();
+  await free.click({ position: at(10.5) });
+  await expect(menu).toBeHidden();
+  await expect(sheet).toHaveCount(0);
+
+  await free.click({ button: "right", position: at(12) });
+  await menuItem(page, "New all-day event").click();
+  await expect(sheet.getByRole("checkbox", { name: "All day" })).toBeChecked();
+  await expect(sheet.locator('input[type="date"]').nth(1)).toHaveValue(iso(wednesday));
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+
+  // Hiding a calendar hides its events, and it is no longer offered for new ones.
+  await free.click({ button: "right", position: at(12) });
+  await menuItem(page, "Show calendars").click();
+  const tick = page.getByRole("menuitemcheckbox", { name: "Work" });
+  await expect(tick).toBeChecked();
+  await tick.click();
+  await expect(tick).not.toBeChecked();
+  await expect(standUp).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await free.click({ button: "right", position: at(12) });
+  await expect(menuItem(page, "New event in Personal")).toBeVisible();
+  await expect(menuItem(page, "New event in Work")).toHaveCount(0);
+
+  // The day alone, then its week.
+  await menuItem(page, `Show ${full(wednesday)}`).click();
+  await expect(view(page, "Day")).toHaveAttribute("aria-selected", "true");
+  const day = await freeTime(page, wednesday);
+  await day.free.click({ button: "right", position: day.at(14) });
+  await menuItem(page, "Show the week").click();
+  await expect(view(page, "Week")).toHaveAttribute("aria-selected", "true");
+
+  // The heading of a day has the menu too.
+  await page.getByRole("button", { name: `Show ${full(wednesday)}` }).click({ button: "right" });
+  await expect(menuItem(page, "New event in Personal")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  // From the keyboard: the day, at 9.
+  await free.focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(menuItem(page, "New event in Personal")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(starts).toHaveValue("09:00");
+});
+
+test("an event is copied, duplicated and moved from its menu", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const [ana] = members;
+  await addEvent(owner, "Review", thisWeek(1, 10), thisWeek(1, 11, 30), {
+    location: "Rue du Lac 1, Vevey",
+    meeting_url: "https://meet.example/review",
+    rrule: "FREQ=WEEKLY",
+    guests: [{ email: ana.email, name: "Ana Keller" }],
+  });
+  const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  await page.addInitScript(() => {
+    const opened: string[] = [];
+    Object.assign(window, { opened });
+    window.open = (url) => {
+      opened.push(String(url));
+      return null;
+    };
+  });
+  await page.goto("/calendar");
+  await view(page, "Week").click();
+  const thursday = thisWeek(3);
+  const { free, at } = await freeTime(page, thursday);
+  const review = page.getByTestId("time-grid").getByRole("button", { name: /^Review/ });
+  const sheet = page.getByRole("dialog");
+  const events = async () => {
+    const r = await api(
+      "GET",
+      `/api/events?from=${iso(thisWeek(0))}&to=${iso(thisWeek(6))}&tz=${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+      owner.token,
+    );
+    return (r.json as Record<string, unknown>[]).filter((o) => o.title === "Review");
+  };
+
+  // Its call and its place.
+  await review.click({ button: "right" });
+  await menuItem(page, "Join meeting").click();
+  await review.click({ button: "right" });
+  await menuItem(page, "Open map").click();
+  expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([
+    "https://meet.example/review",
+    "https://www.openstreetmap.org/search?query=Rue%20du%20Lac%201%2C%20Vevey",
+  ]);
+
+  // Copy, then paste at 14:00: as long, once, and nobody is invited again.
+  await review.click({ button: "right" });
+  await menuItem(page, "Copy").click();
+  await expect(page.getByText("“Review” copied.")).toBeVisible();
+  await free.click({ button: "right", position: at(14) });
+  await menuItem(page, "Paste “Review”").click();
+  await expect(review).toHaveCount(2);
+  const pasted = (await events()).find((o) => o.date === iso(thursday));
+  expect(pasted).toMatchObject({
+    starts_at: thisWeek(3, 14).toISOString().replace(".000", ""),
+    ends_at: thisWeek(3, 15, 30).toISOString().replace(".000", ""),
+    recurring: false,
+    meeting_url: "https://meet.example/review",
+  });
+  const details = await api("GET", `/api/events/${pasted?.ref_id}`, owner.token);
+  expect(details.json.guests).toEqual([]);
+
+  // The toast takes it back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(review).toHaveCount(1);
+
+  // On the selected day, from the page's options: at its own time.
+  await page.getByRole("button", { name: "Options" }).first().click();
+  await menuItem(page, "Paste “Review”").click();
+  await expect
+    .poll(async () => (await events()).filter((o) => o.date === iso(new Date())).length)
+    .toBeGreaterThan(0);
+  const today = (await events()).find((o) => !o.recurring);
+  expect(new Date(String(today?.starts_at)).getHours()).toBe(10);
+  await api("DELETE", `/api/events/${today?.ref_id}`, owner.token);
+  await page.reload();
+  await expect(review).toHaveCount(1);
+
+  // A duplicate opens filled, guests included, and is saved on its own.
+  await review.click({ button: "right" });
+  await menuItem(page, "Duplicate").click();
+  await expect(sheet.getByRole("heading", { name: "New event" })).toBeVisible();
+  await expect(sheet.getByLabel("Title")).toHaveValue("Review");
+  await expect(sheet.locator('input[type="date"]').first()).toHaveValue(iso(thisWeek(1)));
+  await expect(sheet.locator('input[type="time"][aria-label="Ends"]')).toHaveValue("11:30");
+  await expect(sheet.getByRole("list", { name: "Guests" }).getByText("Ana Keller")).toBeVisible();
+  await sheet.getByLabel("Title").fill("Second look");
+  await sheet.getByRole("button", { name: "Add event" }).click();
+  await expect(sheet).toBeHidden();
+  const second = page.getByTestId("time-grid").getByRole("button", { name: /^Second look/ });
+  await expect(second).toBeVisible();
+  await expect(review).toHaveCount(1);
+
+  // Moved to the Family's calendar, everyone sees it.
+  await second.click({ button: "right" });
+  await menuItem(page, "Move to calendar").click();
+  await menuItem(page, "Family").click();
+  await expect(page.getByText("Moved to Family")).toBeVisible();
+
+  // The same actions without a right click.
+  await review.click();
+  await sheet.getByRole("button", { name: "Actions for Review" }).click();
+  await menuItem(page, "Duplicate").click();
+  await expect(sheet.getByRole("heading", { name: "New event" })).toBeVisible();
+  await expect(sheet.getByLabel("Title")).toHaveValue("Review");
+  await page.keyboard.press("Escape");
+
+  // A guest can copy it, not move it.
+  const anaPage = await signedIn(browser, ana, { viewport: { width: 1440, height: 900 } });
+  await anaPage.goto("/calendar");
+  await view(anaPage, "Week").click();
+  await anaPage
+    .getByTestId("time-grid")
+    .getByRole("button", { name: /^Review/ })
+    .click({ button: "right" });
+  await expect(menuItem(anaPage, "Copy")).toBeVisible();
+  await expect(menuItem(anaPage, "Move to calendar")).toHaveCount(0);
+});
+
+test("on a phone, a long press on free time opens its menu @mobile", async ({ browser }) => {
+  const { owner } = await household();
+  const page = await signedIn(browser, owner, {
+    viewport: { width: 360, height: 740 },
+    touch: true,
+  });
+  await page.goto("/calendar");
+  await view(page, "Day").click();
+  const { free, at } = await freeTime(page, new Date());
+  const box = await free.boundingBox();
+  const press = {
+    bubbles: true,
+    pointerType: "touch",
+    isPrimary: true,
+    button: 0,
+    clientX: (box?.x ?? 0) + 20,
+    clientY: (box?.y ?? 0) + at(14).y,
+  };
+  await free.dispatchEvent("pointerdown", press);
+  await expect(menuItem(page, "New event in Personal")).toBeVisible();
+  await free.dispatchEvent("pointerup", press);
+  expect(await smallControls(page)).toEqual([]);
+  await menuItem(page, "New event in Personal").click();
+  await expect(
+    page.getByRole("dialog").locator('input[type="time"][aria-label="Starts"]'),
+  ).toHaveValue("14:00");
 });

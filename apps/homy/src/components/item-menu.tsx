@@ -1,14 +1,16 @@
 import type { LucideIcon } from "lucide-react";
 import { MoreHorizontal } from "lucide-react";
-import { type ReactElement, useRef } from "react";
+import { Fragment, type ReactElement, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { ColorSquare } from "./color-picker";
 import { Button } from "./ui/button";
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubContent,
@@ -20,6 +22,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -30,12 +33,20 @@ import {
 /** One thing a member can do to an item, shown in its context menu and its "…" menu. */
 export interface ItemAction {
   label: string;
+  /** Tells it from another action with the same label. */
+  id?: string;
   icon?: LucideIcon;
+  /** The square of a calendar or an address book, instead of an icon. */
+  color?: string;
+  /** The name of the group it is in, written once above the group (a space). */
+  group?: string;
   onSelect?: () => void;
   /** Red, for actions that remove something. */
   destructive?: boolean;
   /** An on/off choice: ticked when on. */
   checked?: boolean;
+  /** The menu stays open, to tick several. */
+  keepOpen?: boolean;
   disabled?: boolean;
   /** A line above it, to set it apart (delete, usually). */
   separated?: boolean;
@@ -57,10 +68,12 @@ export function ItemMenu({
   actions,
   children,
   disabled,
+  onOpenChange,
 }: {
   actions: ItemActions;
   children: ReactElement;
   disabled?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const list = shownActions(actions);
   // A long press ends with a click on the item: it mustn't also open it. Only that one click,
@@ -74,6 +87,7 @@ export function ItemMenu({
       modal={false}
       onOpenChange={(open) => {
         if (open) longPressAt.current = pointer.current === "touch" ? Date.now() : 0;
+        onOpenChange?.(open);
       }}
     >
       {/* No iOS image callout or text selection on a long press. */}
@@ -95,53 +109,68 @@ export function ItemMenu({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent>
+      {/* A click in the menu isn't one on what the item is in (a link on Today). */}
+      <ContextMenuContent onClick={(e) => e.stopPropagation()}>
         <ContextItems actions={list} />
       </ContextMenuContent>
     </ContextMenu>
   );
 }
 
+function Mark({ action: a }: { action: ItemAction }) {
+  if (a.color) return <ColorSquare color={a.color} className="mx-[3px]" />;
+  const Icon = a.icon;
+  return Icon ? <Icon /> : null;
+}
+
 function ContextItems({ actions }: { actions: ItemAction[] }) {
-  return actions.map((a) => <ContextEntry key={a.label} action={a} />);
+  return actions.map((a, i) => (
+    <Fragment key={a.id ?? a.label}>
+      {a.separated && <ContextMenuSeparator />}
+      {a.group && a.group !== actions[i - 1]?.group && (
+        <ContextMenuLabel>{a.group}</ContextMenuLabel>
+      )}
+      <ContextEntry action={a} />
+    </Fragment>
+  ));
 }
 
 function ContextEntry({ action: a }: { action: ItemAction }) {
-  const Icon = a.icon;
+  const mark = <Mark action={a} />;
   const sub = a.items && shownActions(a.items);
-  return (
-    <>
-      {a.separated && <ContextMenuSeparator />}
-      {sub ? (
-        <ContextMenuSub>
-          <ContextMenuSubTrigger disabled={a.disabled || sub.length === 0}>
-            {Icon && <Icon />}
-            {a.label}
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="max-h-80">
-            <ContextItems actions={sub} />
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-      ) : a.checked !== undefined ? (
-        <ContextMenuCheckboxItem
-          checked={a.checked}
-          disabled={a.disabled}
-          onSelect={() => a.onSelect?.()}
-        >
-          {Icon && <Icon />}
-          {a.label}
-        </ContextMenuCheckboxItem>
-      ) : (
-        <ContextMenuItem
-          variant={a.destructive ? "destructive" : "default"}
-          disabled={a.disabled}
-          onSelect={a.onSelect}
-        >
-          {Icon && <Icon />}
-          {a.label}
-        </ContextMenuItem>
-      )}
-    </>
+  return sub ? (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger disabled={a.disabled || sub.length === 0}>
+        {mark}
+        {a.label}
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent className="max-h-80">
+        <ContextItems actions={sub} />
+      </ContextMenuSubContent>
+    </ContextMenuSub>
+  ) : a.checked !== undefined ? (
+    <ContextMenuCheckboxItem
+      checked={a.checked}
+      disabled={a.disabled}
+      aria-description={a.group}
+      onSelect={(e) => {
+        if (a.keepOpen) e.preventDefault();
+        a.onSelect?.();
+      }}
+    >
+      {mark}
+      {a.label}
+    </ContextMenuCheckboxItem>
+  ) : (
+    <ContextMenuItem
+      variant={a.destructive ? "destructive" : "default"}
+      disabled={a.disabled}
+      aria-description={a.group}
+      onSelect={a.onSelect}
+    >
+      {mark}
+      {a.label}
+    </ContextMenuItem>
   );
 }
 
@@ -203,44 +232,52 @@ export function PageMenu({
 }
 
 export function DropdownItems({ actions }: { actions: ItemAction[] }) {
-  return actions.map((a) => <DropdownEntry key={a.label} action={a} />);
+  return actions.map((a, i) => (
+    <Fragment key={a.id ?? a.label}>
+      {a.separated && <DropdownMenuSeparator />}
+      {a.group && a.group !== actions[i - 1]?.group && (
+        <DropdownMenuLabel>{a.group}</DropdownMenuLabel>
+      )}
+      <DropdownEntry action={a} />
+    </Fragment>
+  ));
 }
 
 function DropdownEntry({ action: a }: { action: ItemAction }) {
-  const Icon = a.icon;
+  const mark = <Mark action={a} />;
   const sub = a.items && shownActions(a.items);
-  return (
-    <>
-      {a.separated && <DropdownMenuSeparator />}
-      {sub ? (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger disabled={a.disabled || sub.length === 0}>
-            {Icon && <Icon />}
-            {a.label}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-h-80">
-            <DropdownItems actions={sub} />
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-      ) : a.checked !== undefined ? (
-        <DropdownMenuCheckboxItem
-          checked={a.checked}
-          disabled={a.disabled}
-          onSelect={() => a.onSelect?.()}
-        >
-          {Icon && <Icon />}
-          {a.label}
-        </DropdownMenuCheckboxItem>
-      ) : (
-        <DropdownMenuItem
-          variant={a.destructive ? "destructive" : "default"}
-          disabled={a.disabled}
-          onSelect={a.onSelect}
-        >
-          {Icon && <Icon />}
-          {a.label}
-        </DropdownMenuItem>
-      )}
-    </>
+  return sub ? (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger disabled={a.disabled || sub.length === 0}>
+        {mark}
+        {a.label}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="max-h-80">
+        <DropdownItems actions={sub} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  ) : a.checked !== undefined ? (
+    <DropdownMenuCheckboxItem
+      checked={a.checked}
+      disabled={a.disabled}
+      aria-description={a.group}
+      onSelect={(e) => {
+        if (a.keepOpen) e.preventDefault();
+        a.onSelect?.();
+      }}
+    >
+      {mark}
+      {a.label}
+    </DropdownMenuCheckboxItem>
+  ) : (
+    <DropdownMenuItem
+      variant={a.destructive ? "destructive" : "default"}
+      disabled={a.disabled}
+      aria-description={a.group}
+      onSelect={a.onSelect}
+    >
+      {mark}
+      {a.label}
+    </DropdownMenuItem>
   );
 }

@@ -1,9 +1,12 @@
 import { type Schemas, unwrap } from "@homy/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { localTimeZone } from "../format";
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
+import { isoDay, localTimeZone } from "../format";
 import { useCurrentHousehold } from "../hooks/households";
 import { useApi, useSession } from "../provider";
 import type { SpaceFilter } from "../spaces";
+import { addDays } from "./calendar-layout";
 import { useAppEnabled } from "./index";
 
 export type Calendar = Schemas["Calendar"];
@@ -124,6 +127,96 @@ export function useDeleteEvent() {
   return useCalendarMutation(async (api, id: string) =>
     unwrap(await api.DELETE("/api/events/{id}", { params: { path: { id } } })),
   );
+}
+
+// ---------------------------------------------------------------- copy and paste
+
+/** An event taken with Copy: its details, and the occurrence the member copied. */
+export interface CopiedEvent {
+  event: CalendarEvent;
+  occurrence: Pick<Occurrence, "starts_at" | "ends_at" | "all_day" | "date" | "end_date">;
+}
+
+/** An event as one of its occurrences: its details, at that occurrence's time. */
+export function eventAt({ event, occurrence: o }: CopiedEvent): CalendarEvent {
+  return { ...event, starts_at: o.starts_at, ends_at: o.ends_at };
+}
+
+/**
+ * The new event a paste makes, on a day (`YYYY-MM-DD`, at the time it was copied from) or at a time
+ * (`YYYY-MM-DDTHH:MM`). As long as the original, but alone: it doesn't repeat and has no guests, who
+ * would each get an invitation.
+ */
+export function pastedEvent(
+  { event, occurrence: o }: CopiedEvent,
+  at: string,
+  calendarId: string | undefined,
+): NewEvent {
+  const [day = isoDay(), time] = at.split("T");
+  let starts: Date;
+  let ends: Date;
+  if (o.all_day) {
+    const more = Math.round((Date.parse(o.end_date) - Date.parse(o.date)) / 86_400_000);
+    starts = new Date(`${day}T00:00`);
+    ends = new Date(`${addDays(day, more + 1)}T00:00`);
+  } else {
+    const from = new Date(o.starts_at);
+    starts = new Date(`${day}T${time ?? "00:00"}`);
+    if (!time) starts.setHours(from.getHours(), from.getMinutes());
+    ends = new Date(+starts + (+new Date(o.ends_at) - +from));
+  }
+  return {
+    title: event.title,
+    starts_at: starts.toISOString(),
+    ends_at: ends.toISOString(),
+    all_day: o.all_day,
+    tz: localTimeZone(),
+    location: event.location,
+    notes: event.notes,
+    reminders: event.reminders,
+    meeting_url: event.meeting_url ?? null,
+    rrule: null,
+    ...(calendarId ? { calendar_id: calendarId } : { space: "mine" }),
+  };
+}
+
+/** Kept in memory only, with the session it was copied in: nobody else on the device pastes it. */
+const clipboard = createStore<{
+  token: string | null;
+  hid: string | null;
+  copy: CopiedEvent;
+} | null>(() => null);
+
+/** The event Copy took last, if any. */
+export function useCopiedEvent(): CopiedEvent | null {
+  const token = useSession((s) => s.token);
+  const hid = useSession((s) => s.householdId);
+  const kept = useStore(clipboard);
+  return kept && kept.token === token && kept.hid === hid ? kept.copy : null;
+}
+
+/** Read an occurrence with all the details of its event, to duplicate it. */
+export function useReadEvent() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: async (o: Occurrence): Promise<CopiedEvent> => ({
+      event: unwrap(await api.GET("/api/events/{id}", { params: { path: { id: o.ref_id } } })),
+      occurrence: o,
+    }),
+  });
+}
+
+/** Read it too, and keep it to paste it on other days. */
+export function useCopyEvent() {
+  const read = useReadEvent();
+  const token = useSession((s) => s.token);
+  const hid = useSession((s) => s.householdId);
+  return useMutation({
+    mutationFn: async (o: Occurrence) => {
+      const copy = await read.mutateAsync(o);
+      clipboard.setState({ token, hid, copy }, true);
+    },
+  });
 }
 
 /** Skip one occurrence of a recurring event. */

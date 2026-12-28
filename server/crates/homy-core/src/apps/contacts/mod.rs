@@ -1522,6 +1522,8 @@ pub async fn birthday_items(
                 calendar_id: None,
                 color: None,
                 invited: false,
+                meeting_url: None,
+                detached: false,
             });
         }
     }

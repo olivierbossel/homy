@@ -186,6 +186,11 @@ pub struct Occurrence {
     /// An event the member is a guest of, in a calendar they don't see.
     #[serde(default)]
     pub invited: bool,
+    /// For events, their video meeting link.
+    pub meeting_url: Option<String>,
+    /// One changed occurrence of a series (from a calendar app): it stays in the series' calendar.
+    #[serde(default)]
+    pub detached: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -693,6 +698,8 @@ fn money_item(
         calendar_id: None,
         color: None,
         invited: false,
+        meeting_url: None,
+        detached: false,
     }
 }
 
@@ -987,6 +994,8 @@ pub async fn range_in(
                 calendar_id: Some(ev.calendar_id),
                 color: color(ev.calendar_id),
                 invited: !ids.contains(&ev.calendar_id),
+                meeting_url: ev.meeting_url.clone(),
+                detached: ev.parent_id.is_some(),
             });
         }
     }
@@ -1134,6 +1143,8 @@ pub async fn search(
                 calendar_id: Some(ev.calendar_id),
                 color: calendar.map(|c| c.color.clone()),
                 invited: calendar.is_none(),
+                meeting_url: ev.meeting_url.clone(),
+                detached: ev.parent_id.is_some(),
             }
         })
         .collect();

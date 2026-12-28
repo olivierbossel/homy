@@ -297,3 +297,54 @@ async fn ics_import_and_feed(db: PgPool) {
     .await;
     assert_eq!(r.status, 401);
 }
+
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn occurrences_carry_the_meeting_link_and_a_series_moves_whole(db: PgPool) {
+    let app = test_app(db);
+    let t = owner(&app).await;
+    let r = send(
+        &app,
+        "POST",
+        "/api/calendars",
+        Some(&t),
+        Some(json!({"name": "Work", "color": "amber", "space": "mine"})),
+    )
+    .await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let work = r.json["id"].clone();
+    let r = send(&app, "POST", "/api/events", Some(&t), Some(json!({
+        "title": "Review", "starts_at": "2026-10-16T15:00:00Z", "ends_at": "2026-10-16T16:00:00Z",
+        "tz": "Europe/Zurich", "rrule": "FREQ=WEEKLY", "meeting_url": "https://meet.example/x"
+    }))).await;
+    assert_eq!(r.status, 201, "{:?}", r.json);
+    let id = r.json["id"].as_str().unwrap().to_string();
+    let r = send(
+        &app,
+        "POST",
+        &format!("/api/events/{id}/skip"),
+        Some(&t),
+        Some(json!({"starts_at": "2026-10-23T15:00:00Z"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+
+    let r = send(
+        &app,
+        "PATCH",
+        &format!("/api/events/{id}"),
+        Some(&t),
+        Some(json!({"calendar_id": work})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    let range = "/api/events?from=2026-10-12&to=2026-11-01&tz=Europe/Zurich";
+    let r = send(&app, "GET", range, Some(&t), None).await;
+    let ev = events(&r.json, "event");
+    // The occurrence that was skipped stays skipped.
+    assert_eq!(ev.len(), 2, "{ev:?}");
+    for o in ev {
+        assert_eq!(o["calendar_id"], work);
+        assert_eq!(o["meeting_url"], "https://meet.example/x");
+        assert_eq!(o["detached"], false);
+    }
+}

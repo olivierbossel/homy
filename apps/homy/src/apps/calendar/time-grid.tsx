@@ -13,6 +13,7 @@ import { Plus } from "lucide-react";
 import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { colorStyle } from "@/components/color-picker";
+import { type ItemActions, ItemMenu } from "@/components/item-menu";
 import { SpaceIcon } from "@/components/space-look";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -34,6 +35,8 @@ type ViewProps = {
   onOpen: (o: Occurrence) => void;
   /** Show one day of the week alone. */
   onDay: (day: string) => void;
+  /** The menu of free time: a day (`YYYY-MM-DD`), or a time of it (`YYYY-MM-DDTHH:MM`). */
+  freeActions: (at: string) => ItemActions;
 };
 
 /**
@@ -81,6 +84,7 @@ export function TimeGrid({
   onOpen,
   onDay,
   onAdd,
+  freeActions,
 }: ViewProps & {
   onAdd: OnAdd;
 }) {
@@ -114,7 +118,13 @@ export function TimeGrid({
           <div className="grid" style={columns}>
             <span />
             {days.map((d) => (
-              <DayHeading key={d} day={d} onDay={onDay} className="mx-auto" />
+              <DayHeading
+                key={d}
+                day={d}
+                onDay={onDay}
+                actions={freeActions(d)}
+                className="mx-auto"
+              />
             ))}
           </div>
         )}
@@ -170,6 +180,7 @@ export function TimeGrid({
               tinted={week && d === today}
               onOpen={onOpen}
               onAdd={onAdd}
+              freeActions={freeActions}
             />
           ))}
         </div>
@@ -242,7 +253,8 @@ function useDragTime(onDone: (range: { start: number; end: number }) => void) {
       ref: area,
       onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
         dragged.current = false;
-        if (e.button !== 0 || e.pointerType === "touch") return;
+        // Ctrl+click opens the menu on a Mac.
+        if (e.button !== 0 || e.ctrlKey || e.pointerType === "touch") return;
         e.currentTarget.setPointerCapture(e.pointerId);
         press.current = {
           from: minutesAt(e.clientY),
@@ -273,28 +285,32 @@ function useDragTime(onDone: (range: { start: number; end: number }) => void) {
 function DayHeading({
   day,
   onDay,
+  actions,
   className,
 }: {
   day: string;
   onDay: (day: string) => void;
+  actions: ItemActions;
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <button
-      type="button"
-      onClick={() => onDay(day)}
-      aria-label={t("calendar.openDay", { day: longDay(day, i18n.language) })}
-      className={cn(
-        "focus-inset grid min-w-(--control-sm) justify-items-center gap-0.5 rounded-row p-1.5 transition-colors hover:bg-accent/60",
-        className,
-      )}
-    >
-      <span className="text-xs text-muted-foreground first-letter:uppercase">
-        {parseDay(day).toLocaleDateString(i18n.language, { weekday: "short" })}
-      </span>
-      <DayNumber day={day} isToday={day === isoDay()} />
-    </button>
+    <ItemMenu actions={actions}>
+      <button
+        type="button"
+        onClick={() => onDay(day)}
+        aria-label={t("calendar.openDay", { day: longDay(day, i18n.language) })}
+        className={cn(
+          "focus-inset grid min-w-(--control-sm) justify-items-center gap-0.5 rounded-row p-1.5 transition-colors hover:bg-accent/60",
+          className,
+        )}
+      >
+        <span className="text-xs text-muted-foreground first-letter:uppercase">
+          {parseDay(day).toLocaleDateString(i18n.language, { weekday: "short" })}
+        </span>
+        <DayNumber day={day} isToday={day === isoDay()} />
+      </button>
+    </ItemMenu>
   );
 }
 
@@ -305,6 +321,7 @@ function DayColumn({
   tinted,
   onOpen,
   onAdd,
+  freeActions,
 }: {
   day: string;
   items: Occurrence[];
@@ -312,42 +329,64 @@ function DayColumn({
   tinted: boolean;
   onOpen: (o: Occurrence) => void;
   onAdd: OnAdd;
+  freeActions: ViewProps["freeActions"];
 }) {
   const { t, i18n } = useTranslation();
   const [slot, setSlot] = useState(9 * 60);
   const drag = useDragTime(({ start, end }) => onAdd(dayTime(day, start), dayTime(day, end)));
   /** The half hour at a height of the window. */
   const slotAt = (y: number) => dragRange(drag.minutesAt(y), drag.minutesAt(y)).start;
+  // The menu is about the half hour under the pointer or the finger; from the keyboard, the day.
+  const [asked, setAsked] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const shown = menuOpen ? (asked ?? 9 * 60) : slot;
+  /** The press closes an open menu: it doesn't add an event as well. */
+  const closing = useRef(false);
   return (
     <div className={cn("relative min-w-0", tinted && "bg-accent/40")}>
       {/* The free time of the day is one button: a click says when, a drag from when to when,
           the keyboard starts at 9. */}
-      <button
-        type="button"
-        aria-label={t("calendar.newOn", { day: longDay(day, i18n.language) })}
-        {...drag.handlers}
-        onPointerMove={(e) => {
-          setSlot(slotAt(e.clientY));
-          drag.handlers.onPointerMove(e);
-        }}
-        onClick={(e) => {
-          if (e.detail === 0) onAdd(day);
-          else if (!drag.wasDrag()) onAdd(dayTime(day, slotAt(e.clientY)));
-        }}
-        className="group focus-inset absolute inset-0"
+      <ItemMenu
+        actions={freeActions(asked === null ? day : dayTime(day, asked))}
+        onOpenChange={setMenuOpen}
       >
-        <span
-          aria-hidden
-          className={cn(
-            "absolute inset-x-0.5 hidden h-[calc(var(--hour)/2)] items-center gap-1 rounded-[0.375rem] bg-accent px-1.5 text-[0.75rem] text-muted-foreground tabular-nums",
-            !drag.range && "pointer-fine:group-hover:flex",
-          )}
-          style={{ top: `calc(var(--hour) * ${slot / 60})` }}
+        <button
+          type="button"
+          aria-label={t("calendar.newOn", { day: longDay(day, i18n.language) })}
+          {...drag.handlers}
+          onPointerDown={(e) => {
+            closing.current = !!document.querySelector(
+              "[data-slot=context-menu-content][data-state=open]",
+            );
+            setAsked(slotAt(e.clientY));
+            if (!closing.current) drag.handlers.onPointerDown(e);
+          }}
+          onContextMenu={(e) => setAsked(e.nativeEvent.isTrusted ? slotAt(e.clientY) : null)}
+          onPointerMove={(e) => {
+            setSlot(slotAt(e.clientY));
+            drag.handlers.onPointerMove(e);
+          }}
+          onClick={(e) => {
+            if (e.detail === 0) onAdd(day);
+            else if (closing.current) closing.current = false;
+            else if (!drag.wasDrag()) onAdd(dayTime(day, slotAt(e.clientY)));
+          }}
+          className="group focus-inset absolute inset-0"
         >
-          <Plus className="size-3.5 shrink-0" />
-          <span className="truncate">{timeLabel(slot, i18n.language)}</span>
-        </span>
-      </button>
+          <span
+            aria-hidden
+            className={cn(
+              "absolute inset-x-0.5 h-[calc(var(--hour)/2)] items-center gap-1 rounded-[0.375rem] bg-accent px-1.5 text-[0.75rem] text-muted-foreground tabular-nums",
+              menuOpen ? "flex" : "hidden",
+              !drag.range && "pointer-fine:group-hover:flex",
+            )}
+            style={{ top: `calc(var(--hour) * ${shown / 60})` }}
+          >
+            <Plus className="size-3.5 shrink-0" />
+            <span className="truncate">{timeLabel(shown, i18n.language)}</span>
+          </span>
+        </button>
+      </ItemMenu>
       {layoutDay(items, day).map((p) => (
         <TimedBlock key={p.item.id} p={p} onOpen={() => onOpen(p.item)} />
       ))}
@@ -484,6 +523,7 @@ export function WeekList({
   items,
   onOpen,
   onDay,
+  freeActions,
   loading,
 }: ViewProps & { loading: boolean }) {
   const { t } = useTranslation();
@@ -499,7 +539,7 @@ export function WeekList({
             key={d}
             className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 border-t border-border/60 py-2 first:border-t-0"
           >
-            <DayHeading day={d} onDay={onDay} />
+            <DayHeading day={d} onDay={onDay} actions={freeActions(d)} />
             {list.length === 0 ? (
               <p className="self-center px-3 text-sm text-muted-foreground">
                 {t("calendar.nothing")}

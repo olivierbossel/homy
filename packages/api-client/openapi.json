@@ -27525,6 +27525,10 @@
             "format": "date",
             "description": "First day it covers, in the requested time zone (the event's own for all-day events)."
           },
+          "detached": {
+            "type": "boolean",
+            "description": "One changed occurrence of a series (from a calendar app): it stays in the series' calendar."
+          },
           "end_date": {
             "type": "string",
             "format": "date",
@@ -27548,6 +27552,13 @@
           },
           "location": {
             "type": "string"
+          },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For events, their video meeting link."
           },
           "recurring": {
             "type": "boolean"

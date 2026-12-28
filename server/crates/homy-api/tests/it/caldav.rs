@@ -433,6 +433,10 @@ DTSTART;TZID=Europe/Zurich:20261210T180000\r\nDTEND;TZID=Europe/Zurich:20261210T
         "{swims:?}"
     );
     assert_eq!(swims.len(), 5, "{swims:?}");
+    // Only the changed occurrence is on its own: it can't leave the series' calendar.
+    for o in range.json.as_array().unwrap() {
+        assert_eq!(o["detached"], o["title"] == "Swim (late)", "{o}");
+    }
     // The object is served whole, with its changed occurrence.
     let r = dav(&app, "GET", &href, &ana_dav, &[], "").await;
     assert!(

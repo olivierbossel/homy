@@ -4,16 +4,16 @@ import {
   type Calendar,
   type CalendarEvent,
   type CalendarView,
+  type CopiedEvent,
+  eventAt,
   formatDate,
   isoDay,
   type Occurrence,
-  type Ownership,
   parseDay,
   REPEATS,
   type Repeat,
   repeatOf,
   rruleOf,
-  type Space,
   shiftView,
   useCalendar,
   useCalendars,
@@ -22,7 +22,6 @@ import {
   useEvent,
   useImportIcs,
   useMe,
-  useOwnership,
   useRecentItem,
   useSkipOccurrence,
   useUpdateEvent,
@@ -41,9 +40,10 @@ import {
   SkipForward,
   Trash2,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { ItemMenuButton } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { SourceDocumentLink } from "@/components/source-document-link";
 import { Button } from "@/components/ui/button";
@@ -74,8 +74,15 @@ import { useUserSettings } from "@/lib/user-settings";
 import { deviceStorage } from "@/platform/storage";
 import { CalendarList, CalendarPicker, CalendarSettingsSheet } from "./calendars";
 import { DeleteEventDialog } from "./delete-event";
+import {
+  type NewAt,
+  useDefaultCalendar,
+  useFreeTimeActions,
+  usePasteAction,
+  useWritableCalendars,
+} from "./free-time-menu";
 import { MonthView } from "./month";
-import { OccurrenceRow, timeOf } from "./occurrence";
+import { DuplicateContext, OccurrenceRow, timeOf, useEventActions } from "./occurrence";
 import { RemindersField } from "./reminders";
 import {
   AnswerButtons,
@@ -142,7 +149,12 @@ function periodLabel(view: CalendarView, days: string[], day: string, locale: st
 
 // ---------------------------------------------------------------- page
 
-type Open = { event: Partial<CalendarEvent> | null; occurrence?: Occurrence } | null;
+type Open = {
+  event: Partial<CalendarEvent> | null;
+  occurrence?: Occurrence;
+  /** A new event filled like this one. */
+  copy?: CalendarEvent;
+} | null;
 
 export function CalendarPage() {
   const { t, i18n } = useTranslation();
@@ -213,168 +225,187 @@ export function CalendarPage() {
     setView("day");
   };
 
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
-      <PageHeader
-        title={t("nav.calendar")}
-        beside={
-          <Tabs value={view} onValueChange={(v) => setView(v as CalendarView)}>
-            <TabsList aria-label={t("calendar.view")}>
-              {CALENDAR_VIEWS.map((v) => (
-                <TabsTrigger key={v} value={v}>
-                  {t(`calendar.views.${v}`)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        }
-        place={label}
-        main={{
-          label: t("calendar.new"),
-          shortLabel: t("calendar.newShort"),
-          icon: Plus,
-          onSelect: () => setOpen({ event: { starts_at: selected } }),
-        }}
-        actions={[
-          {
-            label: t("calendar.import"),
-            icon: Download,
-            disabled: importIcs.isPending,
-            onSelect: () => {
-              importInto.current = undefined;
-              fileRef.current?.click();
-            },
-          },
-          {
-            label: t("calendar.sync.button"),
-            icon: RefreshCw,
-            onSelect: () => setFeedOpen(true),
-          },
-          {
-            label: t("calendar.settings.title"),
-            icon: Settings2,
-            separated: true,
-            onSelect: () => userSettings.open("calendar"),
-          },
-        ]}
-      >
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".ics,text/calendar"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) onImport(f);
-            e.target.value = "";
-          }}
-        />
-      </PageHeader>
+  const freeActions = useFreeTimeActions({
+    view,
+    onNew: ({ at, calendarId, allDay }: NewAt) =>
+      setOpen({ event: { starts_at: at, calendar_id: calendarId, all_day: allDay } }),
+    onView: (v, day) => {
+      setSelected(day);
+      setView(v);
+    },
+  });
+  const paste = usePasteAction();
+  const duplicate = useCallback(
+    (copy: CopiedEvent) => setOpen({ event: {}, copy: eventAt(copy) }),
+    [],
+  );
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <section className="panel self-start p-2 pt-3 sm:p-5" aria-labelledby="cal-period">
-          <div className="mb-4 flex items-center gap-1 pl-2 sm:pl-3">
-            <h2
-              id="cal-period"
-              aria-live="polite"
-              className="min-w-0 flex-1 text-lg font-medium sm:text-xl text-balance first-letter:uppercase"
-            >
-              {label}
-            </h2>
-            {!showsToday && (
+  return (
+    <DuplicateContext value={duplicate}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
+        <PageHeader
+          title={t("nav.calendar")}
+          beside={
+            <Tabs value={view} onValueChange={(v) => setView(v as CalendarView)}>
+              <TabsList aria-label={t("calendar.view")}>
+                {CALENDAR_VIEWS.map((v) => (
+                  <TabsTrigger key={v} value={v}>
+                    {t(`calendar.views.${v}`)}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          }
+          place={label}
+          main={{
+            label: t("calendar.new"),
+            shortLabel: t("calendar.newShort"),
+            icon: Plus,
+            onSelect: () => setOpen({ event: { starts_at: selected } }),
+          }}
+          actions={[
+            paste(selected),
+            {
+              label: t("calendar.import"),
+              icon: Download,
+              disabled: importIcs.isPending,
+              onSelect: () => {
+                importInto.current = undefined;
+                fileRef.current?.click();
+              },
+            },
+            {
+              label: t("calendar.sync.button"),
+              icon: RefreshCw,
+              onSelect: () => setFeedOpen(true),
+            },
+            {
+              label: t("calendar.settings.title"),
+              icon: Settings2,
+              separated: true,
+              onSelect: () => userSettings.open("calendar"),
+            },
+          ]}
+        >
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".ics,text/calendar"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onImport(f);
+              e.target.value = "";
+            }}
+          />
+        </PageHeader>
+
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter) lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_23rem]">
+          <section className="panel self-start p-2 pt-3 sm:p-5" aria-labelledby="cal-period">
+            <div className="mb-4 flex items-center gap-1 pl-2 sm:pl-3">
+              <h2
+                id="cal-period"
+                aria-live="polite"
+                className="min-w-0 flex-1 text-lg font-medium sm:text-xl text-balance first-letter:uppercase"
+              >
+                {label}
+              </h2>
+              {!showsToday && (
+                <Button
+                  variant="ghost"
+                  className="h-(--control-sm) rounded-full px-4"
+                  onClick={() => setSelected(today)}
+                >
+                  {t("calendar.today")}
+                </Button>
+              )}
               <Button
                 variant="ghost"
-                className="h-(--control-sm) rounded-full px-4"
-                onClick={() => setSelected(today)}
+                size="icon"
+                className="size-(--control-sm) rounded-full"
+                onClick={() => setSelected(shiftView(view, selected, -1))}
+                aria-label={t(`calendar.prev.${view}`)}
               >
-                {t("calendar.today")}
+                <ChevronLeft />
               </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-(--control-sm) rounded-full"
+                onClick={() => setSelected(shiftView(view, selected, 1))}
+                aria-label={t(`calendar.next.${view}`)}
+              >
+                <ChevronRight />
+              </Button>
+            </div>
+            {view === "month" ? (
+              <MonthView
+                days={days}
+                byDay={byDay}
+                selected={selected}
+                onSelect={setSelected}
+                onOpen={openItem}
+                dayActions={freeActions}
+              />
+            ) : view === "week" && !wide ? (
+              <WeekList
+                days={days}
+                items={items}
+                loading={range.isLoading}
+                onOpen={openItem}
+                onDay={showDay}
+                freeActions={freeActions}
+              />
+            ) : (
+              <TimeGrid
+                key={view}
+                days={days}
+                items={items}
+                onOpen={openItem}
+                onDay={showDay}
+                freeActions={freeActions}
+                onAdd={(starts_at, ends_at) => setOpen({ event: { starts_at, ends_at } })}
+              />
             )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-(--control-sm) rounded-full"
-              onClick={() => setSelected(shiftView(view, selected, -1))}
-              aria-label={t(`calendar.prev.${view}`)}
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-(--control-sm) rounded-full"
-              onClick={() => setSelected(shiftView(view, selected, 1))}
-              aria-label={t(`calendar.next.${view}`)}
-            >
-              <ChevronRight />
-            </Button>
+          </section>
+
+          {/* Stays beside the calendar, clear of the page bar; taller than the window, it scrolls. */}
+          <div
+            data-testid="calendar-side"
+            className="side-panel moves-with-bar grid grid-cols-[minmax(0,1fr)] content-start gap-4 lg:rounded-[1rem]"
+          >
+            <DeviceOffer />
+            <InvitationsPanel
+              onOpen={(ev) => {
+                setSelected(localParts(ev.starts_at).date);
+                setOpen({ event: { id: ev.id } });
+              }}
+            />
+            {/* The other views show the days in full already. */}
+            {view === "month" && (
+              <DayAgenda
+                day={selected}
+                items={byDay.get(selected) ?? []}
+                loading={range.isLoading}
+                onOpen={openItem}
+                onAdd={() => setOpen({ event: { starts_at: selected } })}
+              />
+            )}
+            <CalendarList
+              onSettings={setSettingsOf}
+              onImport={(c) => {
+                importInto.current = c.id;
+                fileRef.current?.click();
+              }}
+            />
           </div>
-          {view === "month" ? (
-            <MonthView
-              days={days}
-              byDay={byDay}
-              selected={selected}
-              onSelect={setSelected}
-              onOpen={openItem}
-              onDay={showDay}
-              onAdd={(day) => setOpen({ event: { starts_at: day } })}
-            />
-          ) : view === "week" && !wide ? (
-            <WeekList
-              days={days}
-              items={items}
-              loading={range.isLoading}
-              onOpen={openItem}
-              onDay={showDay}
-            />
-          ) : (
-            <TimeGrid
-              key={view}
-              days={days}
-              items={items}
-              onOpen={openItem}
-              onDay={showDay}
-              onAdd={(starts_at, ends_at) => setOpen({ event: { starts_at, ends_at } })}
-            />
-          )}
-        </section>
-
-        {/* Stays beside the calendar, clear of the page bar; taller than the window, it scrolls. */}
-        <div
-          data-testid="calendar-side"
-          className="side-panel moves-with-bar grid grid-cols-[minmax(0,1fr)] content-start gap-4 lg:rounded-[1rem]"
-        >
-          <DeviceOffer />
-          <InvitationsPanel
-            onOpen={(ev) => {
-              setSelected(localParts(ev.starts_at).date);
-              setOpen({ event: { id: ev.id } });
-            }}
-          />
-          {/* The other views show the days in full already. */}
-          {view === "month" && (
-            <DayAgenda
-              day={selected}
-              items={byDay.get(selected) ?? []}
-              loading={range.isLoading}
-              onOpen={openItem}
-              onAdd={() => setOpen({ event: { starts_at: selected } })}
-            />
-          )}
-          <CalendarList
-            onSettings={setSettingsOf}
-            onImport={(c) => {
-              importInto.current = c.id;
-              fileRef.current?.click();
-            }}
-          />
         </div>
-      </div>
 
-      <EventSheet open={open} onClose={() => setOpen(null)} />
-      <CalendarSettingsSheet c={settings} onClose={() => setSettingsOf(null)} />
-      <SyncDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
-    </div>
+        <EventSheet open={open} onClose={() => setOpen(null)} />
+        <CalendarSettingsSheet c={settings} onClose={() => setSettingsOf(null)} />
+        <SyncDialog open={feedOpen} onClose={() => setFeedOpen(false)} />
+      </div>
+    </DuplicateContext>
   );
 }
 
@@ -447,30 +478,21 @@ type Form = {
   meetingUrl: string | null;
 };
 
-/** The default calendar of a space, from the list. */
-function defaultCalendar(
-  cals: Calendar[] | undefined,
-  space: Space,
-  own: (spaceId: string) => Ownership,
-): string {
-  const list = cals ?? [];
-  const wanted = (c: Calendar) =>
-    space === "mine" || space === "family" ? own(c.space_id) === space : c.space_id === space;
-  return (
-    list.find((c) => c.is_default && wanted(c))?.id ?? list.find((c) => c.is_default)?.id ?? ""
-  );
-}
-
 function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
   // A new event only carries its day in `starts_at`, its time when the member pointed at one, and
   // `ends_at` when they dragged over the hours.
   if (!ev.id) {
     const [day = isoDay(), time = "09:00"] = (ev.starts_at ?? isoDay()).split("T");
     const [endDay, endTime] = ev.ends_at?.split("T") ?? [];
-    const end = endDay && endTime ? { date: endDay, time: endTime } : anHourLater(`${day}T${time}`);
+    const end =
+      endDay && endTime
+        ? { date: endDay, time: endTime }
+        : ev.all_day
+          ? { date: day, time: "10:00" }
+          : anHourLater(`${day}T${time}`);
     return {
       title: "",
-      allDay: false,
+      allDay: !!ev.all_day,
       startDate: day,
       startTime: time,
       endDate: end.date,
@@ -478,7 +500,7 @@ function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
       repeat: "none",
       location: "",
       notes: "",
-      calendarId: defaultCal,
+      calendarId: ev.calendar_id ?? defaultCal,
       reminders: null,
       guests: [],
       meetingUrl: null,
@@ -511,6 +533,27 @@ function formFrom(ev: Partial<CalendarEvent>, defaultCal: string): Form {
   };
 }
 
+/** An event opened by a link rather than from the calendar, as its first occurrence. */
+function occurrenceOf(ev: CalendarEvent): Occurrence {
+  const last = ev.all_day ? new Date(+new Date(ev.ends_at) - 1).toISOString() : ev.ends_at;
+  return {
+    id: ev.id,
+    ref_id: ev.id,
+    kind: "event",
+    title: ev.title,
+    starts_at: ev.starts_at,
+    ends_at: ev.ends_at,
+    all_day: ev.all_day,
+    date: localParts(ev.starts_at).date,
+    end_date: localParts(last).date,
+    location: ev.location,
+    meeting_url: ev.meeting_url,
+    recurring: !!ev.rrule,
+    calendar_id: ev.calendar_id,
+    space_id: ev.space_id,
+  };
+}
+
 function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const ids = useId();
@@ -523,19 +566,33 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const defaultSpace = useDefaultSpace();
   const cals = useCalendars().data;
-  const own = useOwnership();
-  const defaultCal = defaultCalendar(cals, defaultSpace, own);
+  const defaultCal = useDefaultCalendar();
+  const writable = useWritableCalendars();
+  const eventActions = useEventActions();
   const [f, setF] = useState<Form>(() => formFrom({}, defaultCal));
   const meData = useMe().data;
   const me = meData?.user.id;
   const myEmail = meData?.user.email;
 
+  /** The form of a new event like `ev`: my own, and nobody has answered it. */
+  const copyFrom = (ev: CalendarEvent): Form => {
+    const form = formFrom(ev, defaultCal);
+    return {
+      ...form,
+      calendarId: writable.some((c) => c.id === ev.calendar_id) ? ev.calendar_id : defaultCal,
+      guests: form.guests
+        .filter((g) => g.email !== myEmail)
+        .map(({ email, name }) => ({ email, name })),
+    };
+  };
+
   // Reset the form when another event opens; not when the calendars load, which would drop
   // what the member already typed.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: defaultCal is read, not watched
+  // biome-ignore lint/correctness/useExhaustiveDependencies: defaultCal and copyFrom are read, not watched
   useEffect(() => {
     if (!open) return;
-    if (!id) setF(formFrom(open.event ?? {}, defaultCal));
+    if (open.copy) setF(copyFrom(open.copy));
+    else if (!id) setF(formFrom(open.event ?? {}, defaultCal));
     else if (existing) setF(formFrom(existing, defaultCal));
   }, [open, id, existing]);
   // A new event opened before the calendars loaded gets the default once they do.
@@ -601,7 +658,7 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
       create.mutate(
         {
           ...body,
-          rrule: rrule ?? null,
+          rrule: rrule === undefined ? (open?.copy?.rrule ?? null) : rrule,
           ...(f.calendarId ? { calendar_id: f.calendarId } : { space: defaultSpace }),
           ...(f.reminders && { reminders: f.reminders }),
           guests,
@@ -654,9 +711,18 @@ function EventSheet({ open, onClose }: { open: Open; onClose: () => void }) {
     <Sheet open={!!open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent size="xl" className="gap-0 overflow-y-auto">
         <SheetHeader className="pb-4">
-          <SheetTitle className="pr-10 text-xl font-medium">
-            {id ? (existing?.title ?? "…") : t("calendar.new")}
-          </SheetTitle>
+          <div className="flex min-h-(--control-sm) items-center gap-2 pr-10">
+            <SheetTitle className="min-w-0 text-xl font-medium">
+              {id ? (existing?.title ?? "…") : t("calendar.new")}
+            </SheetTitle>
+            {existing && (
+              <ItemMenuButton
+                actions={eventActions(occ ?? occurrenceOf(existing))}
+                label={t("itemMenu.actions", { name: existing.title })}
+                className="size-(--control-sm)"
+              />
+            )}
+          </div>
           {occ && (
             <SheetDescription>
               {formatDate(occ.date, i18n.language)}

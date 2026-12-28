@@ -66,6 +66,13 @@ test("a member subscribes to an .ics link: a read-only calendar", async ({ brows
   await expect(sheet.getByRole("button", { name: "Save" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
+  // Its events can be copied, not moved.
+  await page.getByRole("button", { name: /Club dinner/ }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Copy", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Move to calendar" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   // A subscription isn't offered for new events.
   await page.getByRole("button", { name: "New event" }).first().click();
   await page.getByRole("dialog").getByRole("combobox", { name: "Calendar" }).click();

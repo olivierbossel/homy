@@ -10153,6 +10153,8 @@ export interface components {
              * @description First day it covers, in the requested time zone (the event's own for all-day events).
              */
             date: string;
+            /** @description One changed occurrence of a series (from a calendar app): it stays in the series' calendar. */
+            detached?: boolean;
             /**
              * Format: date
              * @description Last day it covers (inclusive).
@@ -10167,6 +10169,8 @@ export interface components {
             /** @description `event`, `invoice`, `renewal`, `cancel_by` or `birthday`. */
             kind: string;
             location: string;
+            /** @description For events, their video meeting link. */
+            meeting_url?: string | null;
             recurring: boolean;
             /**
              * Format: uuid

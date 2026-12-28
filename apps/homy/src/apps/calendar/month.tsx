@@ -1,5 +1,4 @@
 import { isAllDay, isoDay, type Occurrence, parseDay } from "@homy/core";
-import { CalendarDays, Plus } from "lucide-react";
 import { type SyntheticEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ColorSquare, colorStyle } from "@/components/color-picker";
@@ -11,9 +10,8 @@ import { DayNumber, kindIcon, timeOf, useOccurrenceActions, useWhere } from "./o
 
 type DayActions = {
   onOpen: (o: Occurrence) => void;
-  /** Show the day alone. */
-  onDay: (day: string) => void;
-  onAdd: (day: string) => void;
+  /** The menu of a day. */
+  dayActions: (day: string) => ItemActions;
 };
 
 /** Six weeks on one quiet surface: hairlines between the weeks, and the days carry the rest. */
@@ -70,8 +68,7 @@ function DayCell({
   items,
   onSelect,
   onOpen,
-  onDay,
-  onAdd,
+  dayActions,
 }: {
   day: string;
   inMonth: boolean;
@@ -92,14 +89,7 @@ function DayCell({
   };
   const actions: ItemActions = pointed
     ? menu.actions(pointed, () => onOpen(pointed))
-    : [
-        { label: t("calendar.new"), icon: Plus, onSelect: () => onAdd(day) },
-        {
-          label: t("calendar.openDay", { day: label }),
-          icon: CalendarDays,
-          onSelect: () => onDay(day),
-        },
-      ];
+    : dayActions(day);
   const cell = (
     <button
       type="button"
