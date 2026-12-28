@@ -102,12 +102,17 @@ Each result SHALL carry the passage that matched best and its page, when the fil
 - **THEN** the search finds nothing
 
 ### Requirement: Download and preview
-Members SHALL download the original file with its type and name. The server SHALL send it inline
-by default, so the app can preview it.
+Members who can see a document SHALL download its file with its type and name, also when they only read its
+space. The server SHALL send it inline by default, so the app can preview it, and files that could run in a
+browser (HTML, SVG, XML) SHALL be sent so that they can't.
 
 #### Scenario: Download
 - **WHEN** a member requests the file of a document
-- **THEN** the original bytes are returned with the stored MIME type
+- **THEN** its bytes are returned with the stored MIME type
+
+#### Scenario: A member who only reads
+- **WHEN** a member with the read role in a space opens one of its documents
+- **THEN** its file is shown
 
 ### Requirement: Documents by space
 Uploads and new folders SHALL take a space; a subfolder SHALL follow its parent. Search, tags,
@@ -466,3 +471,13 @@ where their new items go.
 #### Scenario: Scan for the family
 - **WHEN** a member scans a page and picks Family before saving
 - **THEN** the document is in the Family space
+
+### Requirement: Edit documents
+Text, Markdown, code and CSV documents SHALL be edited as in Files, from the document and its menu, by members
+who can edit their space. A saved document SHALL be read again so that searches find its new text. Its versions
+SHALL work as in Files. Documents SHALL also offer a new Markdown note and a new text file, in the folder on
+screen. A scan edited in the app SHALL NOT be built again with its text layer.
+
+#### Scenario: Search for what was added
+- **WHEN** a member adds a word to a Markdown document and saves
+- **THEN** searching for this word finds the document
