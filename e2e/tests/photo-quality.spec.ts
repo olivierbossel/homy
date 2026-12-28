@@ -77,6 +77,7 @@ test("without a face model, members say who is in a photo", async ({ browser }) 
   const { owner, members } = await household([{ name: "Ana Keller" }]);
   await add(owner, "one.png", detailed(1));
   await add(owner, "two.png", detailed(9));
+  await analysed(owner);
   const settings = await signedIn(browser, owner);
   await settings.goto("/household/ai");
   await aiUse(settings, "Faces").place("Without AI").click();
