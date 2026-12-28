@@ -5,6 +5,8 @@ import { expect, type Page, test } from "./test";
 /** Finding things in the apps from the command palette, and coming back to them. */
 
 const soon = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+/** The bill, not the company of the same name, which can be found first. */
+const BILL = /Zermatt Bergbahnen.*Bill/;
 const group = (page: Page, name: string) => palette(page).getByRole("group", { name });
 
 async function made(path: string, m: Member, body: object) {
@@ -67,7 +69,7 @@ test("finds something in each app and opens it", async ({ browser }) => {
   ] as const) {
     await expect(palette(page)).toHaveCount(0);
     await type(page, text);
-    await expect(current(page), text).toContainText(shown);
+    await expect(current(page), text).toContainText(shown === "Zermatt Bergbahnen" ? BILL : shown);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(path);
     await expect(palette(page)).toHaveCount(0);
@@ -114,7 +116,7 @@ test("what was opened is one key away, until sign-out", async ({ browser }) => {
   await fill(owner);
   const page = await start(browser, owner);
   await type(page, "zermatt berg");
-  await expect(current(page)).toContainText("Zermatt Bergbahnen");
+  await expect(current(page)).toContainText(BILL);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/money\/bills/);
   await page.goto("/");
