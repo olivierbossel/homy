@@ -77,6 +77,37 @@ the web app:
 `scripts/fakes/dev.mjs`; it is never in a built app. Its API opens a session as any member, so it
 answers this computer and the development app only.
 
+## At a real address
+
+`pnpm live` puts this same data at an address on the internet, to try Homy from a phone away from home, with
+a real Telegram bot or with an AI agent. The web app, the API, `/mcp` and `/dav` answer on one port. It
+only runs when you ask for it, and instead of `pnpm server`: they share the database and `data-dev/`.
+
+It needs macOS with Homebrew's Caddy, a reverse proxy with HTTPS in front, and two lines in `.env`:
+
+```sh
+HOMY_LIVE_URL=https://homy.example.org
+HOMY_LIVE_PASSWORD=…   # 10 characters or more, for the four accounts
+```
+
+```
+internet -> your reverse proxy (HTTPS) -> Caddy on this computer, :8788 -> the API, 127.0.0.1:8789
+```
+
+Forward the domain to `http://<this computer>:8788`, with the settings of
+[Nginx Proxy Manager](../docs/self-hosting.md#nginx-proxy-manager). Only 80 and 443 of the proxy are open on
+the router, never 8788. The script adds its site to Caddy and takes it away when it stops.
+
+- **A change to the web app** is built by itself: reload the page. **Enter** builds the API again and
+  restarts it; if it doesn't compile, the old one keeps running.
+- **Passwords**: the ones above are in git, so the accounts take `HOMY_LIVE_PASSWORD` while it runs, and
+  get theirs back when it stops. If it was killed, start and stop it once.
+- **Telegram** is real for any bot but the seeded one: paste your bot's token in Household settings →
+  Channels, then link your chat. Reseeding, or a snapshot, brings the simulated bot back.
+- **Mail and WhatsApp** stay simulated: the accounts' addresses are real.
+- The page is the built app, without the Dev button. For that button and hot reload on the same data:
+  `VITE_HOMY_SERVER=http://localhost:8789 pnpm dev`.
+
 ## Fake services
 
 `pnpm server` (and `dev:seed`) start fakes next to the API (`scripts/fakes`, shared with e2e)

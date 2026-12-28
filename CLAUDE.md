@@ -37,7 +37,8 @@ Calendar, Contacts, Shopping). Each app has one folder per layer:
 - `pnpm server` runs the API on :8787 on the development data (database `homy_dev`, `data-dev/`,
   fake mail/Telegram/WhatsApp); `pnpm dev:seed` rebuilds that data from `dev/seed` and restarts it
   (see `dev/README.md`). `pnpm server:plain` runs the API on `.env` as is (database `homy`, `data/`,
-  real services). On the development data the app has a **Dev** button (`apps/homy/src/dev`):
+  real services). `pnpm live` (only when the user asks for it: it opens this computer) serves the
+  development data and the built app at `HOMY_LIVE_URL`. On the development data the app has a **Dev** button (`apps/homy/src/dev`):
   simulated WhatsApp, Telegram and mail, "Open a tab as…" any member, outages, and snapshots of
   the data. `pnpm dev` runs the app on http://localhost:7420; `pnpm tauri dev` runs the desktop app.
 - `pnpm server-app dev` runs Homy Server; first put a server beside it with

@@ -1,7 +1,7 @@
 // Channels: the household's Telegram bot and WhatsApp (both fakes of `pnpm server`), and every
 // member's chat on each, linked the way members do it: a code sent from the chat. The app's Dev
 // button opens these same chats.
-import { FAKES_URL } from "../config.ts";
+import { BOT_TOKEN, FAKES_URL } from "../config.ts";
 import type { Member, Seed } from "../context.ts";
 import { until } from "../lib/api.ts";
 
@@ -36,7 +36,7 @@ async function link(seed: Seed, m: Member, channel: "telegram" | "whatsapp") {
 export default async function channels(seed: Seed) {
   const { olivier } = seed.users;
   await olivier.api.put("/api/channels/telegram", {
-    token: "7000000001:DEV-bossel-homy-bot-token-xx",
+    token: BOT_TOKEN,
   });
 
   // WhatsApp through the bridge: the owner pairs the spare phone (the fake "scans" the QR code).

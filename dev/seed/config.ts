@@ -37,4 +37,6 @@ export const API_URL = `http://127.0.0.1:${API_PORT}`;
 export const FAKES_URL = `http://127.0.0.1:${FAKES_PORT}`;
 /** The fake IMAP server's password for every mailbox. */
 export const MAIL_PASSWORD = "app-pass";
+/** The household's simulated bot (seed/core/channels.ts). */
+export const BOT_TOKEN = "7000000001:DEV-bossel-homy-bot-token-xx";
 export const BRIDGE_SECRET = "dev-bridge-secret-0123456789abcdef";

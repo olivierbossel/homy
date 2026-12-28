@@ -30,6 +30,7 @@
     "deps:check": "node scripts/deps.mjs",
     "gen:api": "pnpm --filter @homy/api-client gen",
     "server": "node scripts/clean.mjs --auto && node scripts/dev-server.mjs",
+    "live": "node scripts/clean.mjs --auto && node scripts/live-server.mjs",
     "server:plain": "node scripts/clean.mjs --auto && node scripts/server-target.mjs && cargo run --manifest-path server/Cargo.toml -p homy-api",
     "server:test": "node scripts/clean.mjs --auto && node scripts/server-target.mjs && node scripts/heavy.mjs cargo test --manifest-path server/Cargo.toml",
     "server:related": "node scripts/clean.mjs --auto && node scripts/server-related.mjs",

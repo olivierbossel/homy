@@ -65,7 +65,8 @@ function mailPage(outbox) {
  * Starts the HTTP fakes on 127.0.0.1:`port`. `imap` and `smtp` are the other fakes (for the
  * deliver and outbox endpoints). `bridge.linked` holds the households whose WhatsApp is linked;
  * `onChange` is called when it changes (the dev fakes save it). `dev` is the Dev button's API
- * (`createDev`), which also keeps the chats' history.
+ * (`createDev`), which also keeps the chats' history. `telegram` ({api, simulated}) passes the calls of
+ * every bot but `simulated` (a token) on to the real Telegram at `api`; unset, every bot is fake.
  */
 export function startHttp({
   port,
@@ -76,6 +77,7 @@ export function startHttp({
   bridge = { linked: new Set() },
   onChange = () => {},
   dev,
+  telegram,
 }) {
   const queued = new Map(); // token -> updates
   const sent = [];
@@ -91,7 +93,33 @@ export function startHttp({
     onChange();
   };
 
-  createServer(async (req, res) => {
+  /** Passes a bot's call on to the real Telegram, and its answer back. */
+  async function passOn(req, res, path) {
+    const gone = new AbortController();
+    res.on("close", () => gone.abort());
+    try {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const r = await fetch(telegram.api + path, {
+        method: req.method,
+        headers: { "content-type": req.headers["content-type"] ?? "application/json" },
+        body: req.method === "POST" ? Buffer.concat(chunks) : undefined,
+        signal: gone.signal,
+      });
+      const bytes = Buffer.from(await r.arrayBuffer());
+      res.writeHead(r.status, {
+        "content-type": r.headers.get("content-type") ?? "application/octet-stream",
+      });
+      res.end(bytes);
+    } catch {
+      if (res.destroyed) return;
+      // Not the error itself: it may name the address, which holds the bot's token.
+      res.writeHead(502, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: false, description: "Telegram can't be reached" }));
+    }
+  }
+
+  const server = createServer(async (req, res) => {
     const reply = (status, value) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(value));
@@ -109,6 +137,9 @@ export function startHttp({
       files.set(file_id, Buffer.from(base64, "base64"));
       return reply(200, { ok: true });
     }
+    const bot = path.match(/^(?:\/file)?\/bot([^/]+)\/./)?.[1];
+    if (telegram && bot && bot !== telegram.simulated && !dev?.failing("telegram", bot))
+      return passOn(req, res, path);
     const file = path.match(/^\/file\/bot[^/]+\/(?:photos|documents)\/(.+)\.\w+$/);
     if (file) {
       const sent = dev?.file(file[1]);
@@ -239,5 +270,5 @@ export function startHttp({
         return reply(200, { ok: true, result: true });
     }
   }).listen(port, "127.0.0.1");
-  return { sent, bridgeSent };
+  return { sent, bridgeSent, server };
 }

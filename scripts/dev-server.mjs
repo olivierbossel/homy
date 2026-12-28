@@ -150,12 +150,23 @@ function apiProcess(run) {
   return api;
 }
 
-/** Starts the fakes and the API; resolves with the API process. */
-export function startDevServer({ quiet = false } = {}) {
+/**
+ * Starts the fakes and the API; resolves with the API process. What `pnpm live` changes
+ * (scripts/live-server.mjs): `extraEnv` for the API, `beforeStart` and `afterStop` around each run of
+ * the API that a snapshot or a rebuild causes, the WhatsApp bridge's secret, and `telegram` (`startHttp`).
+ */
+export function startDevServer({
+  quiet = false,
+  extraEnv = {},
+  beforeStart = async () => {},
+  afterStop = async () => {},
+  bridgeSecret = BRIDGE_SECRET,
+  telegram,
+} = {}) {
   const env = loadEnv();
   const url = devDatabaseUrl(env);
   ensureDatabase(url);
-  const binary = serverBinary();
+  let binary = serverBinary();
   mkdirSync(join(DATA_DIR, "storages"), { recursive: true });
 
   // The fakes' state, filled by `load` and written by `save`. Restoring a snapshot loads it again,
@@ -225,25 +236,34 @@ export function startDevServer({ quiet = false } = {}) {
     HOMY_STORAGE_ROOTS: join(DATA_DIR, "storages"),
     HOMY_TELEGRAM_API: `http://127.0.0.1:${FAKES_PORT}`,
     HOMY_WA_BRIDGE_URL: `http://127.0.0.1:${FAKES_PORT}/bridge`,
-    HOMY_WA_BRIDGE_SECRET: BRIDGE_SECRET,
+    HOMY_WA_BRIDGE_SECRET: bridgeSecret,
     // Every mail the server sends lands in the fake outbox (http://127.0.0.1:8781/mail):
     // the dev accounts' addresses are real, and must never get mail from here.
     HOMY_SMTP_URL: `smtp://127.0.0.1:${SMTP_PORT}`,
     HOMY_SMTP_FROM: "Homy dev <homy@dev.homy>",
     RUST_LOG: quiet ? "warn" : (env.RUST_LOG ?? "info,homy=debug"),
+    ...extraEnv,
   };
   // After a snapshot, the server built at start runs again: no build, whatever is being edited.
   const api = apiProcess(() => spawn(binary, [], { cwd: ROOT, stdio: "inherit", env: serverEnv }));
+  const pause = async () => {
+    await api.stop();
+    await afterStop();
+  };
+  const resume = async () => {
+    await beforeStart();
+    await api.restart();
+  };
   const snapshots = createSnapshots({
     url,
     dataDir: DATA_DIR,
     dir: SNAPSHOTS_DIR,
     api: {
-      stop: () => api.stop(),
+      stop: pause,
       async start() {
         // Restoring replaced the folder this was in.
         writeFileSync(PID_FILE, String(process.pid));
-        await api.restart();
+        await resume();
       },
     },
     flush: save,
@@ -253,7 +273,7 @@ export function startDevServer({ quiet = false } = {}) {
     env: apiEnv,
     apiUrl: API_URL,
     origins: apiEnv.HOMY_ALLOWED_ORIGINS.split(",").map((o) => o.trim()),
-    bridgeSecret: BRIDGE_SECRET,
+    bridgeSecret,
     mail: { smtp, deliver, password: MAIL_PASSWORD, imapPort: IMAP_PORT, smtpPort: SMTP_PORT },
     state: chats,
     snapshots,
@@ -264,8 +284,9 @@ export function startDevServer({ quiet = false } = {}) {
     imap: { ...imap, deliver },
     smtp,
     bridge,
-    bridgeSecret: BRIDGE_SECRET,
+    bridgeSecret,
     botUsername: "bossel_homy_bot",
+    telegram,
     onChange: save,
     dev,
   });
@@ -273,7 +294,13 @@ export function startDevServer({ quiet = false } = {}) {
   api.start();
   writeFileSync(PID_FILE, String(process.pid));
   api.on("exit", () => rmSync(PID_FILE, { force: true }));
-  return { child: api, mail, snapshots };
+  /** Runs the API from another build. */
+  async function swap(next) {
+    binary = next;
+    await pause();
+    await resume();
+  }
+  return { child: api, mail, snapshots, swap };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

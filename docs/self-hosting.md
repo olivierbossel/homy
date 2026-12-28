@@ -350,11 +350,33 @@ you whether the DNS record, the HTTPS connection or the proxy is what's missing.
   either set `HOMY_DOMAIN=homy.example.org` in `.env` or just enter the domain in Remote access:
   Caddy gets a certificate on demand, and Homy allows it only for that domain
   (`/api/remote/tls-ask`).
-- **Another reverse proxy** (Traefik, Nginx Proxy Manager, a Synology reverse proxy): forward to
+- **Nginx Proxy Manager:** see [below](#nginx-proxy-manager).
+- **Another reverse proxy** (Traefik, a Synology reverse proxy): forward to
   `http://<server>:8787`. Allow request bodies of at least `HOMY_MAX_VIDEO_MB` (1 GB by default),
   or `HOMY_MAX_UPLOAD_MB` (50 MB) if you don't add videos.
 - **Without opening ports:** a Cloudflare Tunnel, or Tailscale Funnel, gives Homy a public HTTPS
   address. Then enter that address in Remote access.
+
+### Nginx Proxy Manager
+
+One proxy host is enough: the web app, the apps, files, calendar sync and `/mcp` share the port.
+
+- **Details:** your domain, scheme `http`, Homy's address on your network and port 8787. Turn
+  **Websockets Support** on. Leave **Cache Assets** off, and **Block Common Exploits** too: it can refuse
+  sign-in links. Keep the access list on **Publicly Accessible**: a second password prompt would stop the
+  apps, calendar sync and agents.
+- **SSL:** a Let's Encrypt certificate, **Force SSL** and **HTTP/2 Support**.
+- **Advanced**, for videos, imports and streamed answers:
+
+```nginx
+client_max_body_size 0;
+proxy_request_buffering off;
+proxy_buffering off;
+proxy_read_timeout 1h;
+proxy_send_timeout 1h;
+```
+
+On your router, forward ports 80 and 443 to the proxy only, never Homy's own port.
 
 ## Telegram and WhatsApp
 
