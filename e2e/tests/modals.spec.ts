@@ -43,7 +43,7 @@ async function items(owner: Member) {
   ];
 }
 
-test("an item opens over the content, centred on it", async ({ browser }) => {
+test("an item opens in the middle of the window", async ({ browser }) => {
   const { owner } = await household();
   const urls = await items(owner);
   const page = await signedIn(browser, owner);
@@ -53,10 +53,8 @@ test("an item opens over the content, centred on it", async ({ browser }) => {
       await test.step(`${url} at ${width}`, async () => {
         await page.goto(url);
         const box = await settled(modal(page));
-        const main = await settled(page.locator("main"));
-        const off = box.x + box.width / 2 - (main.x + main.width / 2);
-        expect(Math.abs(off)).toBeLessThanOrEqual(2);
-        expect(box.x).toBeGreaterThanOrEqual(main.x - 1);
+        expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(2);
+        expect(Math.abs(box.y + box.height / 2 - 400)).toBeLessThanOrEqual(2);
         await page.keyboard.press("Escape");
         await expect(modal(page)).toHaveCount(0);
       });
@@ -80,9 +78,7 @@ test("on a phone, an item is a sheet that floats at the bottom @mobile", async (
   }
 });
 
-test("a long form scrolls between its title and its buttons, and keeps its place", async ({
-  browser,
-}) => {
+test("a long form scrolls between its title and its buttons", async ({ browser }) => {
   const { owner } = await household();
   await api("POST", "/api/contacts", owner.token, { name: "Garage Moser" });
   const page = await signedIn(browser, owner, { viewport: { width: 1280, height: 640 } });
@@ -91,12 +87,10 @@ test("a long form scrolls between its title and its buttons, and keeps its place
   const row = page.getByRole("button", { name: /Garage Moser/ }).first();
   await row.focus();
   await page.keyboard.press("Enter");
-  const reading = await settled(modal(page));
+  await settled(modal(page));
   await modal(page).getByRole("button", { name: "Edit" }).press("Enter");
   const save = modal(page).getByRole("button", { name: "Save" });
   await expect(save).toBeVisible();
-  const editing = await settled(modal(page));
-  expect(editing.y).toBeCloseTo(reading.y, 0);
 
   const body = modal(page).locator("[data-slot=dialog-body]");
   await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));

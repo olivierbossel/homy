@@ -79,10 +79,7 @@ export function NavPanel() {
     return () => resized.disconnect();
   }, [active]);
   return (
-    <aside
-      data-nav-panel
-      className="sticky top-(--gutter) hidden h-[calc(100dvh-2*var(--gutter))] w-68 shrink-0 flex-col lg:flex"
-    >
+    <aside className="sticky top-(--gutter) hidden h-[calc(100dvh-2*var(--gutter))] w-68 shrink-0 flex-col lg:flex">
       <div className="px-3 pt-2 pb-6">
         <Logo />
       </div>

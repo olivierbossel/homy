@@ -38,7 +38,7 @@ function DialogOverlay({
   );
 }
 
-/** How wide a dialog may get. It never gets wider than the page's own column. */
+/** How wide a dialog may get. */
 const WIDTHS = {
   sm: "sm:[--dialog-width:24rem]",
   md: "sm:[--dialog-width:28rem]",
@@ -47,9 +47,6 @@ const WIDTHS = {
   "2xl": "sm:[--dialog-width:42rem]",
   "3xl": "sm:[--dialog-width:48rem]",
 };
-
-/** The sizes of an item or a long form: they hang from a fixed top, so they only grow downwards. */
-const HANGING = ["lg", "xl", "2xl", "3xl"];
 
 /** What had the focus when the dialog opened, noted before a field of the dialog takes it. */
 function Opener({ of }: { of: React.RefObject<HTMLElement | null> }) {
@@ -66,8 +63,8 @@ function Opener({ of }: { of: React.RefObject<HTMLElement | null> }) {
 }
 
 /**
- * A dialog, over the content (DESIGN.md → The Modal Rule): centred on the page's column, not on the
- * window; on a phone, a sheet that floats at the bottom, above the keyboard. Give it a `size`, never a
+ * A dialog, over the content (DESIGN.md → The Modal Rule): centred in the window; on a
+ * phone, a sheet that floats at the bottom, above the keyboard. Give it a `size`, never a
  * width, a height or a position. What may be long goes in a `DialogBody`, which scrolls between the
  * title and the footer.
  */
@@ -98,10 +95,7 @@ function DialogContent({
             : [
                 "flex flex-col gap-6 overflow-y-auto rounded-3xl bg-popover p-6 text-popover-foreground ring-1 ring-foreground/10 [&>:not([data-slot=dialog-body])]:shrink-0",
                 "max-sm:inset-x-3 max-sm:bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+var(--keyboard,0px))] max-sm:max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)-var(--keyboard,0px))] max-sm:duration-200 max-sm:data-open:slide-in-from-bottom-10 max-sm:data-closed:slide-out-to-bottom-10",
-                "sm:left-[calc(50%+var(--content-shift)-var(--removed-body-scroll-bar-size,0px)/2)] sm:w-[min(var(--dialog-width),calc(100vw-2*var(--content-shift)-3rem))] sm:-translate-x-1/2 sm:duration-100 sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95",
-                HANGING.includes(size)
-                  ? "sm:top-[8dvh] sm:max-h-[84dvh]"
-                  : "sm:top-1/2 sm:max-h-[calc(100dvh-4rem)] sm:-translate-y-1/2",
+                "sm:top-1/2 sm:left-1/2 sm:max-h-[84dvh] sm:w-[min(var(--dialog-width),calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:duration-100 sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95",
                 WIDTHS[size],
               ],
           className,

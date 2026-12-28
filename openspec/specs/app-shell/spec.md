@@ -474,14 +474,14 @@ When it is taller than the window it SHALL scroll by itself. On a phone it SHALL
 - **THEN** their panel scrolls, down to the last section, without moving the page
 
 ### Requirement: Items open over the content
-What a member opens to read or edit SHALL open in a modal, centred on the page's content and not on the window.
+What a member opens to read or edit SHALL open in a modal, in the middle of the window.
 On a phone it SHALL be a sheet that floats at the bottom of the screen, above the on-screen keyboard. When its
 content is longer than the window it SHALL scroll inside, with its title and its buttons in view. Drawers SHALL
 only be used for what is read or used alongside the page.
 
 #### Scenario: A contact on a computer
 - **WHEN** a member opens a contact
-- **THEN** it is in a modal in the middle of the content, with the sidebar beside it
+- **THEN** it is in a modal in the middle of the window
 
 #### Scenario: An event on a phone
 - **WHEN** a member opens an event on a phone
