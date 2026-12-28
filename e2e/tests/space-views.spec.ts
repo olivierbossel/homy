@@ -122,7 +122,12 @@ test("a click switches space, and ⌘ or Ctrl adds or removes one", async ({ bro
   await switchSpace(page, /^Mine/);
   await expect(spaceSelector(page)).toHaveAccessibleName("Spaces shown: Mine");
 
-  // With the key held the menu stays open, to add and remove several.
+  // With the key held the menu stays open, to add and remove several; quicker than the server
+  // saves them, none is lost.
+  await page.route("**/api/spaces/view", async (route) => {
+    if (route.request().method() === "PUT") await new Promise((r) => setTimeout(r, 400));
+    await route.continue();
+  });
   await spaceSelector(page).click();
   await option(/^Family/).click({ modifiers: ["ControlOrMeta"] });
   await option(/^Parents/).click({ modifiers: ["ControlOrMeta"] });
@@ -130,6 +135,10 @@ test("a click switches space, and ⌘ or Ctrl adds or removes one", async ({ bro
   await expect(menu).toBeVisible();
   await expect(option(/^Mine/)).toHaveAttribute("aria-checked", "false");
   await expect(option(/^Family/)).toHaveAttribute("aria-checked", "true");
+  await expect(option(/^Parents/)).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(async () => (await api("GET", "/api/spaces/view", mom.token)).json.selected.length)
+    .toBe(2);
   await expect(option(/^Parents/)).toHaveAttribute("aria-checked", "true");
 
   // Enter switches, like a click.

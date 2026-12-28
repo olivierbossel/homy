@@ -302,7 +302,13 @@ export function useSetSpaceView() {
   const api = useApi();
   const qc = useQueryClient();
   const hid = useSession((s) => s.householdId);
+  // Several in a row (⌘ or Ctrl held) are saved in order, and only the last one refetches or goes
+  // back: an earlier one would put its own selection over the newer ones.
+  const mutationKey = keys.spaceView(hid);
+  const last = () => qc.isMutating({ mutationKey }) === 1;
   return useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join("/") },
     mutationFn: async (view: SpaceView) =>
       unwrap(await api.PUT("/api/spaces/view", { body: view })),
     // Show the change at once, and put the last saved selection back if the server refuses it.
@@ -312,8 +318,12 @@ export function useSetSpaceView() {
       qc.setQueryData(keys.spaceView(hid), view);
       return { previous };
     },
-    onError: (_e, _view, ctx) => qc.setQueryData(keys.spaceView(hid), ctx?.previous),
-    onSettled: () => qc.invalidateQueries(),
+    onError: (_e, _view, ctx) => {
+      if (last()) qc.setQueryData(keys.spaceView(hid), ctx?.previous);
+    },
+    onSettled: () => {
+      if (last()) return qc.invalidateQueries();
+    },
   });
 }
 
