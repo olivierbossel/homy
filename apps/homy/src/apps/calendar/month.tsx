@@ -128,7 +128,7 @@ function DayCell({
               style={colorStyle(o.color)}
               className={cn(
                 "size-1.5",
-                o.kind === "event" ? "rounded-[2px] bg-(--cal-ink)" : "rounded-full",
+                o.kind === "event" ? "rounded-[2px] bg-(--cal-edge)" : "rounded-full",
                 o.kind === "cancel_by" && "bg-warning",
                 o.kind !== "event" && o.kind !== "cancel_by" && "bg-muted-foreground",
               )}

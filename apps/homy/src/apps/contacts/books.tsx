@@ -184,8 +184,8 @@ function BookRow({
               style={colorStyle(b.color)}
               aria-hidden
               className={cn(
-                "grid size-4 shrink-0 place-items-center rounded-[3px] ring-[1.5px] ring-(--cal-ink) ring-inset",
-                !b.hidden && "bg-(--cal-ink)",
+                "grid size-4 shrink-0 place-items-center rounded-[3px] ring-1 ring-inset",
+                b.hidden ? "ring-input" : "bg-(--cal-bg) ring-(--cal-edge)",
               )}
             />
             <span className={cn("truncate", b.hidden && "text-muted-foreground")}>{b.name}</span>
