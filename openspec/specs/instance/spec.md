@@ -116,3 +116,10 @@ the installation or one household, after which the server goes back to normal by
 #### Scenario: Out of range
 - **WHEN** an admin sets the retention to 400 days
 - **THEN** the response is 400
+
+### Requirement: Installation tabs in the address
+The Installation page SHALL keep the tab on screen in its address, and SHALL never leave the tab an admin chose.
+
+#### Scenario: Reload
+- **WHEN** an admin opens Households from Logs and reloads the page
+- **THEN** Households is still open
