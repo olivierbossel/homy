@@ -31,7 +31,12 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ColorPicker, ColorSquare, colorStyle } from "@/components/color-picker";
-import { type ItemActions, ItemMenu, ItemMenuButton } from "@/components/item-menu";
+import {
+  type ItemAction,
+  type ItemActions,
+  ItemMenu,
+  ItemMenuButton,
+} from "@/components/item-menu";
 import { AddingTo, BySpace, SpacePicker, useBySpace, useSpaceName } from "@/components/spaces";
 import { Button } from "@/components/ui/button";
 import {
@@ -480,6 +485,26 @@ export function BookSettingsDialog({ b, onClose }: { b: AddressBook | null; onCl
 /** The books a contact can go to (not read-only), grouped Family / Mine. */
 export function useWritableBooks(): AddressBook[] {
   return (useAddressBooks().data ?? []).filter((b) => !b.read_only);
+}
+
+/**
+ * One action per book, under the name of its space when the member's books are in several: each
+ * member's own book is called Personal, a supervised child's too.
+ */
+export function useBookActions() {
+  const bySpace = useBySpace();
+  const spaceName = useSpaceName();
+  const several = new Set(useWritableBooks().map((b) => b.space_id)).size > 1;
+  return (list: AddressBook[], onPick: (b: AddressBook) => void): ItemAction[] =>
+    bySpace(list).flatMap((g) =>
+      g.list.map((b) => ({
+        id: b.id,
+        label: b.name,
+        color: b.color,
+        group: several ? spaceName(g.space) : undefined,
+        onSelect: () => onPick(b),
+      })),
+    );
 }
 
 /** Pick a writable address book, grouped by space. */

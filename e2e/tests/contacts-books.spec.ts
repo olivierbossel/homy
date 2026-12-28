@@ -247,3 +247,51 @@ test("contacts wear their book's color, and the panel groups books by space", as
     dialog.getByRole("group", { name: "Color" }).locator('[aria-pressed="true"]'),
   ).toHaveAttribute("aria-label", "Teal");
 });
+
+test("Copy to and Move to tell books with the same name apart by their space", async ({
+  browser,
+}) => {
+  const { owner, members } = await household([{ name: "Léa Keller", child: true }]);
+  const [lea] = members;
+  // Each one's own book is called Personal; it is made the first time they look.
+  for (const m of [owner, lea])
+    expect((await api("GET", "/api/contact-books", m.token)).status).toBe(200);
+  const made = await api("POST", "/api/contacts", owner.token, {
+    name: "Dr Rochat",
+    space: "family",
+  });
+  expect(made.status).toBe(201);
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/contacts");
+  const books = page.getByRole("menuitem", { name: "Personal", exact: true });
+  await contact(page, "Dr Rochat").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to" }).click();
+  await expect(books).toHaveCount(2);
+  await expect(books.nth(0)).toHaveAccessibleDescription("Mine");
+  await expect(books.nth(1)).toHaveAccessibleDescription("Léa’s space");
+  await expect(page.getByRole("menu").getByText("Léa’s space", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  // With the keyboard, from the "…" button: a copy in Léa's book.
+  await page.getByRole("button", { name: "More actions: Dr Rochat" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Copy to" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(books.nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(books.nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Copied to Personal")).toBeVisible();
+  // One copy, in her book and not in the owner's.
+  const inOwnBook = async (token: string) =>
+    (await api("GET", "/api/contact-books", token)).json.find(
+      (b: { name: string }) => b.name === "Personal",
+    ).count;
+  expect(await inOwnBook(lea.token)).toBe(1);
+  const seen = (await api("GET", "/api/contact-books", owner.token)).json
+    .filter((b: { name: string }) => b.name === "Personal")
+    .map((b: { count: number }) => b.count);
+  expect(seen.sort()).toEqual([0, 1]);
+});

@@ -61,7 +61,7 @@ import { tileStyle } from "@/lib/modules";
 import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./avatar";
-import { BookList, BookSettingsDialog, useWritableBooks } from "./books";
+import { BookList, BookSettingsDialog, useBookActions, useWritableBooks } from "./books";
 import { ContactCard } from "./card";
 import { ContactForm } from "./editor";
 import { DuplicatesDialog } from "./merge";
@@ -87,6 +87,7 @@ export function ContactsPage() {
   const [importInto, setImportInto] = useState<string | null>(null);
   const books = useAddressBooks().data ?? [];
   const writable = useWritableBooks();
+  const bookActions = useBookActions();
   const list = useContacts({ q, favorite: favorites, bookId: only, group });
   const all = useContacts({ bookId: only });
   const importVcard = useImportVcard();
@@ -140,27 +141,23 @@ export function ContactsPage() {
       others.length > 0 && {
         label: t("contacts.copyTo"),
         icon: Copy,
-        items: others.map((b) => ({
-          label: b.name,
-          onSelect: () =>
-            copy.mutate(
-              { id: c.id, bookId: b.id },
-              { onSuccess: () => toast.success(t("contacts.copiedTo", { book: b.name })), onError },
-            ),
-        })),
+        items: bookActions(others, (b) =>
+          copy.mutate(
+            { id: c.id, bookId: b.id },
+            { onSuccess: () => toast.success(t("contacts.copiedTo", { book: b.name })), onError },
+          ),
+        ),
       },
       canEdit &&
         others.length > 0 && {
           label: t("contacts.moveTo"),
           icon: FolderInput,
-          items: others.map((b) => ({
-            label: b.name,
-            onSelect: () =>
-              move.mutate(
-                { id: c.id, bookId: b.id },
-                { onSuccess: () => toast.success(t("contacts.moved", { book: b.name })), onError },
-              ),
-          })),
+          items: bookActions(others, (b) =>
+            move.mutate(
+              { id: c.id, bookId: b.id },
+              { onSuccess: () => toast.success(t("contacts.moved", { book: b.name })), onError },
+            ),
+          ),
         },
       canEdit && { label: t("contacts.merge.find"), icon: Merge, onSelect: () => setDups(true) },
       canEdit && {

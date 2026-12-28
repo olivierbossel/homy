@@ -147,11 +147,16 @@ combined. The merged contacts SHALL be deleted.
   numbers
 
 ### Requirement: Copy and move
-A member SHALL copy or move a contact to another address book they can write.
+A member SHALL copy or move a contact to another address book they can write. When their books
+are in several spaces, the menus SHALL list them under the name of their space.
 
 #### Scenario: Move to Mine
 - **WHEN** a member moves a Family contact to their own book
 - **THEN** other members no longer see it
+
+#### Scenario: Two books with the same name
+- **WHEN** a parent opens "Copy to" on a Family contact, and their own book and their child's are both called Personal
+- **THEN** one is under Mine and the other under the child's space
 
 ### Requirement: Share a contact
 A member SHALL download one contact as a vCard file and show it as a QR code that a phone camera
