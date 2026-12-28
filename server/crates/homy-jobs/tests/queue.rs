@@ -1,5 +1,6 @@
 use homy_jobs::{
-    Job, NewJob, OnStopped, Outcome, Worker, blocking, claim, current, enqueue, killed, recover,
+    Handler, Job, NewJob, OnStopped, Outcome, Worker, blocking, claim, current, enqueue, killed,
+    recover,
 };
 use serde_json::json;
 use sqlx::PgPool;
@@ -306,10 +307,22 @@ async fn a_paused_job_goes_on_where_it_was(db: PgPool) {
     let seen = Arc::new(AtomicUsize::new(0));
     let worker = Worker::builder(db.clone())
         .heartbeat(BEAT)
-        .handler(
-            "count",
-            counter(12, 12, Duration::from_millis(40), seen.clone()),
-        )
+        .handler("count", {
+            let seen = seen.clone();
+            move |job: Job| {
+                let seen = seen.clone();
+                async move {
+                    // The first turn waits for the pause after three items, however late it comes.
+                    let first = job.payload["at"].is_null();
+                    let per = if first { 3 } else { 12 };
+                    let out = counter(12, per, Duration::ZERO, seen).run(&job).await;
+                    if first {
+                        until("asked to stop", async || current().should_stop()).await;
+                    }
+                    out
+                }
+            }
+        })
         .build();
     let id = add(&db, NewJob::new("count", json!({}))).await;
     let w = worker.clone();
