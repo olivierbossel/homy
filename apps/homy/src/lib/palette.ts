@@ -1,9 +1,15 @@
 import { create } from "zustand";
 
-/** Open state of the ⌘K / Ask Homy palette, shared by the ask bar and the mobile dock. */
-export const usePalette = create<{ open: boolean; setOpen: (open: boolean) => void }>((set) => ({
+/** The command palette (⌘P, ⌘K): opened to find something, or from the Ask bar to ask first. */
+export const usePalette = create<{
+  open: boolean;
+  /** Ask Homy comes first. */
+  asking: boolean;
+  setOpen: (open: boolean, asking?: boolean) => void;
+}>((set) => ({
   open: false,
-  setOpen: (open) => set({ open }),
+  asking: false,
+  setOpen: (open, asking) => set((s) => ({ open, asking: open ? !!asking : s.asking })),
 }));
 
 /** The assistant sheet: open, the conversation shown, and a question to send on open. */

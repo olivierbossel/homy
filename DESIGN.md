@@ -384,11 +384,19 @@ focus styles of their own: no `focus-visible:ring-*`, no `outline-none` to hide 
 - Opening another module moves focus to its page, so Tab continues there, not back in the sidebar.
 - `g` then a letter opens a module (`key` in its manifest: `g t` Today, `g i` Inbox, `g f` Files,
   `g m` Money, `g d` Documents, `g c` Calendar, `g o` Contacts, `g s` Shopping, `g p` Photos,
-  `g r` Chores), `g ,` Settings and `g h` Household settings. ⌘K/Ctrl+K opens the palette.
+  `g r` Chores), `g ,` Settings and `g h` Household settings. ⌘P or ⌘K (Ctrl elsewhere) opens the
+  command palette.
 - `?` lists the shortcuts. A page with shortcuts of its own (Files) marks its root
   `data-page-shortcuts` and shows its own list instead.
 - Shift+F10 or the Menu key opens the context menu of what has focus, with its first action focused.
 - Shortcuts never fire while typing in a field or while a dialog, menu or popover is open.
+
+**Command palette** (`components/shell/palette/`)
+- It finds what exists, without code of its own: the actions a page gives its `PageHeader`, the apps
+  and their `sections`, the settings pages, and what an app lists under `create` in its manifest
+  (the page opens its form on `?open=new`, see `useOpenParam`).
+- A new app gives its `create`, and its other names in `palette.keywords` (EN and FR).
+- One line per row: icon, name, and where it is in Ink Soft. Nothing in it deletes.
 
 **Every control**
 - Is a real `button`, `a` or form field, or a shadcn/Radix component. Never a `div` with `onClick`.

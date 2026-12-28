@@ -26,6 +26,8 @@ test.use({
 
 async function assistant(page: Page) {
   await page.goto("/");
+  // The shortcut works once the app is there, a moment after the page.
+  await expect(page.locator("main").getByRole("heading").first()).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("option", { name: "Ask Homy", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Ask Homy" });

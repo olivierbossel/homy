@@ -25,6 +25,20 @@ export interface ModuleDef {
  */
 export type SpaceMode = "merged" | "summed" | "none";
 
+/** Something new a member can make from anywhere (the command palette). */
+export interface CreateCommand {
+  /** What the page is asked to open: `?open=<open>` (see `useOpenParam`). */
+  open: string;
+  /** i18n keys: what it does, and the same action's name on the page when it is another. */
+  label: string;
+  pageLabel?: string;
+  icon: LucideIcon;
+  /** The page that does it, when it isn't the app's first one. */
+  path?: string;
+  /** Only the household's owner and admins may. */
+  managers?: boolean;
+}
+
 /** What an app brings to the shell. Each app declares one in `src/apps/<id>/manifest.ts`. */
 export interface AppManifest extends ModuleDef {
   id: AppId;
@@ -33,6 +47,10 @@ export interface AppManifest extends ModuleDef {
   spaces: SpaceMode | Readonly<Record<string, SpaceMode>>;
   /** Sub-pages at `<path>/<section>`, all shown by `Page`. */
   sections?: readonly string[];
+  /** Before a section's id, its name's i18n key. */
+  sectionLabels?: string;
+  /** What a member can add to the app from anywhere. */
+  create?: readonly CreateCommand[];
   /** A card on Today. */
   today?: {
     /** i18n key of the card title. */

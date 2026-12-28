@@ -136,7 +136,10 @@ export function DocumentsPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [translating, setTranslating] = useState(false);
   // A link (the assistant, a contact, Settings → Apps) asks for a document or the settings.
-  const linked = useOpenParam("/documents", "documents");
+  const linked = useOpenParam("/documents", "documents", {
+    upload: () => adding.open(),
+    scan: () => setScanning(true),
+  });
   useEffect(() => {
     if (linked && linked.id !== "settings") setOpenId(linked.id);
   }, [linked]);

@@ -59,6 +59,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { CategorySelect } from "../accounts/page";
 import { MoneyHeader } from "../header";
@@ -81,6 +82,7 @@ export function SubscriptionsPage() {
   const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<SubscriptionStatus>("current");
   const [open, setOpen] = useState<Draft>(null);
+  useOpenParam("/money/recurring", undefined, { new: () => setOpen({}) });
   const list = useSubscriptions(status);
   const summary = useSubscriptionSummary().data;
   const suggestions = useSubscriptionSuggestions().data ?? [];

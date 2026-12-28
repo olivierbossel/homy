@@ -48,6 +48,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 
 /** Parents are the owner and admins: they set chores, approve ticks and manage pocket money. */
@@ -61,6 +62,11 @@ export function ChoresPage() {
   const parent = useIsParent();
   const [tab, setTab] = useState<"chores" | "pocket">("chores");
   const [editing, setEditing] = useState<Chore | "new" | null>(null);
+  useOpenParam("/chores", undefined, {
+    new: () => {
+      if (parent) setEditing("new");
+    },
+  });
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-(--gutter)">

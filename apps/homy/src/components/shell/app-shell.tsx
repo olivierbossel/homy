@@ -1,6 +1,10 @@
 import { Outlet } from "@tanstack/react-router";
+import { Search } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Logo } from "@/components/logo";
 import { PageBarSlot } from "@/components/page-bar";
+import { Button } from "@/components/ui/button";
+import { usePalette } from "@/lib/palette";
 import { AskBar } from "./ask-bar";
 import { JobsButton } from "./jobs-indicator";
 import { KeyboardShortcuts, MAIN_ID, SkipLink, useFocusOnNavigate } from "./keyboard";
@@ -9,6 +13,8 @@ import { SettingsDrawer } from "./settings-drawer";
 
 export function AppShell() {
   useFocusOnNavigate();
+  const { t } = useTranslation();
+  const setOpen = usePalette((s) => s.setOpen);
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1600px] gap-(--gutter) p-(--gutter) pt-[max(var(--gutter),env(safe-area-inset-top))] pr-[max(var(--gutter),env(safe-area-inset-right))] pl-[max(var(--gutter),env(safe-area-inset-left))]">
       <SkipLink />
@@ -17,6 +23,15 @@ export function AppShell() {
         <header className="mb-4 flex items-center justify-between lg:hidden">
           <Logo />
           <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full"
+              onClick={() => setOpen(true)}
+              aria-label={t("palette.title")}
+            >
+              <Search />
+            </Button>
             <JobsButton />
             <UserMenu compact />
           </div>

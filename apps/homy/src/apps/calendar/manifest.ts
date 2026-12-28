@@ -1,4 +1,4 @@
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, CalendarPlus } from "lucide-react";
 import type { AppManifest } from "@/lib/modules";
 import { CalendarPage } from "./page";
 import { CalendarPreferencesPanel, CalendarSettingsPanel } from "./scheduling";
@@ -15,4 +15,5 @@ export const manifest: AppManifest = {
   settings: CalendarSettingsPanel,
   preferences: CalendarPreferencesPanel,
   today: { title: "today.agenda", Widget: CalendarToday },
+  create: [{ open: "new", label: "calendar.new", icon: CalendarPlus }],
 };

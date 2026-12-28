@@ -103,7 +103,7 @@ export function InvoicesPage() {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<Invoice | "new" | null>(null);
   // A link asks for a bill: open it once loaded.
-  const linked = useOpenParam("/money/bills");
+  const linked = useOpenParam("/money/bills", undefined, { new: () => setOpen("new") });
   const linkedBill = useInvoice(linked?.id ?? null).data;
   useEffect(() => {
     if (linkedBill) setOpen(linkedBill);

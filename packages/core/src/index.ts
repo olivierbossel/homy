@@ -44,6 +44,7 @@ export * from "./hooks/storage";
 export * from "./hooks/today";
 export * from "./i18n";
 export * from "./logs";
+export * from "./palette";
 export * from "./portability";
 export * from "./problems";
 export * from "./provider";

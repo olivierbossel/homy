@@ -74,7 +74,9 @@ export function ShoppingPage() {
   const share = useShareAction();
   const lists = useShoppingLists(t("shopping.defaultList"));
   const [listId, setListId] = useState<string | null>(null);
-  const linked = useOpenParam("/shopping");
+  const linked = useOpenParam("/shopping", undefined, {
+    new: () => setListDialog({ mode: "new" }),
+  });
   useEffect(() => {
     if (linked) setListId(linked.id);
   }, [linked]);

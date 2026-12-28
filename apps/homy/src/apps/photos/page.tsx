@@ -253,7 +253,10 @@ export function PhotosPage() {
     }
   };
   // A link asks for a photo: open it in the lightbox once the timeline has it.
-  const linked = useOpenParam("/photos", "photos");
+  const linked = useOpenParam("/photos", "photos", {
+    upload: () => adding.open(),
+    "new-album": () => setAlbumDialog({ mode: "new", parentId: null }),
+  });
   const photoSettings = usePhotoSettings().data;
   const canManagePeople = useCanManagePeople();
   const canNamePeople = canManagePeople && !!photoSettings?.analysis && photoSettings.people;

@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMedia } from "@/lib/media";
 import { useLeaving } from "@/lib/motion";
+import { usePublishActions } from "@/lib/page-actions";
 import { cn } from "@/lib/utils";
 import { DropdownItems, type ItemActions, PageMenu, shownActions } from "./item-menu";
 import { Button } from "./ui/button";
@@ -106,6 +107,21 @@ export function PageHeader({
   const [away, setAway] = useState(false);
   // Once the header is back the bar slides away, out of use already.
   const { value: shown } = useLeaving(away || null);
+  usePublishActions(
+    shownActions([
+      ...[main, extra].map(
+        (a) =>
+          !!a && {
+            label: a.label,
+            icon: a.icon,
+            onSelect: a.onSelect,
+            items: a.items && shownActions(a.items),
+            disabled: a.disabled || a.pending,
+          },
+      ),
+      ...actions,
+    ]),
+  );
   // The header's own actions leave the keyboard and screen readers while the bar shows the same
   // ones, but never while one of them has focus.
   const [held, setHeld] = useState(false);

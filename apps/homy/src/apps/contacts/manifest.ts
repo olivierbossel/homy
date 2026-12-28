@@ -1,4 +1,4 @@
-import { Users } from "lucide-react";
+import { UserPlus, Users } from "lucide-react";
 import type { AppManifest } from "@/lib/modules";
 import { ContactsPage } from "./page";
 
@@ -9,4 +9,5 @@ export const manifest: AppManifest = {
   key: "o",
   icon: Users,
   Page: ContactsPage,
+  create: [{ open: "new", label: "contacts.new", icon: UserPlus }],
 };

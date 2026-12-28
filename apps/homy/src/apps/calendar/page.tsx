@@ -154,7 +154,9 @@ export function CalendarPage() {
   const [selected, setSelected] = useState(today);
   const [open, setOpen] = useState<Open>(null);
   // A link asks for an event: go to its day and open it.
-  const linked = useOpenParam("/calendar", "calendar");
+  const linked = useOpenParam("/calendar", "calendar", {
+    new: () => setOpen({ event: { starts_at: selected } }),
+  });
   useEffect(() => {
     if (!linked || linked.id === "settings") return;
     if (linked.date) setSelected(linked.date);

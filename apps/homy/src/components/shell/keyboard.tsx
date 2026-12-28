@@ -1,7 +1,8 @@
 import { useIsGuest } from "@homy/core";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { create } from "zustand";
 import { useModules } from "@/apps";
 import {
   Dialog,
@@ -12,6 +13,11 @@ import {
 } from "@/components/ui/dialog";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { MOD } from "@/lib/keys";
+
+const useHelp = create<{ open: boolean }>(() => ({ open: false }));
+
+/** List the shortcuts, as `?` does. */
+export const showShortcuts = () => useHelp.setState({ open: true });
 
 /** How long `g` waits for its letter. */
 const SEQUENCE_MS = 1500;
@@ -221,7 +227,8 @@ export function KeyboardShortcuts() {
   const guest = useIsGuest();
   const others = useMemo(() => (guest ? SETTINGS : [JOBS, ...SETTINGS]), [guest]);
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const open = useHelp((s) => s.open);
+  const setOpen = (open: boolean) => useHelp.setState({ open });
   const pending = useRef(0);
   useKeyboardContextMenu();
   useArrowNavigation();
@@ -248,7 +255,7 @@ export function KeyboardShortcuts() {
       // A page with its own shortcuts (`data-page-shortcuts`, Files) shows them on `?` instead.
       else if (e.key === "?" && !document.querySelector("[data-page-shortcuts]")) {
         e.preventDefault();
-        setOpen(true);
+        showShortcuts();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -260,7 +267,13 @@ export function KeyboardShortcuts() {
     [[["Enter"], ["Space"]], "keyboard.activate"],
     [[["Esc"]], "keyboard.close"],
     [[["⇧", "F10"]], "keyboard.menu"],
-    [[[MOD, "K"]], "keyboard.palette"],
+    [
+      [
+        [MOD, "P"],
+        [MOD, "K"],
+      ],
+      "keyboard.palette",
+    ],
     [[["?"]], "keyboard.help"],
   ];
   const go: [string, string][] = [

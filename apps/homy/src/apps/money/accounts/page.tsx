@@ -83,6 +83,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { MoneyHeader } from "../header";
 import { SharedExpenseDialog } from "../planning/shared";
@@ -105,6 +106,7 @@ export function AccountsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const [importing, setImporting] = useState(false);
+  useOpenParam("/money/accounts", undefined, { new: () => setEditing("new") });
   const main = useCurrentHousehold()?.currency ?? "CHF";
   const list = accounts.data ?? [];
   const active = list.filter((a) => !a.archived);

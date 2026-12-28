@@ -11,6 +11,8 @@ interface HomyContextValue {
   api: ApiClient;
   session: SessionStore;
   queryClient: QueryClient;
+  /** What this device keeps for the member. */
+  storage: KeyValueStorage;
   /** What breaks in the app, for the server's logs and for reports. */
   problems: Problems;
   /** Opens the server's tunnel (desktop and mobile apps); absent in a browser. */
@@ -93,8 +95,8 @@ export function HomyProvider({
   );
 
   const value = useMemo(
-    () => ({ api, session, queryClient, problems, remote }),
-    [api, session, queryClient, problems, remote],
+    () => ({ api, session, queryClient, storage, problems, remote }),
+    [api, session, queryClient, storage, problems, remote],
   );
   return (
     <HomyContext.Provider value={value}>

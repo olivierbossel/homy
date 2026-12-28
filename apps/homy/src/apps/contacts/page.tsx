@@ -183,7 +183,9 @@ export function ContactsPage() {
   };
 
   // `?open=<id>` from the calendar, the assistant or elsewhere opens that contact.
-  const linked = useOpenParam("/contacts");
+  const linked = useOpenParam("/contacts", undefined, {
+    new: () => setOpen({ id: null, edit: true }),
+  });
   useEffect(() => {
     if (linked) setOpen({ id: linked.id, edit: false });
   }, [linked]);

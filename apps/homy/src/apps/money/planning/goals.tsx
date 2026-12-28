@@ -45,6 +45,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/errors";
 import { tileStyle } from "@/lib/modules";
+import { useOpenParam } from "@/lib/open-param";
 import { cn } from "@/lib/utils";
 import { MoneyHeader } from "../header";
 
@@ -59,6 +60,7 @@ function amountText(v: number | null | undefined, currency: string) {
 export function GoalsPage() {
   const { t } = useTranslation();
   const [open, setOpen] = useState<Goal | "new" | null>(null);
+  useOpenParam("/money/goals", undefined, { new: () => setOpen("new") });
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-(--gutter)">
       <MoneyHeader

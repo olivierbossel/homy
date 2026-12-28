@@ -1,4 +1,4 @@
-import { Images } from "lucide-react";
+import { FolderPlus, ImagePlus, Images } from "lucide-react";
 import type { AppManifest } from "@/lib/modules";
 import { PhotosPage } from "./page";
 import { PhotoPreferencesPanel } from "./preferences";
@@ -15,4 +15,8 @@ export const manifest: AppManifest = {
   today: { title: "photos.today", Widget: PhotosToday },
   settings: PhotoSettingsPanel,
   preferences: PhotoPreferencesPanel,
+  create: [
+    { open: "upload", label: "photos.upload", icon: ImagePlus },
+    { open: "new-album", label: "photos.newAlbum", icon: FolderPlus },
+  ],
 };
