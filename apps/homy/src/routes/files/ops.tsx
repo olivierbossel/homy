@@ -3,7 +3,7 @@ import {
   type FilesConflict,
   type FilesDone,
   type FilesOutcome,
-  filesSpaceFolder,
+  inFilesArea,
   parentFilesPath,
   splitFilesPath,
   useFilesOps,
@@ -33,12 +33,6 @@ export interface UploadFile {
 export interface Clipboard {
   mode: "copy" | "cut";
   paths: string[];
-}
-
-/** Whether a folder is in the Files area (`<space>/Files/…`). */
-export function inFilesArea(path: string): boolean {
-  const space = filesSpaceFolder(path);
-  return !!space && (path === `${space}/Files` || path.startsWith(`${space}/Files/`));
 }
 
 const base = (path: string) => splitFilesPath(path).at(-1) ?? "";

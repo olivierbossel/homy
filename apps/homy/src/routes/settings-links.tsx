@@ -1,4 +1,11 @@
-import { isManager, useCurrentHousehold, useFilesShareOps, useFilesShares } from "@homy/core";
+import {
+  inFilesArea,
+  isManager,
+  parentFilesPath,
+  useCurrentHousehold,
+  useFilesShareOps,
+  useFilesShares,
+} from "@homy/core";
 import { useNavigate } from "@tanstack/react-router";
 import { Check, Copy, FolderOpen, Lock, Trash2, X } from "lucide-react";
 import { useState } from "react";
@@ -10,9 +17,6 @@ import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/errors";
 import { ShareStatus, useCopyLink } from "./files/share";
 import { Section } from "./settings-ui";
-
-/** parent folder of a Files path. */
-const parentOf = (p: string) => p.split("/").slice(0, -1).join("/");
 
 /** The member's share links (a manager may show everyone's): copy, open, stop, approve. */
 export function LinksSettings() {
@@ -90,14 +94,14 @@ export function LinksSettings() {
                 {t("shares.copy")}
               </Button>
             )}
-            {l.path && (
+            {l.path && inFilesArea(l.path) && (
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() =>
                   void navigate({
                     to: "/files",
-                    search: { path: l.folder ? (l.path ?? "") : parentOf(l.path ?? "") },
+                    search: { path: l.folder ? (l.path ?? "") : parentFilesPath(l.path ?? "") },
                   })
                 }
               >

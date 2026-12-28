@@ -27,8 +27,8 @@ import { dragsFiles } from "./pane";
 type DropInto = (path: string) => (e: DragEvent) => void;
 
 /**
- * The folders as a tree: spaces, then apps, albums and folders, loaded as they are expanded,
- * then the Trash; Recents and the member's Favorites come first. The way down to `current` opens
+ * The folders as a tree: spaces, then their folders, loaded as they are expanded, then the Trash;
+ * Recents and the member's Favorites come first. The way down to `current` opens
  * by itself; folders take drops.
  */
 export function NavTree({
@@ -212,12 +212,7 @@ function Node({
   const { t } = useTranslation();
   const name = useFilesNames().of({ type: "folder", ...folder });
   const [over, setOver] = useState(false);
-  const takes =
-    !!dropInto &&
-    folder.can_edit &&
-    folder.kind !== "space" &&
-    folder.kind !== "spaces" &&
-    !folder.path.endsWith("/Inbox");
+  const takes = !!dropInto && folder.can_edit;
   const expanded = open.has(folder.path);
   const children = useFilesTree(folder.path, expanded);
   const sub = children.data?.folders ?? [];

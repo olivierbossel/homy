@@ -2,11 +2,11 @@ import {
   type FilesFile,
   type FilesItem,
   fileExtension,
-  filesSpaceFolder,
+  filesPlace,
+  filesRoot,
   formatBytes,
+  inFilesArea,
   parentFilesPath,
-  useAppEnabled,
-  useCurrentHousehold,
   useFilesDownload,
   useFilesFavorites,
   useFilesRecents,
@@ -22,14 +22,12 @@ import {
   Download,
   Expand,
   FileArchive,
-  FileText,
   FolderInput,
   FolderOpen,
   FolderPlus,
   FolderTree,
   FolderUp,
   HardDrive,
-  Image as ImageIcon,
   Info,
   Keyboard,
   Link2,
@@ -38,7 +36,6 @@ import {
   Plus,
   Scissors,
   Search,
-  Shrink,
   Star,
   StarOff,
   Trash2,
@@ -47,7 +44,6 @@ import {
 import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { CompressDialog } from "@/apps/photos/compression";
 import type { ItemActions } from "@/components/item-menu";
 import { PageHeader } from "@/components/page-bar";
 import { Button } from "@/components/ui/button";
@@ -73,7 +69,7 @@ import { ItemVisual } from "./items";
 import { MountDialog } from "./mount";
 import { useFilesNames } from "./names";
 import { NavTree } from "./nav-tree";
-import { DRAG_TYPE, droppedFiles, inFilesArea, pickedFiles, useFileActions } from "./ops";
+import { DRAG_TYPE, droppedFiles, pickedFiles, useFileActions } from "./ops";
 import { type PaneKey, PaneView } from "./pane";
 import { QuickLook } from "./quick-look";
 import { saveBlob } from "./save";
@@ -155,28 +151,15 @@ function useIsDesktop() {
 }
 
 /** What a member may do to an item, as the server will allow it. */
-const renamable = (i: FilesItem) =>
-  i.can_edit &&
-  (i.type === "folder"
-    ? i.kind === "folder" || i.kind === "album"
-    : i.kind === "file" || i.kind === "document");
-const deletable = (i: FilesItem) =>
-  i.can_edit &&
-  (i.type === "folder" ? ["folder", "album", "date"].includes(i.kind) : i.kind !== "inbox");
-const movable = (i: FilesItem) =>
-  i.can_edit && (i.type === "file" || i.kind === "folder" || i.kind === "album");
-/** The place a path of the URL opens. `spaces` only holds the shared spaces on a storage. */
-const place = (path: string | undefined) => (path === "spaces" ? "" : (path ?? ""));
-/** Files and the folders members make (Files and Documents folders, albums) can be shared by
- * link; spaces, apps and months can't. */
-const shareable = (i: FilesItem) => i.type === "file" || i.kind === "folder" || i.kind === "album";
-const isZip = (i: FilesItem) =>
-  i.type === "file" && i.kind === "file" && fileExtension(i.name) === "zip";
+const changeable = (i: FilesItem) => i.can_edit && shareable(i);
+/** Files and the folders members make can be shared by link; spaces can't. */
+const shareable = (i: FilesItem) => i.type === "file" || i.kind === "folder";
+const isZip = (i: FilesItem) => i.type === "file" && fileExtension(i.name) === "zip";
 
 /**
- * The household's files as a file manager: Photos, Documents, the Files area and the Inbox by
- * space, in list, icon or column view, in one or two panes, with an info panel, Quick Look,
- * copy/cut/paste, drag and drop, uploads and a Trash.
+ * The household's files as a file manager: the Files area of each space, in list, icon or column
+ * view, in one or two panes, with an info panel, Quick Look, copy/cut/paste, drag and drop,
+ * uploads and a Trash. Photos, documents and the Inbox stay in their own apps.
  */
 export function FilesPage() {
   const { t, i18n } = useTranslation();
@@ -204,14 +187,14 @@ export function FilesPage() {
 
   const p1 = usePane(
     "1",
-    place(search.path),
+    filesPlace(search.path),
     useCallback((p: string) => setSearch({ path: p }), [setSearch]),
     search.view,
     (v) => setSearch({ view: v }),
   );
   const p2 = usePane(
     "2",
-    place(search.path2),
+    filesPlace(search.path2),
     useCallback((p: string) => setSearch({ path2: p }), [setSearch]),
     search.view2,
     (v) => setSearch({ view2: v }),
@@ -233,7 +216,6 @@ export function FilesPage() {
   const [selecting, setSelecting] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [look, setLook] = useState<{ pane: "1" | "2" | "found"; index: number } | null>(null);
-  const [compressing, setCompressing] = useState<{ id: string; name: string } | null>(null);
   const [sharing, setSharing] = useState<{ path: string; name: string } | null>(null);
   const download = useFilesDownload();
   const touch = useFilesTouch();
@@ -278,10 +260,6 @@ export function FilesPage() {
   useEffect(() => {
     if (!search.q) setText("");
   }, [search.q]);
-  const role = useCurrentHousehold()?.role;
-  const manager = role === "owner" || role === "admin";
-  const photosOn = useAppEnabled("photos");
-  const docsOn = useAppEnabled("documents");
   const actions = useFileActions((paths) => {
     // Land on what was made or moved, when it is in the pane's folder.
     const here = paths.filter((p) => parentFilesPath(p) === focusedPane.path);
@@ -470,10 +448,10 @@ export function FilesPage() {
       pane.tree.data?.can_edit && inFilesArea(pane.path)
         ? pane.path
         : first
-          ? `${filesSpaceFolder(first.path)}/Files`
+          ? filesRoot(first.path)
           : "";
     return [
-      items.every(movable) && {
+      items.every(changeable) && {
         label: t("files.cut"),
         icon: Scissors,
         separated: true,
@@ -482,19 +460,19 @@ export function FilesPage() {
       {
         label: t("files.copy"),
         icon: Copy,
-        separated: !items.every(movable),
+        separated: !items.every(changeable),
         onSelect: () => actions.copy(paths),
       },
       desktop &&
         split &&
-        items.every(movable) && {
+        items.every(changeable) && {
           label: t("files.moveToOther"),
           icon: FolderInput,
           onSelect: () => void actions.transfer(paths, (id === "1" ? p2 : p1).path, false),
         },
       items.length === 1 &&
         first &&
-        renamable(first) && {
+        changeable(first) && {
           label: t("itemMenu.rename"),
           icon: Pencil,
           onSelect: () => void actions.rename(first.path),
@@ -514,7 +492,7 @@ export function FilesPage() {
           disabled: actions.busy,
           onSelect: () => void actions.extract(first.path),
         },
-      items.every(deletable) && {
+      items.every(changeable) && {
         label: t("files.moveToTrash"),
         icon: Trash2,
         destructive: true,
@@ -559,10 +537,7 @@ export function FilesPage() {
           favoriteAction(item.path),
           shareAction(item),
           item.can_edit &&
-            !!actions.clipboard &&
-            item.kind !== "space" &&
-            item.kind !== "spaces" &&
-            !item.path.endsWith("/Inbox") && {
+            !!actions.clipboard && {
               label: t("files.pasteInto", { count: actions.clipboard.paths.length }),
               icon: ClipboardPaste,
               disabled: actions.busy,
@@ -577,26 +552,6 @@ export function FilesPage() {
         { label: t("files.download"), icon: Download, onSelect: () => void saveFile(item) },
         favoriteAction(item.path),
         shareAction(item),
-        item.kind === "photo" &&
-          photosOn && {
-            label: t("itemMenu.showInPhotos"),
-            icon: ImageIcon,
-            onSelect: () => void navigate({ to: "/photos", search: { open: item.item_id } }),
-          },
-        item.kind === "document" &&
-          docsOn && {
-            label: t("files.openInDocuments"),
-            icon: FileText,
-            onSelect: () => void navigate({ to: "/documents", search: { open: item.item_id } }),
-          },
-        item.kind === "photo" &&
-          photosOn &&
-          manager &&
-          item.can_edit && {
-            label: t("itemMenu.compress"),
-            icon: Shrink,
-            onSelect: () => setCompressing({ id: item.item_id, name: item.name }),
-          },
         ...editActions(id, [item]),
         { label: t("files.getInfo"), icon: Info, onSelect: showInfo, separated: true },
       ];
@@ -704,18 +659,18 @@ export function FilesPage() {
         if (paths.length) actions.copy(paths);
         return;
       case "cut":
-        if (paths.length && items.every(movable)) actions.cut(paths);
+        if (paths.length && items.every(changeable)) actions.cut(paths);
         return;
       case "paste":
         if (writable) void actions.paste(pane.path);
         return;
       case "rename": {
         const [one] = items;
-        if (items.length === 1 && one && renamable(one)) void actions.rename(one.path);
+        if (items.length === 1 && one && changeable(one)) void actions.rename(one.path);
         return;
       }
       case "delete":
-        if (paths.length && items.every(deletable)) void actions.trash(paths);
+        if (paths.length && items.every(changeable)) void actions.trash(paths);
         return;
       case "newFolder":
         if (writable) void actions.newFolder(pane.path);
@@ -938,7 +893,6 @@ export function FilesPage() {
             kind={mode}
             title={mode === "recent" ? t("files.recents") : t("files.resultsFor", { q: search.q })}
             items={foundItems}
-            byContent={mode === "search" ? found.data?.by_content : []}
             loading={mode === "search" ? found.isPending : recents.isPending}
             empty={mode === "recent" ? t("files.recentsEmpty") : t("files.noResults")}
             filters={searchFilters}
@@ -1028,7 +982,6 @@ export function FilesPage() {
         onClose={() => setLook(null)}
         size={size}
       />
-      <CompressDialog item={compressing} onClose={() => setCompressing(null)} />
       <ShareDialog item={sharing} onClose={() => setSharing(null)} date={date} />
       {actions.dialogs}
       <input

@@ -63,13 +63,7 @@ function Option({
   const pointer = useItemPointer({ selecting, onSelect: pane.select, onOpen });
   const selected = pane.selected.includes(item.path);
   const [over, setOver] = useState(false);
-  // A folder that takes things: not a space, the spaces group or the Inbox.
-  const target =
-    item.type === "folder" &&
-    item.can_edit &&
-    item.kind !== "space" &&
-    item.kind !== "spaces" &&
-    !item.path.endsWith("/Inbox");
+  const target = item.type === "folder" && item.can_edit;
   const drag = {
     draggable: !selecting && finePointer,
     onDragStart: (e: DragEvent) => {

@@ -2453,7 +2453,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Files and folders whose name holds every word, and documents whose text matches, best first. */
+        /** Files and folders of the Files area whose name holds every word, best first. */
         get: operations["files_search"];
         put?: never;
         post?: never;
@@ -2596,8 +2596,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A folder of the Files view: its sub-folders and files. The top lists the spaces the member
-         *     selected; any other folder they can see opens by its path.
+         * A folder of the Files view: its sub-folders and files. The top lists the Files area of each
+         *     space the member selected; any other folder they can see opens by its path.
          */
         get: operations["files_tree"];
         put?: never;
@@ -2637,9 +2637,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A folder and everything in it as a ZIP, streamed; without a path, the spaces the member
-         *     selected. Encrypted files are decrypted. A file that
-         *     can't be read (its storage is down) is left out and named in `Missing files.txt`.
+         * A folder and everything in it as a ZIP, streamed; without a path, the Files area of the spaces
+         *     the member selected. Encrypted files are decrypted. A file that can't be read (its storage is
+         *     down) is left out and named in `Missing files.txt`.
          */
         get: operations["files_zip"];
         put?: never;
@@ -8016,8 +8016,6 @@ export interface components {
             path: string;
         };
         FilesSearchResults: {
-            /** @description Paths of the files found by their text rather than their name. */
-            by_content: string[];
             files: components["schemas"]["TreeFile"][];
             folders: components["schemas"]["TreeFolder"][];
         };
@@ -17205,7 +17203,7 @@ export interface operations {
     files_search: {
         parameters: {
             query: {
-                /** @description Words to find in names (and in the text of documents). */
+                /** @description Words to find in names. */
                 q: string;
                 /** @description Only under this folder (everywhere when unset). */
                 within?: string;

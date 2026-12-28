@@ -69,8 +69,8 @@ struct PathParams {
     path: Option<String>,
 }
 
-/// A folder of the Files view: its sub-folders and files. The top lists the spaces the member
-/// selected; any other folder they can see opens by its path.
+/// A folder of the Files view: its sub-folders and files. The top lists the Files area of each
+/// space the member selected; any other folder they can see opens by its path.
 #[utoipa::path(get, path = "/files/tree", tag = "files", params(PathParams),
     responses((status = 200, body = Tree), (status = 404)))]
 async fn files_tree(
@@ -172,9 +172,9 @@ pub(crate) async fn thumbnail_of(
         .into_response())
 }
 
-/// A folder and everything in it as a ZIP, streamed; without a path, the spaces the member
-/// selected. Encrypted files are decrypted. A file that
-/// can't be read (its storage is down) is left out and named in `Missing files.txt`.
+/// A folder and everything in it as a ZIP, streamed; without a path, the Files area of the spaces
+/// the member selected. Encrypted files are decrypted. A file that can't be read (its storage is
+/// down) is left out and named in `Missing files.txt`.
 #[utoipa::path(get, path = "/files/zip", tag = "files", params(PathParams),
     responses((status = 200, description = "ZIP archive", content_type = "application/zip"),
         (status = 404)))]
@@ -188,7 +188,7 @@ async fn files_zip(
     let viewer = a.viewer();
     let inside: Vec<(Uuid, String)> = files_view::under(&all, &path)
         .into_iter()
-        .filter(|e| !path.is_empty() || viewer.shows(e.space_id))
+        .filter(|e| !path.is_empty() || (e.kind == FileKind::File && viewer.shows(e.space_id)))
         .map(|e| {
             // Names inside the archive start at the folder itself: `2026/12/IMG_1.jpg`.
             let from = path.len().saturating_sub(1);
@@ -595,7 +595,7 @@ async fn files_upload(
     Ok((StatusCode::CREATED, Json(done)))
 }
 
-/// Files and folders whose name holds every word, and documents whose text matches, best first.
+/// Files and folders of the Files area whose name holds every word, best first.
 #[utoipa::path(get, path = "/files/search", tag = "files", params(FilesSearchQuery),
     responses((status = 200, body = FilesSearchResults), (status = 404)))]
 async fn files_search(
@@ -604,9 +604,7 @@ async fn files_search(
     Query(q): Query<FilesSearchQuery>,
 ) -> Result<Json<FilesSearchResults>> {
     let v = a.viewer();
-    Ok(Json(
-        files_find::search(&ctx(&s, &a, &v), &s.config.ai, &s.models, q).await?,
-    ))
+    Ok(Json(files_find::search(&ctx(&s, &a, &v), q).await?))
 }
 
 /// The member's pinned files and folders, where they are now.

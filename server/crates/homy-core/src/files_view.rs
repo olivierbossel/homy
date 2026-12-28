@@ -12,8 +12,12 @@
 //!
 //! `<space>` is `shared` for the Family space, the member's name for a personal space, and
 //! `spaces/<name>` for a shared space. Those are folder names, for storages and mounted drives: the
-//! app shows the spaces under their own names, and only the selected ones ([`Index::home`]). Every folder knows what it stands for ([`Place`]), so the
-//! operations of [`crate::files_ops`] can act on a path.
+//! app shows the spaces under their own names, and only the selected ones ([`Index::home`]). Every
+//! folder knows what it stands for ([`Place`]), so the operations of [`crate::files_ops`] can act
+//! on a path.
+//!
+//! The Files page shows the Files area alone: photos, documents and the Inbox have their own apps.
+//! The rest of the tree is for mounted drives and share links.
 
 use crate::apps::{AppId, AppSet};
 use crate::spaces::Viewer;
@@ -135,6 +139,11 @@ impl Place {
             | Place::DocFolder(_, s)
             | Place::Drive(_, s) => Some(s),
         }
+    }
+
+    /// Whether it is in the Files area, which is what the Files page shows.
+    pub fn in_files(&self) -> bool {
+        matches!(self, Place::Files(_) | Place::Drive(..))
     }
 
     pub fn kind(&self) -> FolderKind {
@@ -859,31 +868,39 @@ impl Index {
             .collect()
     }
 
-    /// The top of Files in the app: one folder per space the member selected, the shared ones
-    /// too, without the `spaces` folder that holds them on a storage. Their own first, then
-    /// Family, the shared spaces, and children's.
+    /// The top of Files in the app: one folder per space the member selected, which opens its
+    /// Files area (`shared/Files`) and counts only what is there. Their own first, then Family,
+    /// the shared spaces, and children's.
     pub fn home(&self, viewer: &Viewer) -> Tree {
-        let mut spaces: Vec<(Uuid, &Folder)> = self
+        let mut spaces: Vec<(u8, String, &Folder)> = self
             .folders
             .values()
             .filter_map(|f| match f.place {
-                Place::Space(id) if viewer.shows(id) => Some((id, f)),
+                Place::Files(id) if viewer.shows(id) => {
+                    let space = &f.path[..f.path.len() - 1];
+                    let rank = if viewer.personal() == Some(id) {
+                        0
+                    } else if space == [SHARED] {
+                        1
+                    } else if space.len() > 1 {
+                        2
+                    } else {
+                        3
+                    };
+                    Some((rank, space.last()?.clone(), f))
+                }
                 _ => None,
             })
             .collect();
-        spaces.sort_by_key(|(id, f)| {
-            let rank = if viewer.personal() == Some(*id) {
-                0
-            } else if f.name() == SHARED && f.path.len() == 1 {
-                1
-            } else if f.path.len() > 1 {
-                2
-            } else {
-                3
-            };
-            (rank, f.name().to_lowercase())
-        });
-        let folders: Vec<TreeFolder> = spaces.iter().map(|(_, f)| self.tree_folder(f)).collect();
+        spaces.sort_by_key(|(rank, name, _)| (*rank, name.to_lowercase()));
+        let folders: Vec<TreeFolder> = spaces
+            .into_iter()
+            .map(|(_, name, f)| TreeFolder {
+                name,
+                kind: FolderKind::Space,
+                ..self.tree_folder(f)
+            })
+            .collect();
         Tree {
             path: String::new(),
             kind: None,

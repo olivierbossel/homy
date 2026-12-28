@@ -1,4 +1,4 @@
-import { api, household, signedIn, spaceSelector, toggleSpace, upload } from "./helpers";
+import { api, household, png, signedIn, spaceSelector, toggleSpace, upload } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 async function put(token: string, folder: string, name: string) {
@@ -42,7 +42,7 @@ test("Files shows the selected spaces under their own names", async ({ browser }
   await page.goto("/files");
   await expect(option(page, /^Mine/)).toContainText("Only you can see it.");
   await expect(option(page, /^Family/)).toContainText("Everyone in the household can see it.");
-  expect(await top(page)).toEqual(["Marc Keller", "shared"]);
+  expect(await top(page)).toEqual(["Marc Keller/Files", "shared/Files"]);
   await expect(tree(page).getByRole("button", { name: "Family", exact: true })).toBeVisible();
   await expect(tree(page).getByText(/^(shared|spaces|Marc Keller)$/)).toHaveCount(0);
 
@@ -54,15 +54,12 @@ test("Files shows the selected spaces under their own names", async ({ browser }
   await toggleSpace(page, "Parents");
   await expect(option(page, /^Parents/)).toContainText("Shared with");
   await option(page, /^Parents/).click();
-  await option(page, /^Files/).click();
   await expect(option(page, /^gift\.txt/)).toBeVisible();
 
-  // Its breadcrumb is one step under Files, and going up twice is back at the top.
+  // Its breadcrumb is one step under Files, and going up is back at the top.
   await expect(crumbs(page).getByRole("button", { name: "Parents", exact: true })).toBeVisible();
   await expect(crumbs(page).getByRole("button", { name: "spaces" })).toHaveCount(0);
   await pane(page).focus();
-  await page.keyboard.press("Backspace");
-  await expect(option(page, /^Files/)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Backspace");
   await expect(option(page, /^Parents/)).toHaveAttribute("aria-selected", "true");
   await expect(page).not.toHaveURL(/path=/);
@@ -83,7 +80,7 @@ test("Files shows the selected spaces under their own names", async ({ browser }
     await field.fill(path);
     await field.press("Enter");
   };
-  await typePath("Parents/Files");
+  await typePath("Parents");
   await expect(option(page, /^gift\.txt/)).toBeVisible();
   await typePath("shared/Files");
   await expect(option(page, /^keys\.txt/)).toBeVisible();
@@ -98,7 +95,7 @@ test("a parent sees a child's files only once they select them", async ({ browse
   const page = await signedIn(browser, mom);
   await page.goto("/files");
   await expect(option(page, /^Family/)).toBeVisible();
-  expect(await top(page)).toEqual(["Nora Keller", "shared"]);
+  expect(await top(page)).toEqual(["Nora Keller/Files", "shared/Files"]);
 
   // Not in the search either.
   const search = page.getByRole("searchbox", { name: "Search files" });
@@ -110,12 +107,44 @@ test("a parent sees a child's files only once they select them", async ({ browse
   // Selected: listed last, under her name, and found, with where it is.
   await toggleSpace(page, "Léa");
   await expect(results.getByText("poem.txt", { exact: true })).toBeVisible();
-  await expect(results.getByText("Léa’s space › Files")).toBeVisible();
+  await expect(results.getByText("Léa’s space", { exact: true })).toBeVisible();
   await search.fill("");
   await expect(option(page, /^Léa/)).toContainText("Private to Léa Keller");
-  expect(await top(page)).toEqual(["Nora Keller", "shared", "Léa Keller"]);
+  expect(await top(page)).toEqual(["Nora Keller/Files", "shared/Files", "Léa Keller/Files"]);
 
   // `spaces` is only a folder on storages: it opens the top.
   await page.goto("/files?path=spaces");
   await expect(option(page, /^Mine/)).toBeVisible();
+});
+
+test("Files shows only files, not what is in the other apps", async ({ browser }) => {
+  const { owner } = await household([]);
+  const add = async (url: string, name: string, type: string, bytes: string | Buffer) => {
+    const r = await upload(url, owner.token, { name, type, bytes }, { space: "family" });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+  };
+  await add("/api/photos", "garden.png", "image/png", png(320, 240));
+  await add("/api/documents", "garden lease.txt", "text/plain", "the lease");
+  await put(owner.token, "shared/Files", "garden plan.txt");
+
+  const page = await signedIn(browser, owner);
+  await page.goto("/files");
+  await expect(option(page, /^Family/)).toContainText("1 item");
+  // With the keyboard: Family opens on its files, with no folder for each app.
+  await expect(option(page, /^Mine/)).toBeVisible();
+  await pane(page).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(option(page, /^garden plan\.txt/)).toBeVisible();
+  await expect(pane(page).getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+
+  // Nor in the search, and an old link to photos opens the files of the space.
+  await page.getByRole("searchbox", { name: "Search files" }).fill("garden");
+  const results = page.getByTestId("files-search");
+  await expect(results.getByText("garden plan.txt")).toBeVisible();
+  await expect(results.getByRole("listitem")).toHaveCount(1);
+  await page.goto("/files?path=shared/Photos/2026");
+  await expect(option(page, /^garden plan\.txt/)).toBeVisible();
+  await expect(pane(page).getByRole("option")).toHaveCount(1);
 });

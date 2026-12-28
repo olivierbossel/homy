@@ -231,17 +231,7 @@ async fn files_are_browsed_as_folders_and_zipped(db: PgPool) {
             ),
         ]
     );
-    // Everything: Ana's diary is in hers, not in the owner's.
-    let (_, _, body) = get_raw(&app, &t, "/api/files/zip").await;
-    let all: Vec<String> = zip_entries(&body).into_iter().map(|e| e.0).collect();
-    assert_eq!(
-        all,
-        vec![
-            "owner/Inbox/scan.txt",
-            "shared/Documents/Taxes/Tax 2026.txt",
-            "shared/Documents/report.txt",
-        ]
-    );
+    // A whole space, its apps too, when it is asked for by its path.
     let (_, _, body) = get_raw(&app, &ana, "/api/files/zip?path=ana").await;
     assert_eq!(
         zip_entries(&body),
@@ -293,17 +283,11 @@ async fn zip_decrypts_encrypted_files(db: PgPool) {
     .await;
     drain(&state, 50).await;
 
-    let root = send(&app, "GET", "/api/files/tree", Some(&t), None).await;
-    let space = root.json["folders"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["name"] == "owner")
-        .unwrap()
-        .clone();
-    assert_eq!(space["encrypted"], true);
-    let path = space["path"].as_str().unwrap();
-    let (s, _, body) = get_raw(&app, &t, &format!("/api/files/zip?path={path}")).await;
+    let space = send(&app, "GET", "/api/files/tree?path=owner", Some(&t), None).await;
+    let docs = &space.json["folders"][1];
+    assert_eq!(docs["name"], "Documents");
+    assert_eq!(docs["encrypted"], true);
+    let (s, _, body) = get_raw(&app, &t, "/api/files/zip?path=owner").await;
     assert_eq!(s, 200);
     assert_eq!(
         zip_entries(&body),

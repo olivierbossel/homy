@@ -69,30 +69,28 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
   await page.getByRole("button", { name: "Rename" }).click();
   await expect(option(page, "1", "draft\\.txt")).toBeVisible();
 
-  // Copied into Documents, it is a document there.
+  // Copied to the enclosing folder.
   await select(option(page, "1", "draft\\.txt"));
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+c");
   await expect(page.getByText("1 item to copy")).toBeVisible();
   await crumb(page, "Family");
-  await option(page, "1", "Documents").click();
+  await expect(option(page, "1", "Plans")).toBeVisible();
+  await pane.focus();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(option(page, "1", "draft\\.txt")).toBeVisible();
+
+  // Cut from the context menu, pasted in Mine: it leaves Family.
+  await option(page, "1", "draft\\.txt").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Cut" }).click();
+  await crumb(page, "Files");
+  await option(page, "1", "Mine").click();
   await expect(pane.getByText("This folder is empty.")).toBeVisible();
   await pane.focus();
   await page.keyboard.press("ControlOrMeta+v");
   await expect(option(page, "1", "draft\\.txt")).toBeVisible();
-  let docs = await api("GET", "/api/documents", owner.token);
-  expect(docs.json.items.map((d: { title: string }) => d.title)).toEqual(["draft"]);
-
-  // Cut from the context menu, pasted in Files: it is a plain file again.
-  await option(page, "1", "draft\\.txt").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Cut" }).click();
-  await crumb(page, "Family");
-  await option(page, "1", "Files").click();
-  await pane.focus();
-  await page.keyboard.press("ControlOrMeta+v");
-  await expect(option(page, "1", "draft\\.txt")).toBeVisible();
-  docs = await api("GET", "/api/documents", owner.token);
-  expect(docs.json.items).toEqual([]);
+  const family = await api("GET", "/api/files/tree?path=shared/Files", owner.token);
+  expect(family.json.files).toEqual([]);
 
   // Delete puts it in the Trash; Undo brings it back.
   await select(option(page, "1", "draft\\.txt"));
@@ -116,7 +114,7 @@ test("make folders, upload, rename, copy, cut and paste, and undo a delete", asy
     .click();
   const trash = page.getByTestId("files-trash");
   await expect(trash.getByText("draft.txt")).toBeVisible();
-  await expect(trash.getByText("From Family/Files")).toBeVisible();
+  await expect(trash.getByText("From Mine")).toBeVisible();
   await trash.getByText("draft.txt").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Restore" }).click();
   await expect(trash.getByText("The Trash is empty.")).toBeVisible();
@@ -147,6 +145,13 @@ test("drag between panes moves, and a name already taken asks first", async ({ b
   await dialog.getByRole("button", { name: "Keep both" }).click();
   await expect(option(page, "2", "a \\(2\\)\\.txt")).toBeVisible();
   await expect(option(page, "2", "a\\.txt")).toBeVisible();
+
+  // Dropped on a space, it goes in its files.
+  await page.goto("/files?path=shared/Files/Plans&path2=&split=side");
+  await option(page, "1", "b\\.txt").dragTo(option(page, "2", "Mine"));
+  await expect(option(page, "1", "b\\.txt")).toHaveCount(0);
+  await option(page, "2", "Mine").click();
+  await expect(option(page, "2", "b\\.txt")).toBeVisible();
 });
 
 test("a member who only reads a space can copy from it, not change it", async ({ browser }) => {
@@ -172,7 +177,6 @@ test("a member who only reads a space can copy from it, not change it", async ({
   // Pasted in her own Files.
   await crumb(page, "Files");
   await option(page, "1", "Mine").click();
-  await option(page, "1", "Files").click();
   await expect(page.getByTestId("files-pane-1").getByText("This folder is empty.")).toBeVisible();
   await page.getByTestId("files-pane-1").focus();
   await page.keyboard.press("ControlOrMeta+v");

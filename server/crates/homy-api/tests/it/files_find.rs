@@ -1,5 +1,6 @@
 use crate::common;
-use crate::files_view::{get_raw, member, names, upload, urlencoding};
+use crate::files_ops::put;
+use crate::files_view::{member, names};
 use axum::Router;
 use common::*;
 use serde_json::{Value, json};
@@ -24,8 +25,8 @@ fn paths(v: &Value) -> Vec<String> {
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
-async fn search_finds_names_and_text_the_member_can_see(db: PgPool) {
-    let (app, state) = test_app_with_state(db.clone(), &[]);
+async fn search_finds_names_the_member_can_see(db: PgPool) {
+    let app = test_app(db);
     let mom = owner(&app).await;
     let dad = member(&app, &mom, "dad@example.com").await;
 
@@ -38,48 +39,28 @@ async fn search_finds_names_and_text_the_member_can_see(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 201, "{:?}", r.json);
-    upload(
-        &app,
-        &mom,
-        "/api/documents",
-        "lease.txt",
-        b"rental contract for the flat",
-        "family",
-    )
-    .await;
-    upload(
-        &app,
-        &mom,
-        "/api/documents",
-        "été-notes.txt",
-        b"beach",
-        "family",
-    )
-    .await;
-    upload(
-        &app,
-        &mom,
-        "/api/documents",
-        "secret-ete.txt",
-        b"mine",
-        "mine",
-    )
-    .await;
-    drain(&state, 50).await;
+    for (folder, name) in [
+        ("shared/Files", "lease.txt"),
+        ("shared/Files/Été 2026", "été-notes.txt"),
+        ("owner/Files", "secret-ete.txt"),
+    ] {
+        let (s, v) = put(&app, &mom, folder, name, b"beach", "ask").await;
+        assert_eq!(s, 201, "{folder}: {v:?}");
+    }
 
     // Names, without case or accents; folders too.
     let r = search(&app, &mom, "q=ETE").await;
     assert_eq!(names(&r, "folders"), vec!["Été 2026"]);
     let mut files = names(&r, "files");
     files.sort();
-    assert_eq!(files, vec!["secret ete.txt", "été notes.txt"]);
+    assert_eq!(files, vec!["secret-ete.txt", "été-notes.txt"]);
     // Dad doesn't find Mom's private file.
     let r = search(&app, &dad, "q=ete").await;
-    assert_eq!(names(&r, "files"), vec!["été notes.txt"]);
+    assert_eq!(names(&r, "files"), vec!["été-notes.txt"]);
     // Within a folder, and by type.
     let r = search(&app, &mom, "q=ete&within=shared/Files").await;
     assert_eq!(names(&r, "folders"), vec!["Été 2026"]);
-    assert!(names(&r, "files").is_empty());
+    assert_eq!(names(&r, "files"), vec!["été-notes.txt"]);
     let r = search(&app, &mom, "q=ete&type=folder").await;
     assert!(names(&r, "files").is_empty());
     let r = search(&app, &mom, "q=ete&type=image").await;
@@ -95,15 +76,11 @@ async fn search_finds_names_and_text_the_member_can_see(db: PgPool) {
     )
     .await;
     assert_eq!(r.status, 404);
-    // A document by its text.
-    let r = search(&app, &mom, "q=contract").await;
-    assert_eq!(names(&r, "files"), vec!["lease.txt"], "{r:?}");
-    assert_eq!(r["by_content"], json!(["shared/Documents/lease.txt"]));
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]
 async fn favorites_follow_what_they_pin_and_recents_remember(db: PgPool) {
-    let (app, state) = test_app_with_state(db.clone(), &[]);
+    let app = test_app(db);
     let mom = owner(&app).await;
     let dad = member(&app, &mom, "dad@example.com").await;
     for (parent, name) in [("shared/Files", "Plans"), ("shared/Files", "Archive")] {
@@ -117,22 +94,14 @@ async fn favorites_follow_what_they_pin_and_recents_remember(db: PgPool) {
         .await;
         assert_eq!(r.status, 201, "{:?}", r.json);
     }
-    upload(
-        &app,
-        &mom,
-        "/api/documents",
-        "lease.txt",
-        b"the lease",
-        "family",
-    )
-    .await;
-    drain(&state, 50).await;
+    let (s, v) = put(&app, &mom, "shared/Files", "lease.txt", b"the lease", "ask").await;
+    assert_eq!(s, 201, "{v:?}");
 
     let fav = |path: &str| json!({ "path": path });
     for p in [
         "shared/Files/Plans",
-        "shared/Documents/lease.txt",
-        "shared/Photos",
+        "shared/Files/lease.txt",
+        "shared/Files",
     ] {
         let r = send(
             &app,
@@ -150,15 +119,15 @@ async fn favorites_follow_what_they_pin_and_recents_remember(db: PgPool) {
         "POST",
         "/api/files/favorites",
         Some(&mom),
-        Some(fav("shared/Photos")),
+        Some(fav("shared/Files")),
     )
     .await;
     assert_eq!(
         paths(&r.json),
         vec![
             "shared/Files/Plans",
-            "shared/Documents/lease.txt",
-            "shared/Photos"
+            "shared/Files/lease.txt",
+            "shared/Files"
         ]
     );
     assert_eq!(r.json[0]["folder"], true);
@@ -175,7 +144,7 @@ async fn favorites_follow_what_they_pin_and_recents_remember(db: PgPool) {
     // Favorites are each member's own.
     assert_eq!(get(&app, &dad, "/api/files/favorites").await, json!([]));
 
-    // A moved folder and a renamed document stay pinned, where they are now.
+    // A moved folder and a renamed file stay pinned, where they are now.
     let r = send(
         &app,
         "POST",
@@ -190,7 +159,7 @@ async fn favorites_follow_what_they_pin_and_recents_remember(db: PgPool) {
         "POST",
         "/api/files/rename",
         Some(&mom),
-        Some(json!({"path": "shared/Documents/lease.txt", "name": "Lease 2026.txt"})),
+        Some(json!({"path": "shared/Files/lease.txt", "name": "Lease 2026.txt"})),
     )
     .await;
     assert_eq!(r.status, 200, "{:?}", r.json);
@@ -199,8 +168,8 @@ async fn favorites_follow_what_they_pin_and_recents_remember(db: PgPool) {
         paths(&favs),
         vec![
             "shared/Files/Archive/Plans",
-            "shared/Documents/Lease 2026.txt",
-            "shared/Photos"
+            "shared/Files/Lease 2026.txt",
+            "shared/Files"
         ]
     );
     let id = favs[2]["id"].as_str().unwrap();
@@ -226,7 +195,7 @@ async fn favorites_follow_what_they_pin_and_recents_remember(db: PgPool) {
     assert_eq!(r.status, 200, "{:?}", r.json);
     assert_eq!(
         paths(&get(&app, &mom, "/api/files/favorites").await),
-        vec!["shared/Documents/Lease 2026.txt"]
+        vec!["shared/Files/Lease 2026.txt"]
     );
 
     // Recents: what was opened lately, newest first; uploads count.
@@ -235,32 +204,23 @@ async fn favorites_follow_what_they_pin_and_recents_remember(db: PgPool) {
         "POST",
         "/api/files/recent",
         Some(&mom),
-        Some(fav("shared/Documents/Lease 2026.txt")),
+        Some(fav("shared/Files/Lease 2026.txt")),
     )
     .await;
     assert!(r.status < 300, "{:?}", r.json);
-    let (s, _, _) = get_raw(
-        &app,
-        &mom,
-        &format!("/api/files/tree?path={}", urlencoding("shared/Files")),
-    )
-    .await;
-    assert_eq!(s, 200);
     assert_eq!(
         paths(&get(&app, &mom, "/api/files/recent").await),
-        vec!["shared/Documents/Lease 2026.txt"]
+        vec!["shared/Files/Lease 2026.txt"]
     );
     assert_eq!(get(&app, &dad, "/api/files/recent").await, json!([]));
     // Dad can't record what he can't see.
-    upload(&app, &mom, "/api/documents", "mine.txt", b"x", "mine").await;
-    let me = get(&app, &mom, "/api/me").await;
-    let mine = me["user"]["name"].as_str().unwrap().to_string();
+    put(&app, &mom, "owner/Files", "mine.txt", b"x", "ask").await;
     let r = send(
         &app,
         "POST",
         "/api/files/recent",
         Some(&dad),
-        Some(fav(&format!("{mine}/Documents/mine.txt"))),
+        Some(fav("owner/Files/mine.txt")),
     )
     .await;
     assert_eq!(r.status, 404);

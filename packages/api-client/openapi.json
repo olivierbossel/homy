@@ -6800,13 +6800,13 @@
         "tags": [
           "files"
         ],
-        "summary": "Files and folders whose name holds every word, and documents whose text matches, best first.",
+        "summary": "Files and folders of the Files area whose name holds every word, best first.",
         "operationId": "files_search",
         "parameters": [
           {
             "name": "q",
             "in": "query",
-            "description": "Words to find in names (and in the text of documents).",
+            "description": "Words to find in names.",
             "required": true,
             "schema": {
               "type": "string"
@@ -7147,7 +7147,7 @@
         "tags": [
           "files"
         ],
-        "summary": "A folder of the Files view: its sub-folders and files. The top lists the spaces the member\nselected; any other folder they can see opens by its path.",
+        "summary": "A folder of the Files view: its sub-folders and files. The top lists the Files area of each\nspace the member selected; any other folder they can see opens by its path.",
         "operationId": "files_tree",
         "parameters": [
           {
@@ -7232,7 +7232,7 @@
         "tags": [
           "files"
         ],
-        "summary": "A folder and everything in it as a ZIP, streamed; without a path, the spaces the member\nselected. Encrypted files are decrypted. A file that\ncan't be read (its storage is down) is left out and named in `Missing files.txt`.",
+        "summary": "A folder and everything in it as a ZIP, streamed; without a path, the Files area of the spaces\nthe member selected. Encrypted files are decrypted. A file that can't be read (its storage is\ndown) is left out and named in `Missing files.txt`.",
         "operationId": "files_zip",
         "parameters": [
           {
@@ -21601,17 +21601,9 @@
         "type": "object",
         "required": [
           "folders",
-          "files",
-          "by_content"
+          "files"
         ],
         "properties": {
-          "by_content": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Paths of the files found by their text rather than their name."
-          },
           "files": {
             "type": "array",
             "items": {

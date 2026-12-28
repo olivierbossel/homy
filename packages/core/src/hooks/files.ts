@@ -61,41 +61,7 @@ export function useFilesContent(id: string | null) {
   });
 }
 
-/**
- * A file's bytes to preview in the browser: a photo's browser-friendly copy (a JPEG for HEIC, a
- * playable copy of a video), or the file itself. `blob.type` is what to show it as.
- */
-export function useFilesPreview(file: FilesFile | null, enabled = true) {
-  const api = useApi();
-  const hid = useSession((s) => s.householdId);
-  return useQuery({
-    queryKey: ["households", hid, "files-preview", file?.id],
-    enabled: !!file && enabled,
-    staleTime: 60_000,
-    gcTime: 60_000,
-    retry: false,
-    queryFn: async (): Promise<Blob> => {
-      if (!file) throw new Error("no file");
-      const r =
-        file.kind === "photo"
-          ? await api.GET("/api/photos/{id}/file", {
-              params: {
-                path: { id: file.item_id },
-                // A video's view is its poster: its playable copy comes as a download.
-                query: file.mime.startsWith("video/") ? { download: true, compatible: true } : {},
-              },
-              parseAs: "blob",
-            })
-          : await api.GET("/api/files/{id}/content", {
-              params: { path: { id: file.id } },
-              parseAs: "blob",
-            });
-      return unwrap(r) as unknown as Blob;
-    },
-  });
-}
-
-/** A folder as a ZIP (`""` for everything the member can see), a selection as a ZIP, and one
+/** A folder as a ZIP (`""` for the files of every selected space), a selection as a ZIP, and one
  * file, to save. */
 export function useFilesDownload() {
   const api = useApi();
@@ -131,19 +97,39 @@ export function filesSpaceFolder(path: string): string {
   return parts[0] ?? "";
 }
 
-/** The folder a path is in: `"a/b/c"` → `"a/b"`, `"a"` → `""`; a space is at the top, so
- * `"spaces/Parents"` → `""`. */
+/** Where a space opens: its Files area (`shared/Files`). `""` outside of a space. */
+export function filesRoot(path: string): string {
+  const space = filesSpaceFolder(path);
+  return space && `${space}/Files`;
+}
+
+/** Whether a path is in the Files area of a space, which is all the Files page shows. */
+export function inFilesArea(path: string): boolean {
+  const root = filesRoot(path);
+  return !!root && (path === root || path.startsWith(`${root}/`));
+}
+
+/** The folder a link opens: the one asked for, the Files area of its space when it is a space or
+ * something of another app, or the top. */
+export function filesPlace(path: string | undefined): string {
+  if (!path) return "";
+  return inFilesArea(path) ? path : filesRoot(path);
+}
+
+/** The folder a path is in: `"shared/Files/a/b"` → `"shared/Files/a"`. The Files area of a space
+ * is at the top, so `"shared/Files"` → `""`. */
 export function parentFilesPath(path: string): string {
-  if (path === filesSpaceFolder(path)) return "";
+  if (path === filesSpaceFolder(path) || path === filesRoot(path)) return "";
   return splitFilesPath(path).slice(0, -1).join("/");
 }
 
-/** The paths from the top down to `path`: `"a/b"` → `["", "a", "a/b"]`; a space is one step. */
+/** The paths from the top down to `path`: `"shared/Files/a"` → `["", "shared/Files",
+ * "shared/Files/a"]`; a space and its Files area are one step. */
 export function filesPathChain(path: string): string[] {
-  const space = filesSpaceFolder(path);
-  if (!space) return [""];
-  const rest = splitFilesPath(path.slice(space.length));
-  return ["", space, ...rest.map((_, i) => [space, ...rest.slice(0, i + 1)].join("/"))];
+  const root = filesRoot(path);
+  if (!root) return [""];
+  const rest = inFilesArea(path) ? splitFilesPath(path.slice(root.length)) : [];
+  return ["", root, ...rest.map((_, i) => [root, ...rest.slice(0, i + 1)].join("/"))];
 }
 
 export type FilesSortKey = "name" | "size" | "modified" | "kind";
@@ -373,8 +359,7 @@ export function useFilesTrash(enabled = true) {
 export type FilesSearchResults = Schemas["FilesSearchResults"];
 export type FilesFavorite = Schemas["Favorite"];
 
-/** Files and folders whose name holds every word of `q`, and documents whose text matches it;
- * `within` keeps those under a folder, `type` one kind (`folder`, `image`, `pdf`…). */
+/** Files and folders whose name holds every word of `q`; `within` keeps those under a folder, `type` one kind (`folder`, `image`, `pdf`…). */
 export function useFilesSearch(q: string, within = "", type = "") {
   const api = useApi();
   const hid = useSession((s) => s.householdId);

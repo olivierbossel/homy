@@ -18,7 +18,6 @@ export function FoundView({
   kind,
   title,
   items,
-  byContent = [],
   loading,
   empty,
   filters,
@@ -31,8 +30,6 @@ export function FoundView({
   kind: "search" | "recent";
   title: string;
   items: FilesItem[];
-  /** Paths found by their text, not their name. */
-  byContent?: string[];
   loading: boolean;
   empty: string;
   filters?: ReactNode;
@@ -92,7 +89,6 @@ export function FoundView({
                           <span className="truncate">{item.name}</span>
                           <span className="truncate text-xs text-muted-foreground">
                             {names.label(where, " › ") || t("nav.files")}
-                            {byContent.includes(item.path) && ` · ${t("files.foundInText")}`}
                           </span>
                         </span>
                         <SpaceMark still spaceId={names.space(item.path)?.id} />

@@ -1,16 +1,14 @@
-//! Finding things in Files: search by name (and by the text of documents), each member's
-//! favorites (pinned files and folders) and recents (files they opened or added lately).
+//! Finding things in Files: search by name, each member's favorites (pinned files and folders)
+//! and recents (files they opened or added lately). Only the Files area: photos, documents and
+//! the Inbox are found in their own apps.
 //!
 //! Everything is resolved through the viewer's [`Index`], so a member only ever finds what they
 //! can see, at its current path.
 
-use crate::ai::AiDefaults;
-use crate::apps::AppId;
 use crate::files_ops::Ctx;
 use crate::files_view::{self, Entry, FileKind, Index, Place, TreeFile, TreeFolder};
-use crate::{Error, Result, documents, new_id};
+use crate::{Error, Result, new_id};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
@@ -21,7 +19,7 @@ const MAX_HITS: usize = 200;
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct FilesSearchQuery {
-    /// Words to find in names (and in the text of documents).
+    /// Words to find in names.
     pub q: String,
     /// Only under this folder (everywhere when unset).
     pub within: Option<String>,
@@ -33,8 +31,6 @@ pub struct FilesSearchQuery {
 pub struct FilesSearchResults {
     pub folders: Vec<TreeFolder>,
     pub files: Vec<TreeFile>,
-    /// Paths of the files found by their text rather than their name.
-    pub by_content: Vec<String>,
 }
 
 /// Lower-case, without accents: `Été` → `ete`.
@@ -98,16 +94,11 @@ pub fn type_group(mime: &str, name: &str) -> &'static str {
     }
 }
 
-/// Files and folders whose name holds every word of `q`, and documents whose text matches it, in
-/// the spaces the member selected, or in the folder `within` whatever its space. Spaces
-/// themselves are not results: their folder names are not the names members read.
+/// Files and folders of the Files area whose name holds every word of `q`, in the spaces the
+/// member selected, or in the folder `within` whatever its space. Spaces themselves are not
+/// results: their folder names are not the names members read.
 /// Best first: names that start with the words, then the newest.
-pub async fn search(
-    c: &Ctx<'_>,
-    ai: &AiDefaults,
-    models: &crate::models::Models,
-    q: FilesSearchQuery,
-) -> Result<FilesSearchResults> {
+pub async fn search(c: &Ctx<'_>, q: FilesSearchQuery) -> Result<FilesSearchResults> {
     let words: Vec<String> = fold(&q.q).split_whitespace().map(String::from).collect();
     if words.is_empty() {
         return Ok(FilesSearchResults::default());
@@ -130,8 +121,8 @@ pub async fn search(
         idx.folders
             .values()
             .filter(|f| match f.place {
-                Place::Spaces | Place::Space(_) => false,
-                p => p.space().is_some_and(|s| inside(&f.path, s)) && matches(f.name(), &words),
+                Place::Drive(_, space) => inside(&f.path, space) && matches(f.name(), &words),
+                _ => false,
             })
             .collect()
     } else {
@@ -140,7 +131,7 @@ pub async fn search(
     folders.sort_by_key(|f| (!starts(f.name()), f.path.len(), fold(f.name())));
 
     let wanted = |e: &Entry| {
-        !e.companion
+        e.kind == FileKind::File
             && inside(&e.path, e.space_id)
             && kind.is_none_or(|k| type_group(&e.mime, e.name()) == k)
     };
@@ -154,37 +145,6 @@ pub async fn search(
     };
     files.sort_by_key(|e| (!starts(e.name()), std::cmp::Reverse(e.modified_at)));
 
-    // Documents by their text, after the names.
-    let mut by_content = Vec::new();
-    if kind != Some("folder") && c.apps.contains(AppId::Documents) {
-        let found = documents::list(
-            c.db,
-            c.viewer,
-            documents::DocumentQuery {
-                q: Some(q.q.clone()),
-                limit: Some(50),
-                ..Default::default()
-            },
-            ai,
-            models,
-        )
-        .await;
-        // Text search is a bonus: names are still found when it fails (no AI, say).
-        if let Ok(page) = found {
-            let seen: HashSet<Uuid> = files.iter().map(|e| e.item_id).collect();
-            for d in page.items {
-                if seen.contains(&d.id) {
-                    continue;
-                }
-                if let Some(e) = idx.path_of_item(FileKind::Document, d.id)
-                    && wanted(e)
-                {
-                    by_content.push(e.path_string());
-                    files.push(e);
-                }
-            }
-        }
-    }
     Ok(FilesSearchResults {
         folders: folders
             .into_iter()
@@ -196,7 +156,6 @@ pub async fn search(
             .take(MAX_HITS)
             .map(Entry::tree_file)
             .collect(),
-        by_content,
     })
 }
 
@@ -244,7 +203,7 @@ fn reference(idx: &Index, path: &str) -> Result<(Option<String>, Option<Uuid>, S
     if p.is_empty() {
         return Err(Error::validation("That's the top of Files."));
     }
-    if let Some(e) = idx.file(&p) {
+    if let Some(e) = idx.file(&p).filter(|e| e.kind == FileKind::File) {
         return Ok((
             Some(kind_str(e.kind).into()),
             Some(e.item_id),
@@ -253,17 +212,16 @@ fn reference(idx: &Index, path: &str) -> Result<(Option<String>, Option<Uuid>, S
     }
     let f = idx
         .folder(&p)
+        .filter(|f| f.place.in_files())
         .ok_or_else(|| Error::not_found("file or folder"))?;
     let (kind, id) = match f.place {
-        Place::Album(id, _) => (Some("album"), Some(id)),
-        Place::DocFolder(id, _) => (Some("docfolder"), Some(id)),
         Place::Drive(id, _) => (Some("drive"), Some(id)),
         _ => (None, None),
     };
     Ok((kind.map(String::from), id, f.path_string()))
 }
 
-/// The member's favorites that are still there, in the spaces they selected.
+/// The member's favorites that are still in the Files area, in the spaces they selected.
 pub async fn favorites(c: &Ctx<'_>) -> Result<Vec<Favorite>> {
     let user = member(c)?;
     let rows: Vec<(Uuid, Option<String>, Option<Uuid>, String)> = sqlx::query_as(
@@ -283,7 +241,7 @@ pub async fn favorites(c: &Ctx<'_>) -> Result<Vec<Favorite>> {
                 _ => None,
             };
             if let Some(e) = file {
-                if !c.viewer.shows(e.space_id) {
+                if e.kind != FileKind::File || !c.viewer.shows(e.space_id) {
                     return None;
                 }
                 return Some(Favorite {
@@ -300,7 +258,8 @@ pub async fn favorites(c: &Ctx<'_>) -> Result<Vec<Favorite>> {
                     .ok()
                     .and_then(|p| idx.folder(&p)),
             }?;
-            if folder.place.space().is_some_and(|s| !c.viewer.shows(s)) {
+            if !folder.place.in_files() || folder.place.space().is_some_and(|s| !c.viewer.shows(s))
+            {
                 return None;
             }
             Some(Favorite {
@@ -393,7 +352,8 @@ pub async fn recents(c: &Ctx<'_>) -> Result<Vec<TreeFile>> {
     let user = member(c)?;
     let rows: Vec<(String, Uuid)> = sqlx::query_as(
         "SELECT item_kind, item_id FROM files_recent
-         WHERE household_id = $1 AND user_id = $2 ORDER BY at DESC LIMIT $3",
+         WHERE household_id = $1 AND user_id = $2 AND item_kind = 'file'
+         ORDER BY at DESC LIMIT $3",
     )
     .bind(c.viewer.household_id)
     .bind(user)

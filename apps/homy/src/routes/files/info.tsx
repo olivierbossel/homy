@@ -1,11 +1,7 @@
-import { type FilesItem, type FilesTree, useAppEnabled, useDocument } from "@homy/core";
-import { useNavigate } from "@tanstack/react-router";
-import { FileText, Image as ImageIcon } from "lucide-react";
+import type { FilesItem, FilesTree } from "@homy/core";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useAudience } from "@/components/spaces";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ItemVisual, itemIcon, useKindLabel } from "./items";
 import { useFilesNames } from "./names";
 
@@ -83,13 +79,8 @@ function ItemInfo({
   const kindOf = useKindLabel();
   const names = useFilesNames();
   const audience = useAudience();
-  // Nothing goes in a space itself, only in its folders: say who sees it, not "read only".
+  // A space says who sees it.
   const isSpace = item.type === "folder" && item.kind === "space";
-  const navigate = useNavigate();
-  const photosOn = useAppEnabled("photos");
-  const docsOn = useAppEnabled("documents");
-  const isDoc = item.type === "file" && item.kind === "document" && docsOn;
-  const doc = useDocument(isDoc && item.type === "file" ? item.item_id : null);
   const Icon = itemIcon(item);
   const storages =
     item.type === "folder"
@@ -111,11 +102,7 @@ function ItemInfo({
       )}
       <h2 className="text-base font-medium break-words">{names.of(item)}</h2>
       <dl>
-        <Row label={t("files.infoKind")}>
-          {item.type === "file"
-            ? `${kindOf(item)} · ${t(`files.item_${item.kind}`)}`
-            : kindOf(item)}
-        </Row>
+        <Row label={t("files.infoKind")}>{kindOf(item)}</Row>
         {item.type === "file" && <Row label={t("files.infoType")}>{item.mime}</Row>}
         <Row label={item.type === "folder" ? t("files.infoContains") : t("files.infoSize")}>
           {item.type === "folder"
@@ -137,40 +124,10 @@ function ItemInfo({
               ? t("files.canEdit")
               : t("files.readOnly")}
         </Row>
-        {doc.data && doc.data.tags.length > 0 && (
-          <Row label={t("files.infoTags")}>
-            <span className="flex flex-wrap gap-1">
-              {doc.data.tags.map((tag) => (
-                <Badge key={tag} variant="secondary">
-                  {tag}
-                </Badge>
-              ))}
-            </span>
-          </Row>
-        )}
-        {doc.data?.doc_date && <Row label={t("files.infoDate")}>{date(doc.data.doc_date)}</Row>}
         <Row label={t("files.infoPath")}>
           <span className="text-muted-foreground">{names.label(item.path)}</span>
         </Row>
       </dl>
-      {item.type === "file" && item.kind === "photo" && photosOn && (
-        <Button
-          variant="outline"
-          onClick={() => void navigate({ to: "/photos", search: { open: item.item_id } })}
-        >
-          <ImageIcon />
-          {t("itemMenu.showInPhotos")}
-        </Button>
-      )}
-      {isDoc && item.type === "file" && (
-        <Button
-          variant="outline"
-          onClick={() => void navigate({ to: "/documents", search: { open: item.item_id } })}
-        >
-          <FileText />
-          {t("files.openInDocuments")}
-        </Button>
-      )}
     </div>
   );
 }

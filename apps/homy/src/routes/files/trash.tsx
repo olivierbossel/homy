@@ -23,8 +23,8 @@ import { ItemVisual } from "./items";
 import { useFilesNames } from "./names";
 
 /**
- * The Trash: what was deleted from Files (and the photos and documents deleted there), in the
- * selected spaces the member edits. Restore puts things back; they go for good after 30 days.
+ * The Trash: what was deleted from Files, and the photos and documents deleted from a mounted
+ * drive, in the selected spaces the member edits. Restore puts things back; they go for good after 30 days.
  */
 export function TrashView({
   size,

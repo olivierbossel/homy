@@ -1,7 +1,7 @@
 //! The top of Files follows the spaces the member selected.
 use crate::common;
 use crate::files_ops::put;
-use crate::files_view::{get_raw, names, zip_entries};
+use crate::files_view::{get_raw, names, png, upload, zip_entries};
 use crate::guests::join;
 use axum::Router;
 use common::*;
@@ -127,14 +127,24 @@ async fn files_show_the_selected_spaces(db: PgPool) {
     // A link into a space that isn't selected still opens, and searches there.
     let there = get(&app, &mom, "/api/files/tree?path=spaces/Parents/Files").await;
     assert_eq!(names(&there, "files"), vec!["plan parents.txt"]);
-    let found = get(&app, &mom, "/api/files/search?q=plan&within=spaces/Parents").await;
+    let found = get(
+        &app,
+        &mom,
+        "/api/files/search?q=plan&within=spaces/Parents/Files",
+    )
+    .await;
     assert_eq!(names(&found, "files"), vec!["plan parents.txt"]);
 
     // All of them: her own, Family, the shared space (without `spaces`), then the child's.
     select(&app, &mom, &[&child, &parents, &family, &mine]).await;
     assert_eq!(
         top(&app, &mom).await,
-        vec!["owner", "shared", "spaces/Parents", "leo"]
+        vec![
+            "owner/Files",
+            "shared/Files",
+            "spaces/Parents/Files",
+            "leo/Files"
+        ]
     );
     assert_eq!(
         paths(&get(&app, &mom, "/api/files/favorites").await).len(),
@@ -142,17 +152,67 @@ async fn files_show_the_selected_spaces(db: PgPool) {
         "pins come back with their space"
     );
     // The names of spaces' folders are not results.
-    for q in ["shared", "spaces", "leo"] {
+    for q in ["shared", "spaces", "leo", "files"] {
         let found = get(&app, &mom, &format!("/api/files/search?q={q}&type=folder")).await;
         assert!(names(&found, "folders").is_empty(), "{q}: {found:?}");
     }
 
     // Another adult's space never shows, nor a shared space one isn't in.
-    assert_eq!(top(&app, &dad).await, vec!["dad", "shared"]);
+    assert_eq!(top(&app, &dad).await, vec!["dad/Files", "shared/Files"]);
     let r = send(&app, "GET", "/api/files/tree?path=leo", Some(&dad), None).await;
     assert_eq!(r.status, 404);
     let r = send(&app, "GET", "/api/files/tree?path=dad", Some(&mom), None).await;
     assert_eq!(r.status, 404);
+}
+
+/// Photos, documents and the Inbox have their own apps: Files shows only its own files.
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn files_show_only_the_files_area(db: PgPool) {
+    let app = test_app(db);
+    let mom = owner(&app).await;
+    upload(&app, &mom, "/api/photos", "plan.png", &png(), "family").await;
+    upload(&app, &mom, "/api/documents", "plan.txt", b"a", "family").await;
+    upload(&app, &mom, "/api/inbox", "plan scan.txt", b"b", "family").await;
+
+    // Nothing of them is counted, found or downloaded.
+    let home = get(&app, &mom, "/api/files/tree").await;
+    assert_eq!(names(&home, "folders"), vec!["owner", "shared"]);
+    assert_eq!(home["total_files"], 0, "{home:?}");
+    assert_eq!(home["folders"][1]["kind"], "space");
+    assert_eq!(home["folders"][1]["can_edit"], true);
+    let found = get(&app, &mom, "/api/files/search?q=plan").await;
+    assert!(names(&found, "files").is_empty(), "{found:?}");
+    let (s, _, _) = get_raw(&app, &mom, "/api/files/zip").await;
+    assert_eq!(s, 404);
+
+    let (s, v) = put(&app, &mom, "shared/Files", "plan.md", b"# Plan", "ask").await;
+    assert_eq!(s, 201, "{v:?}");
+    let home = get(&app, &mom, "/api/files/tree").await;
+    assert_eq!(home["total_files"], 1);
+    assert_eq!(home["folders"][1]["files"], 1);
+    let found = get(&app, &mom, "/api/files/search?q=plan").await;
+    assert_eq!(names(&found, "files"), vec!["plan.md"]);
+    let (_, _, zip) = get_raw(&app, &mom, "/api/files/zip").await;
+    let entries: Vec<String> = zip_entries(&zip).into_iter().map(|e| e.0).collect();
+    assert_eq!(entries, vec!["shared/Files/plan.md"]);
+
+    // They can't be pinned, and opening one elsewhere isn't a recent file.
+    for path in ["shared/Documents/plan.txt", "shared/Photos", "shared"] {
+        let body = Some(json!({"path": path}));
+        let r = send(&app, "POST", "/api/files/favorites", Some(&mom), body).await;
+        assert_eq!(r.status, 404, "{path}: {:?}", r.json);
+    }
+    post(
+        &app,
+        &mom,
+        "/api/files/recent",
+        json!({"path": "shared/Documents/plan.txt"}),
+    )
+    .await;
+    assert_eq!(
+        paths(&get(&app, &mom, "/api/files/recent").await),
+        vec!["shared/Files/plan.md"]
+    );
 }
 
 #[sqlx::test(migrator = "homy_db::MIGRATOR")]

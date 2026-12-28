@@ -1,4 +1,4 @@
-import { type FilesFile, useFilesDownload, useFilesPreview } from "@homy/core";
+import { type FilesFile, useFilesContent, useFilesDownload } from "@homy/core";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -35,12 +35,8 @@ export function QuickLook({
   const { t } = useTranslation();
   const download = useFilesDownload();
   const file = index === null ? null : (files[index] ?? null);
-  // Photos come as a browser-friendly copy, so HEIC and phone videos preview too.
-  const previewable =
-    !!file &&
-    (file.kind === "photo" || canPreview(file.mime, file.name)) &&
-    file.size <= PREVIEW_MAX;
-  const blob = useFilesPreview(file, previewable);
+  const previewable = !!file && canPreview(file.mime, file.name) && file.size <= PREVIEW_MAX;
+  const blob = useFilesContent(previewable ? file.id : null);
   const step = (d: number) => {
     if (index === null || files.length < 2) return;
     onIndex((index + d + files.length) % files.length);

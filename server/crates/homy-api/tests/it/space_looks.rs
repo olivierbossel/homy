@@ -213,7 +213,7 @@ async fn a_folder_says_its_space(db: PgPool) {
         .as_array()
         .unwrap()
         .iter()
-        .find(|f| f["path"] == "shared")
+        .find(|f| f["path"] == "shared/Files")
         .unwrap();
     assert_eq!(shared["space_id"], family);
     let r = send(

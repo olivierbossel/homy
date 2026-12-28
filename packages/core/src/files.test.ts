@@ -3,9 +3,11 @@ import {
   type FilesTree,
   filesItems,
   filesPathChain,
+  filesPlace,
   filesSelect,
   filesSpaceFolder,
   filesType,
+  inFilesArea,
   parentFilesPath,
 } from "./hooks/files";
 
@@ -48,9 +50,10 @@ const tree: FilesTree = {
 
 describe("files paths", () => {
   it("walks up and down", () => {
-    expect(parentFilesPath("a/b/c")).toBe("a/b");
-    expect(parentFilesPath("a")).toBe("");
-    expect(filesPathChain("a/b")).toEqual(["", "a", "a/b"]);
+    expect(parentFilesPath("a/Files/b/c")).toBe("a/Files/b");
+    expect(parentFilesPath("a/Files/b")).toBe("a/Files");
+    expect(parentFilesPath("a/Files")).toBe("");
+    expect(filesPathChain("a/Files/b")).toEqual(["", "a/Files", "a/Files/b"]);
     expect(filesPathChain("")).toEqual([""]);
   });
 
@@ -59,13 +62,24 @@ describe("files paths", () => {
     expect(filesSpaceFolder("shared/Files")).toBe("shared");
     expect(filesSpaceFolder("spaces")).toBe("");
     expect(parentFilesPath("spaces/Parents")).toBe("");
-    expect(parentFilesPath("spaces/Parents/Files")).toBe("spaces/Parents");
-    expect(filesPathChain("spaces/Parents/Files")).toEqual([
+    expect(parentFilesPath("spaces/Parents/Files")).toBe("");
+    expect(filesPathChain("spaces/Parents/Files/Trip")).toEqual([
       "",
-      "spaces/Parents",
       "spaces/Parents/Files",
+      "spaces/Parents/Files/Trip",
     ]);
     expect(filesPathChain("spaces")).toEqual([""]);
+  });
+
+  it("opens only the Files area of a space", () => {
+    expect(inFilesArea("shared/Files/a.txt")).toBe(true);
+    expect(inFilesArea("shared/Files 2")).toBe(false);
+    expect(inFilesArea("shared/Photos/2026")).toBe(false);
+    expect(filesPlace("spaces/Parents/Files/Trip")).toBe("spaces/Parents/Files/Trip");
+    expect(filesPlace("shared")).toBe("shared/Files");
+    expect(filesPlace("shared/Photos/2026")).toBe("shared/Files");
+    expect(filesPlace("spaces")).toBe("");
+    expect(filesPlace(undefined)).toBe("");
   });
 });
 

@@ -145,50 +145,35 @@ test("photos: right click to move, delete and compress one; members can't compre
   await expect(menu(theirs).getByRole("menuitem", { name: "Compress" })).toHaveCount(0);
 });
 
-test("files: right click a photo to compress it or show it in Photos", async ({ browser }) => {
+test("files: the same actions by right click and from the pane's menu", async ({ browser }) => {
   const { owner } = await household();
   const r = await upload(
-    "/api/photos",
+    "/api/files/upload",
     owner.token,
-    { name: "garden.png", type: "image/png", bytes: gradient() },
-    { space: "family" },
+    { name: "plan.txt", type: "text/plain", bytes: "the plan" },
+    { path: "shared/Files", relative: "plan.txt" },
   );
   expect(r.status, JSON.stringify(r.json)).toBe(201);
-  const id = r.json.id as string;
-  const now = new Date();
-  const month = String(now.getUTCMonth() + 1).padStart(2, "0");
 
   const page = await signedIn(browser, owner);
-  await page.goto(`/files?path=shared/Photos/${now.getUTCFullYear()}/${month}`);
+  await page.goto("/files?path=shared/Files");
   const pane = page.getByTestId("files-pane-1");
-  await pane.getByRole("option", { name: /^garden\.png/ }).click({ button: "right" });
-  await menu(page).getByRole("menuitem", { name: "Compress", exact: true }).click();
-  await page.getByRole("button", { name: "Compress and replace" }).click();
-  await expect
-    .poll(async () => (await api("GET", `/api/photos/${id}`, owner.token)).json.compressed, {
-      timeout: 30_000,
-    })
-    .toBe(true);
-
-  // The compressed photo is a JPEG now.
-  await page.reload();
-  await expect(pane.getByRole("option", { name: /^garden\.jpg/ })).toBeVisible();
+  const file = pane.getByRole("option", { name: /^plan\.txt/ });
+  await file.click({ button: "right" });
+  await expect(menu(page).getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await expect(menu(page).getByRole("menuitem", { name: "Move to Trash" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Keyboard users get the same actions from the pane's "…" button, for the selection.
-  await pane.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(pane.getByRole("option", { name: /^garden\.jpg/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(file).toHaveAttribute("aria-selected", "true");
   await page
     .getByRole("region", { name: "First pane" })
     .getByRole("button", { name: "1 selected" })
     .click();
-  await page.getByRole("menuitem", { name: "Show in Photos" }).click();
-  await expect(page).toHaveURL(/\/photos/);
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.getByRole("textbox", { name: "New name" }).fill("garden.txt");
+  await page.keyboard.press("Enter");
+  await expect(pane.getByRole("option", { name: /^garden\.txt/ })).toBeVisible();
 });
 
 test("contacts: right click to favourite and delete", async ({ browser }) => {

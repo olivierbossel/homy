@@ -1,7 +1,6 @@
 import { type FilesItem, filesType, useFilesThumb, useIsMarked, useSpaceOf } from "@homy/core";
 import {
   Archive,
-  CalendarDays,
   File,
   FileAudio,
   FileSpreadsheet,
@@ -9,10 +8,7 @@ import {
   FileVideo,
   Folder,
   Image as ImageIcon,
-  Images,
-  Inbox,
   type LucideIcon,
-  Users,
 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,21 +30,7 @@ const TYPE_ICON: Record<ReturnType<typeof filesType>, LucideIcon> = {
 
 /** The icon of a folder or file, before (or instead of) its thumbnail. */
 export function itemIcon(item: FilesItem): LucideIcon {
-  if (item.type === "file") return TYPE_ICON[filesType(item.mime, item.name)];
-  switch (item.kind) {
-    case "spaces":
-      return Users;
-    case "space":
-      return Folder;
-    case "app":
-      return item.name === "Photos" ? Images : item.name === "Inbox" ? Inbox : Folder;
-    case "album":
-      return Images;
-    case "date":
-      return CalendarDays;
-    default:
-      return Folder;
-  }
+  return item.type === "file" ? TYPE_ICON[filesType(item.mime, item.name)] : Folder;
 }
 
 /** What the Kind column and the info panel say an item is. */

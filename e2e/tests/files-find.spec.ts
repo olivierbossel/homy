@@ -11,18 +11,11 @@ async function put(token: string, folder: string, name: string, bytes = "hello")
   expect(r.status, JSON.stringify(r.json)).toBe(201);
 }
 
-async function doc(token: string, name: string, bytes: string, space: string) {
-  const r = await upload("/api/documents", token, { name, type: "text/plain", bytes }, { space });
-  expect(r.status, JSON.stringify(r.json)).toBe(201);
-}
-
 const option = (page: Page, name: string) =>
   page.getByTestId("files-pane-1").getByRole("option", { name: new RegExp(`^${name}`) });
 const nav = (page: Page) => page.getByRole("navigation", { name: "Folders" });
 
-test("search finds files by name and by text, only where the member can look", async ({
-  browser,
-}) => {
+test("search finds files by name, only where the member can look", async ({ browser }) => {
   const { owner, members } = await household([{ name: "Ana" }]);
   const [ana] = members;
   if (!ana) throw new Error("no member");
@@ -32,8 +25,7 @@ test("search finds files by name and by text, only where the member can look", a
   });
   expect(mkdir.status, JSON.stringify(mkdir.json)).toBe(201);
   await put(owner.token, "shared/Files/Garden plans", "garden-budget.txt");
-  await doc(owner.token, "lease.txt", "rental contract for the flat in Lausanne", "family");
-  await doc(owner.token, "garden-secret.txt", "mine only", "mine");
+  await put(owner.token, `${owner.name}/Files`, "garden-secret.txt", "mine only");
 
   const page = await signedIn(browser, owner);
   await page.goto("/files");
@@ -46,9 +38,9 @@ test("search finds files by name and by text, only where the member can look", a
   const results = page.getByTestId("files-search");
   await expect(results.getByText("Garden plans", { exact: true })).toBeVisible();
   await expect(results.getByText("garden-budget.txt")).toBeVisible();
-  await expect(results.getByText("garden secret.txt")).toBeVisible();
+  await expect(results.getByText("garden-secret.txt")).toBeVisible();
   // Where each one is.
-  await expect(results.getByText("Family › Files › Garden plans")).toBeVisible();
+  await expect(results.getByText("Family › Garden plans")).toBeVisible();
 
   // Only folders.
   await page.getByRole("combobox", { name: "Kind" }).click();
@@ -65,12 +57,8 @@ test("search finds files by name and by text, only where the member can look", a
   await expect(option(page, "garden-budget\\.txt")).toHaveAttribute("aria-selected", "true");
   await expect(box).toHaveValue("");
 
-  // A document by the words in it (once its text is read).
-  await box.fill("contract");
-  await expect(page.getByTestId("files-search").getByText("lease.txt")).toBeVisible({
-    timeout: 20_000,
-  });
-  await expect(page.getByText("found in its text")).toBeVisible();
+  await box.fill("garden");
+  await expect(results).toBeVisible();
   // Escape closes the results.
   await box.press("Escape");
   await expect(page.getByTestId("files-search")).toHaveCount(0);
@@ -80,7 +68,7 @@ test("search finds files by name and by text, only where the member can look", a
   await anaPage.goto("/files?q=garden");
   const hers = anaPage.getByTestId("files-search");
   await expect(hers.getByText("garden-budget.txt")).toBeVisible();
-  await expect(hers.getByText("garden secret.txt")).toHaveCount(0);
+  await expect(hers.getByText("garden-secret.txt")).toHaveCount(0);
 });
 
 test("favorites pin folders and files, and recents remember what was opened", async ({
@@ -98,7 +86,7 @@ test("favorites pin folders and files, and recents remember what was opened", as
   await page.getByRole("menuitem", { name: "Add to Favorites" }).click();
   const favorites = page.getByTestId("files-favorites");
   await expect(favorites.getByRole("button", { name: "Taxes", exact: true })).toBeVisible();
-  await page.goto("/files?path=shared");
+  await page.goto("/files");
   await page
     .getByTestId("files-favorites")
     .getByRole("button", { name: "Taxes", exact: true })
@@ -112,7 +100,7 @@ test("favorites pin folders and files, and recents remember what was opened", as
   await nav(page).getByRole("button", { name: "Recents" }).click();
   const recents = page.getByTestId("files-recent");
   await expect(recents.getByText("return-2026.txt")).toBeVisible();
-  await expect(recents.getByText("Family › Files › Taxes")).toBeVisible();
+  await expect(recents.getByText("Family › Taxes")).toBeVisible();
 
   // Pinned from Recents, then unpinned from Favorites.
   await recents.getByText("return-2026.txt").click({ button: "right" });
