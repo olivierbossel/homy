@@ -79,9 +79,14 @@ answers this computer and the development app only.
 
 ## At a real address
 
-`pnpm live` puts this same data at an address on the internet, to try Homy from a phone away from home, with
+`pnpm live` puts the same household at an address on the internet, to try Homy from a phone away from home, with
 a real Telegram bot or with an AI agent. The web app, the API, `/mcp` and `/dav` answer on one port. It
-only runs when you ask for it, and instead of `pnpm server`: they share the database and `data-dev/`.
+only runs when you ask for it, beside `pnpm server` or without it: its data is its own (`homy_dev_live`,
+`data-dev-live/`).
+
+Each start checks that data and seeds it from `dev/seed` when it is missing or incomplete, before the
+address opens: accounts, files, photos, documents, everything. What you change stays from one start to the
+next; `pnpm live --seed` throws it away and seeds again.
 
 It needs macOS with Homebrew's Caddy, a reverse proxy with HTTPS in front, and one line in `.env`:
 

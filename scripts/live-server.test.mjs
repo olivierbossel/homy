@@ -1,12 +1,21 @@
 // `node --test scripts`
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { API_PORT, BOT_TOKEN } from "../dev/seed/config.ts";
 import { startHttp } from "./fakes/http.mjs";
-import { caddySite, LIVE_API_PORT, listening, liveEnv, liveSettings } from "./live-server.mjs";
+import {
+  caddySite,
+  isSeeded,
+  LIVE_API_PORT,
+  listening,
+  liveEnv,
+  liveSettings,
+} from "./live-server.mjs";
 
 const env = { HOMY_LIVE_URL: "https://homy.example.org/" };
 
@@ -39,6 +48,19 @@ test("only `pnpm live` starts it", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const users = Object.keys(scripts).filter((s) => scripts[s].includes("live-server.mjs"));
   assert.deepEqual(users, ["live"]);
+});
+
+test("only a finished seed, with the files of its own database, counts", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "homy-live-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = join(dir, "seed.json");
+  assert.ok(!isSeeded(file, "h1"), "no files");
+  writeFileSync(file, JSON.stringify({ at: "2026-01-01" }));
+  assert.ok(!isSeeded(file, "h1"), "interrupted");
+  writeFileSync(file, JSON.stringify({ at: "2026-01-01", household: "h1" }));
+  assert.ok(isSeeded(file, "h1"));
+  assert.ok(!isSeeded(file, null), "no database");
+  assert.ok(!isSeeded(file, "h2"), "the database of another seed");
 });
 
 const start = async (server) => {

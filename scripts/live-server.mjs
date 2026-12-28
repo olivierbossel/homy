@@ -6,9 +6,11 @@
 //
 // It is `pnpm server` with what the internet asks for: a secret of its own for the WhatsApp bridge, and
 // the built web app, without the development tools. The accounts keep the passwords of the database.
+// Its data is its own (`homy_dev_live`, `data-dev-live/`), seeded from dev/seed when it isn't there:
+// the database and the files, photos and documents. `pnpm live --seed` starts again from a fresh one.
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -61,6 +63,12 @@ http://${host}:${PUBLIC_PORT} {
 }
 `;
 
+/** Whether the seed finished, and its files are those of the household in the database. */
+export function isSeeded(seedFile, household) {
+  if (!household || !existsSync(seedFile)) return false;
+  return JSON.parse(readFileSync(seedFile, "utf8")).household === household;
+}
+
 /** Whether something listens on a port of this computer. */
 export const listening = (port) =>
   new Promise((resolve) => {
@@ -106,12 +114,14 @@ const lanAddresses = () =>
 
 async function main() {
   // Read when dev/seed/config.ts loads, so before the imports below.
+  process.env.HOMY_DEV_DATASET = "live";
   process.env.DEV_API_PORT = String(LIVE_API_PORT);
   const config = await import("../dev/seed/config.ts");
-  const { loadEnv, startDevServer } = await import("./dev-server.mjs");
-  const { ROOT, DATASET } = config;
+  const { devDatabaseUrl, householdId, loadEnv, psql, startDevServer } = await import(
+    "./dev-server.mjs"
+  );
+  const { ROOT } = config;
 
-  if (DATASET !== "dev") throw new Error("`pnpm live` serves the development data only");
   const env = loadEnv();
   const live = liveSettings(env);
   if (!existsSync(CADDY.bin) || !existsSync(CADDY.config))
@@ -124,9 +134,20 @@ async function main() {
     config.SMTP_PORT,
   ])
     if (await listening(port))
-      throw new Error(
-        `Port ${port} is in use. \`pnpm server\` and \`pnpm live\` share their data: stop the other one first`,
-      );
+      throw new Error(`Port ${port} is in use: is \`pnpm live\` running already?`);
+
+  // Before the site opens, and in another process, whose server stops once done.
+  const database = devDatabaseUrl(env);
+  psql(database, "SELECT 1"); // Says it when Postgres doesn't run.
+  if (process.argv.includes("--seed") || !isSeeded(config.SEED_FILE, await householdId(database))) {
+    console.log("Seeding the live data (a few minutes)…");
+    execFileSync(process.execPath, ["scripts/dev-seed.mjs", "--exit"], {
+      cwd: ROOT,
+      stdio: ["ignore", "inherit", "inherit"],
+    });
+    if (!isSeeded(config.SEED_FILE, await householdId(database)))
+      throw new Error("The live data isn't complete: Homy stays closed");
+  }
 
   let stopping = false;
   let web;

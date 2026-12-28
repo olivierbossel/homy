@@ -16,7 +16,7 @@ import {
   SEED_FILE,
   SMTP_PORT,
 } from "../dev/seed/config.ts";
-import { devDatabaseUrl, loadEnv, psql, startDevServer } from "./dev-server.mjs";
+import { devDatabaseUrl, householdId, loadEnv, psql, startDevServer } from "./dev-server.mjs";
 
 const exitAfter = process.argv.includes("--exit");
 
@@ -120,6 +120,11 @@ try {
     DATASET === "demo" ? "../dev/demo/index.ts" : "../dev/seed/index.ts"
   );
   await seed({ apiUrl: API_URL, seededAt });
+  // Only now: a seed that was interrupted doesn't count (`pnpm live` checks).
+  writeFileSync(
+    SEED_FILE,
+    JSON.stringify({ at: seededAt.toISOString(), household: await householdId(url) }),
+  );
   // The app's Dev button goes back to it in seconds.
   await snapshots.save("seeded", { replace: true });
   console.log('\nSaved as the snapshot "seeded" (Dev → Snapshots in the app).');

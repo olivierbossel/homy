@@ -4,6 +4,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import pg from "pg";
 import {
   API_PORT,
   API_URL,
@@ -148,6 +149,22 @@ function apiProcess(run) {
     },
   };
   return api;
+}
+
+/** The id of the household in the database, or null without one (or without the database). */
+export async function householdId(url) {
+  const db = new pg.Client({ connectionString: url.toString() });
+  try {
+    await db.connect();
+    const { rows } = await db.query("SELECT id FROM households ORDER BY created_at LIMIT 1");
+    return rows[0]?.id ?? null;
+  } catch (e) {
+    // No such database, or no such table: nothing was seeded. Anything else is a real problem.
+    if (e.code === "3D000" || e.code === "42P01") return null;
+    throw e;
+  } finally {
+    await db.end().catch(() => {});
+  }
 }
 
 /**
