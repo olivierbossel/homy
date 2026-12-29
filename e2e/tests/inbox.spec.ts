@@ -429,7 +429,7 @@ test("an invitation by email is answered in the Inbox, then cancelled", async ({
   const page = await signedIn(browser, owner);
   await page.goto("/inbox");
   await row(page, "Lunch by the lake").getByRole("button").first().click();
-  const panel = page.getByRole("complementary");
+  const panel = page.getByRole("complementary", { name: "Preview" });
   await expect(panel).toContainText("Ana Keller");
   // Without a server to send with, the member knows it before they answer.
   await expect(panel).toContainText("Homy can't tell the organizer.");
