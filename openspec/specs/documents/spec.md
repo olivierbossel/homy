@@ -280,7 +280,6 @@ can read:
 
 ### Requirement: Documents preferences
 Each member SHALL have their own Documents preferences:
-- documents they send in a chat are filed when Homy is sure, or always wait in their Inbox
 - their scan colour (else the household's)
 - whether a scanned page's outline is looked for
 - the list order without a search (document date, date added, title)
