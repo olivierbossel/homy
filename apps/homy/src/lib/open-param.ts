@@ -13,14 +13,15 @@ export interface OpenParam {
  * Pages open the item when it is theirs to show. `?open=settings` opens my settings for the app
  * (`settings`, its section) over the page. `verbs` are words that do something instead of naming an
  * item (`?open=new`): they run, and are never returned as an id. `fields` take other parameters,
- * such as words to search (`?q=`). `rest` is what the address keeps, such as the open album.
+ * such as words to search (`?q=`). `stay` is the address
+ * the page keeps when it isn't `path`, such as the open album's.
  */
 export function useOpenParam(
   path: string,
   settings?: string,
   verbs?: Record<string, () => void>,
   fields?: Record<string, (value: string) => void>,
-  rest?: () => Record<string, string | undefined>,
+  stay?: () => string,
 ): OpenParam | null {
   const navigate = useNavigate();
   const search = useRouterState({
@@ -32,8 +33,8 @@ export function useOpenParam(
   const here = useRouterState({
     select: (s) => s.location.pathname === path && s.resolvedLocation?.pathname === path,
   });
-  const asked = useRef({ verbs, fields, rest });
-  asked.current = { verbs, fields, rest };
+  const asked = useRef({ verbs, fields, stay });
+  asked.current = { verbs, fields, stay };
   const [taken, setTaken] = useState<OpenParam | null>(null);
   // As text: words that look like a number or a JSON value are read as one.
   const text = (key: string) => (search[key] == null ? "" : String(search[key]));
@@ -46,16 +47,16 @@ export function useOpenParam(
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for what is asked
   useEffect(() => {
     if (!here || (!open && given.length === 0)) return;
-    const search = asked.current.rest?.() ?? {};
+    const to = asked.current.stay?.() ?? path;
     if (settings && open === "settings") {
-      void navigate({ to: path, search, replace: true, ...drawerTarget(settings, false) });
+      void navigate({ to, replace: true, ...drawerTarget(settings, false) });
       return;
     }
     for (const [k, value] of given) asked.current.fields?.[k]?.(value);
     const verb = asked.current.verbs?.[open];
     if (verb) verb();
     else if (open) setTaken({ id: open, date });
-    void navigate({ to: path, search, replace: true });
+    void navigate({ to, replace: true });
   }, [here, key, navigate, path, settings]);
   return taken;
 }

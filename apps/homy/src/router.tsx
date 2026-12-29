@@ -203,13 +203,19 @@ const routeTree = root.addChildren([
     }),
     // App routes always exist; a turned-off app says so instead of its page.
     ...allApps.flatMap((m) =>
-      [m.path, ...(m.sections ?? []).map((s) => `${m.path}/${s}`)].map((path) =>
-        createRoute({
+      [m.path, ...(m.sections ?? []).map((s) => `${m.path}/${s}`)].map((path) => {
+        const page = createRoute({
           getParentRoute: () => app,
           path,
           component: () => <AppRoute id={m.id} />,
-        }),
-      ),
+        });
+        if (!m.items || path !== m.path) return page;
+        // The page reads the item by itself, and stays in place from one item to another.
+        return page.addChildren([
+          createRoute({ getParentRoute: () => page, path: "/" }),
+          createRoute({ getParentRoute: () => page, path: "$item" }),
+        ]);
+      }),
     ),
     // The four apps Money replaced: old links and bookmarks land in Money.
     ...Object.entries(OLD_MONEY_PATHS).map(([path, to]) =>

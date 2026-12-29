@@ -136,9 +136,9 @@ test("the open album is in the address: back, reload and a bookmark lead to it",
   await openPhotos(page);
 
   await pickAlbum(page, "Grèce");
-  await expect(page).toHaveURL(new RegExp(`/photos\\?album=${greece}$`));
+  await expect(page).toHaveURL(new RegExp(`/photos/${greece}$`));
   await pickAlbum(page, "Naxos");
-  await expect(page).toHaveURL(new RegExp(`album=${naxos}$`));
+  await expect(page).toHaveURL(new RegExp(`/photos/${naxos}$`));
   await page.goBack();
   await shows(page, "Grèce");
   await page.goBack();
@@ -160,10 +160,16 @@ test("the open album is in the address: back, reload and a bookmark lead to it",
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await shows(page, "Naxos");
+  await expect(page).toHaveURL(new RegExp(`/photos/${naxos}$`));
+
+  // An older link moves to the album's address.
+  await page.goto(`/photos?album=${greece}`);
+  await shows(page, "Grèce");
+  await expect(page).toHaveURL(new RegExp(`/photos/${greece}$`));
 
   // A deleted album leads to all photos, and says so.
   expect((await api("DELETE", `/api/albums/${naxos}`, owner.token)).status).toBeLessThan(300);
-  await page.goto(`/photos?album=${naxos}`);
+  await page.goto(`/photos/${naxos}`);
   await expect(page.getByText("This album isn't there any more", { exact: false })).toBeVisible();
   await shows(page, "All photos");
   await expect(page).toHaveURL(/\/photos$/);

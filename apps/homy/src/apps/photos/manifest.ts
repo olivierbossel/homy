@@ -9,6 +9,7 @@ export const manifest: AppManifest = {
   id: "photos",
   spaces: "merged",
   path: "/photos",
+  items: true,
   key: "p",
   icon: Images,
   Page: PhotosPage,

@@ -321,8 +321,12 @@ export function PhotosPage() {
   const seenAlbum = useRef<string | undefined>(undefined);
   if (album) seenAlbum.current = album.id;
   const albumGone = !!albumId && !album && albumList.isSuccess && !albumList.isFetching;
+  const left = useRef<string | undefined>(undefined);
+  if (album) left.current = undefined;
   useEffect(() => {
-    if (!albumGone) return;
+    // Once: the address takes a moment to change.
+    if (!albumGone || left.current === albumId) return;
+    left.current = albumId;
     if (seenAlbum.current !== albumId) toast.info(t("photos.albumGone"));
     setAlbumId(undefined, { replace: true });
   }, [albumGone, albumId, setAlbumId, t]);

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The open album is in the address
-The address of Photos SHALL name the open album, so that reloading, going back and opening a bookmark lead to
+The address of an open album SHALL be `/photos/<id>`, with the album's id, so that reloading, going back and opening a bookmark lead to
 it. Choosing an album SHALL add a step to the history. An address that names an album the member can't
 see SHALL lead to all photos and say that the album isn't there.
 

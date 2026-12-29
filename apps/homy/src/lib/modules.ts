@@ -47,6 +47,8 @@ export interface AppManifest extends ModuleDef {
   spaces: SpaceMode | Readonly<Record<string, SpaceMode>>;
   /** Sub-pages at `<path>/<section>`, all shown by `Page`. */
   sections?: readonly string[];
+  /** Items have an address of their own, `<path>/<id>`, which `Page` reads. */
+  items?: boolean;
   /** Before a section's id, its name's i18n key. */
   sectionLabels?: string;
   /** What a member can add to the app from anywhere. */
