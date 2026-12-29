@@ -235,3 +235,28 @@ async fn make_release_fixture(db: PgPool) {
         .unwrap();
     println!("wrote {}", out.display());
 }
+
+/// Photos preferences saved when the viewer's details were open by default: they follow the new
+/// default, and nothing else changes.
+#[sqlx::test(migrator = "homy_db::MIGRATOR")]
+async fn saved_photo_details_follow_the_new_default(db: PgPool) {
+    let app = test_app(db.clone());
+    let mom = owner(&app).await;
+    let uri = "/api/photos/preferences";
+    let mine = send(&app, "GET", uri, Some(&mom), None).await;
+    let mut p = mine.json["preferences"].clone();
+    assert_eq!(p["details"], false, "{:?}", mine.json);
+    p["details"] = json!(true);
+    p["grid"] = json!("large");
+    let r = send(&app, "PUT", uri, Some(&mom), Some(p)).await;
+    assert_eq!(r.status, 200, "{:?}", r.json);
+    sqlx::raw_sql(include_str!(
+        "../../../homy-db/migrations/0180_photo_details_closed.sql"
+    ))
+    .execute(&db)
+    .await
+    .unwrap();
+    let r = send(&app, "GET", uri, Some(&mom), None).await;
+    assert_eq!(r.json["preferences"]["details"], false);
+    assert_eq!(r.json["preferences"]["grid"], "large");
+}
