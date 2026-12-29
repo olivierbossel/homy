@@ -246,9 +246,9 @@ share a word. Two additions make this work in practice:
 - a small table of aliases, for areas whose tests have other names (`money` → `budget`, `invoice`);
 - in a feature with more than about 4 tests, keep only those that match the file's own subject, plus
   the feature's main test (`photos/album-picker` → `photo-albums` and `photos`, not all of `photo-*`);
-- for the feature's main page, which has no subject of its own, take the subjects from the names of the
-  functions and components around the changed lines. Keep the tests that match them, the main test and
-  the page guards. If nothing matches, run all of the feature's tests.
+- for a file whose own subject matches no test, such as the feature's main page, take the subjects
+  from the names in the changed lines and of the functions around them. Keep the tests that match them,
+  the main test and the page guards. If nothing matches, run all of the feature's tests.
 
 An alias must not be wider than the thing: `share-link` is about the tests of sharing, not about every
 test of files.

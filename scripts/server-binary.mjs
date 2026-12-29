@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { declarations, declares } from "./uses.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NAME = process.platform === "win32" ? "homy-server.exe" : "homy-server";
@@ -46,6 +47,27 @@ export function filesNow(root, paths, keep) {
     files[path] = createHash("sha256").update(readFileSync(file)).digest("hex");
   }
   return files;
+}
+
+/** The entry of a file's module declarations in a map of files (`withDeclarations`). */
+export const DECLARED = "#modules";
+
+/**
+ * The same map, with the module declarations of each file in an entry of their own: two versions
+ * that differ only by them then differ only by that entry, which asks for no test.
+ */
+export function withDeclarations(root, files) {
+  const out = {};
+  const hash = (text) => createHash("sha256").update(text).digest("hex");
+  for (const [path, h] of Object.entries(files)) {
+    out[path] = h;
+    if (!declares(path)) continue;
+    const { found, rest } = declarations(readFileSync(join(root, path), "utf8"));
+    if (found.length === 0) continue;
+    out[path] = hash(rest);
+    out[`${path}${DECLARED}`] = hash(found.join("\n"));
+  }
+  return out;
 }
 
 /** One key for these files. */

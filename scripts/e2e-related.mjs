@@ -15,7 +15,17 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { heavy } from "./heavy.mjs";
 import { passedTests } from "./passed-tests.mjs";
-import { filesNow, inBinary, keyOf, mainCheckout, serverBinary } from "./server-binary.mjs";
+import { fullRunWarning, timing } from "./runs.mjs";
+import {
+  DECLARED,
+  filesNow,
+  inBinary,
+  keyOf,
+  mainCheckout,
+  serverBinary,
+  withDeclarations,
+} from "./server-binary.mjs";
+import { declares, isGenerated, moduleUsers, onlyDeclares, serverSources } from "./uses.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP = "apps/homy/src/";
@@ -39,10 +49,12 @@ const ALIAS = {
   session: ["auth", "household"],
   router: ["auth", "household"],
   provider: ["auth", "household"],
-  share: ["file"],
+  share: ["link"],
   household: ["household", "member"],
   model: ["local"],
   report: ["problem"],
+  portable: ["portability"],
+  face: ["photo"],
 };
 /** Words that say nothing about the area. */
 export const VAGUE = new Set(
@@ -67,7 +79,9 @@ export function about(area, own, specs) {
     words(s).some((w, i) => wide.has(w) && (i === 0 || w !== "setting")),
   );
   if (found.length <= 4) return found;
-  const narrow = found.filter((s) => words(s).some((w) => own.includes(w) && !area.includes(w)));
+  // A file named by its area alone (photo-picture) has it first, then its subject.
+  const wider = own.length > 1 && own.every((w) => area.includes(w)) ? own.slice(0, 1) : area;
+  const narrow = found.filter((s) => words(s).some((w) => own.includes(w) && !wider.includes(w)));
   if (narrow.length === 0) return found;
   const first = found.filter((s) => words(s).length === 1);
   return [...new Set([...narrow, ...first])];
@@ -75,15 +89,24 @@ export function about(area, own, specs) {
 
 /**
  * The specs to run for the changed files, each with the file that asks for it.
- * `pagesOf(file)` gives the pages that use a component.
+ * `pagesOf(file)` gives the pages that use a component or a hook, `usersOf(file)` the server files
+ * that use a module (null: everybody), `subjectsOf(file)` the words around what changed in a page.
  */
-export function related(files, specs, pagesOf = () => []) {
+export function related(
+  files,
+  specs,
+  pagesOf = () => [],
+  { usersOf = () => null, subjectsOf = () => [] } = {},
+) {
   const out = new Map();
   const unknown = [];
   const add = (names, why) => {
     for (const n of names) if (specs.includes(n) && !out.has(n)) out.set(n, why);
   };
-  const visit = (file, why = file) => {
+  const visit = (file, why = file, seen = new Set()) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (isGenerated(file) || file.endsWith(DECLARED)) return;
     const spec = file.match(/^e2e\/tests\/(.+)\.spec\.ts$/);
     if (spec) return add([spec[1]], why);
     if (/^e2e\/tests\//.test(file)) {
@@ -108,8 +131,17 @@ export function related(files, specs, pagesOf = () => []) {
     const base = words(file.split("/").pop()).filter((w) => !VAGUE.has(w));
     const folder = file.match(/(?:routes|crates\/homy-core\/src)\/([\w-]+)\//)?.[1];
     const area = app ? words(app) : folder && folder !== "apps" ? words(folder) : base;
-    const found = about(area, base, specs);
+    let found = about(area, base, specs);
+    // No test is about this file's own subject (an app's main page has none): what changed in it says.
+    if (found.length > 4)
+      if (found.length === about(area, [], specs).length)
+        found = about(
+          area,
+          subjectsOf(file).filter((w) => !VAGUE.has(w)),
+          specs,
+        );
     add(found, why);
+    if (found.length > 0 || file.startsWith(APP)) seen.placed = true;
 
     if (file.startsWith(APP)) {
       const inside = file.slice(APP.length);
@@ -117,17 +149,33 @@ export function related(files, specs, pagesOf = () => []) {
         if (/\.(tsx|css)$/.test(file)) add(PAGE_GUARDS, why);
       } else {
         const pages = /^components\/(?!ui\/|shell\/)/.test(inside) ? pagesOf(file) : [];
-        if (pages.length > 0 && pages.length <= 4) for (const p of pages) visit(p, `${why} → ${p}`);
+        if (pages.length > 0 && pages.length <= 4)
+          for (const p of pages) visit(p, `${why} → ${p}`, seen);
         else add(GUARDS, why);
         if (inside === "components/ui/dialog.tsx") add(["modals", "drawers"], why);
         if (inside === "components/ui/sheet.tsx") add(["drawers"], why);
       }
     } else if (found.length === 0) {
+      // Named by no test: the tests of what uses it.
+      const users = file.startsWith("server/") ? usersOf(file) : pagesOf(file);
+      if (users?.length > 0 && users.length <= 4) {
+        seen.followed = true;
+        for (const u of users) visit(u, `${why} → ${u}`, seen);
+        return;
+      }
       add([...GUARDS, "auth"], why);
       unknown.push(file);
     }
   };
-  for (const f of files) visit(f);
+  for (const f of files) {
+    const seen = new Set();
+    visit(f, f, seen);
+    // Modules that only use each other: no test is about them, which is no answer.
+    if (seen.followed && !seen.placed && !unknown.includes(f)) {
+      add([...GUARDS, "auth"], f);
+      unknown.push(f);
+    }
+  }
   return { specs: out, unknown };
 }
 
@@ -138,7 +186,7 @@ function usesHelper(spec, helper) {
   return readFileSync(join(TESTS, `${spec}.spec.ts`), "utf8").includes(`"./${helper}"`);
 }
 
-/** The pages (apps/, routes/) that import a component, directly or through others. */
+/** The pages (apps/, routes/) that import a component or name a hook, directly or through others. */
 function pageFinder() {
   const users = new Map();
   const dir = join(ROOT, APP);
@@ -153,16 +201,43 @@ function pageFinder() {
       if (at) users.set(at, [...(users.get(at) ?? []), f]);
     }
   }
+  const isPage = (f) => /^(apps|routes)\/./.test(f);
   return (file) => {
     const seen = new Set();
     const pages = new Set();
-    const queue = [file.slice(APP.length)];
+    let queue = [file.slice(APP.length)];
+    if (!file.startsWith(APP)) {
+      // Shared logic (packages/core): the files that name what it exports.
+      if (!/^packages\/core\/src\/.+\.tsx?$/.test(file) || !existsSync(join(ROOT, file))) return [];
+      const names = [
+        ...readFileSync(join(ROOT, file), "utf8").matchAll(
+          /^export (?:async )?(?:const|function|class|type|interface) (\w+)/gm,
+        ),
+      ].map((m) => m[1]);
+      if (names.length === 0) return [];
+      const any = new RegExp(`\\b(?:${names.join("|")})\\b`);
+      const inCore = join(ROOT, "packages/core/src");
+      // Used by other hooks too: what they serve isn't followed, so nobody can tell.
+      for (const f of readdirSync(inCore, { recursive: true }))
+        if (
+          /\.tsx?$/.test(f) &&
+          !/\.test\.|(^|\/)i18n\//.test(f) &&
+          join(inCore, f) !== join(ROOT, file) &&
+          any.test(readFileSync(join(inCore, f), "utf8"))
+        )
+          return [];
+      queue = [];
+      for (const f of readdirSync(dir, { recursive: true }))
+        if (/\.tsx?$/.test(f) && any.test(readFileSync(join(dir, f), "utf8")))
+          if (isPage(f)) pages.add(APP + f);
+          else queue.push(f);
+    }
     while (queue.length > 0) {
       const at = queue.pop().replace(/\.tsx?$/, "");
       if (seen.has(at)) continue;
       seen.add(at);
       for (const u of users.get(at) ?? [])
-        if (/^(apps|routes)\/./.test(u)) pages.add(APP + u);
+        if (isPage(u)) pages.add(APP + u);
         else queue.push(u);
     }
     return [...pages];
@@ -201,13 +276,34 @@ export function onlyLooks(before, after) {
   ];
 }
 
-/** Sets apart the changed files that only got other corners or colors: `[file, looks]`. */
-function looksApart(files) {
-  const from = execFileSync("git", ["merge-base", "HEAD", process.env.E2E_BASE ?? "main"], {
-    cwd: ROOT,
-  })
+/** The words of the names around what this branch changes in a file: lines, and their function. */
+export function subjectsIn(diff) {
+  const lines = diff.split("\n").filter((l) => /^(@@|[+-](?![+-]{2} ))/.test(l));
+  const names =
+    lines
+      .join("\n")
+      .replace(/^@@.*?@@/gm, "")
+      .match(/[A-Za-z]{3,}/g) ?? [];
+  const parts = names.flatMap((n) => n.split(/(?<=[a-z])(?=[A-Z])/));
+  return [...new Set(parts.map((w) => singular(w.toLowerCase())))];
+}
+const subjectsOf = (file) =>
+  subjectsIn(
+    execFileSync("git", ["diff", "-U0", branchedAt(), "--", file], {
+      cwd: ROOT,
+      maxBuffer: 1 << 26,
+    }).toString(),
+  );
+
+/** Where this branch left `main`. */
+const branchedAt = () =>
+  execFileSync("git", ["merge-base", "HEAD", process.env.E2E_BASE ?? "main"], { cwd: ROOT })
     .toString()
     .trim();
+
+/** Sets apart the changed files that only got other corners or colors: `[file, looks]`. */
+function looksApart(files) {
+  const from = branchedAt();
   const looks = new Map();
   for (const f of files) {
     if (!f.startsWith(APP) || !/\.(tsx?|css)$/.test(f) || !existsSync(join(ROOT, f))) continue;
@@ -226,6 +322,7 @@ function looksApart(files) {
   return looks;
 }
 
+/** What this branch changes. Files where only modules are declared are left out: they ask nothing. */
 export function changedFiles() {
   const git = (...a) =>
     execFileSync("git", a, { cwd: ROOT }).toString().split("\n").filter(Boolean);
@@ -236,7 +333,21 @@ export function changedFiles() {
       ...git("diff", "--name-only", from),
       ...git("ls-files", "--others", "--exclude-standard"),
     ]),
-  ].sort();
+  ]
+    .filter((f) => {
+      if (!declares(f) || !existsSync(join(ROOT, f))) return true;
+      try {
+        const before = execFileSync("git", ["show", `${from}:${f}`], {
+          cwd: ROOT,
+          stdio: ["ignore", "pipe", "ignore"],
+          maxBuffer: 1 << 26,
+        }).toString();
+        return !onlyDeclares(before, readFileSync(join(ROOT, f), "utf8"));
+      } catch {
+        return true; // a new file
+      }
+    })
+    .sort();
 }
 
 /** Whether a file can change what an end-to-end test sees: documents and other tests can't. */
@@ -245,10 +356,13 @@ export const inTests = (path) =>
 
 /** The code the end-to-end tests run on: they give the same result until it changes. */
 const codeNow = (root = ROOT) =>
-  filesNow(
+  withDeclarations(
     root,
-    ["apps/homy", "packages", "server", "e2e", "scripts/fakes", "package.json", "pnpm-lock.yaml"],
-    inTests,
+    filesNow(
+      root,
+      ["apps/homy", "packages", "server", "e2e", "scripts/fakes", "package.json", "pnpm-lock.yaml"],
+      inTests,
+    ),
   );
 export const codeKey = (root = ROOT) => keyOf(codeNow(root));
 
@@ -301,6 +415,9 @@ async function main() {
     .filter((f) => f.endsWith(".spec.ts"))
     .map((f) => f.slice(0, -".spec.ts".length));
 
+  const usersOf = moduleUsers(() => serverSources(ROOT));
+  const warning = own.includes("--all") ? null : fullRunWarning();
+  if (warning) console.log(warning);
   let picked;
   if (own.includes("--all")) picked = new Map(all.map((s) => [s, "all"]));
   else if (names.length > 0) {
@@ -313,6 +430,7 @@ async function main() {
       changed.filter((f) => !looks.has(f)),
       all,
       pageFinder(),
+      { usersOf, subjectsOf },
     );
     picked = r.specs;
     for (const [f, only] of looks)
@@ -328,7 +446,7 @@ async function main() {
     const exact = own.includes("--all") || names.length > 0;
     const pages = exact ? null : pageFinder();
     const picks = (changed) => {
-      const r = related(changed, all, pages);
+      const r = related(changed, all, pages, { usersOf });
       return r.unknown.length > 0 ? null : new Set(r.specs.keys());
     };
     const done = exact ? store.same([...picked.keys()]) : store.still([...picked.keys()], picks);
@@ -341,7 +459,9 @@ async function main() {
   console.log(`${picked.size} of ${all.length} spec files.`);
   if (list) return;
 
-  const free = await heavy();
+  const time = timing("e2e", picked.size);
+  const free = await heavy({ expected: time.expected });
+  time.done("waited");
   const { loadEnv, psql } = await import("./dev-server.mjs");
   const envFile = join(mainCheckout(), ".env");
   const saved =
@@ -354,6 +474,7 @@ async function main() {
   url.pathname = `/${db}`;
   const data = mkdtempSync(join(tmpdir(), "homy-e2e-"));
   const binary = serverBinary();
+  time.done("compiled");
   const [api, telegram, imap, smtp, app, serverApp] = await freePorts(6);
   const env = {
     ...process.env,
@@ -421,6 +542,8 @@ async function main() {
     psql(url, `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
     rmSync(data, { recursive: true, force: true });
     free();
+    time.done("tested");
+    time.end(!stopped);
   }
   process.exitCode = status;
 }

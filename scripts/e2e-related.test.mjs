@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import { GUARDS, inTests, LOOKS, onlyLooks, related } from "./e2e-related.mjs";
+import { GUARDS, inTests, LOOKS, onlyLooks, related, subjectsIn } from "./e2e-related.mjs";
 import { inBinary } from "./server-binary.mjs";
 
 const specs = readdirSync(new URL("../e2e/tests", import.meta.url))
@@ -78,6 +78,49 @@ test("a server file no test is named after is reported, and still tested", () =>
   const r = related(["server/crates/homy-db/src/pool.rs"], specs);
   assert.equal(r.unknown.length, 1);
   has([...r.specs.keys()], ...GUARDS);
+});
+
+test("the generated client and module declarations ask for nothing, and are known", () => {
+  const files = [
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/schema.d.ts",
+    "server/crates/homy-core/src/lib.rs#modules",
+  ];
+  const r = related(files, specs);
+  assert.deepEqual([[...r.specs.keys()], r.unknown], [[], []]);
+});
+
+test("an app's main page asks for the tests of what changed in it", () => {
+  const page = "apps/homy/src/apps/photos/page.tsx";
+  const all = pick([page]);
+  const words = (list) =>
+    [...related([page], specs, undefined, { subjectsOf: () => list }).specs.keys()].sort();
+  const p = words(["album"]);
+  has(p, "photo-albums", "photos", "comfortable-ui", "long-pages");
+  assert.ok(!p.includes("photo-compression"));
+  assert.deepEqual(words(["nothing"]), all, "no test is about it: all of the app's");
+});
+
+test("the subjects are the names in the changed lines and their function", () => {
+  const diff = `--- a/apps/x/Hidden.tsx
++++ b/apps/x/Hidden.tsx
+@@ -1,0 +2 @@ function ShareAlbum() {
++  const timeline = useCompression();`;
+  const found = subjectsIn(diff);
+  has(found, "album", "share", "timeline", "compression");
+  assert.ok(!found.includes("hidden"));
+});
+
+test("sharing asks for the tests of links, not every test of files", () => {
+  const p = pick(["packages/core/src/hooks/file-shares.ts"]);
+  has(p, "files-share", "files");
+  assert.ok(!p.includes("files-webdav"));
+});
+
+test("a server file named by no test asks for the tests of what uses it", () => {
+  const users = { usersOf: () => ["server/crates/homy-core/src/apps/shopping/mod.rs"] };
+  const r = related(["server/crates/homy-core/src/xyz.rs"], specs, undefined, users);
+  assert.deepEqual([[...r.specs.keys()], r.unknown], [["shopping"], []]);
 });
 
 test("a spec runs itself; documents, translations and unit tests run nothing", () => {

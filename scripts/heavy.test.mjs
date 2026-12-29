@@ -4,12 +4,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { next } from "./heavy.mjs";
 
 const module = new URL("./heavy.mjs", import.meta.url).href;
 const env = { ...process.env, CI: "", HOMY_HEAVY_HELD: "" };
 const code = (dir, places, body) =>
   `import { heavy } from ${JSON.stringify(module)}; import { appendFileSync } from "node:fs";
-   const options = ${JSON.stringify({ dir, places, every: 10 })}; const free = await heavy(options); ${body}`;
+   const options = ${JSON.stringify({ dir, places, every: 10 })}; options.short = () => false; const free = await heavy(options); ${body}`;
 const args = (c) => ["--input-type=module", "-e", c];
 const folder = (t) => {
   const dir = mkdtempSync(join(tmpdir(), "homy-heavy-"));
@@ -50,6 +51,23 @@ test("the place of a process that was killed is free again; nested work doesn't 
     env,
     timeout: 10_000,
   });
+  assert.equal(r.status, 0, String(r.stderr));
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test("the shortest goes first, until one has waited too long", () => {
+  const long = { pid: 1, at: 0, expected: 1500 };
+  const short = { pid: 2, at: 5, expected: 30 };
+  assert.equal(next([long, short], 10, 100), short);
+  assert.equal(next([long, short], 101, 100), long);
+  assert.equal(next([long, { ...long, pid: 3, at: 1 }], 10, 100), long, "as long: the older");
+});
+
+test("a job killed while it waits blocks nobody", (t) => {
+  const dir = folder(t);
+  const { pid } = spawnSync(process.execPath, ["-e", ""]);
+  writeFileSync(join(dir, `wait-${pid}`), JSON.stringify({ at: 0, expected: 0 }));
+  const r = spawnSync(process.execPath, args(code(dir, 1, "free();")), { env, timeout: 10_000 });
   assert.equal(r.status, 0, String(r.stderr));
   assert.deepEqual(readdirSync(dir), []);
 });

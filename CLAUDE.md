@@ -108,6 +108,10 @@ What is particular to Homy:
 - Worktrees go in `.claude/worktrees/<name>`, on a branch made from `main`.
 - `test:related` is `pnpm e2e:related` for the app and `pnpm server:related` for the server;
   `test:full` is `pnpm e2e:full`, which covers both. Details in `e2e/README.md`.
+- While coding, name the test: `pnpm server:related <area>` rather than a bare `cargo test -p …`,
+  whose other features compile the outside libraries again.
+- What the pickers know is in `scripts/e2e-related.mjs`, `server-related.mjs` and `uses.mjs`; a new
+  generated file goes in `isGenerated`.
 - Start builds with the `pnpm server*` scripts; before a bare `cargo` in a new worktree, run
   `node scripts/server-target.mjs`.
 - Each feature is an openspec change (`openspec/changes/<id>`): proposal, design, specs, tasks.
