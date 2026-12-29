@@ -62,8 +62,8 @@ test("a member subscribes to an .ics link: a read-only calendar", async ({ brows
   await page.getByRole("button", { name: /Club dinner/ }).click();
   const sheet = page.getByRole("dialog", { name: "Club dinner" });
   await expect(sheet.getByText("comes from a read-only calendar")).toBeVisible();
-  await expect(sheet.getByLabel("Title")).toBeDisabled();
-  await expect(sheet.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Delete" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Its events can be copied, not moved.

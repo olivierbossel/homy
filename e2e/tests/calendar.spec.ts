@@ -42,6 +42,7 @@ test("create an event, see it in the month, edit it and delete it", async ({ bro
   // Open it from the day's agenda and rename it.
   await cell.click();
   await page.getByRole("button", { name: /Dentist/ }).click();
+  await sheet.getByRole("button", { name: "Edit" }).click();
   await expect(sheet.getByLabel("Title")).toHaveValue("Dentist");
   await expect(sheet.getByLabel("Location")).toHaveValue("Rue du Lac 4");
   await sheet.getByLabel("Title").fill("Dentist (Léo)");
@@ -57,6 +58,57 @@ test("create an event, see it in the month, edit it and delete it", async ({ bro
   await expect(confirm).toBeHidden();
   await expect(cell).not.toContainText("Dentist");
   await expect(page.getByText("Nothing planned this day.")).toBeVisible();
+});
+
+test("an event opens to be read; Edit changes it, Cancel goes back", async ({ browser }) => {
+  const { owner, members } = await household([{ name: "Ana Keller" }]);
+  const [ana] = members;
+  await addEvent(owner, "Piano", thisWeek(1, 17), thisWeek(1, 18), {
+    rrule: "FREQ=WEEKLY",
+    location: "Rue du Lac 4",
+    notes: "Bring the scores",
+    reminders: [15],
+    guests: [{ email: ana.email, name: "Ana Keller" }],
+  });
+  const page = await signedIn(browser, owner, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/calendar");
+  await view(page, "Week").click();
+  await page.getByRole("button", { name: "Next week" }).click();
+  const block = page.getByTestId("time-grid").getByRole("button", { name: /^Piano/ });
+
+  // With the keyboard alone. The occurrence opened, not the first one of the series.
+  await block.press("Enter");
+  const sheet = page.getByRole("dialog");
+  const edit = sheet.getByRole("button", { name: "Edit" });
+  await expect(edit).toBeVisible();
+  await expect(sheet.locator("[data-slot=dialog-description]")).toContainText(
+    new RegExp(`\\b${thisWeek(8).getDate()}\\b`),
+  );
+  await expect(sheet.getByText("Every week")).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "Rue du Lac 4" })).toBeVisible();
+  await expect(sheet.getByText("Bring the scores")).toBeVisible();
+  await expect(sheet.getByText("15 minutes before")).toBeVisible();
+  await expect(sheet.getByRole("list", { name: "Guests" })).toContainText("Ana Keller");
+  await expect(sheet.getByRole("textbox")).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Save" })).toHaveCount(0);
+  expect(await smallControls(page)).toEqual([]);
+
+  // Cancel forgets what was typed.
+  await edit.press("Enter");
+  await sheet.getByLabel("Title").fill("Violin");
+  await sheet.getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(sheet.getByRole("heading", { name: "Piano" })).toBeVisible();
+  await edit.press("Enter");
+  await expect(sheet.getByLabel("Title")).toHaveValue("Piano");
+  await sheet.getByLabel("Title").fill("Piano lesson");
+  await sheet.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(sheet).toBeHidden();
+
+  // Opened again, it is read first.
+  await expect(block).toContainText("Piano lesson");
+  await block.press("Enter");
+  await expect(edit).toBeVisible();
+  await expect(sheet.getByLabel("Title")).toHaveCount(0);
 });
 
 test("a Family event is in every member's calendar", async ({ browser }) => {
@@ -176,14 +228,14 @@ test("the week and the day show events at their hours", async ({ browser }) => {
   // One click opens an event.
   await block("Dentist").click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByLabel("Title")).toHaveValue("Dentist");
+  await expect(sheet.getByRole("heading", { name: "Dentist" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 
   // A right click has its menu.
   await block("Lunch").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open" }).click();
-  await expect(sheet.getByLabel("Title")).toHaveValue("Lunch");
+  await expect(sheet.getByRole("heading", { name: "Lunch" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 
@@ -437,7 +489,7 @@ test("the month has context menus on its events and days", async ({ browser }) =
   // An event opens from its menu.
   await cell.getByText("Dentist").click({ button: "right" });
   await item("Open").click();
-  await expect(sheet.getByLabel("Title")).toHaveValue("Dentist");
+  await expect(sheet.getByRole("heading", { name: "Dentist" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
 

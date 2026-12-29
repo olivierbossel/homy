@@ -114,6 +114,7 @@ test("reminders: calendar defaults, per event, and only managers change Family d
     .first()
     .click();
   const edit = page.getByRole("dialog");
+  await edit.getByRole("button", { name: "Edit" }).click();
   await edit.getByRole("button", { name: "Remove reminder 15 minutes before" }).click();
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();

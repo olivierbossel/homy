@@ -80,7 +80,7 @@ test("a member invites people, who answer in Homy or from the email", async ({ b
     "true",
   );
   await expect(anaSheet.getByRole("button", { name: "Join" })).toBeVisible();
-  await expect(anaSheet.getByLabel("Title")).toBeDisabled();
+  await expect(anaSheet.getByRole("button", { name: "Edit" })).toHaveCount(0);
   await anaSheet.getByRole("button", { name: "Yes" }).click();
   await expect(anaSheet.getByRole("button", { name: "Yes" })).toHaveAttribute(
     "aria-pressed",
@@ -101,6 +101,7 @@ test("a member invites people, who answer in Homy or from the email", async ({ b
   await expect(own.getByRole("listitem").filter({ hasText: outside })).toContainText("Not going");
 
   // Removing the outside guest emails them a cancellation.
+  await page.getByRole("dialog").getByRole("button", { name: "Edit" }).click();
   await own.getByRole("button", { name: `Remove ${outside}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect.poll(async () => (await sentMail(outside)).length, { timeout: 20_000 }).toBe(2);

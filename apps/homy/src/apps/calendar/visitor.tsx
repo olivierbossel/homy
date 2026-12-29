@@ -1,11 +1,8 @@
 import {
   type CalendarView,
-  formatDate,
   isoDay,
   type Occurrence,
   parseDay,
-  REPEATS,
-  repeatOf,
   type SharedCalendarsInfo,
   type SharedEvent,
   sharedCalendarsUrl,
@@ -28,7 +25,6 @@ import {
   MapPin,
   Pencil,
   Plus,
-  Repeat as RepeatIcon,
   SkipForward,
   Trash2,
   Video,
@@ -66,8 +62,9 @@ import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { openLink } from "@/platform/open-link";
 import { DeleteEventDialog } from "./delete-event";
+import { EventDetails, whenOf } from "./event-details";
 import { EventFieldRows, eventBody, fieldsFrom } from "./event-form";
-import { placeUrl, timeOf, type VisitorCalendar, VisitorContext } from "./occurrence";
+import { placeUrl, type VisitorCalendar, VisitorContext } from "./occurrence";
 import { DayAgenda, onDay, PeriodPanel, useView } from "./period";
 
 type Calendars = SharedCalendarsInfo["calendars"];
@@ -373,66 +370,14 @@ function EventCard({
 }) {
   const { t, i18n } = useTranslation();
   const event = useSharedEvent(token, grant, o.ref_id).data;
-  const loc = i18n.language;
-  const place = placeUrl(o.location);
-  const meeting = o.meeting_url;
-  const days =
-    o.end_date === o.date
-      ? formatDate(o.date, loc)
-      : `${formatDate(o.date, loc)} – ${formatDate(o.end_date, loc)}`;
-  const time = o.all_day
-    ? t("calendar.allDay")
-    : `${timeOf(o.starts_at, loc)} – ${timeOf(o.ends_at, loc)}`;
-  const repeat = repeatOf(event?.rrule);
   return (
     <DialogContent size="lg">
       <DialogHeader>
         <DialogTitle className="pr-8 text-xl leading-tight font-medium">{o.title}</DialogTitle>
-        <DialogDescription>
-          {days} · {time}
-        </DialogDescription>
+        <DialogDescription>{whenOf(o, t, i18n.language)}</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <div className="grid gap-4 text-sm">
-          {calendar && (
-            <p className="flex items-center gap-2">
-              <ColorSquare color={calendar.color} />
-              {calendar.name}
-            </p>
-          )}
-          {o.recurring && (
-            <p className="flex items-center gap-2">
-              <RepeatIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              {repeat === "custom" || !REPEATS.includes(repeat) || repeat === "none"
-                ? t("calendar.repeat")
-                : t(`calendar.repeats.${repeat}`)}
-            </p>
-          )}
-          {place && (
-            <p className="flex items-center gap-2">
-              <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <a
-                href={place.url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="min-w-0 break-words underline-offset-4 hover:underline"
-              >
-                {o.location}
-              </a>
-            </p>
-          )}
-          {meeting && (
-            <Button
-              variant="outline"
-              className="w-fit rounded-full"
-              onClick={() => void openLink(meeting)}
-            >
-              <Video />
-              {t("calendar.meeting.join")}
-            </Button>
-          )}
-          {event?.notes && <p className="break-words whitespace-pre-wrap">{event.notes}</p>}
-        </div>
+        <EventDetails o={o} calendar={calendar} rrule={event?.rrule} notes={event?.notes} />
       </DialogBody>
       {canEdit && (
         <DialogFooter>
