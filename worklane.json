@@ -1,0 +1,32 @@
+{
+  "main": "main",
+  "folder": ".claude/worktrees",
+  "worktrees": 4,
+  "places": 2,
+  "keepFree": 25,
+  "presets": ["pnpm"],
+  "warm": ["server/target"],
+  "tasks": {
+    "lint": {
+      "run": "pnpm lint",
+      "inputs": ["."]
+    },
+    "typecheck": {
+      "run": "pnpm typecheck",
+      "inputs": ["."]
+    },
+    "unit": {
+      "run": "pnpm test",
+      "inputs": ["."]
+    },
+    "server": {
+      "run": "pnpm server:check",
+      "queued": true
+    },
+    "browser": {
+      "run": "pnpm e2e:related",
+      "queued": true
+    }
+  },
+  "check": ["lint", "typecheck", "unit", "server", "browser"]
+}

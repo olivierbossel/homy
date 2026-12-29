@@ -103,10 +103,13 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 - Item code that finds an item's space by itself sets it: `homy_logs::set(|d| d.space_id = Some(id))`.
 
 ## Workflow
-Read `WORKFLOW.md` before your first change and follow it ("One worktree per task" and "Rules for
-agents" above all): worktrees and merging, which tests run and when, shared builds, the queue.
-What is particular to Homy:
-- Worktrees go in `.claude/worktrees/<name>`, on a branch made from `main`.
+Read `WORKFLOW.md` before your first change and follow it. Worktrees, merges and their checks go through
+`worklane` (settings in `worklane.json`, guidelines in `worklane guide`). What is particular to Homy:
+- `worklane take <branch>` gives one of 4 permanent worktrees (`.claude/worktrees/lane-1`…): never add or remove
+  worktrees by hand. Its builds stay from one task to the next.
+- `worklane check` runs lint, types, unit tests, `pnpm server:check` and `pnpm e2e:related`; what passed on the same
+  code isn't run again. `worklane land` runs the same on top of `main`, then moves `main`.
+- Without `worklane` (a contributor's computer, CI), the same commands work by themselves.
 - `test:related` is `pnpm e2e:related` for the app and `pnpm server:related` for the server;
   `test:full` is `pnpm e2e:full`, which covers both. Details in `e2e/README.md`.
 - While coding, name the test: `pnpm server:related <area>` rather than a bare `cargo test -p …`,
@@ -119,20 +122,18 @@ What is particular to Homy:
   tests. `cargo build -p homy-api` or `cargo run -p homy-api` compiles homy-core once more.
 - What the pickers know is in `scripts/e2e-related.mjs`, `server-related.mjs` and `uses.mjs`; a new
   generated file goes in `isGenerated`.
-- Start builds with the `pnpm server*` scripts; before a bare `cargo` in a new worktree, run
-  `node scripts/server-target.mjs`.
+- Start builds with the `pnpm server*` scripts: they wait their turn.
 - Each feature is an openspec change (`openspec/changes/<id>`): proposal, design, specs, tasks.
   Implement, run `openspec validate --strict <id>`, commit (conventional commit), then
   `openspec archive <id> -y`.
 - Every feature ships with end-to-end tests in `e2e/` for the main flows a member goes through,
   including the member/permission cases it adds, and with server integration tests
   (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in `main.rs`) and unit tests.
-- Finish by yourself, without asking: test what needs testing, then merge into `main` as soon as the
-  checks pass. Rebase and solve conflicts yourself. After the merge, check that `main` holds your commits,
-  then remove the worktree and its branch.
+- Finish by yourself, without asking: run `worklane check` once the work is ready, then `worklane land`. After
+  a conflict, rebase on `main` in your worktree, solve it, and land again. Then `worklane give`.
 - Tell the user where the work stands with these exact lines, each on a line of its own at the end of
   the message. The user clears the session on `**TASK COMPLETED**`, and only then:
-  - `**MERGED SUCCESSFULLY**`: the worktree's branch is in `main`, and you checked it.
+  - `**MERGED SUCCESSFULLY**`: `worklane land` said that the branch landed.
   - `**WAITING FOR MERGE**`: the work is ready but can't be merged. Say what blocks it and what is
     needed, and merge once that is gone.
   - `**TASK COMPLETED**`: always the last line, for any task, in a worktree or not. Everything the user
