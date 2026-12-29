@@ -30,13 +30,13 @@
     "gen:api": "node scripts/gen-api.mjs",
     "server": "node scripts/clean.mjs --auto && node scripts/dev-server.mjs",
     "live": "node scripts/clean.mjs --auto && node scripts/live-server.mjs",
-    "server:plain": "node scripts/clean.mjs --auto && node scripts/server-target.mjs && node scripts/heavy.mjs cargo build --manifest-path server/Cargo.toml --workspace --bin homy-server --examples && server/target/debug/homy-server",
-    "server:test": "node scripts/clean.mjs --auto && node scripts/server-target.mjs && node scripts/heavy.mjs cargo test --manifest-path server/Cargo.toml",
+    "server:plain": "node scripts/clean.mjs --auto && node scripts/queue.mjs cargo build --manifest-path server/Cargo.toml --workspace --bin homy-server --examples && server/target/debug/homy-server",
+    "server:test": "node scripts/clean.mjs --auto && node scripts/queue.mjs cargo test --manifest-path server/Cargo.toml",
     "server:check": "node scripts/clean.mjs --auto && node scripts/server-check.mjs",
     "server:related": "node scripts/clean.mjs --auto && node scripts/server-related.mjs",
     "dev:seed": "node scripts/clean.mjs --auto && node scripts/dev-seed.mjs",
     "dev:mail": "node -e \"import('./dev/seed/config.ts').then(c => console.log(c.FAKES_URL + '/mail'))\"",
-    "server:lint": "node scripts/server-target.mjs && node scripts/heavy.mjs cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings"
+    "server:lint": "node scripts/queue.mjs cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

@@ -107,10 +107,8 @@ export function serverBinary(root = ROOT) {
   const target = process.env.CARGO_TARGET_DIR ?? join(root, "server", "target");
   const built = join(target, "debug", NAME);
   const build = () => {
-    const seed = join(ROOT, "scripts", "server-target.mjs");
-    if (root === ROOT) execFileSync(process.execPath, [seed], { cwd: root, stdio: "inherit" });
-    // In its turn (heavy.mjs), unless what called this already has a place.
-    const queue = join(ROOT, "scripts", "heavy.mjs");
+    // In its turn, unless what called this already has a place.
+    const queue = join(ROOT, "scripts", "queue.mjs");
     const args = [...BUILD, "-q", "--manifest-path", join(root, "server", "Cargo.toml")];
     execFileSync(process.execPath, [queue, "cargo", ...args], { cwd: root, stdio: "inherit" });
   };

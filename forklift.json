@@ -6,6 +6,8 @@
   "keepFree": 25,
   "presets": ["pnpm"],
   "warm": ["server/target"],
+  "cores": ["CARGO_BUILD_JOBS"],
+  "builds": [{ "kind": "cargo", "at": "server" }],
   "tasks": {
     "lint": {
       "run": "pnpm lint",
@@ -29,11 +31,11 @@
       "queued": true
     },
     "server-all": {
-      "run": "HOMY_HEAVY_LAST=1 pnpm server:related --all",
+      "run": "pnpm server:related --all",
       "queued": true
     },
     "browser-all": {
-      "run": "HOMY_HEAVY_LAST=1 E2E_WORKERS=2 pnpm e2e:related --all",
+      "run": "E2E_WORKERS=2 pnpm e2e:related --all",
       "queued": true
     }
   },

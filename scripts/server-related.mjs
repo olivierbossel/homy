@@ -13,11 +13,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { about, changedFiles, VAGUE, words } from "./e2e-related.mjs";
-import { heavy } from "./heavy.mjs";
 import { passedTests } from "./passed-tests.mjs";
-import { fullRunWarning, timing } from "./runs.mjs";
+import { inTurn } from "./queue.mjs";
+import { timing } from "./runs.mjs";
 import { DECLARED, filesNow, keyOf, withDeclarations } from "./server-binary.mjs";
-import { seedTarget } from "./server-target.mjs";
 import { moduleUsers, serverSources } from "./uses.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -209,8 +208,6 @@ async function main() {
     return r.all ? new Map(everything.map((t) => [t, r.all])) : r.tests;
   };
   const whole = argv.includes("--all");
-  const warning = whole ? null : fullRunWarning();
-  if (warning) console.log(warning);
   const picked = whole
     ? new Map(everything.map((t) => [t, "all"]))
     : names.length > 0
@@ -236,9 +233,7 @@ async function main() {
   if (argv.includes("--list")) return;
 
   const time = timing("server", picked.size);
-  const free = await heavy({ expected: time.expected });
-  time.done("waited");
-  await seedTarget();
+  if (!(await inTurn({ name: "server-related", expected: time.expected }))) return;
   const keep = (passed) => {
     if (keyOf(serverNow()) === store.key) store.add(passed); // not edited meanwhile
   };
@@ -300,7 +295,6 @@ async function main() {
   }
   time.done("tested");
   time.end(status === 0);
-  free();
   process.exitCode = status;
 }
 

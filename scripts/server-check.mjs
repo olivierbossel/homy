@@ -5,9 +5,8 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles } from "./e2e-related.mjs";
-import { heavy } from "./heavy.mjs";
+import { inTurn } from "./queue.mjs";
 import { timing } from "./runs.mjs";
-import { seedTarget } from "./server-target.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = ["--manifest-path", "server/Cargo.toml"];
@@ -25,9 +24,7 @@ async function main() {
   if (names.length === 0 && !changedFiles().some((f) => f.startsWith("server/")))
     return console.log("This branch changes nothing in server/.");
   const time = timing("server check", 1);
-  const free = await heavy({ expected: time.expected });
-  time.done("waited");
-  await seedTarget();
+  if (!(await inTurn({ name: "server-check", expected: time.expected }))) return;
   let status = 0;
   for (const [name, command, args] of steps(names)) {
     console.log(`\n${name}`);
@@ -40,7 +37,6 @@ async function main() {
       break;
     }
   }
-  free();
   time.end(status === 0);
   process.exitCode = status;
 }

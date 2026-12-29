@@ -13,9 +13,9 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { heavy } from "./heavy.mjs";
 import { passedTests } from "./passed-tests.mjs";
-import { fullRunWarning, timing } from "./runs.mjs";
+import { inTurn } from "./queue.mjs";
+import { timing } from "./runs.mjs";
 import {
   DECLARED,
   filesNow,
@@ -418,8 +418,6 @@ async function main() {
     .map((f) => f.slice(0, -".spec.ts".length));
 
   const usersOf = moduleUsers(() => serverSources(ROOT));
-  const warning = own.includes("--all") ? null : fullRunWarning();
-  if (warning) console.log(warning);
   let picked;
   if (own.includes("--all")) picked = new Map(all.map((s) => [s, "all"]));
   else if (names.length > 0) {
@@ -462,8 +460,7 @@ async function main() {
   if (list) return;
 
   const time = timing("e2e", picked.size);
-  const free = await heavy({ expected: time.expected });
-  time.done("waited");
+  if (!(await inTurn({ name: "e2e-related", expected: time.expected }))) return;
   const { loadEnv, psql } = await import("./dev-server.mjs");
   const envFile = join(mainCheckout(), ".env");
   const saved =
@@ -543,7 +540,6 @@ async function main() {
   } finally {
     psql(url, `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
     rmSync(data, { recursive: true, force: true });
-    free();
     time.done("tested");
     time.end(!stopped);
   }

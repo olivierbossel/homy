@@ -66,7 +66,7 @@ test("what every page uses asks for the tests that walk every page", () => {
 });
 
 test("a script asks for one test that starts everything; the fake services for more", () => {
-  assert.deepEqual(pick(["scripts/heavy.mjs", "scripts/clean.mjs"]), ["auth"]);
+  assert.deepEqual(pick(["scripts/queue.mjs", "scripts/clean.mjs"]), ["auth"]);
   has(pick(["scripts/fakes/imap.mjs"]), "auth", ...GUARDS);
 });
 

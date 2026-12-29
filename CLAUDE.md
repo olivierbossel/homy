@@ -60,7 +60,8 @@ Keep the checkout small: build outputs and caches are thrown away regularly, nev
   binaries, e2e output). Run it after each feature commit, and `pnpm clean:all` (full `cargo clean`)
   when `server/target` passes 10 GB or the disk has less than 20 GB free.
 - `pnpm server`, `pnpm server:test` and `pnpm e2e` run `clean.mjs --auto` first: under 20 GB free
-  it cleans every checkout (main and worktrees), skipping targets cargo is building. A full disk
+  it cleans every checkout (main and worktrees), skipping targets cargo is building; `forklift` empties free
+  worktrees below 25 GB, and `forklift clean --all` removes them. A full disk
   stops OrbStack, and with it Postgres for every session.
 - Keep the build small: debug builds carry line tables only (`server/Cargo.toml`), and the API's
   integration tests are one binary (`tests/it/`). Don't add debug info back or a new test binary.
@@ -103,44 +104,33 @@ What happens is kept in Postgres (`homy-logs`) for admins, owners and AI agents 
 - Item code that finds an item's space by itself sets it: `homy_logs::set(|d| d.space_id = Some(id))`.
 
 ## Workflow
-Read `WORKFLOW.md` before your first change and follow it. Worktrees, merges and their checks go through
-`forklift` (settings in `forklift.json`, guidelines in `forklift guide`). What is particular to Homy:
-- `forklift take <branch>` gives one of 4 permanent worktrees (`.claude/worktrees/lane-1`…): never add or remove
-  worktrees by hand. Its builds stay from one task to the next.
-- `forklift check` runs lint, types, unit tests, `pnpm server:check` and `pnpm e2e:related`; what passed on the same
-  code isn't run again. `forklift land` runs the same on top of `main`, then moves `main`.
-- Without `forklift` (a contributor's computer, CI), the same commands work by themselves.
-- `test:related` is `pnpm e2e:related` for the app and `pnpm server:related` for the server;
-  `forklift full` runs everything of both on `main`. Details in `e2e/README.md`.
-- While coding, name the test: `pnpm server:related <area>` rather than a bare `cargo test -p …`,
-  whose other features compile the outside libraries again.
+The rules at the end of this file ("Working with others in this repository") hold here. What is particular to Homy:
+- `forklift check` and `forklift land` run lint, types, unit tests, `pnpm server:check` and `pnpm e2e:related`;
+  `forklift full` runs every test of both on `main` (settings in `forklift.json`, details in `e2e/README.md`).
+- Finish by yourself, without asking: check, land, give the worktree back, then start `forklift full --due` in the
+  background and go on. It doesn't hold back `**TASK COMPLETED**`: the next session reads its result with `forklift status`.
+- A quick change of looks or words (corners, colors, a label) goes straight in the main checkout, with lint, types and a
+  look in the app. What can hide, move or cover something, and any change of behavior, data or server, takes a worktree.
+- Without `forklift` (a contributor's computer, CI), the same `pnpm` commands work by themselves, without waiting.
+- While coding, name the test: `pnpm server:related photos`, `pnpm e2e:related photos`. A bare `cargo test -p …` has other
+  features and compiles the outside libraries again. `cargo check` is enough for a server edit.
 - Server changes: finish the batch of edits, then run `pnpm server:check` once, rather than lint, `gen:api`
-  and tests one by one after each edit. While coding, `cargo check` or one named test is enough.
+  and tests one by one after each edit.
+- Read `pnpm e2e:related --list` when a small change asks for many tests: find the file that asks, and report it or repair
+  the choice as a task of its own. Add a test by hand when your change reaches something that the list doesn't show.
+- Start builds with the `pnpm server*` scripts: they wait their turn (`scripts/queue.mjs`).
 - Debug builds read the migrations from the checkout they run in (`homy_db::MIGRATOR`); releases carry them.
   A new migration compiles nothing. Never compile the path of a checkout into Homy: worktrees share builds.
 - The server is built with `BUILD` of `scripts/server-binary.mjs`, so that it shares every library with the
   tests. `cargo build -p homy-api` or `cargo run -p homy-api` compiles homy-core once more.
 - What the pickers know is in `scripts/e2e-related.mjs`, `server-related.mjs` and `uses.mjs`; a new
   generated file goes in `isGenerated`.
-- Start builds with the `pnpm server*` scripts: they wait their turn.
 - Each feature is an openspec change (`openspec/changes/<id>`): proposal, design, specs, tasks.
   Implement, run `openspec validate --strict <id>`, commit (conventional commit), then
   `openspec archive <id> -y`.
 - Every feature ships with end-to-end tests in `e2e/` for the main flows a member goes through,
   including the member/permission cases it adds, and with server integration tests
   (`server/crates/homy-api/tests/it/`: a file per area plus its `mod` line in `main.rs`) and unit tests.
-- Finish by yourself, without asking: run `forklift check` once the work is ready, then `forklift land`. After
-  a conflict, rebase on `main` in your worktree, solve it, and land again. Then `forklift give`.
-- Tell the user where the work stands with these exact lines, each on a line of its own at the end of
-  the message. The user clears the session on `**TASK COMPLETED**`, and only then:
-  - `**MERGED SUCCESSFULLY**`: `forklift land` said that the branch landed.
-  - `**WAITING FOR MERGE**`: the work is ready but can't be merged. Say what blocks it and what is
-    needed, and merge once that is gone.
-  - `**TASK COMPLETED**`: always the last line, for any task, in a worktree or not. Everything the user
-    asked for is done, tested if it needs to be, committed and merged if it changed files, and nothing
-    is lost if the session is cleared. Never write it while something is left, waiting or failing, or
-    while a question to the user is open: say what is left instead. The daily `forklift full --due`
-    doesn't hold it back: the next session reads its result with `forklift status`.
 
 ## Conventions
 - A new app or kind of data adds its demo data to `dev/seed/` (`apps/<id>.ts` and its line in
@@ -206,3 +196,37 @@ Read `WORKFLOW.md` before your first change and follow it. Worktrees, merges and
   press on touch screens (shadcn `context-menu`). It repeats the item's main actions (open, rename,
   move, share, compress, delete…) so a member reaches any of them in one gesture; the same actions
   stay reachable without it (buttons or a "…" menu) for keyboard and screen-reader users.
+
+<!-- forklift: begin (forklift init writes this part again) -->
+## Working with others in this repository
+
+This project uses `forklift`: permanent worktrees, one build queue, merges in turn. `forklift guide` lists its guidelines;
+read `forklift guide tests` before writing tests, and `forklift guide structure` before adding a shared module.
+
+- Start a task with `forklift take <branch>`, and work in the folder it prints. Never create or remove worktrees, and don't
+  edit files in the main checkout, except for a quick change of words or looks.
+- While coding, run only the test of the thing you change. When a batch of edits is finished, run `forklift check` once.
+- Merge with `forklift land`, never by hand. It tests your branch on top of the main branch, then moves it. After a conflict or a
+  failure, repair in your worktree and land again.
+- Once landed, stop what you started there and run `forklift give`. If the work must wait, commit it and run
+  `forklift give --keep`.
+- If a command waits for its turn, let it wait. Start other builds and slow tests with
+  `forklift queue -- <command>`, unless the project's own command does it.
+- Never make a test pass by repeating it, skipping it or giving it more time. Find the cause.
+- When `forklift status` says that the full run failed, repair that before the next feature, and land it with `--fix`.
+- Never remove uncommitted work or a branch that isn't yours. Ask before publishing, pushing, deploying or deleting data.
+- When all worktrees are taken, say so and show `forklift status`: don't make room by yourself.
+
+### Telling the person where the work is
+
+`forklift guide reporting` has the details.
+
+- Put a line `**PROGRESS n%** - <what is under way>` in every message until the task is done, and never stay silent for more than
+  about 30 seconds: run longer commands in the background, and copy the line that `forklift progress` prints.
+- For a task with several steps, name them with `forklift steps "…" "…"`, and move on with `forklift step`. Show the `**OVERALL n%**`
+  line it prints.
+- To end, run `forklift done` and finish the message with the lines it prints, each on its own line: `**MERGED SUCCESSFULLY**`, then
+  `**TASK COMPLETED**`. If the merge is blocked: `**WAITING FOR MERGE**`, with what blocks it.
+- The person closes the session on `**TASK COMPLETED**`: never write it while something is left, failing or waiting, or a question
+  to them is open.
+<!-- forklift: end -->

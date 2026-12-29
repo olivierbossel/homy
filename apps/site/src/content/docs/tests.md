@@ -34,7 +34,7 @@ pnpm e2e -- --ui         # interactive
 
 Each test makes its own household with the helpers in `e2e/tests/helpers.ts`, so tests don't share data and can run at the same time. Cover the main flow as an adult and as a child, with the mouse and with the keyboard.
 
-`e2e/README.md` has the details, and `WORKFLOW.md` says how a change goes from start to end.
+`e2e/README.md` has the details, and `CLAUDE.md` says how a change goes from start to end.
 
 ## Phones
 

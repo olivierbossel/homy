@@ -13,9 +13,8 @@ pnpm e2e -- --project=mobile
 E2E_WORKERS=4 pnpm e2e    # more workers (default 2: one API serves them all)
 ```
 
-- `pnpm e2e:related` and `pnpm server:related` wait for a place (two runs at once for every checkout,
-  the shortest first), and end with how long they waited, compiled and tested. They say so when the
-  last full run failed or is old.
+- `pnpm e2e:related` and `pnpm server:related` wait for a place in the queue of `forklift` (two runs at once for
+  every checkout, the shortest first), and end with how long they compiled and tested. `forklift progress` says how far they are.
 - `scripts/start-api.mjs` creates the `homy_e2e` database if missing and runs the API on it with
   sign-up on and AI off. A server already listening on 8790 is reused (outside CI).
 - Next to the API it runs the fakes of `scripts/fakes` (shared with the development data in `dev/`):
